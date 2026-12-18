@@ -108,22 +108,29 @@ type EventPublisher interface {
 }
 
 type Service struct {
-	db          *sql.DB
-	driver      config.DatabaseDriver
-	auth        *identity.Service
-	now         func() time.Time
-	maxFields   int
-	publisher   EventPublisher
-	emailChange func(context.Context, *sql.Tx, identity.WorkspaceID, ClientID) error
-	home        ClientDetailHomeProvider
+	db                        *sql.DB
+	driver                    config.DatabaseDriver
+	auth                      *identity.Service
+	now                       func() time.Time
+	maxFields                 int
+	publisher                 EventPublisher
+	emailChange               func(context.Context, *sql.Tx, identity.WorkspaceID, ClientID) error
+	emailVerificationDelivery EmailVerificationDelivery
+	emailVerificationURL      string
+	home                      ClientDetailHomeProvider
+	onboardingPayments        OnboardingPaymentSource
 }
 
 // DetailEngagement is one related engagement shown on the client detail page.
 type DetailEngagement struct {
-	ID        string
-	Name      string
-	StageID   string
-	StageName string
+	ID                string
+	Name              string
+	StageID           string
+	StageName         string
+	Open              bool
+	NextActionText    string
+	NextActionDueDate string
+	NextActionOwner   string
 }
 
 // ClientDetailHomeContext carries the workspace-home facts the legacy client
@@ -458,9 +465,14 @@ func (s *Service) Update(
 	if changed, _ := result.RowsAffected(); changed != 1 {
 		return Client{}, ErrPreconditionFailed
 	}
-	if emailChanged && s.emailChange != nil {
-		if err := s.emailChange(ctx, tx, workspaceID, clientID); err != nil {
+	if emailChanged {
+		if err := s.invalidateEmailVerification(ctx, tx, workspaceID, clientID, client.Email, actor.UserID, client.UpdatedAt); err != nil {
 			return Client{}, err
+		}
+		if s.emailChange != nil {
+			if err := s.emailChange(ctx, tx, workspaceID, clientID); err != nil {
+				return Client{}, err
+			}
 		}
 	}
 	if _, err := s.recordChange(ctx, tx, workspaceID, client.ID, "updated", client.Version, client.UpdatedAt); err != nil {

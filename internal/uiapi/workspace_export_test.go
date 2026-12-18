@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"example.com/dynamis-code/apps-template/internal/identity"
+	"example.com/dynamis-code/apps-template/internal/portability"
 )
 
 type fakeWorkspaceExporter struct {
@@ -149,6 +150,10 @@ func TestWorkspaceExportDownload(t *testing.T) {
 }
 
 func TestWorkspaceExportDownloadErrorsAndUnconfigured(t *testing.T) {
+	limited := newWorkspaceExportFixture(t, &fakeWorkspaceExporter{payload: []byte("partial data"), err: portability.ErrLimit})
+	if response := limited.request(limited.path("/download"), limited.secret); response.Code != http.StatusConflict || strings.Contains(response.Body.String(), "partial data") {
+		t.Fatalf("over-limit download = %d, body=%s", response.Code, response.Body.String())
+	}
 	forbidden := newWorkspaceExportFixture(t, &fakeWorkspaceExporter{err: identity.ErrForbidden})
 	if response := forbidden.request(forbidden.path("/download"), forbidden.secret); response.Code != http.StatusForbidden {
 		t.Fatalf("revoked-at-export download = %d, body=%s", response.Code, response.Body.String())

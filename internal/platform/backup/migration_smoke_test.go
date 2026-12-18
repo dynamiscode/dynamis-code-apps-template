@@ -66,6 +66,8 @@ func TestMigrationCrossPackageSmoke(t *testing.T) {
 		{"clients", "clients"},
 		{"catalog", "catalog"},
 		{"transactions", "transactions"},
+		{"finance", "finance_accounts"},
+		{"inventory", "inventory"},
 		{"files", "files"},
 	} {
 		matches, err := filepath.Glob(filepath.Join("..", "database", "migrations", "template_*_"+feature.suffix+".sql"))

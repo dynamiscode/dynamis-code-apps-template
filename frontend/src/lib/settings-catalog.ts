@@ -3,7 +3,7 @@
 // Go provides the permission, role, and feature facts; each target page
 // re-validates access. This catalog only decides which links to render.
 
-export type Feature = 'clients' | 'transactions' | 'files' | 'ai'
+export type Feature = 'clients' | 'transactions' | 'files' | 'ai' | 'finance'
 
 export type SettingsTo =
   | '/workspaces/$workspaceId/settings/general'
@@ -11,6 +11,7 @@ export type SettingsTo =
   | '/workspaces/$workspaceId/settings/engagement-stages'
   | '/workspaces/$workspaceId/settings/client-fields'
   | '/workspaces/$workspaceId/settings/intake'
+  | '/workspaces/$workspaceId/settings/reply-sources'
   | '/workspaces/$workspaceId/settings/members'
   | '/workspaces/$workspaceId/settings/invitations'
   | '/workspaces/$workspaceId/settings/roles'
@@ -19,6 +20,7 @@ export type SettingsTo =
   | '/workspaces/$workspaceId/settings/authorities/intake-email'
   | '/workspaces/$workspaceId/settings/authorities/reminders'
   | '/workspaces/$workspaceId/settings/webhooks'
+  | '/workspaces/$workspaceId/settings/stripe'
   | '/workspaces/$workspaceId/settings/provisioning'
   | '/workspaces/$workspaceId/settings/tokens'
   | '/workspaces/$workspaceId/settings/member-tokens'
@@ -50,6 +52,7 @@ export const GROUPS: { key: string; sections: Section[] }[] = [
       { key: 'engagementStages', to: '/workspaces/$workspaceId/settings/engagement-stages', permissions: ['engagement_stages:read'] },
       { key: 'clientFields', to: '/workspaces/$workspaceId/settings/client-fields', permissions: ['client_fields:read', 'client_fields:create'], feature: 'clients' },
       { key: 'intake', to: '/workspaces/$workspaceId/settings/intake', permissions: ['public_intake:manage'], feature: 'clients' },
+      { key: 'replySources', to: '/workspaces/$workspaceId/settings/reply-sources', permissions: ['workspace:update'], roles: ['owner', 'admin'], feature: 'clients' },
     ],
   },
   {
@@ -68,6 +71,7 @@ export const GROUPS: { key: string; sections: Section[] }[] = [
       { key: 'intakeEmailAuthority', to: '/workspaces/$workspaceId/settings/authorities/intake-email', permissions: ['workspace_email:update'] },
       { key: 'reminderAuthority', to: '/workspaces/$workspaceId/settings/authorities/reminders', permissions: ['workspace:update'] },
       { key: 'webhooks', to: '/workspaces/$workspaceId/settings/webhooks', permissions: ['webhooks:read', 'webhooks:create', 'webhooks:delete', 'webhooks:rotate'] },
+      { key: 'stripe', to: '/workspaces/$workspaceId/settings/stripe', permissions: ['finance_accounts:read', 'webhooks:manage'], feature: 'finance' },
       { key: 'provisioning', to: '/workspaces/$workspaceId/settings/provisioning', permissions: ['provisioning:manage'] },
       { key: 'tokens', to: '/workspaces/$workspaceId/settings/tokens', always: true },
       { key: 'memberTokens', to: '/workspaces/$workspaceId/settings/member-tokens', permissions: ['member_tokens:manage_others'] },
@@ -148,11 +152,11 @@ function hubEntry(key: string, aliasKeys: string[] = []): HubEntry {
 // Inventory §4 grouping, shared by SettingsNav and the settings landing.
 // Hubs collapse to one entry each (Money, Communications, Export).
 export const HUB_GROUPS: HubGroup[] = [
-  { key: 'workspace', labelKey: 'workspace', jobKey: 'workspaceJob', entries: [hubEntry('general'), hubEntry('currencies'), hubEntry('engagementStages'), hubEntry('clientFields'), hubEntry('intake')] },
+  { key: 'workspace', labelKey: 'workspace', jobKey: 'workspaceJob', entries: [hubEntry('general'), hubEntry('currencies'), hubEntry('engagementStages'), hubEntry('clientFields'), hubEntry('intake'), hubEntry('replySources')] },
   { key: 'people', labelKey: 'peopleAccess', jobKey: 'peopleJob', entries: [hubEntry('members'), hubEntry('invitations'), hubEntry('roles')] },
   { key: 'money', labelKey: 'money', jobKey: 'moneyJob', entries: [hubEntry('transactionSettings', ['expenseCategories', 'paymentMethods'])] },
   { key: 'communications', labelKey: 'communications', jobKey: 'communicationsJob', entries: [hubEntry('email', ['intakeEmailAuthority', 'reminderAuthority'])] },
-  { key: 'integrations', labelKey: 'integrationsAccess', jobKey: 'integrationsJob', entries: [hubEntry('ai'), hubEntry('webhooks'), hubEntry('provisioning'), hubEntry('tokens'), hubEntry('memberTokens')] },
+  { key: 'integrations', labelKey: 'integrationsAccess', jobKey: 'integrationsJob', entries: [hubEntry('ai'), hubEntry('webhooks'), hubEntry('stripe'), hubEntry('provisioning'), hubEntry('tokens'), hubEntry('memberTokens')] },
   { key: 'data', labelKey: 'dataAudit', jobKey: 'dataJob', entries: [hubEntry('export', ['filesExport']), hubEntry('audit')] },
   { key: 'managed', labelKey: 'managedWorkspaces', separated: true, entries: [hubEntry('managedWorkspaces')] },
   { key: 'danger', labelKey: 'dangerZone', separated: true, danger: true, entries: [hubEntry('ownership'), hubEntry('deletion')] },

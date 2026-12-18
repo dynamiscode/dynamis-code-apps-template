@@ -1,6 +1,8 @@
 package clients
 
 import (
+	"database/sql"
+	"errors"
 	"testing"
 
 	"example.com/dynamis-code/apps-template/internal/identity"
@@ -13,11 +15,23 @@ func TestClientExportFiltersBeforeLimitAndHidesFields(t *testing.T) {
 		{Permission: clientRead, Conditions: []identity.RoleCondition{identity.RoleConditionCreatedByCurrentMember}},
 	})
 	audit := identity.AuditContext{}
-	if _, err := f.service.Create(f.ctx, f.owner, f.workspaceID, Input{DisplayName: "hidden"}, audit); err != nil {
+	hidden, err := f.service.Create(f.ctx, f.owner, f.workspaceID, Input{DisplayName: "hidden"}, audit)
+	if err != nil {
 		t.Fatal(err)
 	}
 	visible, err := f.service.Create(f.ctx, actor, f.workspaceID, Input{DisplayName: "visible"}, audit)
 	if err != nil {
+		t.Fatal(err)
+	}
+	hiddenEntry, err := f.service.AddTimelineEntry(f.ctx, f.owner, f.workspaceID, hidden.ID, TimelineInput{Type: "message", Direction: "incoming", Channel: "email", Text: "hidden message", RequestKey: "hidden"}, audit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	visibleEntry, err := f.service.AddTimelineEntry(f.ctx, f.owner, f.workspaceID, visible.ID, TimelineInput{Type: "message", Direction: "outgoing", Channel: "phone", Text: "visible message", RequestKey: "visible"}, audit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.db.ExecContext(f.ctx, `UPDATE client_timeline_entries SET corrects_id = ? WHERE id = ?`, hiddenEntry.ID, visibleEntry.ID); err != nil {
 		t.Fatal(err)
 	}
 	field, err := f.service.DefineField(f.ctx, f.owner, f.workspaceID, FieldInput{Label: "Secret", Type: FieldTypeText}, audit)
@@ -44,6 +58,9 @@ func TestClientExportFiltersBeforeLimitAndHidesFields(t *testing.T) {
 	if len(result.Clients) != 1 || result.Clients[0].DisplayName != "visible" {
 		t.Fatalf("visible export = %+v", result.Clients)
 	}
+	if len(result.ClientTimeline) != 1 || result.ClientTimeline[0].Text != "visible message" || result.ClientTimeline[0].Direction != "outgoing" || result.ClientTimeline[0].AuthorID != nil || result.ClientTimeline[0].CorrectsID != nil {
+		t.Fatalf("timeline export leaked or omitted data: %+v", result.ClientTimeline)
+	}
 	if len(result.ClientFields) != 0 || len(result.ClientFieldOptions) != 0 || len(result.Clients[0].CustomValues) != 0 {
 		t.Fatalf("field data leaked: %+v", result)
 	}
@@ -53,5 +70,19 @@ func TestClientExportFiltersBeforeLimitAndHidesFields(t *testing.T) {
 	}
 	if got := export(roleless); len(got.Clients) != 0 || len(got.ClientFields) != 0 || len(got.ClientFieldOptions) != 0 {
 		t.Fatalf("revoked export = %+v", got)
+	}
+}
+
+func TestClientExportPropagatesTransactionErrors(t *testing.T) {
+	f, _, _ := conditionalFixture(t, []identity.RoleGrant{{Permission: clientRead}})
+	tx, err := f.db.BeginTx(f.ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.service.ExportClients(f.ctx, tx, f.owner, f.workspaceID, 10); !errors.Is(err, sql.ErrTxDone) {
+		t.Fatalf("export on closed transaction = %v, want %v", err, sql.ErrTxDone)
 	}
 }

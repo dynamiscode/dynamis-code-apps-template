@@ -23,7 +23,9 @@ no-referrer, and noindex headers. Permanent Item deletion cascades to links.
 Item sharing has no public write, search, listing, indexing, membership, REST,
 CLI, MCP, or WebMCP surface. [Decision 0016](0016-public-intake.md) permits a
 separate, narrow public intake write path; Item sharing stays read-only. File
-sharing and other resource types remain later work.
+sharing and other resource types remain later work. The planned customer and
+promotional withdrawal paths in [decision 0033](0033-customer-public-access.md)
+are separate from Item sharing and do not grant workspace membership.
 
 ## Consequences
 

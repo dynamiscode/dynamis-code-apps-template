@@ -4,36 +4,20 @@
  */
 
 export interface paths {
-    "/session": {
+    "/account": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get: operations["getCurrentSession"];
+        get: operations["getAccount"];
         put?: never;
         post?: never;
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/shell-context": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["getShellContext"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
+        patch: operations["updateAccount"];
         trace?: never;
     };
     "/account/locale": {
@@ -52,55 +36,7 @@ export interface paths {
         patch: operations["setAccountLocale"];
         trace?: never;
     };
-    "/workspaces/{workspaceId}/home": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["getWorkspaceHome"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/setup": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["getSetupStatus"];
-        put?: never;
-        post: operations["createFirstOwner"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/auth/sign-in-context": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["getSignInContext"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/auth/sign-in": {
+    "/account/notification-preferences": {
         parameters: {
             query?: never;
             header?: never;
@@ -109,7 +45,344 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["signIn"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["updateAccountNotificationPreference"];
+        trace?: never;
+    };
+    "/account/security": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getSecuritySettings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/account/security/passkey/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["completePasskeyEnrollment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/account/security/passkey/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["removePasskey"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/account/security/passkey/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["startPasskeyEnrollment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/account/security/totp/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["completeTOTPEnrollment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/account/security/totp/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["removeTOTP"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/account/security/totp/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["startTOTPEnrollment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/account/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listAccountSessions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/account/sessions/{sessionId}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["revokeAccountSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/account/verify-email/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["checkEmailVerificationToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/account/verify-email/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["completeEmailVerification"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/workspace-allowances": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listWorkspaceAllowances"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/workspace-allowances/attest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["attestWorkspaceCreator"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/workspace-allowances/{userId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["setWorkspaceAllowance"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/mfa-context": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getMFAContext"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/mfa/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["cancelMFAChallenge"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/mfa/verify-passkey": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["verifyMFAPasskey"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/mfa/verify-recovery": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["verifyMFARecovery"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/mfa/verify-totp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["verifyMFATOTP"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/oidc-callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Completes one login-purpose OIDC transaction. The BFF forwards the provider code/state in the JSON body plus the short-lived oidc_flow/oidc_browser/oidc_state/oidc_verifier/oidc_nonce cookies set at initiation, and the state-bound return target from initiation. Go compares state against its cookie, exchanges the code, and either establishes the Go-owned session or hands off an MFA challenge. Every provider-side failure is the same generic 401 problem; code/state are never logged. */
+        post: operations["completeOIDCCallback"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/oidc-ownership-callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["completeOwnershipOIDC"];
         delete?: never;
         options?: never;
         head?: never;
@@ -180,7 +453,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/account/verify-email/check": {
+    "/auth/sign-in": {
         parameters: {
             query?: never;
             header?: never;
@@ -189,197 +462,21 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["checkEmailVerificationToken"];
+        post: operations["signIn"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/account/verify-email/complete": {
+    "/auth/sign-in-context": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get?: never;
-        put?: never;
-        post: operations["completeEmailVerification"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/invitations/proof/check": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["checkInvitationProof"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/invitations/proof/complete": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["completeInvitationProof"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/invitations/continue/begin": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["beginInvitationContinuation"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/invitations/continue/check": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["checkInvitationContinuation"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/invitations/continue/accept": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["acceptInvitationContinuation"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/managed-invitations/start": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["startManagedInvitation"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/managed-invitations/proof/check": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["checkManagedInvitationProof"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/managed-invitations/proof/complete": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["completeManagedInvitationProof"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/account": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["getAccount"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch: operations["updateAccount"];
-        trace?: never;
-    };
-    "/account/notification-preferences": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch: operations["updateAccountNotificationPreference"];
-        trace?: never;
-    };
-    "/auth/mfa-context": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["getMFAContext"];
+        get: operations["getSignInContext"];
         put?: never;
         post?: never;
         delete?: never;
@@ -388,7 +485,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/auth/mfa/verify-totp": {
+    "/customer-grants/{action}": {
         parameters: {
             query?: never;
             header?: never;
@@ -397,426 +494,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["verifyMFATOTP"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/auth/mfa/verify-recovery": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["verifyMFARecovery"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/auth/mfa/verify-passkey": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["verifyMFAPasskey"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/auth/mfa/cancel": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["cancelMFAChallenge"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["createWorkspace"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/account/security": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["getSecuritySettings"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/account/security/totp/start": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["startTOTPEnrollment"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/account/security/totp/complete": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["completeTOTPEnrollment"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/account/security/totp/remove": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["removeTOTP"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/account/security/passkey/start": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["startPasskeyEnrollment"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/account/security/passkey/complete": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["completePasskeyEnrollment"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/account/security/passkey/remove": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["removePasskey"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/auth/oidc-callback": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** @description Completes one login-purpose OIDC transaction. The BFF forwards the provider code/state in the JSON body plus the short-lived oidc_flow/oidc_browser/oidc_state/oidc_verifier/oidc_nonce cookies set at initiation, and the state-bound return target from initiation. Go compares state against its cookie, exchanges the code, and either establishes the Go-owned session or hands off an MFA challenge. Every provider-side failure is the same generic 401 problem; code/state are never logged. */
-        post: operations["completeOIDCCallback"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/auth/oidc-ownership-callback": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["completeOwnershipOIDC"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/account/sessions": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["listAccountSessions"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/account/sessions/{sessionId}/revoke": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["revokeAccountSession"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/recoverable": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["listRecoverableWorkspaces"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/recoverable/{workspaceId}/restore": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["restoreRecoverableWorkspace"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/settings": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["getWorkspaceSettingsLanding"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/settings/general": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["getWorkspaceGeneralSettings"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch: operations["updateWorkspaceGeneralSettings"];
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/settings/reminder-authority": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["getWorkspaceReminderAuthority"];
-        put?: never;
-        post: operations["updateWorkspaceReminderAuthority"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/settings/general/notification-preferences": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch: operations["updateWorkspaceGeneralNotificationPreference"];
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/settings/general/terminology": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch: operations["updateWorkspaceGeneralTerminology"];
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/settings/email": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["getWorkspaceEmailSettings"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch: operations["updateWorkspaceEmailSettings"];
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/settings/ai": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["getWorkspaceAISettings"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch: operations["updateWorkspaceAISettings"];
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/settings/ai/enable": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** @description Records the owner's saved preference only after provider, model, credential and budget configuration are complete. Installation activation remains gated by release verification. */
-        post: operations["enableWorkspaceAISettings"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/settings/ai/disable": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** @description Disables the owner's saved AI preference without a deployment after explicit confirmation; explains effects on new requests and pending approvals in the UI. */
-        post: operations["disableWorkspaceAISettings"];
+        post: operations["customerGrantAction"];
         delete?: never;
         options?: never;
         head?: never;
@@ -855,71 +533,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/oauth/authorize": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["getOAuthAuthorize"];
-        put?: never;
-        post: operations["decideOAuthAuthorize"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/notifications/events": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["streamNotifications"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/clients/events": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["streamClientChanges"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/notifications": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["listNotifications"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/notifications/{notificationId}/read": {
+    "/invitations/continue/accept": {
         parameters: {
             query?: never;
             header?: never;
@@ -928,46 +542,14 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["markNotificationRead"];
+        post: operations["acceptInvitationContinuation"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/admin/workspace-allowances": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["listWorkspaceAllowances"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/admin/workspace-allowances/{userId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put: operations["setWorkspaceAllowance"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/admin/workspace-allowances/attest": {
+    "/invitations/continue/begin": {
         parameters: {
             query?: never;
             header?: never;
@@ -976,46 +558,14 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["attestWorkspaceCreator"];
+        post: operations["beginInvitationContinuation"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/workspaces/{workspaceId}/settings/managed-workspaces/{targetId}/features": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["getManagedFeatures"];
-        put?: never;
-        post: operations["setManagedFeatureRestriction"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/settings/managed-workspaces/presets/apply/{targetId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["getPresetApplyContext"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/settings/managed-workspaces/presets/apply/{targetId}/preview": {
+    "/invitations/continue/check": {
         parameters: {
             query?: never;
             header?: never;
@@ -1024,647 +574,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["previewPresetApply"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/settings/managed-workspaces/presets/apply/{targetId}/apply": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["applyPreset"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/settings/managed-workspaces/{targetId}/limits": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["getManagedLimits"];
-        put?: never;
-        post: operations["saveManagedLimits"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/settings/managed-workspaces/{targetId}/limits/preview": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["previewManagedLimits"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/settings/managed-workspaces/{targetId}/limits/apply": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["applyManagedLimits"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/settings/deletion": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["getWorkspaceDeletionPreview"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/settings/deletion/delete": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["deleteWorkspace"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/settings/deletion/schedule": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["scheduleWorkspaceDeletion"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/settings/deletion/cancel": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["cancelWorkspaceDeletion"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/settings/ownership": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["getOwnershipContext"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/settings/ownership/propose": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["proposeOwnershipTransfer"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/settings/ownership/accept": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["acceptOwnershipTransfer"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/settings/ownership/cancel": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["cancelOwnershipTransfer"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/settings/ownership/leave": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["leaveWorkspace"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/settings/ownership/oidc-begin": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["beginOwnershipOIDC"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/managed-workspaces": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["getManagedWorkspacesOverview"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/settings/managed-workspaces/presets": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["getManagementPresets"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/settings/managed-workspaces/preset-invitations": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["getPresetInvitationContext"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/settings/managed-workspaces/preset-invitations/review": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["reviewPresetInvitation"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/settings/managed-workspaces/preset-invitations/send": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["sendPresetInvitation"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/files": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["getFilesListContext"];
-        put?: never;
-        post: operations["uploadFile"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/files/{fileId}/copy": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["getFileCopyContext"];
-        put?: never;
-        post: operations["copyFile"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/files/{fileId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["getFileDetailContext"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/files/{fileId}/content": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["downloadFile"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/files/{fileId}/versions": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["getFileVersionsContext"];
-        put?: never;
-        post: operations["uploadFileVersion"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/files/{fileId}/versions/{versionFileId}/content": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["downloadFileVersion"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/files/{fileId}/operation/cancel": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["cancelFileUpload"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/files/{fileId}/operation/acknowledge": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["acknowledgeFileUpload"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/settings/managed-workspaces/{targetId}/grants": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["getManagedGrantsContext"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/settings/managed-workspaces/{targetId}/grants/preview": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["previewManagedGrants"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/settings/managed-workspaces/{targetId}/grants/apply": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["applyManagedGrants"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/settings/managed-workspaces/{targetId}/connections": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["getManagedConnections"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/settings/managed-workspaces/{targetId}/connections/apply": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["applyManagedConnection"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/settings/managed-workspaces/{targetId}/connections/remove": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["removeManagedConnection"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/settings/members": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["getWorkspaceMembers"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/settings/members/role": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["changeWorkspaceMemberRole"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/settings/members/remove": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["removeWorkspaceMember"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/settings/member-tokens": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["getWorkspaceMemberTokens"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/settings/member-tokens/create": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["createWorkspaceMemberToken"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/settings/member-tokens/update": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["updateWorkspaceMemberToken"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/settings/member-tokens/revoke": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["revokeWorkspaceMemberToken"];
+        post: operations["checkInvitationContinuation"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1703,23 +613,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/workspaces/{workspaceId}/settings/invitations": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["getWorkspaceInvitations"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/settings/invitations/check": {
+    "/invitations/proof/check": {
         parameters: {
             query?: never;
             header?: never;
@@ -1728,14 +622,14 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["checkWorkspaceInvitation"];
+        post: operations["checkInvitationProof"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/workspaces/{workspaceId}/settings/invitations/create": {
+    "/invitations/proof/complete": {
         parameters: {
             query?: never;
             header?: never;
@@ -1744,103 +638,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["createWorkspaceInvitation"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/settings/invitations/resend": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["resendWorkspaceInvitation"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/settings/invitations/revoke": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["revokeWorkspaceInvitation"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/settings/tokens": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["getWorkspaceAPITokens"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/settings/tokens/create": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["createWorkspaceAPIToken"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/settings/tokens/revoke": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["revokeWorkspaceAPIToken"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/managed-invitations/continue/check": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["checkManagedInvitationContinuation"];
+        post: operations["completeInvitationProof"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1863,6 +661,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/managed-invitations/continue/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["checkManagedInvitationContinuation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/managed-invitations/continue/decline": {
         parameters: {
             query?: never;
@@ -1879,14 +693,62 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/workspaces/{workspaceId}/settings/webhooks": {
+    "/managed-invitations/proof/check": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get: operations["getWorkspaceWebhooks"];
+        get?: never;
+        put?: never;
+        post: operations["checkManagedInvitationProof"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/managed-invitations/proof/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["completeManagedInvitationProof"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/managed-invitations/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["startManagedInvitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listNotifications"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1895,62 +757,14 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/workspaces/{workspaceId}/settings/webhooks/create": {
+    "/notifications/events": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get?: never;
-        put?: never;
-        post: operations["createWorkspaceWebhook"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/settings/webhooks/{webhookId}/rotate": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["rotateWorkspaceWebhookSecret"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/settings/webhooks/{webhookId}/delete": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["deleteWorkspaceWebhook"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/settings/webhooks/{webhookId}/deliveries": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["getWebhookDeliveries"];
+        get: operations["streamNotifications"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1959,23 +773,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/workspaces/{workspaceId}/settings/provisioning": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["getWorkspaceProvisioning"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/settings/provisioning/create": {
+    "/notifications/{notificationId}/read": {
         parameters: {
             query?: never;
             header?: never;
@@ -1984,14 +782,30 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["createProvisioningCredential"];
+        post: operations["markNotificationRead"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/workspaces/{workspaceId}/settings/provisioning/revoke": {
+    "/oauth/authorize": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getOAuthAuthorize"];
+        put?: never;
+        post: operations["decideOAuthAuthorize"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/client-email-verification/{workspaceId}": {
         parameters: {
             query?: never;
             header?: never;
@@ -2000,14 +814,62 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["revokeProvisioningCredential"];
+        post: operations["completeClientEmailVerification"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/workspaces/{workspaceId}/settings/provisioning/default-role": {
+    "/session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getCurrentSession"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getSetupStatus"];
+        put?: never;
+        post: operations["createFirstOwner"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/shell-context": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getShellContext"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces": {
         parameters: {
             query?: never;
             header?: never;
@@ -2016,21 +878,21 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["setProvisioningDefaultRole"];
+        post: operations["createWorkspace"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/workspaces/{workspaceId}/settings/authorities/intake-email": {
+    "/workspaces/recoverable": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get: operations["getWorkspaceIntakeEmailAuthority"];
+        get: operations["listRecoverableWorkspaces"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2039,7 +901,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/workspaces/{workspaceId}/settings/authorities/intake-email/save": {
+    "/workspaces/recoverable/{workspaceId}/restore": {
         parameters: {
             query?: never;
             header?: never;
@@ -2048,14 +910,30 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["saveWorkspaceIntakeEmailAuthority"];
+        post: operations["restoreRecoverableWorkspace"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/workspaces/{workspaceId}/settings/authorities/intake-email/clear": {
+    "/workspaces/{workspaceId}/assistant": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getAssistantContext"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/assistant/budget/reconcile": {
         parameters: {
             query?: never;
             header?: never;
@@ -2064,14 +942,71 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["clearWorkspaceIntakeEmailAuthority"];
+        /**
+         * Owner reconciliation of a held or unknown AI budget reservation
+         * @description Owner-only atomic reconciliation of a held or unknown reservation, or documented provider billing correction. Records a redacted audit event.
+         */
+        post: operations["reconcileAssistantBudget"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/workspaces/{workspaceId}/settings/authorities/intake-email/retry": {
+    "/workspaces/{workspaceId}/assistant/conversations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description List the calling author's private conversations, including deletion-pending entries with content hidden for retry. Conversations expire after 90 days of inactivity; deletion does not erase encrypted backups or provider logs immediately. */
+        get: operations["listAssistantConversations"];
+        put?: never;
+        post: operations["createAssistantConversation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/assistant/conversations/{conversationId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Read the calling author's active private conversation; deletion-pending and deleted conversations are inaccessible. Unresolved restore replay keeps private conversations unavailable with 503 assistant-recovery-required. */
+        get: operations["getAssistantConversation"];
+        put?: never;
+        post?: never;
+        /** @description Request deletion of one of the calling author's private conversations. Deletion becomes inaccessible immediately, cancels pending approvals, requests active-run cancellation, and records a durable workspace+conversation tombstone before removing content. Active database content is removed only after a known terminal/canceled state and known billable outcome; otherwise the conversation stays deletion_pending and retry/reconciliation uses the same deletion identity without revival. Conversations also expire after 90 days without user or assistant activity; pending approval alone does not reset the clock. Deletion does not immediately erase encrypted backups, provider logs, or legal-hold copies. */
+        delete: operations["deleteAssistantConversation"];
+        options?: never;
+        head?: never;
+        /** @description Rename one of the calling author's active private conversations */
+        patch: operations["renameAssistantConversation"];
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/assistant/conversations/{conversationId}/approvals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Pending and decided approval cards for the caller's private conversation; no arguments are returned to anyone else */
+        get: operations["listAssistantApprovals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/assistant/conversations/{conversationId}/approvals/{approvalId}/decision": {
         parameters: {
             query?: never;
             header?: never;
@@ -2080,21 +1015,108 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["retryIntakeEmailDeliveries"];
+        /** @description Explicitly approves or rejects one exact proposal. Approval rechecks session, membership, permission, AI policy, mode and record preconditions at decision and dispatch; changed state replaces the proposal and duplicate decisions never execute twice */
+        post: operations["decideAssistantApproval"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/workspaces/{workspaceId}/settings/files/export": {
+    "/workspaces/{workspaceId}/assistant/conversations/{conversationId}/messages": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get: operations["getFilesExport"];
+        get?: never;
+        put?: never;
+        /** @description Persists the user message and durable start intent/run ID before worker dispatch; repeated clientRequestId returns the same run without dispatching a duplicate */
+        post: operations["sendAssistantMessage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/assistant/conversations/{conversationId}/mode": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Select Require approval, Auto, or Unrestricted for one conversation after rechecking live access and grants; Unrestricted requires both Auto and Unrestricted grants and confirmed activation, locks active runs and records a truthful audit event */
+        post: operations["setAssistantConversationMode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/assistant/conversations/{conversationId}/model": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Explicitly overrides one conversation's model and supported reasoning level after rechecking live access and allowlist; rejects disallowed/unavailable models and active-run changes, never substituting silently */
+        post: operations["setAssistantConversationModel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/assistant/conversations/{conversationId}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Explicit same-user resume from a fresh active session after delegated authority expired or AI was disabled; reuses the same run and start intent */
+        post: operations["resumeAssistantRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/assistant/conversations/{conversationId}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Prevents new generation or protected operations for the run; already committed or in-flight actions are not claimed undone */
+        post: operations["stopAssistantRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/assistant/conversations/{conversationId}/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description SSE snapshot of persisted conversation state followed by persisted run events; reconnect restores saved progress without replaying the run */
+        get: operations["streamAssistantConversation"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2103,14 +1125,15 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/workspaces/{workspaceId}/settings/files/export/{fileId}/download": {
+    "/workspaces/{workspaceId}/assistant/conversations/{conversationId}/tools/{callId}": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get: operations["downloadExportFile"];
+        /** @description Authorized on-demand arguments and result details for one tool call in the caller's private conversation; rechecks current author access and tool permission and never returns credentials */
+        get: operations["getAssistantToolDetail"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2119,32 +1142,35 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/workspaces/{workspaceId}/settings/export": {
+    "/workspaces/{workspaceId}/assistant/preferences": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get: operations["getWorkspaceExportSettings"];
+        /** @description Member's own default model and supported reasoning preference for this workspace; unauthorized members see no model details and unavailable selections require explicit reselection */
+        get: operations["getAssistantPreferences"];
         put?: never;
         post?: never;
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /** @description Saves the member's own default model and supported reasoning level after rechecking live membership, access and workspace allowlist */
+        patch: operations["saveAssistantPreferences"];
         trace?: never;
     };
-    "/workspaces/{workspaceId}/settings/export/download": {
+    "/workspaces/{workspaceId}/assistant/references/resolve": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get: operations["downloadWorkspaceExport"];
+        get?: never;
         put?: never;
-        post?: never;
+        /** @description Resolves unsent reference descriptors against the calling member's current workspace authorization; unavailable records or lists return only a safe unavailable state without hidden data */
+        post: operations["resolveAssistantReferences"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2158,7 +1184,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["getWorkspaceCatalog"];
+        get: operations["listWorkspaceCatalogEntries"];
         put?: never;
         post: operations["createWorkspaceCatalogEntry"];
         delete?: never;
@@ -2167,16 +1193,16 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/workspaces/{workspaceId}/catalog/{entryId}/edit": {
+    "/workspaces/{workspaceId}/catalog/context": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        get: operations["getWorkspaceCatalog"];
         put?: never;
-        post: operations["updateWorkspaceCatalogEntry"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2215,6 +1241,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspaceId}/catalog/{entryId}/edit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["updateWorkspaceCatalogEntry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{workspaceId}/catalog/{entryId}/prices": {
         parameters: {
             query?: never;
@@ -2225,22 +1267,6 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["addWorkspaceCatalogPrice"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/catalog/{entryId}/prices/{priceId}/edit": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["updateWorkspaceCatalogPrice"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2263,7 +1289,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/workspaces/{workspaceId}/settings/transactions/payment-methods/check": {
+    "/workspaces/{workspaceId}/catalog/{entryId}/prices/{priceId}/edit": {
         parameters: {
             query?: never;
             header?: never;
@@ -2272,37 +1298,37 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["checkWorkspacePaymentMethod"];
+        post: operations["updateWorkspaceCatalogPrice"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/workspaces/{workspaceId}/settings/transactions/payment-methods": {
+    "/workspaces/{workspaceId}/catalog/{entryId}/unarchive": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get: operations["getWorkspacePaymentMethods"];
+        get?: never;
         put?: never;
-        post: operations["saveWorkspacePaymentMethod"];
+        post: operations["restoreWorkspaceCatalogEntry"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/workspaces/{workspaceId}/settings/audit": {
+    "/workspaces/{workspaceId}/clients": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get: operations["getWorkspaceAuditHistory"];
+        get: operations["getWorkspaceClients"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2311,14 +1337,14 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/workspaces/{workspaceId}/settings/roles": {
+    "/workspaces/{workspaceId}/clients/events": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get: operations["getWorkspaceRoles"];
+        get: operations["streamClientChanges"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2327,14 +1353,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/workspaces/{workspaceId}/settings/transactions": {
+    "/workspaces/{workspaceId}/clients/new": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get: operations["getTransactionSettings"];
+        get: operations["getNewClientContext"];
+        put?: never;
+        post: operations["createNewClient"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/clients/result": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getClientWriteResultContext"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2343,23 +1385,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/workspaces/{workspaceId}/settings/transactions/categories": {
+    "/workspaces/{workspaceId}/clients/{clientId}/customer-grant": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get: operations["getExpenseCategories"];
+        get: operations["getCustomerGrant"];
         put?: never;
-        post: operations["createExpenseCategory"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/workspaces/{workspaceId}/settings/transactions/categories/{categoryId}/rename": {
+    "/workspaces/{workspaceId}/clients/{clientId}/customer-grant/{action}": {
         parameters: {
             query?: never;
             header?: never;
@@ -2368,14 +1410,30 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["renameExpenseCategory"];
+        post: operations["manageCustomerGrant"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/workspaces/{workspaceId}/settings/transactions/categories/check": {
+    "/workspaces/{workspaceId}/clients/{clientId}/detail": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getClientDetail"];
+        put?: never;
+        post: operations["updateClientDetail"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/clients/{clientId}/detail/archive": {
         parameters: {
             query?: never;
             header?: never;
@@ -2384,14 +1442,14 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["checkExpenseCategory"];
+        post: operations["archiveClient"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/workspaces/{workspaceId}/settings/transactions/categories/{categoryId}/archive": {
+    "/workspaces/{workspaceId}/clients/{clientId}/detail/field": {
         parameters: {
             query?: never;
             header?: never;
@@ -2400,30 +1458,14 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["archiveExpenseCategory"];
+        post: operations["updateClientField"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/workspaces/{workspaceId}/transactions": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["getWorkspaceTransactions"];
-        put?: never;
-        post: operations["createWorkspaceTransaction"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/transactions/{entryId}/void": {
+    "/workspaces/{workspaceId}/clients/{clientId}/detail/onboarding": {
         parameters: {
             query?: never;
             header?: never;
@@ -2432,14 +1474,14 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["voidWorkspaceTransaction"];
+        post: operations["changeClientOnboarding"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/workspaces/{workspaceId}/transactions/{entryId}/update-field": {
+    "/workspaces/{workspaceId}/clients/{clientId}/detail/timeline": {
         parameters: {
             query?: never;
             header?: never;
@@ -2448,23 +1490,857 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["updateWorkspaceTransactionField"];
+        post: operations["addClientTimelineEntry"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/workspaces/{workspaceId}/settings/currencies": {
+    "/workspaces/{workspaceId}/clients/{clientId}/detail/unarchive": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get: operations["getWorkspaceCurrencySettings"];
+        get?: never;
         put?: never;
-        post: operations["saveWorkspaceCurrencySettings"];
+        post: operations["unarchiveClient"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/clients/{clientId}/detail/values/{fieldId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["setClientValue"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/clients/{clientId}/detail/values/{fieldId}/clear": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["clearClientValue"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/clients/{clientId}/email-verification": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getClientEmailVerification"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/clients/{clientId}/email-verification/{action}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["manageClientEmailVerification"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/engagements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getWorkspaceEngagements"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/engagements/actions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getDueActions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/engagements/actions/{engagementId}/recovery": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getDueActionRecovery"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/engagements/actions/{operation}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["mutateDueAction"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/engagements/board": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getEngagementBoard"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/engagements/board/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["moveEngagementBoardItem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/engagements/bulk-move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["bulkMoveEngagements"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/engagements/new": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getNewEngagementContext"];
+        put?: never;
+        post: operations["createNewEngagement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/engagements/{engagementId}/detail": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getEngagementDetail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/engagements/{engagementId}/detail/agreement": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["setEngagementDetailAgreement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/engagements/{engagementId}/detail/assignee": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["setEngagementDetailAssignee"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/engagements/{engagementId}/detail/name": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["setEngagementDetailName"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/engagements/{engagementId}/detail/next-action": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["setEngagementNextActionDetail"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/engagements/{engagementId}/detail/notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["setEngagementDetailNotes"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/engagements/{engagementId}/detail/quote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["setEngagementDetailQuote"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/engagements/{engagementId}/detail/stage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["moveEngagementDetail"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/engagements/{engagementId}/intake-offering": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getIntakeOfferingRequest"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getFilesListContext"];
+        put?: never;
+        post: operations["uploadFile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/files/{fileId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getFileDetailContext"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/files/{fileId}/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["downloadFile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/files/{fileId}/copy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getFileCopyContext"];
+        put?: never;
+        post: operations["copyFile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/files/{fileId}/operation/acknowledge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["acknowledgeFileUpload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/files/{fileId}/operation/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["cancelFileUpload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/files/{fileId}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getFileVersionsContext"];
+        put?: never;
+        post: operations["uploadFileVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/files/{fileId}/versions/{versionFileId}/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["downloadFileVersion"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/finance/accounts/{accountId}/movements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createFinanceMovement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/finance/accounts/{accountId}/movements/{movementId}/corrections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["correctFinanceMovement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/finance/accounts/{accountId}/transfers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createFinanceTransfer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/finance/accounts/{accountId}/transfers/{transferId}/corrections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["correctFinanceTransfer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/finance/debts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        /** @description List authorized debts and optionally eligible principal movements. Finance is optional; unavailable routes return 404. */
+        get: operations["listFinanceDebts"];
+        put?: never;
+        /** @description Record an opening debt or link a new loan to an authorized principal movement. */
+        post: operations["createFinanceDebt"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/finance/debts/movements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Record an actual principal movement, without classifying it as revenue or expense. */
+        post: operations["createFinancePrincipalMovement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/finance/debts/{debtId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                debtId: number;
+            };
+            cookie?: never;
+        };
+        get: operations["getFinanceDebt"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/finance/debts/{debtId}/repayments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                debtId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Allocate a principal movement atomically to a debt; does not create a second cash movement. */
+        post: operations["createFinanceDebtRepayment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/finance/debts/{debtId}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                debtId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Preview principal outstanding before and after repayment on the movement's effective date; no repayment is committed. */
+        post: operations["reviewFinanceDebtRepayment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/home": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getWorkspaceHome"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/lists/{list}/views": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getWorkspaceListViews"];
+        put?: never;
+        post: operations["createWorkspaceListView"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/lists/{list}/views/clear/default": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["clearWorkspaceListViewDefault"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/lists/{list}/views/columns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["setWorkspaceListColumns"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/lists/{list}/views/{viewId}/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["applyWorkspaceListView"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/lists/{list}/views/{viewId}/default": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["setWorkspaceListViewDefault"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/lists/{list}/views/{viewId}/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["deleteWorkspaceListView"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/lists/{list}/views/{viewId}/rename": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["renameWorkspaceListView"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/lists/{list}/views/{viewId}/update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["updateWorkspaceListView"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/managed-workspaces": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getManagedWorkspacesOverview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/scheduling": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listWorkspaceSchedulingResources"];
+        put?: never;
+        post: operations["createSchedulingResource"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/scheduling/bookings/{bookingId}/engagement": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["setSchedulingBookingEngagement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/scheduling/context": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getWorkspaceScheduling"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2487,22 +2363,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/workspaces/{workspaceId}/scheduling": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["getWorkspaceScheduling"];
-        put?: never;
-        post: operations["createSchedulingResource"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/workspaces/{workspaceId}/scheduling/time-zone": {
         parameters: {
             query?: never;
@@ -2513,38 +2373,6 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["updateSchedulingTimeZone"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/scheduling/{resourceId}/edit": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["updateSchedulingResource"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/scheduling/{resourceId}/working-hours": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["updateSchedulingHours"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2599,7 +2427,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/workspaces/{workspaceId}/scheduling/bookings/{bookingId}/engagement": {
+    "/workspaces/{workspaceId}/scheduling/{resourceId}/edit": {
         parameters: {
             query?: never;
             header?: never;
@@ -2608,43 +2436,417 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["setSchedulingBookingEngagement"];
+        post: operations["updateSchedulingResource"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/workspaces/{workspaceId}/clients/new": {
+    "/workspaces/{workspaceId}/scheduling/{resourceId}/working-hours": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get: operations["getNewClientContext"];
+        get?: never;
         put?: never;
-        post: operations["createNewClient"];
+        post: operations["updateSchedulingHours"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/workspaces/{workspaceId}/clients/result": {
+    "/workspaces/{workspaceId}/settings": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get: operations["getClientWriteResultContext"];
+        get: operations["getWorkspaceSettingsLanding"];
         put?: never;
         post?: never;
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/ai": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getWorkspaceAISettings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["updateWorkspaceAISettings"];
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/ai/disable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Disables the owner's saved AI preference without a deployment after explicit confirmation; explains effects on new requests and pending approvals in the UI. */
+        post: operations["disableWorkspaceAISettings"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/ai/enable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Records the owner's saved preference only after provider, model, credential and budget configuration are complete. Installation activation remains gated by release verification. */
+        post: operations["enableWorkspaceAISettings"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/ai/exceptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Owner-only server-owned assistant modification action catalog, workspace exception enablement, and named member grants; pending activation is never reported enabled */
+        get: operations["getWorkspaceAIExceptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** @description Explicit owner save of workspace exception enablement and named member grants with revision and confirmation checks; no wildcard or role-only grants */
+        patch: operations["updateWorkspaceAIExceptions"];
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/ai/skills": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Owner-only platform-maintained skill catalog with names, purposes, enabled state, and revision; exposes no conversation content */
+        get: operations["getWorkspaceAISkills"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** @description Explicit owner save of platform-maintained skill enablement with a revision check; skills provide guidance only and cannot grant authority */
+        patch: operations["updateWorkspaceAISkills"];
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/audit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getWorkspaceAuditHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/authorities/intake-email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getWorkspaceIntakeEmailAuthority"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/authorities/intake-email/clear": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["clearWorkspaceIntakeEmailAuthority"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/authorities/intake-email/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["retryIntakeEmailDeliveries"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/authorities/intake-email/save": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["saveWorkspaceIntakeEmailAuthority"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/client-fields": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getClientFields"];
+        put?: never;
+        post: operations["createClientField"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/client-fields/batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createClientFieldBatch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/client-fields/{fieldId}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["archiveClientField"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/client-fields/{fieldId}/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["deleteClientField"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/client-fields/{fieldId}/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createClientFieldOption"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/client-fields/{fieldId}/options/{optionId}/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["deleteClientFieldOption"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/client-fields/{fieldId}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["restoreClientField"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/currencies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getWorkspaceCurrencySettings"];
+        put?: never;
+        post: operations["saveWorkspaceCurrencySettings"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/deletion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getWorkspaceDeletionPreview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/deletion/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["cancelWorkspaceDeletion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/deletion/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["deleteWorkspace"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/deletion/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["scheduleWorkspaceDeletion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getWorkspaceEmailSettings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["updateWorkspaceEmailSettings"];
         trace?: never;
     };
     "/workspaces/{workspaceId}/settings/engagement-stages": {
@@ -2743,6 +2945,118 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspaceId}/settings/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getWorkspaceExportSettings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/export/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["downloadWorkspaceExport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/files/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getFilesExport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/files/export/{fileId}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["downloadExportFile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/general": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getWorkspaceGeneralSettings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["updateWorkspaceGeneralSettings"];
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/general/notification-preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["updateWorkspaceGeneralNotificationPreference"];
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/general/terminology": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["updateWorkspaceGeneralTerminology"];
+        trace?: never;
+    };
     "/workspaces/{workspaceId}/settings/intake": {
         parameters: {
             query?: never;
@@ -2753,54 +3067,6 @@ export interface paths {
         get: operations["getWorkspaceIntakeSettings"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/settings/intake/create": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["createWorkspaceIntakeLink"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/settings/intake/rotate": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["rotateWorkspaceIntakeLink"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/settings/intake/disable": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["disableWorkspaceIntakeLink"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2823,14 +3089,78 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/workspaces/{workspaceId}/clients": {
+    "/workspaces/{workspaceId}/settings/intake/create": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get: operations["getWorkspaceClients"];
+        get?: never;
+        put?: never;
+        post: operations["createWorkspaceIntakeLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/intake/disable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["disableWorkspaceIntakeLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/intake/offering": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["setPublicIntakeOffering"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/intake/rotate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["rotateWorkspaceIntakeLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/invitations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getWorkspaceInvitations"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2839,14 +3169,78 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/workspaces/{workspaceId}/engagements": {
+    "/workspaces/{workspaceId}/settings/invitations/check": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get: operations["getWorkspaceEngagements"];
+        get?: never;
+        put?: never;
+        post: operations["checkWorkspaceInvitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/invitations/create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createWorkspaceInvitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/invitations/resend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["resendWorkspaceInvitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/invitations/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["revokeWorkspaceInvitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/managed-workspaces/preset-invitations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getPresetInvitationContext"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2855,7 +3249,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/workspaces/{workspaceId}/engagements/bulk-move": {
+    "/workspaces/{workspaceId}/settings/managed-workspaces/preset-invitations/review": {
         parameters: {
             query?: never;
             header?: never;
@@ -2864,30 +3258,14 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["bulkMoveEngagements"];
+        post: operations["reviewPresetInvitation"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/workspaces/{workspaceId}/clients/{clientId}/detail": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["getClientDetail"];
-        put?: never;
-        post: operations["updateClientDetail"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/clients/{clientId}/detail/field": {
+    "/workspaces/{workspaceId}/settings/managed-workspaces/preset-invitations/send": {
         parameters: {
             query?: never;
             header?: never;
@@ -2896,229 +3274,21 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["updateClientField"];
+        post: operations["sendPresetInvitation"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/workspaces/{workspaceId}/clients/{clientId}/detail/values/{fieldId}": {
+    "/workspaces/{workspaceId}/settings/managed-workspaces/presets": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get?: never;
-        put?: never;
-        post: operations["setClientValue"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/clients/{clientId}/detail/values/{fieldId}/clear": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["clearClientValue"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/clients/{clientId}/detail/timeline": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["addClientTimelineEntry"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/clients/{clientId}/detail/archive": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["archiveClient"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/clients/{clientId}/detail/unarchive": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["unarchiveClient"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/settings/client-fields": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["getClientFields"];
-        put?: never;
-        post: operations["createClientField"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/settings/client-fields/batch": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["createClientFieldBatch"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/settings/client-fields/{fieldId}/archive": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["archiveClientField"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/settings/client-fields/{fieldId}/restore": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["restoreClientField"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/settings/client-fields/{fieldId}/delete": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["deleteClientField"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/settings/client-fields/{fieldId}/options": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["createClientFieldOption"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/settings/client-fields/{fieldId}/options/{optionId}/delete": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["deleteClientFieldOption"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/engagements/new": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["getNewEngagementContext"];
-        put?: never;
-        post: operations["createNewEngagement"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/engagements/board": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["getEngagementBoard"];
+        get: operations["getManagementPresets"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3127,30 +3297,14 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/workspaces/{workspaceId}/engagements/board/move": {
+    "/workspaces/{workspaceId}/settings/managed-workspaces/presets/apply/{targetId}": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get?: never;
-        put?: never;
-        post: operations["moveEngagementBoardItem"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/engagements/{engagementId}/detail": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["getEngagementDetail"];
+        get: operations["getPresetApplyContext"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3159,7 +3313,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/workspaces/{workspaceId}/engagements/{engagementId}/detail/name": {
+    "/workspaces/{workspaceId}/settings/managed-workspaces/presets/apply/{targetId}/apply": {
         parameters: {
             query?: never;
             header?: never;
@@ -3168,14 +3322,14 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["setEngagementDetailName"];
+        post: operations["applyPreset"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/workspaces/{workspaceId}/engagements/{engagementId}/detail/notes": {
+    "/workspaces/{workspaceId}/settings/managed-workspaces/presets/apply/{targetId}/preview": {
         parameters: {
             query?: never;
             header?: never;
@@ -3184,30 +3338,30 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["setEngagementDetailNotes"];
+        post: operations["previewPresetApply"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/workspaces/{workspaceId}/engagements/{engagementId}/detail/stage": {
+    "/workspaces/{workspaceId}/settings/managed-workspaces/{targetId}/connections": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        get: operations["getManagedConnections"];
         put?: never;
-        post: operations["moveEngagementDetail"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/workspaces/{workspaceId}/engagements/{engagementId}/detail/next-action": {
+    "/workspaces/{workspaceId}/settings/managed-workspaces/{targetId}/connections/apply": {
         parameters: {
             query?: never;
             header?: never;
@@ -3216,14 +3370,14 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["setEngagementNextActionDetail"];
+        post: operations["applyManagedConnection"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/workspaces/{workspaceId}/engagements/{engagementId}/detail/quote": {
+    "/workspaces/{workspaceId}/settings/managed-workspaces/{targetId}/connections/remove": {
         parameters: {
             query?: never;
             header?: never;
@@ -3232,30 +3386,46 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["setEngagementDetailQuote"];
+        post: operations["removeManagedConnection"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/workspaces/{workspaceId}/engagements/{engagementId}/detail/agreement": {
+    "/workspaces/{workspaceId}/settings/managed-workspaces/{targetId}/features": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        get: operations["getManagedFeatures"];
         put?: never;
-        post: operations["setEngagementDetailAgreement"];
+        post: operations["setManagedFeatureRestriction"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/workspaces/{workspaceId}/engagements/{engagementId}/detail/assignee": {
+    "/workspaces/{workspaceId}/settings/managed-workspaces/{targetId}/grants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getManagedGrantsContext"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/managed-workspaces/{targetId}/grants/apply": {
         parameters: {
             query?: never;
             header?: never;
@@ -3264,7 +3434,375 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["setEngagementDetailAssignee"];
+        post: operations["applyManagedGrants"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/managed-workspaces/{targetId}/grants/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["previewManagedGrants"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/managed-workspaces/{targetId}/limits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getManagedLimits"];
+        put?: never;
+        post: operations["saveManagedLimits"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/managed-workspaces/{targetId}/limits/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["applyManagedLimits"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/managed-workspaces/{targetId}/limits/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["previewManagedLimits"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/member-tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getWorkspaceMemberTokens"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/member-tokens/create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createWorkspaceMemberToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/member-tokens/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["revokeWorkspaceMemberToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/member-tokens/update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["updateWorkspaceMemberToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getWorkspaceMembers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/members/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["removeWorkspaceMember"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/members/role": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["changeWorkspaceMemberRole"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/ownership": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getOwnershipContext"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/ownership/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["acceptOwnershipTransfer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/ownership/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["cancelOwnershipTransfer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/ownership/leave": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["leaveWorkspace"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/ownership/oidc-begin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["beginOwnershipOIDC"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/ownership/propose": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["proposeOwnershipTransfer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/provisioning": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getWorkspaceProvisioning"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/provisioning/create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createProvisioningCredential"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/provisioning/default-role": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["setProvisioningDefaultRole"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/provisioning/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["revokeProvisioningCredential"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/reminder-authority": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getWorkspaceReminderAuthority"];
+        put?: never;
+        post: operations["updateWorkspaceReminderAuthority"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/roles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getWorkspaceRoles"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3287,22 +3825,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/workspaces/{workspaceId}/settings/roles/{roleId}/detail/preview": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["previewRoleDetail"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/workspaces/{workspaceId}/settings/roles/{roleId}/detail/apply": {
         parameters: {
             query?: never;
@@ -3319,14 +3841,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/workspaces/{workspaceId}/engagements/actions": {
+    "/workspaces/{workspaceId}/settings/roles/{roleId}/detail/preview": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get: operations["getDueActions"];
+        get?: never;
+        put?: never;
+        post: operations["previewRoleDetail"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getWorkspaceAPITokens"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3335,7 +3873,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/workspaces/{workspaceId}/engagements/actions/{operation}": {
+    "/workspaces/{workspaceId}/settings/tokens/create": {
         parameters: {
             query?: never;
             header?: never;
@@ -3344,21 +3882,37 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["mutateDueAction"];
+        post: operations["createWorkspaceAPIToken"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/workspaces/{workspaceId}/engagements/actions/{engagementId}/recovery": {
+    "/workspaces/{workspaceId}/settings/tokens/revoke": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get: operations["getDueActionRecovery"];
+        get?: never;
+        put?: never;
+        post: operations["revokeWorkspaceAPIToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/transactions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getTransactionSettings"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3367,23 +3921,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/workspaces/{workspaceId}/lists/{list}/views": {
+    "/workspaces/{workspaceId}/settings/transactions/categories": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get: operations["getWorkspaceListViews"];
+        get: operations["getExpenseCategories"];
         put?: never;
-        post: operations["createWorkspaceListView"];
+        post: operations["createExpenseCategory"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/workspaces/{workspaceId}/lists/{list}/views/columns": {
+    "/workspaces/{workspaceId}/settings/transactions/categories/check": {
         parameters: {
             query?: never;
             header?: never;
@@ -3392,14 +3946,14 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["setWorkspaceListColumns"];
+        post: operations["checkExpenseCategory"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/workspaces/{workspaceId}/lists/{list}/views/{viewId}/update": {
+    "/workspaces/{workspaceId}/settings/transactions/categories/{categoryId}/archive": {
         parameters: {
             query?: never;
             header?: never;
@@ -3408,14 +3962,14 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["updateWorkspaceListView"];
+        post: operations["archiveExpenseCategory"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/workspaces/{workspaceId}/lists/{list}/views/{viewId}/apply": {
+    "/workspaces/{workspaceId}/settings/transactions/categories/{categoryId}/rename": {
         parameters: {
             query?: never;
             header?: never;
@@ -3424,14 +3978,30 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["applyWorkspaceListView"];
+        post: operations["renameExpenseCategory"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/workspaces/{workspaceId}/lists/{list}/views/{viewId}/rename": {
+    "/workspaces/{workspaceId}/settings/transactions/payment-methods": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getWorkspacePaymentMethods"];
+        put?: never;
+        post: operations["saveWorkspacePaymentMethod"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/transactions/payment-methods/check": {
         parameters: {
             query?: never;
             header?: never;
@@ -3440,87 +4010,21 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["renameWorkspaceListView"];
+        post: operations["checkWorkspacePaymentMethod"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/workspaces/{workspaceId}/lists/{list}/views/{viewId}/delete": {
+    "/workspaces/{workspaceId}/settings/webhooks": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get?: never;
-        put?: never;
-        post: operations["deleteWorkspaceListView"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/lists/{list}/views/{viewId}/default": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["setWorkspaceListViewDefault"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/lists/{list}/views/clear/default": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["clearWorkspaceListViewDefault"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/settings/ai/skills": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** @description Owner-only platform-maintained skill catalog with names, purposes, enabled state, and revision; exposes no conversation content */
-        get: operations["getWorkspaceAISkills"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        /** @description Explicit owner save of platform-maintained skill enablement with a revision check; skills provide guidance only and cannot grant authority */
-        patch: operations["updateWorkspaceAISkills"];
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/assistant": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["getAssistantContext"];
+        get: operations["getWorkspaceWebhooks"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3529,43 +4033,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/workspaces/{workspaceId}/assistant/conversations": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** @description List the calling author's private conversations, including deletion-pending entries with content hidden for retry. Conversations expire after 90 days of inactivity; deletion does not erase encrypted backups or provider logs immediately. */
-        get: operations["listAssistantConversations"];
-        put?: never;
-        post: operations["createAssistantConversation"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/assistant/conversations/{conversationId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** @description Read the calling author's active private conversation; deletion-pending and deleted conversations are inaccessible. Unresolved restore replay keeps private conversations unavailable with 503 assistant-recovery-required. */
-        get: operations["getAssistantConversation"];
-        put?: never;
-        post?: never;
-        /** @description Request deletion of one of the calling author's private conversations. Deletion becomes inaccessible immediately, cancels pending approvals, requests active-run cancellation, and records a durable workspace+conversation tombstone before removing content. Active database content is removed only after a known terminal/canceled state and known billable outcome; otherwise the conversation stays deletion_pending and retry/reconciliation uses the same deletion identity without revival. Conversations also expire after 90 days without user or assistant activity; pending approval alone does not reset the clock. Deletion does not immediately erase encrypted backups, provider logs, or legal-hold copies. */
-        delete: operations["deleteAssistantConversation"];
-        options?: never;
-        head?: never;
-        /** @description Rename one of the calling author's active private conversations */
-        patch: operations["renameAssistantConversation"];
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/assistant/conversations/{conversationId}/messages": {
+    "/workspaces/{workspaceId}/settings/webhooks/create": {
         parameters: {
             query?: never;
             header?: never;
@@ -3574,15 +4042,14 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Persists the user message and durable start intent/run ID before worker dispatch; repeated clientRequestId returns the same run without dispatching a duplicate */
-        post: operations["sendAssistantMessage"];
+        post: operations["createWorkspaceWebhook"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/workspaces/{workspaceId}/assistant/conversations/{conversationId}/stop": {
+    "/workspaces/{workspaceId}/settings/webhooks/{webhookId}/delete": {
         parameters: {
             query?: never;
             header?: never;
@@ -3591,40 +4058,21 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Prevents new generation or protected operations for the run; already committed or in-flight actions are not claimed undone */
-        post: operations["stopAssistantRun"];
+        post: operations["deleteWorkspaceWebhook"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/workspaces/{workspaceId}/assistant/conversations/{conversationId}/resume": {
+    "/workspaces/{workspaceId}/settings/webhooks/{webhookId}/deliveries": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get?: never;
-        put?: never;
-        /** @description Explicit same-user resume from a fresh active session after delegated authority expired or AI was disabled; reuses the same run and start intent */
-        post: operations["resumeAssistantRun"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/assistant/conversations/{conversationId}/tools/{callId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** @description Authorized on-demand arguments and result details for one tool call in the caller's private conversation; rechecks current author access and tool permission and never returns credentials */
-        get: operations["getAssistantToolDetail"];
+        get: operations["getWebhookDeliveries"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3633,41 +4081,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/workspaces/{workspaceId}/assistant/conversations/{conversationId}/stream": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** @description SSE snapshot of persisted conversation state followed by persisted run events; reconnect restores saved progress without replaying the run */
-        get: operations["streamAssistantConversation"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/assistant/conversations/{conversationId}/approvals": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** @description Pending and decided approval cards for the caller's private conversation; no arguments are returned to anyone else */
-        get: operations["listAssistantApprovals"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/assistant/conversations/{conversationId}/approvals/{approvalId}/decision": {
+    "/workspaces/{workspaceId}/settings/webhooks/{webhookId}/rotate": {
         parameters: {
             query?: never;
             header?: never;
@@ -3676,33 +4090,34 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Explicitly approves or rejects one exact proposal. Approval rechecks session, membership, permission, AI policy, mode and record preconditions at decision and dispatch; changed state replaces the proposal and duplicate decisions never execute twice */
-        post: operations["decideAssistantApproval"];
+        post: operations["rotateWorkspaceWebhookSecret"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/workspaces/{workspaceId}/assistant/preferences": {
+    "/workspaces/{workspaceId}/stripe": {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                workspaceId: number;
+            };
             cookie?: never;
         };
-        /** @description Member's own default model and supported reasoning preference for this workspace; unauthorized members see no model details and unavailable selections require explicit reselection */
-        get: operations["getAssistantPreferences"];
+        /** @description Read one page of Stripe intake reviews. Requires finance_accounts:read; connection details require webhooks:manage. */
+        get: operations["getStripeSettings"];
         put?: never;
-        post?: never;
+        /** @description Connect a Stripe account. The endpoint token is returned only once. */
+        post: operations["connectStripe"];
         delete?: never;
         options?: never;
         head?: never;
-        /** @description Saves the member's own default model and supported reasoning level after rechecking live membership, access and workspace allowlist */
-        patch: operations["saveAssistantPreferences"];
+        patch?: never;
         trace?: never;
     };
-    "/workspaces/{workspaceId}/assistant/conversations/{conversationId}/model": {
+    "/workspaces/{workspaceId}/stripe/disconnect": {
         parameters: {
             query?: never;
             header?: never;
@@ -3711,15 +4126,14 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Explicitly overrides one conversation's model and supported reasoning level after rechecking live access and allowlist; rejects disallowed/unavailable models and active-run changes, never substituting silently */
-        post: operations["setAssistantConversationModel"];
+        post: operations["disconnectStripe"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/workspaces/{workspaceId}/assistant/conversations/{conversationId}/mode": {
+    "/workspaces/{workspaceId}/stripe/reviews/{reviewId}/reconcile": {
         parameters: {
             query?: never;
             header?: never;
@@ -3728,15 +4142,31 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Select Require approval, Auto, or Unrestricted for one conversation after rechecking live access and grants; Unrestricted requires both Auto and Unrestricted grants and confirmed activation, locks active runs and records a truthful audit event */
-        post: operations["setAssistantConversationMode"];
+        /** @description Record a manual review status and note; does not create financial movements. */
+        post: operations["reconcileStripeReview"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/workspaces/{workspaceId}/assistant/references/resolve": {
+    "/workspaces/{workspaceId}/transactions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getWorkspaceTransactions"];
+        put?: never;
+        post: operations["createWorkspaceTransaction"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/transactions/{entryId}/update-field": {
         parameters: {
             query?: never;
             header?: never;
@@ -3745,15 +4175,14 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Resolves unsent reference descriptors against the calling member's current workspace authorization; unavailable records or lists return only a safe unavailable state without hidden data */
-        post: operations["resolveAssistantReferences"];
+        post: operations["updateWorkspaceTransactionField"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/workspaces/{workspaceId}/assistant/budget/reconcile": {
+    "/workspaces/{workspaceId}/transactions/{entryId}/void": {
         parameters: {
             query?: never;
             header?: never;
@@ -3762,181 +4191,2034 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Owner reconciliation of a held or unknown AI budget reservation
-         * @description Owner-only atomic reconciliation of a held or unknown reservation, or documented provider billing correction. Records a redacted audit event.
-         */
-        post: operations["reconcileAssistantBudget"];
+        post: operations["voidWorkspaceTransaction"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/settings/ai/exceptions": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** @description Owner-only server-owned assistant modification action catalog, workspace exception enablement, and named member grants; pending activation is never reported enabled */
-        get: operations["getWorkspaceAIExceptions"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        /** @description Explicit owner save of workspace exception enablement and named member grants with revision and confirmation checks; no wildcard or role-only grants */
-        patch: operations["updateWorkspaceAIExceptions"];
         trace?: never;
     };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        Session: {
-            userId: number;
-            sessionId: string;
+        AccountContext: {
+            notificationPreferences: components["schemas"]["NotificationPreference"][];
+            user: components["schemas"]["AccountUser"];
+        };
+        AccountSession: {
+            /** @enum {string} */
+            authMethod: "local" | "oidc";
+            /** Format: date-time */
+            createdAt: string;
             /** Format: date-time */
             expiresAt: string;
+            id: string;
+            oidcProviderId: string | null;
         };
-        ShellWorkspace: {
-            id: number;
-            name: string;
-            role: string;
-            locale: string;
-            permissions: string[];
-            features: string[];
+        AccountSessionsContext: {
+            currentSessionId: string;
+            sessions: components["schemas"]["AccountSession"][];
         };
-        ShellUser: {
-            id: number;
-            email: string;
+        AccountUser: {
             displayName: string;
+            email: string;
+            id: number;
             locale: string;
+            /** @enum {string} */
+            theme: "system" | "light" | "dark";
             timezone: string;
-            theme: string;
         };
-        ShellContext: {
-            user: components["schemas"]["ShellUser"];
-            sessionId: string;
-            /** Format: date-time */
-            expiresAt: string;
-            workspaces: components["schemas"]["ShellWorkspace"][];
-            currentWorkspace: components["schemas"]["ShellWorkspace"] | null;
-            currentWorkspaceId: number | null;
-            canCreateWorkspace: boolean;
+        AddClientTimelineRequest: {
+            channel?: string;
+            correctsId?: string | null;
+            direction?: string;
+            requestKey?: string;
+            text?: string;
+            type?: string;
         };
-        Problem: {
-            type: string;
+        ApplyListViewRequest: {
+            q?: string;
+        };
+        ArchiveCatalogEntryRequest: {
+            /** @constant */
+            archived: true;
+        };
+        ArchiveCatalogEntryResult: {
+            archived: boolean;
+        };
+        ArchiveEngagementStageRequest: {
+            confirm: boolean;
+        };
+        AssistantApproval: {
+            arguments: Record<string, never>;
+            consequences: string;
+            createdAt: string;
+            decidedAt?: string;
+            decision?: string;
+            errorCode?: string;
+            exceptionCatalogVersion?: string;
+            exceptionUsed?: boolean;
+            finishedAt?: string;
+            id: string;
+            /** @enum {string} */
+            mode?: "require_approval" | "auto" | "unrestricted";
+            operation: string;
+            operationId: string;
+            outcome?: string;
+            /** @enum {string} */
+            outcomeState: "known" | "unknown";
+            preconditionSummary: string;
+            riskCategory?: string;
+            /** @enum {string} */
+            riskClass?: "ordinary" | "high_risk" | "unclassified";
+            /** @enum {string} */
+            status: "pending" | "approved" | "rejected" | "canceled" | "superseded" | "completed" | "failed" | "unknown";
+            /** Format: int64 */
+            targetKey?: number;
+            targetSummary: string;
+            targetType?: string;
             title: string;
-            status: number;
-            detail: string;
-            instance: string;
+            toolName: string;
+            updatedAt: string;
+        };
+        AssistantApprovalDecisionRequest: {
+            /** @enum {string} */
+            decision: "approve" | "reject";
+        };
+        AssistantApprovalList: {
+            approvals: components["schemas"]["AssistantApproval"][];
+        };
+        AssistantBudgetReconciliation: {
+            /** Format: int64 */
+            actualCents: number;
+            /** Format: int64 */
+            estimatedCents: number;
+            outcome: string;
+            /** Format: int64 */
+            overageCents: number;
+            /** Format: int64 */
+            releasedCents: number;
+            /** Format: int64 */
+            reservationId: number;
+            /** Format: int64 */
+            reservedCents: number;
+            /** @enum {string} */
+            status: "held" | "unknown" | "settled" | "released";
+        };
+        AssistantContext: {
+            activationGateOpen: boolean;
+            /** @description Whether the caller currently holds a live Auto mode grant and AI access. */
+            autoAllowed?: boolean;
+            /** @description Safe explanation when Auto mode is unavailable to the caller. */
+            autoReason?: string;
+            available: boolean;
+            budget?: components["schemas"]["WorkspaceAIBudgetUsage"];
+            canUse: boolean;
+            /** @description Approved, workspace-enabled, member-granted exceptions that may skip confirmation only in active Unrestricted mode. */
+            exceptionScope?: {
+                action: string;
+                riskCategory?: string;
+                riskClass: string;
+                title: string;
+            }[];
+            /** @enum {string} */
+            mode: "require_approval";
+            model: string;
+            /** @enum {string} */
+            modelState: "available" | "unavailable";
+            models: components["schemas"]["WorkspaceAIModelOption"][];
+            provider: string;
+            /** @description restore_replay_required keeps private conversations unavailable until restore deletion tombstone replay is proven. */
+            reason?: string;
+            reasoningLevel: string;
+            /** @enum {string} */
+            status: "disabled" | "configuration_incomplete" | "ready" | "unavailable" | "activation_blocked" | "enabled";
+            /** @description Whether the caller currently holds live Auto and Unrestricted mode grants and AI access. */
+            unrestrictedAllowed?: boolean;
+            /** @description Safe explanation when Unrestricted mode is unavailable to the caller. */
+            unrestrictedReason?: string;
+        };
+        AssistantConversationDeletion: {
+            activeRunId?: string;
+            /** @enum {string} */
+            deletionState: "deletion_pending" | "deleted";
+            id: string;
+            reconciliationRequired: boolean;
+        };
+        AssistantConversationList: {
+            conversations: components["schemas"]["AssistantConversationSummary"][];
+            limit: number;
+            page: number;
+            total: number;
+        };
+        AssistantConversationModeRequest: {
+            /** @description Required true when activating Unrestricted mode after the confirmation warning naming the conversation and its consequences. */
+            confirmed?: boolean;
+            /** @enum {string} */
+            mode: "require_approval" | "auto" | "unrestricted";
+        };
+        AssistantConversationModelRequest: {
+            model: string;
+            reasoningLevel: string;
+        };
+        AssistantConversationSummary: {
+            activeRunId?: string;
+            /** @enum {string} */
+            activeStatus?: "connecting" | "generating" | "reconnecting";
+            createdAt: string;
+            /**
+             * @description deletion_pending hides title/model and blocks access while cancellation or unknown outcomes reconcile; deleted content is removed from the active database but not immediately from backups or provider logs.
+             * @enum {string}
+             */
+            deletionState: "active" | "deletion_pending" | "deleted";
+            id: string;
+            lastActivityAt: string;
+            /** @enum {string} */
+            mode: "require_approval" | "auto" | "unrestricted";
+            /** @description Why a conversation returned to Require approval, such as auto_revoked, unrestricted_revoked, unrestricted_switched, access_revoked, or ai_disabled. */
+            modeReason?: string;
+            model: string;
+            /** @enum {string} */
+            modelState: "available" | "unavailable";
+            reasoningLevel: string;
+            /** @enum {string} */
+            runStatus?: "connecting" | "generating" | "reconnecting" | "stopped" | "failed" | "outcome_unknown" | "completed";
+            title: string;
+            updatedAt: string;
+        };
+        AssistantConversationView: {
+            approvals: components["schemas"]["AssistantApproval"][];
+            conversation: components["schemas"]["AssistantConversationSummary"];
+            /** Format: int64 */
+            lastEventId: number;
+            messages: components["schemas"]["AssistantMessage"][];
+            run?: components["schemas"]["AssistantRun"];
+            stopDoesNotUndo: boolean;
+            toolCalls: components["schemas"]["AssistantToolCall"][];
+        };
+        AssistantMessage: {
+            content: string;
+            createdAt: string;
+            id: string;
+            references?: components["schemas"]["AssistantReferenceView"][];
+            role: string;
+            status: string;
+        };
+        AssistantPreferences: {
+            accessGranted: boolean;
+            accessSource: string;
+            canUse: boolean;
+            defaultModel: string;
+            defaultReasoningLevel: string;
+            /** @description Empty when no preference is saved or the saved preference requires explicit reselection; disallowed models are never echoed. */
+            model: string;
+            models: components["schemas"]["WorkspaceAIModelOption"][];
+            reason?: string;
+            reasoningLevel: string;
+            /** @enum {string} */
+            selectionState: "unset" | "ok" | "selection_required";
+            /** Format: int64 */
+            workspaceId: number;
+        };
+        AssistantPreferencesRequest: {
+            model: string;
+            reasoningLevel: string;
+        };
+        AssistantReferenceInput: {
+            id?: string;
+            /** @enum {string} */
+            kind: "record" | "list";
+            query?: string;
+            /** @enum {string} */
+            type: "client" | "engagement" | "file" | "clients" | "engagements" | "files" | "transactions";
+        };
+        AssistantReferenceResolveResponse: {
+            references: components["schemas"]["AssistantReferenceView"][];
+        };
+        AssistantReferenceView: {
+            available: boolean;
+            /** @enum {string} */
+            kind: "record" | "list";
+            label?: string;
+            summary?: string;
+            /** @enum {string} */
+            type: "client" | "engagement" | "file" | "clients" | "engagements" | "files" | "transactions";
+        };
+        AssistantRun: {
+            budgetState: string;
+            createdAt: string;
+            dispatchState: string;
+            errorCode?: string;
+            finishedAt?: string;
+            id: string;
+            /** @enum {string} */
+            outcomeState: "known" | "unknown";
+            /** Format: int64 */
+            reservedBudgetCents: number;
+            /** @enum {string} */
+            status: "connecting" | "generating" | "reconnecting" | "stopped" | "failed" | "outcome_unknown" | "completed";
+            updatedAt: string;
+        };
+        AssistantRunActionRequest: {
+            runId: string;
+        };
+        AssistantToolCall: {
+            callId: string;
+            createdAt: string;
+            errorCode?: string;
+            finishedAt?: string;
+            /** @enum {string} */
+            status: "pending" | "awaiting_approval" | "completed" | "failed" | "unknown";
+            summary: string;
+            title: string;
+            toolName: string;
+            updatedAt: string;
+        };
+        AssistantToolDetail: {
+            arguments: Record<string, never>;
+            callId: string;
+            createdAt: string;
+            detail?: Record<string, never>;
+            errorCode?: string;
+            finishedAt?: string;
+            /** @enum {string} */
+            status: "pending" | "awaiting_approval" | "completed" | "failed" | "unknown";
+            summary: string;
+            title: string;
+            toolName: string;
+            updatedAt: string;
+        };
+        AttestWorkspaceCreatorRequest: {
+            attested: boolean;
+            reference: string;
+            /** Format: int64 */
+            userId: number;
+            /** Format: int64 */
+            workspaceId: number;
+        };
+        AttestWorkspaceCreatorResult: {
+            recorded: boolean;
+        };
+        AuditHistoryContext: {
+            events: components["schemas"]["AuditHistoryEvent"][];
+            workspaceId: number;
+        };
+        AuditHistoryEvent: {
+            action: string;
+            /** @description Sanitized assistant mode: require_approval, auto, unrestricted, or empty. */
+            actionMode: string;
+            actorEmail: string;
+            actorUserId: number;
+            /** @description True for assistant.* events; AI fields are projected from allowlisted, sanitized metadata. */
+            aiAction: boolean;
+            /** @description Sanitized approval decision: approved, rejected, auto, pending, canceled, superseded, or empty. */
+            approvalDecision: string;
+            authMethod: string;
+            categoryName: string;
+            categoryNewName: string;
+            categoryPreviousName: string;
+            createdAt: string;
+            eventType: string;
+            /** @description True only when sanitized metadata records an assistant action exception use. */
+            exceptionUsed: boolean;
+            /** @description Sanitized AI operation or tool identifier; empty for non-AI events or missing legacy metadata. */
+            operation: string;
+            outcome: string;
+            targetLabel: string;
+            targetType: string;
+        };
+        BookSchedulingRequest: {
+            engagementId?: string | null;
+            entryId: string;
+            start: string;
+        };
+        BulkMoveEngagementsRequest: {
+            confirm: boolean;
+            engagementIds: string[];
+            stageId: string;
+        };
+        BulkMoveEngagementsResult: {
+            moved: number;
+            stageId: string;
+        };
+        CancelWorkspaceDeletionResult: {
+            canceled: boolean;
+            workspaceId: number;
+        };
+        CatalogCurrency: {
             code: string;
-            requestId: string;
+            decimals: number;
+            default: boolean;
         };
-        HomeAction: {
-            clientId: string;
-            clientName: string;
-            engagementId: string;
-            engagementName: string;
-            text: string;
-            dueDate: string;
-            overdue: boolean;
-        };
-        HomeStage: {
+        CatalogEntry: {
+            archived: boolean;
+            durationMinutes?: number | null;
             id: string;
             name: string;
-            count: number | null;
+            prices: components["schemas"]["CatalogPrice"][];
+            revision: number;
         };
-        HomeActivity: {
-            /** @enum {string} */
-            kind: "client_timeline" | "engagement_move";
-            clientId: string | null;
-            clientName: string;
-            engagementId: string | null;
-            engagementName: string;
-            type: string;
-            text: string;
-            fromStageName: string;
-            toStageName: string;
+        CatalogEntryActionResult: {
+            entryId: string;
+        };
+        CatalogEntryResult: {
+            entry: components["schemas"]["CatalogEntry"];
+        };
+        CatalogPrice: {
+            amount?: string | null;
+            currency: string;
+            eligibility: string;
+            id: string;
+            mode: string;
+            revision: number;
+            variant: string;
+        };
+        CatalogPriceActionResult: {
+            entryId: string;
+            priceId: string;
+        };
+        CatalogPriceInput: {
+            amount?: string | null;
+            currency?: string;
+            eligibility?: string;
+            mode?: string;
+            variant?: string;
+        };
+        CatalogPriceResult: {
+            price: components["schemas"]["CatalogPrice"];
+        };
+        ChangeExpenseCategoryRequest: {
+            name: string;
+        };
+        ChangeExpenseCategoryResult: {
+            category?: components["schemas"]["ExpenseCategoryItem"] | null;
+            saved: boolean;
+        };
+        ClearClientValueRequest: {
+            version: number;
+        };
+        ClientDetailChoice: {
+            label: string;
+            value: string;
+        };
+        ClientDetailClient: {
+            archivedAt?: string | null;
             createdAt: string;
+            displayName: string;
+            email: string;
+            id: string;
+            notes: string;
+            phone: string;
+            possibleDuplicate: boolean;
+            updatedAt: string;
+            version: number;
         };
-        WorkspaceHome: {
+        ClientDetailContext: {
+            canArchive: boolean;
+            canCreateEngagement: boolean;
+            canManageFields: boolean;
+            canReadStages: boolean;
+            canRestore: boolean;
+            canUpdate: boolean;
+            canUpdateOnboarding?: boolean;
+            canVerifyEmail: boolean;
+            client: components["schemas"]["ClientDetailClient"];
+            customValues: components["schemas"]["ClientDetailValue"][];
+            customValuesVisible: boolean;
+            emailVerification: components["schemas"]["ClientEmailVerification"] | null;
+            engagements: components["schemas"]["ClientDetailEngagement"][];
+            engagementsEnabled: boolean;
+            hasOpenStage: boolean;
+            locale: string;
+            onboarding?: {
+                activated: boolean;
+                agreement: boolean;
+                history: {
+                    actorId: string | null;
+                    actorName?: string;
+                    /** Format: date-time */
+                    createdAt: string;
+                    engagementId?: string;
+                    evidenceReference?: string;
+                    evidenceType?: string;
+                    type: string;
+                }[];
+                orientation: boolean;
+                payment: boolean;
+                status: string;
+                welcome: boolean;
+            };
+            onboardingTransactions?: boolean;
+            timeline: components["schemas"]["ClientDetailTimelineEntry"][];
+            timelineHasMore: boolean;
+            timelinePage: number;
+            workItemLabelPlural?: string;
+            workItemLabelSingular?: string;
             workspaceId: number;
-            workspaceName: string;
-            permissions: string[];
-            overdueCount: number;
-            todayCount: number;
-            actionsAvailable: boolean;
-            dueActions: components["schemas"]["HomeAction"][];
-            stagesAvailable: boolean;
-            stages: components["schemas"]["HomeStage"][];
-            activityAvailable: boolean;
-            activity: components["schemas"]["HomeActivity"][];
         };
-        SetupStatus: {
-            available: boolean;
-            setupTokenRequired: boolean;
-            csrfToken: string;
+        ClientDetailEngagement: {
+            id: string;
+            name: string;
+            stageId: string;
+            stageName: string;
+            open: boolean;
+            nextActionText: string;
+            nextActionDueDate: string;
+            nextActionOwner: string;
+        };
+        ClientDetailResult: {
+            client: components["schemas"]["ClientDetailClient"];
+        };
+        ClientDetailTimelineEntry: {
+            authorEmail: string;
+            channel: string;
+            correctsId?: string | null;
+            correctsPage?: number;
+            createdAt: string;
+            direction: string;
+            id: string;
+            text: string;
+            type: string;
+        };
+        ClientDetailValidationProblem: {
+            code: string;
+            detail: string;
+            fields?: {
+                [key: string]: string;
+            };
+            instance: string;
+            requestId: string;
+            status: number;
+            title: string;
+            type: string;
+        };
+        ClientDetailValue: {
+            choices: components["schemas"]["ClientDetailChoice"][];
+            displayValue: string;
+            fieldId: string;
+            label: string;
+            type: string;
+            value?: string | null;
+        };
+        ClientEmailVerification: {
+            challengeState: string;
+            method: string;
+            verified: boolean;
+            /** Format: date-time */
+            verifiedAt: string | null;
+        };
+        ClientField: {
+            choices: components["schemas"]["ClientFieldChoice"][];
+            id: string;
+            label: string;
+            type: string;
+        };
+        ClientFieldChoice: {
+            label: string;
+            value: string;
+        };
+        ClientFieldValidationProblem: {
+            code: string;
+            detail: string;
+            fields: {
+                [key: string]: string;
+            };
+            instance: string;
+            requestId: string;
+            status: number;
+            title: string;
+            type: string;
+        };
+        ClientFilter: {
+            field: string;
+            op: string;
+            value: string;
+        };
+        ClientItem: {
+            archivedAt: string;
+            createdAt: string;
+            customValues: {
+                [key: string]: string;
+            };
+            displayName: string;
+            email: string;
+            id: string;
+            notes: string;
+            phone: string;
+            possibleDuplicate: boolean;
+            updatedAt: string;
+        };
+        ClientSettingsChangeResult: {
+            field?: components["schemas"]["ClientSettingsFieldItem"] | null;
+            option?: components["schemas"]["ClientSettingsOptionItem"] | null;
+            saved: boolean;
+        };
+        ClientSettingsContext: {
+            canArchive: boolean;
+            canCreate: boolean;
+            canDelete: boolean;
+            canRead: boolean;
+            canRestore: boolean;
+            fields: components["schemas"]["ClientSettingsFieldItem"][];
+            workspaceId: number;
+        };
+        ClientSettingsFieldItem: {
+            archived: boolean;
+            id: string;
+            label: string;
+            options: components["schemas"]["ClientSettingsOptionItem"][];
+            type: string;
+        };
+        ClientSettingsOptionItem: {
+            id: string;
+            label: string;
+        };
+        ClientTimelineResult: {
+            timelineEntry: components["schemas"]["ClientDetailTimelineEntry"];
+        };
+        ClientWriteResultContext: {
+            workspaceId: number;
+        };
+        ClientsContext: {
+            archived: string;
+            archivedCount: number;
+            canArchive: boolean;
+            canCreate: boolean;
+            canDelete: boolean;
+            canRestore: boolean;
+            canUpdate: boolean;
+            clients: components["schemas"]["ClientItem"][];
+            facets?: components["schemas"]["ListFacets"];
+            fields: components["schemas"]["ClientField"][];
+            filters: components["schemas"]["ClientFilter"][];
+            limit: number;
+            locale: string;
+            match: string;
+            page: number;
+            total: number;
+            totalAll: number;
+            workspaceId: number;
+        };
+        CompleteEmailVerificationResponse: {
+            completed: boolean;
+        };
+        CompleteInvitationProofRequest: {
+            password: string;
+            token: string;
+        };
+        CompleteInvitationProofResponse: {
+            csrfSecret: string;
+            /** Format: date-time */
+            expiresAt: string;
+            notificationFailed: boolean;
+            sessionSecret: string;
+            workspaceId: string;
+        };
+        CompleteManagedInvitationProofRequest: {
+            password: string;
+            token: string;
+        };
+        CompleteManagedInvitationProofResponse: {
+            binding: string;
+            csrfSecret?: string;
+            /** Format: date-time */
+            handoffExpiresAt: string;
+            handoffToken: string;
+            /** Format: date-time */
+            sessionExpiresAt?: string;
+            sessionSecret?: string;
+        };
+        CompletePasswordResetRequest: {
+            password: string;
+            passwordConfirmation: string;
+            token: string;
+        };
+        CompletePasswordResetResponse: {
+            completed: boolean;
+        };
+        CreateAssistantConversationRequest: {
+            /** @enum {string} */
+            mode?: "require_approval" | "auto";
+            model?: string;
+            reasoningLevel?: string;
+            title?: string;
+        };
+        CreateCatalogEntryRequest: {
+            durationMinutes?: number | null;
+            name: string;
+            price: components["schemas"]["CatalogPriceInput"];
+        };
+        CreateClientFieldBatchRequest: {
+            label: string;
+            options?: string[];
+            type: string;
+        };
+        CreateClientFieldOptionRequest: {
+            label: string;
+        };
+        CreateClientFieldRequest: {
+            label: string;
+            type: string;
+        };
+        CreateEngagementStageConfigurationRequest: {
+            stages: components["schemas"]["EngagementStageConfigurationStage"][];
+        };
+        CreateEngagementStageRequest: {
+            /** @enum {string} */
+            kind: "open" | "won" | "lost";
+            name: string;
         };
         CreateFirstOwnerRequest: {
             email: string;
             password: string;
             passwordConfirmation: string;
-            workspaceName: string;
-            /** @enum {string} */
-            workspaceLocale?: "en" | "es";
             setupToken?: string;
             /** @enum {string} */
             setupTokenFormat?: "plain" | "base64";
+            /** @enum {string} */
+            workspaceLocale?: "en" | "es";
+            workspaceName: string;
         };
         CreateFirstOwnerResponse: {
-            userId: number;
-            workspaceId: number;
-            sessionId: string;
+            csrfSecret: string;
             /** Format: date-time */
             expiresAt: string;
+            sessionId: string;
             sessionSecret: string;
+            userId: number;
+            workspaceId: number;
+        };
+        CreateListViewRequest: {
+            name: string;
+            query: string;
+            shared?: boolean;
+        };
+        CreateMemberTokenRequest: {
+            expiresAt: string;
+            memberId: number;
+            name: string;
+            scopes: string;
+        };
+        CreateNewClientRequest: {
+            displayName: string;
+            email: string;
+            notes: string;
+            phone: string;
+        };
+        CreateNewClientResult: {
+            client: components["schemas"]["CreatedClient"];
+        };
+        CreateNewEngagementRequest: {
+            clientId: string;
+            name: string;
+            notes: string;
+            stageId: string;
+        };
+        CreateNewEngagementResult: {
+            engagement: components["schemas"]["CreatedEngagement"];
+        };
+        CreateProvisioningCredentialRequest: Record<string, never>;
+        CreateSchedulingResourceRequest: {
+            name: string;
+            userId?: string | null;
+        };
+        CreateTransactionRequest: {
+            amount: string;
+            amountLocale?: string;
+            /** @enum {string} */
+            amountMode?: "decimal" | "minor";
+            categoryId?: string;
+            clientId?: string;
+            currency: string;
+            description: string;
+            /** @enum {string} */
+            direction: "in" | "out";
+            note?: string;
+            occurredOn?: string;
+            paymentMethod: string;
+            refundOfEntryId?: string;
+            replacesEntryId?: string;
+        };
+        CreateWorkspaceAPITokenRequest: {
+            /** Format: date */
+            expiresAt?: string;
+            name: string;
+            scopes: string[];
+        };
+        CreateWorkspaceInvitationRequest: {
+            email: string;
+            lifetimeMinutes?: number;
+            replaceInvitationId?: string;
+            role: string;
+            roleIds: string[];
+        };
+        CreateWorkspaceRequest: {
+            /** @enum {string} */
+            locale?: "en" | "es";
+            name: string;
+        };
+        CreateWorkspaceResponse: {
+            workspaceId: number;
+        };
+        CreateWorkspaceWebhookRequest: {
+            events: string[];
+            name: string;
+            tokenId: string;
+            url: string;
+        };
+        CreateWorkspaceWebhookResult: {
+            secret: string;
+            webhook: components["schemas"]["WorkspaceWebhookItem"];
+        };
+        CreatedClient: {
+            displayName: string;
+            email: string;
+            id: string;
+            notes: string;
+            phone: string;
+            possibleDuplicate: boolean;
+        };
+        CreatedEngagement: {
+            clientId: string;
+            id: string;
+            name: string;
+            notes: string;
+            stageId: string;
+        };
+        CurrencyAvailable: {
+            code: string;
+            decimals: number;
+        };
+        CurrencySetting: {
+            code: string;
+            decimals: number;
+            default: boolean;
+        };
+        CurrencySettingRow: {
+            code: string;
+            decimals: number;
+            default: boolean;
+            legacy: boolean;
+            legacyDefault: boolean;
+        };
+        CurrencySettingsContext: {
+            available: components["schemas"]["CurrencyAvailable"][];
+            canRead: boolean;
+            canReadWorkspace: boolean;
+            canWrite: boolean;
+            currencies: components["schemas"]["CurrencySettingRow"][];
+            revision: number;
+            workspaceId: number;
+        };
+        DeleteCatalogEntryRequest: {
+            confirm: boolean;
+        };
+        DeleteCatalogEntryResult: {
+            deleted: boolean;
+        };
+        DeleteCatalogPriceRequest: Record<string, never>;
+        DeleteCatalogPriceResult: {
+            deleted: boolean;
+        };
+        DeleteWorkspaceRequest: {
+            confirm: boolean;
+            consequenceToken: string;
+        };
+        DeleteWorkspaceResult: {
+            deleted: boolean;
+            workspaceId: number;
+        };
+        DeleteWorkspaceWebhookRequest: {
+            confirm: boolean;
+        };
+        DeleteWorkspaceWebhookResult: {
+            deleted: boolean;
+        };
+        DisableWorkspaceAISettingsRequest: {
+            confirmed: boolean;
+            /** Format: int64 */
+            revision: number;
+        };
+        DueActionEntry: {
+            actionText: string;
+            canUpdate: boolean;
+            clientId: string;
+            clientName: string;
+            completedAt: string;
+            dueDate: string;
+            engagementId: string;
+            engagementName: string;
+            historyId: number;
+            ownerEmail: string;
+            ownerId: string;
+            stageId: string;
+            stageName: string;
+            version: number;
+        };
+        DueActionMember: {
+            email: string;
+            id: string;
+        };
+        DueActionMutationRequest: {
+            dueDate?: string;
+            engagementId: string;
+            historyId?: number;
+            version: number;
+        };
+        DueActionMutationResult: {
+            engagementId: string;
+            operation: string;
+            saved: boolean;
+        };
+        DueActionRecovery: {
+            actionText: string;
+            dueDate: string;
+            engagementId: string;
+            name: string;
+            version: number;
+        };
+        DueActionsContext: {
+            entries: components["schemas"]["DueActionEntry"][];
+            filter: string;
+            hasMore: boolean;
+            members: components["schemas"]["DueActionMember"][];
+            owner: string;
+            page: number;
+            workItemLabelPlural?: string;
+            workItemLabelSingular?: string;
+            workspaceId: number;
+        };
+        EmailVerificationTokenCheckRequest: {
+            token: string;
+        };
+        EmailVerificationTokenStatus: {
+            valid: boolean;
+        };
+        EnableWorkspaceAISettingsRequest: {
+            /** Format: int64 */
+            revision: number;
+        };
+        EngagementBoardColumn: {
+            engagements: components["schemas"]["EngagementBoardItem"][];
+            stage: components["schemas"]["EngagementBoardStage"];
+            total: number;
+        };
+        EngagementBoardContext: {
+            columns: components["schemas"]["EngagementBoardColumn"][];
+            kind: string;
+            moveTargets: components["schemas"]["EngagementBoardStage"][];
+            workItemLabelPlural?: string;
+            workItemLabelSingular?: string;
+            workspaceId: number;
+        };
+        EngagementBoardItem: {
+            canUpdate: boolean;
+            clientId: string;
+            clientName: string;
+            id: string;
+            name: string;
+            stageId: string;
+        };
+        EngagementBoardMoveRequest: {
+            engagementId: string;
+            expectedStageId: string;
+            stageId: string;
+        };
+        EngagementBoardMoveResult: {
+            engagementId: string;
+            saved: boolean;
+            stageId: string;
+        };
+        EngagementBoardStage: {
+            archived: boolean;
+            id: string;
+            kind: string;
+            name: string;
+        };
+        EngagementDetailActivityEntry: {
+            actorName: string;
+            createdAt: string;
+            dueDate: string;
+            fromStageId: string;
+            kind: string;
+            outcome: string;
+            ownerName: string;
+            text: string;
+            toStageId: string;
+        };
+        EngagementDetailAgreement: {
+            fileId: string;
+            recorded: boolean;
+        };
+        EngagementDetailContext: {
+            activity: components["schemas"]["EngagementDetailActivityEntry"][];
+            activityHasMore: boolean;
+            activityPage: number;
+            agreementFiles: components["schemas"]["EngagementDetailFile"][];
+            agreementFilesAvailable: boolean;
+            agreementFilesPage: number;
+            agreementFilesTotal: number;
+            canReadStages: boolean;
+            canUpdate: boolean;
+            engagement: components["schemas"]["EngagementDetailEngagement"];
+            locale: string;
+            members: components["schemas"]["EngagementDetailMember"][];
+            stages: components["schemas"]["EngagementDetailStage"][];
+            workItemLabelPlural?: string;
+            workItemLabelSingular?: string;
+            workspaceId: number;
+        };
+        EngagementDetailEngagement: {
+            actionVersion: number;
+            agreement: components["schemas"]["EngagementDetailAgreement"];
+            assigneeId: number;
+            clientId: string;
+            clientName: string;
+            id: string;
+            name: string;
+            nextAction: components["schemas"]["EngagementDetailNextAction"];
+            notes: string;
+            notesRevision: string;
+            quote: components["schemas"]["EngagementDetailQuote"];
+            stageId: string;
+        };
+        EngagementDetailFile: {
+            id: string;
+            name: string;
+        };
+        EngagementDetailMember: {
+            email: string;
+            id: number;
+        };
+        EngagementDetailNextAction: {
+            dueDate: string;
+            ownerId: number;
+            text: string;
+            version: number;
+        };
+        EngagementDetailQuote: {
+            amount: string;
+            dateSent: string;
+            status: string;
+        };
+        EngagementDetailResult: {
+            engagementId: string;
+            saved: boolean;
+        };
+        EngagementDetailStage: {
+            archived: boolean;
+            id: string;
+            kind: string;
+            name: string;
+        };
+        EngagementDetailValidationProblem: {
+            code: string;
+            detail: string;
+            fields?: {
+                [key: string]: string;
+            };
+            instance: string;
+            requestId: string;
+            status: number;
+            title: string;
+            type: string;
+        };
+        EngagementItem: {
+            assigneeId: string;
+            canUpdate: boolean;
+            clientId: string;
+            clientName: string;
+            id: string;
+            name: string;
+            stageId: string;
+        };
+        EngagementMember: {
+            email: string;
+            id: string;
+        };
+        EngagementStageConfigurationResult: {
+            saved: boolean;
+            stages: components["schemas"]["EngagementStageItem"][];
+        };
+        EngagementStageConfigurationStage: {
+            /** @enum {string} */
+            kind: "open" | "won" | "lost";
+            name: string;
+        };
+        EngagementStageItem: {
+            archived: boolean;
+            count?: number;
+            id: string;
+            /** @enum {string} */
+            kind: "open" | "won" | "lost";
+            name: string;
+        };
+        EngagementStageLabelResult: {
+            label: string;
+            saved: boolean;
+        };
+        EngagementStageResult: {
+            saved: boolean;
+            stage?: components["schemas"]["EngagementStageItem"] | null;
+        };
+        EngagementStageValidationProblem: {
+            code: string;
+            detail: string;
+            fields: {
+                [key: string]: string;
+            };
+            instance: string;
+            requestId: string;
+            status: number;
+            title: string;
+            type: string;
+        };
+        EngagementStagesContext: {
+            canArchive: boolean;
+            canCreate: boolean;
+            canManageLabel: boolean;
+            canUpdate: boolean;
+            label: string;
+            labelPlural?: string;
+            snapshot: string;
+            stages: components["schemas"]["EngagementStageItem"][];
+            workspaceId: number;
+        };
+        EngagementsContext: {
+            canCreate: boolean;
+            canManageLabel?: boolean;
+            canReadStages: boolean;
+            engagements: components["schemas"]["EngagementItem"][];
+            facets?: components["schemas"]["ListFacets"];
+            limit: number;
+            locale: string;
+            members: components["schemas"]["EngagementMember"][];
+            page: number;
+            selectable: boolean;
+            stages: components["schemas"]["EngagementStageItem"][];
+            total: number;
+            totalAll: number;
+            workItemLabelPlural?: string;
+            workItemLabelSingular?: string;
+            workspaceId: number;
+        };
+        ExpenseCategoriesContext: {
+            canArchive: boolean;
+            canCreate: boolean;
+            canRead: boolean;
+            canUpdate: boolean;
+            categories: components["schemas"]["ExpenseCategoryItem"][];
+            workspaceId: number;
+        };
+        ExpenseCategoryCheckRequest: {
+            categoryId?: string;
+            name: string;
+        };
+        ExpenseCategoryCheckResult: {
+            available: boolean;
+            name: string;
+        };
+        ExpenseCategoryItem: {
+            archived: boolean;
+            id: string;
+            name: string;
+        };
+        ExpenseCategoryValidationProblem: {
+            code: string;
+            detail: string;
+            fields: {
+                [key: string]: string;
+            };
+            instance: string;
+            requestId: string;
+            status: number;
+            title: string;
+            type: string;
+        };
+        FacetCount: {
+            count: number;
+            value: string;
+        };
+        FileCopyContext: {
+            fileId: string;
+            name: string;
+            operationId: string;
+            size: number;
+            workspaceId: number;
+        };
+        FileCopyRequest: {
+            operationId: string;
+        };
+        FileCopyResult: {
+            id: string;
+            name: string;
+            operationId?: string;
+            /** @enum {string} */
+            status: "ready" | "pending";
+        };
+        FileDetailContext: {
+            fileId: string;
+            mime: string;
+            name: string;
+            size: number;
+            workspaceId: number;
+        };
+        FileItem: {
+            createdAt: string;
+            id: string;
+            mime: string;
+            name: string;
+            size: number;
+            updatedAt: string;
+        };
+        FileVersion: {
+            id: string;
+            originalName: string;
+            size: number;
+            versionNumber: number;
+        };
+        FileVersionRecovery: {
+            cleanupPending: boolean;
+            fileId: string;
+            state: string;
+        };
+        FileVersionUploadRequest: {
+            /** Format: binary */
+            file: string;
+            operationId?: string;
+        };
+        FileVersionUploadResult: {
+            id: string;
+            name: string;
+            /** @enum {string} */
+            status: "ready";
+        };
+        FileVersionsContext: {
+            canUpload: boolean;
+            fileId: string;
+            name: string;
+            operationId?: string;
+            recovery?: components["schemas"]["FileVersionRecovery"] | null;
+            size: number;
+            versions: components["schemas"]["FileVersion"][];
+            workspaceId: number;
+        };
+        FilesExportPage: {
+            files: components["schemas"]["FileVersion"][];
+            page: number;
+            total: number;
+        };
+        FilesListContext: {
+            canRead: boolean;
+            canUpload: boolean;
+            files: components["schemas"]["FileItem"][];
+            limit: number;
+            locale: string;
+            match: string;
+            maxSize?: number;
+            mime: string;
+            minSize?: number;
+            operationId?: string;
+            page: number;
+            recovery: components["schemas"]["FileVersionRecovery"] | null;
+            search: string;
+            sort: string;
+            total: number;
+            workspaceId: number;
+        };
+        FinanceDebt: {
+            clientId: number | null;
+            counterparty: string;
+            currency: string;
+            /** @enum {string} */
+            direction: "owe" | "owed";
+            id: number;
+            movementId: string | null;
+            /** @description Locale-formatted principal outstanding as of today. */
+            outstanding: string;
+            /** @description Exact decimal integer minor units. */
+            outstandingMinor: string;
+            /** @description Locale-formatted original principal. */
+            principal: string;
+            revision: number;
+            /** Format: date */
+            startOn: string;
+            supplierId: string | null;
+        };
+        /** @description Specify exactly one of counterparty, clientId or supplierId. A blank movementId records an opening debt. */
+        FinanceDebtCreate: {
+            clientId?: string;
+            counterparty?: string;
+            currency: string;
+            /** @enum {string} */
+            direction: "owe" | "owed";
+            movementId?: string;
+            operationKey: string;
+            principal: string;
+            reason?: string;
+            /** Format: date */
+            startOn: string;
+            supplierId?: string;
+        };
+        FinanceDebtDetail: {
+            canRepay: boolean;
+            debt: components["schemas"]["FinanceDebt"];
+            history: components["schemas"]["FinanceDebtRepayment"][];
+            locale: string;
+            movements: components["schemas"]["FinancePrincipalMovement"][];
+        };
+        FinanceDebtID: {
+            id: number;
+        };
+        FinanceDebtList: {
+            canCreate: boolean;
+            canRead: boolean;
+            debts: components["schemas"]["FinanceDebt"][];
+            locale: string;
+            movements: components["schemas"]["FinancePrincipalMovement"][];
+        };
+        FinanceDebtRepayment: {
+            /** @description Locale-formatted repayment amount. */
+            amount: string;
+            /** Format: date */
+            effectiveOn: string;
+            id: number;
+            movementId: string;
+            reversed: boolean;
+        };
+        FinanceDebtRepaymentPreview: {
+            /** @description Locale-formatted principal repayment. */
+            amount: string;
+            currency: string;
+            movement: {
+                /** Format: date */
+                effectiveOn: string;
+                movementId: string;
+            };
+            /** @description Locale-formatted principal before repayment on the effective date. */
+            outstanding: string;
+            /** @description Locale-formatted principal after repayment on the effective date. */
+            remaining: string;
+        };
+        FinanceDebtRepaymentRequest: {
+            amount: string;
+            movementId: string;
+            operationKey: string;
+            revision: number;
+        };
+        FinancePrincipalCreate: {
+            accountId: string;
+            amount: string;
+            /** @enum {string} */
+            direction: "in" | "out";
+            /** Format: date */
+            effectiveOn: string;
+            /** @description Exact decimal integer minor units. */
+            expectedBalanceMinor: string;
+            expectedRevision: string;
+            operationKey: string;
+            reason?: string;
+            reference?: string;
+        };
+        FinancePrincipalMovement: {
+            accountId: string;
+            /** @description Locale-formatted absolute amount. */
+            amount: string;
+            currency: string;
+            /** @enum {string} */
+            direction: "in" | "out";
+            /** Format: date */
+            effectiveOn: string;
+            movementId: string;
+        };
+        HomeAction: {
+            clientId: string;
+            clientName: string;
+            dueDate: string;
+            engagementId: string;
+            engagementName: string;
+            overdue: boolean;
+            text: string;
+        };
+        HomeActivity: {
+            clientId: string | null;
+            clientName: string;
+            createdAt: string;
+            engagementId: string | null;
+            engagementName: string;
+            fromStageName: string;
+            /** @enum {string} */
+            kind: "client_timeline" | "engagement_move";
+            text: string;
+            toStageName: string;
+            type: string;
+        };
+        HomeStage: {
+            count: number | null;
+            id: string;
+            name: string;
+        };
+        IntakeEmailAuthorityContext: {
+            currentTokenId: string;
+            failedDeliveries: boolean;
+            tokens: components["schemas"]["IntakeEmailToken"][];
+            workspaceId: number;
+        };
+        IntakeEmailToken: {
+            id: string;
+            name: string;
+        };
+        IntakeOffering: {
+            amount: string | null;
+            currency: string;
+            eligibility: string;
+            entryId: number;
+            entryRevision: number;
+            mode: string;
+            name: string;
+            priceId: number;
+            priceRevision: number;
+            published?: boolean;
+            variant: string;
+        };
+        IntakeOfferingRequest: {
+            amount: string | null;
+            currency: string;
+            eligibility: string;
+            mode: string;
+            name: string;
+            recordedAt: string;
+            variant: string;
+        };
+        IntakeSettingsContext: {
+            active: boolean;
+            consentText: string;
+            hasOpenStage: boolean;
+            /** @enum {string} */
+            linkState: "none" | "available" | "unavailable" | "key-unavailable";
+            offerings?: components["schemas"]["IntakeOffering"][];
+            publicLink: string;
+            stageAvailabilityKnown: boolean;
+            workspaceId: number;
+        };
+        IntakeSettingsRequest: {
+            confirmed?: boolean;
+            consentText?: string;
+            entryId?: number;
+            priceId?: number;
+            published?: boolean;
+        };
+        IntakeValidationProblem: {
+            code: string;
+            detail: string;
+            fields: {
+                [key: string]: string;
+            };
+            instance: string;
+            requestId: string;
+            status: number;
+            title: string;
+            type: string;
+        };
+        InvitationContinuationAcceptResult: {
+            notificationFailed: boolean;
+            /** Format: int64 */
+            workspaceId: number;
+        };
+        InvitationContinuationBeginRequest: {
+            token: string;
+        };
+        InvitationContinuationBeginResult: {
+            /** Format: date-time */
+            expiresAt: string;
+            handoffBinding: string;
+            handoffToken: string;
+        };
+        InvitationContinuationOffer: {
+            email: string;
+            role: string;
+            /** Format: int64 */
+            workspaceId: number;
+            workspaceName: string;
+        };
+        InvitationContinuationRequest: {
+            handoffBinding: string;
+            handoffToken: string;
+        };
+        InvitationLandingCheckRequest: {
+            token: string;
+        };
+        InvitationLandingRegisterResult: {
+            email: string;
+            sent: boolean;
+        };
+        InvitationLandingStatus: {
+            authenticated: boolean;
+            email?: string;
+            /** Format: date-time */
+            expiresAt?: string;
+            role?: string;
+            valid: boolean;
+            workspaceName?: string;
+        };
+        InvitationProofCheckRequest: {
+            token: string;
+        };
+        InvitationProofStatus: {
+            email?: string;
+            valid: boolean;
+        };
+        ListFacets: {
+            [key: string]: components["schemas"]["FacetCount"][];
+        };
+        ListViewColumnsRequest: {
+            order: string[];
+            visible: {
+                [key: string]: boolean;
+            };
+        };
+        ListViewsContext: {
+            canShare: boolean;
+            defaultViewId: number;
+            listKey: string;
+            order?: string[] | null;
+            views: components["schemas"]["SavedView"][];
+            visible?: {
+                [key: string]: boolean;
+            };
+            workspaceId: number;
+        };
+        MFACancelRequest: Record<string, never>;
+        MFACancelResult: {
+            /** @enum {string} */
+            outcome: "canceled";
+        };
+        MFAContext: {
+            csrfToken: string;
+            /** Format: date-time */
+            expiresAt: string;
+            methods: ("totp" | "recovery" | "passkey")[];
+            passkeyOptions?: {
+                [key: string]: unknown;
+            };
+        };
+        MFAStatus: {
+            enabled: boolean;
+            passkeyCount: number;
+            recoveryCodesRemaining: number;
+            totpEnabled: boolean;
+        };
+        MFAVerifiedResult: {
             csrfSecret: string;
+            /** Format: date-time */
+            expiresAt: string;
+            returnTo: string;
+            sessionSecret: string;
+        };
+        MFAVerifyRequest: {
+            code: string;
+            returnTo?: string;
+        };
+        ManagedConnectionMutationRequest: {
+            reviewToken: string;
+        };
+        ManagedConnectionMutationResult: {
+            /** @enum {string} */
+            status: "applied" | "removed";
+        };
+        ManagedConnectionSummary: {
+            configured: boolean;
+            instanceDefault: boolean;
+            locked: boolean;
+            managerId: number;
+            managerName: string;
+            provider: string;
+            senderAddress: string;
+            senderName: string;
+        };
+        ManagedConnectionsContext: {
+            afterApply: components["schemas"]["ManagedConnectionSummary"];
+            afterRemoval: components["schemas"]["ManagedConnectionSummary"];
+            applied: components["schemas"]["ManagedConnectionSummary"] | null;
+            appliedOutdated: boolean;
+            deliveryFailed: boolean;
+            effective: components["schemas"]["ManagedConnectionSummary"];
+            reviewToken: string;
+            source: components["schemas"]["ManagedConnectionSummary"];
+            targetId: number;
+            targetName: string;
+            workspaceId: number;
+        };
+        ManagedContinuationAcceptRequest: {
+            handoffBinding: string;
+            handoffToken: string;
+            locale: string;
+            name: string;
+        };
+        ManagedContinuationAcceptResult: {
+            /** Format: int64 */
+            workspaceId: number;
+        };
+        ManagedContinuationDeclineResult: {
+            declined: boolean;
+        };
+        ManagedContinuationOffer: {
+            available: boolean;
+            connection?: components["schemas"]["PresetConnectionSummary"];
+            controls?: components["schemas"]["ManagementPresetControls"];
+            email?: string;
+            grants?: components["schemas"]["ManagementGrants"];
+            managingWorkspaceName?: string;
+            modeEnabled: boolean;
+        };
+        ManagedContinuationRequest: {
+            handoffBinding: string;
+            handoffToken: string;
+        };
+        ManagedFeature: {
+            direct: boolean;
+            name: string;
+            restricted: boolean;
+            restrictions: components["schemas"]["ManagedFeatureRestriction"][];
+            revision: number;
+        };
+        ManagedFeatureRestriction: {
+            direct: boolean;
+            managingWorkspaceId: number;
+            managingWorkspaceName: string;
+        };
+        ManagedFeaturesContext: {
+            features: components["schemas"]["ManagedFeature"][];
+            manager: boolean;
+            targetId: number;
+            targetName: string;
+            workspaceId: number;
+        };
+        ManagedGrantChange: {
+            action: string;
+            createdAt: string;
+            managingWorkspace: string;
+        };
+        ManagedGrantPending: {
+            connection: components["schemas"]["PresetConnectionSummary"] | null;
+            controls: components["schemas"]["ManagementPresetControls"] | null;
+            expired: boolean;
+            expiresAt?: string;
+            grants: components["schemas"]["ManagementGrants"];
+            stale: boolean;
+        };
+        ManagedGrantSource: {
+            grants: components["schemas"]["ManagementGrants"];
+            workspaceId: number;
+            workspaceName: string;
+        };
+        ManagedGrantsApplyRequest: {
+            grants: components["schemas"]["ManagementGrants"];
+            reviewToken: string;
+            revision: number;
+        };
+        ManagedGrantsApplyResult: {
+            expiresAt?: string;
+            /** @enum {string} */
+            status: "updated" | "pending-approval";
+        };
+        ManagedGrantsContext: {
+            changes: components["schemas"]["ManagedGrantChange"][];
+            direct: components["schemas"]["ManagementGrants"];
+            effective: components["schemas"]["ManagementGrants"];
+            manager: boolean;
+            managingWorkspaceId: number;
+            managingWorkspaceName: string;
+            pending: components["schemas"]["ManagedGrantPending"] | null;
+            revision: number;
+            sources: components["schemas"]["ManagedGrantSource"][];
+            targetId: number;
+            targetName: string;
+            workspaceId: number;
+        };
+        ManagedGrantsPreviewRequest: {
+            grants: components["schemas"]["ManagementGrants"];
+            revision: number;
+        };
+        ManagedGrantsPreviewResult: {
+            impact: components["schemas"]["ManagementGrants"];
+            reviewToken: string;
+        };
+        ManagedInvitationProofCheckRequest: {
+            token: string;
+        };
+        ManagedInvitationProofStatus: {
+            email?: string;
+            valid: boolean;
+        };
+        ManagedInvitationStartRequest: {
+            token: string;
+        };
+        ManagedInvitationStartStatus: {
+            binding?: string;
+            /** Format: date-time */
+            expiresAt?: string;
+            handoffToken?: string;
+            valid: boolean;
+        };
+        ManagedInvitationSummary: {
+            deliveryFailed: boolean;
+            deliveryUnknown: boolean;
+            email: string;
+            /** Format: date-time */
+            expiresAt: string;
+            id: number;
+            status: string;
+        };
+        ManagedLimits: {
+            clients: number | null;
+            descendants: number | null;
+            memberships: number | null;
+            retainedBytes: number | null;
+        };
+        ManagedLimitsApplyRequest: {
+            clients?: string;
+            descendants?: string;
+            memberships?: string;
+            retainedBytes?: string;
+            reviewToken: string;
+            revision: number;
+        };
+        ManagedLimitsContext: {
+            clientsEnabled: boolean;
+            direct: components["schemas"]["ManagedLimits"];
+            editable: boolean;
+            filesEnabled: boolean;
+            inherited: components["schemas"]["ManagedLimitsSource"][];
+            revision: number;
+            targetId: number;
+            targetName: string;
+            workspaceId: number;
+        };
+        ManagedLimitsPreviewRequest: {
+            clients?: string;
+            descendants?: string;
+            memberships?: string;
+            retainedBytes?: string;
+            revision: number;
+        };
+        ManagedLimitsPreviewResult: {
+            expiresAt: string;
+            limits: components["schemas"]["ManagedLimits"];
+            reviewToken: string;
+            revision: number;
+        };
+        ManagedLimitsSaveRequest: {
+            clients?: string;
+            descendants?: string;
+            memberships?: string;
+            retainedBytes?: string;
+            revision: number;
+        };
+        ManagedLimitsSource: {
+            clients: number | null;
+            descendants: number | null;
+            memberships: number | null;
+            retainedBytes: number | null;
+            workspaceName: string;
+        };
+        ManagedLimitsValidationProblem: {
+            code: string;
+            detail: string;
+            fields: {
+                [key: string]: string;
+            };
+            instance: string;
+            requestId: string;
+            status: number;
+            title: string;
+            type: string;
+        };
+        ManagedWorkspaceSummary: {
+            id: number;
+            locale: string;
+            name: string;
+        };
+        ManagedWorkspacesOverview: {
+            descendants: components["schemas"]["ManagedWorkspaceSummary"][];
+            invitations: components["schemas"]["ManagedInvitationSummary"][];
+            modeEnabled: boolean;
+            role: string;
+            workspaceId: number;
+            workspaces: components["schemas"]["ManagedWorkspaceSummary"][];
+        };
+        ManagementGrants: {
+            connections: components["schemas"]["ManagementRight"];
+            features: components["schemas"]["ManagementRight"];
+            limits: components["schemas"]["ManagementRight"];
+        };
+        ManagementPreset: {
+            controls: components["schemas"]["ManagementPresetControls"];
+            description: string;
+            key: string;
+            name: string;
+        };
+        ManagementPresetControls: {
+            clients?: components["schemas"]["PresetLimit"];
+            /** @enum {string} */
+            connection?: "set" | "reset";
+            descendants?: components["schemas"]["PresetLimit"];
+            features?: {
+                [key: string]: "set" | "reset";
+            };
+            grants?: components["schemas"]["ManagementGrants"];
+            memberships?: components["schemas"]["PresetLimit"];
+            preset_id?: string;
+            retainedBytes?: components["schemas"]["PresetLimit"];
+        };
+        ManagementPresetGrants: {
+            connections: components["schemas"]["ManagementRight"];
+            features: components["schemas"]["ManagementRight"];
+            limits: components["schemas"]["ManagementRight"];
+        };
+        ManagementPresetLimit: {
+            action: string;
+            value?: number;
+        };
+        ManagementPresetsContext: {
+            presetUnavailable: boolean;
+            presets: components["schemas"]["ManagementPreset"][];
+            role: string;
+            selectedPresetKey: string | null;
+            workspaceId: number;
+            workspaceName: string;
+        };
+        ManagementRight: {
+            delegate: boolean;
+            exercise: boolean;
+        };
+        MemberActionResult: {
+            notificationWarning: boolean;
+            ok: boolean;
+            removedSelf: boolean;
+        };
+        MemberToken: {
+            createdAt: string;
+            expiresAt: string;
+            id: number;
+            name: string;
+            revokedAt: string;
+            scopes: string[];
+            shortId: string;
+        };
+        MemberTokenActionResult: {
+            ok: boolean;
+            processed: boolean;
+            secret: string;
+            token: components["schemas"]["MemberToken"] | null;
+        };
+        MemberTokenMember: {
+            email: string;
+            id: number;
+            role: string;
+            shortId: string;
+        };
+        MoveEngagementDetailRequest: {
+            expectedStageId: string;
+            stageId: string;
+        };
+        MoveSchedulingBookingRequest: {
+            start: string;
+        };
+        NewClientContext: {
+            canManageFields: boolean;
+            canReadClients: boolean;
+            fields: components["schemas"]["NewClientField"][];
+            workspaceId: number;
+        };
+        NewClientField: {
+            id: string;
+            label: string;
+            type: string;
+        };
+        NewClientValidationProblem: {
+            code: string;
+            detail: string;
+            fields?: {
+                [key: string]: string;
+            };
+            instance: string;
+            requestId: string;
+            status: number;
+            title: string;
+            type: string;
+        };
+        NewEngagementClientOption: {
+            displayName: string;
+            id: string;
+        };
+        NewEngagementContext: {
+            canManageFields: boolean;
+            clients: components["schemas"]["NewEngagementClientOption"][];
+            invalidClient: boolean;
+            page: number;
+            search: string;
+            selectedClient: components["schemas"]["NewEngagementClientOption"] | null;
+            stages: components["schemas"]["NewEngagementStage"][];
+            total: number;
+            workItemLabelPlural?: string;
+            workItemLabelSingular?: string;
+            workspaceId: number;
+        };
+        NewEngagementStage: {
+            id: string;
+            name: string;
+        };
+        NewEngagementValidationProblem: {
+            code: string;
+            detail: string;
+            fields?: {
+                [key: string]: string;
+            };
+            instance: string;
+            requestId: string;
+            status: number;
+            title: string;
+            type: string;
+        };
+        Notification: {
+            body: string;
+            /** Format: date-time */
+            createdAt: string;
+            id: string;
+            notificationType: string;
+            read: boolean;
+            /** Format: date-time */
+            readAt: string | null;
+            title: string;
+            workspaceId: number;
+        };
+        NotificationPreference: {
+            enabled: boolean;
+            notificationType: string;
+            scope: string;
+        };
+        NotificationsContext: {
+            /** @enum {string} */
+            filter: "all" | "unread" | "read";
+            notifications: components["schemas"]["Notification"][];
+            page: number;
+            pageSize: number;
+            total: number;
+            totalPages: number;
+            unreadCount: number;
+        };
+        OAuthAuthorizeContext: {
+            clientName: string;
+            params: components["schemas"]["OAuthAuthorizeParams"];
+            scopes: string[];
+            workspaces: components["schemas"]["OAuthAuthorizeWorkspace"][];
+        };
+        OAuthAuthorizeDecisionRequest: {
+            clientId: string;
+            codeChallenge: string;
+            codeChallengeMethod: string;
+            /** @enum {string} */
+            decision: "approve" | "deny";
+            redirectUri: string;
+            resource: string;
+            scope?: string;
+            state?: string;
+            workspaceId?: string;
+        };
+        OAuthAuthorizeDecisionResult: {
+            redirectUrl: string;
+        };
+        OAuthAuthorizeParams: {
+            clientId: string;
+            codeChallenge: string;
+            codeChallengeMethod: string;
+            redirectUri: string;
+            resource: string;
+            scope: string;
+            state: string;
+        };
+        OAuthAuthorizeWorkspace: {
+            id: string;
+            name: string;
         };
         OIDCBegin: {
             authorizeUrl: string;
             browserSession: string;
-            state: string;
-            pkceVerifier: string;
-            nonce: string;
-            providerId: string;
-            returnTo: string;
             /** Format: date-time */
             expiresAt: string;
+            nonce: string;
+            pkceVerifier: string;
+            providerId: string;
+            returnTo: string;
+            state: string;
+        };
+        OIDCCallbackRequest: {
+            code?: string;
+            error?: string;
+            providerId: string;
+            returnTo?: string;
+            state: string;
+        };
+        OIDCOwnershipCallbackRequest: {
+            code: string;
+            error?: string;
+            state: string;
+        };
+        OIDCOwnershipCallbackResult: {
+            /** Format: date-time */
+            expiresAt: string;
+            proof: string;
         };
         OIDCProvider: {
             id: string;
             name: string;
         };
-        SignInContext: {
-            oidcProviders: components["schemas"]["OIDCProvider"][];
-            setupAvailable: boolean;
-            returnTo: string;
+        OwnershipMutationRequest: {
+            confirm: boolean;
+            memberId?: number;
+            password?: string;
         };
-        SignInRequest: {
-            email: string;
-            password: string;
-            returnTo?: string;
+        OwnershipMutationResult: {
+            notificationFailed: boolean;
+            workspaceId: number;
         };
-        SignInResult: {
-            /** @enum {string} */
-            outcome: "signed_in" | "mfa_required";
-            sessionSecret?: string;
-            csrfSecret?: string;
+        OwnershipOIDCBeginRequest: {
+            memberId?: number;
+            operation: string;
+        };
+        OwnershipOIDCBeginResult: {
+            authorizeUrl: string;
+            browserSession: string;
             /** Format: date-time */
-            expiresAt?: string;
-            challengeToken?: string;
-            /** Format: date-time */
-            challengeExpiresAt?: string;
+            expiresAt: string;
+            nonce: string;
+            pkceVerifier: string;
             returnTo: string;
+            state: string;
+        };
+        PasskeyAssertion: {
+            [key: string]: unknown;
+        };
+        PasskeyCompleteRequest: {
+            attestation: {
+                [key: string]: unknown;
+            };
+            challenge: string;
+            name?: string;
+        };
+        PasskeyEnrollmentChallenge: {
+            challenge: string;
+            /** Format: date-time */
+            expiresAt: string;
+            /** @description JSON-encoded WebAuthn creation options */
+            options: string;
+        };
+        PasskeyRemoveRequest: {
+            confirm: boolean;
+            passkeyId: string;
+            password?: string;
         };
         PasswordResetRequest: {
             email: string;
@@ -3950,431 +6232,122 @@ export interface components {
         PasswordResetTokenStatus: {
             valid: boolean;
         };
-        CompletePasswordResetRequest: {
-            token: string;
-            password: string;
-            passwordConfirmation: string;
+        /** @enum {string} */
+        PresetAction: "set" | "reset";
+        PresetApplyContext: {
+            features: string[];
+            presets: components["schemas"]["PresetApplyPreset"][];
+            targetId: number;
+            targetName: string;
+            workspaceId: number;
         };
-        CompletePasswordResetResponse: {
-            completed: boolean;
-        };
-        EmailVerificationTokenCheckRequest: {
-            token: string;
-        };
-        EmailVerificationTokenStatus: {
-            valid: boolean;
-        };
-        CompleteEmailVerificationResponse: {
-            completed: boolean;
-        };
-        ManagedInvitationStartRequest: {
-            token: string;
-        };
-        ManagedInvitationStartStatus: {
-            valid: boolean;
-            handoffToken?: string;
-            binding?: string;
-            /** Format: date-time */
-            expiresAt?: string;
-        };
-        ManagedInvitationProofCheckRequest: {
-            token: string;
-        };
-        ManagedInvitationProofStatus: {
-            valid: boolean;
-            email?: string;
-        };
-        CompleteManagedInvitationProofRequest: {
-            token: string;
-            password: string;
-        };
-        CompleteManagedInvitationProofResponse: {
-            handoffToken: string;
-            binding: string;
-            /** Format: date-time */
-            handoffExpiresAt: string;
-            sessionSecret?: string;
-            csrfSecret?: string;
-            /** Format: date-time */
-            sessionExpiresAt?: string;
-        };
-        InvitationProofCheckRequest: {
-            token: string;
-        };
-        InvitationProofStatus: {
-            valid: boolean;
-            email?: string;
-        };
-        CompleteInvitationProofRequest: {
-            token: string;
-            password: string;
-        };
-        CompleteInvitationProofResponse: {
-            workspaceId: string;
-            sessionSecret: string;
-            csrfSecret: string;
-            /** Format: date-time */
-            expiresAt: string;
-            notificationFailed: boolean;
-        };
-        AccountUser: {
+        PresetApplyPreset: {
+            controls: components["schemas"]["ManagementPresetControls"];
+            description: string;
             id: number;
-            email: string;
-            displayName: string;
-            locale: string;
-            timezone: string;
-            /** @enum {string} */
-            theme: "system" | "light" | "dark";
-        };
-        NotificationPreference: {
-            scope: string;
-            notificationType: string;
-            enabled: boolean;
-        };
-        AccountContext: {
-            user: components["schemas"]["AccountUser"];
-            notificationPreferences: components["schemas"]["NotificationPreference"][];
-        };
-        UpdateAccountRequest: {
-            displayName: string;
-            /** @enum {string} */
-            locale: "" | "en" | "es";
-            timezone: string;
-            /** @enum {string} */
-            theme: "system" | "light" | "dark";
-        };
-        UpdateNotificationPreferenceRequest: {
-            /** @enum {string} */
-            notificationType: "security" | "workspace" | "system";
-            enabled: boolean;
-        };
-        MFAContext: {
-            methods: ("totp" | "recovery" | "passkey")[];
-            passkeyOptions?: {
-                [key: string]: unknown;
-            };
-            /** Format: date-time */
-            expiresAt: string;
-            csrfToken: string;
-        };
-        MFAVerifyRequest: {
-            code: string;
-            returnTo?: string;
-        };
-        MFAVerifiedResult: {
-            sessionSecret: string;
-            csrfSecret: string;
-            /** Format: date-time */
-            expiresAt: string;
-            returnTo: string;
-        };
-        MFACancelRequest: Record<string, never>;
-        MFACancelResult: {
-            /** @enum {string} */
-            outcome: "canceled";
-        };
-        PasskeyAssertion: {
-            [key: string]: unknown;
-        };
-        CreateWorkspaceRequest: {
+            key: string;
             name: string;
+        };
+        PresetApplyRequest: {
+            controls: components["schemas"]["ManagementPresetControls"];
+            reviewToken: string;
+        };
+        PresetApplyResult: {
+            expiresAt?: string;
             /** @enum {string} */
-            locale?: "en" | "es";
+            status: "applied" | "pending-approval";
         };
-        CreateWorkspaceResponse: {
-            workspaceId: number;
-        };
-        MFAStatus: {
-            enabled: boolean;
-            totpEnabled: boolean;
-            passkeyCount: number;
-            recoveryCodesRemaining: number;
-        };
-        SecurityPasskey: {
-            id: string;
-            name: string;
-            /** Format: date-time */
-            createdAt: string;
-            /** Format: date-time */
-            lastUsedAt?: string;
-        };
-        SecurityContext: {
-            status: components["schemas"]["MFAStatus"];
-            passkeys: components["schemas"]["SecurityPasskey"][];
-        };
-        SecurityPasswordRequest: {
-            password?: string;
-        };
-        TOTPEnrollment: {
-            challenge: string;
-            secret: string;
-            otpauthUrl: string;
-            /** Format: date-time */
-            expiresAt: string;
-        };
-        TOTPCompleteRequest: {
-            challenge: string;
-            code: string;
-        };
-        RecoveryCodesResult: {
-            recoveryCodes: string[];
-        };
-        SecurityRemoveRequest: {
-            password?: string;
-            confirm: boolean;
-        };
-        PasskeyEnrollmentChallenge: {
-            challenge: string;
-            /** @description JSON-encoded WebAuthn creation options */
-            options: string;
-            /** Format: date-time */
-            expiresAt: string;
-        };
-        PasskeyCompleteRequest: {
-            challenge: string;
-            name?: string;
-            attestation: {
-                [key: string]: unknown;
-            };
-        };
-        PasskeyRemoveRequest: {
-            passkeyId: string;
-            password?: string;
-            confirm: boolean;
-        };
-        OIDCCallbackRequest: {
-            providerId: string;
-            code?: string;
-            state: string;
-            error?: string;
-            returnTo?: string;
-        };
-        AccountSession: {
-            id: string;
-            /** @enum {string} */
-            authMethod: "local" | "oidc";
-            oidcProviderId: string | null;
-            /** Format: date-time */
-            createdAt: string;
-            /** Format: date-time */
-            expiresAt: string;
-        };
-        AccountSessionsContext: {
-            currentSessionId: string;
-            sessions: components["schemas"]["AccountSession"][];
-        };
-        RevokeSessionResult: {
-            revokedSessionId: string;
-            currentSessionRevoked: boolean;
-        };
-        RecoverableWorkspace: {
-            workspaceId: number;
-            workspaceName: string;
-            managerId: number;
-            managerName: string;
-            /** Format: date-time */
-            recoveryDeadline: string;
-            unavailableReason: string;
-        };
-        RecoverableWorkspacesContext: {
-            workspaces: components["schemas"]["RecoverableWorkspace"][];
-        };
-        RestoreRecoverableWorkspaceRequest: {
-            confirm: boolean;
-        };
-        RestoreRecoverableWorkspaceResult: {
-            workspaceId: number;
-            restored: boolean;
-        };
-        WorkspaceSettingsFeatures: {
-            clients: boolean;
-            transactions: boolean;
-            files: boolean;
-            /** @description Optional AI capability is composed and available for this workspace. */
-            ai?: boolean;
-        };
-        WorkspaceSettingsLanding: {
-            workspaceId: number;
-            workspaceName: string;
-            role: string;
-            permissions: string[];
-            features: components["schemas"]["WorkspaceSettingsFeatures"];
-        };
-        WorkspaceGeneralSettings: {
-            workspaceId: number;
-            workspaceName: string;
-            role: string;
-            locale: string;
-            canRead: boolean;
-            canManage: boolean;
-            catalogEnabled: boolean;
-            notificationPreferences: components["schemas"]["NotificationPreference"][];
-            workItemLabelsAvailable?: boolean;
-            workItemLabelSingular?: string;
-            workItemLabelPlural?: string;
-        };
-        UpdateWorkspaceGeneralSettingsRequest: {
-            /** @enum {string} */
-            locale: "" | "en" | "es";
-        };
-        UpdateWorkspaceTerminologyRequest: {
-            singularLabel: string;
-            pluralLabel: string;
-        };
-        WorkspaceEmailSettings: {
-            workspaceId: number;
-            workspaceName: string;
-            role: string;
-            canRead: boolean;
-            canUpdate: boolean;
-            configured: boolean;
+        PresetConnectionSummary: {
             provider: string;
             senderAddress: string;
             senderName: string;
-            host: string;
-            port: number;
-            username: string;
-            passwordSet: boolean;
-            accountTokenSet: boolean;
-            senderDomainStatus: string;
-            effective: components["schemas"]["ManagedConnectionSummary"];
         };
-        UpdateWorkspaceEmailSettingsRequest: {
-            /** @enum {string} */
-            provider: "smtp" | "resend" | "postmark";
-            senderName?: string;
-            senderAddress: string;
-            host?: string;
-            port?: number;
-            username?: string;
-            /** @description SMTP password, Resend API key, or Postmark server token. Write-only; blank keeps the stored secret. */
-            password?: string;
-            /** @description Postmark account API token. Write-only; blank keeps the stored token. */
-            accountToken?: string;
+        PresetControls: {
+            clients?: components["schemas"]["PresetLimit"];
+            connection?: components["schemas"]["PresetAction"];
+            descendants?: components["schemas"]["PresetLimit"];
+            features?: {
+                [key: string]: components["schemas"]["PresetAction"];
+            };
+            grants?: components["schemas"]["ManagementGrants"];
+            memberships?: components["schemas"]["PresetLimit"];
+            preset_id?: string;
+            retainedBytes?: components["schemas"]["PresetLimit"];
         };
-        WorkspaceAISettings: {
+        PresetInvitationContext: {
+            features: string[];
+            modeEnabled: boolean;
+            presets: components["schemas"]["PresetInvitationPreset"][];
+            role: string;
+            /** Format: int64 */
             workspaceId: number;
             workspaceName: string;
-            role: string;
-            canManage: boolean;
-            configured: boolean;
-            provider: string;
-            model: string;
-            apiKeySet: boolean;
-            /** Format: int64 */
-            workspaceMonthlyBudgetCents: number;
-            /** Format: int64 */
-            userMonthlyBudgetCents: number;
-            /** @description Owner's saved workspace preference, separate from the installation activation gate. */
-            savedEnabled: boolean;
-            /** Format: int64 */
-            revision: number;
-            /** @enum {string} */
-            status: "disabled" | "configuration_incomplete" | "ready" | "unavailable" | "activation_blocked" | "enabled";
-            activationGateOpen: boolean;
-            models: components["schemas"]["WorkspaceAIModelOption"][];
-            roleGrants: components["schemas"]["WorkspaceAIRoleGrant"][];
-            /** @description Role-level Auto mode grants separate from individual member Auto grants. */
-            autoRoleGrants?: components["schemas"]["WorkspaceAIRoleGrant"][];
-            /** @description Role-level Unrestricted mode grants separate from individual member Unrestricted grants; effective only with AI access and a live Auto grant. */
-            unrestrictedRoleGrants?: components["schemas"]["WorkspaceAIRoleGrant"][];
-            members: components["schemas"]["WorkspaceAIMemberAccess"][];
-            /** Format: int64 */
-            userRequestsPerMinute: number;
-            /** Format: int64 */
-            workspaceRequestsPerMinute: number;
-            /** Format: int64 */
-            maxOutputTokens: number;
-            usage: components["schemas"]["WorkspaceAIBudgetUsage"];
-            memberUsage: components["schemas"]["WorkspaceAIMemberUsage"][];
-            pendingCharges: components["schemas"]["WorkspaceAIPendingCharge"][];
         };
-        SaveWorkspaceAISettingsRequest: {
-            /** Format: int64 */
-            revision: number;
-            /** @enum {string} */
-            provider: "openai";
-            model: string;
-            /** Format: int64 */
-            workspaceMonthlyBudgetCents: number;
-            /** Format: int64 */
-            userMonthlyBudgetCents: number;
-            /** @description OpenAI provider key. Write-only; blank keeps the stored key and it is never returned. */
-            apiKey?: string;
-            /** @description Owner-approved model allowlist with configured reasoning levels. */
-            models?: components["schemas"]["WorkspaceAIModelOption"][];
-            /** @description Legacy single-model reasoning levels when models is omitted. */
-            reasoningLevels?: ("low" | "medium" | "high")[];
-            /** @description Role-level grants separate from individual member grants. */
-            roleGrants?: components["schemas"]["WorkspaceAIRoleGrant"][];
-            /** @description Individual workspace member user IDs with explicit AI access. */
-            memberGrants?: number[];
-            /** @description Required when the save revokes AI access from a previously allowed member; cancels active work and pending approvals. */
-            confirmRevocation?: boolean;
-            /**
-             * Format: int64
-             * @description Per-user model requests per minute. 0 selects the server default (20); owners may lower.
-             */
-            userRequestsPerMinute?: number;
-            /**
-             * Format: int64
-             * @description Workspace model requests per minute. 0 selects the server default (100); owners may lower.
-             */
-            workspaceRequestsPerMinute?: number;
-            /**
-             * Format: int64
-             * @description Maximum output tokens per model request. 0 selects the server default (4096); owners may lower.
-             */
-            maxOutputTokens?: number;
-            /** @description Owner-managed role-level Auto mode grants. */
-            autoRoleGrants?: components["schemas"]["WorkspaceAIRoleGrant"][];
-            /** @description Individual workspace member user IDs with an explicit Auto mode grant. */
-            autoMemberGrants?: number[];
-            /** @description Required after reviewing affected users when saving changes that add or remove effective Auto mode access. */
-            confirmAutoChange?: boolean;
-            /** @description Owner-managed role-level Unrestricted mode grants; granting requires a live Auto grant for the role. */
-            unrestrictedRoleGrants?: components["schemas"]["WorkspaceAIRoleGrant"][];
-            /** @description Individual workspace member user IDs with an explicit Unrestricted mode grant; granting requires a live Auto grant. */
-            unrestrictedMemberGrants?: number[];
-            /** @description Required after reviewing affected users when saving changes that add or remove effective Unrestricted mode access. */
-            confirmUnrestrictedChange?: boolean;
-        };
-        EnableWorkspaceAISettingsRequest: {
-            /** Format: int64 */
-            revision: number;
-        };
-        DisableWorkspaceAISettingsRequest: {
-            /** Format: int64 */
-            revision: number;
-            confirmed: boolean;
-        };
-        WorkspaceAISkill: {
+        PresetInvitationPreset: {
+            controls: components["schemas"]["PresetControls"];
+            description: string;
             id: string;
             name: string;
-            purpose: string;
-            enabled: boolean;
         };
-        WorkspaceAISkills: {
-            workspaceId: number;
-            workspaceName: string;
-            role: string;
-            canManage: boolean;
-            /** Format: int64 */
-            revision: number;
-            skills: components["schemas"]["WorkspaceAISkill"][];
+        PresetInvitationRequest: {
+            controls: components["schemas"]["PresetControls"];
+            /** Format: email */
+            email: string;
         };
-        UpdateWorkspaceAISkillsRequest: {
-            /** Format: int64 */
-            revision: number;
-            skills: {
-                id: string;
-                enabled: boolean;
-            }[];
+        PresetInvitationReviewResult: {
+            connection: components["schemas"]["PresetConnectionSummary"] | null;
+            reviewToken: string;
         };
-        UpdateWorkspaceNotificationPreferenceRequest: {
+        PresetInvitationSendRequest: {
+            controls: components["schemas"]["PresetControls"];
+            /** Format: email */
+            email: string;
+            reviewToken: string;
+        };
+        PresetInvitationSendResult: {
+            deliveryWarning: string | null;
+            email: string;
+            link: string;
+        };
+        PresetInvitationValidationProblem: {
+            code: string;
+            detail: string;
+            fields: {
+                [key: string]: string;
+            };
+            instance: string;
+            requestId: string;
+            status: number;
+            title: string;
+            type: string;
+        };
+        PresetLimit: {
             /** @enum {string} */
-            notificationType: "security" | "workspace" | "system";
-            enabled: boolean;
+            action: "set" | "reset";
+            value?: number;
+        };
+        PresetPreviewRequest: {
+            controls: components["schemas"]["ManagementPresetControls"];
+        };
+        PresetPreviewResult: {
+            connection: components["schemas"]["PresetConnectionSummary"] | null;
+            controls: components["schemas"]["ManagementPresetControls"];
+            requiresApproval: boolean;
+            reviewToken: string;
+        };
+        Problem: {
+            code: string;
+            detail: string;
+            instance: string;
+            requestId: string;
+            status: number;
+            title: string;
+            type: string;
+        };
+        ProvisioningCredentialResult: {
+            defaultRoleId?: string;
+            revoked?: boolean;
+            secret?: string;
         };
         PublicIntakeCheckRequest: {
             token: string;
@@ -4382,1262 +6355,597 @@ export interface components {
         PublicIntakeStatus: {
             available: boolean;
             consentText?: string;
+            offerings?: components["schemas"]["IntakeOffering"][];
         };
         PublicIntakeSubmitRequest: {
-            token: string;
-            name: string;
-            phone?: string;
-            email?: string;
-            notes?: string;
             consent: boolean;
+            email?: string;
+            entryId?: number;
+            entryRevision?: number;
+            name: string;
+            notes?: string;
+            phone?: string;
+            priceId?: number;
+            priceRevision?: number;
+            requestKey?: string;
+            token: string;
             website?: string;
         };
         PublicIntakeSubmitResponse: {
             submitted: boolean;
         };
-        IntakeValidationProblem: {
-            type: string;
-            title: string;
-            status: number;
-            detail: string;
-            instance: string;
-            code: string;
-            requestId: string;
-            fields: {
-                [key: string]: string;
-            };
+        ReconcileAssistantBudgetRequest: {
+            /** Format: int64 */
+            actualCents?: number;
+            actualKnown?: boolean;
+            /** Format: int64 */
+            inputTokens?: number;
+            /** @enum {string} */
+            outcome: "success" | "failed_no_charge" | "correction";
+            /** Format: int64 */
+            outputTokens?: number;
+            reason: string;
+            /** Format: int64 */
+            reservationId: number;
         };
-        OAuthAuthorizeWorkspace: {
+        RecoverableWorkspace: {
+            managerId: number;
+            managerName: string;
+            /** Format: date-time */
+            recoveryDeadline: string;
+            unavailableReason: string;
+            workspaceId: number;
+            workspaceName: string;
+        };
+        RecoverableWorkspacesContext: {
+            workspaces: components["schemas"]["RecoverableWorkspace"][];
+        };
+        RecoveryCodesResult: {
+            recoveryCodes: string[];
+        };
+        ReminderAuthorityContext: {
+            failedDeliveries: boolean;
+            /** @enum {string} */
+            status: "disabled" | "invalid" | "enabled";
+            tokens: components["schemas"]["ReminderAuthorityToken"][];
+            workspaceId: number;
+        };
+        ReminderAuthorityToken: {
             id: string;
             name: string;
         };
-        OAuthAuthorizeParams: {
-            clientId: string;
-            redirectUri: string;
-            codeChallenge: string;
-            codeChallengeMethod: string;
-            resource: string;
-            scope: string;
-            state: string;
+        RemoveWorkspaceMemberRequest: {
+            confirm: boolean;
+            memberId: number;
         };
-        OAuthAuthorizeContext: {
-            clientName: string;
-            scopes: string[];
-            workspaces: components["schemas"]["OAuthAuthorizeWorkspace"][];
-            params: components["schemas"]["OAuthAuthorizeParams"];
-        };
-        OAuthAuthorizeDecisionRequest: {
-            /** @enum {string} */
-            decision: "approve" | "deny";
-            workspaceId?: string;
-            clientId: string;
-            redirectUri: string;
-            codeChallenge: string;
-            codeChallengeMethod: string;
-            resource: string;
-            scope?: string;
-            state?: string;
-        };
-        OAuthAuthorizeDecisionResult: {
-            redirectUrl: string;
-        };
-        Notification: {
-            id: string;
-            workspaceId: number;
-            notificationType: string;
+        RenameAssistantConversationRequest: {
             title: string;
-            body: string;
+        };
+        RenameEngagementStageRequest: {
+            name: string;
+        };
+        RenameListViewRequest: {
+            name: string;
+        };
+        ReorderEngagementStagesRequest: {
+            beforeId: string;
+            confirmMove: boolean;
+            count: number;
+            /** @enum {string} */
+            kind: "open" | "won" | "lost";
+            snapshot: string;
+            stageId: string;
+        };
+        ReorderEngagementStagesResult: {
+            beforeId: string;
+            confirmationRequired: boolean;
+            count: number;
+            newKind: string;
+            saved: boolean;
+            stage?: components["schemas"]["EngagementStageItem"] | null;
+        };
+        ResendWorkspaceInvitationRequest: {
+            invitationId: string;
+        };
+        ResolveAssistantReferencesRequest: {
+            references: components["schemas"]["AssistantReferenceInput"][];
+        };
+        RestoreRecoverableWorkspaceRequest: {
+            confirm: boolean;
+        };
+        RestoreRecoverableWorkspaceResult: {
+            restored: boolean;
+            workspaceId: number;
+        };
+        RevokeMemberTokenRequest: {
+            memberId: number;
+            tokenId: number;
+        };
+        RevokeProvisioningCredentialRequest: {
+            confirm: boolean;
+        };
+        RevokeSessionResult: {
+            currentSessionRevoked: boolean;
+            revokedSessionId: string;
+        };
+        RevokeWorkspaceAPITokenRequest: {
+            confirm: boolean;
+            tokenId: string;
+        };
+        RevokeWorkspaceInvitationRequest: {
+            confirm: boolean;
+            invitationId: string;
+        };
+        RoleChangeRequest: {
+            confirm?: boolean;
+            expectedVersion: number;
+            grants: components["schemas"]["RoleDetailGrant"][];
+            /** @enum {string} */
+            kind: "create" | "update" | "delete";
+            name: string;
+            page?: number;
+            parentIds: string[];
+            previewToken?: string;
+            search?: string;
+        };
+        RoleDetailApplyResult: {
+            saved: boolean;
+        };
+        RoleDetailCatalogEntry: {
+            action: string;
+            conditions: string[];
+            group: string;
+            permission: string;
+        };
+        RoleDetailContext: {
+            canCreate: boolean;
+            canDelete: boolean;
+            canUpdate: boolean;
+            catalog: components["schemas"]["RoleDetailCatalogEntry"][];
+            role: components["schemas"]["RoleDetailRole"] | null;
+            roleId: string;
+            roles: components["schemas"]["RoleDetailRoleOption"][];
+            workspaceId: number;
+        };
+        RoleDetailGrant: {
+            conditions: string[];
+            permission: string;
+        };
+        RoleDetailImpact: {
+            dependentRoles: components["schemas"]["RoleDetailImpactRole"][];
+            memberCount: number;
+            members: components["schemas"]["RoleDetailImpactMember"][];
+            previewToken: string;
+            roleCount: number;
+            uncertain: boolean;
+        };
+        RoleDetailImpactMember: {
+            becomesPermissionless: boolean;
+            becomesRoleless: boolean;
+            email: string;
+            gains: string[];
+            id: number;
+            losses: string[];
+            uncertain: boolean;
+        };
+        RoleDetailImpactRole: {
+            gains: string[];
+            id: string;
+            losses: string[];
+            name: string;
+            uncertain: boolean;
+        };
+        RoleDetailRole: {
+            grants: components["schemas"]["RoleDetailGrant"][];
+            id: string;
+            name: string;
+            parentIds: string[];
+            version: number;
+        };
+        RoleDetailRoleOption: {
+            id: string;
+            name: string;
+        };
+        RotateWorkspaceWebhookSecretResult: {
+            secret: string;
+        };
+        SaveCurrencySettingsRequest: {
+            current: components["schemas"]["CurrencySetting"][];
+            defaultCode: string;
+            newCode: string;
+            removeCodes: string[];
+            revision?: number;
+        };
+        SaveWorkspaceAISettingsRequest: {
+            /** @description OpenAI provider key. Write-only; blank keeps the stored key and it is never returned. */
+            apiKey?: string;
+            /** @description Individual workspace member user IDs with an explicit Auto mode grant. */
+            autoMemberGrants?: number[];
+            /** @description Owner-managed role-level Auto mode grants. */
+            autoRoleGrants?: components["schemas"]["WorkspaceAIRoleGrant"][];
+            /** @description Required after reviewing affected users when saving changes that add or remove effective Auto mode access. */
+            confirmAutoChange?: boolean;
+            /** @description Required when the save revokes AI access from a previously allowed member; cancels active work and pending approvals. */
+            confirmRevocation?: boolean;
+            /** @description Required after reviewing affected users when saving changes that add or remove effective Unrestricted mode access. */
+            confirmUnrestrictedChange?: boolean;
+            /**
+             * Format: int64
+             * @description Maximum output tokens per model request. 0 selects the server default (4096); owners may lower.
+             */
+            maxOutputTokens?: number;
+            /** @description Individual workspace member user IDs with explicit AI access. */
+            memberGrants?: number[];
+            model: string;
+            /** @description Owner-approved model allowlist with configured reasoning levels. */
+            models?: components["schemas"]["WorkspaceAIModelOption"][];
+            /** @enum {string} */
+            provider: "openai";
+            /** @description Legacy single-model reasoning levels when models is omitted. */
+            reasoningLevels?: ("low" | "medium" | "high")[];
+            /** Format: int64 */
+            revision: number;
+            /** @description Role-level grants separate from individual member grants. */
+            roleGrants?: components["schemas"]["WorkspaceAIRoleGrant"][];
+            /** @description Individual workspace member user IDs with an explicit Unrestricted mode grant; granting requires a live Auto grant. */
+            unrestrictedMemberGrants?: number[];
+            /** @description Owner-managed role-level Unrestricted mode grants; granting requires a live Auto grant for the role. */
+            unrestrictedRoleGrants?: components["schemas"]["WorkspaceAIRoleGrant"][];
+            /** Format: int64 */
+            userMonthlyBudgetCents: number;
+            /**
+             * Format: int64
+             * @description Per-user model requests per minute. 0 selects the server default (20); owners may lower.
+             */
+            userRequestsPerMinute?: number;
+            /** Format: int64 */
+            workspaceMonthlyBudgetCents: number;
+            /**
+             * Format: int64
+             * @description Workspace model requests per minute. 0 selects the server default (100); owners may lower.
+             */
+            workspaceRequestsPerMinute?: number;
+        };
+        SaveWorkspacePaymentMethodRequest: {
+            enabled: boolean;
+            id?: string;
+            name: string;
+        };
+        SaveWorkspacePaymentMethodResult: {
+            method: components["schemas"]["WorkspacePaymentMethod"];
+        };
+        SavedView: {
+            default: boolean;
+            deletable: boolean;
+            editable: boolean;
+            id: number;
+            name: string;
+            order?: string[];
+            query: string;
+            shared: boolean;
+            visible?: {
+                [key: string]: boolean;
+            };
+        };
+        SavedViewState: {
+            id: number;
+            name: string;
+            order?: string[];
+            query: string;
+            visible?: {
+                [key: string]: boolean;
+            };
+        };
+        ScheduleWorkspaceDeletionRequest: {
+            /** Format: date-time */
+            at: string;
+            confirm: boolean;
+            consequenceToken: string;
+        };
+        ScheduleWorkspaceDeletionResult: {
+            scheduled: boolean;
+            /** Format: date-time */
+            scheduledAt: string;
+            workspaceId: number;
+        };
+        SchedulingBooking: {
+            canMove: boolean;
+            canStatus: boolean;
+            capacity?: number;
+            confirmed?: number;
+            endLabel: string;
+            engagementId?: string;
+            engagementLabel?: string;
+            entryName: string;
+            history: components["schemas"]["SchedulingBookingMove"][];
+            id: string;
+            startInput: string;
+            startLabel: string;
+            status: string;
+        };
+        SchedulingBookingActionResult: {
+            bookingId: string;
+        };
+        SchedulingBookingMove: {
+            actorEmail?: string;
+            actorId?: string;
+            movedLabel: string;
+            newLabel: string;
+            oldLabel: string;
+        };
+        SchedulingBookingResult: {
+            booking: components["schemas"]["SchedulingBooking"];
+        };
+        SchedulingBookingUseCase: {
+            /** Format: date-time */
+            end: string;
+            engagementId: string | null;
+            entryId?: string;
+            entryName?: string;
+            id: string;
+            resourceId: string;
+            /** Format: date-time */
+            start: string;
+            status: string;
+        };
+        SchedulingEngagementOption: {
+            clientId: string;
+            clientUrl: string;
+            id: string;
+            label: string;
+        };
+        SchedulingEntryOption: {
+            id: string;
+            name: string;
+        };
+        SchedulingMember: {
+            email: string;
+            id: string;
+        };
+        SchedulingOkResult: {
+            ok: boolean;
+        };
+        SchedulingResource: {
+            bookings: components["schemas"]["SchedulingBooking"][];
+            id: string;
+            name: string;
+            userId?: string;
+            workingHours: components["schemas"]["SchedulingWorkingHours"][];
+        };
+        SchedulingResourceActionResult: {
+            resourceId: string;
+        };
+        SchedulingResourceResult: {
+            resource: components["schemas"]["SchedulingResource"];
+        };
+        SchedulingResourceUseCase: {
+            id: string;
+            name: string;
+            userId: string | null;
+            workingHours: components["schemas"]["SchedulingWorkingHours"][];
+        };
+        SchedulingTimeZoneActionResult: {
+            timeZone: string;
+        };
+        SchedulingWorkingHours: {
+            end: string;
+            start: string;
+            weekday: number;
+        };
+        SecurityContext: {
+            passkeys: components["schemas"]["SecurityPasskey"][];
+            status: components["schemas"]["MFAStatus"];
+        };
+        SecurityPasskey: {
             /** Format: date-time */
             createdAt: string;
+            id: string;
             /** Format: date-time */
-            readAt: string | null;
-            read: boolean;
+            lastUsedAt?: string;
+            name: string;
         };
-        NotificationsContext: {
-            notifications: components["schemas"]["Notification"][];
-            total: number;
-            unreadCount: number;
-            page: number;
-            pageSize: number;
-            totalPages: number;
+        SecurityPasswordRequest: {
+            password?: string;
+        };
+        SecurityRemoveRequest: {
+            confirm: boolean;
+            password?: string;
+        };
+        SendAssistantMessageRequest: {
+            clientRequestId?: string;
+            content: string;
             /** @enum {string} */
-            filter: "all" | "unread" | "read";
+            mode?: "require_approval" | "auto" | "unrestricted";
+            model?: string;
+            reasoningLevel?: string;
+            references?: components["schemas"]["AssistantReferenceInput"][];
         };
-        WorkspaceCreatorAccount: {
-            /** Format: int64 */
+        Session: {
+            /** Format: date-time */
+            expiresAt: string;
+            sessionId: string;
             userId: number;
-            email: string;
-            /** Format: int64 */
-            limit: number | null;
-            /** Format: int64 */
-            count: number;
         };
-        WorkspaceAllowanceContext: {
-            accounts: components["schemas"]["WorkspaceCreatorAccount"][];
-            incomplete: boolean;
+        SetClientValueRequest: {
+            value: string;
+            version: number;
         };
-        SetWorkspaceAllowanceRequest: {
-            /** Format: int64 */
-            limit: number | null;
-            confirm?: boolean;
-            /** Format: int64 */
-            reviewCount?: number;
-            reviewIncomplete?: boolean;
-        };
-        WorkspaceAllowanceResult: {
-            /** @enum {string} */
-            status: "saved" | "review-required";
-            account: components["schemas"]["WorkspaceCreatorAccount"];
-            incomplete: boolean;
-        };
-        AttestWorkspaceCreatorRequest: {
-            /** Format: int64 */
-            workspaceId: number;
-            /** Format: int64 */
-            userId: number;
-            reference: string;
-            attested: boolean;
-        };
-        AttestWorkspaceCreatorResult: {
+        SetEngagementAgreementRequest: {
+            fileId: string;
             recorded: boolean;
         };
-        ManagementRight: {
-            exercise: boolean;
-            delegate: boolean;
+        SetEngagementAssigneeRequest: {
+            assigneeId: number;
         };
-        ManagementGrants: {
-            limits: components["schemas"]["ManagementRight"];
-            features: components["schemas"]["ManagementRight"];
-            connections: components["schemas"]["ManagementRight"];
-        };
-        PresetLimit: {
-            /** @enum {string} */
-            action: "set" | "reset";
-            value?: number;
-        };
-        ManagementPresetControls: {
-            preset_id?: string;
-            grants?: components["schemas"]["ManagementGrants"];
-            descendants?: components["schemas"]["PresetLimit"];
-            memberships?: components["schemas"]["PresetLimit"];
-            clients?: components["schemas"]["PresetLimit"];
-            retainedBytes?: components["schemas"]["PresetLimit"];
-            features?: {
-                [key: string]: "set" | "reset";
-            };
-            /** @enum {string} */
-            connection?: "set" | "reset";
-        };
-        PresetConnectionSummary: {
-            provider: string;
-            senderAddress: string;
-            senderName: string;
-        };
-        PresetApplyPreset: {
-            id: number;
-            key: string;
+        SetEngagementNameRequest: {
             name: string;
-            description: string;
-            controls: components["schemas"]["ManagementPresetControls"];
         };
-        ManagedFeaturesContext: {
-            workspaceId: number;
-            targetId: number;
-            targetName: string;
-            manager: boolean;
-            features: components["schemas"]["ManagedFeature"][];
+        SetEngagementNextActionRequest: {
+            clear: boolean;
+            dueDate: string;
+            ownerId: number;
+            text: string;
+            version: number;
         };
-        ManagedFeature: {
-            name: string;
-            restricted: boolean;
-            direct: boolean;
-            revision: number;
-            restrictions: components["schemas"]["ManagedFeatureRestriction"][];
+        SetEngagementNotesRequest: {
+            notes: string;
+            revision: string;
         };
-        ManagedFeatureRestriction: {
-            managingWorkspaceId: number;
-            managingWorkspaceName: string;
-            direct: boolean;
+        SetEngagementQuoteRequest: {
+            amount: string;
+            dateSent: string;
+            status: string;
+        };
+        SetEngagementStageLabelRequest: {
+            label: string;
         };
         SetManagedFeatureRestrictionRequest: {
             feature: string;
             restricted: boolean;
             revision: number;
         };
-        PresetApplyContext: {
-            workspaceId: number;
-            targetId: number;
-            targetName: string;
-            presets: components["schemas"]["PresetApplyPreset"][];
-            features: string[];
-        };
-        PresetPreviewRequest: {
-            controls: components["schemas"]["ManagementPresetControls"];
-        };
-        PresetPreviewResult: {
-            reviewToken: string;
-            requiresApproval: boolean;
-            controls: components["schemas"]["ManagementPresetControls"];
-            connection: components["schemas"]["PresetConnectionSummary"] | null;
-        };
-        PresetApplyRequest: {
-            controls: components["schemas"]["ManagementPresetControls"];
-            reviewToken: string;
-        };
-        PresetApplyResult: {
-            /** @enum {string} */
-            status: "applied" | "pending-approval";
-            expiresAt?: string;
-        };
-        ManagedLimits: {
-            descendants: number | null;
-            memberships: number | null;
-            clients: number | null;
-            retainedBytes: number | null;
-        };
-        ManagedLimitsSource: {
-            workspaceName: string;
-            descendants: number | null;
-            memberships: number | null;
-            clients: number | null;
-            retainedBytes: number | null;
-        };
-        ManagedLimitsContext: {
-            workspaceId: number;
-            targetId: number;
-            targetName: string;
-            direct: components["schemas"]["ManagedLimits"];
-            inherited: components["schemas"]["ManagedLimitsSource"][];
-            editable: boolean;
-            revision: number;
-            clientsEnabled: boolean;
-            filesEnabled: boolean;
-        };
-        ManagedLimitsSaveRequest: {
-            descendants?: string;
-            memberships?: string;
-            clients?: string;
-            retainedBytes?: string;
-            revision: number;
-        };
-        ManagedLimitsPreviewRequest: {
-            descendants?: string;
-            memberships?: string;
-            clients?: string;
-            retainedBytes?: string;
-            revision: number;
-        };
-        ManagedLimitsPreviewResult: {
-            reviewToken: string;
-            limits: components["schemas"]["ManagedLimits"];
-            revision: number;
-            expiresAt: string;
-        };
-        ManagedLimitsApplyRequest: {
-            descendants?: string;
-            memberships?: string;
-            clients?: string;
-            retainedBytes?: string;
-            revision: number;
-            reviewToken: string;
-        };
-        ManagedLimitsValidationProblem: {
-            type: string;
-            title: string;
-            status: number;
-            detail: string;
-            instance: string;
-            code: string;
-            requestId: string;
-            fields: {
-                [key: string]: string;
-            };
-        };
-        WorkspaceDeletionChild: {
-            id: number;
-            name: string;
-        };
-        WorkspaceDeletionControl: {
-            workspaceName: string;
-            kind: string;
-            resource: string;
-            value: string;
-            source: string;
-            effect: string;
-        };
-        WorkspaceOwnershipMember: {
-            memberId: number;
-            email: string;
-            role: string;
-        };
-        WorkspaceOwnershipPending: {
-            targetMemberId: number;
-            targetEmail: string;
-            /** Format: date-time */
-            expiresAt: string;
-            viewerRole: string;
-        };
-        WorkspaceOwnershipContext: {
-            workspaceId: number;
-            workspaceName: string;
-            role: string;
-            authMethod: string;
-            proofReady: boolean;
-            members: components["schemas"]["WorkspaceOwnershipMember"][];
-            pending: components["schemas"]["WorkspaceOwnershipPending"] | null;
-        };
-        OwnershipMutationRequest: {
-            confirm: boolean;
-            memberId?: number;
-            password?: string;
-        };
-        OwnershipMutationResult: {
-            workspaceId: number;
-            notificationFailed: boolean;
-        };
-        OwnershipOIDCBeginRequest: {
-            operation: string;
-            memberId?: number;
-        };
-        OwnershipOIDCBeginResult: {
-            authorizeUrl: string;
-            browserSession: string;
-            state: string;
-            pkceVerifier: string;
-            nonce: string;
-            returnTo: string;
-            /** Format: date-time */
-            expiresAt: string;
-        };
-        OIDCOwnershipCallbackRequest: {
-            code: string;
-            state: string;
-            error?: string;
-        };
-        OIDCOwnershipCallbackResult: {
-            proof: string;
-            /** Format: date-time */
-            expiresAt: string;
-        };
-        WorkspaceDeletionPreview: {
-            workspaceId: number;
-            workspaceName: string;
-            managerId: number;
-            managerName: string;
-            directChildren: components["schemas"]["WorkspaceDeletionChild"][];
-            /** Format: date-time */
-            recoveryDeadline: string;
-            /** Format: date-time */
-            scheduledAt: string | null;
-            consequenceToken: string;
-            affectedControls: string[];
-            controlDetails: components["schemas"]["WorkspaceDeletionControl"][];
-        };
-        DeleteWorkspaceRequest: {
-            confirm: boolean;
-            consequenceToken: string;
-        };
-        ScheduleWorkspaceDeletionRequest: {
-            confirm: boolean;
-            consequenceToken: string;
-            /** Format: date-time */
-            at: string;
-        };
-        DeleteWorkspaceResult: {
-            workspaceId: number;
-            deleted: boolean;
-        };
-        ScheduleWorkspaceDeletionResult: {
-            workspaceId: number;
-            scheduled: boolean;
-            /** Format: date-time */
-            scheduledAt: string;
-        };
-        CancelWorkspaceDeletionResult: {
-            workspaceId: number;
-            canceled: boolean;
-        };
-        ManagedWorkspaceSummary: {
-            id: number;
-            name: string;
-            locale: string;
-        };
-        ManagedInvitationSummary: {
-            id: number;
-            email: string;
-            status: string;
-            /** Format: date-time */
-            expiresAt: string;
-            deliveryFailed: boolean;
-            deliveryUnknown: boolean;
-        };
-        ManagedWorkspacesOverview: {
-            workspaceId: number;
-            role: string;
-            modeEnabled: boolean;
-            workspaces: components["schemas"]["ManagedWorkspaceSummary"][];
-            descendants: components["schemas"]["ManagedWorkspaceSummary"][];
-            invitations: components["schemas"]["ManagedInvitationSummary"][];
-        };
-        ManagementPresetGrants: {
-            limits: components["schemas"]["ManagementRight"];
-            features: components["schemas"]["ManagementRight"];
-            connections: components["schemas"]["ManagementRight"];
-        };
-        ManagementPresetLimit: {
-            action: string;
-            value?: number;
-        };
-        ManagementPreset: {
-            key: string;
-            name: string;
-            description: string;
-            controls: components["schemas"]["ManagementPresetControls"];
-        };
-        ManagementPresetsContext: {
-            workspaceId: number;
-            workspaceName: string;
-            role: string;
-            presets: components["schemas"]["ManagementPreset"][];
-            selectedPresetKey: string | null;
-            presetUnavailable: boolean;
-        };
-        /** @enum {string} */
-        PresetAction: "set" | "reset";
-        PresetControls: {
-            preset_id?: string;
-            grants?: components["schemas"]["ManagementGrants"];
-            descendants?: components["schemas"]["PresetLimit"];
-            memberships?: components["schemas"]["PresetLimit"];
-            clients?: components["schemas"]["PresetLimit"];
-            retainedBytes?: components["schemas"]["PresetLimit"];
-            features?: {
-                [key: string]: components["schemas"]["PresetAction"];
-            };
-            connection?: components["schemas"]["PresetAction"];
-        };
-        PresetInvitationPreset: {
-            id: string;
-            name: string;
-            description: string;
-            controls: components["schemas"]["PresetControls"];
-        };
-        PresetInvitationContext: {
-            /** Format: int64 */
-            workspaceId: number;
-            workspaceName: string;
-            role: string;
-            modeEnabled: boolean;
-            presets: components["schemas"]["PresetInvitationPreset"][];
-            features: string[];
-        };
-        PresetInvitationRequest: {
-            /** Format: email */
-            email: string;
-            controls: components["schemas"]["PresetControls"];
-        };
-        PresetInvitationReviewResult: {
-            reviewToken: string;
-            connection: components["schemas"]["PresetConnectionSummary"] | null;
-        };
-        PresetInvitationSendRequest: {
-            /** Format: email */
-            email: string;
-            controls: components["schemas"]["PresetControls"];
-            reviewToken: string;
-        };
-        PresetInvitationSendResult: {
-            link: string;
-            deliveryWarning: string | null;
-            email: string;
-        };
-        PresetInvitationValidationProblem: {
-            type: string;
-            title: string;
-            status: number;
-            detail: string;
-            instance: string;
-            code: string;
-            requestId: string;
-            fields: {
-                [key: string]: string;
-            };
-        };
-        FileCopyContext: {
-            workspaceId: number;
-            fileId: string;
-            name: string;
-            size: number;
-            operationId: string;
-        };
-        FileCopyRequest: {
-            operationId: string;
-        };
-        FileCopyResult: {
-            /** @enum {string} */
-            status: "ready" | "pending";
-            id: string;
-            name: string;
-            operationId?: string;
-        };
-        FileItem: {
-            id: string;
-            name: string;
-            size: number;
-            mime: string;
-            createdAt: string;
-            updatedAt: string;
-        };
-        FilesListContext: {
-            workspaceId: number;
-            locale: string;
-            canRead: boolean;
-            canUpload: boolean;
-            files: components["schemas"]["FileItem"][];
-            total: number;
-            page: number;
-            limit: number;
-            search: string;
-            mime: string;
-            minSize?: number;
-            maxSize?: number;
-            sort: string;
-            match: string;
-            operationId?: string;
-            recovery: components["schemas"]["FileVersionRecovery"] | null;
-        };
-        FileVersion: {
-            id: string;
-            versionNumber: number;
-            originalName: string;
-            size: number;
-        };
-        FileVersionRecovery: {
-            fileId: string;
-            state: string;
-            cleanupPending: boolean;
-        };
-        FileVersionsContext: {
-            workspaceId: number;
-            fileId: string;
-            name: string;
-            size: number;
-            canUpload: boolean;
-            operationId?: string;
-            recovery?: components["schemas"]["FileVersionRecovery"] | null;
-            versions: components["schemas"]["FileVersion"][];
-        };
-        FileDetailContext: {
-            workspaceId: number;
-            fileId: string;
-            name: string;
-            mime: string;
-            size: number;
-        };
-        FileVersionUploadRequest: {
-            operationId?: string;
-            /** Format: binary */
-            file: string;
-        };
-        FileVersionUploadResult: {
-            /** @enum {string} */
-            status: "ready";
-            id: string;
-            name: string;
-        };
-        ManagedGrantsContext: {
-            workspaceId: number;
-            targetId: number;
-            targetName: string;
-            managingWorkspaceId: number;
-            managingWorkspaceName: string;
-            manager: boolean;
-            revision: number;
-            direct: components["schemas"]["ManagementGrants"];
-            effective: components["schemas"]["ManagementGrants"];
-            sources: components["schemas"]["ManagedGrantSource"][];
-            pending: components["schemas"]["ManagedGrantPending"] | null;
-            changes: components["schemas"]["ManagedGrantChange"][];
-        };
-        ManagedGrantSource: {
-            workspaceId: number;
-            workspaceName: string;
-            grants: components["schemas"]["ManagementGrants"];
-        };
-        ManagedGrantPending: {
-            grants: components["schemas"]["ManagementGrants"];
-            expiresAt?: string;
-            expired: boolean;
-            stale: boolean;
-            controls: components["schemas"]["ManagementPresetControls"] | null;
-            connection: components["schemas"]["PresetConnectionSummary"] | null;
-        };
-        ManagedGrantChange: {
-            action: string;
-            managingWorkspace: string;
-            createdAt: string;
-        };
-        ManagedGrantsPreviewRequest: {
-            revision: number;
-            grants: components["schemas"]["ManagementGrants"];
-        };
-        ManagedGrantsPreviewResult: {
-            reviewToken: string;
-            impact: components["schemas"]["ManagementGrants"];
-        };
-        ManagedGrantsApplyRequest: {
-            revision: number;
-            grants: components["schemas"]["ManagementGrants"];
-            reviewToken: string;
-        };
-        ManagedGrantsApplyResult: {
-            /** @enum {string} */
-            status: "updated" | "pending-approval";
-            expiresAt?: string;
-        };
-        ManagedConnectionSummary: {
-            configured: boolean;
-            provider: string;
-            senderAddress: string;
-            senderName: string;
-            managerId: number;
-            managerName: string;
-            locked: boolean;
-            instanceDefault: boolean;
-        };
-        ManagedConnectionsContext: {
-            workspaceId: number;
-            targetId: number;
-            targetName: string;
-            reviewToken: string;
-            effective: components["schemas"]["ManagedConnectionSummary"];
-            source: components["schemas"]["ManagedConnectionSummary"];
-            applied: components["schemas"]["ManagedConnectionSummary"] | null;
-            afterApply: components["schemas"]["ManagedConnectionSummary"];
-            afterRemoval: components["schemas"]["ManagedConnectionSummary"];
-            appliedOutdated: boolean;
-            deliveryFailed: boolean;
-        };
-        ManagedConnectionMutationRequest: {
-            reviewToken: string;
-        };
-        ManagedConnectionMutationResult: {
-            /** @enum {string} */
-            status: "applied" | "removed";
-        };
-        WorkspaceMember: {
-            id: number;
-            shortId: string;
-            userId: number;
-            email: string;
-            role: string;
-            createdAt: string;
-            workspaceRoles: string[];
-        };
-        WorkspaceMembersContext: {
-            workspaceId: number;
-            currentUserId: number;
-            currentRole: string;
-            blind: boolean;
-            members: components["schemas"]["WorkspaceMember"][];
-            total: number;
-            page: number;
-            limit: number;
-            canDelete: boolean;
-            canTransfer: boolean;
-            canAssignWorkspaceRoles: boolean;
-            /** @enum {string} */
-            pendingOwnership: "" | "outgoing" | "incoming";
-        };
-        UpdateWorkspaceMemberRoleRequest: {
-            memberId: number;
-            /** @enum {string} */
-            role: "admin" | "member";
-            confirm: boolean;
-        };
-        RemoveWorkspaceMemberRequest: {
-            memberId: number;
-            confirm: boolean;
-        };
-        MemberActionResult: {
-            ok: boolean;
-            notificationWarning: boolean;
-            removedSelf: boolean;
-        };
-        MemberToken: {
-            id: number;
-            shortId: string;
-            name: string;
-            scopes: string[];
-            createdAt: string;
-            expiresAt: string;
-            revokedAt: string;
-        };
-        MemberTokenMember: {
-            id: number;
-            shortId: string;
-            email: string;
-            role: string;
-        };
-        WorkspaceMemberTokensContext: {
-            workspaceId: number;
-            currentUserId: number;
-            blind: boolean;
-            members: components["schemas"]["MemberTokenMember"][];
-            selectedMemberId: number;
-            tokens: components["schemas"]["MemberToken"][];
-        };
-        CreateMemberTokenRequest: {
-            memberId: number;
-            name: string;
-            scopes: string;
-            expiresAt: string;
-        };
-        UpdateMemberTokenScopesRequest: {
-            memberId: number;
-            tokenId: number;
-            scopes: string;
-        };
-        RevokeMemberTokenRequest: {
-            memberId: number;
-            tokenId: number;
-        };
-        MemberTokenActionResult: {
-            ok: boolean;
-            processed: boolean;
-            secret: string;
-            token: components["schemas"]["MemberToken"] | null;
-        };
-        InvitationLandingCheckRequest: {
-            token: string;
-        };
-        InvitationLandingStatus: {
-            valid: boolean;
-            email?: string;
-            workspaceName?: string;
-            role?: string;
-            /** Format: date-time */
-            expiresAt?: string;
-            authenticated: boolean;
-        };
-        InvitationLandingRegisterResult: {
-            sent: boolean;
-            email: string;
-        };
-        WorkspaceInvitationItem: {
-            id: string;
-            email: string;
-            role: string;
-            roleIds: string[];
-            status: string;
-            /** Format: date-time */
-            expiresAt: string;
-        };
-        WorkspaceInvitationRole: {
-            id: string;
-            name: string;
-        };
-        WorkspaceInvitationsContext: {
-            workspaceId: number;
-            workspaceName: string;
-            role: string;
-            canRead: boolean;
-            canCreate: boolean;
-            canResend: boolean;
-            canDelete: boolean;
-            canAdmin: boolean;
-            invitations: components["schemas"]["WorkspaceInvitationItem"][];
-            roles: components["schemas"]["WorkspaceInvitationRole"][];
-        };
-        CreateWorkspaceInvitationRequest: {
-            email: string;
-            role: string;
-            roleIds: string[];
-            lifetimeMinutes?: number;
-            replaceInvitationId?: string;
-        };
-        ResendWorkspaceInvitationRequest: {
-            invitationId: string;
-        };
-        RevokeWorkspaceInvitationRequest: {
-            invitationId: string;
-            confirm: boolean;
-        };
-        WorkspaceInvitationResult: {
-            invitationId: string;
-            email?: string;
-            link?: string;
-            deliveryWarning?: string;
-            revoked?: boolean;
-        };
-        WorkspaceInvitationValidationProblem: {
-            type: string;
-            title: string;
-            status: number;
-            detail: string;
-            instance: string;
-            code: string;
-            requestId: string;
-            fields: {
-                [key: string]: string;
-            };
-        };
-        WorkspaceAPITokenItem: {
-            id: string;
-            name: string;
-            scopes: string[];
-            /** @enum {string} */
-            status: "active" | "revoked" | "expired";
-            /** Format: date-time */
-            createdAt: string;
-            expiresAt?: string | null;
-            lastUsedAt?: string | null;
-            revokedAt?: string | null;
-        };
-        WorkspaceAPITokenScope: {
-            permission: string;
-            group: string;
-            action: string;
-        };
-        WorkspaceAPITokensContext: {
-            workspaceId: number;
-            workspaceName: string;
-            role: string;
-            tokens: components["schemas"]["WorkspaceAPITokenItem"][];
-            scopes: components["schemas"]["WorkspaceAPITokenScope"][];
-        };
-        CreateWorkspaceAPITokenRequest: {
-            name: string;
-            scopes: string[];
-            /** Format: date */
-            expiresAt?: string;
-        };
-        RevokeWorkspaceAPITokenRequest: {
-            tokenId: string;
-            confirm: boolean;
-        };
-        WorkspaceAPITokenResult: {
-            tokenId: string;
-            name?: string;
-            secret?: string;
-            revoked?: boolean;
-        };
-        WorkspaceAPITokenValidationProblem: {
-            type: string;
-            title: string;
-            status: number;
-            detail: string;
-            instance: string;
-            code: string;
-            requestId: string;
-            fields: {
-                [key: string]: string;
-            };
-        };
-        InvitationContinuationBeginRequest: {
-            token: string;
-        };
-        InvitationContinuationBeginResult: {
-            handoffToken: string;
-            handoffBinding: string;
-            /** Format: date-time */
-            expiresAt: string;
-        };
-        InvitationContinuationRequest: {
-            handoffToken: string;
-            handoffBinding: string;
-        };
-        InvitationContinuationOffer: {
-            email: string;
-            workspaceName: string;
-            role: string;
-            /** Format: int64 */
-            workspaceId: number;
-        };
-        InvitationContinuationAcceptResult: {
-            /** Format: int64 */
-            workspaceId: number;
-            notificationFailed: boolean;
-        };
-        ManagedContinuationRequest: {
-            handoffToken: string;
-            handoffBinding: string;
-        };
-        ManagedContinuationAcceptRequest: {
-            handoffToken: string;
-            handoffBinding: string;
-            name: string;
-            locale: string;
-        };
-        ManagedContinuationOffer: {
-            available: boolean;
-            email?: string;
-            managingWorkspaceName?: string;
-            grants?: components["schemas"]["ManagementGrants"];
-            controls?: components["schemas"]["ManagementPresetControls"];
-            connection?: components["schemas"]["PresetConnectionSummary"];
-            modeEnabled: boolean;
-        };
-        ManagedContinuationAcceptResult: {
-            /** Format: int64 */
-            workspaceId: number;
-        };
-        ManagedContinuationDeclineResult: {
-            declined: boolean;
-        };
-        WorkspaceWebhookItem: {
-            id: string;
-            workspaceId?: number;
-            name: string;
-            url: string;
-            events: string[];
-            /** Format: date-time */
-            createdAt: string;
-            authorityStatus?: string;
-        };
-        WorkspaceWebhookToken: {
-            id: string;
-            name: string;
-        };
-        WorkspaceWebhooksContext: {
-            workspaceId: number;
-            canCreate: boolean;
-            canRead: boolean;
-            canDelete: boolean;
-            canRotate: boolean;
-            secretKeyConfigured: boolean;
-            supportedEvents: string[];
-            webhooks: components["schemas"]["WorkspaceWebhookItem"][];
-            tokens: components["schemas"]["WorkspaceWebhookToken"][];
-        };
-        CreateWorkspaceWebhookRequest: {
-            name: string;
-            url: string;
-            events: string[];
-            tokenId: string;
-        };
-        CreateWorkspaceWebhookResult: {
-            webhook: components["schemas"]["WorkspaceWebhookItem"];
-            secret: string;
-        };
-        RotateWorkspaceWebhookSecretResult: {
-            secret: string;
-        };
-        DeleteWorkspaceWebhookRequest: {
-            confirm: boolean;
-        };
-        DeleteWorkspaceWebhookResult: {
-            deleted: boolean;
-        };
-        WebhookDelivery: {
-            id: number;
-            eventType: string;
-            attemptCount: number;
-            /** @enum {string} */
-            status: "pending" | "delivered" | "failed";
-            lastStatusCode?: number;
-            /** @enum {string} */
-            lastErrorKey?: "authorization-unavailable" | "secret-unavailable" | "request-invalid" | "network-error" | "remote-status" | "worker-exhausted" | "unknown";
-            /** Format: date-time */
-            createdAt: string;
-            /** Format: date-time */
-            deliveredAt?: string;
-        };
-        WebhookDeliveriesContext: {
-            workspaceId: number;
-            webhookId: string;
-            webhookName: string;
-            deliveries: components["schemas"]["WebhookDelivery"][];
-        };
-        ReminderAuthorityToken: {
-            id: string;
-            name: string;
-        };
-        ReminderAuthorityContext: {
-            workspaceId: number;
-            /** @enum {string} */
-            status: "disabled" | "invalid" | "enabled";
-            failedDeliveries: boolean;
-            tokens: components["schemas"]["ReminderAuthorityToken"][];
-        };
-        UpdateReminderAuthorityRequest: {
-            /** @enum {string} */
-            action: "save" | "clear";
-            tokenId?: string;
-        };
-        WorkspaceProvisioningRole: {
-            id: string;
-            name: string;
-        };
-        WorkspaceProvisioningContext: {
-            workspaceId: number;
-            endpoint: string;
-            defaultRoleId: string;
-            canViewRoles: boolean;
-            roles: components["schemas"]["WorkspaceProvisioningRole"][];
-        };
-        ProvisioningCredentialResult: {
-            secret?: string;
-            revoked?: boolean;
-            defaultRoleId?: string;
-        };
-        CreateProvisioningCredentialRequest: Record<string, never>;
-        RevokeProvisioningCredentialRequest: {
-            confirm: boolean;
-        };
         SetProvisioningDefaultRoleRequest: {
             roleId: string;
         };
-        IntakeEmailToken: {
-            id: string;
+        SetSchedulingBookingEngagementRequest: {
+            engagementId?: string | null;
+        };
+        SetSchedulingBookingStatusRequest: {
+            status: string;
+        };
+        SetWorkspaceAllowanceRequest: {
+            confirm?: boolean;
+            /** Format: int64 */
+            limit: number | null;
+            /** Format: int64 */
+            reviewCount?: number;
+            reviewIncomplete?: boolean;
+        };
+        SetupStatus: {
+            available: boolean;
+            csrfToken: string;
+            setupTokenRequired: boolean;
+        };
+        ShellContext: {
+            canCreateWorkspace: boolean;
+            currentWorkspace: components["schemas"]["ShellWorkspace"] | null;
+            currentWorkspaceId: number | null;
+            /** Format: date-time */
+            expiresAt: string;
+            sessionId: string;
+            user: components["schemas"]["ShellUser"];
+            workspaces: components["schemas"]["ShellWorkspace"][];
+        };
+        ShellUser: {
+            displayName: string;
+            email: string;
+            id: number;
+            locale: string;
+            theme: string;
+            timezone: string;
+        };
+        ShellWorkspace: {
+            features: string[];
+            id: number;
+            locale: string;
             name: string;
+            permissions: string[];
+            role: string;
         };
-        IntakeEmailAuthorityContext: {
-            workspaceId: number;
-            currentTokenId: string;
-            tokens: components["schemas"]["IntakeEmailToken"][];
-            failedDeliveries: boolean;
+        SignInContext: {
+            oidcProviders: components["schemas"]["OIDCProvider"][];
+            returnTo: string;
+            setupAvailable: boolean;
         };
-        UpdateIntakeEmailAuthorityRequest: {
-            tokenId: string;
+        SignInRequest: {
+            email: string;
+            password: string;
+            returnTo?: string;
         };
-        FilesExportPage: {
-            files: components["schemas"]["FileVersion"][];
-            page: number;
-            total: number;
-        };
-        WorkspaceExportSettingsContext: {
-            workspaceId: number;
-            workspaceName: string;
-            canExport: boolean;
-        };
-        CatalogPrice: {
-            id: string;
-            revision: number;
-            mode: string;
-            amount?: string | null;
-            currency: string;
-            variant: string;
-            eligibility: string;
-        };
-        CatalogEntry: {
-            id: string;
-            name: string;
-            durationMinutes?: number | null;
-            revision: number;
-            archived: boolean;
-            prices: components["schemas"]["CatalogPrice"][];
-        };
-        CatalogCurrency: {
-            code: string;
-            decimals: number;
-            default: boolean;
-        };
-        WorkspaceCatalogContext: {
-            workspaceId: number;
-            catalogEnabled: boolean;
-            canRead: boolean;
-            canCreate: boolean;
-            canUpdate: boolean;
-            canArchive: boolean;
-            canRestore: boolean;
-            canDelete: boolean;
-            canPriceCreate: boolean;
-            canPriceUpdate: boolean;
-            canPriceDelete: boolean;
-            entries: components["schemas"]["CatalogEntry"][];
-            currencies: components["schemas"]["CatalogCurrency"][];
-        };
-        CatalogPriceInput: {
-            mode?: string;
-            amount?: string | null;
-            currency?: string;
-            variant?: string;
-            eligibility?: string;
-        };
-        CreateCatalogEntryRequest: {
-            name: string;
-            durationMinutes?: number | null;
-            price: components["schemas"]["CatalogPriceInput"];
-        };
-        UpdateCatalogEntryRequest: {
-            name: string;
-            durationMinutes?: number | null;
-            revision: number;
-        };
-        ArchiveCatalogEntryRequest: {
-            archived: boolean;
-        };
-        DeleteCatalogEntryRequest: {
-            confirm: boolean;
-        };
-        UpdateCatalogPriceRequest: {
-            mode?: string;
-            amount?: string | null;
-            currency?: string;
-            variant?: string;
-            eligibility?: string;
-            revision: number;
-        };
-        DeleteCatalogPriceRequest: Record<string, never>;
-        CatalogEntryResult: {
-            entry: components["schemas"]["CatalogEntry"];
-        };
-        CatalogPriceResult: {
-            price: components["schemas"]["CatalogPrice"];
-        };
-        UpdateCatalogEntryResult: {
-            updated: boolean;
-        };
-        ArchiveCatalogEntryResult: {
-            archived: boolean;
-        };
-        DeleteCatalogEntryResult: {
-            deleted: boolean;
-        };
-        UpdateCatalogPriceResult: {
-            updated: boolean;
-        };
-        DeleteCatalogPriceResult: {
-            deleted: boolean;
-        };
-        WorkspacePaymentMethod: {
-            id: string;
-            name: string;
-            enabled: boolean;
-        };
-        WorkspacePaymentMethodsContext: {
-            workspaceId: number;
-            canRead: boolean;
-            canCreate: boolean;
-            canUpdate: boolean;
-            methods: components["schemas"]["WorkspacePaymentMethod"][];
-        };
-        SaveWorkspacePaymentMethodRequest: {
-            id?: string;
-            name: string;
-            enabled: boolean;
-        };
-        SaveWorkspacePaymentMethodResult: {
-            method: components["schemas"]["WorkspacePaymentMethod"];
-        };
-        AuditHistoryEvent: {
-            createdAt: string;
-            eventType: string;
-            actorUserId: number;
-            actorEmail: string;
-            authMethod: string;
-            action: string;
-            outcome: string;
-            targetType: string;
-            targetLabel: string;
-            categoryName: string;
-            categoryPreviousName: string;
-            categoryNewName: string;
-            /** @description True for assistant.* events; AI fields are projected from allowlisted, sanitized metadata. */
-            aiAction: boolean;
-            /** @description Sanitized AI operation or tool identifier; empty for non-AI events or missing legacy metadata. */
-            operation: string;
-            /** @description Sanitized approval decision: approved, rejected, auto, pending, canceled, superseded, or empty. */
-            approvalDecision: string;
-            /** @description Sanitized assistant mode: require_approval, auto, unrestricted, or empty. */
-            actionMode: string;
-            /** @description True only when sanitized metadata records an assistant action exception use. */
-            exceptionUsed: boolean;
-        };
-        AuditHistoryContext: {
-            workspaceId: number;
-            events: components["schemas"]["AuditHistoryEvent"][];
-        };
-        WorkspaceRoleSummary: {
-            id: string;
-            name: string;
-            version: number;
-            parentIds: string[];
-            grantCount: number;
-            memberCount: number | null;
-        };
-        WorkspaceRolesContext: {
-            workspaceId: number;
-            canCreate: boolean;
-            canUpdate: boolean;
-            canDelete: boolean;
-            roles: components["schemas"]["WorkspaceRoleSummary"][];
-        };
-        TransactionSettingsContext: {
-            workspaceId: number;
-            workspaceName: string;
-            transactionsEnabled: boolean;
-            canReadMethods: boolean;
-            canCreateMethod: boolean;
-            canUpdateMethod: boolean;
-            canReadCategories: boolean;
-            canCreateCategory: boolean;
-            canUpdateCategory: boolean;
-            canArchiveCategory: boolean;
-        };
-        ExpenseCategoryItem: {
-            id: string;
-            name: string;
-            archived: boolean;
-        };
-        ExpenseCategoriesContext: {
-            workspaceId: number;
-            canRead: boolean;
-            canCreate: boolean;
-            canUpdate: boolean;
-            canArchive: boolean;
-            categories: components["schemas"]["ExpenseCategoryItem"][];
-        };
-        ChangeExpenseCategoryRequest: {
-            name: string;
-        };
-        ChangeExpenseCategoryResult: {
-            category?: components["schemas"]["ExpenseCategoryItem"] | null;
-            saved: boolean;
-        };
-        ExpenseCategoryValidationProblem: {
-            type: string;
-            title: string;
-            status: number;
-            detail: string;
-            instance: string;
-            code: string;
-            requestId: string;
-            fields: {
-                [key: string]: string;
-            };
-        };
-        TransactionEntry: {
-            id: string;
-            revision: number;
-            description: string;
+        SignInResult: {
+            /** Format: date-time */
+            challengeExpiresAt?: string;
+            challengeToken?: string;
+            csrfSecret?: string;
+            /** Format: date-time */
+            expiresAt?: string;
             /** @enum {string} */
-            direction: "in" | "out";
-            amountMinor: number;
-            amountFormatted: string;
-            currency: string;
-            paymentMethod: string;
-            paymentMethodName: string;
-            occurredOn: string;
-            clientId: string;
-            clientName: string;
-            categoryId: string;
-            categoryName: string;
+            outcome: "signed_in" | "mfa_required";
+            returnTo: string;
+            sessionSecret?: string;
+        };
+        StripeConnectRequest: {
+            apiKey: string;
+            /** @enum {string} */
+            environment: "test" | "live";
+            webhookSecret: string;
+        };
+        StripeConnectResponse: {
+            /** @description One-time webhook endpoint token. */
+            endpointToken: string;
+        };
+        StripeConnection: {
+            accountId: string;
+            connected: boolean;
+            environment: string;
+        };
+        StripeMutationResponse: {
+            /** @constant */
+            ok: true;
+        };
+        StripeReconcileRequest: {
             note: string;
-            createdBy: number;
-            authorName: string;
-            createdAt: string;
-            voidedBy: number;
-            voiderName: string;
-            voidedAt: string;
-            voidReason: string;
-            replacesEntryId: string;
-            refundOfEntryId: string;
-            refundCount: number;
-            canUpdate: boolean;
-            canVoid: boolean;
-            detailOnly: boolean;
+            /** @enum {string} */
+            status: "reviewed" | "unmatched" | "unknown";
+        };
+        StripeReview: {
+            /** Format: int64 */
+            amountMinor: number | null;
+            chargeId: string;
+            currency: string;
+            /** Format: int64 */
+            id: number;
+            latestEventId: string;
+            objectId: string;
+            objectType: string;
+            originalEventId: string;
+            paymentIntentId: string;
+            providerStatus: string;
+            reconciliationStatus: string;
+            reviewNote: string;
+        };
+        StripeSettings: {
+            canManage: boolean;
+            canRead: boolean;
+            canReconcile: boolean;
+            connection: components["schemas"]["StripeConnection"];
+            hasNext: boolean;
+            page: number;
+            reviews: components["schemas"]["StripeReview"][];
+        };
+        TOTPCompleteRequest: {
+            challenge: string;
+            code: string;
+        };
+        TOTPEnrollment: {
+            challenge: string;
+            /** Format: date-time */
+            expiresAt: string;
+            otpauthUrl: string;
+            secret: string;
+        };
+        TransactionActionResult: {
+            entry: components["schemas"]["TransactionEntry"] | null;
+            ok: boolean;
+        };
+        TransactionCategory: {
+            archived: boolean;
+            id: string;
+            name: string;
+        };
+        TransactionClientOption: {
+            id: string;
+            name: string;
         };
         TransactionCurrency: {
             code: string;
@@ -5645,234 +6953,153 @@ export interface components {
             default: boolean;
             usable: boolean;
         };
+        TransactionEntry: {
+            amountFormatted: string;
+            amountMinor: number;
+            amountMinorExact?: string;
+            authorName: string;
+            canUpdate: boolean;
+            canVoid: boolean;
+            categoryId: string;
+            categoryName: string;
+            clientId: string;
+            clientName: string;
+            createdAt: string;
+            createdBy: number;
+            currency: string;
+            description: string;
+            detailOnly: boolean;
+            /** @enum {string} */
+            direction: "in" | "out";
+            id: string;
+            note: string;
+            occurredOn: string;
+            paymentMethod: string;
+            paymentMethodName: string;
+            refundCount: number;
+            refundOfEntryId: string;
+            replacesEntryId: string;
+            revision: number;
+            voidReason: string;
+            voidedAt: string;
+            voidedBy: number;
+            voiderName: string;
+        };
         TransactionMethod: {
-            id: string;
-            name: string;
             enabled: boolean;
-        };
-        TransactionCategory: {
-            id: string;
-            name: string;
-            archived: boolean;
-        };
-        TransactionClientOption: {
             id: string;
             name: string;
         };
-        FacetCount: {
-            value: string;
-            count: number;
-        };
-        ListFacets: {
-            [key: string]: components["schemas"]["FacetCount"][];
+        TransactionSettingsContext: {
+            canArchiveCategory: boolean;
+            canCreateCategory: boolean;
+            canCreateMethod: boolean;
+            canReadCategories: boolean;
+            canReadMethods: boolean;
+            canUpdateCategory: boolean;
+            canUpdateMethod: boolean;
+            transactionsEnabled: boolean;
+            workspaceId: number;
+            workspaceName: string;
         };
         TransactionSummaryRow: {
-            currency: string;
-            direction: string;
-            /** Format: int64 */
-            count: number;
+            amountFormatted?: string;
             /** Format: int64 */
             amountMinor: number;
-        };
-        CreateClientFieldBatchRequest: {
-            label: string;
-            type: string;
-            options?: string[];
-        };
-        WorkspaceInvitationCheckRequest: {
-            email: string;
-            replaceInvitationId?: string;
-        };
-        WorkspaceInvitationCheckResult: {
-            email: string;
-            available: boolean;
-        };
-        ExpenseCategoryCheckRequest: {
-            name: string;
-            categoryId?: string;
-        };
-        ExpenseCategoryCheckResult: {
-            name: string;
-            available: boolean;
-        };
-        WorkspacePaymentMethodCheckRequest: {
-            name: string;
-            id?: string;
-        };
-        WorkspacePaymentMethodCheckResult: {
-            name: string;
-            available: boolean;
+            /** Format: int64 */
+            count: number;
+            currency: string;
+            direction: string;
         };
         TransactionsContext: {
-            workspaceId: number;
-            /** @enum {string} */
-            mode: "full" | "create-only";
-            locale: string;
-            summary?: components["schemas"]["TransactionSummaryRow"][];
-            facets?: components["schemas"]["ListFacets"];
-            entries: components["schemas"]["TransactionEntry"][];
-            total: number;
-            page: number;
-            limit: number;
-            canRead: boolean;
             canCreate: boolean;
-            detail: components["schemas"]["TransactionEntry"] | null;
-            detailSource: components["schemas"]["TransactionEntry"] | null;
-            detailAvailable: boolean;
-            today: string;
-            defaultCurrency: string;
-            currencies: components["schemas"]["TransactionCurrency"][];
-            methods: components["schemas"]["TransactionMethod"][];
-            filterMethods: components["schemas"]["TransactionMethod"][];
+            canRead: boolean;
             categories: components["schemas"]["TransactionCategory"][];
             clientOptions: components["schemas"]["TransactionClientOption"][];
             clientPage: number;
             clientTotal: number;
-        };
-        CreateTransactionRequest: {
-            description: string;
+            currencies: components["schemas"]["TransactionCurrency"][];
+            defaultCurrency: string;
+            detail: components["schemas"]["TransactionEntry"] | null;
+            detailAvailable: boolean;
+            detailSource: components["schemas"]["TransactionEntry"] | null;
+            entries: components["schemas"]["TransactionEntry"][];
+            facets?: components["schemas"]["ListFacets"];
+            filterMethods: components["schemas"]["TransactionMethod"][];
+            limit: number;
+            locale: string;
+            methods: components["schemas"]["TransactionMethod"][];
             /** @enum {string} */
-            direction: "in" | "out";
-            amount: string;
-            /** @enum {string} */
-            amountMode?: "decimal" | "minor";
-            amountLocale?: string;
-            currency: string;
-            paymentMethod: string;
-            occurredOn?: string;
-            clientId?: string;
-            categoryId?: string;
-            note?: string;
-            replacesEntryId?: string;
-            refundOfEntryId?: string;
+            mode: "full" | "create-only";
+            page: number;
+            summary?: components["schemas"]["TransactionSummaryRow"][];
+            today: string;
+            total: number;
+            workspaceId: number;
         };
-        VoidTransactionRequest: {
-            reason: string;
+        UpdateAccountRequest: {
+            displayName: string;
             /** @enum {string} */
-            kind: "refund" | "non_refund";
-            confirm: boolean;
+            locale: "" | "en" | "es";
+            /** @enum {string} */
+            theme: "system" | "light" | "dark";
+            timezone: string;
         };
-        UpdateTransactionFieldRequest: {
-            version: number;
+        UpdateCatalogEntryRequest: {
+            durationMinutes?: number | null;
+            name: string;
+            revision: number;
+        };
+        UpdateCatalogEntryResult: {
+            updated: boolean;
+        };
+        UpdateCatalogPriceRequest: {
+            amount?: string | null;
+            currency?: string;
+            eligibility?: string;
+            mode?: string;
+            revision: number;
+            variant?: string;
+        };
+        UpdateCatalogPriceResult: {
+            updated: boolean;
+        };
+        UpdateClientFieldRequest: {
             field: string;
             value: string;
-            locale?: string;
-            /** @enum {string} */
-            kind: "refund" | "non_refund";
+            version: number;
         };
-        TransactionActionResult: {
-            ok: boolean;
-            entry: components["schemas"]["TransactionEntry"] | null;
-        };
-        CurrencySetting: {
-            code: string;
-            decimals: number;
-            default: boolean;
-        };
-        CurrencyAvailable: {
-            code: string;
-            decimals: number;
-        };
-        CurrencySettingRow: {
-            code: string;
-            decimals: number;
-            default: boolean;
-            legacy: boolean;
-            legacyDefault: boolean;
-        };
-        CurrencySettingsContext: {
-            workspaceId: number;
-            canRead: boolean;
-            canWrite: boolean;
-            canReadWorkspace: boolean;
-            revision: number;
-            currencies: components["schemas"]["CurrencySettingRow"][];
-            available: components["schemas"]["CurrencyAvailable"][];
-        };
-        SaveCurrencySettingsRequest: {
-            revision?: number;
-            current: components["schemas"]["CurrencySetting"][];
-            defaultCode: string;
-            removeCodes: string[];
-            newCode: string;
-        };
-        SchedulingWorkingHours: {
-            weekday: number;
-            start: string;
-            end: string;
-        };
-        SchedulingBookingMove: {
-            oldLabel: string;
-            newLabel: string;
-            actorId?: string;
-            actorEmail?: string;
-            movedLabel: string;
-        };
-        SchedulingBooking: {
-            id: string;
-            startLabel: string;
-            startInput: string;
-            endLabel: string;
-            entryName: string;
-            status: string;
-            engagementId?: string;
-            engagementLabel?: string;
-            history: components["schemas"]["SchedulingBookingMove"][];
-            canMove: boolean;
-            canStatus: boolean;
-        };
-        SchedulingResource: {
-            id: string;
-            name: string;
-            userId?: string;
-            workingHours: components["schemas"]["SchedulingWorkingHours"][];
-            bookings: components["schemas"]["SchedulingBooking"][];
-        };
-        SchedulingMember: {
-            id: string;
+        UpdateClientRequest: {
+            displayName: string;
             email: string;
+            notes: string;
+            phone: string;
+            version: number;
         };
-        SchedulingEntryOption: {
-            id: string;
-            name: string;
+        UpdateIntakeEmailAuthorityRequest: {
+            tokenId: string;
         };
-        SchedulingEngagementOption: {
-            id: string;
-            label: string;
-            clientId: string;
-            clientUrl: string;
+        UpdateListViewRequest: {
+            name?: string;
+            query: string;
         };
-        WorkspaceNextBooking: {
-            title: string;
-            startInput: string;
-            endLabel: string;
-            resourceName: string;
-            engagementLabel?: string;
+        UpdateMemberTokenScopesRequest: {
+            memberId: number;
+            scopes: string;
+            tokenId: number;
         };
-        WorkspaceSchedulingContext: {
-            /** Format: int64 */
-            workspaceId: number;
-            schedulingEnabled: boolean;
-            timeZone: string;
-            canReadResources: boolean;
-            canCreateResource: boolean;
-            canUpdateResource: boolean;
-            canUpdateHours: boolean;
-            canReadHours: boolean;
-            canReadBookings: boolean;
-            canCreateBooking: boolean;
-            canUpdateBooking: boolean;
-            canChangeEngagement: boolean;
-            canReadMembers: boolean;
-            readOnly: boolean;
-            resources: components["schemas"]["SchedulingResource"][];
-            members: components["schemas"]["SchedulingMember"][];
-            entries: components["schemas"]["SchedulingEntryOption"][];
-            engagements: components["schemas"]["SchedulingEngagementOption"][];
+        UpdateNotificationPreferenceRequest: {
+            enabled: boolean;
+            /** @enum {string} */
+            notificationType: "security" | "workspace" | "system";
         };
-        CreateSchedulingResourceRequest: {
-            name: string;
-            userId?: string | null;
+        UpdateReminderAuthorityRequest: {
+            /** @enum {string} */
+            action: "save" | "clear";
+            tokenId?: string;
+        };
+        UpdateSchedulingHoursRequest: {
+            hours: components["schemas"]["SchedulingWorkingHours"][];
         };
         UpdateSchedulingResourceRequest: {
             name: string;
@@ -5881,989 +7108,198 @@ export interface components {
         UpdateSchedulingTimeZoneRequest: {
             timeZone: string;
         };
-        UpdateSchedulingHoursRequest: {
-            hours: components["schemas"]["SchedulingWorkingHours"][];
-        };
-        BookSchedulingRequest: {
-            entryId: string;
-            start: string;
-            engagementId?: string | null;
-        };
-        MoveSchedulingBookingRequest: {
-            start: string;
-        };
-        SetSchedulingBookingStatusRequest: {
-            status: string;
-        };
-        SetSchedulingBookingEngagementRequest: {
-            engagementId?: string | null;
-        };
-        SchedulingOkResult: {
-            ok: boolean;
-        };
-        SchedulingResourceResult: {
-            resource: components["schemas"]["SchedulingResource"];
-        };
-        SchedulingBookingResult: {
-            booking: components["schemas"]["SchedulingBooking"];
-        };
-        NewClientField: {
-            id: string;
-            label: string;
-            type: string;
-        };
-        NewClientContext: {
-            workspaceId: number;
-            canReadClients: boolean;
-            canManageFields: boolean;
-            fields: components["schemas"]["NewClientField"][];
-        };
-        ClientWriteResultContext: {
-            workspaceId: number;
-        };
-        CreatedClient: {
-            id: string;
-            displayName: string;
-            email: string;
-            phone: string;
-            notes: string;
-            possibleDuplicate: boolean;
-        };
-        CreateNewClientRequest: {
-            displayName: string;
-            email: string;
-            phone: string;
-            notes: string;
-        };
-        CreateNewClientResult: {
-            client: components["schemas"]["CreatedClient"];
-        };
-        NewClientValidationProblem: {
-            type: string;
-            title: string;
-            status: number;
-            detail: string;
-            instance: string;
-            code: string;
-            requestId: string;
-            fields?: {
-                [key: string]: string;
-            };
-        };
-        EngagementStageItem: {
-            id: string;
-            name: string;
-            /** @enum {string} */
-            kind: "open" | "won" | "lost";
-            archived: boolean;
-            count?: number;
-        };
-        EngagementStagesContext: {
-            workspaceId: number;
-            label: string;
-            labelPlural?: string;
-            canCreate: boolean;
-            canUpdate: boolean;
-            canArchive: boolean;
-            canManageLabel: boolean;
-            stages: components["schemas"]["EngagementStageItem"][];
-            snapshot: string;
-        };
-        CreateEngagementStageRequest: {
-            name: string;
-            /** @enum {string} */
-            kind: "open" | "won" | "lost";
-        };
-        EngagementStageResult: {
-            stage?: components["schemas"]["EngagementStageItem"] | null;
-            saved: boolean;
-        };
-        EngagementStageConfigurationStage: {
-            name: string;
-            /** @enum {string} */
-            kind: "open" | "won" | "lost";
-        };
-        CreateEngagementStageConfigurationRequest: {
-            stages: components["schemas"]["EngagementStageConfigurationStage"][];
-        };
-        EngagementStageConfigurationResult: {
-            saved: boolean;
-            stages: components["schemas"]["EngagementStageItem"][];
-        };
-        RenameEngagementStageRequest: {
-            name: string;
-        };
-        SetEngagementStageLabelRequest: {
-            label: string;
-        };
-        EngagementStageLabelResult: {
-            saved: boolean;
-            label: string;
-        };
-        ReorderEngagementStagesRequest: {
-            stageId: string;
-            /** @enum {string} */
-            kind: "open" | "won" | "lost";
-            beforeId: string;
-            snapshot: string;
-            confirmMove: boolean;
-            count: number;
-        };
-        ReorderEngagementStagesResult: {
-            saved: boolean;
-            confirmationRequired: boolean;
-            stage?: components["schemas"]["EngagementStageItem"] | null;
-            newKind: string;
-            count: number;
-            beforeId: string;
-        };
-        ArchiveEngagementStageRequest: {
-            confirm: boolean;
-        };
-        EngagementStageValidationProblem: {
-            type: string;
-            title: string;
-            status: number;
-            detail: string;
-            instance: string;
-            code: string;
-            requestId: string;
-            fields: {
-                [key: string]: string;
-            };
-        };
-        IntakeSettingsContext: {
-            workspaceId: number;
-            active: boolean;
-            hasOpenStage: boolean;
-            stageAvailabilityKnown: boolean;
-            consentText: string;
-            publicLink: string;
-            /** @enum {string} */
-            linkState: "none" | "available" | "unavailable" | "key-unavailable";
-        };
-        IntakeSettingsRequest: {
-            consentText?: string;
-            confirmed?: boolean;
-        };
-        ClientItem: {
-            id: string;
-            displayName: string;
-            email: string;
-            phone: string;
-            notes: string;
-            possibleDuplicate: boolean;
-            archivedAt: string;
-            createdAt: string;
-            updatedAt: string;
-            customValues: {
-                [key: string]: string;
-            };
-        };
-        ClientFieldChoice: {
-            value: string;
-            label: string;
-        };
-        ClientField: {
-            id: string;
-            label: string;
-            type: string;
-            choices: components["schemas"]["ClientFieldChoice"][];
-        };
-        ClientFilter: {
+        UpdateTransactionFieldRequest: {
             field: string;
-            op: string;
-            value: string;
-        };
-        ClientsContext: {
-            workspaceId: number;
-            locale: string;
-            clients: components["schemas"]["ClientItem"][];
-            total: number;
-            totalAll: number;
-            page: number;
-            limit: number;
-            archived: string;
-            facets?: components["schemas"]["ListFacets"];
-            archivedCount: number;
-            canCreate: boolean;
-            canUpdate: boolean;
-            canArchive: boolean;
-            canRestore: boolean;
-            canDelete: boolean;
-            fields: components["schemas"]["ClientField"][];
-            filters: components["schemas"]["ClientFilter"][];
-            match: string;
-        };
-        EngagementItem: {
-            id: string;
-            name: string;
-            clientId: string;
-            clientName: string;
-            stageId: string;
-            assigneeId: string;
-            canUpdate: boolean;
-        };
-        EngagementMember: {
-            id: string;
-            email: string;
-        };
-        EngagementsContext: {
-            workspaceId: number;
-            locale: string;
-            engagements: components["schemas"]["EngagementItem"][];
-            total: number;
-            totalAll: number;
-            page: number;
-            facets?: components["schemas"]["ListFacets"];
-            limit: number;
-            stages: components["schemas"]["EngagementStageItem"][];
-            members: components["schemas"]["EngagementMember"][];
-            canCreate: boolean;
-            canReadStages: boolean;
-            selectable: boolean;
-            canManageLabel?: boolean;
-            workItemLabelSingular?: string;
-            workItemLabelPlural?: string;
-        };
-        BulkMoveEngagementsRequest: {
-            engagementIds: string[];
-            stageId: string;
-            confirm: boolean;
-        };
-        BulkMoveEngagementsResult: {
-            moved: number;
-            stageId: string;
-        };
-        ClientDetailClient: {
-            id: string;
-            displayName: string;
-            email: string;
-            phone: string;
-            notes: string;
-            possibleDuplicate: boolean;
-            archivedAt?: string | null;
-            version: number;
-            createdAt: string;
-            updatedAt: string;
-        };
-        ClientDetailChoice: {
-            value: string;
-            label: string;
-        };
-        ClientDetailValue: {
-            fieldId: string;
-            label: string;
-            type: string;
-            value?: string | null;
-            displayValue: string;
-            choices: components["schemas"]["ClientDetailChoice"][];
-        };
-        ClientDetailTimelineEntry: {
-            id: string;
-            type: string;
-            channel: string;
-            text: string;
-            correctsId?: string | null;
-            authorEmail: string;
-            createdAt: string;
-        };
-        ClientDetailEngagement: {
-            id: string;
-            name: string;
-            stageId: string;
-            stageName: string;
-        };
-        ClientDetailContext: {
-            workspaceId: number;
-            locale: string;
-            client: components["schemas"]["ClientDetailClient"];
-            canUpdate: boolean;
-            canArchive: boolean;
-            canRestore: boolean;
-            canManageFields: boolean;
-            customValuesVisible: boolean;
-            customValues: components["schemas"]["ClientDetailValue"][];
-            timeline: components["schemas"]["ClientDetailTimelineEntry"][];
-            timelinePage: number;
-            timelineHasMore: boolean;
-            engagementsEnabled: boolean;
-            engagements: components["schemas"]["ClientDetailEngagement"][];
-            hasOpenStage: boolean;
-            canCreateEngagement: boolean;
-            canReadStages: boolean;
-            workItemLabelSingular?: string;
-            workItemLabelPlural?: string;
-        };
-        ClientDetailResult: {
-            client: components["schemas"]["ClientDetailClient"];
-        };
-        ClientTimelineResult: {
-            timelineEntry: components["schemas"]["ClientDetailTimelineEntry"];
-        };
-        UpdateClientRequest: {
-            version: number;
-            displayName: string;
-            email: string;
-            phone: string;
-            notes: string;
-        };
-        UpdateClientFieldRequest: {
-            field: string;
+            /** @enum {string} */
+            kind: "refund" | "non_refund";
+            locale?: string;
             value: string;
             version: number;
         };
-        SetClientValueRequest: {
-            value: string;
-            version: number;
-        };
-        ClearClientValueRequest: {
-            version: number;
-        };
-        AddClientTimelineRequest: {
-            type?: string;
-            channel?: string;
-            text?: string;
-            correctsId?: string | null;
-        };
-        ClientDetailValidationProblem: {
-            type: string;
-            title: string;
-            status: number;
-            detail: string;
-            instance: string;
-            code: string;
-            requestId: string;
-            fields?: {
-                [key: string]: string;
-            };
-        };
-        ClientSettingsOptionItem: {
-            id: string;
-            label: string;
-        };
-        ClientSettingsFieldItem: {
-            id: string;
-            label: string;
-            type: string;
-            archived: boolean;
-            options: components["schemas"]["ClientSettingsOptionItem"][];
-        };
-        ClientSettingsContext: {
-            workspaceId: number;
-            canRead: boolean;
-            canCreate: boolean;
-            canArchive: boolean;
-            canRestore: boolean;
-            canDelete: boolean;
-            fields: components["schemas"]["ClientSettingsFieldItem"][];
-        };
-        ClientSettingsChangeResult: {
-            field?: components["schemas"]["ClientSettingsFieldItem"] | null;
-            option?: components["schemas"]["ClientSettingsOptionItem"] | null;
-            saved: boolean;
-        };
-        CreateClientFieldRequest: {
-            label: string;
-            type: string;
-        };
-        CreateClientFieldOptionRequest: {
-            label: string;
-        };
-        ClientFieldValidationProblem: {
-            type: string;
-            title: string;
-            status: number;
-            detail: string;
-            instance: string;
-            code: string;
-            requestId: string;
-            fields: {
-                [key: string]: string;
-            };
-        };
-        NewEngagementStage: {
-            id: string;
-            name: string;
-        };
-        NewEngagementClientOption: {
-            id: string;
-            displayName: string;
-        };
-        NewEngagementContext: {
-            workspaceId: number;
-            canManageFields: boolean;
-            invalidClient: boolean;
-            selectedClient: components["schemas"]["NewEngagementClientOption"] | null;
-            stages: components["schemas"]["NewEngagementStage"][];
-            clients: components["schemas"]["NewEngagementClientOption"][];
-            total: number;
-            page: number;
-            search: string;
-            workItemLabelSingular?: string;
-            workItemLabelPlural?: string;
-        };
-        CreatedEngagement: {
-            id: string;
-            name: string;
-            clientId: string;
-            stageId: string;
-            notes: string;
-        };
-        CreateNewEngagementRequest: {
-            name: string;
-            clientId: string;
-            stageId: string;
-            notes: string;
-        };
-        CreateNewEngagementResult: {
-            engagement: components["schemas"]["CreatedEngagement"];
-        };
-        NewEngagementValidationProblem: {
-            type: string;
-            title: string;
-            status: number;
-            detail: string;
-            instance: string;
-            code: string;
-            requestId: string;
-            fields?: {
-                [key: string]: string;
-            };
-        };
-        EngagementBoardStage: {
-            id: string;
-            name: string;
-            kind: string;
-            archived: boolean;
-        };
-        EngagementBoardItem: {
-            id: string;
-            name: string;
-            clientId: string;
-            clientName: string;
-            stageId: string;
-            canUpdate: boolean;
-        };
-        EngagementBoardColumn: {
-            stage: components["schemas"]["EngagementBoardStage"];
-            engagements: components["schemas"]["EngagementBoardItem"][];
-            total: number;
-        };
-        EngagementBoardContext: {
-            workspaceId: number;
-            kind: string;
-            columns: components["schemas"]["EngagementBoardColumn"][];
-            moveTargets: components["schemas"]["EngagementBoardStage"][];
-            workItemLabelSingular?: string;
-            workItemLabelPlural?: string;
-        };
-        EngagementBoardMoveRequest: {
-            engagementId: string;
-            stageId: string;
-            expectedStageId: string;
-        };
-        EngagementBoardMoveResult: {
-            engagementId: string;
-            stageId: string;
-            saved: boolean;
-        };
-        EngagementDetailNextAction: {
-            text: string;
-            dueDate: string;
-            ownerId: number;
-            version: number;
-        };
-        EngagementDetailQuote: {
-            status: string;
-            amount: string;
-            dateSent: string;
-        };
-        EngagementDetailAgreement: {
-            recorded: boolean;
-            fileId: string;
-        };
-        EngagementDetailEngagement: {
-            id: string;
-            name: string;
-            clientId: string;
-            clientName: string;
-            stageId: string;
-            notes: string;
-            notesRevision: string;
-            nextAction: components["schemas"]["EngagementDetailNextAction"];
-            actionVersion: number;
-            quote: components["schemas"]["EngagementDetailQuote"];
-            assigneeId: number;
-            agreement: components["schemas"]["EngagementDetailAgreement"];
-        };
-        EngagementDetailStage: {
-            id: string;
-            name: string;
-            kind: string;
-            archived: boolean;
-        };
-        EngagementDetailMember: {
-            id: number;
-            email: string;
-        };
-        EngagementDetailActivityEntry: {
-            kind: string;
-            text: string;
-            dueDate: string;
-            ownerName: string;
-            outcome: string;
-            actorName: string;
-            createdAt: string;
-            fromStageId: string;
-            toStageId: string;
-        };
-        EngagementDetailFile: {
-            id: string;
-            name: string;
-        };
-        EngagementDetailContext: {
-            workspaceId: number;
-            locale: string;
-            engagement: components["schemas"]["EngagementDetailEngagement"];
-            canUpdate: boolean;
-            canReadStages: boolean;
-            stages: components["schemas"]["EngagementDetailStage"][];
-            members: components["schemas"]["EngagementDetailMember"][];
-            activity: components["schemas"]["EngagementDetailActivityEntry"][];
-            activityPage: number;
-            activityHasMore: boolean;
-            agreementFiles: components["schemas"]["EngagementDetailFile"][];
-            agreementFilesAvailable: boolean;
-            agreementFilesPage: number;
-            agreementFilesTotal: number;
-            workItemLabelSingular?: string;
-            workItemLabelPlural?: string;
-        };
-        EngagementDetailResult: {
-            engagementId: string;
-            saved: boolean;
-        };
-        SetEngagementNameRequest: {
-            name: string;
-        };
-        SetEngagementNotesRequest: {
-            notes: string;
-            revision: string;
-        };
-        MoveEngagementDetailRequest: {
-            stageId: string;
-            expectedStageId: string;
-        };
-        SetEngagementNextActionRequest: {
-            text: string;
-            dueDate: string;
-            ownerId: number;
-            version: number;
-            clear: boolean;
-        };
-        SetEngagementQuoteRequest: {
-            status: string;
-            amount: string;
-            dateSent: string;
-        };
-        SetEngagementAgreementRequest: {
-            recorded: boolean;
-            fileId: string;
-        };
-        SetEngagementAssigneeRequest: {
-            assigneeId: number;
-        };
-        EngagementDetailValidationProblem: {
-            type: string;
-            title: string;
-            status: number;
-            detail: string;
-            instance: string;
-            code: string;
-            requestId: string;
-            fields?: {
-                [key: string]: string;
-            };
-        };
-        RoleDetailGrant: {
-            permission: string;
-            conditions: string[];
-        };
-        RoleDetailRole: {
-            id: string;
-            name: string;
-            version: number;
-            parentIds: string[];
-            grants: components["schemas"]["RoleDetailGrant"][];
-        };
-        RoleDetailRoleOption: {
-            id: string;
-            name: string;
-        };
-        RoleDetailCatalogEntry: {
-            permission: string;
-            group: string;
-            action: string;
-            conditions: string[];
-        };
-        RoleDetailContext: {
-            workspaceId: number;
-            roleId: string;
-            role: components["schemas"]["RoleDetailRole"] | null;
-            roles: components["schemas"]["RoleDetailRoleOption"][];
-            catalog: components["schemas"]["RoleDetailCatalogEntry"][];
-            canCreate: boolean;
-            canUpdate: boolean;
-            canDelete: boolean;
-        };
-        RoleChangeRequest: {
-            /** @enum {string} */
-            kind: "create" | "update" | "delete";
-            expectedVersion: number;
-            name: string;
-            parentIds: string[];
-            grants: components["schemas"]["RoleDetailGrant"][];
-            search?: string;
-            page?: number;
-            previewToken?: string;
-            confirm?: boolean;
-        };
-        RoleDetailImpactMember: {
-            id: number;
-            email: string;
-            gains: string[];
-            losses: string[];
-            uncertain: boolean;
-            becomesRoleless: boolean;
-            becomesPermissionless: boolean;
-        };
-        RoleDetailImpactRole: {
-            id: string;
-            name: string;
-            gains: string[];
-            losses: string[];
-            uncertain: boolean;
-        };
-        RoleDetailImpact: {
-            previewToken: string;
-            members: components["schemas"]["RoleDetailImpactMember"][];
-            dependentRoles: components["schemas"]["RoleDetailImpactRole"][];
-            memberCount: number;
-            roleCount: number;
-            uncertain: boolean;
-        };
-        RoleDetailApplyResult: {
-            saved: boolean;
-        };
-        DueActionEntry: {
-            clientId: string;
-            clientName: string;
-            engagementId: string;
-            engagementName: string;
-            stageId: string;
-            stageName: string;
-            actionText: string;
-            dueDate: string;
-            ownerId: string;
-            ownerEmail: string;
-            version: number;
-            historyId: number;
-            completedAt: string;
-            canUpdate: boolean;
-        };
-        DueActionMember: {
-            id: string;
-            email: string;
-        };
-        DueActionsContext: {
-            workspaceId: number;
-            filter: string;
-            owner: string;
-            page: number;
-            hasMore: boolean;
-            entries: components["schemas"]["DueActionEntry"][];
-            members: components["schemas"]["DueActionMember"][];
-            workItemLabelSingular?: string;
-            workItemLabelPlural?: string;
-        };
-        DueActionMutationRequest: {
-            engagementId: string;
-            version: number;
-            dueDate?: string;
-            historyId?: number;
-        };
-        DueActionMutationResult: {
-            engagementId: string;
-            operation: string;
-            saved: boolean;
-        };
-        DueActionRecovery: {
-            engagementId: string;
-            name: string;
-            actionText: string;
-            dueDate: string;
-            version: number;
-        };
-        SavedView: {
-            id: number;
-            name: string;
-            shared: boolean;
-            default: boolean;
-            editable: boolean;
-            deletable: boolean;
-            query: string;
-            visible?: {
-                [key: string]: boolean;
-            };
-            order?: string[];
-        };
-        ListViewColumnsRequest: {
-            visible: {
-                [key: string]: boolean;
-            };
-            order: string[];
-        };
-        ListViewsContext: {
-            workspaceId: number;
-            listKey: string;
-            views: components["schemas"]["SavedView"][];
-            defaultViewId: number;
-            canShare: boolean;
-            visible?: {
-                [key: string]: boolean;
-            };
-            order?: string[] | null;
-        };
-        SavedViewState: {
-            id: number;
-            name: string;
-            query: string;
-            visible?: {
-                [key: string]: boolean;
-            };
-            order?: string[];
-        };
-        CreateListViewRequest: {
-            name: string;
-            shared?: boolean;
-            query: string;
-        };
-        UpdateListViewRequest: {
-            name?: string;
-            query: string;
-        };
-        RenameListViewRequest: {
-            name: string;
-        };
-        ApplyListViewRequest: {
-            q?: string;
-        };
-        AssistantContext: {
-            available: boolean;
-            canUse: boolean;
-            provider: string;
-            model: string;
-            /** @enum {string} */
-            mode: "require_approval";
-            /** @description Whether the caller currently holds a live Auto mode grant and AI access. */
-            autoAllowed?: boolean;
-            /** @description Safe explanation when Auto mode is unavailable to the caller. */
-            autoReason?: string;
-            /** @description Whether the caller currently holds live Auto and Unrestricted mode grants and AI access. */
-            unrestrictedAllowed?: boolean;
-            /** @description Safe explanation when Unrestricted mode is unavailable to the caller. */
-            unrestrictedReason?: string;
-            /** @enum {string} */
-            status: "disabled" | "configuration_incomplete" | "ready" | "unavailable" | "activation_blocked" | "enabled";
-            activationGateOpen: boolean;
-            /** @description restore_replay_required keeps private conversations unavailable until restore deletion tombstone replay is proven. */
-            reason?: string;
-            reasoningLevel: string;
-            /** @enum {string} */
-            modelState: "available" | "unavailable";
-            models: components["schemas"]["WorkspaceAIModelOption"][];
-            budget?: components["schemas"]["WorkspaceAIBudgetUsage"];
-            /** @description Approved, workspace-enabled, member-granted exceptions that may skip confirmation only in active Unrestricted mode. */
-            exceptionScope?: {
+        UpdateWorkspaceAIExceptionsRequest: {
+            catalogVersion: string;
+            confirmed: boolean;
+            enabledActions: string[];
+            grants: {
                 action: string;
-                title: string;
-                riskClass: string;
-                riskCategory?: string;
+                /** Format: int64 */
+                userId: number;
+            }[];
+            /** Format: int64 */
+            revision: number;
+        };
+        UpdateWorkspaceAISkillsRequest: {
+            /** Format: int64 */
+            revision: number;
+            skills: {
+                enabled: boolean;
+                id: string;
             }[];
         };
-        AssistantConversationSummary: {
-            id: string;
-            title: string;
+        UpdateWorkspaceEmailSettingsRequest: {
+            /** @description Postmark account API token. Write-only; blank keeps the stored token. */
+            accountToken?: string;
+            host?: string;
+            /** @description SMTP password, Resend API key, or Postmark server token. Write-only; blank keeps the stored secret. */
+            password?: string;
+            port?: number;
             /** @enum {string} */
-            mode: "require_approval" | "auto" | "unrestricted";
-            /** @description Why a conversation returned to Require approval, such as auto_revoked, unrestricted_revoked, unrestricted_switched, access_revoked, or ai_disabled. */
-            modeReason?: string;
-            model: string;
-            activeRunId?: string;
+            provider: "smtp" | "resend" | "postmark";
+            senderAddress: string;
+            senderName?: string;
+            username?: string;
+        };
+        UpdateWorkspaceGeneralSettingsRequest: {
             /** @enum {string} */
-            activeStatus?: "connecting" | "generating" | "reconnecting";
+            locale: "" | "en" | "es";
+        };
+        UpdateWorkspaceMemberRoleRequest: {
+            confirm: boolean;
+            memberId: number;
             /** @enum {string} */
-            runStatus?: "connecting" | "generating" | "reconnecting" | "stopped" | "failed" | "outcome_unknown" | "completed";
-            /**
-             * @description deletion_pending hides title/model and blocks access while cancellation or unknown outcomes reconcile; deleted content is removed from the active database but not immediately from backups or provider logs.
-             * @enum {string}
-             */
-            deletionState: "active" | "deletion_pending" | "deleted";
+            role: "admin" | "member";
+        };
+        UpdateWorkspaceNotificationPreferenceRequest: {
+            enabled: boolean;
+            /** @enum {string} */
+            notificationType: "security" | "workspace" | "system";
+        };
+        UpdateWorkspaceTerminologyRequest: {
+            pluralLabel: string;
+            singularLabel: string;
+        };
+        VoidTransactionRequest: {
+            confirm: boolean;
+            /** @enum {string} */
+            kind: "refund" | "non_refund";
+            reason: string;
+        };
+        WebhookDeliveriesContext: {
+            deliveries: components["schemas"]["WebhookDelivery"][];
+            webhookId: string;
+            webhookName: string;
+            workspaceId: number;
+        };
+        WebhookDelivery: {
+            attemptCount: number;
+            /** Format: date-time */
             createdAt: string;
-            updatedAt: string;
-            lastActivityAt: string;
-            reasoningLevel: string;
+            /** Format: date-time */
+            deliveredAt?: string;
+            eventType: string;
+            id: number;
             /** @enum {string} */
-            modelState: "available" | "unavailable";
-        };
-        AssistantConversationList: {
-            conversations: components["schemas"]["AssistantConversationSummary"][];
-            total: number;
-            page: number;
-            limit: number;
-        };
-        RenameAssistantConversationRequest: {
-            title: string;
-        };
-        AssistantConversationDeletion: {
-            id: string;
+            lastErrorKey?: "authorization-unavailable" | "secret-unavailable" | "request-invalid" | "network-error" | "remote-status" | "worker-exhausted" | "unknown";
+            lastStatusCode?: number;
             /** @enum {string} */
-            deletionState: "deletion_pending" | "deleted";
-            activeRunId?: string;
-            reconciliationRequired: boolean;
+            status: "pending" | "delivered" | "failed";
         };
-        AssistantMessage: {
-            id: string;
-            role: string;
-            content: string;
-            status: string;
-            createdAt: string;
-            references?: components["schemas"]["AssistantReferenceView"][];
-        };
-        AssistantRun: {
-            id: string;
-            /** @enum {string} */
-            status: "connecting" | "generating" | "reconnecting" | "stopped" | "failed" | "outcome_unknown" | "completed";
-            dispatchState: string;
-            errorCode?: string;
-            /** @enum {string} */
-            outcomeState: "known" | "unknown";
-            budgetState: string;
-            /** Format: int64 */
-            reservedBudgetCents: number;
-            createdAt: string;
-            updatedAt: string;
-            finishedAt?: string;
-        };
-        AssistantToolCall: {
-            callId: string;
-            toolName: string;
-            title: string;
-            /** @enum {string} */
-            status: "pending" | "awaiting_approval" | "completed" | "failed" | "unknown";
-            summary: string;
-            errorCode?: string;
-            createdAt: string;
-            updatedAt: string;
-            finishedAt?: string;
-        };
-        AssistantToolDetail: {
-            callId: string;
-            toolName: string;
-            title: string;
-            /** @enum {string} */
-            status: "pending" | "awaiting_approval" | "completed" | "failed" | "unknown";
-            summary: string;
-            errorCode?: string;
-            arguments: Record<string, never>;
-            detail?: Record<string, never>;
-            createdAt: string;
-            updatedAt: string;
-            finishedAt?: string;
-        };
-        AssistantApproval: {
-            id: string;
-            operation: string;
-            toolName: string;
-            title: string;
-            arguments: Record<string, never>;
-            targetType?: string;
-            /** Format: int64 */
-            targetKey?: number;
-            targetSummary: string;
-            consequences: string;
-            preconditionSummary: string;
-            /** @enum {string} */
-            status: "pending" | "approved" | "rejected" | "canceled" | "superseded" | "completed" | "failed" | "unknown";
-            decision?: string;
-            /** @enum {string} */
-            mode?: "require_approval" | "auto" | "unrestricted";
-            /** @enum {string} */
-            riskClass?: "ordinary" | "high_risk" | "unclassified";
-            riskCategory?: string;
-            outcome?: string;
-            /** @enum {string} */
-            outcomeState: "known" | "unknown";
-            errorCode?: string;
-            operationId: string;
-            createdAt: string;
-            updatedAt: string;
-            decidedAt?: string;
-            finishedAt?: string;
-            exceptionUsed?: boolean;
-            exceptionCatalogVersion?: string;
-        };
-        AssistantApprovalList: {
-            approvals: components["schemas"]["AssistantApproval"][];
-        };
-        AssistantApprovalDecisionRequest: {
-            /** @enum {string} */
-            decision: "approve" | "reject";
-        };
-        AssistantConversationView: {
-            conversation: components["schemas"]["AssistantConversationSummary"];
-            messages: components["schemas"]["AssistantMessage"][];
-            toolCalls: components["schemas"]["AssistantToolCall"][];
-            approvals: components["schemas"]["AssistantApproval"][];
-            run?: components["schemas"]["AssistantRun"];
-            /** Format: int64 */
-            lastEventId: number;
-            stopDoesNotUndo: boolean;
-        };
-        CreateAssistantConversationRequest: {
-            title?: string;
-            model?: string;
-            reasoningLevel?: string;
-            /** @enum {string} */
-            mode?: "require_approval" | "auto";
-        };
-        SendAssistantMessageRequest: {
-            content: string;
-            clientRequestId?: string;
-            model?: string;
-            reasoningLevel?: string;
-            /** @enum {string} */
-            mode?: "require_approval" | "auto" | "unrestricted";
-            references?: components["schemas"]["AssistantReferenceInput"][];
-        };
-        AssistantConversationModeRequest: {
-            /** @enum {string} */
-            mode: "require_approval" | "auto" | "unrestricted";
-            /** @description Required true when activating Unrestricted mode after the confirmation warning naming the conversation and its consequences. */
-            confirmed?: boolean;
-        };
-        AssistantRunActionRequest: {
-            runId: string;
-        };
-        WorkspaceAIModelOption: {
-            model: string;
-            reasoningLevels: ("low" | "medium" | "high")[];
+        WorkspaceAIBudgetUsage: {
             /**
              * Format: int64
-             * @description Approved model input/context token bound; 0 is unknown and fails closed.
+             * @description Authoritative billed usage recorded for the current UTC period.
              */
-            maxInputTokens: number;
+            actualCents: number;
+            blockReason?: string;
+            blocked: boolean;
+            /** Format: int64 */
+            capCents: number;
+            /** Format: int64 */
+            committedCents: number;
+            /** @enum {string} */
+            currency: "USD";
+            /**
+             * Format: int64
+             * @description Token-usage cost expected before an authoritative bill is recorded.
+             */
+            estimatedCents: number;
+            /** Format: int64 */
+            overageCents: number;
+            /** @description UTC calendar month start, 00:00 UTC on the first day. */
+            periodStart: string;
+            /** Format: int64 */
+            remainingCents: number;
+            /**
+             * Format: int64
+             * @description Worst-case held charges for pending model requests.
+             */
+            reservedCents: number;
+            /** @description Next UTC monthly reset, 00:00 UTC on the first day of the next month. */
+            resetsAt: string;
+            /**
+             * Format: int64
+             * @description Held charges whose provider outcome is unknown, including prior periods until reconciled.
+             */
+            unknownCents: number;
+            unresolvedOverage?: boolean;
+        };
+        WorkspaceAIExceptionAction: {
+            action: string;
+            /** @enum {string} */
+            activation: "approved" | "pending_security_review";
+            auditAction: string;
+            candidate: boolean;
+            catalogVersion: string;
+            classificationVersion: string;
+            description: string;
+            enabled: boolean;
+            recovery: string;
+            recoveryEvidenceRef?: string;
+            riskCategory?: string;
+            riskClass: string;
+            securityReviewRef?: string;
+            stale: boolean;
+            title: string;
+        };
+        WorkspaceAIExceptionGrant: {
+            action: string;
+            active: boolean;
+            catalogVersion: string;
+            grantedAt: string;
+            stale: boolean;
+            /** Format: int64 */
+            userId: number;
+        };
+        WorkspaceAIExceptions: {
+            actions: components["schemas"]["WorkspaceAIExceptionAction"][];
+            canManage: boolean;
+            catalogVersion: string;
+            grants: components["schemas"]["WorkspaceAIExceptionGrant"][];
+            members: components["schemas"]["WorkspaceAIMemberAccess"][];
+            /** Format: int64 */
+            revision: number;
+            role: string;
+            workspaceId: number;
+            workspaceName: string;
+        };
+        WorkspaceAIMemberAccess: {
+            autoEffective?: boolean;
+            /** @enum {string} */
+            autoSource?: "role" | "member" | "role_and_member" | "none";
+            displayName: string;
+            effective: boolean;
+            email: string;
+            explicitAutoGrant?: boolean;
+            explicitGrant: boolean;
+            explicitUnrestrictedGrant?: boolean;
+            role: string;
+            /** @enum {string} */
+            source: "owner" | "role" | "member" | "role_and_member" | "none";
+            unrestrictedEffective?: boolean;
+            /** @enum {string} */
+            unrestrictedSource?: "role" | "member" | "role_and_member" | "none";
+            /** Format: int64 */
+            userId: number;
+        };
+        WorkspaceAIMemberUsage: {
+            displayName: string;
+            email: string;
+            role: string;
+            usage: components["schemas"]["WorkspaceAIBudgetUsage"];
+            /** Format: int64 */
+            userId: number;
+        };
+        WorkspaceAIModelOption: {
             /**
              * Format: int64
              * @description Approved input price in micro-USD per million tokens; 0 is unknown and fails closed.
@@ -6871,228 +7307,466 @@ export interface components {
             inputPriceMicrosPerMillion: number;
             /**
              * Format: int64
+             * @description Approved model input/context token bound; 0 is unknown and fails closed.
+             */
+            maxInputTokens: number;
+            model: string;
+            /**
+             * Format: int64
              * @description Approved output price in micro-USD per million tokens; 0 is unknown and fails closed.
              */
             outputPriceMicrosPerMillion: number;
-        };
-        WorkspaceAIRoleGrant: {
-            /** @enum {string} */
-            role: "admin" | "member" | "viewer";
-            granted: boolean;
-        };
-        WorkspaceAIMemberAccess: {
-            /** Format: int64 */
-            userId: number;
-            email: string;
-            displayName: string;
-            role: string;
-            explicitGrant: boolean;
-            effective: boolean;
-            /** @enum {string} */
-            source: "owner" | "role" | "member" | "role_and_member" | "none";
-            explicitAutoGrant?: boolean;
-            autoEffective?: boolean;
-            /** @enum {string} */
-            autoSource?: "role" | "member" | "role_and_member" | "none";
-            explicitUnrestrictedGrant?: boolean;
-            unrestrictedEffective?: boolean;
-            /** @enum {string} */
-            unrestrictedSource?: "role" | "member" | "role_and_member" | "none";
-        };
-        AssistantPreferences: {
-            /** Format: int64 */
-            workspaceId: number;
-            accessGranted: boolean;
-            accessSource: string;
-            canUse: boolean;
-            reason?: string;
-            models: components["schemas"]["WorkspaceAIModelOption"][];
-            defaultModel: string;
-            defaultReasoningLevel: string;
-            /** @description Empty when no preference is saved or the saved preference requires explicit reselection; disallowed models are never echoed. */
-            model: string;
-            reasoningLevel: string;
-            /** @enum {string} */
-            selectionState: "unset" | "ok" | "selection_required";
-        };
-        AssistantPreferencesRequest: {
-            model: string;
-            reasoningLevel: string;
-        };
-        AssistantConversationModelRequest: {
-            model: string;
-            reasoningLevel: string;
-        };
-        AssistantReferenceInput: {
-            /** @enum {string} */
-            kind: "record" | "list";
-            /** @enum {string} */
-            type: "client" | "engagement" | "file" | "clients" | "engagements" | "files" | "transactions";
-            id?: string;
-            query?: string;
-        };
-        AssistantReferenceView: {
-            /** @enum {string} */
-            kind: "record" | "list";
-            /** @enum {string} */
-            type: "client" | "engagement" | "file" | "clients" | "engagements" | "files" | "transactions";
-            available: boolean;
-            label?: string;
-            summary?: string;
-        };
-        ResolveAssistantReferencesRequest: {
-            references: components["schemas"]["AssistantReferenceInput"][];
-        };
-        AssistantReferenceResolveResponse: {
-            references: components["schemas"]["AssistantReferenceView"][];
-        };
-        WorkspaceAIBudgetUsage: {
-            /** @enum {string} */
-            currency: "USD";
-            /** @description UTC calendar month start, 00:00 UTC on the first day. */
-            periodStart: string;
-            /** @description Next UTC monthly reset, 00:00 UTC on the first day of the next month. */
-            resetsAt: string;
-            /** Format: int64 */
-            capCents: number;
-            /**
-             * Format: int64
-             * @description Authoritative billed usage recorded for the current UTC period.
-             */
-            actualCents: number;
-            /**
-             * Format: int64
-             * @description Token-usage cost expected before an authoritative bill is recorded.
-             */
-            estimatedCents: number;
-            /**
-             * Format: int64
-             * @description Worst-case held charges for pending model requests.
-             */
-            reservedCents: number;
-            /**
-             * Format: int64
-             * @description Held charges whose provider outcome is unknown, including prior periods until reconciled.
-             */
-            unknownCents: number;
-            /** Format: int64 */
-            overageCents: number;
-            /** Format: int64 */
-            committedCents: number;
-            /** Format: int64 */
-            remainingCents: number;
-            blocked: boolean;
-            blockReason?: string;
-            unresolvedOverage?: boolean;
-        };
-        WorkspaceAIMemberUsage: {
-            /** Format: int64 */
-            userId: number;
-            email: string;
-            displayName: string;
-            role: string;
-            usage: components["schemas"]["WorkspaceAIBudgetUsage"];
+            reasoningLevels: ("low" | "medium" | "high")[];
         };
         WorkspaceAIPendingCharge: {
-            /** Format: int64 */
-            id: number;
-            /** Format: int64 */
-            userId: number;
-            /** Format: int64 */
-            runId: number;
-            requestKey: string;
-            model: string;
-            /** Format: int64 */
-            reservedCents: number;
+            createdAt: string;
             /** Format: int64 */
             heldCents: number;
-            /** @enum {string} */
-            status: "held" | "unknown";
-            reason?: string;
+            /** Format: int64 */
+            id: number;
+            model: string;
             periodStart: string;
-            createdAt: string;
-        };
-        ReconcileAssistantBudgetRequest: {
-            /** Format: int64 */
-            reservationId: number;
-            /** @enum {string} */
-            outcome: "success" | "failed_no_charge" | "correction";
-            /** Format: int64 */
-            inputTokens?: number;
-            /** Format: int64 */
-            outputTokens?: number;
-            /** Format: int64 */
-            actualCents?: number;
-            actualKnown?: boolean;
-            reason: string;
-        };
-        AssistantBudgetReconciliation: {
-            /** Format: int64 */
-            reservationId: number;
-            /** @enum {string} */
-            status: "held" | "unknown" | "settled" | "released";
-            outcome: string;
+            reason?: string;
+            requestKey: string;
             /** Format: int64 */
             reservedCents: number;
             /** Format: int64 */
-            estimatedCents: number;
-            /** Format: int64 */
-            actualCents: number;
-            /** Format: int64 */
-            releasedCents: number;
-            /** Format: int64 */
-            overageCents: number;
-        };
-        WorkspaceAIExceptionAction: {
-            action: string;
-            title: string;
-            description: string;
-            riskClass: string;
-            riskCategory?: string;
-            classificationVersion: string;
-            candidate: boolean;
-            auditAction: string;
-            recovery: string;
+            runId: number;
             /** @enum {string} */
-            activation: "approved" | "pending_security_review";
-            catalogVersion: string;
-            securityReviewRef?: string;
-            recoveryEvidenceRef?: string;
-            enabled: boolean;
-            stale: boolean;
-        };
-        WorkspaceAIExceptionGrant: {
+            status: "held" | "unknown";
             /** Format: int64 */
             userId: number;
-            action: string;
-            catalogVersion: string;
-            grantedAt: string;
-            active: boolean;
-            stale: boolean;
         };
-        WorkspaceAIExceptions: {
+        WorkspaceAIRoleGrant: {
+            granted: boolean;
+            /** @enum {string} */
+            role: "admin" | "member" | "viewer";
+        };
+        WorkspaceAISettings: {
+            activationGateOpen: boolean;
+            apiKeySet: boolean;
+            /** @description Role-level Auto mode grants separate from individual member Auto grants. */
+            autoRoleGrants?: components["schemas"]["WorkspaceAIRoleGrant"][];
+            canManage: boolean;
+            configured: boolean;
+            /** Format: int64 */
+            maxOutputTokens: number;
+            memberUsage: components["schemas"]["WorkspaceAIMemberUsage"][];
+            members: components["schemas"]["WorkspaceAIMemberAccess"][];
+            model: string;
+            models: components["schemas"]["WorkspaceAIModelOption"][];
+            pendingCharges: components["schemas"]["WorkspaceAIPendingCharge"][];
+            provider: string;
+            /** Format: int64 */
+            revision: number;
+            role: string;
+            roleGrants: components["schemas"]["WorkspaceAIRoleGrant"][];
+            /** @description Owner's saved workspace preference, separate from the installation activation gate. */
+            savedEnabled: boolean;
+            /** @enum {string} */
+            status: "disabled" | "configuration_incomplete" | "ready" | "unavailable" | "activation_blocked" | "enabled";
+            /** @description Role-level Unrestricted mode grants separate from individual member Unrestricted grants; effective only with AI access and a live Auto grant. */
+            unrestrictedRoleGrants?: components["schemas"]["WorkspaceAIRoleGrant"][];
+            usage: components["schemas"]["WorkspaceAIBudgetUsage"];
+            /** Format: int64 */
+            userMonthlyBudgetCents: number;
+            /** Format: int64 */
+            userRequestsPerMinute: number;
+            workspaceId: number;
+            /** Format: int64 */
+            workspaceMonthlyBudgetCents: number;
+            workspaceName: string;
+            /** Format: int64 */
+            workspaceRequestsPerMinute: number;
+        };
+        WorkspaceAISkill: {
+            enabled: boolean;
+            id: string;
+            name: string;
+            purpose: string;
+        };
+        WorkspaceAISkills: {
+            canManage: boolean;
+            /** Format: int64 */
+            revision: number;
+            role: string;
+            skills: components["schemas"]["WorkspaceAISkill"][];
             workspaceId: number;
             workspaceName: string;
-            role: string;
-            canManage: boolean;
-            catalogVersion: string;
-            /** Format: int64 */
-            revision: number;
-            actions: components["schemas"]["WorkspaceAIExceptionAction"][];
-            grants: components["schemas"]["WorkspaceAIExceptionGrant"][];
-            members: components["schemas"]["WorkspaceAIMemberAccess"][];
         };
-        UpdateWorkspaceAIExceptionsRequest: {
+        WorkspaceAPITokenItem: {
+            /** Format: date-time */
+            createdAt: string;
+            expiresAt?: string | null;
+            id: string;
+            lastUsedAt?: string | null;
+            name: string;
+            revokedAt?: string | null;
+            scopes: string[];
+            /** @enum {string} */
+            status: "active" | "revoked" | "expired";
+        };
+        WorkspaceAPITokenResult: {
+            name?: string;
+            revoked?: boolean;
+            secret?: string;
+            tokenId: string;
+        };
+        WorkspaceAPITokenScope: {
+            action: string;
+            group: string;
+            permission: string;
+        };
+        WorkspaceAPITokenValidationProblem: {
+            code: string;
+            detail: string;
+            fields: {
+                [key: string]: string;
+            };
+            instance: string;
+            requestId: string;
+            status: number;
+            title: string;
+            type: string;
+        };
+        WorkspaceAPITokensContext: {
+            role: string;
+            scopes: components["schemas"]["WorkspaceAPITokenScope"][];
+            tokens: components["schemas"]["WorkspaceAPITokenItem"][];
+            workspaceId: number;
+            workspaceName: string;
+        };
+        WorkspaceAllowanceContext: {
+            accounts: components["schemas"]["WorkspaceCreatorAccount"][];
+            incomplete: boolean;
+        };
+        WorkspaceAllowanceResult: {
+            account: components["schemas"]["WorkspaceCreatorAccount"];
+            incomplete: boolean;
+            /** @enum {string} */
+            status: "saved" | "review-required";
+        };
+        WorkspaceCatalogContext: {
+            canArchive: boolean;
+            canCreate: boolean;
+            canDelete: boolean;
+            canPriceCreate: boolean;
+            canPriceDelete: boolean;
+            canPriceUpdate: boolean;
+            canRead: boolean;
+            canRestore: boolean;
+            canUpdate: boolean;
+            catalogEnabled: boolean;
+            currencies: components["schemas"]["CatalogCurrency"][];
+            entries: components["schemas"]["CatalogEntry"][];
+            workspaceId: number;
+        };
+        WorkspaceCreatorAccount: {
             /** Format: int64 */
-            revision: number;
-            catalogVersion: string;
-            enabledActions: string[];
-            grants: {
-                /** Format: int64 */
-                userId: number;
-                action: string;
-            }[];
-            confirmed: boolean;
+            count: number;
+            email: string;
+            /** Format: int64 */
+            limit: number | null;
+            /** Format: int64 */
+            userId: number;
+        };
+        WorkspaceDeletionChild: {
+            id: number;
+            name: string;
+        };
+        WorkspaceDeletionControl: {
+            effect: string;
+            kind: string;
+            resource: string;
+            source: string;
+            value: string;
+            workspaceName: string;
+        };
+        WorkspaceDeletionPreview: {
+            affectedControls: string[];
+            consequenceToken: string;
+            controlDetails: components["schemas"]["WorkspaceDeletionControl"][];
+            directChildren: components["schemas"]["WorkspaceDeletionChild"][];
+            managerId: number;
+            managerName: string;
+            /** Format: date-time */
+            recoveryDeadline: string;
+            /** Format: date-time */
+            scheduledAt: string | null;
+            workspaceId: number;
+            workspaceName: string;
+        };
+        WorkspaceEmailSettings: {
+            accountTokenSet: boolean;
+            canRead: boolean;
+            canUpdate: boolean;
+            configured: boolean;
+            effective: components["schemas"]["ManagedConnectionSummary"];
+            host: string;
+            passwordSet: boolean;
+            port: number;
+            provider: string;
+            role: string;
+            senderAddress: string;
+            senderDomainStatus: string;
+            senderName: string;
+            username: string;
+            workspaceId: number;
+            workspaceName: string;
+        };
+        WorkspaceExportSettingsContext: {
+            canExport: boolean;
+            workspaceId: number;
+            workspaceName: string;
+        };
+        WorkspaceGeneralSettings: {
+            canManage: boolean;
+            canRead: boolean;
+            catalogEnabled: boolean;
+            locale: string;
+            notificationPreferences: components["schemas"]["NotificationPreference"][];
+            role: string;
+            workItemLabelPlural?: string;
+            workItemLabelSingular?: string;
+            workItemLabelsAvailable?: boolean;
+            workspaceId: number;
+            workspaceName: string;
+        };
+        WorkspaceHome: {
+            actionsAvailable: boolean;
+            activity: components["schemas"]["HomeActivity"][];
+            activityAvailable: boolean;
+            dueActions: components["schemas"]["HomeAction"][];
+            overdueCount: number;
+            permissions: string[];
+            stages: components["schemas"]["HomeStage"][];
+            stagesAvailable: boolean;
+            todayCount: number;
+            workspaceId: number;
+            workspaceName: string;
+        };
+        WorkspaceInvitationCheckRequest: {
+            email: string;
+            replaceInvitationId?: string;
+        };
+        WorkspaceInvitationCheckResult: {
+            available: boolean;
+            email: string;
+        };
+        WorkspaceInvitationItem: {
+            email: string;
+            /** Format: date-time */
+            expiresAt: string;
+            id: string;
+            role: string;
+            roleIds: string[];
+            status: string;
+        };
+        WorkspaceInvitationResult: {
+            deliveryWarning?: string;
+            email?: string;
+            invitationId: string;
+            link?: string;
+            revoked?: boolean;
+        };
+        WorkspaceInvitationRole: {
+            id: string;
+            name: string;
+        };
+        WorkspaceInvitationValidationProblem: {
+            code: string;
+            detail: string;
+            fields: {
+                [key: string]: string;
+            };
+            instance: string;
+            requestId: string;
+            status: number;
+            title: string;
+            type: string;
+        };
+        WorkspaceInvitationsContext: {
+            canAdmin: boolean;
+            canCreate: boolean;
+            canDelete: boolean;
+            canRead: boolean;
+            canResend: boolean;
+            invitations: components["schemas"]["WorkspaceInvitationItem"][];
+            role: string;
+            roles: components["schemas"]["WorkspaceInvitationRole"][];
+            workspaceId: number;
+            workspaceName: string;
+        };
+        WorkspaceMember: {
+            createdAt: string;
+            email: string;
+            id: number;
+            role: string;
+            shortId: string;
+            userId: number;
+            workspaceRoles: string[];
+        };
+        WorkspaceMemberTokensContext: {
+            blind: boolean;
+            currentUserId: number;
+            members: components["schemas"]["MemberTokenMember"][];
+            selectedMemberId: number;
+            tokens: components["schemas"]["MemberToken"][];
+            workspaceId: number;
+        };
+        WorkspaceMembersContext: {
+            blind: boolean;
+            canAssignWorkspaceRoles: boolean;
+            canDelete: boolean;
+            canTransfer: boolean;
+            currentRole: string;
+            currentUserId: number;
+            limit: number;
+            members: components["schemas"]["WorkspaceMember"][];
+            page: number;
+            /** @enum {string} */
+            pendingOwnership: "" | "outgoing" | "incoming";
+            total: number;
+            workspaceId: number;
+        };
+        WorkspaceNextBooking: {
+            endLabel: string;
+            engagementLabel?: string;
+            resourceName: string;
+            startInput: string;
+            title: string;
+        };
+        WorkspaceOwnershipContext: {
+            authMethod: string;
+            members: components["schemas"]["WorkspaceOwnershipMember"][];
+            pending: components["schemas"]["WorkspaceOwnershipPending"] | null;
+            proofReady: boolean;
+            role: string;
+            workspaceId: number;
+            workspaceName: string;
+        };
+        WorkspaceOwnershipMember: {
+            email: string;
+            memberId: number;
+            role: string;
+        };
+        WorkspaceOwnershipPending: {
+            /** Format: date-time */
+            expiresAt: string;
+            targetEmail: string;
+            targetMemberId: number;
+            viewerRole: string;
+        };
+        WorkspacePaymentMethod: {
+            enabled: boolean;
+            id: string;
+            name: string;
+        };
+        WorkspacePaymentMethodCheckRequest: {
+            id?: string;
+            name: string;
+        };
+        WorkspacePaymentMethodCheckResult: {
+            available: boolean;
+            name: string;
+        };
+        WorkspacePaymentMethodsContext: {
+            canCreate: boolean;
+            canRead: boolean;
+            canUpdate: boolean;
+            methods: components["schemas"]["WorkspacePaymentMethod"][];
+            workspaceId: number;
+        };
+        WorkspaceProvisioningContext: {
+            canViewRoles: boolean;
+            defaultRoleId: string;
+            endpoint: string;
+            roles: components["schemas"]["WorkspaceProvisioningRole"][];
+            workspaceId: number;
+        };
+        WorkspaceProvisioningRole: {
+            id: string;
+            name: string;
+        };
+        WorkspaceRoleSummary: {
+            grantCount: number;
+            id: string;
+            memberCount: number | null;
+            name: string;
+            parentIds: string[];
+            version: number;
+        };
+        WorkspaceRolesContext: {
+            canCreate: boolean;
+            canDelete: boolean;
+            canUpdate: boolean;
+            roles: components["schemas"]["WorkspaceRoleSummary"][];
+            workspaceId: number;
+        };
+        WorkspaceSchedulingContext: {
+            canChangeEngagement: boolean;
+            canCreateBooking: boolean;
+            canCreateGroup?: boolean;
+            canCreateResource: boolean;
+            canMoveBooking: boolean;
+            canReadBookings: boolean;
+            canReadHours: boolean;
+            canReadMembers: boolean;
+            canReadResources: boolean;
+            canSetBookingStatus: boolean;
+            canUpdateBooking: boolean;
+            canUpdateHours: boolean;
+            canUpdateResource: boolean;
+            canUpdateTimeZone: boolean;
+            engagements: components["schemas"]["SchedulingEngagementOption"][];
+            entries: components["schemas"]["SchedulingEntryOption"][];
+            members: components["schemas"]["SchedulingMember"][];
+            readOnly: boolean;
+            resources: components["schemas"]["SchedulingResource"][];
+            schedulingEnabled: boolean;
+            timeZone: string;
+            /** Format: int64 */
+            workspaceId: number;
+        };
+        WorkspaceSettingsFeatures: {
+            /** @description Optional AI capability is composed and available for this workspace. */
+            ai?: boolean;
+            clients: boolean;
+            files: boolean;
+            finance: boolean;
+            transactions: boolean;
+        };
+        WorkspaceSettingsLanding: {
+            features: components["schemas"]["WorkspaceSettingsFeatures"];
+            permissions: string[];
+            role: string;
+            workspaceId: number;
+            workspaceName: string;
+        };
+        WorkspaceWebhookItem: {
+            authorityStatus?: string;
+            /** Format: date-time */
+            createdAt: string;
+            events: string[];
+            id: string;
+            name: string;
+            url: string;
+            workspaceId?: number;
+        };
+        WorkspaceWebhookToken: {
+            id: string;
+            name: string;
+        };
+        WorkspaceWebhooksContext: {
+            canCreate: boolean;
+            canDelete: boolean;
+            canRead: boolean;
+            canRotate: boolean;
+            secretKeyConfigured: boolean;
+            supportedEvents: string[];
+            tokens: components["schemas"]["WorkspaceWebhookToken"][];
+            webhooks: components["schemas"]["WorkspaceWebhookItem"][];
+            workspaceId: number;
         };
     };
     responses: {
@@ -7113,7 +7787,7 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
-    getCurrentSession: {
+    getAccount: {
         parameters: {
             query?: never;
             header?: never;
@@ -7122,41 +7796,47 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Current authenticated session */
+            /** @description Authenticated account profile and notification preferences from Go */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Session"];
+                    "application/json": components["schemas"]["AccountContext"];
                 };
             };
             401: components["responses"]["Problem"];
         };
     };
-    getShellContext: {
+    updateAccount: {
         parameters: {
-            query?: {
-                workspaceId?: number;
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
             };
-            header?: never;
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateAccountRequest"];
+            };
+        };
         responses: {
-            /** @description Authenticated shell context from Go */
+            /** @description Updated account profile */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ShellContext"];
+                    "application/json": components["schemas"]["AccountUser"];
                 };
             };
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
         };
     };
     setAccountLocale: {
@@ -7190,33 +7870,36 @@ export interface operations {
             403: components["responses"]["Problem"];
         };
     };
-    getWorkspaceHome: {
+    updateAccountNotificationPreference: {
         parameters: {
             query?: never;
-            header?: never;
-            path: {
-                workspaceId: number;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
             };
+            path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateNotificationPreferenceRequest"];
+            };
+        };
         responses: {
-            /** @description Workspace resume dashboard from Go */
-            200: {
+            /** @description Notification preference updated */
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["WorkspaceHome"];
-                };
+                content?: never;
             };
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
         };
     };
-    getSetupStatus: {
+    getSecuritySettings: {
         parameters: {
             query?: never;
             header?: never;
@@ -7225,20 +7908,440 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description First-owner setup availability */
+            /** @description Authenticated MFA status and active passkeys from Go */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SetupStatus"];
+                    "application/json": components["schemas"]["SecurityContext"];
                 };
             };
             401: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
         };
     };
-    createFirstOwner: {
+    completePasskeyEnrollment: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasskeyCompleteRequest"];
+            };
+        };
+        responses: {
+            /** @description Recovery codes shown once when newly issued */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecoveryCodesResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    removePasskey: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasskeyRemoveRequest"];
+            };
+        };
+        responses: {
+            /** @description Passkey removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    startPasskeyEnrollment: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SecurityPasswordRequest"];
+            };
+        };
+        responses: {
+            /** @description WebAuthn creation options for the authenticated user */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasskeyEnrollmentChallenge"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    completeTOTPEnrollment: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TOTPCompleteRequest"];
+            };
+        };
+        responses: {
+            /** @description Recovery codes shown once when newly issued */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecoveryCodesResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    removeTOTP: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SecurityRemoveRequest"];
+            };
+        };
+        responses: {
+            /** @description Authenticator removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    startTOTPEnrollment: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SecurityPasswordRequest"];
+            };
+        };
+        responses: {
+            /** @description TOTP enrollment secret for the authenticated user only */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TOTPEnrollment"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    listAccountSessions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current user's non-revoked sessions with the current session marked */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountSessionsContext"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    revokeAccountSession: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                sessionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Session revoked; currentSessionRevoked flags revoking the caller's own session */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevokeSessionResult"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    checkEmailVerificationToken: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailVerificationTokenCheckRequest"];
+            };
+        };
+        responses: {
+            /** @description Whether the verification token is currently usable; checking never consumes it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailVerificationTokenStatus"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    completeEmailVerification: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailVerificationTokenCheckRequest"];
+            };
+        };
+        responses: {
+            /** @description Email verification completed and the token consumed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompleteEmailVerificationResponse"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    listWorkspaceAllowances: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Workspace-creator allowance accounts for an instance administrator */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceAllowanceContext"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    attestWorkspaceCreator: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttestWorkspaceCreatorRequest"];
+            };
+        };
+        responses: {
+            /** @description Creator evidence recorded */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttestWorkspaceCreatorResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    setWorkspaceAllowance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetWorkspaceAllowanceRequest"];
+            };
+        };
+        responses: {
+            /** @description Saved allowance or review required before saving */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceAllowanceResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getMFAContext: {
+        parameters: {
+            query?: never;
+            header: {
+                Cookie: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Partial-auth MFA options for the forwarded challenge cookie */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MFAContext"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    cancelMFAChallenge: {
         parameters: {
             query?: never;
             header: {
@@ -7251,52 +8354,122 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CreateFirstOwnerRequest"];
+                "application/json": components["schemas"]["MFACancelRequest"];
             };
         };
         responses: {
-            /** @description First owner created; session secrets returned only to the BFF service */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CreateFirstOwnerResponse"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    getSignInContext: {
-        parameters: {
-            query?: {
-                returnTo?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Unauthenticated sign-in options from Go */
+            /** @description Challenge canceled */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SignInContext"];
+                    "application/json": components["schemas"]["MFACancelResult"];
                 };
             };
+            400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
         };
     };
-    signIn: {
+    verifyMFAPasskey: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+                Cookie: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasskeyAssertion"];
+            };
+        };
+        responses: {
+            /** @description Session established; secrets only for the BFF */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MFAVerifiedResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    verifyMFARecovery: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+                Cookie: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MFAVerifyRequest"];
+            };
+        };
+        responses: {
+            /** @description Session established; secrets only for the BFF */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MFAVerifiedResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    verifyMFATOTP: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+                Cookie: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MFAVerifyRequest"];
+            };
+        };
+        responses: {
+            /** @description Session established; secrets only for the BFF */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MFAVerifiedResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    completeOIDCCallback: {
         parameters: {
             query?: never;
             header: {
@@ -7307,7 +8480,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["SignInRequest"];
+                "application/json": components["schemas"]["OIDCCallbackRequest"];
             };
         };
         responses: {
@@ -7323,6 +8496,35 @@ export interface operations {
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    completeOwnershipOIDC: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OIDCOwnershipCallbackRequest"];
+            };
+        };
+        responses: {
+            /** @description Ownership reauthentication proof minted for the BFF */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OIDCOwnershipCallbackResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
         };
     };
@@ -7445,7 +8647,7 @@ export interface operations {
             500: components["responses"]["Problem"];
         };
     };
-    checkEmailVerificationToken: {
+    signIn: {
         parameters: {
             query?: never;
             header: {
@@ -7456,801 +8658,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["EmailVerificationTokenCheckRequest"];
-            };
-        };
-        responses: {
-            /** @description Whether the verification token is currently usable; checking never consumes it */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["EmailVerificationTokenStatus"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    completeEmailVerification: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["EmailVerificationTokenCheckRequest"];
-            };
-        };
-        responses: {
-            /** @description Email verification completed and the token consumed */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CompleteEmailVerificationResponse"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    checkInvitationProof: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["InvitationProofCheckRequest"];
-            };
-        };
-        responses: {
-            /** @description Whether the invitation proof token is currently usable and the invited email; checking never consumes it */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["InvitationProofStatus"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    completeInvitationProof: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CompleteInvitationProofRequest"];
-            };
-        };
-        responses: {
-            /** @description Invited account created, invitation accepted, session opened, and the proof token consumed */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CompleteInvitationProofResponse"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    beginInvitationContinuation: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["InvitationContinuationBeginRequest"];
-            };
-        };
-        responses: {
-            /** @description Opaque return handoff issued for a live invitation secret; checking never consumes it */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["InvitationContinuationBeginResult"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    checkInvitationContinuation: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                session?: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["InvitationContinuationRequest"];
-            };
-        };
-        responses: {
-            /** @description The pending invitation offer for a valid handoff and signed-in invitee, without consuming it */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["InvitationContinuationOffer"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    acceptInvitationContinuation: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                session?: string;
-                "X-CSRF-Token": string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["InvitationContinuationRequest"];
-            };
-        };
-        responses: {
-            /** @description Invitation accepted into the workspace; a membership-notification failure still joins and is flagged */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["InvitationContinuationAcceptResult"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    startManagedInvitation: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ManagedInvitationStartRequest"];
-            };
-        };
-        responses: {
-            /** @description Whether the managed invitation secret is currently usable; a usable secret opens a return handoff for the BFF cookies and never consumes the invitation */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ManagedInvitationStartStatus"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    checkManagedInvitationProof: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ManagedInvitationProofCheckRequest"];
-            };
-        };
-        responses: {
-            /** @description Whether the managed invitation proof token is currently usable without consuming it; unknown, expired, and used tokens report valid false with no email */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ManagedInvitationProofStatus"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    completeManagedInvitationProof: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CompleteManagedInvitationProofRequest"];
-            };
-        };
-        responses: {
-            /** @description Account created; continuation handoff and session secrets go to the BFF only. Session fields are empty when session creation fails, matching the legacy sign-in redirect with the continuation as return target */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CompleteManagedInvitationProofResponse"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    getAccount: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Authenticated account profile and notification preferences from Go */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AccountContext"];
-                };
-            };
-            401: components["responses"]["Problem"];
-        };
-    };
-    updateAccount: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateAccountRequest"];
-            };
-        };
-        responses: {
-            /** @description Updated account profile */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AccountUser"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
-        };
-    };
-    updateAccountNotificationPreference: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateNotificationPreferenceRequest"];
-            };
-        };
-        responses: {
-            /** @description Notification preference updated */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
-        };
-    };
-    getMFAContext: {
-        parameters: {
-            query?: never;
-            header: {
-                Cookie: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Partial-auth MFA options for the forwarded challenge cookie */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MFAContext"];
-                };
-            };
-            401: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    verifyMFATOTP: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-                Cookie: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["MFAVerifyRequest"];
-            };
-        };
-        responses: {
-            /** @description Session established; secrets only for the BFF */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MFAVerifiedResult"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    verifyMFARecovery: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-                Cookie: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["MFAVerifyRequest"];
-            };
-        };
-        responses: {
-            /** @description Session established; secrets only for the BFF */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MFAVerifiedResult"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    verifyMFAPasskey: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-                Cookie: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PasskeyAssertion"];
-            };
-        };
-        responses: {
-            /** @description Session established; secrets only for the BFF */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MFAVerifiedResult"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    cancelMFAChallenge: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-                Cookie: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["MFACancelRequest"];
-            };
-        };
-        responses: {
-            /** @description Challenge canceled */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MFACancelResult"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    createWorkspace: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateWorkspaceRequest"];
-            };
-        };
-        responses: {
-            /** @description Workspace created */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CreateWorkspaceResponse"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-        };
-    };
-    getSecuritySettings: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Authenticated MFA status and active passkeys from Go */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SecurityContext"];
-                };
-            };
-            401: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    startTOTPEnrollment: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SecurityPasswordRequest"];
-            };
-        };
-        responses: {
-            /** @description TOTP enrollment secret for the authenticated user only */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TOTPEnrollment"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    completeTOTPEnrollment: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["TOTPCompleteRequest"];
-            };
-        };
-        responses: {
-            /** @description Recovery codes shown once when newly issued */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RecoveryCodesResult"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    removeTOTP: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SecurityRemoveRequest"];
-            };
-        };
-        responses: {
-            /** @description Authenticator removed */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    startPasskeyEnrollment: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SecurityPasswordRequest"];
-            };
-        };
-        responses: {
-            /** @description WebAuthn creation options for the authenticated user */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PasskeyEnrollmentChallenge"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    completePasskeyEnrollment: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PasskeyCompleteRequest"];
-            };
-        };
-        responses: {
-            /** @description Recovery codes shown once when newly issued */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RecoveryCodesResult"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    removePasskey: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PasskeyRemoveRequest"];
-            };
-        };
-        responses: {
-            /** @description Passkey removed */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    completeOIDCCallback: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["OIDCCallbackRequest"];
+                "application/json": components["schemas"]["SignInRequest"];
             };
         };
         responses: {
@@ -8269,58 +8677,31 @@ export interface operations {
             500: components["responses"]["Problem"];
         };
     };
-    completeOwnershipOIDC: {
+    getSignInContext: {
         parameters: {
-            query?: never;
-            header: {
-                Origin: string;
+            query?: {
+                returnTo?: string;
             };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["OIDCOwnershipCallbackRequest"];
-            };
-        };
-        responses: {
-            /** @description Ownership reauthentication proof minted for the BFF */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["OIDCOwnershipCallbackResult"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    listAccountSessions: {
-        parameters: {
-            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description Current user's non-revoked sessions with the current session marked */
+            /** @description Unauthenticated sign-in options from Go */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AccountSessionsContext"];
+                    "application/json": components["schemas"]["SignInContext"];
                 };
             };
             401: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
         };
     };
-    revokeAccountSession: {
+    customerGrantAction: {
         parameters: {
             query?: never;
             header: {
@@ -8328,492 +8709,36 @@ export interface operations {
                 "X-CSRF-Token": string;
             };
             path: {
-                sessionId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Session revoked; currentSessionRevoked flags revoking the caller's own session */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RevokeSessionResult"];
-                };
-            };
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    listRecoverableWorkspaces: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Caller's recoverable deleted workspaces with deadlines and unavailable reasons */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RecoverableWorkspacesContext"];
-                };
-            };
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    restoreRecoverableWorkspace: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-            };
-            path: {
-                workspaceId: number;
+                action: "review" | "accept";
             };
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["RestoreRecoverableWorkspaceRequest"];
+                "application/json": {
+                    code: string;
+                };
             };
         };
         responses: {
-            /** @description Workspace restored */
+            /** @description Review or acceptance */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["RestoreRecoverableWorkspaceResult"];
+                    "application/json": {
+                        clientName: string;
+                        email: string;
+                        workspaceName: string;
+                    } | {
+                        accepted: boolean;
+                    };
                 };
             };
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    getWorkspaceSettingsLanding: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                workspaceId: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Workspace settings landing facts from Go */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WorkspaceSettingsLanding"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    getWorkspaceGeneralSettings: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                workspaceId: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Workspace general settings facts from Go; locale and preferences are concealed without workspace:read */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WorkspaceGeneralSettings"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    updateWorkspaceGeneralSettings: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-            };
-            path: {
-                workspaceId: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateWorkspaceGeneralSettingsRequest"];
-            };
-        };
-        responses: {
-            /** @description Updated workspace general settings facts from Go */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WorkspaceGeneralSettings"];
-                };
-            };
-            400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    getWorkspaceReminderAuthority: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                workspaceId: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Reminder delivery facts from Go: reminder status, failed-delivery flag, and the caller's active API token choices */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ReminderAuthorityContext"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    updateWorkspaceReminderAuthority: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-            };
-            path: {
-                workspaceId: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateReminderAuthorityRequest"];
-            };
-        };
-        responses: {
-            /** @description Updated reminder delivery facts from Go */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ReminderAuthorityContext"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    updateWorkspaceGeneralNotificationPreference: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-            };
-            path: {
-                workspaceId: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateWorkspaceNotificationPreferenceRequest"];
-            };
-        };
-        responses: {
-            /** @description Updated workspace general settings facts from Go */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WorkspaceGeneralSettings"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    updateWorkspaceGeneralTerminology: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-            };
-            path: {
-                workspaceId: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateWorkspaceTerminologyRequest"];
-            };
-        };
-        responses: {
-            /** @description Updated workspace general settings facts from Go */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WorkspaceGeneralSettings"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    getWorkspaceEmailSettings: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                workspaceId: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Workspace email settings facts from Go; secrets are never returned and stored values are concealed without workspace_email:read */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WorkspaceEmailSettings"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    updateWorkspaceEmailSettings: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-            };
-            path: {
-                workspaceId: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateWorkspaceEmailSettingsRequest"];
-            };
-        };
-        responses: {
-            /** @description Updated workspace email settings facts from Go; the provider check ran before save and no secret is returned */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WorkspaceEmailSettings"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    getWorkspaceAISettings: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                workspaceId: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Owner-only masked workspace AI settings, model allowlist, role and individual access and autonomy grants, effective member access with source, truthful status and installation activation gate; provider keys are never returned */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WorkspaceAISettings"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    updateWorkspaceAISettings: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-            };
-            path: {
-                workspaceId: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SaveWorkspaceAISettingsRequest"];
-            };
-        };
-        responses: {
-            /** @description Saved masked workspace AI settings; access revocation requires confirmation and cancels active work and pending approvals in the same transaction */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WorkspaceAISettings"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    enableWorkspaceAISettings: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-            };
-            path: {
-                workspaceId: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["EnableWorkspaceAISettingsRequest"];
-            };
-        };
-        responses: {
-            /** @description Workspace AI settings with the saved preference and truthful activation status */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WorkspaceAISettings"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    disableWorkspaceAISettings: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-            };
-            path: {
-                workspaceId: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["DisableWorkspaceAISettingsRequest"];
-            };
-        };
-        responses: {
-            /** @description Workspace AI settings with the saved preference disabled */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WorkspaceAISettings"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
         };
     };
     checkPublicIntake: {
@@ -8887,6 +8812,506 @@ export interface operations {
             503: components["responses"]["Problem"];
         };
     };
+    acceptInvitationContinuation: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                session?: string;
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvitationContinuationRequest"];
+            };
+        };
+        responses: {
+            /** @description Invitation accepted into the workspace; a membership-notification failure still joins and is flagged */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvitationContinuationAcceptResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    beginInvitationContinuation: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvitationContinuationBeginRequest"];
+            };
+        };
+        responses: {
+            /** @description Opaque return handoff issued for a live invitation secret; checking never consumes it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvitationContinuationBeginResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    checkInvitationContinuation: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                session?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvitationContinuationRequest"];
+            };
+        };
+        responses: {
+            /** @description The pending invitation offer for a valid handoff and signed-in invitee, without consuming it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvitationContinuationOffer"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    checkInvitationLanding: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvitationLandingCheckRequest"];
+            };
+        };
+        responses: {
+            /** @description Whether the invitation link is currently usable, plus the invited email, workspace, offered role, and whether the forwarded session is authenticated; checking never consumes it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvitationLandingStatus"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    registerInvitationLanding: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvitationLandingCheckRequest"];
+            };
+        };
+        responses: {
+            /** @description Starts email verification for a new account and mails the proof link; the invitation secret never appears in the email or response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvitationLandingRegisterResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    checkInvitationProof: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvitationProofCheckRequest"];
+            };
+        };
+        responses: {
+            /** @description Whether the invitation proof token is currently usable and the invited email; checking never consumes it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvitationProofStatus"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    completeInvitationProof: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompleteInvitationProofRequest"];
+            };
+        };
+        responses: {
+            /** @description Invited account created, invitation accepted, session opened, and the proof token consumed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompleteInvitationProofResponse"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    acceptManagedInvitationContinuation: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                session?: string;
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ManagedContinuationAcceptRequest"];
+            };
+        };
+        responses: {
+            /** @description Managed workspace created for the invitee; the handoff is consumed exactly once */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagedContinuationAcceptResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    checkManagedInvitationContinuation: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                session?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ManagedContinuationRequest"];
+            };
+        };
+        responses: {
+            /** @description Whether the signed-in session may review the managed invitation offer; available=false is the identity-required state with no offer detail */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagedContinuationOffer"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    declineManagedInvitationContinuation: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                session?: string;
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ManagedContinuationRequest"];
+            };
+        };
+        responses: {
+            /** @description Invitation declined and its handoffs consumed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagedContinuationDeclineResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    checkManagedInvitationProof: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ManagedInvitationProofCheckRequest"];
+            };
+        };
+        responses: {
+            /** @description Whether the managed invitation proof token is currently usable without consuming it; unknown, expired, and used tokens report valid false with no email */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagedInvitationProofStatus"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    completeManagedInvitationProof: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompleteManagedInvitationProofRequest"];
+            };
+        };
+        responses: {
+            /** @description Account created; continuation handoff and session secrets go to the BFF only. Session fields are empty when session creation fails, matching the legacy sign-in redirect with the continuation as return target */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompleteManagedInvitationProofResponse"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    startManagedInvitation: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ManagedInvitationStartRequest"];
+            };
+        };
+        responses: {
+            /** @description Whether the managed invitation secret is currently usable; a usable secret opens a return handoff for the BFF cookies and never consumes the invitation */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagedInvitationStartStatus"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    listNotifications: {
+        parameters: {
+            query?: {
+                filter?: "all" | "unread" | "read";
+                page?: number;
+                pageSize?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Caller's notifications with read-state filter and pagination meta */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationsContext"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    streamNotifications: {
+        parameters: {
+            query?: {
+                after?: string;
+            };
+            header?: {
+                "Last-Event-ID"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Notification event stream */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
+                };
+            };
+            /** @description Invalid service credential or session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Stream connection limit reached */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    markNotificationRead: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                notificationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Notification marked read (idempotent) */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
     getOAuthAuthorize: {
         parameters: {
             query: {
@@ -8952,20 +9377,745 @@ export interface operations {
             500: components["responses"]["Problem"];
         };
     };
-    streamNotifications: {
+    completeClientEmailVerification: {
         parameters: {
-            query?: {
-                after?: string;
+            query?: never;
+            header: {
+                Origin: string;
             };
-            header?: {
-                "Last-Event-ID"?: string;
+            path: {
+                workspaceId: string;
             };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    code: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The code was consumed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        verified: boolean;
+                    };
+                };
+            };
+            422: components["responses"]["Problem"];
+        };
+    };
+    getCurrentSession: {
+        parameters: {
+            query?: never;
+            header?: never;
             path?: never;
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description Notification event stream */
+            /** @description Current authenticated session */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Session"];
+                };
+            };
+            401: components["responses"]["Problem"];
+        };
+    };
+    getSetupStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description First-owner setup availability */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetupStatus"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    createFirstOwner: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+                Cookie: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateFirstOwnerRequest"];
+            };
+        };
+        responses: {
+            /** @description First owner created; session secrets returned only to the BFF service */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreateFirstOwnerResponse"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getShellContext: {
+        parameters: {
+            query?: {
+                workspaceId?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Authenticated shell context from Go */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShellContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+        };
+    };
+    createWorkspace: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateWorkspaceRequest"];
+            };
+        };
+        responses: {
+            /** @description Workspace created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreateWorkspaceResponse"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
+    listRecoverableWorkspaces: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Caller's recoverable deleted workspaces with deadlines and unavailable reasons */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecoverableWorkspacesContext"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    restoreRecoverableWorkspace: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RestoreRecoverableWorkspaceRequest"];
+            };
+        };
+        responses: {
+            /** @description Workspace restored */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RestoreRecoverableWorkspaceResult"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getAssistantContext: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Assistant availability, current mode and allowed model; no provider credential or private conversation content */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    reconcileAssistantBudget: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReconcileAssistantBudgetRequest"];
+            };
+        };
+        responses: {
+            /** @description Reconciled reservation state */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantBudgetReconciliation"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    listAssistantConversations: {
+        parameters: {
+            query?: {
+                /** @description Case-insensitive title search */
+                q?: string;
+                page?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The calling author's private workspace conversations only, paginated and searchable */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantConversationList"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    createAssistantConversation: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateAssistantConversationRequest"];
+            };
+        };
+        responses: {
+            /** @description Created private conversation */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantConversationSummary"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    getAssistantConversation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                conversationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Persisted private assistant conversation, messages and latest run state; reconnect reads this state without starting a run */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantConversationView"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    deleteAssistantConversation: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                conversationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deletion state; deleted or deletion_pending */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantConversationDeletion"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    renameAssistantConversation: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                conversationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RenameAssistantConversationRequest"];
+            };
+        };
+        responses: {
+            /** @description Renamed private conversation summary */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantConversationSummary"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    listAssistantApprovals: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                conversationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Approval cards bound to this private conversation */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantApprovalList"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    decideAssistantApproval: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                conversationId: string;
+                approvalId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssistantApprovalDecisionRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated private conversation with the actual approval decision and outcome state */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantConversationView"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    sendAssistantMessage: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                conversationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SendAssistantMessageRequest"];
+            };
+        };
+        responses: {
+            /** @description Persisted private assistant conversation, messages and latest run state; reconnect reads this state without starting a run */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantConversationView"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    setAssistantConversationMode: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                conversationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssistantConversationModeRequest"];
+            };
+        };
+        responses: {
+            /** @description Conversation with the selected action mode */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantConversationView"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    setAssistantConversationModel: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                conversationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssistantConversationModelRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantConversationView"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    resumeAssistantRun: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                conversationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssistantRunActionRequest"];
+            };
+        };
+        responses: {
+            /** @description Persisted private assistant conversation, messages and latest run state; reconnect reads this state without starting a run */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantConversationView"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    stopAssistantRun: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                conversationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssistantRunActionRequest"];
+            };
+        };
+        responses: {
+            /** @description Persisted private assistant conversation, messages and latest run state; reconnect reads this state without starting a run */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantConversationView"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    streamAssistantConversation: {
+        parameters: {
+            query?: {
+                after?: number;
+            };
+            header?: {
+                "Last-Event-ID"?: string;
+            };
+            path: {
+                workspaceId: number;
+                conversationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Server-sent events with snapshot and run status/delta events */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -8974,20 +10124,519 @@ export interface operations {
                     "text/event-stream": string;
                 };
             };
-            /** @description Invalid service credential or session */
-            401: {
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    getAssistantToolDetail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                conversationId: string;
+                callId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Authorized tool call details with redacted credential-like keys */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["AssistantToolDetail"];
+                };
             };
-            /** @description Stream connection limit reached */
-            429: {
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    getAssistantPreferences: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["AssistantPreferences"];
+                };
             };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    saveAssistantPreferences: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssistantPreferencesRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantPreferences"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    resolveAssistantReferences: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResolveAssistantReferencesRequest"];
+            };
+        };
+        responses: {
+            /** @description Resolved safe reference states in the same order as the request */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantReferenceResolveResponse"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    listWorkspaceCatalogEntries: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Workspace catalog facts from Go */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogEntry"][];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    createWorkspaceCatalogEntry: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateCatalogEntryRequest"];
+            };
+        };
+        responses: {
+            /** @description Catalog entry created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogEntry"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getWorkspaceCatalog: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Workspace catalog facts from Go */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceCatalogContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    archiveWorkspaceCatalogEntry: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                entryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ArchiveCatalogEntryRequest"];
+            };
+        };
+        responses: {
+            /** @description Catalog entry archive state updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogEntryActionResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    deleteWorkspaceCatalogEntry: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                entryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeleteCatalogEntryRequest"];
+            };
+        };
+        responses: {
+            /** @description Catalog entry deleted */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogEntryActionResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    updateWorkspaceCatalogEntry: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                entryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateCatalogEntryRequest"];
+            };
+        };
+        responses: {
+            /** @description Catalog entry updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogEntryActionResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    addWorkspaceCatalogPrice: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                entryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CatalogPriceInput"];
+            };
+        };
+        responses: {
+            /** @description Catalog price added */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogPrice"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    deleteWorkspaceCatalogPrice: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                entryId: string;
+                priceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeleteCatalogPriceRequest"];
+            };
+        };
+        responses: {
+            /** @description Catalog price deleted */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogPriceActionResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    updateWorkspaceCatalogPrice: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                entryId: string;
+                priceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateCatalogPriceRequest"];
+            };
+        };
+        responses: {
+            /** @description Catalog price updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogPriceActionResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    restoreWorkspaceCatalogEntry: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                entryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Catalog entry archive state updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogEntryActionResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getWorkspaceClients: {
+        parameters: {
+            query?: {
+                q?: string;
+                sort?: string;
+                order?: "asc" | "desc";
+                archived?: "active" | "archived" | "all";
+                page?: number;
+                limit?: number;
+                match?: "all" | "any";
+                filter?: string;
+            };
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Client list with Go-formatted dates, custom fields and values, and archived facts (clients:read holders only) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientsContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
         };
     };
     streamClientChanges: {
@@ -9051,35 +10700,34 @@ export interface operations {
             };
         };
     };
-    listNotifications: {
+    getNewClientContext: {
         parameters: {
-            query?: {
-                filter?: "all" | "unread" | "read";
-                page?: number;
-                pageSize?: number;
-            };
+            query?: never;
             header?: never;
-            path?: never;
+            path: {
+                workspaceId: number;
+            };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description Caller's notifications with read-state filter and pagination meta */
+            /** @description New client facts from Go */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["NotificationsContext"];
+                    "application/json": components["schemas"]["NewClientContext"];
                 };
             };
+            400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
         };
     };
-    markNotificationRead: {
+    createNewClient: {
         parameters: {
             query?: never;
             header: {
@@ -9087,588 +10735,305 @@ export interface operations {
                 "X-CSRF-Token": string;
             };
             path: {
-                notificationId: string;
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateNewClientRequest"];
+            };
+        };
+        responses: {
+            /** @description Client created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreateNewClientResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            422: components["schemas"]["NewClientValidationProblem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getClientWriteResultContext: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
             };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description Notification marked read (idempotent) */
-            204: {
+            /** @description Client write-result facts from Go */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientWriteResultContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getCustomerGrant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Customer link status */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        canManage: boolean;
+                        email: string;
+                        /** @enum {string} */
+                        status: "none" | "pending" | "accepted" | "expired" | "revoked";
+                    };
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
+    manageCustomerGrant: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                clientId: string;
+                action: "issue" | "revoke";
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    evidence?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Issued or revoked */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        expiresAt: string;
+                    } | {
+                        revoked: boolean;
+                    };
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+        };
+    };
+    getClientDetail: {
+        parameters: {
+            query?: {
+                timeline_page?: number;
+            };
+            header?: never;
+            path: {
+                workspaceId: number;
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Client detail from Go */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientDetailContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    updateClientDetail: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateClientRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientDetailResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            412: components["responses"]["Problem"];
+            422: components["schemas"]["ClientDetailValidationProblem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    archiveClient: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientDetailResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            412: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    updateClientField: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateClientFieldRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientDetailResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            412: components["responses"]["Problem"];
+            422: components["schemas"]["ClientDetailValidationProblem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    changeClientOnboarding: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    action: "agreement" | "payment" | "revoke_agreement" | "revoke_payment" | "activate" | "orientation" | "welcome";
+                    confirm?: boolean;
+                    engagementId?: string;
+                    evidenceReference?: string;
+                    evidenceType?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Action recorded */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    listWorkspaceAllowances: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Workspace-creator allowance accounts for an instance administrator */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WorkspaceAllowanceContext"];
-                };
-            };
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    setWorkspaceAllowance: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                userId: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SetWorkspaceAllowanceRequest"];
-            };
-        };
-        responses: {
-            /** @description Saved allowance or review required before saving */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WorkspaceAllowanceResult"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    attestWorkspaceCreator: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AttestWorkspaceCreatorRequest"];
-            };
-        };
-        responses: {
-            /** @description Creator evidence recorded */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AttestWorkspaceCreatorResult"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    getManagedFeatures: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                workspaceId: number;
-                targetId: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Installed features, restriction state, sources, and direct-control revisions for the target workspace */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ManagedFeaturesContext"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    setManagedFeatureRestriction: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                workspaceId: number;
-                targetId: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SetManagedFeatureRestrictionRequest"];
-            };
-        };
-        responses: {
-            /** @description Refreshed feature restriction context after the direct manager change */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ManagedFeaturesContext"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    getPresetApplyContext: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                workspaceId: number;
-                targetId: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Target workspace, saved presets, and installed features for the preset editor */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PresetApplyContext"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    previewPresetApply: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                workspaceId: number;
-                targetId: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PresetPreviewRequest"];
-            };
-        };
-        responses: {
-            /** @description Reviewed preset snapshot with single-use review token */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PresetPreviewResult"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    applyPreset: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                workspaceId: number;
-                targetId: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PresetApplyRequest"];
-            };
-        };
-        responses: {
-            /** @description Applied snapshot or pending owner approval */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PresetApplyResult"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    getManagedLimits: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                workspaceId: number;
-                targetId: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Direct and inherited limits for the target workspace */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ManagedLimitsContext"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    saveManagedLimits: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                workspaceId: number;
-                targetId: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ManagedLimitsSaveRequest"];
-            };
-        };
-        responses: {
-            /** @description Saved limits with the new revision */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ManagedLimitsContext"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            /** @description Field validation failed */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ManagedLimitsValidationProblem"];
-                };
-            };
-            500: components["responses"]["Problem"];
-        };
-    };
-    previewManagedLimits: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                workspaceId: number;
-                targetId: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ManagedLimitsPreviewRequest"];
-            };
-        };
-        responses: {
-            /** @description Resolved proposed limits with a review token bound to the actor, target, limits, and revision */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ManagedLimitsPreviewResult"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            /** @description Field validation failed */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ManagedLimitsValidationProblem"];
-                };
-            };
-            500: components["responses"]["Problem"];
-        };
-    };
-    applyManagedLimits: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                workspaceId: number;
-                targetId: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ManagedLimitsApplyRequest"];
-            };
-        };
-        responses: {
-            /** @description Saved limits with the new revision */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ManagedLimitsContext"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            /** @description Field validation failed */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ManagedLimitsValidationProblem"];
-                };
-            };
-            500: components["responses"]["Problem"];
-        };
-    };
-    getWorkspaceDeletionPreview: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                workspaceId: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Deletion preview and consequence facts from Go */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WorkspaceDeletionPreview"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    deleteWorkspace: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-            };
-            path: {
-                workspaceId: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["DeleteWorkspaceRequest"];
-            };
-        };
-        responses: {
-            /** @description Workspace deleted */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DeleteWorkspaceResult"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    scheduleWorkspaceDeletion: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-            };
-            path: {
-                workspaceId: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ScheduleWorkspaceDeletionRequest"];
-            };
-        };
-        responses: {
-            /** @description Workspace deletion scheduled */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ScheduleWorkspaceDeletionResult"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    cancelWorkspaceDeletion: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-            };
-            path: {
-                workspaceId: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Scheduled workspace deletion canceled */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CancelWorkspaceDeletionResult"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    getOwnershipContext: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                workspaceId: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Ownership page facts from Go */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WorkspaceOwnershipContext"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    proposeOwnershipTransfer: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-            };
-            path: {
-                workspaceId: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["OwnershipMutationRequest"];
-            };
-        };
-        responses: {
-            /** @description Ownership offer proposed */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["OwnershipMutationResult"];
-                };
-            };
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
@@ -9678,7 +11043,7 @@ export interface operations {
             500: components["responses"]["Problem"];
         };
     };
-    acceptOwnershipTransfer: {
+    addClientTimelineEntry: {
         parameters: {
             query?: never;
             header: {
@@ -9687,22 +11052,23 @@ export interface operations {
             };
             path: {
                 workspaceId: number;
+                clientId: string;
             };
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["OwnershipMutationRequest"];
+                "application/json": components["schemas"]["AddClientTimelineRequest"];
             };
         };
         responses: {
-            /** @description Ownership transfer accepted */
-            200: {
+            /** @description OK */
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["OwnershipMutationResult"];
+                    "application/json": components["schemas"]["ClientTimelineResult"];
                 };
             };
             400: components["responses"]["Problem"];
@@ -9710,11 +11076,12 @@ export interface operations {
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
+            412: components["responses"]["Problem"];
+            422: components["schemas"]["ClientDetailValidationProblem"];
             500: components["responses"]["Problem"];
         };
     };
-    cancelOwnershipTransfer: {
+    unarchiveClient: {
         parameters: {
             query?: never;
             header: {
@@ -9723,136 +11090,182 @@ export interface operations {
             };
             path: {
                 workspaceId: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["OwnershipMutationRequest"];
-            };
-        };
-        responses: {
-            /** @description Ownership offer canceled */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["OwnershipMutationResult"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    leaveWorkspace: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-            };
-            path: {
-                workspaceId: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["OwnershipMutationRequest"];
-            };
-        };
-        responses: {
-            /** @description Workspace left */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["OwnershipMutationResult"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    beginOwnershipOIDC: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-            };
-            path: {
-                workspaceId: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["OwnershipOIDCBeginRequest"];
-            };
-        };
-        responses: {
-            /** @description Ownership reauthentication started */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["OwnershipOIDCBeginResult"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    getManagedWorkspacesOverview: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                workspaceId: number;
+                clientId: string;
             };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description Managed-workspace overview facts from Go for a managing owner/admin */
+            /** @description OK */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ManagedWorkspacesOverview"];
+                    "application/json": components["schemas"]["ClientDetailResult"];
                 };
             };
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            412: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
         };
     };
-    getManagementPresets: {
+    setClientValue: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                clientId: string;
+                fieldId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetClientValueRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientDetailResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            412: components["responses"]["Problem"];
+            422: components["schemas"]["ClientDetailValidationProblem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    clearClientValue: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                clientId: string;
+                fieldId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClearClientValueRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientDetailResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            412: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getClientEmailVerification: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current email verification state */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientEmailVerification"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
+    manageClientEmailVerification: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                clientId: string;
+                action: "send" | "attest";
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    evidence?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Action completed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        completed: boolean;
+                    };
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+        };
+    };
+    getWorkspaceEngagements: {
         parameters: {
             query?: {
-                /** @description Optional encoded preset reference. A live reference is echoed as selectedPresetKey; an unknown or malformed one sets presetUnavailable. */
-                preset?: string;
+                q?: string;
+                stage?: string;
+                assignee?: string;
+                sort?: "name" | "client" | "stage" | "assignee";
+                direction?: "asc" | "desc";
+                page?: number;
             };
             header?: never;
             path: {
@@ -9862,48 +11275,184 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Saved management presets and manager facts from Go */
+            /** @description Engagement list with stages, members, and per-item update facts (engagements:read holders only) */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ManagementPresetsContext"];
+                    "application/json": components["schemas"]["EngagementsContext"];
                 };
             };
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
         };
     };
-    getPresetInvitationContext: {
+    getDueActions: {
+        parameters: {
+            query?: {
+                filter?: "" | "overdue" | "today" | "upcoming" | "undated" | "completed";
+                owner?: string;
+                page?: number;
+            };
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Due-action queue page with owner choices (engagements:read holders only) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DueActionsContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getDueActionRecovery: {
         parameters: {
             query?: never;
             header?: never;
             path: {
                 workspaceId: number;
+                engagementId: string;
             };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description Preset invitation editor context for a managing owner or administrator */
+            /** @description Current action available to an authorized writer */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PresetInvitationContext"];
+                    "application/json": components["schemas"]["DueActionRecovery"];
                 };
             };
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
         };
     };
-    reviewPresetInvitation: {
+    mutateDueAction: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                operation: "complete" | "reschedule" | "reopen";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DueActionMutationRequest"];
+            };
+        };
+        responses: {
+            /** @description Queued action completed, rescheduled, or reopened */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DueActionMutationResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getEngagementBoard: {
+        parameters: {
+            query?: {
+                kind?: "open" | "won" | "lost";
+            };
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Engagement board stage columns with totals and move targets (engagements:read holders only) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EngagementBoardContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    moveEngagementBoardItem: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EngagementBoardMoveRequest"];
+            };
+        };
+        responses: {
+            /** @description Engagement moved to the target stage */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EngagementBoardMoveResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    bulkMoveEngagements: {
         parameters: {
             query?: never;
             header?: never;
@@ -9914,39 +11463,65 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["PresetInvitationRequest"];
+                "application/json": components["schemas"]["BulkMoveEngagementsRequest"];
             };
         };
         responses: {
-            /** @description Review token for the captured preset invitation */
+            /** @description Engagements moved to the target stage */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PresetInvitationReviewResult"];
+                    "application/json": components["schemas"]["BulkMoveEngagementsResult"];
                 };
             };
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            /** @description Field validation failed */
-            422: {
+            404: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getNewEngagementContext: {
+        parameters: {
+            query?: {
+                client?: string;
+                q?: string;
+                page?: number;
+            };
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description New engagement facts from Go */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PresetInvitationValidationProblem"];
+                    "application/json": components["schemas"]["NewEngagementContext"];
                 };
             };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
         };
     };
-    sendPresetInvitation: {
+    createNewEngagement: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
             path: {
                 workspaceId: number;
             };
@@ -9954,33 +11529,335 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["PresetInvitationSendRequest"];
+                "application/json": components["schemas"]["CreateNewEngagementRequest"];
             };
         };
         responses: {
-            /** @description Managed workspace invitation created from the reviewed preset */
-            200: {
+            /** @description Engagement created */
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PresetInvitationSendResult"];
+                    "application/json": components["schemas"]["CreateNewEngagementResult"];
                 };
             };
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            /** @description Field validation failed */
-            422: {
+            404: components["responses"]["Problem"];
+            422: components["schemas"]["NewEngagementValidationProblem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getEngagementDetail: {
+        parameters: {
+            query?: {
+                activity_page?: number;
+                agreement_page?: number;
+            };
+            header?: never;
+            path: {
+                workspaceId: number;
+                engagementId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Engagement detail with stage, activity, action, quote, agreement, and assignee facts (engagements:read holders only) */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PresetInvitationValidationProblem"];
+                    "application/json": components["schemas"]["EngagementDetailContext"];
                 };
             };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
+        };
+    };
+    setEngagementDetailAgreement: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                engagementId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetEngagementAgreementRequest"];
+            };
+        };
+        responses: {
+            /** @description Engagement agreement saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EngagementDetailResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            422: components["schemas"]["EngagementDetailValidationProblem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    setEngagementDetailAssignee: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                engagementId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetEngagementAssigneeRequest"];
+            };
+        };
+        responses: {
+            /** @description Engagement assignee saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EngagementDetailResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            422: components["schemas"]["EngagementDetailValidationProblem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    setEngagementDetailName: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                engagementId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetEngagementNameRequest"];
+            };
+        };
+        responses: {
+            /** @description Engagement renamed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EngagementDetailResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            422: components["schemas"]["EngagementDetailValidationProblem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    setEngagementNextActionDetail: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                engagementId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetEngagementNextActionRequest"];
+            };
+        };
+        responses: {
+            /** @description Engagement next action saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EngagementDetailResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["schemas"]["EngagementDetailValidationProblem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    setEngagementDetailNotes: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                engagementId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetEngagementNotesRequest"];
+            };
+        };
+        responses: {
+            /** @description Engagement notes saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EngagementDetailResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["schemas"]["EngagementDetailValidationProblem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    setEngagementDetailQuote: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                engagementId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetEngagementQuoteRequest"];
+            };
+        };
+        responses: {
+            /** @description Engagement quote saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EngagementDetailResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            422: components["schemas"]["EngagementDetailValidationProblem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    moveEngagementDetail: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                engagementId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MoveEngagementDetailRequest"];
+            };
+        };
+        responses: {
+            /** @description Engagement moved to the target stage */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EngagementDetailResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["schemas"]["EngagementDetailValidationProblem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getIntakeOfferingRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                engagementId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Authorized informational offering snapshot */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntakeOfferingRequest"];
+                };
+            };
+            404: components["responses"]["Problem"];
         };
     };
     getFilesListContext: {
@@ -10055,6 +11932,65 @@ export interface operations {
             503: components["responses"]["Problem"];
         };
     };
+    getFileDetailContext: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                fileId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One ready file's name, detected MIME type, and size for the preview page */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileDetailContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    downloadFile: {
+        parameters: {
+            query?: {
+                preview?: "1";
+            };
+            header?: never;
+            path: {
+                workspaceId: number;
+                fileId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description File content stream */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
     getFileCopyContext: {
         parameters: {
             query?: never;
@@ -10118,7 +12054,7 @@ export interface operations {
             503: components["responses"]["Problem"];
         };
     };
-    getFileDetailContext: {
+    acknowledgeFileUpload: {
         parameters: {
             query?: never;
             header?: never;
@@ -10130,28 +12066,28 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description One ready file's name, detected MIME type, and size for the preview page */
+            /** @description Upload outcome acknowledged */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["FileDetailContext"];
+                    "application/json": {
+                        ok: boolean;
+                    };
                 };
             };
-            400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
             503: components["responses"]["Problem"];
         };
     };
-    downloadFile: {
+    cancelFileUpload: {
         parameters: {
-            query?: {
-                preview?: "1";
-            };
+            query?: never;
             header?: never;
             path: {
                 workspaceId: number;
@@ -10161,18 +12097,21 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description File content stream */
+            /** @description Upload cancelled */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/octet-stream": string;
+                    "application/json": {
+                        ok: boolean;
+                    };
                 };
             };
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
             503: components["responses"]["Problem"];
         };
@@ -10270,285 +12209,7 @@ export interface operations {
             503: components["responses"]["Problem"];
         };
     };
-    cancelFileUpload: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                workspaceId: number;
-                fileId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Upload cancelled */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        ok: boolean;
-                    };
-                };
-            };
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-            503: components["responses"]["Problem"];
-        };
-    };
-    acknowledgeFileUpload: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                workspaceId: number;
-                fileId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Upload outcome acknowledged */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        ok: boolean;
-                    };
-                };
-            };
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-            503: components["responses"]["Problem"];
-        };
-    };
-    getManagedGrantsContext: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                workspaceId: number;
-                targetId: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Direct and effective management grants for a managed workspace, with sources, pending proposal and recent changes */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ManagedGrantsContext"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    previewManagedGrants: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                workspaceId: number;
-                targetId: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ManagedGrantsPreviewRequest"];
-            };
-        };
-        responses: {
-            /** @description Review a grants change and return its downstream impact and a single-use review token */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ManagedGrantsPreviewResult"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    applyManagedGrants: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                workspaceId: number;
-                targetId: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ManagedGrantsApplyRequest"];
-            };
-        };
-        responses: {
-            /** @description Apply reviewed grants immediately, or request owner approval when the change expands rights */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ManagedGrantsApplyResult"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    getManagedConnections: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                workspaceId: number;
-                targetId: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Effective, applied, and source connection summaries with a review token for one managed target */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ManagedConnectionsContext"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    applyManagedConnection: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                workspaceId: number;
-                targetId: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ManagedConnectionMutationRequest"];
-            };
-        };
-        responses: {
-            /** @description Saved workspace connection applied to the target */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ManagedConnectionMutationResult"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    removeManagedConnection: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                workspaceId: number;
-                targetId: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ManagedConnectionMutationRequest"];
-            };
-        };
-        responses: {
-            /** @description Applied managed connection removed from the target */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ManagedConnectionMutationResult"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    getWorkspaceMembers: {
-        parameters: {
-            query?: {
-                q?: string;
-                email?: string;
-                role?: "owner" | "admin" | "member";
-                sort?: "email" | "-email" | "role" | "-role" | "created_at" | "-created_at";
-                page?: number;
-                limit?: number;
-            };
-            header?: never;
-            path: {
-                workspaceId: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Workspace members from Go; blind removal-only view without members:read */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WorkspaceMembersContext"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    changeWorkspaceMemberRole: {
+    createFinanceMovement: {
         parameters: {
             query?: never;
             header: {
@@ -10557,681 +12218,53 @@ export interface operations {
             };
             path: {
                 workspaceId: number;
+                accountId: string;
             };
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["UpdateWorkspaceMemberRoleRequest"];
+                "application/json": {
+                    amount: string;
+                    categoryId?: string;
+                    counterparty?: string;
+                    description: string;
+                    /** @enum {string} */
+                    direction: "in" | "out";
+                    /** Format: date */
+                    effectiveOn: string;
+                    expectedBalanceMinor: string;
+                    expectedRevision: string;
+                    operationKey: string;
+                    paymentMethod: string;
+                    receiptCategory?: string;
+                    reference?: string;
+                };
             };
         };
         responses: {
-            /** @description Member role changed */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MemberActionResult"];
-                };
-            };
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    removeWorkspaceMember: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-            };
-            path: {
-                workspaceId: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RemoveWorkspaceMemberRequest"];
-            };
-        };
-        responses: {
-            /** @description Member removed (blind removal state is also a success) */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MemberActionResult"];
-                };
-            };
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    getWorkspaceMemberTokens: {
-        parameters: {
-            query?: {
-                member_id?: number;
-            };
-            header?: never;
-            path: {
-                workspaceId: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Member tokens for the selected eligible member; blind write-only view without members:read */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WorkspaceMemberTokensContext"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    createWorkspaceMemberToken: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-            };
-            path: {
-                workspaceId: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateMemberTokenRequest"];
-            };
-        };
-        responses: {
-            /** @description Member token created; the secret is returned once here only (empty in the blind state) */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MemberTokenActionResult"];
-                };
-            };
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    updateWorkspaceMemberToken: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-            };
-            path: {
-                workspaceId: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateMemberTokenScopesRequest"];
-            };
-        };
-        responses: {
-            /** @description Member token scopes updated */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MemberTokenActionResult"];
-                };
-            };
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    revokeWorkspaceMemberToken: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-            };
-            path: {
-                workspaceId: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RevokeMemberTokenRequest"];
-            };
-        };
-        responses: {
-            /** @description Member token revoked */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MemberTokenActionResult"];
-                };
-            };
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    checkInvitationLanding: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["InvitationLandingCheckRequest"];
-            };
-        };
-        responses: {
-            /** @description Whether the invitation link is currently usable, plus the invited email, workspace, offered role, and whether the forwarded session is authenticated; checking never consumes it */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["InvitationLandingStatus"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    registerInvitationLanding: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["InvitationLandingCheckRequest"];
-            };
-        };
-        responses: {
-            /** @description Starts email verification for a new account and mails the proof link; the invitation secret never appears in the email or response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["InvitationLandingRegisterResult"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-            503: components["responses"]["Problem"];
-        };
-    };
-    getWorkspaceInvitations: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                workspaceId: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Invitation administration facts from Go */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WorkspaceInvitationsContext"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    checkWorkspaceInvitation: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-            };
-            path: {
-                workspaceId: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["WorkspaceInvitationCheckRequest"];
-            };
-        };
-        responses: {
-            /** @description Advisory availability peek for the invitation email; creates, expires, and audits nothing */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WorkspaceInvitationCheckResult"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    createWorkspaceInvitation: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-            };
-            path: {
-                workspaceId: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateWorkspaceInvitationRequest"];
-            };
-        };
-        responses: {
-            /** @description Workspace invitation created */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WorkspaceInvitationResult"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    resendWorkspaceInvitation: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-            };
-            path: {
-                workspaceId: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ResendWorkspaceInvitationRequest"];
-            };
-        };
-        responses: {
-            /** @description Workspace invitation resent */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WorkspaceInvitationResult"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    revokeWorkspaceInvitation: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-            };
-            path: {
-                workspaceId: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RevokeWorkspaceInvitationRequest"];
-            };
-        };
-        responses: {
-            /** @description Workspace invitation revoked */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WorkspaceInvitationResult"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    getWorkspaceAPITokens: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                workspaceId: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description API tokens facts from Go */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WorkspaceAPITokensContext"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    createWorkspaceAPIToken: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-            };
-            path: {
-                workspaceId: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateWorkspaceAPITokenRequest"];
-            };
-        };
-        responses: {
-            /** @description Workspace API token created */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WorkspaceAPITokenResult"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    revokeWorkspaceAPIToken: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-            };
-            path: {
-                workspaceId: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RevokeWorkspaceAPITokenRequest"];
-            };
-        };
-        responses: {
-            /** @description Workspace API token revoked */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WorkspaceAPITokenResult"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    checkManagedInvitationContinuation: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                session?: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ManagedContinuationRequest"];
-            };
-        };
-        responses: {
-            /** @description Whether the signed-in session may review the managed invitation offer; available=false is the identity-required state with no offer detail */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ManagedContinuationOffer"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    acceptManagedInvitationContinuation: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                session?: string;
-                "X-CSRF-Token": string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ManagedContinuationAcceptRequest"];
-            };
-        };
-        responses: {
-            /** @description Managed workspace created for the invitee; the handoff is consumed exactly once */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ManagedContinuationAcceptResult"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    declineManagedInvitationContinuation: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                session?: string;
-                "X-CSRF-Token": string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ManagedContinuationRequest"];
-            };
-        };
-        responses: {
-            /** @description Invitation declined and its handoffs consumed */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ManagedContinuationDeclineResult"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    getWorkspaceWebhooks: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                workspaceId: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Webhook administration facts from Go */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WorkspaceWebhooksContext"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    createWorkspaceWebhook: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-            };
-            path: {
-                workspaceId: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateWorkspaceWebhookRequest"];
-            };
-        };
-        responses: {
-            /** @description Workspace webhook created; the secret is shown only in this response */
+            /** @description Movement and linked transaction */
             201: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CreateWorkspaceWebhookResult"];
+                    "application/json": {
+                        id: string;
+                        transactionId: string;
+                    };
                 };
             };
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
         };
     };
-    rotateWorkspaceWebhookSecret: {
+    correctFinanceMovement: {
         parameters: {
             query?: never;
             header: {
@@ -11240,34 +12273,46 @@ export interface operations {
             };
             path: {
                 workspaceId: number;
-                webhookId: string;
+                accountId: string;
+                movementId: string;
             };
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": Record<string, never>;
+                "application/json": {
+                    /** Format: date */
+                    effectiveOn: string;
+                    expectedBalanceMinor: string;
+                    expectedRevision: string;
+                    operationKey: string;
+                    reason: string;
+                };
             };
         };
         responses: {
-            /** @description Replacement webhook secret, shown only in this response */
-            200: {
+            /** @description Compensating movement linked to the original transaction */
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["RotateWorkspaceWebhookSecretResult"];
+                    "application/json": {
+                        id: string;
+                        transactionId: string;
+                    };
                 };
             };
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
         };
     };
-    deleteWorkspaceWebhook: {
+    createFinanceTransfer: {
         parameters: {
             query?: never;
             header: {
@@ -11276,52 +12321,119 @@ export interface operations {
             };
             path: {
                 workspaceId: number;
-                webhookId: string;
+                accountId: string;
             };
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["DeleteWorkspaceWebhookRequest"];
+                "application/json": {
+                    amount: string;
+                    destinationAccountId: string;
+                    /** Format: date */
+                    effectiveOn: string;
+                    expectedBalanceMinor: string;
+                    expectedDestinationBalanceMinor: string;
+                    expectedDestinationRevision: string;
+                    expectedRevision: string;
+                    operationKey: string;
+                };
             };
         };
         responses: {
-            /** @description Workspace webhook deleted */
-            200: {
+            /** @description Transfer with linked movements */
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["DeleteWorkspaceWebhookResult"];
+                    "application/json": {
+                        destinationMovementId: string;
+                        id: string;
+                        sourceMovementId: string;
+                    };
                 };
             };
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
         };
     };
-    getWebhookDeliveries: {
+    correctFinanceTransfer: {
         parameters: {
             query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                accountId: string;
+                transferId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: date */
+                    effectiveOn: string;
+                    expectedBalanceMinor: string;
+                    expectedDestinationBalanceMinor: string;
+                    expectedDestinationRevision: string;
+                    expectedRevision: string;
+                    operationKey: string;
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Compensating transfer with linked movements */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        destinationMovementId: string;
+                        id: string;
+                        sourceMovementId: string;
+                    };
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    listFinanceDebts: {
+        parameters: {
+            query?: {
+                movements?: "1";
+            };
             header?: never;
             path: {
                 workspaceId: number;
-                webhookId: string;
             };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description Redacted delivery history for one webhook */
+            /** @description Authorized debt list */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["WebhookDeliveriesContext"];
+                    "application/json": components["schemas"]["FinanceDebtList"];
                 };
             };
             400: components["responses"]["Problem"];
@@ -11331,7 +12443,183 @@ export interface operations {
             500: components["responses"]["Problem"];
         };
     };
-    getWorkspaceProvisioning: {
+    createFinanceDebt: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FinanceDebtCreate"];
+            };
+        };
+        responses: {
+            /** @description Debt recorded */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceDebtID"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    createFinancePrincipalMovement: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FinancePrincipalCreate"];
+            };
+        };
+        responses: {
+            /** @description Principal movement recorded */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                    };
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getFinanceDebt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                debtId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Authorized debt and repayment history */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceDebtDetail"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    createFinanceDebtRepayment: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                debtId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FinanceDebtRepaymentRequest"];
+            };
+        };
+        responses: {
+            /** @description Repayment recorded */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceDebtID"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    reviewFinanceDebtRepayment: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                debtId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FinanceDebtRepaymentRequest"];
+            };
+        };
+        responses: {
+            /** @description Dated repayment preview */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceDebtRepaymentPreview"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getWorkspaceHome: {
         parameters: {
             query?: never;
             header?: never;
@@ -11342,13 +12630,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description WorkspaceProvisioningContext */
+            /** @description Workspace resume dashboard from Go */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["WorkspaceProvisioningContext"];
+                    "application/json": components["schemas"]["WorkspaceHome"];
                 };
             };
             400: components["responses"]["Problem"];
@@ -11357,7 +12645,356 @@ export interface operations {
             500: components["responses"]["Problem"];
         };
     };
-    createProvisioningCredential: {
+    getWorkspaceListViews: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                list: "clients" | "files" | "members" | "transactions";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Saved views for one list with default and share facts (per-list read gate in Go) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListViewsContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    createWorkspaceListView: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                list: "clients" | "files" | "members" | "transactions";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateListViewRequest"];
+            };
+        };
+        responses: {
+            /** @description Created saved view in updated list context */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListViewsContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    clearWorkspaceListViewDefault: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                list: "clients" | "files" | "members" | "transactions";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List context with no default saved view */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListViewsContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    setWorkspaceListColumns: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                list: "clients" | "files" | "members" | "transactions";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ListViewColumnsRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated list column preferences */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListViewsContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    applyWorkspaceListView: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                list: "clients" | "files" | "members" | "transactions";
+                viewId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApplyListViewRequest"];
+            };
+        };
+        responses: {
+            /** @description Saved view state for the list screen to apply (filters query plus column settings) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedViewState"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    setWorkspaceListViewDefault: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                list: "clients" | "files" | "members" | "transactions";
+                viewId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List context with the saved view as default */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListViewsContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    deleteWorkspaceListView: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                list: "clients" | "files" | "members" | "transactions";
+                viewId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List context after deleting the saved view */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListViewsContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    renameWorkspaceListView: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                list: "clients" | "files" | "members" | "transactions";
+                viewId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RenameListViewRequest"];
+            };
+        };
+        responses: {
+            /** @description Renamed saved view in updated list context */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListViewsContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    updateWorkspaceListView: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                list: "clients" | "files" | "members" | "transactions";
+                viewId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateListViewRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated saved view in updated list context */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListViewsContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getManagedWorkspacesOverview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Managed-workspace overview facts from Go for a managing owner/admin */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagedWorkspacesOverview"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    listWorkspaceSchedulingResources: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Workspace scheduling facts from Go (time zone, resources, bookings; schedulingEnabled is the catalog feature fact) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        resources: components["schemas"]["SchedulingResourceUseCase"][];
+                        timeZone: string;
+                    };
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    createSchedulingResource: {
         parameters: {
             query?: never;
             header: {
@@ -11371,27 +13008,120 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CreateProvisioningCredentialRequest"];
+                "application/json": components["schemas"]["CreateSchedulingResourceRequest"];
             };
         };
         responses: {
-            /** @description ProvisioningCredentialResult */
-            200: {
+            /** @description Scheduling resource created */
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ProvisioningCredentialResult"];
+                    "application/json": components["schemas"]["SchedulingResourceUseCase"];
                 };
             };
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
         };
     };
-    revokeProvisioningCredential: {
+    setSchedulingBookingEngagement: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                bookingId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetSchedulingBookingEngagementRequest"];
+            };
+        };
+        responses: {
+            /** @description Booking engagement updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchedulingBookingActionResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getWorkspaceScheduling: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Workspace scheduling facts from Go (time zone, resources, bookings; schedulingEnabled is the catalog feature fact) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceSchedulingContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getWorkspaceNextBooking: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Next authorized booked appointment, or null */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        booking: components["schemas"]["WorkspaceNextBooking"] | null;
+                    };
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    updateSchedulingTimeZone: {
         parameters: {
             query?: never;
             header: {
@@ -11405,27 +13135,264 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["RevokeProvisioningCredentialRequest"];
+                "application/json": components["schemas"]["UpdateSchedulingTimeZoneRequest"];
             };
         };
         responses: {
-            /** @description ProvisioningCredentialResult */
+            /** @description Time zone updated */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ProvisioningCredentialResult"];
+                    "application/json": components["schemas"]["SchedulingTimeZoneActionResult"];
                 };
             };
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
         };
     };
-    setProvisioningDefaultRole: {
+    bookScheduling: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                resourceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BookSchedulingRequest"];
+            };
+        };
+        responses: {
+            /** @description Booking created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchedulingBookingUseCase"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    moveSchedulingBooking: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                resourceId: string;
+                bookingId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MoveSchedulingBookingRequest"];
+            };
+        };
+        responses: {
+            /** @description Booking moved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchedulingBookingActionResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    setSchedulingBookingStatus: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                resourceId: string;
+                bookingId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetSchedulingBookingStatusRequest"];
+            };
+        };
+        responses: {
+            /** @description Booking status updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchedulingBookingActionResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    updateSchedulingResource: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                resourceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateSchedulingResourceRequest"];
+            };
+        };
+        responses: {
+            /** @description Resource updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchedulingResourceActionResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    updateSchedulingHours: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                resourceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateSchedulingHoursRequest"];
+            };
+        };
+        responses: {
+            /** @description Working hours updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchedulingResourceActionResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getWorkspaceSettingsLanding: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Workspace settings landing facts from Go */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceSettingsLanding"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getWorkspaceAISettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Owner-only masked workspace AI settings, model allowlist, role and individual access and autonomy grants, effective member access with source, truthful status and installation activation gate; provider keys are never returned */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceAISettings"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    updateWorkspaceAISettings: {
         parameters: {
             query?: never;
             header: {
@@ -11439,23 +13406,243 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["SetProvisioningDefaultRoleRequest"];
+                "application/json": components["schemas"]["SaveWorkspaceAISettingsRequest"];
             };
         };
         responses: {
-            /** @description ProvisioningCredentialResult */
+            /** @description Saved masked workspace AI settings; access revocation requires confirmation and cancels active work and pending approvals in the same transaction */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ProvisioningCredentialResult"];
+                    "application/json": components["schemas"]["WorkspaceAISettings"];
                 };
             };
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    disableWorkspaceAISettings: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DisableWorkspaceAISettingsRequest"];
+            };
+        };
+        responses: {
+            /** @description Workspace AI settings with the saved preference disabled */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceAISettings"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    enableWorkspaceAISettings: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EnableWorkspaceAISettingsRequest"];
+            };
+        };
+        responses: {
+            /** @description Workspace AI settings with the saved preference and truthful activation status */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceAISettings"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getWorkspaceAIExceptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Owner-only approval exception catalog and grants */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceAIExceptions"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    updateWorkspaceAIExceptions: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateWorkspaceAIExceptionsRequest"];
+            };
+        };
+        responses: {
+            /** @description Saved owner exception catalog enablement and member grants */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceAIExceptions"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getWorkspaceAISkills: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Owner-only skill settings with names, purposes, enabled state, and revision */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceAISkills"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    updateWorkspaceAISkills: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateWorkspaceAISkillsRequest"];
+            };
+        };
+        responses: {
+            /** @description Saved owner skill settings; changes apply to future assistant calls */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceAISkills"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getWorkspaceAuditHistory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Bounded newest-first audit history for an audit:read holder, including sanitized AI action and approval outcome metadata without conversation content; actor emails only when the caller can read members */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditHistoryContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
         };
     };
@@ -11483,41 +13670,6 @@ export interface operations {
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    saveWorkspaceIntakeEmailAuthority: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-            };
-            path: {
-                workspaceId: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateIntakeEmailAuthorityRequest"];
-            };
-        };
-        responses: {
-            /** @description Updated intake email authority facts from Go */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["IntakeEmailAuthorityContext"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
         };
     };
@@ -11591,142 +13743,7 @@ export interface operations {
             500: components["responses"]["Problem"];
         };
     };
-    getFilesExport: {
-        parameters: {
-            query?: {
-                page?: number;
-            };
-            header?: never;
-            path: {
-                workspaceId: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description A page of retained files for owner export */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["FilesExportPage"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            503: components["responses"]["Problem"];
-        };
-    };
-    downloadExportFile: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                workspaceId: number;
-                fileId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Retained file attachment */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/octet-stream": string;
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-        };
-    };
-    getWorkspaceExportSettings: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                workspaceId: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Workspace export page facts for an exports:create holder */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WorkspaceExportSettingsContext"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    downloadWorkspaceExport: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                workspaceId: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Workspace JSON attachment (workspace-export.json) */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": string;
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    getWorkspaceCatalog: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                workspaceId: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Workspace catalog facts from Go */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WorkspaceCatalogContext"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    createWorkspaceCatalogEntry: {
+    saveWorkspaceIntakeEmailAuthority: {
         parameters: {
             query?: never;
             header: {
@@ -11740,28 +13757,90 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CreateCatalogEntryRequest"];
+                "application/json": components["schemas"]["UpdateIntakeEmailAuthorityRequest"];
             };
         };
         responses: {
-            /** @description Catalog entry created */
+            /** @description Updated intake email authority facts from Go */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntakeEmailAuthorityContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getClientFields: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Client field facts from Go */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientSettingsContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    createClientField: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateClientFieldRequest"];
+            };
+        };
+        responses: {
+            /** @description Client field created */
             201: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CatalogEntryResult"];
+                    "application/json": components["schemas"]["ClientSettingsChangeResult"];
                 };
             };
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
+            422: components["schemas"]["ClientFieldValidationProblem"];
             500: components["responses"]["Problem"];
         };
     };
-    updateWorkspaceCatalogEntry: {
+    createClientFieldBatch: {
         parameters: {
             query?: never;
             header: {
@@ -11770,142 +13849,33 @@ export interface operations {
             };
             path: {
                 workspaceId: number;
-                entryId: string;
             };
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["UpdateCatalogEntryRequest"];
+                "application/json": components["schemas"]["CreateClientFieldBatchRequest"];
             };
         };
         responses: {
-            /** @description Catalog entry updated */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["UpdateCatalogEntryResult"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    archiveWorkspaceCatalogEntry: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-            };
-            path: {
-                workspaceId: number;
-                entryId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ArchiveCatalogEntryRequest"];
-            };
-        };
-        responses: {
-            /** @description Catalog entry archive state updated */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ArchiveCatalogEntryResult"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    deleteWorkspaceCatalogEntry: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-            };
-            path: {
-                workspaceId: number;
-                entryId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["DeleteCatalogEntryRequest"];
-            };
-        };
-        responses: {
-            /** @description Catalog entry deleted */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DeleteCatalogEntryResult"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    addWorkspaceCatalogPrice: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-            };
-            path: {
-                workspaceId: number;
-                entryId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CatalogPriceInput"];
-            };
-        };
-        responses: {
-            /** @description Catalog price added */
+            /** @description Client field and options created atomically in one transaction; blind success conceals field and option details without client_fields:read */
             201: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CatalogPriceResult"];
+                    "application/json": components["schemas"]["ClientSettingsChangeResult"];
                 };
             };
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
+            422: components["schemas"]["ClientFieldValidationProblem"];
             500: components["responses"]["Problem"];
         };
     };
-    updateWorkspaceCatalogPrice: {
+    archiveClientField: {
         parameters: {
             query?: never;
             header: {
@@ -11914,132 +13884,29 @@ export interface operations {
             };
             path: {
                 workspaceId: number;
-                entryId: string;
-                priceId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateCatalogPriceRequest"];
-            };
-        };
-        responses: {
-            /** @description Catalog price updated */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["UpdateCatalogPriceResult"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    deleteWorkspaceCatalogPrice: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-            };
-            path: {
-                workspaceId: number;
-                entryId: string;
-                priceId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["DeleteCatalogPriceRequest"];
-            };
-        };
-        responses: {
-            /** @description Catalog price deleted */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DeleteCatalogPriceResult"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    checkWorkspacePaymentMethod: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-            };
-            path: {
-                workspaceId: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["WorkspacePaymentMethodCheckRequest"];
-            };
-        };
-        responses: {
-            /** @description Advisory availability peek for the payment method name; creates, seeds, and audits nothing */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WorkspacePaymentMethodCheckResult"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    getWorkspacePaymentMethods: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                workspaceId: number;
+                fieldId: string;
             };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description Payment method administration facts from Go */
+            /** @description Client field saved */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["WorkspacePaymentMethodsContext"];
+                    "application/json": components["schemas"]["ClientSettingsChangeResult"];
                 };
             };
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
         };
     };
-    saveWorkspacePaymentMethod: {
+    deleteClientField: {
         parameters: {
             query?: never;
             header: {
@@ -12048,58 +13915,87 @@ export interface operations {
             };
             path: {
                 workspaceId: number;
+                fieldId: string;
             };
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SaveWorkspacePaymentMethodRequest"];
-            };
-        };
+        requestBody?: never;
         responses: {
-            /** @description Payment method updated, or a concealed blind-writer success with a null method */
+            /** @description Client field saved */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SaveWorkspacePaymentMethodResult"];
+                    "application/json": components["schemas"]["ClientSettingsChangeResult"];
                 };
             };
-            /** @description Payment method created */
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    createClientFieldOption: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                fieldId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateClientFieldOptionRequest"];
+            };
+        };
+        responses: {
+            /** @description Client field option created */
             201: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SaveWorkspacePaymentMethodResult"];
+                    "application/json": components["schemas"]["ClientSettingsChangeResult"];
                 };
             };
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            422: components["schemas"]["ClientFieldValidationProblem"];
             500: components["responses"]["Problem"];
         };
     };
-    getWorkspaceAuditHistory: {
+    deleteClientFieldOption: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
             path: {
                 workspaceId: number;
+                fieldId: string;
+                optionId: string;
             };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description Bounded newest-first audit history for an audit:read holder, including sanitized AI action and approval outcome metadata without conversation content; actor emails only when the caller can read members */
+            /** @description Client field option deleted */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AuditHistoryContext"];
+                    "application/json": components["schemas"]["ClientSettingsChangeResult"];
                 };
             };
             400: components["responses"]["Problem"];
@@ -12109,374 +14005,34 @@ export interface operations {
             500: components["responses"]["Problem"];
         };
     };
-    getWorkspaceRoles: {
+    restoreClientField: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
             path: {
                 workspaceId: number;
+                fieldId: string;
             };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description Workspace roles for a holder of any roles permission; direct member counts only when the caller can read members */
+            /** @description Client field saved */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["WorkspaceRolesContext"];
+                    "application/json": components["schemas"]["ClientSettingsChangeResult"];
                 };
             };
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    getTransactionSettings: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                workspaceId: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Transaction settings overview facts for a workspace member with a payment-method or expense-category permission */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TransactionSettingsContext"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    getExpenseCategories: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                workspaceId: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Expense category facts from Go */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ExpenseCategoriesContext"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    createExpenseCategory: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-            };
-            path: {
-                workspaceId: number;
-                categoryId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ChangeExpenseCategoryRequest"];
-            };
-        };
-        responses: {
-            /** @description Expense category created */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ChangeExpenseCategoryResult"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            422: components["schemas"]["ExpenseCategoryValidationProblem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    renameExpenseCategory: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-            };
-            path: {
-                workspaceId: number;
-                categoryId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ChangeExpenseCategoryRequest"];
-            };
-        };
-        responses: {
-            /** @description Expense category renamed */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ChangeExpenseCategoryResult"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            422: components["schemas"]["ExpenseCategoryValidationProblem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    checkExpenseCategory: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-            };
-            path: {
-                workspaceId: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ExpenseCategoryCheckRequest"];
-            };
-        };
-        responses: {
-            /** @description Advisory availability peek for the category name; creates and audits nothing */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ExpenseCategoryCheckResult"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            422: components["schemas"]["ExpenseCategoryValidationProblem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    archiveExpenseCategory: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-            };
-            path: {
-                workspaceId: number;
-                categoryId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Expense category archived */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ChangeExpenseCategoryResult"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    getWorkspaceTransactions: {
-        parameters: {
-            query?: {
-                q?: string;
-                direction?: "in" | "out";
-                payment_method?: string;
-                category_id?: string;
-                client_id?: string;
-                entry_id?: string;
-                refund_of_entry_id?: string;
-                from?: string;
-                to?: string;
-                sort?: "date" | "direction" | "amount" | "method" | "category" | "client" | "note" | "status";
-                order?: "asc" | "desc";
-                page?: number;
-                limit?: number;
-                details?: string;
-                client_q?: string;
-                client_page?: number;
-            };
-            header?: never;
-            path: {
-                workspaceId: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Transactions list, detail entry, and create-form facts from Go (create-only form without transactions:read) */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TransactionsContext"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    createWorkspaceTransaction: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-            };
-            path: {
-                workspaceId: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateTransactionRequest"];
-            };
-        };
-        responses: {
-            /** @description Transaction recorded (entry is null when the creator cannot read it back) */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TransactionActionResult"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    voidWorkspaceTransaction: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-            };
-            path: {
-                workspaceId: number;
-                entryId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["VoidTransactionRequest"];
-            };
-        };
-        responses: {
-            /** @description Transaction voided */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TransactionActionResult"];
-                };
-            };
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    updateWorkspaceTransactionField: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-            };
-            path: {
-                workspaceId: number;
-                entryId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateTransactionFieldRequest"];
-            };
-        };
-        responses: {
-            /** @description Transaction field updated */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TransactionActionResult"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
         };
     };
@@ -12543,7 +14099,7 @@ export interface operations {
             500: components["responses"]["Problem"];
         };
     };
-    getWorkspaceNextBooking: {
+    getWorkspaceDeletionPreview: {
         parameters: {
             query?: never;
             header?: never;
@@ -12554,28 +14110,29 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Next authorized booked appointment, or null */
+            /** @description Deletion preview and consequence facts from Go */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        booking: components["schemas"]["WorkspaceNextBooking"] | null;
-                    };
+                    "application/json": components["schemas"]["WorkspaceDeletionPreview"];
                 };
             };
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
         };
     };
-    getWorkspaceScheduling: {
+    cancelWorkspaceDeletion: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
             path: {
                 workspaceId: number;
             };
@@ -12583,23 +14140,23 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Workspace scheduling facts from Go (time zone, resources, bookings; schedulingEnabled is the catalog feature fact) */
+            /** @description Scheduled workspace deletion canceled */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["WorkspaceSchedulingContext"];
+                    "application/json": components["schemas"]["CancelWorkspaceDeletionResult"];
                 };
             };
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
         };
     };
-    createSchedulingResource: {
+    deleteWorkspace: {
         parameters: {
             query?: never;
             header: {
@@ -12613,209 +14170,28 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CreateSchedulingResourceRequest"];
+                "application/json": components["schemas"]["DeleteWorkspaceRequest"];
             };
         };
         responses: {
-            /** @description Scheduling resource created */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SchedulingResourceResult"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    updateSchedulingTimeZone: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-            };
-            path: {
-                workspaceId: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateSchedulingTimeZoneRequest"];
-            };
-        };
-        responses: {
-            /** @description Time zone updated */
+            /** @description Workspace deleted */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SchedulingOkResult"];
+                    "application/json": components["schemas"]["DeleteWorkspaceResult"];
                 };
             };
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    updateSchedulingResource: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-            };
-            path: {
-                workspaceId: number;
-                resourceId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateSchedulingResourceRequest"];
-            };
-        };
-        responses: {
-            /** @description Resource updated */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SchedulingOkResult"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    updateSchedulingHours: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-            };
-            path: {
-                workspaceId: number;
-                resourceId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateSchedulingHoursRequest"];
-            };
-        };
-        responses: {
-            /** @description Working hours updated */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SchedulingOkResult"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    bookScheduling: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-            };
-            path: {
-                workspaceId: number;
-                resourceId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["BookSchedulingRequest"];
-            };
-        };
-        responses: {
-            /** @description Booking created */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SchedulingBookingResult"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    moveSchedulingBooking: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-            };
-            path: {
-                workspaceId: number;
-                resourceId: string;
-                bookingId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["MoveSchedulingBookingRequest"];
-            };
-        };
-        responses: {
-            /** @description Booking moved */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SchedulingOkResult"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
         };
     };
-    setSchedulingBookingStatus: {
+    scheduleWorkspaceDeletion: {
         parameters: {
             query?: never;
             header: {
@@ -12824,36 +14200,59 @@ export interface operations {
             };
             path: {
                 workspaceId: number;
-                resourceId: string;
-                bookingId: string;
             };
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["SetSchedulingBookingStatusRequest"];
+                "application/json": components["schemas"]["ScheduleWorkspaceDeletionRequest"];
             };
         };
         responses: {
-            /** @description Booking status updated */
+            /** @description Workspace deletion scheduled */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SchedulingOkResult"];
+                    "application/json": components["schemas"]["ScheduleWorkspaceDeletionResult"];
                 };
             };
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
         };
     };
-    setSchedulingBookingEngagement: {
+    getWorkspaceEmailSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Workspace email settings facts from Go; secrets are never returned and stored values are concealed without workspace_email:read */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceEmailSettings"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    updateWorkspaceEmailSettings: {
         parameters: {
             query?: never;
             header: {
@@ -12862,119 +14261,29 @@ export interface operations {
             };
             path: {
                 workspaceId: number;
-                bookingId: string;
             };
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["SetSchedulingBookingEngagementRequest"];
+                "application/json": components["schemas"]["UpdateWorkspaceEmailSettingsRequest"];
             };
         };
         responses: {
-            /** @description Booking engagement updated */
+            /** @description Updated workspace email settings facts from Go; the provider check ran before save and no secret is returned */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SchedulingOkResult"];
+                    "application/json": components["schemas"]["WorkspaceEmailSettings"];
                 };
             };
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    getNewClientContext: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                workspaceId: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description New client facts from Go */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["NewClientContext"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    createNewClient: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-            };
-            path: {
-                workspaceId: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateNewClientRequest"];
-            };
-        };
-        responses: {
-            /** @description Client created */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CreateNewClientResult"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            422: components["schemas"]["NewClientValidationProblem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    getClientWriteResultContext: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                workspaceId: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Client write-result facts from Go */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ClientWriteResultContext"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
         };
     };
@@ -13249,6 +14558,244 @@ export interface operations {
             500: components["responses"]["Problem"];
         };
     };
+    getWorkspaceExportSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Workspace export page facts for an exports:create holder */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceExportSettingsContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    downloadWorkspaceExport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Workspace JSON attachment (workspace-export.json) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string;
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getFilesExport: {
+        parameters: {
+            query?: {
+                page?: number;
+            };
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of retained files for owner export */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FilesExportPage"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    downloadExportFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                fileId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Retained file attachment */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
+    getWorkspaceGeneralSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Workspace general settings facts from Go; locale and preferences are concealed without workspace:read */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceGeneralSettings"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    updateWorkspaceGeneralSettings: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateWorkspaceGeneralSettingsRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated workspace general settings facts from Go */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceGeneralSettings"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    updateWorkspaceGeneralNotificationPreference: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateWorkspaceNotificationPreferenceRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated workspace general settings facts from Go */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceGeneralSettings"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    updateWorkspaceGeneralTerminology: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateWorkspaceTerminologyRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated workspace general settings facts from Go */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceGeneralSettings"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
     getWorkspaceIntakeSettings: {
         parameters: {
             query?: never;
@@ -13276,6 +14823,43 @@ export interface operations {
             500: components["responses"]["Problem"];
         };
     };
+    saveWorkspaceIntakeConsent: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IntakeSettingsRequest"];
+            };
+        };
+        responses: {
+            /** @description Saved intake consent facts from Go */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntakeSettingsContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
     createWorkspaceIntakeLink: {
         parameters: {
             query?: never;
@@ -13295,43 +14879,6 @@ export interface operations {
         };
         responses: {
             /** @description Created intake link facts from Go */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["IntakeSettingsContext"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-            503: components["responses"]["Problem"];
-        };
-    };
-    rotateWorkspaceIntakeLink: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-            };
-            path: {
-                workspaceId: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["IntakeSettingsRequest"];
-            };
-        };
-        responses: {
-            /** @description Rotated intake link facts from Go */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -13387,7 +14934,37 @@ export interface operations {
             503: components["responses"]["Problem"];
         };
     };
-    saveWorkspaceIntakeConsent: {
+    setPublicIntakeOffering: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IntakeSettingsRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated settings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntakeSettingsContext"];
+                };
+            };
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
+    rotateWorkspaceIntakeLink: {
         parameters: {
             query?: never;
             header: {
@@ -13405,7 +14982,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Saved intake consent facts from Go */
+            /** @description Rotated intake link facts from Go */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -13424,17 +15001,929 @@ export interface operations {
             503: components["responses"]["Problem"];
         };
     };
-    getWorkspaceClients: {
+    getWorkspaceInvitations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Invitation administration facts from Go */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceInvitationsContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    checkWorkspaceInvitation: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkspaceInvitationCheckRequest"];
+            };
+        };
+        responses: {
+            /** @description Advisory availability peek for the invitation email; creates, expires, and audits nothing */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceInvitationCheckResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    createWorkspaceInvitation: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateWorkspaceInvitationRequest"];
+            };
+        };
+        responses: {
+            /** @description Workspace invitation created */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceInvitationResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    resendWorkspaceInvitation: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResendWorkspaceInvitationRequest"];
+            };
+        };
+        responses: {
+            /** @description Workspace invitation resent */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceInvitationResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    revokeWorkspaceInvitation: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RevokeWorkspaceInvitationRequest"];
+            };
+        };
+        responses: {
+            /** @description Workspace invitation revoked */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceInvitationResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getPresetInvitationContext: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Preset invitation editor context for a managing owner or administrator */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PresetInvitationContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    reviewPresetInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PresetInvitationRequest"];
+            };
+        };
+        responses: {
+            /** @description Review token for the captured preset invitation */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PresetInvitationReviewResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            /** @description Field validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PresetInvitationValidationProblem"];
+                };
+            };
+            500: components["responses"]["Problem"];
+        };
+    };
+    sendPresetInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PresetInvitationSendRequest"];
+            };
+        };
+        responses: {
+            /** @description Managed workspace invitation created from the reviewed preset */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PresetInvitationSendResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            /** @description Field validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PresetInvitationValidationProblem"];
+                };
+            };
+            500: components["responses"]["Problem"];
+        };
+    };
+    getManagementPresets: {
+        parameters: {
+            query?: {
+                /** @description Optional encoded preset reference. A live reference is echoed as selectedPresetKey; an unknown or malformed one sets presetUnavailable. */
+                preset?: string;
+            };
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Saved management presets and manager facts from Go */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagementPresetsContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getPresetApplyContext: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                targetId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Target workspace, saved presets, and installed features for the preset editor */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PresetApplyContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    applyPreset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                targetId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PresetApplyRequest"];
+            };
+        };
+        responses: {
+            /** @description Applied snapshot or pending owner approval */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PresetApplyResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    previewPresetApply: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                targetId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PresetPreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Reviewed preset snapshot with single-use review token */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PresetPreviewResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getManagedConnections: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                targetId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Effective, applied, and source connection summaries with a review token for one managed target */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagedConnectionsContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    applyManagedConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                targetId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ManagedConnectionMutationRequest"];
+            };
+        };
+        responses: {
+            /** @description Saved workspace connection applied to the target */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagedConnectionMutationResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    removeManagedConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                targetId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ManagedConnectionMutationRequest"];
+            };
+        };
+        responses: {
+            /** @description Applied managed connection removed from the target */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagedConnectionMutationResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getManagedFeatures: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                targetId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Installed features, restriction state, sources, and direct-control revisions for the target workspace */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagedFeaturesContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    setManagedFeatureRestriction: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                targetId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetManagedFeatureRestrictionRequest"];
+            };
+        };
+        responses: {
+            /** @description Refreshed feature restriction context after the direct manager change */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagedFeaturesContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getManagedGrantsContext: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                targetId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Direct and effective management grants for a managed workspace, with sources, pending proposal and recent changes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagedGrantsContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    applyManagedGrants: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                targetId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ManagedGrantsApplyRequest"];
+            };
+        };
+        responses: {
+            /** @description Apply reviewed grants immediately, or request owner approval when the change expands rights */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagedGrantsApplyResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    previewManagedGrants: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                targetId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ManagedGrantsPreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Review a grants change and return its downstream impact and a single-use review token */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagedGrantsPreviewResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getManagedLimits: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                targetId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Direct and inherited limits for the target workspace */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagedLimitsContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    saveManagedLimits: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                targetId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ManagedLimitsSaveRequest"];
+            };
+        };
+        responses: {
+            /** @description Saved limits with the new revision */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagedLimitsContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            /** @description Field validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagedLimitsValidationProblem"];
+                };
+            };
+            500: components["responses"]["Problem"];
+        };
+    };
+    applyManagedLimits: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                targetId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ManagedLimitsApplyRequest"];
+            };
+        };
+        responses: {
+            /** @description Saved limits with the new revision */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagedLimitsContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            /** @description Field validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagedLimitsValidationProblem"];
+                };
+            };
+            500: components["responses"]["Problem"];
+        };
+    };
+    previewManagedLimits: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                targetId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ManagedLimitsPreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Resolved proposed limits with a review token bound to the actor, target, limits, and revision */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagedLimitsPreviewResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            /** @description Field validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagedLimitsValidationProblem"];
+                };
+            };
+            500: components["responses"]["Problem"];
+        };
+    };
+    getWorkspaceMemberTokens: {
+        parameters: {
+            query?: {
+                member_id?: number;
+            };
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Member tokens for the selected eligible member; blind write-only view without members:read */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceMemberTokensContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    createWorkspaceMemberToken: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateMemberTokenRequest"];
+            };
+        };
+        responses: {
+            /** @description Member token created; the secret is returned once here only (empty in the blind state) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberTokenActionResult"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    revokeWorkspaceMemberToken: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RevokeMemberTokenRequest"];
+            };
+        };
+        responses: {
+            /** @description Member token revoked */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberTokenActionResult"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    updateWorkspaceMemberToken: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateMemberTokenScopesRequest"];
+            };
+        };
+        responses: {
+            /** @description Member token scopes updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberTokenActionResult"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getWorkspaceMembers: {
         parameters: {
             query?: {
                 q?: string;
-                sort?: string;
-                order?: "asc" | "desc";
-                archived?: "active" | "archived" | "all";
+                email?: string;
+                role?: "owner" | "admin" | "member";
+                sort?: "email" | "-email" | "role" | "-role" | "created_at" | "-created_at";
                 page?: number;
                 limit?: number;
-                match?: "all" | "any";
-                filter?: string;
             };
             header?: never;
             path: {
@@ -13444,60 +15933,28 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Client list with Go-formatted dates, custom fields and values, and archived facts (clients:read holders only) */
+            /** @description Workspace members from Go; blind removal-only view without members:read */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ClientsContext"];
+                    "application/json": components["schemas"]["WorkspaceMembersContext"];
                 };
             };
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
         };
     };
-    getWorkspaceEngagements: {
-        parameters: {
-            query?: {
-                q?: string;
-                stage?: string;
-                assignee?: string;
-                sort?: "name" | "client" | "stage" | "assignee";
-                direction?: "asc" | "desc";
-                page?: number;
-            };
-            header?: never;
-            path: {
-                workspaceId: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Engagement list with stages, members, and per-item update facts (engagements:read holders only) */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["EngagementsContext"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    bulkMoveEngagements: {
+    removeWorkspaceMember: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
             path: {
                 workspaceId: number;
             };
@@ -13505,58 +15962,28 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["BulkMoveEngagementsRequest"];
+                "application/json": components["schemas"]["RemoveWorkspaceMemberRequest"];
             };
         };
         responses: {
-            /** @description Engagements moved to the target stage */
+            /** @description Member removed (blind removal state is also a success) */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["BulkMoveEngagementsResult"];
+                    "application/json": components["schemas"]["MemberActionResult"];
                 };
             };
-            400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
         };
     };
-    getClientDetail: {
-        parameters: {
-            query?: {
-                timeline_page?: number;
-            };
-            header?: never;
-            path: {
-                workspaceId: number;
-                clientId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Client detail from Go */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ClientDetailContext"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    updateClientDetail: {
+    changeWorkspaceMemberRole: {
         parameters: {
             query?: never;
             header: {
@@ -13565,258 +15992,33 @@ export interface operations {
             };
             path: {
                 workspaceId: number;
-                clientId: string;
             };
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["UpdateClientRequest"];
+                "application/json": components["schemas"]["UpdateWorkspaceMemberRoleRequest"];
             };
         };
         responses: {
-            /** @description OK */
+            /** @description Member role changed */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ClientDetailResult"];
+                    "application/json": components["schemas"]["MemberActionResult"];
                 };
             };
-            400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
-            412: components["responses"]["Problem"];
-            422: components["schemas"]["ClientDetailValidationProblem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    updateClientField: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-            };
-            path: {
-                workspaceId: number;
-                clientId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateClientFieldRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ClientDetailResult"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            412: components["responses"]["Problem"];
-            422: components["schemas"]["ClientDetailValidationProblem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    setClientValue: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-            };
-            path: {
-                workspaceId: number;
-                clientId: string;
-                fieldId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SetClientValueRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ClientDetailResult"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            412: components["responses"]["Problem"];
-            422: components["schemas"]["ClientDetailValidationProblem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    clearClientValue: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-            };
-            path: {
-                workspaceId: number;
-                clientId: string;
-                fieldId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ClearClientValueRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ClientDetailResult"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            412: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
         };
     };
-    addClientTimelineEntry: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-            };
-            path: {
-                workspaceId: number;
-                clientId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AddClientTimelineRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ClientTimelineResult"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            412: components["responses"]["Problem"];
-            422: components["schemas"]["ClientDetailValidationProblem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    archiveClient: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-            };
-            path: {
-                workspaceId: number;
-                clientId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ClientDetailResult"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            412: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    unarchiveClient: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-            };
-            path: {
-                workspaceId: number;
-                clientId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ClientDetailResult"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            412: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    getClientFields: {
+    getOwnershipContext: {
         parameters: {
             query?: never;
             header?: never;
@@ -13827,23 +16029,22 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Client field facts from Go */
+            /** @description Ownership page facts from Go */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ClientSettingsContext"];
+                    "application/json": components["schemas"]["WorkspaceOwnershipContext"];
                 };
             };
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
         };
     };
-    createClientField: {
+    acceptOwnershipTransfer: {
         parameters: {
             query?: never;
             header: {
@@ -13857,343 +16058,17 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CreateClientFieldRequest"];
+                "application/json": components["schemas"]["OwnershipMutationRequest"];
             };
         };
         responses: {
-            /** @description Client field created */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ClientSettingsChangeResult"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            422: components["schemas"]["ClientFieldValidationProblem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    createClientFieldBatch: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-            };
-            path: {
-                workspaceId: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateClientFieldBatchRequest"];
-            };
-        };
-        responses: {
-            /** @description Client field and options created atomically in one transaction; blind success conceals field and option details without client_fields:read */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ClientSettingsChangeResult"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            422: components["schemas"]["ClientFieldValidationProblem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    archiveClientField: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-            };
-            path: {
-                workspaceId: number;
-                fieldId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Client field saved */
+            /** @description Ownership transfer accepted */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ClientSettingsChangeResult"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    restoreClientField: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-            };
-            path: {
-                workspaceId: number;
-                fieldId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Client field saved */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ClientSettingsChangeResult"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    deleteClientField: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-            };
-            path: {
-                workspaceId: number;
-                fieldId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Client field saved */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ClientSettingsChangeResult"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    createClientFieldOption: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-            };
-            path: {
-                workspaceId: number;
-                fieldId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateClientFieldOptionRequest"];
-            };
-        };
-        responses: {
-            /** @description Client field option created */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ClientSettingsChangeResult"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            422: components["schemas"]["ClientFieldValidationProblem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    deleteClientFieldOption: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-            };
-            path: {
-                workspaceId: number;
-                fieldId: string;
-                optionId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Client field option deleted */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ClientSettingsChangeResult"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    getNewEngagementContext: {
-        parameters: {
-            query?: {
-                client?: string;
-                q?: string;
-                page?: number;
-            };
-            header?: never;
-            path: {
-                workspaceId: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description New engagement facts from Go */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["NewEngagementContext"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    createNewEngagement: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-            };
-            path: {
-                workspaceId: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateNewEngagementRequest"];
-            };
-        };
-        responses: {
-            /** @description Engagement created */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CreateNewEngagementResult"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            422: components["schemas"]["NewEngagementValidationProblem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    getEngagementBoard: {
-        parameters: {
-            query?: {
-                kind?: "open" | "won" | "lost";
-            };
-            header?: never;
-            path: {
-                workspaceId: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Engagement board stage columns with totals and move targets (engagements:read holders only) */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["EngagementBoardContext"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    moveEngagementBoardItem: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-            };
-            path: {
-                workspaceId: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["EngagementBoardMoveRequest"];
-            };
-        };
-        responses: {
-            /** @description Engagement moved to the target stage */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["EngagementBoardMoveResult"];
+                    "application/json": components["schemas"]["OwnershipMutationResult"];
                 };
             };
             400: components["responses"]["Problem"];
@@ -14205,28 +16080,296 @@ export interface operations {
             500: components["responses"]["Problem"];
         };
     };
-    getEngagementDetail: {
+    cancelOwnershipTransfer: {
         parameters: {
-            query?: {
-                activity_page?: number;
-                agreement_page?: number;
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
             };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OwnershipMutationRequest"];
+            };
+        };
+        responses: {
+            /** @description Ownership offer canceled */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnershipMutationResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    leaveWorkspace: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OwnershipMutationRequest"];
+            };
+        };
+        responses: {
+            /** @description Workspace left */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnershipMutationResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    beginOwnershipOIDC: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OwnershipOIDCBeginRequest"];
+            };
+        };
+        responses: {
+            /** @description Ownership reauthentication started */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnershipOIDCBeginResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    proposeOwnershipTransfer: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OwnershipMutationRequest"];
+            };
+        };
+        responses: {
+            /** @description Ownership offer proposed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnershipMutationResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getWorkspaceProvisioning: {
+        parameters: {
+            query?: never;
             header?: never;
             path: {
                 workspaceId: number;
-                engagementId: string;
             };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description Engagement detail with stage, activity, action, quote, agreement, and assignee facts (engagements:read holders only) */
+            /** @description WorkspaceProvisioningContext */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["EngagementDetailContext"];
+                    "application/json": components["schemas"]["WorkspaceProvisioningContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    createProvisioningCredential: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateProvisioningCredentialRequest"];
+            };
+        };
+        responses: {
+            /** @description ProvisioningCredentialResult */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProvisioningCredentialResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    setProvisioningDefaultRole: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetProvisioningDefaultRoleRequest"];
+            };
+        };
+        responses: {
+            /** @description ProvisioningCredentialResult */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProvisioningCredentialResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    revokeProvisioningCredential: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RevokeProvisioningCredentialRequest"];
+            };
+        };
+        responses: {
+            /** @description ProvisioningCredentialResult */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProvisioningCredentialResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getWorkspaceReminderAuthority: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Reminder delivery facts from Go: reminder status, failed-delivery flag, and the caller's active API token choices */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReminderAuthorityContext"];
                 };
             };
             400: components["responses"]["Problem"];
@@ -14236,7 +16379,7 @@ export interface operations {
             500: components["responses"]["Problem"];
         };
     };
-    setEngagementDetailName: {
+    updateWorkspaceReminderAuthority: {
         parameters: {
             query?: never;
             header: {
@@ -14245,249 +16388,56 @@ export interface operations {
             };
             path: {
                 workspaceId: number;
-                engagementId: string;
             };
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["SetEngagementNameRequest"];
+                "application/json": components["schemas"]["UpdateReminderAuthorityRequest"];
             };
         };
         responses: {
-            /** @description Engagement renamed */
+            /** @description Updated reminder delivery facts from Go */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["EngagementDetailResult"];
+                    "application/json": components["schemas"]["ReminderAuthorityContext"];
                 };
             };
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
-            422: components["schemas"]["EngagementDetailValidationProblem"];
+            422: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
         };
     };
-    setEngagementDetailNotes: {
+    getWorkspaceRoles: {
         parameters: {
             query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-            };
+            header?: never;
             path: {
                 workspaceId: number;
-                engagementId: string;
             };
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SetEngagementNotesRequest"];
-            };
-        };
+        requestBody?: never;
         responses: {
-            /** @description Engagement notes saved */
+            /** @description Workspace roles for a holder of any roles permission; direct member counts only when the caller can read members */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["EngagementDetailResult"];
+                    "application/json": components["schemas"]["WorkspaceRolesContext"];
                 };
             };
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            422: components["schemas"]["EngagementDetailValidationProblem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    moveEngagementDetail: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-            };
-            path: {
-                workspaceId: number;
-                engagementId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["MoveEngagementDetailRequest"];
-            };
-        };
-        responses: {
-            /** @description Engagement moved to the target stage */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["EngagementDetailResult"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            422: components["schemas"]["EngagementDetailValidationProblem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    setEngagementNextActionDetail: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-            };
-            path: {
-                workspaceId: number;
-                engagementId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SetEngagementNextActionRequest"];
-            };
-        };
-        responses: {
-            /** @description Engagement next action saved */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["EngagementDetailResult"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            422: components["schemas"]["EngagementDetailValidationProblem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    setEngagementDetailQuote: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-            };
-            path: {
-                workspaceId: number;
-                engagementId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SetEngagementQuoteRequest"];
-            };
-        };
-        responses: {
-            /** @description Engagement quote saved */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["EngagementDetailResult"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            422: components["schemas"]["EngagementDetailValidationProblem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    setEngagementDetailAgreement: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-            };
-            path: {
-                workspaceId: number;
-                engagementId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SetEngagementAgreementRequest"];
-            };
-        };
-        responses: {
-            /** @description Engagement agreement saved */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["EngagementDetailResult"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            422: components["schemas"]["EngagementDetailValidationProblem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    setEngagementDetailAssignee: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-            };
-            path: {
-                workspaceId: number;
-                engagementId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SetEngagementAssigneeRequest"];
-            };
-        };
-        responses: {
-            /** @description Engagement assignee saved */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["EngagementDetailResult"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            422: components["schemas"]["EngagementDetailValidationProblem"];
             500: components["responses"]["Problem"];
         };
     };
@@ -14516,43 +16466,6 @@ export interface operations {
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    previewRoleDetail: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-            };
-            path: {
-                workspaceId: number;
-                roleId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RoleChangeRequest"];
-            };
-        };
-        responses: {
-            /** @description Impact preview with single-use preview token from Go */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RoleDetailImpact"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
         };
     };
@@ -14593,11 +16506,597 @@ export interface operations {
             500: components["responses"]["Problem"];
         };
     };
-    getDueActions: {
+    previewRoleDetail: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                roleId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoleChangeRequest"];
+            };
+        };
+        responses: {
+            /** @description Impact preview with single-use preview token from Go */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleDetailImpact"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getWorkspaceAPITokens: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description API tokens facts from Go */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceAPITokensContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    createWorkspaceAPIToken: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateWorkspaceAPITokenRequest"];
+            };
+        };
+        responses: {
+            /** @description Workspace API token created */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceAPITokenResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    revokeWorkspaceAPIToken: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RevokeWorkspaceAPITokenRequest"];
+            };
+        };
+        responses: {
+            /** @description Workspace API token revoked */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceAPITokenResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getTransactionSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Transaction settings overview facts for a workspace member with a payment-method or expense-category permission */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransactionSettingsContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getExpenseCategories: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Expense category facts from Go */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpenseCategoriesContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    createExpenseCategory: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                categoryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeExpenseCategoryRequest"];
+            };
+        };
+        responses: {
+            /** @description Expense category created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangeExpenseCategoryResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            422: components["schemas"]["ExpenseCategoryValidationProblem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    checkExpenseCategory: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExpenseCategoryCheckRequest"];
+            };
+        };
+        responses: {
+            /** @description Advisory availability peek for the category name; creates and audits nothing */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpenseCategoryCheckResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            422: components["schemas"]["ExpenseCategoryValidationProblem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    archiveExpenseCategory: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                categoryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Expense category archived */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangeExpenseCategoryResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    renameExpenseCategory: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                categoryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeExpenseCategoryRequest"];
+            };
+        };
+        responses: {
+            /** @description Expense category renamed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangeExpenseCategoryResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            422: components["schemas"]["ExpenseCategoryValidationProblem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getWorkspacePaymentMethods: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Payment method administration facts from Go */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspacePaymentMethodsContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    saveWorkspacePaymentMethod: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveWorkspacePaymentMethodRequest"];
+            };
+        };
+        responses: {
+            /** @description Payment method updated, or a concealed blind-writer success with a null method */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SaveWorkspacePaymentMethodResult"];
+                };
+            };
+            /** @description Payment method created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SaveWorkspacePaymentMethodResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    checkWorkspacePaymentMethod: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkspacePaymentMethodCheckRequest"];
+            };
+        };
+        responses: {
+            /** @description Advisory availability peek for the payment method name; creates, seeds, and audits nothing */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspacePaymentMethodCheckResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getWorkspaceWebhooks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Webhook administration facts from Go */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceWebhooksContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    createWorkspaceWebhook: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateWorkspaceWebhookRequest"];
+            };
+        };
+        responses: {
+            /** @description Workspace webhook created; the secret is shown only in this response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreateWorkspaceWebhookResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    deleteWorkspaceWebhook: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                webhookId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeleteWorkspaceWebhookRequest"];
+            };
+        };
+        responses: {
+            /** @description Workspace webhook deleted */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeleteWorkspaceWebhookResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getWebhookDeliveries: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                webhookId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Redacted delivery history for one webhook */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebhookDeliveriesContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    rotateWorkspaceWebhookSecret: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                webhookId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description Replacement webhook secret, shown only in this response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RotateWorkspaceWebhookSecretResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getStripeSettings: {
         parameters: {
             query?: {
-                filter?: "" | "overdue" | "today" | "upcoming" | "undated" | "completed";
-                owner?: string;
                 page?: number;
             };
             header?: never;
@@ -14608,23 +17107,21 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Due-action queue page with owner choices (engagements:read holders only) */
+            /** @description Stripe connection and up to 50 reviews */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["DueActionsContext"];
+                    "application/json": components["schemas"]["StripeSettings"];
                 };
             };
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
         };
     };
-    mutateDueAction: {
+    connectStripe: {
         parameters: {
             query?: never;
             header: {
@@ -14633,382 +17130,31 @@ export interface operations {
             };
             path: {
                 workspaceId: number;
-                operation: "complete" | "reschedule" | "reopen";
             };
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["DueActionMutationRequest"];
+                "application/json": components["schemas"]["StripeConnectRequest"];
             };
         };
         responses: {
-            /** @description Queued action completed, rescheduled, or reopened */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DueActionMutationResult"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    getDueActionRecovery: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                workspaceId: number;
-                engagementId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Current action available to an authorized writer */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DueActionRecovery"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    getWorkspaceListViews: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                workspaceId: number;
-                list: "clients" | "files" | "members" | "transactions";
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Saved views for one list with default and share facts (per-list read gate in Go) */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ListViewsContext"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    createWorkspaceListView: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                workspaceId: number;
-                list: "clients" | "files" | "members" | "transactions";
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateListViewRequest"];
-            };
-        };
-        responses: {
-            /** @description Created saved view in updated list context */
+            /** @description Connection created; endpoint token is shown once */
             201: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ListViewsContext"];
+                    "application/json": components["schemas"]["StripeConnectResponse"];
                 };
             };
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
         };
     };
-    setWorkspaceListColumns: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                workspaceId: number;
-                list: "clients" | "files" | "members" | "transactions";
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ListViewColumnsRequest"];
-            };
-        };
-        responses: {
-            /** @description Updated list column preferences */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ListViewsContext"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    updateWorkspaceListView: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                workspaceId: number;
-                list: "clients" | "files" | "members" | "transactions";
-                viewId: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateListViewRequest"];
-            };
-        };
-        responses: {
-            /** @description Updated saved view in updated list context */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ListViewsContext"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    applyWorkspaceListView: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                workspaceId: number;
-                list: "clients" | "files" | "members" | "transactions";
-                viewId: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ApplyListViewRequest"];
-            };
-        };
-        responses: {
-            /** @description Saved view state for the list screen to apply (filters query plus column settings) */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SavedViewState"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    renameWorkspaceListView: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                workspaceId: number;
-                list: "clients" | "files" | "members" | "transactions";
-                viewId: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RenameListViewRequest"];
-            };
-        };
-        responses: {
-            /** @description Renamed saved view in updated list context */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ListViewsContext"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    deleteWorkspaceListView: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                workspaceId: number;
-                list: "clients" | "files" | "members" | "transactions";
-                viewId: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description List context after deleting the saved view */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ListViewsContext"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    setWorkspaceListViewDefault: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                workspaceId: number;
-                list: "clients" | "files" | "members" | "transactions";
-                viewId: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description List context with the saved view as default */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ListViewsContext"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    clearWorkspaceListViewDefault: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                workspaceId: number;
-                list: "clients" | "files" | "members" | "transactions";
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description List context with no default saved view */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ListViewsContext"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    getWorkspaceAISkills: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                workspaceId: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Owner-only skill settings with names, purposes, enabled state, and revision */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WorkspaceAISkills"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    updateWorkspaceAISkills: {
+    disconnectStripe: {
         parameters: {
             query?: never;
             header: {
@@ -15020,66 +17166,75 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateWorkspaceAISkillsRequest"];
-            };
-        };
+        requestBody?: never;
         responses: {
-            /** @description Saved owner skill settings; changes apply to future assistant calls */
+            /** @description Connection disconnected */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["WorkspaceAISkills"];
+                    "application/json": components["schemas"]["StripeMutationResponse"];
                 };
             };
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
         };
     };
-    getAssistantContext: {
+    reconcileStripeReview: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
             path: {
                 workspaceId: number;
+                reviewId: number;
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StripeReconcileRequest"];
+            };
+        };
         responses: {
-            /** @description Assistant availability, current mode and allowed model; no provider credential or private conversation content */
+            /** @description Review recorded */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AssistantContext"];
+                    "application/json": components["schemas"]["StripeMutationResponse"];
                 };
             };
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-            503: components["responses"]["Problem"];
         };
     };
-    listAssistantConversations: {
+    getWorkspaceTransactions: {
         parameters: {
             query?: {
-                /** @description Case-insensitive title search */
                 q?: string;
+                direction?: "in" | "out";
+                payment_method?: string;
+                category_id?: string;
+                client_id?: string;
+                entry_id?: string;
+                refund_of_entry_id?: string;
+                from?: string;
+                to?: string;
+                sort?: "date" | "direction" | "amount" | "method" | "category" | "client" | "note" | "status";
+                order?: "asc" | "desc";
                 page?: number;
                 limit?: number;
+                details?: string;
+                client_q?: string;
+                client_page?: number;
             };
             header?: never;
             path: {
@@ -15089,26 +17244,23 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The calling author's private workspace conversations only, paginated and searchable */
+            /** @description Transactions list, detail entry, and create-form facts from Go (create-only form without transactions:read) */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AssistantConversationList"];
+                    "application/json": components["schemas"]["TransactionsContext"];
                 };
             };
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
-            503: components["responses"]["Problem"];
         };
     };
-    createAssistantConversation: {
+    createWorkspaceTransaction: {
         parameters: {
             query?: never;
             header: {
@@ -15122,61 +17274,28 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CreateAssistantConversationRequest"];
+                "application/json": components["schemas"]["CreateTransactionRequest"];
             };
         };
         responses: {
-            /** @description Created private conversation */
+            /** @description Transaction recorded (entry is null when the creator cannot read it back) */
             201: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AssistantConversationSummary"];
+                    "application/json": components["schemas"]["TransactionActionResult"];
                 };
             };
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
-            503: components["responses"]["Problem"];
         };
     };
-    getAssistantConversation: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                workspaceId: number;
-                conversationId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Persisted private assistant conversation, messages and latest run state; reconnect reads this state without starting a run */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AssistantConversationView"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-            503: components["responses"]["Problem"];
-        };
-    };
-    deleteAssistantConversation: {
+    updateWorkspaceTransactionField: {
         parameters: {
             query?: never;
             header: {
@@ -15185,57 +17304,23 @@ export interface operations {
             };
             path: {
                 workspaceId: number;
-                conversationId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Deletion state; deleted or deletion_pending */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AssistantConversationDeletion"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-            503: components["responses"]["Problem"];
-        };
-    };
-    renameAssistantConversation: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-            };
-            path: {
-                workspaceId: number;
-                conversationId: string;
+                entryId: string;
             };
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["RenameAssistantConversationRequest"];
+                "application/json": components["schemas"]["UpdateTransactionFieldRequest"];
             };
         };
         responses: {
-            /** @description Renamed private conversation summary */
+            /** @description Transaction field updated */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AssistantConversationSummary"];
+                    "application/json": components["schemas"]["TransactionActionResult"];
                 };
             };
             400: components["responses"]["Problem"];
@@ -15245,10 +17330,9 @@ export interface operations {
             409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
-            503: components["responses"]["Problem"];
         };
     };
-    sendAssistantMessage: {
+    voidWorkspaceTransaction: {
         parameters: {
             query?: never;
             header: {
@@ -15257,513 +17341,28 @@ export interface operations {
             };
             path: {
                 workspaceId: number;
-                conversationId: string;
+                entryId: string;
             };
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["SendAssistantMessageRequest"];
+                "application/json": components["schemas"]["VoidTransactionRequest"];
             };
         };
         responses: {
-            /** @description Persisted private assistant conversation, messages and latest run state; reconnect reads this state without starting a run */
+            /** @description Transaction voided */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AssistantConversationView"];
+                    "application/json": components["schemas"]["TransactionActionResult"];
                 };
             };
-            400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-            503: components["responses"]["Problem"];
-        };
-    };
-    stopAssistantRun: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-            };
-            path: {
-                workspaceId: number;
-                conversationId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AssistantRunActionRequest"];
-            };
-        };
-        responses: {
-            /** @description Persisted private assistant conversation, messages and latest run state; reconnect reads this state without starting a run */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AssistantConversationView"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-            503: components["responses"]["Problem"];
-        };
-    };
-    resumeAssistantRun: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-            };
-            path: {
-                workspaceId: number;
-                conversationId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AssistantRunActionRequest"];
-            };
-        };
-        responses: {
-            /** @description Persisted private assistant conversation, messages and latest run state; reconnect reads this state without starting a run */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AssistantConversationView"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-            503: components["responses"]["Problem"];
-        };
-    };
-    getAssistantToolDetail: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                workspaceId: number;
-                conversationId: string;
-                callId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Authorized tool call details with redacted credential-like keys */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AssistantToolDetail"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-            503: components["responses"]["Problem"];
-        };
-    };
-    streamAssistantConversation: {
-        parameters: {
-            query?: {
-                after?: number;
-            };
-            header?: {
-                "Last-Event-ID"?: string;
-            };
-            path: {
-                workspaceId: number;
-                conversationId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Server-sent events with snapshot and run status/delta events */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/event-stream": string;
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-            503: components["responses"]["Problem"];
-        };
-    };
-    listAssistantApprovals: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                workspaceId: number;
-                conversationId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Approval cards bound to this private conversation */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AssistantApprovalList"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-            503: components["responses"]["Problem"];
-        };
-    };
-    decideAssistantApproval: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-            };
-            path: {
-                workspaceId: number;
-                conversationId: string;
-                approvalId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AssistantApprovalDecisionRequest"];
-            };
-        };
-        responses: {
-            /** @description Updated private conversation with the actual approval decision and outcome state */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AssistantConversationView"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-            503: components["responses"]["Problem"];
-        };
-    };
-    getAssistantPreferences: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                workspaceId: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AssistantPreferences"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-            503: components["responses"]["Problem"];
-        };
-    };
-    saveAssistantPreferences: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-            };
-            path: {
-                workspaceId: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AssistantPreferencesRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AssistantPreferences"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-            503: components["responses"]["Problem"];
-        };
-    };
-    setAssistantConversationModel: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-            };
-            path: {
-                workspaceId: number;
-                conversationId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AssistantConversationModelRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AssistantConversationView"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-            503: components["responses"]["Problem"];
-        };
-    };
-    setAssistantConversationMode: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-            };
-            path: {
-                workspaceId: number;
-                conversationId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AssistantConversationModeRequest"];
-            };
-        };
-        responses: {
-            /** @description Conversation with the selected action mode */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AssistantConversationView"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    resolveAssistantReferences: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-            };
-            path: {
-                workspaceId: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ResolveAssistantReferencesRequest"];
-            };
-        };
-        responses: {
-            /** @description Resolved safe reference states in the same order as the request */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AssistantReferenceResolveResponse"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-            503: components["responses"]["Problem"];
-        };
-    };
-    reconcileAssistantBudget: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-            };
-            path: {
-                workspaceId: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ReconcileAssistantBudgetRequest"];
-            };
-        };
-        responses: {
-            /** @description Reconciled reservation state */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AssistantBudgetReconciliation"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    getWorkspaceAIExceptions: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                workspaceId: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Owner-only approval exception catalog and grants */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WorkspaceAIExceptions"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    updateWorkspaceAIExceptions: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-            };
-            path: {
-                workspaceId: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateWorkspaceAIExceptionsRequest"];
-            };
-        };
-        responses: {
-            /** @description Saved owner exception catalog enablement and member grants */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WorkspaceAIExceptions"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
             500: components["responses"]["Problem"];

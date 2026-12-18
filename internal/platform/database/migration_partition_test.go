@@ -15,6 +15,9 @@ import (
 	clientmigrations "example.com/dynamis-code/apps-template/internal/appmodules/clients/migrations"
 	coremigrations "example.com/dynamis-code/apps-template/internal/appmodules/core/migrations"
 	filemigrations "example.com/dynamis-code/apps-template/internal/appmodules/files/migrations"
+	financemigrations "example.com/dynamis-code/apps-template/internal/appmodules/finance/migrations"
+	groupsessionsmigrations "example.com/dynamis-code/apps-template/internal/appmodules/groupsessions/migrations"
+	inventorymigrations "example.com/dynamis-code/apps-template/internal/appmodules/inventory/migrations"
 	transactionmigrations "example.com/dynamis-code/apps-template/internal/appmodules/transactions/migrations"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
 	"example.com/dynamis-code/apps-template/internal/platform/database"
@@ -81,6 +84,9 @@ func TestCombiningCapabilityMigrationSourcesRetainsFullSource(t *testing.T) {
 		catalogclientmigrations.Migrations(),
 		transactionmigrations.Migrations(),
 		aimigrations.Migrations(),
+		financemigrations.Migrations(),
+		groupsessionsmigrations.Migrations(),
+		inventorymigrations.Migrations(),
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -120,6 +126,7 @@ func TestFullAndCapabilityMigrationsShareDatabase(t *testing.T) {
 	sources := []database.MigrationSource{
 		coremigrations.Migrations(), filemigrations.Migrations(), clientmigrations.Migrations(),
 		catalogmigrations.Migrations(), catalogclientmigrations.Migrations(), transactionmigrations.Migrations(), aimigrations.Migrations(),
+		financemigrations.Migrations(), groupsessionsmigrations.Migrations(), inventorymigrations.Migrations(),
 	}
 	for _, driver := range []config.DatabaseDriver{config.SQLite, config.Postgres} {
 		t.Run(string(driver), func(t *testing.T) {

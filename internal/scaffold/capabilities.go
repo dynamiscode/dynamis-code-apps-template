@@ -3,14 +3,19 @@ package scaffold
 type CapabilityID string
 
 const (
-	CapabilityCore         CapabilityID = "Core"
-	CapabilityIdentity     CapabilityID = "Identity"
-	CapabilityAgent        CapabilityID = "Agent"
-	CapabilityFiles        CapabilityID = "Files"
-	CapabilityClients      CapabilityID = "Clients"
-	CapabilityCatalog      CapabilityID = "Catalog"
-	CapabilityTransactions CapabilityID = "Transactions"
-	CapabilityAI           CapabilityID = "AI"
+	CapabilityCore           CapabilityID = "Core"
+	CapabilityIdentity       CapabilityID = "Identity"
+	CapabilityAgent          CapabilityID = "Agent"
+	CapabilityFiles          CapabilityID = "Files"
+	CapabilityClients        CapabilityID = "Clients"
+	CapabilityCustomerGrants CapabilityID = "CustomerGrants"
+	CapabilityCatalog        CapabilityID = "Catalog"
+	CapabilityGroupSessions  CapabilityID = "GroupSessions"
+	CapabilityTransactions   CapabilityID = "Transactions"
+	CapabilityOnboarding     CapabilityID = "Onboarding"
+	CapabilityFinance        CapabilityID = "Finance"
+	CapabilityInventory      CapabilityID = "Inventory"
+	CapabilityAI             CapabilityID = "AI"
 )
 
 type capabilityDefinition struct {
@@ -31,12 +36,25 @@ var capabilityCatalog = []capabilityDefinition{
 	{id: CapabilityAgent, requires: []CapabilityID{CapabilityIdentity}, assetTree: "starter/capabilities/agent/app"},
 	{id: CapabilityFiles, requires: []CapabilityID{CapabilityIdentity}, assetTree: "starter/capabilities/files/app"},
 	{id: CapabilityClients, requires: []CapabilityID{CapabilityIdentity, CapabilityAgent}, assetTree: "starter/capabilities/clients/app"},
+	{id: CapabilityCustomerGrants, requires: []CapabilityID{CapabilityClients}, assetTree: "starter/capabilities/customer-grants/app"},
 	{id: CapabilityCatalog, requires: []CapabilityID{CapabilityIdentity}, assetTree: "starter/capabilities/catalog/app"},
+	{id: CapabilityGroupSessions, requires: []CapabilityID{CapabilityClients, CapabilityCatalog}, assetTree: "starter/capabilities/group-sessions/app"},
 	{id: CapabilityTransactions, requires: []CapabilityID{CapabilityIdentity, CapabilityClients}, assetTree: "starter/capabilities/transactions/app"},
+	{id: CapabilityOnboarding, requires: []CapabilityID{CapabilityClients}, assetTree: "starter/capabilities/onboarding/app"},
+	{id: CapabilityFinance, requires: []CapabilityID{CapabilityTransactions}, assetTree: "starter/capabilities/finance/app"},
+	{id: CapabilityInventory, requires: []CapabilityID{CapabilityCatalog, CapabilityFinance}, assetTree: "starter/capabilities/inventory/app"},
 	{id: CapabilityAI, requires: []CapabilityID{CapabilityIdentity}, assetTree: "starter/capabilities/ai/app"},
 }
 
 var capabilityCompositions = []capabilityComposition{
+	{
+		requires:  []CapabilityID{CapabilityCustomerGrants, CapabilityGroupSessions},
+		assetTree: "starter/compositions/customer-grants-group-sessions/app",
+	},
+	{
+		requires:  []CapabilityID{CapabilityOnboarding, CapabilityTransactions},
+		assetTree: "starter/compositions/onboarding-transactions/app",
+	},
 	{
 		requires:  []CapabilityID{CapabilityClients, CapabilityFiles},
 		assetTree: "starter/compositions/clients-files/app",

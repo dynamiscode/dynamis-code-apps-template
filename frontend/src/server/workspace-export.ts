@@ -57,7 +57,7 @@ export const fetchWorkspaceExportDownload = createServerOnlyFn(
     })
     clearSessionOn401(response, clearSessionCookies)
     if (!response.ok) {
-      return new Response(null, { status: response.status, headers: { 'Cache-Control': 'no-store' } })
+      return new Response(response.body, { status: response.status, headers: { 'Cache-Control': 'no-store', 'Content-Type': response.headers.get('Content-Type') ?? 'text/plain' } })
     }
     const headers = new Headers({ 'Cache-Control': 'no-store' })
     for (const name of ['Content-Type', 'Content-Disposition', 'Content-Length']) {

@@ -157,13 +157,15 @@ type Meta struct {
 type Descriptor struct {
 	Meta
 
-	inputSchema  json.RawMessage
-	outputSchema json.RawMessage
-	decodeInput  func(json.RawMessage) (any, error)
-	invoke       func(context.Context, Execution, any) (Response, error)
-	propose      ProposeHandler
-	scope        ScopeResolver
-	routes       []RouteBinding
+	inputSchema             json.RawMessage
+	outputSchema            json.RawMessage
+	decodeInput             func(json.RawMessage) (any, error)
+	invoke                  func(context.Context, Execution, any) (Response, error)
+	propose                 ProposeHandler
+	scope                   ScopeResolver
+	routes                  []RouteBinding
+	recordScopedPermissions bool
+	ownerRecoveryPermission identity.Permission
 
 	inputSchemaOnce sync.Once
 	inputResolved   *jsonschema.Resolved
@@ -176,9 +178,13 @@ func (d *Descriptor) InputSchema() json.RawMessage {
 func (d *Descriptor) OutputSchema() json.RawMessage {
 	return append(json.RawMessage(nil), d.outputSchema...)
 }
-func (d *Descriptor) Routes() []RouteBinding       { return append([]RouteBinding(nil), d.routes...) }
-func (d *Descriptor) ScopeResolver() ScopeResolver { return d.scope }
-func (d *Descriptor) Propose() ProposeHandler      { return d.propose }
+func (d *Descriptor) Routes() []RouteBinding         { return append([]RouteBinding(nil), d.routes...) }
+func (d *Descriptor) ScopeResolver() ScopeResolver   { return d.scope }
+func (d *Descriptor) RecordScopedPermissions() bool { return d.recordScopedPermissions }
+func (d *Descriptor) AllowsOwnerRecovery(permission identity.Permission) bool {
+	return permission != "" && d.ownerRecoveryPermission == permission
+}
+func (d *Descriptor) Propose() ProposeHandler       { return d.propose }
 func (d *Descriptor) Supports(surface Surface) bool {
 	return containsSurface(normalizedSurfaces(d.SupportedSurfaces, AllSurfaces()), surface)
 }
@@ -210,6 +216,18 @@ func WithRoute(binding RouteBinding) Option {
 		binding.Method = normalizeMethod(binding.Method)
 		d.routes = append(d.routes, binding)
 	}
+}
+
+// WithRecordScopedPermissions declares that the handler enforces every declared
+// permission against each affected record, including list filtering and writes.
+func WithRecordScopedPermissions() Option {
+	return func(d *Descriptor) { d.recordScopedPermissions = true }
+}
+
+// WithOwnerRecoveryAccess permits the private adapter to admit an owner only
+// for this permission. The handler must recheck recovery in its transaction.
+func WithOwnerRecoveryAccess(permission identity.Permission) Option {
+	return func(d *Descriptor) { d.ownerRecoveryPermission = permission }
 }
 
 func WithScopeResolver(resolver ScopeResolver) Option {

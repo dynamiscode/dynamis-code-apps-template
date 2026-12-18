@@ -36,6 +36,32 @@ Secure cookies and HSTS are enabled by default, including when `APP_PUBLIC_URL`
 is unset. Railway terminates TLS before forwarding to the application. Do not
 set `HTTP_SECURE=false` on Railway or any public deployment.
 
+## Optional Stripe intake
+
+Stripe intake is disabled by default. Production enablement requires the
+approved provider, legal, pilot and operational reviews; setting a flag does
+not satisfy those gates. To enable a reviewed deployment, configure
+`ENCRYPTION_KEY` and set `STRIPE_INTAKE_ENABLED=1`. The public frontend
+forwards `/webhooks/stripe/*` to the private application backend without
+changing the request body. A reverse proxy may route that path directly to the
+backend instead. Redact the endpoint path token from reverse proxy and
+observability logs.
+
+Configure one workspace-owned Stripe account in workspace settings. Use a
+restricted key limited to account, event and refund reads, a signing secret for the
+snapshot endpoint, and API version `2026-10-28.endive`. Subscribe to
+`payment_intent.succeeded`, `refund.created`, `refund.updated`,
+`refund.failed`, `charge.dispute.created`, and `charge.dispute.closed`.
+Confirm the actual Stripe account, environment, key permissions and endpoint
+configuration before enabling intake. Stripe permits event retrieval for 30 days;
+an unavailable or older event cannot be imported until its account ownership
+can be verified. The app cannot verify that a restricted key has only the
+intended permissions.
+
+Disconnect stops intake and removes stored credentials; review records remain.
+A Stripe event is not evidence of a bank deposit. Back up the database and
+encryption keys according to the deployment's retention and recovery policy.
+
 ## SQLite: one instance
 
 ```sh
@@ -82,6 +108,20 @@ For local validation, set a non-production password outside version control:
 POSTGRES_PASSWORD='local-only-password' \
   docker compose -f compose.yaml -f compose.postgres.yaml up --build -d
 ```
+
+The overlay uses PostgreSQL 18 and a separate `postgres-18-data` volume. The
+official image stores data in `/var/lib/postgresql/18/docker` and mounts its
+volume at `/var/lib/postgresql`. The previous `postgres-data` volume is not
+reused or removed. Do not mount a PostgreSQL 14 data directory into PostgreSQL
+18 or remove the old volume. Major upgrades require a separate, planned
+migration and backup. PostgreSQL 14 reached
+[end of support on November 12, 2026](https://www.postgresql.org/support/versioning/).
+
+To use an existing PostgreSQL 18 instance instead, run the application from
+source with `DATABASE_DRIVER=postgres` and `DATABASE_URL` set to the instance's
+connection details and TLS settings. For Compose, supply those variables to the
+app service through a separate override and omit the PostgreSQL overlay. Do not
+point tests at a database containing data to keep.
 
 Production PostgreSQL must be external, backed up, TLS-protected, and injected
 through `DATABASE_URL`. Multiple application instances also require external
