@@ -32,6 +32,7 @@ func TestCatalogRouteBindings(t *testing.T) {
 		{"catalog_archive_v1", usecases.SurfaceAPI, http.MethodPost, "/api/v1/workspaces/{workspaceId}/catalog/{entryId}/archive", http.StatusNoContent},
 		{"catalog_archive_v1", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/catalog/{entryId}/archive", http.StatusOK},
 		{"catalog_unarchive_v1", usecases.SurfaceAPI, http.MethodPost, "/api/v1/workspaces/{workspaceId}/catalog/{entryId}/unarchive", http.StatusNoContent},
+		{"catalog_unarchive_v1", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/catalog/{entryId}/unarchive", http.StatusOK},
 		{"catalog_delete_v1", usecases.SurfaceAPI, http.MethodDelete, "/api/v1/workspaces/{workspaceId}/catalog/{entryId}", http.StatusNoContent},
 		{"catalog_delete_v1", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/catalog/{entryId}/delete", http.StatusOK},
 		{"catalog_price_add_v1", usecases.SurfaceAPI, http.MethodPost, "/api/v1/workspaces/{workspaceId}/catalog/{entryId}/prices", http.StatusCreated},
@@ -148,6 +149,11 @@ func TestCatalogRouteDecoders(t *testing.T) {
 	}
 	if err := json.Unmarshal(raw, &update); err != nil || update.EntryID != "e1" || update.Revision != 3 {
 		t.Fatalf("update ui decode = %s, %+v, %v", raw, update, err)
+	}
+
+	restoreAsArchive := httptest.NewRequest(http.MethodPost, "/_internal/ui/v1/workspaces/1/catalog/e1/archive", strings.NewReader(`{"archived":false}`))
+	if _, err := catalogArchiveUIRoute(restoreAsArchive); err == nil {
+		t.Fatal("archive accepted a restore request")
 	}
 
 	deleteUI := httptest.NewRequest(http.MethodPost, "/_internal/ui/v1/workspaces/1/catalog/e1/delete", strings.NewReader(`{"confirm":true}`))

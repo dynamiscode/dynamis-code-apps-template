@@ -6986,6 +6986,49 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
+      "useCase": "catalog_unarchive_v1",
+      "useCaseVersion": "v1",
+      "title": "Restore catalog entry",
+      "description": "Restore one archived catalog entry to active catalog lists and booking choices.",
+      "method": "POST",
+      "path": "/_internal/ui/v1/workspaces/{workspaceId}/catalog/{entryId}/unarchive",
+      "successStatus": 200,
+      "permissions": [
+        "catalog_entries:restore"
+      ],
+      "risk": "write",
+      "classification": {
+        "class": "ordinary",
+        "version": "2026-12-16"
+      },
+      "idempotent": false,
+      "requiresIdempotencyKey": false,
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "entryId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "entryId"
+        ],
+        "type": "object"
+      },
+      "outputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "entryId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "entryId"
+        ],
+        "type": "object"
+      }
+    },
+    {
       "useCase": "clients_list_v1",
       "useCaseVersion": "v1",
       "title": "List clients",

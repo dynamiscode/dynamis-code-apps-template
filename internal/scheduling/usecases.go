@@ -180,11 +180,17 @@ func schedulingUseCaseError(surface usecases.Surface, err error) error {
 		if surface == usecases.SurfaceAPI {
 			return fmt.Errorf("%w: %w", identity.ErrNotFound, err)
 		}
+		if surface == usecases.SurfacePrivateUI {
+			return schedulingHTTPProblem{status: http.StatusNotFound, code: "scheduling-not-found", detail: "The requested resource or booking was not found.", cause: err}
+		}
 		return fmt.Errorf("%w: %w", identity.ErrForbidden, err)
 	case errors.Is(err, ErrInvalidInput):
 		cause := fmt.Errorf("%w: %w", usecases.ErrInvalidInput, err)
 		if surface == usecases.SurfaceAPI {
 			return schedulingHTTPProblem{status: http.StatusUnprocessableEntity, code: "invalid-input", detail: "Scheduling input is invalid.", cause: cause}
+		}
+		if surface == usecases.SurfacePrivateUI {
+			return schedulingHTTPProblem{status: http.StatusUnprocessableEntity, code: "scheduling-invalid", detail: "Check the entered values, then try again.", cause: cause}
 		}
 		return cause
 	default:
@@ -432,6 +438,9 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 		"working_hours:update",
 	), func(ctx context.Context, ex usecases.Execution, input schedulingTimeZoneInput) (usecases.Reply[schedulingTimeZoneResult], error) {
 		if err := s.SetTimeZone(ctx, ex.Actor, ex.WorkspaceID, input.TimeZone); err != nil {
+			if ex.Surface == usecases.SurfacePrivateUI && errors.Is(err, ErrInvalidInput) {
+				return usecases.Reply[schedulingTimeZoneResult]{}, schedulingHTTPProblem{status: http.StatusUnprocessableEntity, code: "scheduling-invalid-zone", detail: "Enter a valid IANA time zone, such as America/Bogota.", cause: err}
+			}
 			return usecases.Reply[schedulingTimeZoneResult]{}, schedulingUseCaseError(ex.Surface, err)
 		}
 		return usecases.Reply[schedulingTimeZoneResult]{

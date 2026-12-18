@@ -2190,7 +2190,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["getWorkspaceCatalog"];
+        get: operations["listWorkspaceCatalogEntries"];
         put?: never;
         post: operations["createWorkspaceCatalogEntry"];
         delete?: never;
@@ -2526,7 +2526,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["getWorkspaceScheduling"];
+        get: operations["listWorkspaceSchedulingResources"];
         put?: never;
         post: operations["createSchedulingResource"];
         delete?: never;
@@ -3041,6 +3041,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["clearClientValue"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/clients/{clientId}/detail/onboarding": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["changeClientOnboarding"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3901,6 +3917,54 @@ export interface paths {
         head?: never;
         /** @description Explicit owner save of workspace exception enablement and named member grants with revision and confirmation checks; no wildcard or role-only grants */
         patch: operations["updateWorkspaceAIExceptions"];
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/catalog/context": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getWorkspaceCatalog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/scheduling/context": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getWorkspaceScheduling"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/catalog/{entryId}/unarchive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["restoreWorkspaceCatalogEntry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
 }
@@ -5606,7 +5670,8 @@ export interface components {
             revision: number;
         };
         ArchiveCatalogEntryRequest: {
-            archived: boolean;
+            /** @constant */
+            archived: true;
         };
         DeleteCatalogEntryRequest: {
             confirm: boolean;
@@ -6009,6 +6074,9 @@ export interface components {
             members: components["schemas"]["SchedulingMember"][];
             entries: components["schemas"]["SchedulingEntryOption"][];
             engagements: components["schemas"]["SchedulingEngagementOption"][];
+            canUpdateTimeZone: boolean;
+            canMoveBooking: boolean;
+            canSetBookingStatus: boolean;
         };
         CreateSchedulingResourceRequest: {
             name: string;
@@ -6347,6 +6415,26 @@ export interface components {
             hasOpenStage: boolean;
             canCreateEngagement: boolean;
             canReadStages: boolean;
+            canUpdateOnboarding?: boolean;
+            onboardingTransactions?: boolean;
+            onboarding?: {
+                status: string;
+                agreement: boolean;
+                payment: boolean;
+                activated: boolean;
+                orientation: boolean;
+                welcome: boolean;
+                history: {
+                    type: string;
+                    actorId: string | null;
+                    actorName?: string;
+                    /** Format: date-time */
+                    createdAt: string;
+                    evidenceType?: string;
+                    evidenceReference?: string;
+                    engagementId?: string;
+                }[];
+            };
             workItemLabelSingular?: string;
             workItemLabelPlural?: string;
         };
@@ -7250,6 +7338,40 @@ export interface components {
                 action: string;
             }[];
             confirmed: boolean;
+        };
+        CatalogEntryActionResult: {
+            entryId: string;
+        };
+        CatalogPriceActionResult: {
+            entryId: string;
+            priceId: string;
+        };
+        SchedulingResourceActionResult: {
+            resourceId: string;
+        };
+        SchedulingBookingActionResult: {
+            bookingId: string;
+        };
+        SchedulingTimeZoneActionResult: {
+            timeZone: string;
+        };
+        SchedulingResourceUseCase: {
+            id: string;
+            name: string;
+            userId: string | null;
+            workingHours: components["schemas"]["SchedulingWorkingHours"][];
+        };
+        SchedulingBookingUseCase: {
+            id: string;
+            resourceId: string;
+            entryId?: string;
+            entryName?: string;
+            /** Format: date-time */
+            start: string;
+            /** Format: date-time */
+            end: string;
+            status: string;
+            engagementId: string | null;
         };
     };
     responses: {
@@ -11960,7 +12082,7 @@ export interface operations {
             500: components["responses"]["Problem"];
         };
     };
-    getWorkspaceCatalog: {
+    listWorkspaceCatalogEntries: {
         parameters: {
             query?: never;
             header?: never;
@@ -11977,7 +12099,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["WorkspaceCatalogContext"];
+                    "application/json": components["schemas"]["CatalogEntry"][];
                 };
             };
             400: components["responses"]["Problem"];
@@ -12010,7 +12132,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CatalogEntryResult"];
+                    "application/json": components["schemas"]["CatalogEntry"];
                 };
             };
             400: components["responses"]["Problem"];
@@ -12046,7 +12168,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["UpdateCatalogEntryResult"];
+                    "application/json": components["schemas"]["CatalogEntryActionResult"];
                 };
             };
             400: components["responses"]["Problem"];
@@ -12082,7 +12204,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArchiveCatalogEntryResult"];
+                    "application/json": components["schemas"]["CatalogEntryActionResult"];
                 };
             };
             400: components["responses"]["Problem"];
@@ -12118,7 +12240,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["DeleteCatalogEntryResult"];
+                    "application/json": components["schemas"]["CatalogEntryActionResult"];
                 };
             };
             400: components["responses"]["Problem"];
@@ -12154,7 +12276,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CatalogPriceResult"];
+                    "application/json": components["schemas"]["CatalogPrice"];
                 };
             };
             400: components["responses"]["Problem"];
@@ -12191,7 +12313,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["UpdateCatalogPriceResult"];
+                    "application/json": components["schemas"]["CatalogPriceActionResult"];
                 };
             };
             400: components["responses"]["Problem"];
@@ -12228,7 +12350,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["DeleteCatalogPriceResult"];
+                    "application/json": components["schemas"]["CatalogPriceActionResult"];
                 };
             };
             400: components["responses"]["Problem"];
@@ -12832,7 +12954,7 @@ export interface operations {
             500: components["responses"]["Problem"];
         };
     };
-    getWorkspaceScheduling: {
+    listWorkspaceSchedulingResources: {
         parameters: {
             query?: never;
             header?: never;
@@ -12849,7 +12971,10 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["WorkspaceSchedulingContext"];
+                    "application/json": {
+                        resources: components["schemas"]["SchedulingResourceUseCase"][];
+                        timeZone: string;
+                    };
                 };
             };
             400: components["responses"]["Problem"];
@@ -12883,7 +13008,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SchedulingResourceResult"];
+                    "application/json": components["schemas"]["SchedulingResourceUseCase"];
                 };
             };
             400: components["responses"]["Problem"];
@@ -12918,7 +13043,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SchedulingOkResult"];
+                    "application/json": components["schemas"]["SchedulingTimeZoneActionResult"];
                 };
             };
             400: components["responses"]["Problem"];
@@ -12954,7 +13079,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SchedulingOkResult"];
+                    "application/json": components["schemas"]["SchedulingResourceActionResult"];
                 };
             };
             400: components["responses"]["Problem"];
@@ -12990,7 +13115,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SchedulingOkResult"];
+                    "application/json": components["schemas"]["SchedulingResourceActionResult"];
                 };
             };
             400: components["responses"]["Problem"];
@@ -13026,7 +13151,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SchedulingBookingResult"];
+                    "application/json": components["schemas"]["SchedulingBookingUseCase"];
                 };
             };
             400: components["responses"]["Problem"];
@@ -13063,7 +13188,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SchedulingOkResult"];
+                    "application/json": components["schemas"]["SchedulingBookingActionResult"];
                 };
             };
             400: components["responses"]["Problem"];
@@ -13101,7 +13226,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SchedulingOkResult"];
+                    "application/json": components["schemas"]["SchedulingBookingActionResult"];
                 };
             };
             400: components["responses"]["Problem"];
@@ -13138,7 +13263,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SchedulingOkResult"];
+                    "application/json": components["schemas"]["SchedulingBookingActionResult"];
                 };
             };
             400: components["responses"]["Problem"];
@@ -14117,6 +14242,48 @@ export interface operations {
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             412: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    changeClientOnboarding: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    action: "agreement" | "payment" | "revoke_agreement" | "revoke_payment" | "activate" | "orientation" | "welcome";
+                    evidenceType?: string;
+                    evidenceReference?: string;
+                    engagementId?: string;
+                    confirm?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Action recorded */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
         };
@@ -16176,6 +16343,91 @@ export interface operations {
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getWorkspaceCatalog: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Workspace catalog facts from Go */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceCatalogContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getWorkspaceScheduling: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Workspace scheduling facts from Go (time zone, resources, bookings; schedulingEnabled is the catalog feature fact) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceSchedulingContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    restoreWorkspaceCatalogEntry: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                entryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Catalog entry archive state updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogEntryActionResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
         };

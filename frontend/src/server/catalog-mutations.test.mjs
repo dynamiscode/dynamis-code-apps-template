@@ -116,6 +116,13 @@ describe('catalog native mutations', () => {
     expect(JSON.parse(mutations()[0].body)).toEqual({ confirm: true })
   })
 
+  test('restore uses the separate restore operation', async () => {
+    const response = await handleCatalogMutation(request({ action: 'restore' }), '1')
+    expect(response.status).toBe(303)
+    expect(mutations()[0].path).toBe('/_internal/ui/v1/workspaces/1/catalog/entry-1/unarchive')
+    expect(JSON.parse(mutations()[0].body)).toEqual({})
+  })
+
   test('successful archive and edit send their values and return to the entry', async () => {
     const archive = await handleCatalogMutation(request({ action: 'archive' }), '1')
     expect(archive.status).toBe(303)
