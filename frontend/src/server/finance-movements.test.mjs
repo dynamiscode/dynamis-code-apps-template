@@ -10,7 +10,7 @@ mock.module('./private-ui', () => ({
     requests.push(request)
     if (request.method === 'POST') return status === 201 ? Response.json({ id: 'movement', transactionId: 'transaction' }, { status }) : Response.json({}, { status })
     if (request.path.endsWith('/transactions')) return Response.json({ categories: [], methods: [{ id: 'cash', name: 'Cash', enabled: true }] })
-    return Response.json({ account: { name: 'Cash', balance: '$90,071,992,547,409.93', balanceMinor: '9007199254740993', currency: 'USD' }, movements: [], canRecord: true, canCorrect: true })
+    return Response.json({ account: { name: 'Cash', balance: '$90,071,992,547,409.93', balanceMinor: '9007199254740993', currency: 'USD' }, movements: [{ id: 'original', description: 'Receipt', amount: '$12.50', corrected: false }], canRecord: true, canCorrect: true })
   },
 }))
 const { handleMovementForm } = await import('./finance-movements')
@@ -24,6 +24,18 @@ test('review retains exact precondition and confirmation records it unchanged', 
   expect(requests.filter(item => item.method === 'POST')).toHaveLength(0)
   const result = await handleMovementForm(request({ movementAction: 'confirm', expectedBalanceMinor: '9007199254740993' }), '1', 'cash')
   expect(result.status).toBe(303)
+  expect(JSON.parse(requests.at(-1).body).expectedBalanceMinor).toBe('9007199254740993')
+})
+
+test('correction reviews original and preserves draft on stale balance', async () => {
+  status = 409
+  const fields = { movementId: 'original', reason: 'Wrong account', effectiveOn: '2026-12-11' }
+  const review = await handleMovementForm(request({ ...fields, movementAction: 'review' }), '1', 'cash')
+  expect(await review.text()).toContain('Correct Receipt')
+  const stale = await handleMovementForm(request({ ...fields, movementAction: 'confirm', expectedBalanceMinor: '9007199254740993' }), '1', 'cash')
+  expect(stale.status).toBe(409)
+  expect(await stale.text()).toContain('Wrong account')
+  expect(requests.at(-1).path).toEndWith('/movements/original/corrections')
   expect(JSON.parse(requests.at(-1).body).expectedBalanceMinor).toBe('9007199254740993')
 })
 
