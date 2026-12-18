@@ -4,6 +4,7 @@ import { csrfCookieName, fetchAuthed, sessionCookieName } from './private-ui'
 import { SECURITY_HEADERS, checkOrigin, escapeHTML, hiddenField, parseWorkspaceParam, requireSessionRedirect, retryPage } from './native-form'
 import type { FinanceDetail } from './finance-accounts'
 import type { TransactionsContext } from './private-ui-types'
+import type { operations } from './private-ui-schema'
 
 export const handleMovementForm = createServerOnlyFn(async (request: Request, workspace: string, accountId: string): Promise<Response> => {
   const workspaceId = parseWorkspaceParam(workspace, { safe: true })
@@ -35,16 +36,18 @@ export const handleMovementForm = createServerOnlyFn(async (request: Request, wo
   if (Number.isInteger(returnPage) && returnPage > 1 && returnPage <= 10000) returnQuery.set('page', String(returnPage))
   const accountReturn = `${accountPath}${returnQuery.size ? `?${returnQuery}` : ''}`
   const hidden = (extra: string[] = []) => [...keys, ...extra].map(key => hiddenField(key, value(key))).join('') + hiddenField('csrf', csrf)
-  const page = (title: string, content: string, status = 200) => retryPage({ title, content, backLink: { href: escapeHTML(accountReturn), label: 'Cancel and return to account' }, viewport: 'width=device-width,initial-scale=1', status, headers })
+  const page = (title: string, content: string, status = 200) => retryPage({ lang: 'en', title, content, backLink: { href: escapeHTML(accountReturn), label: 'Cancel and return to account' }, viewport: 'width=device-width,initial-scale=1', status, headers })
   const errorPage = (message: string, status: number, unknown = false) => page('Movement not confirmed', `<p role="alert">${escapeHTML(message)}</p><form method="post" action="${escapeHTML(accountPath)}">${hidden(unknown ? ['expectedBalanceMinor', 'expectedRevision'] : [])}<button name="movementAction" value="${unknown ? 'confirm' : 'edit'}">${unknown ? 'Check the same request again' : 'Review draft'}</button></form>`, status)
   if (action === 'confirm') {
+    const direction = value('direction')
+    if (!correction && direction !== 'in' && direction !== 'out') return errorPage('Review the movement direction.', 400)
     const body = correction
-      ? { effectiveOn: value('effectiveOn'), reason: value('reason'), operationKey: value('operationKey'), expectedBalanceMinor: value('expectedBalanceMinor'), expectedRevision: value('expectedRevision') }
-      : { direction: value('direction'), amount: value('amount'), effectiveOn: value('effectiveOn'), description: value('description'), categoryId: value('direction') === 'out' ? value('categoryId') : '', receiptCategory: value('direction') === 'in' ? value('receiptCategory') : '', counterparty: value('counterparty'), reference: value('reference'), paymentMethod: value('paymentMethod'), operationKey: value('operationKey'), expectedBalanceMinor: value('expectedBalanceMinor'), expectedRevision: value('expectedRevision') }
+      ? { effectiveOn: value('effectiveOn'), reason: value('reason'), operationKey: value('operationKey'), expectedBalanceMinor: value('expectedBalanceMinor'), expectedRevision: value('expectedRevision') } satisfies operations['correctFinanceMovement']['requestBody']['content']['application/json']
+      : { direction: direction === 'out' ? 'out' : 'in', amount: value('amount'), effectiveOn: value('effectiveOn'), description: value('description'), categoryId: direction === 'out' ? value('categoryId') : '', receiptCategory: direction === 'in' ? value('receiptCategory') : '', counterparty: value('counterparty'), reference: value('reference'), paymentMethod: value('paymentMethod'), operationKey: value('operationKey'), expectedBalanceMinor: value('expectedBalanceMinor'), expectedRevision: value('expectedRevision') } satisfies operations['createFinanceMovement']['requestBody']['content']['application/json']
     try {
       const response = await fetchAuthed(requestContext, { path: `${api}/movements${correction ? `/${encodeURIComponent(value('movementId'))}/corrections` : ''}`, method: 'POST', csrf, body: JSON.stringify(body) })
       if (response.ok) {
-        const result: { id: string; transactionId: string } = await response.json()
+        const result: operations['createFinanceMovement']['responses'][201]['content']['application/json'] = await response.json()
         if (!result.id || !result.transactionId) return errorPage('The result is unknown. Check the same request before starting another.', 502, true)
         returnQuery.set('movementSaved', '1')
         return new Response(null, { status: 303, headers: { ...headers, Location: `${accountPath}?${returnQuery}#movements` } })
