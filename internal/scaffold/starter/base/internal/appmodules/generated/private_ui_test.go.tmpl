@@ -82,6 +82,42 @@ func TestPrivateUIComposition(t *testing.T) {
 	if got := request("POST", prefix+"/workspaces", `{}`, credential, "session="+session.SessionSecret, "").Code; got != http.StatusForbidden { t.Fatalf("missing session CSRF: %d", got) }
 	workspaceID, err := identity.ParseWorkspaceID(session.WorkspaceID)
 	if err != nil { t.Fatal(err) }
+{{if .Catalog}}
+	t.Run("scheduling bookings", func(t *testing.T) {
+		cookie := "session="+session.SessionSecret
+		base := fmt.Sprintf("%s/workspaces/%d", prefix, workspaceID)
+		call := func(method, path, body, csrf string) *httptest.ResponseRecorder {
+			return request(method, base+path, body, credential, cookie, csrf)
+		}
+		entryResponse := call("POST", "/catalog", `{"name":"Booking item","durationMinutes":60,"price":{"currency":"USD"}}`, session.CSRFSecret)
+		var entry struct { ID string `json:"id"` }
+		if err := json.Unmarshal(entryResponse.Body.Bytes(), &entry); entryResponse.Code != http.StatusCreated || err != nil || entry.ID == "" { t.Fatalf("create item: %d %s (%v)", entryResponse.Code, entryResponse.Body.String(), err) }
+		resourceResponse := call("POST", "/scheduling", `{"name":"Booking room"}`, session.CSRFSecret)
+		var resource struct { ID string `json:"id"`; Resource struct { ID string `json:"id"` } `json:"resource"` }
+		if err := json.Unmarshal(resourceResponse.Body.Bytes(), &resource); resourceResponse.Code != http.StatusCreated || err != nil { t.Fatalf("create resource: %d %s (%v)", resourceResponse.Code, resourceResponse.Body.String(), err) }
+		if resource.ID == "" { resource.ID = resource.Resource.ID }
+		if resource.ID == "" { t.Fatalf("missing resource id: %s", resourceResponse.Body.String()) }
+		resourcePath := "/scheduling/"+resource.ID
+		hours := `{"hours":[{"weekday":0,"start":"08:00","end":"18:00"},{"weekday":1,"start":"08:00","end":"18:00"},{"weekday":2,"start":"08:00","end":"18:00"},{"weekday":3,"start":"08:00","end":"18:00"},{"weekday":4,"start":"08:00","end":"18:00"},{"weekday":5,"start":"08:00","end":"18:00"},{"weekday":6,"start":"08:00","end":"18:00"}]}`
+		if response := call("POST", resourcePath+"/working-hours", hours, session.CSRFSecret); response.Code != http.StatusOK { t.Fatalf("working hours: %d %s", response.Code, response.Body.String()) }
+		contextResponse := call("GET", "/scheduling/context", "", "")
+		var facts struct { CanReadBookings bool `json:"canReadBookings"`; CanCreateBooking bool `json:"canCreateBooking"`; CanMoveBooking bool `json:"canMoveBooking"`; CanSetBookingStatus bool `json:"canSetBookingStatus"` }
+		if err := json.Unmarshal(contextResponse.Body.Bytes(), &facts); contextResponse.Code != http.StatusOK || err != nil || !facts.CanReadBookings || !facts.CanCreateBooking || !facts.CanMoveBooking || !facts.CanSetBookingStatus { t.Fatalf("booking context: %d %s (%v)", contextResponse.Code, contextResponse.Body.String(), err) }
+		bookingPath := resourcePath+"/bookings"
+		bookingBody := fmt.Sprintf(`{"entryId":%q,"start":"2099-01-05T10:00"}`, entry.ID)
+		if response := request("POST", base+bookingPath, bookingBody, credential, "", session.CSRFSecret); response.Code != http.StatusUnauthorized { t.Fatalf("booking without session: %d %s", response.Code, response.Body.String()) }
+		if response := call("POST", bookingPath, bookingBody, ""); response.Code != http.StatusForbidden { t.Fatalf("booking without CSRF: %d %s", response.Code, response.Body.String()) }
+		booked := call("POST", bookingPath, bookingBody, session.CSRFSecret)
+		var booking struct { ID string `json:"id"`; Booking struct { ID string `json:"id"` } `json:"booking"` }
+		if err := json.Unmarshal(booked.Body.Bytes(), &booking); booked.Code != http.StatusCreated || err != nil { t.Fatalf("create booking: %d %s (%v)", booked.Code, booked.Body.String(), err) }
+		if booking.ID == "" { booking.ID = booking.Booking.ID }
+		if booking.ID == "" { t.Fatalf("missing booking id: %s", booked.Body.String()) }
+		next := call("GET", "/scheduling/next-booking", "", "")
+		if next.Code != http.StatusOK || !bytes.Contains(next.Body.Bytes(), []byte("Booking item")) { t.Fatalf("next booking: %d %s", next.Code, next.Body.String()) }
+		if response := call("POST", bookingPath+"/"+booking.ID+"/move", `{"start":"2099-01-05T12:00"}`, session.CSRFSecret); response.Code != http.StatusOK { t.Fatalf("move booking: %d %s", response.Code, response.Body.String()) }
+		if response := call("POST", bookingPath+"/"+booking.ID+"/status", `{"status":"done"}`, session.CSRFSecret); response.Code != http.StatusOK { t.Fatalf("booking status: %d %s", response.Code, response.Body.String()) }
+	})
+{{end}}
 	settingsPath := fmt.Sprintf("%s/workspaces/%d/settings", prefix, workspaceID)
 	if got := request("GET", settingsPath, "", credential, "", "").Code; got != http.StatusUnauthorized { t.Fatalf("workspace settings without session: %d", got) }
 	if response := request("GET", settingsPath, "", credential, "session="+session.SessionSecret, ""); response.Code != http.StatusOK { t.Fatalf("workspace settings: %d %s", response.Code, response.Body.String()) }
@@ -391,6 +427,46 @@ func TestPrivateUIComposition(t *testing.T) {
 		response := httptest.NewRecorder()
 		app.Handler.ServeHTTP(response, req)
 		if response.Code != test.want { t.Fatalf("%s: %d %s", test.path, response.Code, response.Body.String()) }
+	}
+}
+{{end}}
+
+{{if .Catalog}}func TestPrivateUIDisabledCatalogArchiveAndRestore(t *testing.T) {
+	for _, disabled := range []string{"catalog_archive_v1", "catalog_unarchive_v1"} {
+		t.Run(disabled, func(t *testing.T) {
+			t.Setenv("USECASE_EXPOSURE_JSON", fmt.Sprintf(`{"disabledUseCases":[%q]}`, disabled))
+			dir := t.TempDir()
+			environment := map[string]string{
+				"SQLITE_PATH": filepath.Join(dir, "app.db"),
+				"STORAGE_LOCAL_PATH": filepath.Join(dir, "files"),
+				"APP_PUBLIC_URL": "http://localhost:8080",
+				"HTTP_SECURE": "false",
+			}
+			lookup := func(key string) (string, bool) { value, ok := environment[key]; return value, ok }
+			cfg, err := config.LoadSharedFrom(lookup)
+			if err != nil { t.Fatal(err) }
+			cfg.PrivateUIServiceCredential = "test-service-credential"
+{{if .Agent}}			agentConfig, err := config.LoadAgentFrom(lookup, cfg.PublicURL)
+			if err != nil { t.Fatal(err) }
+{{end}}{{if .Files}}			filesConfig, err := config.LoadFilesFrom(lookup)
+			if err != nil { t.Fatal(err) }
+{{end}}{{if .Clients}}			clientsConfig, err := config.LoadClientsFrom(lookup)
+			if err != nil { t.Fatal(err) }
+{{end}}{{if .AI}}			aiConfig, err := config.LoadAIFrom(lookup)
+			if err != nil { t.Fatal(err) }
+{{end}}			app, err := bootstrap.New(context.Background(), cfg, Plan({{if .Agent}}agentConfig{{end}}{{if .Files}}{{if .Agent}}, {{end}}filesConfig{{end}}{{if .Clients}}{{if or .Agent .Files}}, {{end}}clientsConfig{{end}}{{if .AI}}{{if or .Agent .Files .Clients}}, {{end}}aiConfig{{end}}))
+			if err != nil { t.Fatal(err) }
+			t.Cleanup(func() { if err := app.Close(context.Background()); err != nil { t.Error(err) } })
+			for _, action := range []struct { suffix, id string }{{"/archive", "catalog_archive_v1"}, {"/unarchive", "catalog_unarchive_v1"}} {
+				req := httptest.NewRequest(http.MethodPost, "http://localhost:8080/_internal/ui/v1/workspaces/1/catalog/abcd"+action.suffix, bytes.NewBufferString(`{"archived":true}`))
+				req.Header.Set("Authorization", "Bearer test-service-credential")
+				rec := httptest.NewRecorder()
+				app.Handler.ServeHTTP(rec, req)
+				want := http.StatusUnauthorized
+				if action.id == disabled { want = http.StatusNotFound }
+				if rec.Code != want { t.Errorf("%s with %s disabled: %d, want %d", action.suffix, disabled, rec.Code, want) }
+			}
+		})
 	}
 }
 {{end}}
