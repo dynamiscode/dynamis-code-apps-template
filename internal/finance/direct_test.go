@@ -133,6 +133,12 @@ func testDirectMovements(t *testing.T, db *sql.DB, driver config.DatabaseDriver)
 	if _, err := service.RecordDirect(ctx, actor, owner.WorkspaceID, duplicateReference); !errors.Is(err, ErrInvalidInput) {
 		t.Fatalf("duplicate reference: %v", err)
 	}
+	stale := income
+	stale.Reference, stale.OperationKey = "", "stale-review"
+	stale.ExpectedBalanceMinor, stale.ExpectedRevision = "2000", "3"
+	if _, err := service.RecordDirect(ctx, actor, owner.WorkspaceID, stale); !errors.Is(err, ErrConflict) {
+		t.Fatalf("stale version: %v", err)
+	}
 	account, history, err = service.Get(ctx, actor, owner.WorkspaceID, account.ID)
 	if err != nil || account.BalanceMinor != 2000 || len(history) != 4 || !history[1].Corrected || history[3].Reason != "Recorded twice" || history[3].OriginalMovementID != first.MovementID || history[3].Category != "Sales" {
 		t.Fatalf("corrected history: %+v %+v %v", account, history, err)
