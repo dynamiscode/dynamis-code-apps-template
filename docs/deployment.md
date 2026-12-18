@@ -41,10 +41,11 @@ set `HTTP_SECURE=false` on Railway or any public deployment.
 Stripe intake is disabled by default. Production enablement requires the
 approved provider, legal, pilot and operational reviews; setting a flag does
 not satisfy those gates. To enable a reviewed deployment, configure
-`ENCRYPTION_KEY` and set `STRIPE_INTAKE_ENABLED=1`. Route
-`/webhooks/stripe/*` from the public HTTPS origin to the application backend,
-without changing the request body. Redact the endpoint path token from reverse
-proxy and observability logs.
+`ENCRYPTION_KEY` and set `STRIPE_INTAKE_ENABLED=1`. The public frontend
+forwards `/webhooks/stripe/*` to the private application backend without
+changing the request body. A reverse proxy may route that path directly to the
+backend instead. Redact the endpoint path token from reverse proxy and
+observability logs.
 
 Configure one workspace-owned Stripe account in workspace settings. Use a
 restricted key limited to account and refund reads, a signing secret for the
