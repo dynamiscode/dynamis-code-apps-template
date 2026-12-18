@@ -37,6 +37,7 @@ type Service struct {
 	queue      *jobs.Queue
 	publicURL  string
 	secrets    secretbox.Keyring
+	catalog    bool
 }
 
 func (s *Service) ConfigureEncryption(secrets secretbox.Keyring) {

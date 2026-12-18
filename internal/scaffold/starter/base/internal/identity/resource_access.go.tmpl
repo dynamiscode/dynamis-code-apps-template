@@ -3,6 +3,7 @@ package identity
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"strings"
 
 	"{{.Module}}/internal/platform/id"
@@ -79,7 +80,11 @@ func (s *Service) resourceAccess(ctx context.Context, q rowQueryer, actor Princi
 	if actor.WorkspaceID != workspaceID || actor.UserID == 0 || permission == "" {
 		return ResourceAccessPlan{}, ErrForbidden
 	}
-	if !s.credentialAllows(ctx, q, actor, permission) {
+	allowed, err := s.checkCredentialAccess(ctx, q, actor, permission)
+	if err != nil {
+		return ResourceAccessPlan{}, err
+	}
+	if !allowed {
 		return ResourceAccessPlan{}, ErrForbidden
 	}
 	if feature := featureForPermission(permission); feature != "" && !ownerRecovery {
@@ -94,7 +99,10 @@ func (s *Service) resourceAccess(ctx context.Context, q rowQueryer, actor Princi
 	var memberID MemberID
 	var role Role
 	if err := s.queryRow(ctx, q, `SELECT m.id, m.role FROM workspace_members m WHERE m.workspace_id = ? AND m.user_id = ? AND NOT EXISTS (SELECT 1 FROM managed_workspace_deletions d WHERE d.workspace_id = m.workspace_id)`, workspaceID, actor.UserID).Scan(&memberID, &role); err != nil {
-		return ResourceAccessPlan{}, ErrForbidden
+		if errors.Is(err, sql.ErrNoRows) {
+			return ResourceAccessPlan{}, ErrForbidden
+		}
+		return ResourceAccessPlan{}, err
 	}
 	if ownerRecovery && role != Owner {
 		return ResourceAccessPlan{}, ErrForbidden
@@ -159,42 +167,58 @@ func supportedGrantConditions(grant RoleGrant, catalog []RoleCatalogEntry) bool 
 }
 
 func (s *Service) credentialAllows(ctx context.Context, q rowQueryer, actor Principal, permission Permission) bool {
+	allowed, _ := s.checkCredentialAccess(ctx, q, actor, permission)
+	return allowed
+}
+
+func (s *Service) checkCredentialAccess(ctx context.Context, q rowQueryer, actor Principal, permission Permission) (bool, error) {
 	var encoded string
 	var expires, revoked sql.NullString
+	var err error
 	switch actor.TokenKind {
 	case "":
 		if actor.AuthMethod == "api_token" || actor.AuthMethod == "mcp_oauth" || actor.AuthMethod == "scim_token" {
-			return false
+			return false, nil
 		}
 		if actor.sessionID != "" {
-			if s.queryRow(ctx, q, `SELECT expires_at, revoked_at FROM sessions WHERE id = ? AND user_id = ?`, actor.sessionID, actor.UserID).Scan(&expires, &revoked) != nil || revoked.Valid || isExpired(s.now().UTC(), expires) {
-				return false
+			err = s.queryRow(ctx, q, `SELECT expires_at, revoked_at FROM sessions WHERE id = ? AND user_id = ?`, actor.sessionID, actor.UserID).Scan(&expires, &revoked)
+			if err != nil {
+				if errors.Is(err, sql.ErrNoRows) {
+					return false, nil
+				}
+				return false, err
+			}
+			if revoked.Valid || isExpired(s.now().UTC(), expires) {
+				return false, nil
 			}
 		}
-		return true
+		return true, nil
 	case string(id.TypeToken):
-		if s.queryRow(ctx, q, `SELECT scopes, expires_at, revoked_at FROM api_tokens WHERE id = ? AND user_id = ? AND workspace_id = ?`, actor.TokenKey, actor.UserID, actor.WorkspaceID).Scan(&encoded, &expires, &revoked) != nil || revoked.Valid || isExpired(s.now().UTC(), expires) {
-			return false
-		}
+		err = s.queryRow(ctx, q, `SELECT scopes, expires_at, revoked_at FROM api_tokens WHERE id = ? AND user_id = ? AND workspace_id = ?`, actor.TokenKey, actor.UserID, actor.WorkspaceID).Scan(&encoded, &expires, &revoked)
 	case string(id.TypeOAuthGrant):
 		var sessionExpires, sessionRevoked, tokenExpires, tokenRevoked sql.NullString
-		if s.queryRow(ctx, q, `SELECT g.scopes, g.revoked_at, s.expires_at, s.revoked_at, t.expires_at, t.revoked_at FROM oauth_grants g JOIN sessions s ON s.id = g.session_id JOIN oauth_tokens t ON t.grant_id = g.id WHERE g.id = ? AND g.user_id = ? AND g.workspace_id = ? AND t.id = ? AND t.kind = 'access'`, actor.TokenKey, actor.UserID, actor.WorkspaceID, actor.oauthTokenID).Scan(&encoded, &revoked, &sessionExpires, &sessionRevoked, &tokenExpires, &tokenRevoked) != nil || revoked.Valid || sessionRevoked.Valid || tokenRevoked.Valid || isExpired(s.now().UTC(), sessionExpires) || isExpired(s.now().UTC(), tokenExpires) {
-			return false
+		err = s.queryRow(ctx, q, `SELECT g.scopes, g.revoked_at, s.expires_at, s.revoked_at, t.expires_at, t.revoked_at FROM oauth_grants g JOIN sessions s ON s.id = g.session_id JOIN oauth_tokens t ON t.grant_id = g.id WHERE g.id = ? AND g.user_id = ? AND g.workspace_id = ? AND t.id = ? AND t.kind = 'access'`, actor.TokenKey, actor.UserID, actor.WorkspaceID, actor.oauthTokenID).Scan(&encoded, &revoked, &sessionExpires, &sessionRevoked, &tokenExpires, &tokenRevoked)
+		if err == nil && (sessionRevoked.Valid || tokenRevoked.Valid || isExpired(s.now().UTC(), sessionExpires) || isExpired(s.now().UTC(), tokenExpires)) {
+			return false, nil
 		}
 	case string(id.TypeSCIMToken):
-		if s.queryRow(ctx, q, `SELECT scopes, revoked_at FROM scim_tokens WHERE id = ? AND created_by_user_id = ? AND workspace_id = ?`, actor.TokenKey, actor.UserID, actor.WorkspaceID).Scan(&encoded, &revoked) != nil || revoked.Valid {
-			return false
-		}
+		err = s.queryRow(ctx, q, `SELECT scopes, revoked_at FROM scim_tokens WHERE id = ? AND created_by_user_id = ? AND workspace_id = ?`, actor.TokenKey, actor.UserID, actor.WorkspaceID).Scan(&encoded, &revoked)
 	default:
-		return actor.Permissions[permission]
+		return actor.Permissions[permission], nil
 	}
-	if !actor.credentialScopes[permission] {
-		return false
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if revoked.Valid || isExpired(s.now().UTC(), expires) || !actor.credentialScopes[permission] {
+		return false, nil
 	}
 	for _, scope := range decodeScopes(encoded) {
 		if scope == permission {
-			return true
+			return true, nil
 		}
 	}
-	return false
+	return false, nil
 }

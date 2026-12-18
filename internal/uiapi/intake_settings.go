@@ -24,18 +24,22 @@ const (
 )
 
 type intakeSettingsJSON struct {
-	WorkspaceID            int64  `json:"workspaceId"`
-	Active                 bool   `json:"active"`
-	HasOpenStage           bool   `json:"hasOpenStage"`
-	StageAvailabilityKnown bool   `json:"stageAvailabilityKnown"`
-	ConsentText            string `json:"consentText"`
-	PublicLink             string `json:"publicLink"`
-	LinkState              string `json:"linkState"`
+	WorkspaceID            int64                   `json:"workspaceId"`
+	Active                 bool                    `json:"active"`
+	HasOpenStage           bool                    `json:"hasOpenStage"`
+	StageAvailabilityKnown bool                    `json:"stageAvailabilityKnown"`
+	ConsentText            string                  `json:"consentText"`
+	PublicLink             string                  `json:"publicLink"`
+	LinkState              string                  `json:"linkState"`
+	Offerings              []intake.OfferingChoice `json:"offerings,omitempty"`
 }
 
 type intakeSettingsInput struct {
 	ConsentText string `json:"consentText"`
 	Confirmed   bool   `json:"confirmed"`
+	EntryID     int64  `json:"entryId"`
+	PriceID     int64  `json:"priceId"`
+	Published   bool   `json:"published"`
 }
 
 // intakeSettingsProblem maps service errors the way the legacy page rendered
@@ -72,6 +76,12 @@ func (h *Handler) intakeSettingsContext(w http.ResponseWriter, r *http.Request, 
 		ConsentText:            settings.ConsentText,
 		LinkState:              intakeLinkNone,
 	}
+	choices, err := h.intake.OfferingChoices(ctx, principal, workspaceID)
+	if err != nil && !errors.Is(err, identity.ErrForbidden) {
+		h.intakeSettingsProblem(w, r, err)
+		return intakeSettingsJSON{}, false
+	}
+	result.Offerings = choices
 	if !settings.Active {
 		return result, true
 	}
@@ -166,6 +176,8 @@ func (h *Handler) intakeSettingsMutation(w http.ResponseWriter, r *http.Request)
 		err = h.intake.Disable(r.Context(), principal, workspaceID, audit)
 	case "consent":
 		err = h.intake.SetConsent(r.Context(), principal, workspaceID, input.ConsentText, audit)
+	case "offering":
+		err = h.intake.SetOfferingPublished(r.Context(), principal, workspaceID, input.EntryID, input.PriceID, input.Published, audit)
 	default:
 		writeProblem(w, http.StatusNotFound, "not-found", "The requested resource was not found.", requestID(r))
 		return

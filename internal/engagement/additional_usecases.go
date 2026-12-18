@@ -140,7 +140,7 @@ func (s *Service) AdditionalUseCases() ([]*usecases.Descriptor, error) {
 			Summary:   fmt.Sprintf("Listed %d of %d engagement(s).", len(items), page.Total),
 			Reference: &usecases.Reference{Type: "engagements", ID: EncodeListQuery(parsed)},
 		}, nil
-	}, usecases.WithRoute(uiRoute(http.MethodGet, "/_internal/ui/v1/workspaces/{workspaceId}/engagements", http.StatusOK, decodeEngagementListUIRoute)))
+	}, usecases.WithRoute(uiRoute(http.MethodGet, "/_internal/ui/v1/workspaces/{workspaceId}/engagements", http.StatusOK, decodeEngagementListUIRoute)), usecases.WithRecordScopedPermissions())
 	if err != nil {
 		return nil, err
 	}
@@ -194,7 +194,7 @@ func (s *Service) AdditionalUseCases() ([]*usecases.Descriptor, error) {
 			Summary:   "Read engagement " + value.Name + ".",
 			Reference: &usecases.Reference{Type: "engagement", ID: value.ID.String()},
 		}, nil
-	}, usecases.WithRoute(apiRoute(http.MethodGet, "/api/v1/workspaces/{workspaceId}/engagements/{engagementId}", http.StatusOK, decodeEngagementGetAPIRoute)), usecases.WithRoute(uiRoute(http.MethodGet, "/_internal/ui/v1/workspaces/{workspaceId}/engagements/{engagementId}/detail", http.StatusOK, decodeEngagementGetUIRoute)))
+	}, usecases.WithRoute(apiRoute(http.MethodGet, "/api/v1/workspaces/{workspaceId}/engagements/{engagementId}", http.StatusOK, decodeEngagementGetAPIRoute)), usecases.WithRoute(uiRoute(http.MethodGet, "/_internal/ui/v1/workspaces/{workspaceId}/engagements/{engagementId}/detail", http.StatusOK, decodeEngagementGetUIRoute)), usecases.WithRecordScopedPermissions())
 	if err != nil {
 		return nil, err
 	}
