@@ -31,6 +31,11 @@ type schedulingFixture struct {
 func newSchedulingFixture(t *testing.T) schedulingFixture {
 	t.Helper()
 	service, db := testIdentity(t)
+	return newSchedulingFixtureFor(t, service, db)
+}
+
+func newSchedulingFixtureFor(t *testing.T, service *identity.Service, db *sql.DB) schedulingFixture {
+	t.Helper()
 	ctx := context.Background()
 	owner, err := service.BootstrapFirstOwner(ctx, identity.BootstrapInput{
 		Email: "owner@example.com", Password: "owner-long-password", WorkspaceName: "Alpha",
@@ -45,11 +50,11 @@ func newSchedulingFixture(t *testing.T) schedulingFixture {
 	handler := New(service, "service-secret", "https://app.example",
 		WithScheduling(scheduling.NewService(db, service), catalogscheduling.NewService(db, service), nil, catalog.NewService(db, service, nil)))
 
-	if _, err := db.ExecContext(ctx, `INSERT INTO workspace_roles (workspace_id, id, version, name, parents, grants) VALUES (?, 'schedule-reader', 1, 'Schedule reader', '[]', '[{"Permission":"scheduling_resources:read"},{"Permission":"bookings:read"},{"Permission":"working_hours:read"}]')`, owner.WorkspaceID); err != nil {
+	if _, err := db.ExecContext(ctx, `INSERT INTO workspace_roles (workspace_id, id, version, name, parents, grants) VALUES ($1, 'schedule-reader', 1, 'Schedule reader', '[]', '[{"Permission":"scheduling_resources:read"},{"Permission":"bookings:read"},{"Permission":"working_hours:read"}]')`, owner.WorkspaceID); err != nil {
 		t.Fatalf("viewer-role-seed: %v", err)
 	}
 	var viewerID identity.UserID
-	if err := db.QueryRowContext(ctx, `INSERT INTO users (email, created_at) VALUES (?, '2026-01-01T00:00:00Z') RETURNING id`, "viewer@example.com").Scan(&viewerID); err != nil {
+	if err := db.QueryRowContext(ctx, `INSERT INTO users (email, created_at) VALUES ($1, '2026-01-01T00:00:00Z') RETURNING id`, "viewer@example.com").Scan(&viewerID); err != nil {
 		t.Fatalf("viewer-user-row: %v", err)
 	}
 	ownerActor, err := service.Authorize(ctx, owner.UserID, owner.WorkspaceID, identity.InvitationsManage)

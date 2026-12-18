@@ -515,6 +515,16 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/scheduling/{resourceId}/group-sessions", h.createGroupSession)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/scheduling/group-sessions/{bookingId}/capacity", h.setGroupCapacity)
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/scheduling/group-sessions/{bookingId}/roster", h.groupRoster)
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/clients/{clientId}/courtesy", h.clientCourtesyStatus)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/scheduling/group-sessions/{bookingId}/reservations", h.reserveGroupSession)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/scheduling/group-sessions/{bookingId}/reservations/{reservationId}/cancel", h.cancelGroupReservation)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/scheduling/group-sessions/{bookingId}/reservations/{reservationId}/attendance", h.recordGroupAttendance)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/scheduling/group-sessions/{bookingId}/reservations/{reservationId}/attendance/corrections", h.correctGroupAttendance)
+		mux.HandleFunc("GET "+prefix+"/customer/workspaces", h.customerWorkspaces)
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/customer/bookings", h.customerGroupBookings)
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/customer/courtesy", h.customerCourtesy)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/customer/bookings/{bookingId}/reservations", h.customerReserveGroupSession)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/customer/bookings/{bookingId}/reservations/{reservationId}/cancel", h.customerCancelGroupReservation)
 	}
 	if h.clientsList != nil {
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/clients", h.clientsListContext)

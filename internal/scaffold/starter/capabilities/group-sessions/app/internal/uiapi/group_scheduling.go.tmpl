@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"{{.Module}}/internal/catalog"
+	appclients "{{.Module}}/internal/clients"
 	"{{.Module}}/internal/identity"
 	"{{.Module}}/internal/scheduling"
 	bookings "{{.Module}}/internal/scheduling/catalog"
@@ -17,6 +18,16 @@ type groupSchedulingService interface {
 	GroupRoster(context.Context, identity.Principal, identity.WorkspaceID, bookings.BookingID) ([]bookings.GroupReservation, error)
 	CreateGroupSessionLocal(context.Context, identity.Principal, identity.WorkspaceID, scheduling.ResourceID, catalog.EntryID, time.Time, int, string) (bookings.Booking, error)
 	SetGroupCapacity(context.Context, identity.Principal, identity.WorkspaceID, bookings.BookingID, int) error
+	ClientCourtesyStatus(context.Context, identity.Principal, identity.WorkspaceID, appclients.ClientID) (bookings.CourtesyStatus, error)
+	ReserveGroupSession(context.Context, identity.Principal, identity.WorkspaceID, bookings.BookingID, appclients.ClientID, bool, string) (bookings.GroupReservation, error)
+	CancelGroupReservation(context.Context, identity.Principal, identity.WorkspaceID, bookings.BookingID, bookings.GroupReservationID, string) (bookings.GroupReservation, error)
+	RecordGroupAttendance(context.Context, identity.Principal, identity.WorkspaceID, bookings.BookingID, bookings.GroupReservationID, string, string) (bookings.GroupReservation, error)
+	CorrectGroupAttendance(context.Context, identity.Principal, identity.WorkspaceID, bookings.BookingID, bookings.GroupReservationID, string, string, string) (bookings.GroupReservation, error)
+	CustomerWorkspaces(context.Context, identity.UserID) ([]bookings.CustomerWorkspace, error)
+	CustomerBookings(context.Context, identity.UserID, identity.WorkspaceID) (bookings.CustomerBookings, error)
+	CustomerCourtesy(context.Context, identity.UserID, identity.WorkspaceID) (bookings.CourtesyStatus, error)
+	CustomerReserve(context.Context, identity.UserID, identity.WorkspaceID, bookings.BookingID, bool, string) (bookings.GroupReservation, error)
+	CustomerCancel(context.Context, identity.UserID, identity.WorkspaceID, bookings.BookingID, bookings.GroupReservationID, string) (bookings.GroupReservation, error)
 }
 
 func WithGroupScheduling(service groupSchedulingService) Option {
@@ -65,9 +76,13 @@ func (h *Handler) groupRoster(w http.ResponseWriter, r *http.Request) {
 		h.schedulingProblem(w, r, err)
 		return
 	}
+	canAttend := actor.Permissions[permissionBookingsUpdate] && actor.Permissions[permissionBookingsRead]
+	canCorrect := canAttend && (actor.Role == identity.Owner || actor.Role == identity.Admin)
 	writeJSON(w, http.StatusOK, struct {
 		Reservations []bookings.GroupReservation `json:"reservations"`
-	}{roster})
+		CanAttend    bool                        `json:"canAttend"`
+		CanCorrect   bool                        `json:"canCorrect"`
+	}{roster, canAttend, canCorrect})
 }
 
 func (h *Handler) createGroupSession(w http.ResponseWriter, r *http.Request) {
@@ -135,4 +150,165 @@ func (h *Handler) setGroupCapacity(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, struct {
 		OK bool `json:"ok"`
 	}{true})
+}
+
+func (h *Handler) groupProblem(w http.ResponseWriter, r *http.Request, err error) {
+	switch {
+	case errors.Is(err, bookings.ErrSessionFull):
+		writeProblem(w, http.StatusConflict, "group-session-full", "This session is full.", requestID(r))
+	case errors.Is(err, bookings.ErrSessionStarted):
+		writeProblem(w, http.StatusConflict, "group-session-started", "This session has already started.", requestID(r))
+	case errors.Is(err, bookings.ErrAlreadyReserved):
+		writeProblem(w, http.StatusConflict, "group-already-reserved", "The client already has an active reservation for this session.", requestID(r))
+	case errors.Is(err, bookings.ErrCourtesyHeld):
+		writeProblem(w, http.StatusConflict, "courtesy-held", "The client already holds a complimentary session reservation.", requestID(r))
+	case errors.Is(err, bookings.ErrCourtesyUsed):
+		writeProblem(w, http.StatusConflict, "courtesy-used", "The client already used the complimentary session.", requestID(r))
+	case errors.Is(err, bookings.ErrCourtesyConflict):
+		writeProblem(w, http.StatusConflict, "courtesy-conflict", "This correction conflicts with another active complimentary reservation or use and needs review.", requestID(r))
+	case errors.Is(err, bookings.ErrAttendanceRecorded):
+		writeProblem(w, http.StatusConflict, "attendance-recorded", "Attendance is already recorded. An owner or administrator can correct it with a reason.", requestID(r))
+	case errors.Is(err, bookings.ErrAttendanceMissing):
+		writeProblem(w, http.StatusConflict, "attendance-missing", "Record attendance before making a correction.", requestID(r))
+	case errors.Is(err, bookings.ErrAttendanceInvalid):
+		writeProblem(w, http.StatusUnprocessableEntity, "attendance-invalid", "Choose attended or absent.", requestID(r))
+	case errors.Is(err, bookings.ErrCorrectionReason):
+		writeProblem(w, http.StatusUnprocessableEntity, "correction-reason", "Enter a reason for the correction.", requestID(r))
+	case errors.Is(err, bookings.ErrCancelTooLate):
+		writeProblem(w, http.StatusConflict, "cancel-too-late", "This reservation can no longer be cancelled.", requestID(r))
+	case errors.Is(err, bookings.ErrIdempotencyConflict):
+		writeProblem(w, http.StatusConflict, "idempotency-conflict", "This request key was already used for a different change.", requestID(r))
+	case errors.Is(err, bookings.ErrInvalidInput):
+		writeProblem(w, http.StatusUnprocessableEntity, "group-invalid", "Check the entered values, then try again.", requestID(r))
+	default:
+		h.schedulingProblem(w, r, err)
+	}
+}
+
+func (h *Handler) clientCourtesyStatus(w http.ResponseWriter, r *http.Request) {
+	session, ok := h.accountSession(w, r)
+	if !ok {
+		return
+	}
+	workspace, ok := parseCatalogWorkspaceID(w, r)
+	if !ok {
+		return
+	}
+	actor, ok := h.schedulingActor(w, r, session, workspace, permissionBookingsRead)
+	if !ok {
+		return
+	}
+	clientID := clientDetailID(r)
+	if clientID == 0 {
+		writeProblem(w, http.StatusNotFound, "client-not-found", "The requested client is not available.", requestID(r))
+		return
+	}
+	status, err := h.groupScheduling.ClientCourtesyStatus(r.Context(), actor, workspace, clientID)
+	if err != nil {
+		h.groupProblem(w, r, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "private, no-store")
+	writeJSON(w, http.StatusOK, status)
+}
+
+func (h *Handler) reserveGroupSession(w http.ResponseWriter, r *http.Request) {
+	actor, workspace, ok := h.schedulingMutationActor(w, r, permissionBookingsCreate)
+	if !ok {
+		return
+	}
+	var input struct {
+		ClientID       string `json:"clientId"`
+		Courtesy       bool   `json:"courtesy"`
+		IdempotencyKey string `json:"idempotencyKey"`
+	}
+	if !decodeSchedulingBody(w, r, &input) {
+		return
+	}
+	clientID := appclients.ParseClientIDOrZero(input.ClientID)
+	if clientID == 0 {
+		writeProblem(w, http.StatusUnprocessableEntity, "group-invalid", "Choose an authorized client.", requestID(r))
+		return
+	}
+	reservation, err := h.groupScheduling.ReserveGroupSession(r.Context(), actor, workspace, bookings.ParseBookingID(r.PathValue("bookingId")), clientID, input.Courtesy, input.IdempotencyKey)
+	if err != nil {
+		h.groupProblem(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, reservation)
+}
+
+func (h *Handler) cancelGroupReservation(w http.ResponseWriter, r *http.Request) {
+	actor, workspace, ok := h.schedulingMutationActor(w, r, permissionBookingsUpdate)
+	if !ok {
+		return
+	}
+	id, err := bookings.ParseGroupReservationID(r.PathValue("reservationId"))
+	if err != nil {
+		writeProblem(w, http.StatusNotFound, "scheduling-not-found", "The requested reservation was not found.", requestID(r))
+		return
+	}
+	var input struct {
+		IdempotencyKey string `json:"idempotencyKey"`
+	}
+	if !decodeSchedulingBody(w, r, &input) {
+		return
+	}
+	reservation, err := h.groupScheduling.CancelGroupReservation(r.Context(), actor, workspace, bookings.ParseBookingID(r.PathValue("bookingId")), id, input.IdempotencyKey)
+	if err != nil {
+		h.groupProblem(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, reservation)
+}
+
+func (h *Handler) recordGroupAttendance(w http.ResponseWriter, r *http.Request) {
+	actor, workspace, ok := h.schedulingMutationActor(w, r, permissionBookingsUpdate)
+	if !ok {
+		return
+	}
+	id, err := bookings.ParseGroupReservationID(r.PathValue("reservationId"))
+	if err != nil {
+		writeProblem(w, http.StatusNotFound, "scheduling-not-found", "The requested reservation was not found.", requestID(r))
+		return
+	}
+	var input struct {
+		Status         string `json:"status"`
+		IdempotencyKey string `json:"idempotencyKey"`
+	}
+	if !decodeSchedulingBody(w, r, &input) {
+		return
+	}
+	reservation, err := h.groupScheduling.RecordGroupAttendance(r.Context(), actor, workspace, bookings.ParseBookingID(r.PathValue("bookingId")), id, input.Status, input.IdempotencyKey)
+	if err != nil {
+		h.groupProblem(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, reservation)
+}
+
+func (h *Handler) correctGroupAttendance(w http.ResponseWriter, r *http.Request) {
+	actor, workspace, ok := h.schedulingMutationActor(w, r, permissionBookingsUpdate)
+	if !ok {
+		return
+	}
+	id, err := bookings.ParseGroupReservationID(r.PathValue("reservationId"))
+	if err != nil {
+		writeProblem(w, http.StatusNotFound, "scheduling-not-found", "The requested reservation was not found.", requestID(r))
+		return
+	}
+	var input struct {
+		Status         string `json:"status"`
+		Reason         string `json:"reason"`
+		IdempotencyKey string `json:"idempotencyKey"`
+	}
+	if !decodeSchedulingBody(w, r, &input) {
+		return
+	}
+	reservation, err := h.groupScheduling.CorrectGroupAttendance(r.Context(), actor, workspace, bookings.ParseBookingID(r.PathValue("bookingId")), id, input.Status, input.Reason, input.IdempotencyKey)
+	if err != nil {
+		h.groupProblem(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, reservation)
 }

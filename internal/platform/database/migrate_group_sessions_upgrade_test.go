@@ -51,9 +51,12 @@ func testGroupSessionsUpgrade(t *testing.T, db *sql.DB, driver config.DatabaseDr
 	for _, entry := range entries {
 		if strings.HasSuffix(entry.Name(), "_group_sessions.sql") {
 			found = true
+		}
+		name := entry.Name()
+		if len(name) >= len("template_")+14 && name[len("template_"):len("template_")+14] >= "20200101000302" {
 			continue
 		}
-		path := "migrations/" + entry.Name()
+		path := "migrations/" + name
 		data, err := fs.ReadFile(migrationFiles, path)
 		if err != nil {
 			t.Fatal(err)

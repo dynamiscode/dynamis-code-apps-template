@@ -1,5 +1,6 @@
 import { Alert } from '../../../../components/ui/alert'
 import { CustomerGrantSection } from '../../../../components/CustomerGrantSection'
+import { CourtesyStatus } from '../../../../components/CourtesyStatus'
 import { Badge } from '../../../../components/ui/badge'
 import { Button, buttonVariants } from '../../../../components/ui/button'
 import { Collapsible } from '../../../../components/ui/collapsible'
@@ -357,6 +358,8 @@ function ClientDetailPage() {
       {!context.canUpdate ? <p className="status-line">{labels.readOnly}</p> : null}
 
       <CustomerGrantSection grant={data.customerGrant} action={native.actionPath} csrf={csrf} locale={locale} />
+      {data.courtesy ? <CourtesyStatus courtesy={data.courtesy} workspace={params.workspaceId} locale={locale} /> : null}
+      {data.courtesyUnavailable ? <p role="status">{locale === 'es' ? 'No se pudo cargar la sesión de cortesía.' : 'Complimentary session status is unavailable.'}</p> : null}
       {data.status === 'ok' && data.preferencesUnavailable ? <p role="status">{locale === 'es' ? 'No se pudieron cargar las preferencias de comunicación.' : 'Communication preferences are unavailable.'}</p> : null}
       {data.status === 'ok' && data.preferences ? (
         <section aria-labelledby="communication-preferences-heading" className="flex flex-col gap-3 rounded-lg border border-border bg-card p-6">

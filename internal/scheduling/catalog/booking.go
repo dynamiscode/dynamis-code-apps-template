@@ -18,10 +18,18 @@ type Service struct {
 	db              *sql.DB
 	auth            *identity.Service
 	refreshReminder func(context.Context, *sql.Tx, identity.WorkspaceID, BookingID, bool) error
+	now             func() time.Time
 }
 
 func NewService(db *sql.DB, auth *identity.Service) *Service {
-	return &Service{db: db, auth: auth}
+	return &Service{db: db, auth: auth, now: time.Now}
+}
+
+func (s *Service) clock() time.Time {
+	if s.now != nil {
+		return s.now().UTC()
+	}
+	return time.Now().UTC()
 }
 
 func (s *Service) SetReminderRefresher(refresh func(context.Context, *sql.Tx, identity.WorkspaceID, BookingID, bool) error) {

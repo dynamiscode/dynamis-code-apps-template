@@ -15,6 +15,7 @@ import { Route as CustomerGrantsRouteImport } from './routes/customer-grants'
 import { Route as DevGalleryRouteImport } from './routes/dev-gallery'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as MfaRouteImport } from './routes/mfa'
+import { Route as MyBookingsRouteImport } from './routes/my-bookings'
 import { Route as NotificationsRouteImport } from './routes/notifications'
 import { Route as PasswordResetRouteImport } from './routes/password-reset'
 import { Route as SetupRouteImport } from './routes/setup'
@@ -163,6 +164,11 @@ const LoginRoute = LoginRouteImport.update({
 const MfaRoute = MfaRouteImport.update({
   id: '/mfa',
   path: '/mfa',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const MyBookingsRoute = MyBookingsRouteImport.update({
+  id: '/my-bookings',
+  path: '/my-bookings',
   getParentRoute: () => rootRouteImport,
 } as any)
 const NotificationsRoute = NotificationsRouteImport.update({
@@ -893,6 +899,7 @@ export interface FileRoutesByFullPath {
   '/dev-gallery': typeof DevGalleryRoute
   '/login': typeof LoginRoute
   '/mfa': typeof MfaRoute
+  '/my-bookings': typeof MyBookingsRoute
   '/notifications': typeof NotificationsRoute
   '/password-reset': typeof PasswordResetRouteWithChildren
   '/setup': typeof SetupRoute
@@ -1019,6 +1026,7 @@ export interface FileRoutesByTo {
   '/dev-gallery': typeof DevGalleryRoute
   '/login': typeof LoginRoute
   '/mfa': typeof MfaRoute
+  '/my-bookings': typeof MyBookingsRoute
   '/notifications': typeof NotificationsRoute
   '/password-reset': typeof PasswordResetRouteWithChildren
   '/setup': typeof SetupRoute
@@ -1139,6 +1147,7 @@ export interface FileRoutesById {
   '/dev-gallery': typeof DevGalleryRoute
   '/login': typeof LoginRoute
   '/mfa': typeof MfaRoute
+  '/my-bookings': typeof MyBookingsRoute
   '/notifications': typeof NotificationsRoute
   '/password-reset': typeof PasswordResetRouteWithChildren
   '/setup': typeof SetupRoute
@@ -1268,6 +1277,7 @@ export interface FileRouteTypes {
     | '/dev-gallery'
     | '/login'
     | '/mfa'
+    | '/my-bookings'
     | '/notifications'
     | '/password-reset'
     | '/setup'
@@ -1394,6 +1404,7 @@ export interface FileRouteTypes {
     | '/dev-gallery'
     | '/login'
     | '/mfa'
+    | '/my-bookings'
     | '/notifications'
     | '/password-reset'
     | '/setup'
@@ -1513,6 +1524,7 @@ export interface FileRouteTypes {
     | '/dev-gallery'
     | '/login'
     | '/mfa'
+    | '/my-bookings'
     | '/notifications'
     | '/password-reset'
     | '/setup'
@@ -1641,6 +1653,7 @@ export interface RootRouteChildren {
   DevGalleryRoute: typeof DevGalleryRoute
   LoginRoute: typeof LoginRoute
   MfaRoute: typeof MfaRoute
+  MyBookingsRoute: typeof MyBookingsRoute
   NotificationsRoute: typeof NotificationsRoute
   PasswordResetRoute: typeof PasswordResetRouteWithChildren
   SetupRoute: typeof SetupRoute
@@ -1703,6 +1716,13 @@ declare module '@tanstack/react-router' {
       path: '/mfa'
       fullPath: '/mfa'
       preLoaderRoute: typeof MfaRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/my-bookings': {
+      id: '/my-bookings'
+      path: '/my-bookings'
+      fullPath: '/my-bookings'
+      preLoaderRoute: typeof MyBookingsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/notifications': {
@@ -2986,6 +3006,7 @@ const rootRouteChildren: RootRouteChildren = {
   DevGalleryRoute: DevGalleryRoute,
   LoginRoute: LoginRoute,
   MfaRoute: MfaRoute,
+  MyBookingsRoute: MyBookingsRoute,
   NotificationsRoute: NotificationsRoute,
   PasswordResetRoute: PasswordResetRouteWithChildren,
   SetupRoute: SetupRoute,

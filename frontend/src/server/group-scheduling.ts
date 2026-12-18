@@ -4,10 +4,19 @@ import { loadAuthedGet } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
-const rosterSchema = z.object({ reservations: z.array(z.object({ clientId: z.string(), clientName: z.string(), status: z.string() })) })
+const eventSchema = z.object({ id: z.string(), status: z.enum(['attended', 'absent']), reason: z.string(), actorUserId: z.string().optional(), createdAt: z.string() })
+const reservationSchema = z.object({
+  id: z.string(), clientId: z.string(), clientName: z.string(), status: z.string(),
+  courtesyState: z.enum(['none', 'held', 'released', 'used']),
+  attendance: z.enum(['', 'attended', 'absent']),
+  attendanceEvents: z.array(eventSchema),
+})
+const rosterSchema = z.object({ reservations: z.array(reservationSchema), canAttend: z.boolean(), canCorrect: z.boolean() })
+
+export type GroupRosterReservation = z.infer<typeof reservationSchema>
 
 export type GroupRosterResult =
-  | { status: 'ok'; reservations: z.infer<typeof rosterSchema>['reservations'] }
+  | { status: 'ok'; reservations: z.infer<typeof rosterSchema>['reservations']; canAttend: boolean; canCorrect: boolean }
   | { status: 'signed-out' | 'denied' | 'unavailable' }
 
 export const loadGroupRoster = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
@@ -21,6 +30,5 @@ export const loadGroupRoster = createServerFn({ method: 'GET' }).middleware([ses
     }, { onUnauthorized: () => clearSessionCookies() })
     if (result.status !== 'ok') return result
     const parsed = rosterSchema.safeParse(result.data)
-    return parsed.success ? { status: 'ok' as const, reservations: parsed.data.reservations } : { status: 'unavailable' as const }
+    return parsed.success ? { status: 'ok' as const, reservations: parsed.data.reservations, canAttend: parsed.data.canAttend, canCorrect: parsed.data.canCorrect } : { status: 'unavailable' as const }
   })
-
