@@ -135,12 +135,13 @@ export const Route = createFileRoute('/workspaces/$workspaceId/clients/$clientId
         throw redirect({ href: `/login?return_to=${encodeURIComponent(returnTo)}` })
       }
       if (result.status === 'ok') {
+        const clientId = result.context.client.id
         const bookings = await loadClientBookings({ data: {
-          workspaceId, clientId: params.clientId, period: deps.bookings ? deps.period : 'upcoming',
+          workspaceId, clientId, period: deps.bookings ? deps.period : 'upcoming',
           page: deps.bookings ? deps.bookingPage : 1, limit: deps.bookings ? 20 : 5,
         } })
         if (bookings.status === 'signed-out') throw redirect({ href: `/login?return_to=${encodeURIComponent(returnTo)}` })
-{{if .Clients}}        const cases = await loadReviewQueue({ data: { workspaceId, status: 'open', assigneeId: '', clientId: params.clientId, page: 1 } })
+{{if .Clients}}        const cases = await loadReviewQueue({ data: { workspaceId, status: 'open', assigneeId: '', clientId, page: 1 } })
         return { ...result, bookings, cases, headTitle: result.context.client.displayName }
 {{else}}        return { ...result, bookings, headTitle: result.context.client.displayName }
 {{end}}

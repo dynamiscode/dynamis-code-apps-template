@@ -480,7 +480,7 @@ describe('public intake native', () => {
   })
 
   test('preserves selected offering and draft when the option is unavailable', async () => {
-    const response = await handlePublicIntakeNative(intakeRequest({ name: 'Ada', email: 'ada@example.test', notes: 'Draft notes', entryId: '1', priceId: '2', entryRevision: '1', priceRevision: '1', requestKey: '0123456789abcdef0123456789abcdef', offeringName: 'Consultation' }), 'tok123')
+    const response = await handlePublicIntakeNative(intakeRequest({ name: 'Ada', email: 'ada@example.test', notes: 'Draft notes', entryId: '1', priceId: '2', entryRevision: '1', priceRevision: '1', requestKey: 'request-key-for-offering-tests-0001', offeringName: 'Consultation' }), 'tok123')
     const html = await response.text()
     expect(html).toContain('Consultation')
     expect(html).toContain('Draft notes')
@@ -490,10 +490,10 @@ describe('public intake native', () => {
 
   test('submits the reviewed offering and revisions', async () => {
     state.intakeOfferings = [{ entryId: 1, priceId: 2, entryRevision: 3, priceRevision: 4, name: 'Consultation', mode: 'manual', amount: null, currency: 'USD', variant: 'Standard', eligibility: '' }]
-    const response = await handlePublicIntakeNative(intakeRequest({ name: 'Ada', email: 'ada@example.test', consent: 'on', entryId: '1', priceId: '2', entryRevision: '3', priceRevision: '4', requestKey: '0123456789abcdef0123456789abcdef' }), 'tok123')
+    const response = await handlePublicIntakeNative(intakeRequest({ name: 'Ada', email: 'ada@example.test', consent: 'on', entryId: '1', priceId: '2', entryRevision: '3', priceRevision: '4', requestKey: 'request-key-for-offering-tests-0001' }), 'tok123')
     expect(response.status).toBe(200)
     const submitted = JSON.parse(calls.find((call) => call.path === '/_internal/ui/v1/intake/submit').body)
-    expect(submitted).toMatchObject({ entryId: 1, priceId: 2, entryRevision: 3, priceRevision: 4, requestKey: '0123456789abcdef0123456789abcdef' })
+    expect(submitted).toMatchObject({ entryId: 1, priceId: 2, entryRevision: 3, priceRevision: 4, requestKey: 'request-key-for-offering-tests-0001' })
   })
 
   test('validation failure re-renders drafts and field errors', async () => {

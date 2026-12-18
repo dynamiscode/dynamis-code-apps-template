@@ -281,7 +281,7 @@ func TestSSRRemainingNativeFormsNoJavaScript(t *testing.T) {
 			// stays on the no-JS tab. Outcome assertions unchanged.
 			clientPath := fmt.Sprintf("%s/clients/%d", ws, clientID)
 			navigate(t, etab, origin+clientPath)
-			waitVisible(t, etab, `textarea[name="text"]`)
+			waitVisible(t, etab, `#timeline-text`)
 			eventuallyWithin(t, etab, `(() => { const b = [...document.querySelectorAll('button')].find((x) => x.textContent.trim() === 'Edit'); return !!b && Object.keys(b).some((k) => k.startsWith('__reactProps')); })()`, "client page did not hydrate", navigationWait)
 			click(t, etab, `//dt[normalize-space()="Display name"]/following-sibling::dd[1]//button[normalize-space()="Edit"]`)
 			waitVisible(t, etab, `form:has(input[name="field"][value="display_name"]) input[name="value"]`)
@@ -291,21 +291,21 @@ func TestSSRRemainingNativeFormsNoJavaScript(t *testing.T) {
 			// (the native PRG flow reloaded implicitly); reload and assert
 			// the same saved name is presented.
 			navigate(t, etab, origin+clientPath)
-			waitVisible(t, etab, `textarea[name="text"]`)
+			waitVisible(t, etab, `#timeline-text`)
 			eventually(t, etab, bodyHas("Ada Browser"), "client field save failed")
 			navigate(t, tab, origin+clientPath)
-			waitVisible(t, tab, `textarea[name="text"]`)
-			fill(t, tab, `textarea[name="text"]`, "Browser timeline note")
-			click(t, tab, `form:has(textarea[name="text"]) button[type="submit"]`)
+			waitVisible(t, tab, `#timeline-text`)
+			fill(t, tab, `#timeline-text`, "Browser timeline note")
+			click(t, tab, `form:has(#timeline-text) button[type="submit"]`)
 			eventually(t, tab, bodyHas("Browser timeline note"), "timeline add failed")
-			fill(t, tab, `textarea[name="text"]`, "   ")
-			click(t, tab, `form:has(textarea[name="text"]) button[type="submit"]`)
+			fill(t, tab, `#timeline-text`, "   ")
+			click(t, tab, `form:has(#timeline-text) button[type="submit"]`)
 			waitVisible(t, tab, `[role="alert"]`)
 
 			// Client archive via the enhanced confirm section, then unarchive
 			// via its (always-rendered) form in the same enhanced tab.
 			navigate(t, etab, origin+clientPath)
-			waitVisible(t, etab, `textarea[name="text"]`)
+			waitVisible(t, etab, `#timeline-text`)
 			eventuallyWithin(t, etab, `(() => { const b = [...document.querySelectorAll('button')].find((x) => x.textContent.trim() === 'Archive'); return !!b && Object.keys(b).some((k) => k.startsWith('__reactProps')); })()`, "client page did not hydrate", navigationWait)
 			click(t, etab, `//button[normalize-space()="Archive"]`)
 			waitVisible(t, etab, `[role="alertdialog"]`)
@@ -315,11 +315,11 @@ func TestSSRRemainingNativeFormsNoJavaScript(t *testing.T) {
 			// Enhanced client mutations do not refetch the detail query in
 			// place (see field save above); reload before asserting.
 			navigate(t, etab, origin+clientPath)
-			waitVisible(t, etab, `textarea[name="text"]`)
+			waitVisible(t, etab, `#timeline-text`)
 			eventually(t, etab, bodyHas("This client is archived"), "client archive failed")
 			click(t, etab, `form:has(input[name="operation"][value="unarchive"]) button[type="submit"]`)
 			navigate(t, etab, origin+clientPath)
-			waitVisible(t, etab, `textarea[name="text"]`)
+			waitVisible(t, etab, `#timeline-text`)
 			eventually(t, etab, fmt.Sprintf(`!document.body.innerText.includes(%s)`, jsString("This client is archived")), "client unarchive failed")
 
 			// Admin allowances: raise the owner session to MFA level in the DB

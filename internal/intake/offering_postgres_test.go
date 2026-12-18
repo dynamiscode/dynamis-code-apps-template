@@ -48,7 +48,7 @@ func TestPostgresOfferingConcurrentRetry(t *testing.T) {
 		t.Fatalf("offerings: %+v %v", offerings, err)
 	}
 	o := offerings[0]
-	input := Submission{DisplayName: "Visitor", Email: "visitor@example.test", Consent: true, EntryID: o.EntryID, PriceID: o.PriceID, EntryRevision: o.EntryRevision, PriceRevision: o.PriceRevision, RequestKey: "0123456789abcdef0123456789abcdef"}
+	input := Submission{DisplayName: "Visitor", Email: "visitor@example.test", Consent: true, EntryID: o.EntryID, PriceID: o.PriceID, EntryRevision: o.EntryRevision, PriceRevision: o.PriceRevision, RequestKey: "request-key-for-offering-tests-0004"}
 	start := make(chan struct{})
 	results := make(chan error, 2)
 	for range 2 {

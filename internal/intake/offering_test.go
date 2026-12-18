@@ -76,7 +76,7 @@ func TestPublishedOfferingSubmission(t *testing.T) {
 		t.Fatalf("offerings: %+v %v", offerings, err)
 	}
 	offering := offerings[0]
-	input := Submission{DisplayName: "Visitor", Email: "visitor@example.test", Consent: true, EntryID: offering.EntryID, PriceID: offering.PriceID, EntryRevision: offering.EntryRevision, PriceRevision: offering.PriceRevision, RequestKey: "0123456789abcdef0123456789abcdef"}
+	input := Submission{DisplayName: "Visitor", Email: "visitor@example.test", Consent: true, EntryID: offering.EntryID, PriceID: offering.PriceID, EntryRevision: offering.EntryRevision, PriceRevision: offering.PriceRevision, RequestKey: "request-key-for-offering-tests-0002"}
 	stale := input
 	stale.PriceRevision++
 	if err := s.Submit(ctx, token, stale, identity.AuditContext{}); !errors.Is(err, ErrNotFound) {
@@ -218,7 +218,7 @@ func TestPublishedOfferingSubmission(t *testing.T) {
 	if _, err := db.Exec(`UPDATE catalog_entries SET archived_at = '2026-01-01' WHERE id = ?`, entry.ID); err != nil {
 		t.Fatal(err)
 	}
-	input.RequestKey = "fedcba9876543210fedcba9876543210"
+	input.RequestKey = "request-key-for-offering-tests-0003"
 	if err := s.Submit(ctx, token, input, identity.AuditContext{}); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("archived: %v", err)
 	}

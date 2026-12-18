@@ -3,6 +3,7 @@ package catalog
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"strconv"
 
 	"example.com/dynamis-code/apps-template/internal/clients"
@@ -38,13 +39,28 @@ type exportGroupAttendanceEvent struct {
 func (e GroupExportSource) ExportSection(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspace identity.WorkspaceID, limit int) (map[string]any, int, error) {
 	for _, permission := range []identity.Permission{"bookings:read", "scheduling_resources:read", "catalog_entries:read"} {
 		plan, err := e.Service.auth.PlanResourceAccessInTx(ctx, tx, actor, workspace, permission)
-		if err != nil || !plan.Allows(identity.ResourceAttributes{}) {
+		if errors.Is(err, identity.ErrForbidden) {
+			plan, err = e.Service.auth.PlanOwnerRecoveryAccessInTx(ctx, tx, actor, workspace, permission)
+		}
+		if errors.Is(err, identity.ErrForbidden) {
+			return nil, 0, nil
+		}
+		if err != nil {
+			return nil, 0, err
+		}
+		if !plan.Allows(identity.ResourceAttributes{}) {
 			return nil, 0, identity.ErrForbidden
 		}
 	}
 	clientPlan, err := e.Service.auth.PlanResourceAccessInTx(ctx, tx, actor, workspace, "clients:read")
+	if errors.Is(err, identity.ErrForbidden) {
+		clientPlan, err = e.Service.auth.PlanOwnerRecoveryAccessInTx(ctx, tx, actor, workspace, "clients:read")
+	}
+	if errors.Is(err, identity.ErrForbidden) {
+		return nil, 0, nil
+	}
 	if err != nil {
-		return nil, 0, identity.ErrForbidden
+		return nil, 0, err
 	}
 	memberPlan, memberErr := e.Service.auth.PlanResourceAccessInTx(ctx, tx, actor, workspace, "members:read")
 	readMembers := memberErr == nil && memberPlan.Allows(identity.ResourceAttributes{})

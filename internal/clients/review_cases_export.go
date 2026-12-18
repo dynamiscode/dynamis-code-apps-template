@@ -3,6 +3,7 @@ package clients
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"strings"
 
 	"example.com/dynamis-code/apps-template/internal/identity"
@@ -15,10 +16,22 @@ type ReviewCasesExportSource struct{ *Service }
 // ExportSection adds cases and their referenced timeline entries to the bounded export.
 func (s ReviewCasesExportSource) ExportSection(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspaceID identity.WorkspaceID, limit int) (map[string]any, int, error) {
 	casesPlan, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, "review_cases:read")
+	if errors.Is(err, identity.ErrForbidden) {
+		casesPlan, err = s.auth.PlanOwnerRecoveryAccessInTx(ctx, tx, actor, workspaceID, "review_cases:read")
+	}
+	if errors.Is(err, identity.ErrForbidden) && actor.Role == identity.Owner {
+		return nil, 0, nil
+	}
 	if err != nil {
 		return nil, 0, err
 	}
 	clientsPlan, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, clientRead)
+	if errors.Is(err, identity.ErrForbidden) {
+		clientsPlan, err = s.auth.PlanOwnerRecoveryAccessInTx(ctx, tx, actor, workspaceID, clientRead)
+	}
+	if errors.Is(err, identity.ErrForbidden) && actor.Role == identity.Owner {
+		return nil, 0, nil
+	}
 	if err != nil {
 		return nil, 0, err
 	}

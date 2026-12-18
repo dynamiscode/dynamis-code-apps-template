@@ -134,13 +134,14 @@ export const Route = createFileRoute('/workspaces/$workspaceId/clients/$clientId
     // loadClientDetail collapses 403/404 to 'denied'; both surface as not-found.
     if (result.status === 'denied') throw notFound()
     if (result.status === 'ok') {
+      const clientId = result.context.client.id
       const bookings = await loadClientBookings({ data: {
-        workspaceId: Number(params.workspaceId), clientId: params.clientId,
+        workspaceId: Number(params.workspaceId), clientId,
         period: deps.bookings ? deps.period : 'upcoming', page: deps.bookings ? deps.bookingPage : 1,
         limit: deps.bookings ? 20 : 5,
       } })
       if (bookings.status === 'signed-out') throwSignedOut({ returnTo })
-      await context.queryClient.query(reviewQueueOptions({ workspaceId: Number(params.workspaceId), status: 'open', assigneeId: '', clientId: params.clientId, page: 1 }))
+      await context.queryClient.query(reviewQueueOptions({ workspaceId: Number(params.workspaceId), status: 'open', assigneeId: '', clientId, page: 1 }))
       return { ...result, bookings, headTitle: result.context.client.displayName }
     }
     return result
@@ -211,7 +212,8 @@ function ClientDetailPage() {
     clientDetailOptions({ workspaceId: Number(params.workspaceId), clientId: params.clientId, timelinePage: search.timeline_page }),
   )
   const data = queryData.status === 'ok' ? queryData : loaderData
-  const { data: cases } = useSuspenseQuery(reviewQueueOptions({ workspaceId: Number(params.workspaceId), status: 'open', assigneeId: '', clientId: params.clientId, page: 1 }))
+  const clientId = data.status === 'ok' ? (data.context.client.id || params.clientId) : params.clientId
+  const { data: cases } = useSuspenseQuery(reviewQueueOptions({ workspaceId: Number(params.workspaceId), status: 'open', assigneeId: '', clientId, page: 1 }))
   const locale = useLocale()
   const baseLabels = LABELS[locale]
   const queryClient = useQueryClient()
@@ -232,7 +234,6 @@ function ClientDetailPage() {
   const labels = applyWorkspaceTerms(baseLabels, locale, context?.workItemLabelSingular, context?.workItemLabelPlural)
   if (!context) return null
   const workspaceId = context.workspaceId
-  const clientId = context.client.id || params.clientId
   const csrf = data.status === 'ok' ? (data.csrf ?? '') : ''
   const version = context.client.version
   const base = `/workspaces/${encodeURIComponent(params.workspaceId)}`
