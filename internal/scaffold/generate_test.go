@@ -30,6 +30,7 @@ func TestGeneratedCatalogRegistrationSelectsOneScheduleListAdapter(t *testing.T)
 			Clients:      slices.Contains(selected, CapabilityClients),
 			Catalog:      hasCatalog,
 			Transactions: slices.Contains(selected, CapabilityTransactions),
+			Onboarding:   slices.Contains(selected, CapabilityOnboarding),
 			Finance:      slices.Contains(selected, CapabilityFinance),
 		}
 
@@ -86,6 +87,29 @@ func TestGeneratedCatalogRegistrationSelectsOneScheduleListAdapter(t *testing.T)
 				}
 			}
 		})
+	}
+}
+
+func TestGenerateOnboardingCapability(t *testing.T) {
+	for _, enabled := range []bool{false, true} {
+		selected := []CapabilityID{CapabilityCore, CapabilityIdentity, CapabilityAgent, CapabilityClients, CapabilityTransactions}
+		if enabled {
+			selected = append(selected, CapabilityOnboarding)
+		}
+		destination := filepath.Join(t.TempDir(), "app")
+		input := Input{Destination: destination, Name: "Test", Module: "example.com/test/app", RepositoryURL: "https://example.com/app", SecurityURL: "https://example.com/security", Maintainer: "@example", SourceURL: "https://example.com/template", Version: "0.1.0", Commit: strings.Repeat("a", 40), Capabilities: selected}
+		if err := Generate(context.Background(), input); err != nil {
+			t.Fatal(err)
+		}
+		for _, path := range []string{"internal/clients/onboarding.go", "internal/transactions/onboarding.go", "frontend/src/components/ClientOnboardingChecklist.tsx", "internal/appmodules/clients/migrations/migrations/template_20200101000254_69eb01a2-29b6-46b2-8c12-2b7f1e3b0231_onboarding.sql"} {
+			_, err := os.Stat(filepath.Join(destination, path))
+			if enabled && err != nil {
+				t.Fatalf("enabled: %s: %v", path, err)
+			}
+			if !enabled && !os.IsNotExist(err) {
+				t.Fatalf("disabled: %s: %v", path, err)
+			}
+		}
 	}
 }
 

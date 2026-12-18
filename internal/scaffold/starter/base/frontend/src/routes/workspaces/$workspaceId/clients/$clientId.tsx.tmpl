@@ -10,6 +10,8 @@ import { NumberInput } from '../../../../components/ui/number-input'
 import { Textarea } from '../../../../components/ui/textarea'
 import { Button, buttonVariants } from '../../../../components/ui/button'
 import { Checkbox } from '../../../../components/ui/checkbox'
+{{if .Onboarding}}import { ClientOnboardingChecklist } from '../../../../components/ClientOnboardingChecklist'
+{{end}}
 import { Timeline, TimelineConnector, TimelineDescription, TimelineItem, TimelineMarker, TimelineTime, TimelineTitle } from '../../../../components/ui/timeline'
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
@@ -442,6 +444,8 @@ function ClientDetailPage() {
         {cases.queue.canCreate && cases.queue.eligibleAssignees.length > 0 && <a className="underline" href={`${base}/review-cases/new?clientId=${encodeURIComponent(clientId)}`}>{locale === 'es' ? 'Crear caso' : 'Create case'}</a>}
       </section>}
 
+{{if .Onboarding}}      {context.onboarding ? <ClientOnboardingChecklist state={context.onboarding} canUpdate={Boolean(context.canUpdateOnboarding) && !archived} transactions={Boolean(context.onboardingTransactions)} actionPath={native.actionPath} workspacePath={base} csrf={csrf} locale={locale} engagements={context.engagements} /> : null}
+{{end}}
       <section aria-labelledby="client-timeline-heading" className={`${cardClass} p-6`}>
         <h2 id="client-timeline-heading" className="text-xl font-bold">{labels.timeline}</h2>
         {context.timeline.length === 0 ? (

@@ -28,6 +28,7 @@ import { throwSignedOut } from '../../../../lib/auth-redirects'
 import { headingPageClass, headingSectionClass } from '../../../../lib/table-classes'
 import { UndoToast } from '../../../../components/UndoToast'
 import { AskAIButton } from '../../../../components/AskAIButton'
+import { ClientOnboardingChecklist } from '../../../../components/ClientOnboardingChecklist'
 import { Checkbox } from '../../../../components/ui/checkbox'
 import { Timeline, TimelineConnector, TimelineDescription, TimelineItem, TimelineMarker, TimelineTime, TimelineTitle } from '../../../../components/ui/timeline'
 
@@ -493,6 +494,7 @@ function ClientDetailPage() {
         <a className="underline" href={`${base}/review-cases?clientId=${encodeURIComponent(clientId)}`}>{locale === 'es' ? 'Ver historial de casos' : 'View case history'}</a>
         {cases.queue.canCreate && cases.queue.eligibleAssignees.length > 0 && <a className="underline" href={`${base}/review-cases/new?clientId=${encodeURIComponent(clientId)}`}>{locale === 'es' ? 'Crear caso' : 'Create case'}</a>}
       </section>}
+      {context.onboarding ? <ClientOnboardingChecklist state={context.onboarding} canUpdate={Boolean(context.canUpdateOnboarding) && !archived} transactions={Boolean(context.onboardingTransactions)} actionPath={native.actionPath} workspacePath={base} csrf={csrf} locale={locale} engagements={context.engagements} /> : null}
 
       <section aria-labelledby="client-timeline-heading" className="flex flex-col rounded-lg border border-border bg-card p-6 shadow-card">
         <h2 id="client-timeline-heading" className="text-xl font-bold">{labels.timeline}</h2>
