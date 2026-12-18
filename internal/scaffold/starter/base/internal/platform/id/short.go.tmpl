@@ -49,6 +49,7 @@ const (
 	TypeClientFieldOption    TypeCode = "client_field_option"
 	TypeClientEvent          TypeCode = "client_event"
 	TypeClientTimelineEntry  TypeCode = "client_timeline_entry"
+	TypeReviewCase           TypeCode = "review_case"
 	TypeEngagementStage      TypeCode = "engagement_stage"
 	TypeEngagement           TypeCode = "engagement"
 )
@@ -68,7 +69,7 @@ func TypeCodes() []TypeCode {
 		TypeWebhookEvent, TypeJob, TypeInvitation, TypeManagedWorkspaceInvitation, TypeManagedGrantProposal, TypeManagementPreset, TypeMember, TypeToken,
 		TypePublicLink, TypeSCIMToken, TypeOAuthClient, TypeOAuthGrant, TypeItemEvent,
 		TypeNotification, TypeMFAPasskey, TypeAuditEvent, TypeUser,
-		TypeClient, TypeClientField, TypeClientFieldOption, TypeClientEvent, TypeClientTimelineEntry, TypeEngagementStage, TypeEngagement,
+		TypeClient, TypeClientField, TypeClientFieldOption, TypeClientEvent, TypeClientTimelineEntry, TypeReviewCase, TypeEngagementStage, TypeEngagement,
 		TypeAIConversation, TypeAIMessage, TypeAIRun, TypeAIApproval, TypeFinanceAccount, TypeFinanceMovement,
 	}
 }

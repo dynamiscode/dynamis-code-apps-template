@@ -1,0 +1,47 @@
+import { createFileRoute } from '@tanstack/react-router'
+import { useSuspenseQuery } from '@tanstack/react-query'
+import { z } from 'zod'
+import { reviewDetailOptions } from '../../../../server/review-cases'
+import { parseRouteId } from '../../../../lib/route-id'
+import { throwSignedOut } from '../../../../lib/auth-redirects'
+import { useLabels } from '../../../../lib/locale'
+import { REVIEW_CASE_LABELS } from '../../../../lib/review-case-labels'
+function StatePage({ title, text }: { title: string; text: string }) { return <main role="alert"><h1>{title}</h1><p>{text}</p></main> }
+
+const searchSchema = z.object({ status: z.enum(['open', 'resolved']).catch('open').prefault('open'), assigneeId: z.string().catch('').prefault(''), clientId: z.string().catch('').prefault(''), page: z.coerce.number().int().positive().catch(1).prefault(1) })
+export const Route = createFileRoute('/workspaces/$workspaceId/review-cases/$caseId')({
+  validateSearch: searchSchema,
+  loader: async ({ params, context }) => {
+    const workspaceId = parseRouteId(params.workspaceId)
+    if (workspaceId === null) return { status: 'denied' as const }
+    const result = await context.queryClient.query(reviewDetailOptions({ workspaceId, caseId: params.caseId }))
+    if (result.status === 'signed-out') throwSignedOut({ returnTo: `/workspaces/${params.workspaceId}/review-cases/${params.caseId}` })
+    return result
+  },
+  component: ReviewCasePage,
+})
+
+function ReviewCasePage() {
+  const labels = useLabels(REVIEW_CASE_LABELS)
+  const { workspaceId, caseId } = Route.useParams()
+  const search = Route.useSearch()
+  const id = parseRouteId(workspaceId)
+  if (id === null) return <StatePage title={labels.unavailable} text={labels.denied} />
+  return <ReviewCaseDetail workspaceId={workspaceId} id={id} caseId={caseId} search={search} />
+}
+
+function ReviewCaseDetail({ workspaceId, id, caseId, search }: { workspaceId: string; id: number; caseId: string; search: z.infer<typeof searchSchema> }) {
+  const { data } = useSuspenseQuery(reviewDetailOptions({ workspaceId: id, caseId }))
+  const labels = useLabels(REVIEW_CASE_LABELS)
+  if (data.status !== 'ok') return <StatePage title={labels.unavailable} text={labels.denied} />
+  const value = data.detail.case
+  const root = `/workspaces/${encodeURIComponent(workspaceId)}`
+  const context = new URLSearchParams({ ...search, page: String(search.page) })
+  return <main className="max-w-2xl space-y-5">
+    <a className="underline underline-offset-4" href={`${root}/review-cases?${context}`}>{labels.backCases}</a><h1 className="text-2xl font-semibold">{labels.detail}</h1>
+    <dl className="space-y-3"><div><dt className="font-semibold">{labels.reason}</dt><dd>{value.reason}</dd></div><div><dt className="font-semibold">{labels.nextAction}</dt><dd>{value.nextAction}</dd></div><div><dt className="font-semibold">{labels.assignee}</dt><dd>{data.detail.assigneeName || (value.assigneeId === data.detail.currentUserId ? labels.you : labels.noAssignee)}</dd></div><div><dt className="font-semibold">{labels.state}</dt><dd>{value.resolvedAt ? labels.resolved : labels.open}</dd></div>{value.resolvedAt && <div><dt className="font-semibold">{labels.resolution}</dt><dd>{value.resolution}</dd></div>}</dl>
+    <p><a className="underline underline-offset-4" href={`${root}/clients/${encodeURIComponent(value.clientId)}`}>{labels.returnClient}</a></p>
+    {value.sourceId && <p><a className="underline underline-offset-4" href={`${root}/clients/${encodeURIComponent(value.clientId)}?timeline_page=${data.detail.sourcePage}#timeline-${encodeURIComponent(value.sourceId)}`}>{labels.source}</a></p>}
+    {data.detail.canResolve && <p><a className="underline underline-offset-4" href={`${root}/review-cases/${encodeURIComponent(caseId)}/resolve?${context}`}>{labels.resolve}</a></p>}
+  </main>
+}
