@@ -377,16 +377,16 @@ func (h *Handler) schedulingContext(w http.ResponseWriter, r *http.Request) {
 			canUpdateOnly = facts[permissionSchedulingUpdate] && facts[identity.MembersRead]
 		}
 	}
-	canMoveBooking := facts[permissionBookingsUpdate] && facts[permissionBookingsRead] && facts[permissionWorkingHoursRead] && facts[permissionSchedulingRead] && h.useCaseExposed("scheduling_booking_move_v1")
-	canSetBookingStatus := facts[permissionBookingsUpdate] && facts[permissionSchedulingRead] && h.useCaseExposed("scheduling_booking_status_set_v1")
+	canMoveBooking := facts[permissionBookingsUpdate] && facts[permissionBookingsRead] && facts[permissionWorkingHoursRead] && facts[permissionSchedulingRead]{{if .Clients}} && h.useCaseExposed("scheduling_booking_move_v1"){{end}}
+	canSetBookingStatus := facts[permissionBookingsUpdate] && facts[permissionSchedulingRead]{{if .Clients}} && h.useCaseExposed("scheduling_booking_status_set_v1"){{end}}
 	facts[permissionSchedulingRead] = facts[permissionSchedulingRead] && h.useCaseExposed("scheduling_resources_list_v1")
 	facts[permissionSchedulingCreate] = facts[permissionSchedulingCreate] && h.useCaseExposed("scheduling_resource_create_v1")
 	facts[permissionSchedulingUpdate] = facts[permissionSchedulingUpdate] && h.useCaseExposed("scheduling_resource_update_v1")
 	canUpdateTimeZone := facts[permissionWorkingHoursUpdate] && h.useCaseExposed("scheduling_timezone_set_v1")
 	facts[permissionWorkingHoursUpdate] = facts[permissionWorkingHoursUpdate] && facts[permissionSchedulingRead] && h.useCaseExposed("scheduling_hours_set_v1")
-	facts[permissionBookingsRead] = facts[permissionBookingsRead] && h.useCaseExposed("scheduling_bookings_list_v1")
+{{if .Clients}}	facts[permissionBookingsRead] = facts[permissionBookingsRead] && h.useCaseExposed("scheduling_bookings_list_v1")
 	facts[permissionBookingsCreate] = facts[permissionBookingsCreate] && h.useCaseExposed("scheduling_booking_create_v1")
-	facts[permissionBookingsUpdate] = canMoveBooking || canSetBookingStatus || (facts[permissionBookingsUpdate] && h.useCaseExposed("scheduling_booking_engagement_set_v1"))
+{{end}}	facts[permissionBookingsUpdate] = canMoveBooking || canSetBookingStatus{{if .Clients}} || (facts[permissionBookingsUpdate] && h.useCaseExposed("scheduling_booking_engagement_set_v1")){{end}}
 	facts[permissionCatalogEntriesRead] = facts[permissionCatalogEntriesRead] && h.useCaseExposed("catalog_list_v1")
 	facts[identity.MembersRead] = facts[identity.MembersRead] && h.useCaseExposed("workspace_members_list_v1")
 	canUpdateOnly = facts[permissionSchedulingUpdate] && facts[identity.MembersRead]

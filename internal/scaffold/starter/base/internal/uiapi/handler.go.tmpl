@@ -557,18 +557,22 @@ func newHandler(auth *identity.Service,{{if .Clients}} eng *engagement.Service,{
 	if h.schedulingResources != nil {
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/scheduling/context", h.schedulingContext)
 		if h.exposure == nil {
-			mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/scheduling/next-booking", h.schedulingNextBooking)
 			mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/scheduling", h.createSchedulingResource)
 			mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/scheduling/time-zone", h.updateSchedulingTimeZone)
 			mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/scheduling/{resourceId}/edit", h.updateSchedulingResource)
 			mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/scheduling/{resourceId}/working-hours", h.updateSchedulingHours)
+		}
+{{if .Clients}}
+		if h.exposure == nil {
+{{end}}
+			mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/scheduling/next-booking", h.schedulingNextBooking)
 			mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/scheduling/{resourceId}/bookings", h.bookScheduling)
 			mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/scheduling/{resourceId}/bookings/{bookingId}/move", h.moveSchedulingBooking)
 			mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/scheduling/{resourceId}/bookings/{bookingId}/status", h.setSchedulingBookingStatus)
 {{if .Clients}}
 			mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/scheduling/bookings/{bookingId}/engagement", h.setSchedulingBookingEngagement)
-{{end}}
 		}
+{{end}}
 	}
 {{end}}
 {{if .Clients}}

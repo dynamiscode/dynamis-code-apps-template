@@ -653,7 +653,24 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
 
                   {canCreateBooking ? (
                     <>
-                      <Button variant="secondary" size="sm" className="min-h-11 w-fit" onClick={() => { setError(null); setBookingResource(resource.id) }}>{labels.book}</Button>
+                      <noscript><details>
+                        <summary className={buttonVariants({ variant: 'secondary', size: 'sm', className: 'min-h-11 w-fit cursor-pointer' })}>{labels.book}</summary>
+                        <form method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/scheduling`} className="mt-4 flex flex-col gap-4">
+                          <input type="hidden" name="csrf" value={csrf} />
+                          <input type="hidden" name="intent" value="book" />
+                          <input type="hidden" name="resource_id" value={resource.id} />
+                          <label className={formLabelClass}>{labels.entry}<select className={FIELD_CLASS} name="entry_id" required>
+                            {entries.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
+                          </select></label>
+                          <label className={formLabelClass}>{`${labels.start} (${zone})`}<input className={FIELD_CLASS} name="start" type="datetime-local" required /></label>
+                          {engagements.length > 0 ? <label className={formLabelClass}>{labels.engagement}<select className={FIELD_CLASS} name="engagement_id">
+                            <option value="">{labels.noEngagement}</option>
+                            {engagements.map((engagement) => <option key={engagement.id} value={engagement.id}>{engagement.label}</option>)}
+                          </select></label> : null}
+                          <button className={buttonVariants({ className: 'min-h-11 w-fit' })} type="submit" disabled={entries.length === 0}>{labels.book}</button>
+                        </form>
+                      </details></noscript>
+                      <Button variant="secondary" size="sm" className="scheduling-js-only min-h-11 w-fit" onClick={() => { setError(null); setBookingResource(resource.id) }}>{labels.book}</Button>
                       <Dialog open={bookingResource === resource.id} onClose={() => { setBookingResource(null); setError(null) }} title={`${labels.book}: ${resource.name}`} closeLabel={labels.cancel} size="sm" preventClose={busy !== null}>
                         {bookingResource === resource.id && error ? <div ref={errorRef} tabIndex={-1} role="alert" className={alertVariants({ variant: 'destructive', className: 'outline-none' })}>{error}</div> : null}
                         {bookingResource === resource.id ? <BookEntryForm
@@ -689,8 +706,26 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
                     </section>
                   ) : null}
 
+                  {canUpdateHours ? <noscript><details>
+                    <summary className={buttonVariants({ variant: 'secondary', size: 'sm', className: 'min-h-11 w-fit cursor-pointer' })}>{labels.editHours}</summary>
+                    <form method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/scheduling`} className="mt-4 flex flex-col gap-4">
+                      <input type="hidden" name="csrf" value={csrf} />
+                      <input type="hidden" name="intent" value="hours" />
+                      <input type="hidden" name="resource_id" value={resource.id} />
+                      <p className={MUTED_TEXT}>{labels.hoursHelp}</p>
+                      {[...resource.workingHours, { weekday: 1, start: '', end: '' }].map((hours, index) => <fieldset key={index} className="flex flex-wrap items-end gap-3">
+                        <legend className="sr-only">{labels.range}</legend>
+                        <label className={formLabelClass}>{labels.day}<select className={FIELD_CLASS} name="weekday" defaultValue={String(hours.weekday)}>
+                          {[0, 1, 2, 3, 4, 5, 6].map((day) => <option key={day} value={day}>{labels[`day_${day}`]}</option>)}
+                        </select></label>
+                        <label className={formLabelClass}>{labels.start}<input className={FIELD_CLASS} name="start" type="time" defaultValue={hours.start} /></label>
+                        <label className={formLabelClass}>{labels.end}<input className={FIELD_CLASS} name="end" type="time" defaultValue={hours.end} /></label>
+                      </fieldset>)}
+                      <button className={buttonVariants({ className: 'min-h-11 w-fit' })} type="submit">{labels.save}</button>
+                    </form>
+                  </details></noscript> : null}
                   {canUpdateHours ? (
-                    <HoursEditor
+                    <div className="scheduling-js-only"><HoursEditor
                       resourceId={resource.id}
                       action={`/workspaces/${encodeURIComponent(params.workspaceId)}/scheduling`}
                       csrf={csrf}
@@ -705,7 +740,7 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
                           body: { hours: rows.map((row) => ({ weekday: Number(row.weekday), start: row.start, end: row.end })) },
                         })
                       }
-                    />
+                    /></div>
                   ) : null}
 
                   {canUpdateResource ? <noscript><details>
