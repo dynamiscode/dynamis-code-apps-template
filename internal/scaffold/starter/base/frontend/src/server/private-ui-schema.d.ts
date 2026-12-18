@@ -6374,6 +6374,8 @@ export interface components {
             endLabel: string;
             entryName: string;
             status: string;
+            capacity?: number;
+            confirmed?: number;
             engagementId?: string;
             engagementLabel?: string;
             history: components["schemas"]["SchedulingBookingMove"][];
@@ -6420,6 +6422,7 @@ export interface components {
             canReadHours: boolean;
             canReadBookings: boolean;
             canCreateBooking: boolean;
+            canCreateGroup?: boolean;
             canUpdateBooking: boolean;
             canChangeEngagement: boolean;
             canReadMembers: boolean;

@@ -24,14 +24,16 @@ func TestGeneratedCatalogRegistrationSelectsOneScheduleListAdapter(t *testing.T)
 		hasCatalog := slices.Contains(selected, CapabilityCatalog)
 		hasClientsCatalog := hasCatalog && slices.Contains(selected, CapabilityClients)
 		data := templateData{
-			Input:        Input{Module: "example.com/test"},
-			Agent:        slices.Contains(selected, CapabilityAgent),
-			Files:        slices.Contains(selected, CapabilityFiles),
-			Clients:      slices.Contains(selected, CapabilityClients),
-			Catalog:      hasCatalog,
-			Transactions: slices.Contains(selected, CapabilityTransactions),
-			Onboarding:   slices.Contains(selected, CapabilityOnboarding),
-			Finance:      slices.Contains(selected, CapabilityFinance),
+			Input:          Input{Module: "example.com/test"},
+			Agent:          slices.Contains(selected, CapabilityAgent),
+			Files:          slices.Contains(selected, CapabilityFiles),
+			Clients:        slices.Contains(selected, CapabilityClients),
+			CustomerGrants: slices.Contains(selected, CapabilityCustomerGrants),
+			Catalog:        hasCatalog,
+			GroupSessions:  slices.Contains(selected, CapabilityGroupSessions),
+			Transactions:   slices.Contains(selected, CapabilityTransactions),
+			Onboarding:     slices.Contains(selected, CapabilityOnboarding),
+			Finance:        slices.Contains(selected, CapabilityFinance),
 		}
 
 		data.AI = slices.Contains(selected, CapabilityAI)
