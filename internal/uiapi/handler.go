@@ -66,6 +66,7 @@ type Handler struct {
 	txnClients              transactionClients
 	transactionSettings     transactionSettingsService
 	financeAccounts         financeAccountService
+	receivables             receivableService
 	financeStripe           stripeService
 	suppliers               supplierService
 	expenseCategories       expenseCategoryService
@@ -312,6 +313,12 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/files/{fileId}/versions/{versionFileId}/content", h.fileVersionDownload)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/files/{fileId}/operation/cancel", h.fileVersionCancelUpload)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/files/{fileId}/operation/acknowledge", h.fileVersionAcknowledgeUpload)
+	}
+	if h.receivables != nil {
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/finance/receivables", h.receivablesList)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/finance/receivables", h.createReceivable)
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/finance/receivables/{receivableId}", h.receivableDetail)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/finance/receivables/{receivableId}", h.correctReceivable)
 	}
 	if h.financeAccounts != nil {
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/finance/accounts", h.financeAccountsContext)

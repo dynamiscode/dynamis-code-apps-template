@@ -190,6 +190,7 @@ function ClientDetailPage() {
     )
   }
 
+  const financeEnabled = rootData?.shell?.workspaces.some((workspace) => String(workspace.id) === params.workspaceId && workspace.features?.includes('finance') && workspace.permissions?.includes('finance_accounts:read')) ?? false
   const context = data.status === 'ok' ? data.context : null
 {{if .Clients}}  const cases = data.status === 'ok' ? data.cases : null
 {{end}}
@@ -407,6 +408,7 @@ function ClientDetailPage() {
         </section>
       ) : null}
 
+      {financeEnabled && <p><a href={`${base}/finance/receivables?clientId=${encodeURIComponent(clientId)}`}>{locale === 'es' ? 'Cuentas por cobrar de este cliente' : 'Receivables for this client'}</a></p>}
       {context.engagementsEnabled ? (
         <section aria-labelledby="engagement-heading" className={`${cardClass} p-6`}>
           <div className="flex flex-wrap items-center justify-between gap-3">

@@ -1,0 +1,524 @@
+package finance
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"strconv"
+	"strings"
+	"time"
+
+	"{{.Module}}/internal/currency"
+	"{{.Module}}/internal/identity"
+	"{{.Module}}/internal/transactions"
+)
+
+type ReceivableID int64
+
+func (v ReceivableID) String() string               { return strconv.FormatInt(int64(v), 10) }
+func (v ReceivableID) MarshalJSON() ([]byte, error) { return json.Marshal(v.String()) }
+func ParseReceivableID(value string) (ReceivableID, error) {
+	n, err := strconv.ParseInt(value, 10, 64)
+	if err != nil || n <= 0 {
+		return 0, ErrInvalidInput
+	}
+	return ReceivableID(n), nil
+}
+
+type Receivable struct {
+	ID           ReceivableID    `json:"id"`
+	ClientID     int64           `json:"clientId"`
+	EngagementID *int64          `json:"engagementId,omitempty"`
+	AmountMinor  int64           `json:"amountMinor"`
+	Currency     string          `json:"currency"`
+	IssueOn      string          `json:"issueOn"`
+	DueOn        string          `json:"dueOn"`
+	Status       string          `json:"status"`
+	AsOf         string          `json:"asOf"`
+	Revision     int64           `json:"revision"`
+	CreatedBy    identity.UserID `json:"createdBy"`
+	CreatedAt    string          `json:"createdAt"`
+}
+type ReceivableRevision struct {
+	Revision    int64           `json:"revision"`
+	AmountMinor int64           `json:"amountMinor"`
+	Currency    string          `json:"currency"`
+	IssueOn     string          `json:"issueOn"`
+	DueOn       string          `json:"dueOn"`
+	Reason      string          `json:"reason"`
+	Canceled    bool            `json:"canceled"`
+	CreatedBy   identity.UserID `json:"createdBy"`
+	CreatedAt   string          `json:"createdAt"`
+}
+type ReceivableInput struct {
+	ClientID                                                       int64
+	EngagementID                                                   *int64
+	Amount, Currency, Locale, IssueOn, DueOn, Reason, OperationKey string
+}
+type ReceivableCorrection struct {
+	Amount, Currency, Locale, IssueOn, DueOn, Reason, OperationKey string
+	Cancel                                                         bool
+	ExpectedRevision                                               int64
+}
+
+func validReceivableDate(value string) bool {
+	t, err := time.Parse("2006-01-02", value)
+	return err == nil && t.Format("2006-01-02") == value
+}
+func validateReceivable(amount, code, locale, issue, due, key string) (int64, error) {
+	if !validReceivableDate(issue) || (due != "" && (!validReceivableDate(due) || due < issue)) || key == "" || !validText(key, 200) {
+		return 0, ErrInvalidInput
+	}
+	n, err := transactions.ParseAmount(amount, code, locale)
+	if err != nil || n <= 0 {
+		return 0, ErrInvalidInput
+	}
+	return n, nil
+}
+func (s *Service) receivableAccess(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspace identity.WorkspaceID, permission identity.Permission) error {
+	if err := s.authorize(ctx, tx, actor, workspace, permission); err != nil {
+		return err
+	}
+	plan, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspace, "currencies:read")
+	if err != nil {
+		return err
+	}
+	if !plan.Allows(identity.ResourceAttributes{}) {
+		return identity.ErrForbidden
+	}
+	return nil
+}
+
+// receivableScope binds workspace, actor and the applicable related-resource grants.
+func (s *Service) receivableScope(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspace identity.WorkspaceID) ([]any, error) {
+	plans := make([]identity.ResourceAccessPlan, 2)
+	for i, permission := range []identity.Permission{"clients:read", "engagements:read"} {
+		plan, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspace, permission)
+		if err != nil && !errors.Is(err, identity.ErrForbidden) {
+			return nil, err
+		}
+		plans[i] = plan
+	}
+	return []any{workspace, actor.UserID,
+		plans[0].Allows(identity.ResourceAttributes{}),
+		plans[0].Allows(identity.ResourceAttributes{CreatedBy: actor.UserID}),
+		plans[1].Allows(identity.ResourceAttributes{}),
+		plans[1].Allows(identity.ResourceAttributes{AssignedTo: actor.UserID})}, nil
+}
+
+const receivableVisible = `EXISTS (SELECT 1 FROM clients c WHERE c.workspace_id=r.workspace_id AND c.id=r.client_id AND ($3 OR ($4 AND c.created_by_user_id=$2)))
+	AND (r.engagement_id IS NULL OR EXISTS (SELECT 1 FROM engagements e WHERE e.workspace_id=r.workspace_id AND e.id=r.engagement_id AND e.client_id=r.client_id AND ($5 OR ($6 AND e.assignee_id=$2))))`
+
+func receivableRelatedVisible(ctx context.Context, tx *sql.Tx, scope []any, client int64, engagement *int64) (bool, error) {
+	args := append(scope, client, engagement)
+	var visible bool
+	err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM (SELECT CAST($1 AS BIGINT) AS workspace_id, CAST($7 AS BIGINT) AS client_id, CAST($8 AS BIGINT) AS engagement_id) r WHERE `+receivableVisible+`)`, args...).Scan(&visible)
+	return visible, err
+}
+func (s *Service) receivableCorrectionAccess(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspace identity.WorkspaceID) error {
+	for _, p := range []identity.Permission{"finance_accounts:read", "finance_accounts:update"} {
+		if err := s.receivableAccess(ctx, tx, actor, workspace, p); err != nil {
+			return err
+		}
+	}
+	var role identity.Role
+	if err := tx.QueryRowContext(ctx, `SELECT role FROM workspace_members WHERE workspace_id=$1 AND user_id=$2`, workspace, actor.UserID).Scan(&role); errors.Is(err, sql.ErrNoRows) {
+		return identity.ErrForbidden
+	} else if err != nil {
+		return err
+	}
+	if role != identity.Owner && role != identity.Admin {
+		return identity.ErrForbidden
+	}
+	return nil
+}
+func (s *Service) CanCorrectReceivable(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID) (bool, error) {
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
+	if err != nil {
+		return false, err
+	}
+	defer tx.Rollback()
+	if err := s.receivableCorrectionAccess(ctx, tx, actor, workspace); errors.Is(err, identity.ErrForbidden) {
+		return false, nil
+	} else if err != nil {
+		return false, err
+	}
+	if err := tx.Commit(); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+func receivableScan(row interface{ Scan(...any) error }, asOf string) (Receivable, error) {
+	var r Receivable
+	var engagement sql.NullInt64
+	var canceled bool
+	err := row.Scan(&r.ID, &r.ClientID, &engagement, &r.AmountMinor, &r.Currency, &r.IssueOn, &r.DueOn, &canceled, &r.Revision, &r.CreatedBy, &r.CreatedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return r, identity.ErrNotFound
+	}
+	if err != nil {
+		return r, err
+	}
+	if engagement.Valid {
+		r.EngagementID = &engagement.Int64
+	}
+	r.AsOf = asOf
+	r.Status = "open"
+	if canceled {
+		r.Status = "canceled"
+	} else if r.DueOn != "" && r.DueOn == asOf {
+		r.Status = "due"
+	} else if r.DueOn != "" && r.DueOn < asOf {
+		r.Status = "overdue"
+	}
+	return r, nil
+}
+
+const receivableFields = `id, client_id, engagement_id, amount_minor, currency, issue_on, due_on, canceled, revision, created_by, created_at`
+
+func receivableAsOf(ctx context.Context, tx *sql.Tx, workspace identity.WorkspaceID, asOf string) (string, error) {
+	if asOf == "" {
+		return workspaceToday(ctx, tx, workspace)
+	}
+	if !validReceivableDate(asOf) {
+		return "", ErrInvalidInput
+	}
+	return asOf, nil
+}
+func enabledReceivableCurrency(ctx context.Context, tx *sql.Tx, workspace identity.WorkspaceID, code string) error {
+	items, err := currency.List(ctx, tx, workspace)
+	if err != nil {
+		return err
+	}
+	for _, item := range items {
+		if item.Code == code && transactions.CurrencyAvailable(item) {
+			return nil
+		}
+	}
+	return ErrInvalidInput
+}
+func sameNullable(a, b *int64) bool { return a == nil && b == nil || a != nil && b != nil && *a == *b }
+func receivableSnapshot(r Receivable, revision int64, amount int64, code, issue, due string, canceled bool) Receivable {
+	r.Revision = revision
+	r.AmountMinor = amount
+	r.Currency = code
+	r.IssueOn = issue
+	r.DueOn = due
+	r.Status = "open"
+	if canceled {
+		r.Status = "canceled"
+	} else if due != "" && due == r.AsOf {
+		r.Status = "due"
+	} else if due != "" && due < r.AsOf {
+		r.Status = "overdue"
+	}
+	return r
+}
+func retryReceivable(ctx context.Context, f func() (Receivable, error)) (Receivable, error) {
+	for attempt := 0; ; attempt++ {
+		r, err := f()
+		var state interface{ SQLState() string }
+		if attempt == 2 || !errors.As(err, &state) || (state.SQLState() != "40001" && state.SQLState() != "23505") {
+			return r, err
+		}
+		if err := ctx.Err(); err != nil {
+			return Receivable{}, err
+		}
+	}
+}
+func (s *Service) CreateReceivable(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, input ReceivableInput) (Receivable, error) {
+	return retryReceivable(ctx, func() (Receivable, error) { return s.createReceivable(ctx, actor, workspace, input) })
+}
+func (s *Service) createReceivable(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, input ReceivableInput) (Receivable, error) {
+	input.Currency = strings.ToUpper(strings.TrimSpace(input.Currency))
+	input.OperationKey = strings.TrimSpace(input.OperationKey)
+	input.Reason = strings.TrimSpace(input.Reason)
+	amount, err := validateReceivable(input.Amount, input.Currency, input.Locale, input.IssueOn, input.DueOn, input.OperationKey)
+	if err != nil || input.ClientID <= 0 || input.EngagementID != nil && *input.EngagementID <= 0 || !validText(input.Reason, 1000) {
+		return Receivable{}, ErrInvalidInput
+	}
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
+	if err != nil {
+		return Receivable{}, err
+	}
+	defer tx.Rollback()
+	if err := s.receivableAccess(ctx, tx, actor, workspace, "finance_accounts:create"); err != nil {
+		return Receivable{}, err
+	}
+	if err := s.receivableAccess(ctx, tx, actor, workspace, "finance_accounts:read"); err != nil {
+		return Receivable{}, err
+	}
+	scope, err := s.receivableScope(ctx, tx, actor, workspace)
+	if err != nil {
+		return Receivable{}, err
+	}
+	visible, err := receivableRelatedVisible(ctx, tx, scope, input.ClientID, input.EngagementID)
+	if err != nil {
+		return Receivable{}, err
+	}
+	if !visible {
+		return Receivable{}, ErrInvalidInput
+	}
+	today, err := workspaceToday(ctx, tx, workspace)
+	if err != nil {
+		return Receivable{}, err
+	}
+	var existingID ReceivableID
+	var rev int64
+	var oldAmount int64
+	var oldCurrency, oldIssue, oldDue, oldReason string
+	var by identity.UserID
+	err = tx.QueryRowContext(ctx, `SELECT receivable_id, revision, amount_minor, currency, issue_on, due_on, reason, created_by FROM finance_receivable_revisions WHERE workspace_id=$1 AND operation_key=$2`, workspace, input.OperationKey).Scan(&existingID, &rev, &oldAmount, &oldCurrency, &oldIssue, &oldDue, &oldReason, &by)
+	if err == nil {
+		r, err := receivableScan(tx.QueryRowContext(ctx, `SELECT `+receivableFields+` FROM finance_receivables WHERE workspace_id=$1 AND id=$2`, workspace, existingID), today)
+		if err != nil {
+			return Receivable{}, err
+		}
+		visible, err := receivableRelatedVisible(ctx, tx, scope, r.ClientID, r.EngagementID)
+		if err != nil {
+			return Receivable{}, err
+		}
+		if !visible {
+			return Receivable{}, identity.ErrNotFound
+		}
+		if rev != 1 || by != actor.UserID || r.ClientID != input.ClientID || !sameNullable(r.EngagementID, input.EngagementID) || oldAmount != amount || oldCurrency != input.Currency || oldIssue != input.IssueOn || oldDue != input.DueOn || oldReason != input.Reason {
+			return Receivable{}, ErrConflict
+		}
+		if err := tx.Commit(); err != nil {
+			return Receivable{}, err
+		}
+		return receivableSnapshot(r, 1, oldAmount, oldCurrency, oldIssue, oldDue, false), nil
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return Receivable{}, err
+	}
+	if input.IssueOn < today && input.Reason == "" {
+		return Receivable{}, ErrInvalidInput
+	}
+	if err := enabledReceivableCurrency(ctx, tx, workspace, input.Currency); err != nil {
+		return Receivable{}, err
+	}
+	now := time.Now().UTC()
+	created := now.Format(time.RFC3339Nano)
+	var id ReceivableID
+	err = tx.QueryRowContext(ctx, `INSERT INTO finance_receivables(workspace_id,client_id,engagement_id,amount_minor,currency,issue_on,due_on,created_by,created_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`, workspace, input.ClientID, input.EngagementID, amount, input.Currency, input.IssueOn, input.DueOn, actor.UserID, created).Scan(&id)
+	if err != nil {
+		return Receivable{}, err
+	}
+	_, err = tx.ExecContext(ctx, `INSERT INTO finance_receivable_revisions(workspace_id,receivable_id,revision,amount_minor,currency,issue_on,due_on,canceled,reason,operation_key,created_by,created_at) VALUES($1,$2,1,$3,$4,$5,$6,FALSE,$7,$8,$9,$10)`, workspace, id, amount, input.Currency, input.IssueOn, input.DueOn, input.Reason, input.OperationKey, actor.UserID, created)
+	if err != nil {
+		return Receivable{}, err
+	}
+	if err := s.auth.RecordAuditInTx(ctx, tx, identity.AuditEvent{EventType: "finance.receivable.created", ActorUserID: actor.UserID, AuthMethod: actor.AuthMethod, WorkspaceID: workspace, TargetType: "finance_receivable", TargetKey: int64(id), Action: "finance.receivable.create", Outcome: "success", Metadata: "{}", CreatedAt: now}); err != nil {
+		return Receivable{}, err
+	}
+	r, err := receivableScan(tx.QueryRowContext(ctx, `SELECT `+receivableFields+` FROM finance_receivables WHERE workspace_id=$1 AND id=$2`, workspace, id), today)
+	if err != nil {
+		return Receivable{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return Receivable{}, err
+	}
+	return r, nil
+}
+func (s *Service) ListReceivables(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, asOf string, page int) ([]Receivable, error) {
+	return s.ListReceivablesFiltered(ctx, actor, workspace, asOf, page, 0, 0, "")
+}
+func (s *Service) ListReceivablesFiltered(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, asOf string, page int, clientID, engagementID int64, status string) ([]Receivable, error) {
+	if page < 1 || page > 10000 || clientID < 0 || engagementID < 0 || (status != "" && status != "open" && status != "due" && status != "overdue" && status != "canceled") {
+		return nil, ErrInvalidInput
+	}
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	if err := s.receivableAccess(ctx, tx, actor, workspace, "finance_accounts:read"); err != nil {
+		return nil, err
+	}
+	asOf, err = receivableAsOf(ctx, tx, workspace, asOf)
+	if err != nil {
+		return nil, err
+	}
+	scope, err := s.receivableScope(ctx, tx, actor, workspace)
+	if err != nil {
+		return nil, err
+	}
+	args := append(scope, clientID, engagementID, status, asOf, (page-1)*50)
+	rows, err := tx.QueryContext(ctx, `SELECT `+receivableFields+` FROM finance_receivables r WHERE r.workspace_id=$1 AND `+receivableVisible+` AND ($7=0 OR client_id=$7) AND ($8=0 OR engagement_id=$8) AND ($9='' OR ($9='canceled' AND canceled=TRUE) OR ($9='open' AND canceled=FALSE AND (due_on='' OR due_on>$10)) OR ($9='due' AND canceled=FALSE AND due_on=$10) OR ($9='overdue' AND canceled=FALSE AND due_on<>'' AND due_on<$10)) ORDER BY id DESC LIMIT 51 OFFSET $11`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	result := []Receivable{}
+	for rows.Next() {
+		r, err := receivableScan(rows, asOf)
+		if err != nil {
+			return nil, err
+		}
+		result = append(result, r)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return result, nil
+}
+func (s *Service) GetReceivable(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, id ReceivableID, asOf string) (Receivable, []ReceivableRevision, error) {
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
+	if err != nil {
+		return Receivable{}, nil, err
+	}
+	defer tx.Rollback()
+	if err := s.receivableAccess(ctx, tx, actor, workspace, "finance_accounts:read"); err != nil {
+		return Receivable{}, nil, err
+	}
+	asOf, err = receivableAsOf(ctx, tx, workspace, asOf)
+	if err != nil {
+		return Receivable{}, nil, err
+	}
+	r, err := receivableScan(tx.QueryRowContext(ctx, `SELECT `+receivableFields+` FROM finance_receivables WHERE workspace_id=$1 AND id=$2`, workspace, id), asOf)
+	if err != nil {
+		return Receivable{}, nil, err
+	}
+	scope, err := s.receivableScope(ctx, tx, actor, workspace)
+	if err != nil {
+		return Receivable{}, nil, err
+	}
+	visible, err := receivableRelatedVisible(ctx, tx, scope, r.ClientID, r.EngagementID)
+	if err != nil {
+		return Receivable{}, nil, err
+	}
+	if !visible {
+		return Receivable{}, nil, identity.ErrNotFound
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT revision,amount_minor,currency,issue_on,due_on,reason,canceled,created_by,created_at FROM finance_receivable_revisions WHERE workspace_id=$1 AND receivable_id=$2 ORDER BY revision`, workspace, id)
+	if err != nil {
+		return Receivable{}, nil, err
+	}
+	defer rows.Close()
+	history := []ReceivableRevision{}
+	for rows.Next() {
+		var v ReceivableRevision
+		if err := rows.Scan(&v.Revision, &v.AmountMinor, &v.Currency, &v.IssueOn, &v.DueOn, &v.Reason, &v.Canceled, &v.CreatedBy, &v.CreatedAt); err != nil {
+			return Receivable{}, nil, err
+		}
+		history = append(history, v)
+	}
+	if err := rows.Err(); err != nil {
+		return Receivable{}, nil, err
+	}
+	if err := rows.Close(); err != nil {
+		return Receivable{}, nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return Receivable{}, nil, err
+	}
+	return r, history, nil
+}
+func (s *Service) CorrectReceivable(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, id ReceivableID, input ReceivableCorrection) (Receivable, error) {
+	return retryReceivable(ctx, func() (Receivable, error) { return s.correctReceivable(ctx, actor, workspace, id, input) })
+}
+func (s *Service) correctReceivable(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, id ReceivableID, input ReceivableCorrection) (Receivable, error) {
+	input.Currency = strings.ToUpper(strings.TrimSpace(input.Currency))
+	input.OperationKey = strings.TrimSpace(input.OperationKey)
+	input.Reason = strings.TrimSpace(input.Reason)
+	amount, err := validateReceivable(input.Amount, input.Currency, input.Locale, input.IssueOn, input.DueOn, input.OperationKey)
+	if err != nil || id <= 0 || input.ExpectedRevision <= 0 || input.Reason == "" || !validText(input.Reason, 1000) {
+		return Receivable{}, ErrInvalidInput
+	}
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
+	if err != nil {
+		return Receivable{}, err
+	}
+	defer tx.Rollback()
+	if err := s.receivableCorrectionAccess(ctx, tx, actor, workspace); err != nil {
+		return Receivable{}, err
+	}
+	today, err := workspaceToday(ctx, tx, workspace)
+	if err != nil {
+		return Receivable{}, err
+	}
+	r, err := receivableScan(tx.QueryRowContext(ctx, `SELECT `+receivableFields+` FROM finance_receivables WHERE workspace_id=$1 AND id=$2`, workspace, id), today)
+	if err != nil {
+		return Receivable{}, err
+	}
+	scope, err := s.receivableScope(ctx, tx, actor, workspace)
+	if err != nil {
+		return Receivable{}, err
+	}
+	visible, err := receivableRelatedVisible(ctx, tx, scope, r.ClientID, r.EngagementID)
+	if err != nil {
+		return Receivable{}, err
+	}
+	if !visible {
+		return Receivable{}, identity.ErrNotFound
+	}
+	var prevID ReceivableID
+	var rev, prevAmount int64
+	var code, issue, due, reason string
+	var canceled bool
+	var by identity.UserID
+	err = tx.QueryRowContext(ctx, `SELECT receivable_id,revision,amount_minor,currency,issue_on,due_on,canceled,reason,created_by FROM finance_receivable_revisions WHERE workspace_id=$1 AND operation_key=$2`, workspace, input.OperationKey).Scan(&prevID, &rev, &prevAmount, &code, &issue, &due, &canceled, &reason, &by)
+	if err == nil {
+		if prevID != id || rev != input.ExpectedRevision+1 || prevAmount != amount || code != input.Currency || issue != input.IssueOn || due != input.DueOn || canceled != input.Cancel || reason != input.Reason || by != actor.UserID {
+			return Receivable{}, ErrConflict
+		}
+		if err := tx.Commit(); err != nil {
+			return Receivable{}, err
+		}
+		return receivableSnapshot(r, rev, prevAmount, code, issue, due, canceled), nil
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return Receivable{}, err
+	}
+	if r.Revision != input.ExpectedRevision || r.Status == "canceled" {
+		return Receivable{}, ErrConflict
+	}
+	if err := enabledReceivableCurrency(ctx, tx, workspace, input.Currency); err != nil {
+		return Receivable{}, err
+	}
+	result, err := tx.ExecContext(ctx, `UPDATE finance_receivables SET amount_minor=$1,currency=$2,issue_on=$3,due_on=$4,canceled=$5,revision=revision+1 WHERE workspace_id=$6 AND id=$7 AND revision=$8 AND canceled=FALSE`, amount, input.Currency, input.IssueOn, input.DueOn, input.Cancel, workspace, id, input.ExpectedRevision)
+	if err != nil {
+		return Receivable{}, err
+	}
+	n, err := result.RowsAffected()
+	if err != nil {
+		return Receivable{}, err
+	}
+	if n != 1 {
+		return Receivable{}, ErrConflict
+	}
+	now := time.Now().UTC()
+	_, err = tx.ExecContext(ctx, `INSERT INTO finance_receivable_revisions(workspace_id,receivable_id,revision,amount_minor,currency,issue_on,due_on,canceled,reason,operation_key,created_by,created_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`, workspace, id, input.ExpectedRevision+1, amount, input.Currency, input.IssueOn, input.DueOn, input.Cancel, input.Reason, input.OperationKey, actor.UserID, now.Format(time.RFC3339Nano))
+	if err != nil {
+		return Receivable{}, err
+	}
+	_, err = tx.ExecContext(ctx, `INSERT INTO finance_receivable_adjustments(workspace_id,receivable_id,revision,line,amount_minor,currency) VALUES($1,$2,$3,1,$4,$5)`, workspace, id, input.ExpectedRevision+1, -r.AmountMinor, r.Currency)
+	if err != nil {
+		return Receivable{}, err
+	}
+	if !input.Cancel {
+		_, err = tx.ExecContext(ctx, `INSERT INTO finance_receivable_adjustments(workspace_id,receivable_id,revision,line,amount_minor,currency) VALUES($1,$2,$3,2,$4,$5)`, workspace, id, input.ExpectedRevision+1, amount, input.Currency)
+		if err != nil {
+			return Receivable{}, err
+		}
+	}
+	if err := s.auth.RecordAuditInTx(ctx, tx, identity.AuditEvent{EventType: "finance.receivable.corrected", ActorUserID: actor.UserID, AuthMethod: actor.AuthMethod, WorkspaceID: workspace, TargetType: "finance_receivable", TargetKey: int64(id), Action: "finance.receivable.correct", Outcome: "success", Metadata: "{}", CreatedAt: now}); err != nil {
+		return Receivable{}, err
+	}
+	r, err = receivableScan(tx.QueryRowContext(ctx, `SELECT `+receivableFields+` FROM finance_receivables WHERE workspace_id=$1 AND id=$2`, workspace, id), today)
+	if err != nil {
+		return Receivable{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return Receivable{}, err
+	}
+	return r, nil
+}

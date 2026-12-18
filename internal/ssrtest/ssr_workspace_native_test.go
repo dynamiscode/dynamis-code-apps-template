@@ -38,7 +38,7 @@ func startSSRWorkspaceApp(t *testing.T, app, caFile string) (string, int64) {
 	return origin, workspace
 }
 
-func startSSRWorkspaceAppWithDB(t *testing.T, app, caFile string, extraOverlay ...func(string) map[string]string) (string, int64, string) {
+func startSSRWorkspaceAppWithDB(t *testing.T, app, caFile string, options ...any) (string, int64, string) {
 	t.Helper()
 	dir := t.TempDir()
 	appDir := repoRoot
@@ -46,10 +46,11 @@ func startSSRWorkspaceAppWithDB(t *testing.T, app, caFile string, extraOverlay .
 	if app == "generated" || app == "generated-full" || app == "generated-finance" {
 		appDir = filepath.Join(dir, "app")
 		capabilities := []scaffold.CapabilityID{scaffold.CapabilityCore, scaffold.CapabilityIdentity}
-		if app == "generated-full" {
+		if app == "generated-full" || app == "generated-finance" {
 			capabilities = []scaffold.CapabilityID{scaffold.CapabilityCore, scaffold.CapabilityIdentity, scaffold.CapabilityAgent, scaffold.CapabilityClients, scaffold.CapabilityCatalog, scaffold.CapabilityTransactions, scaffold.CapabilityFiles}
-		} else if app == "generated-finance" {
-			capabilities = []scaffold.CapabilityID{scaffold.CapabilityCore, scaffold.CapabilityIdentity, scaffold.CapabilityAgent, scaffold.CapabilityClients, scaffold.CapabilityTransactions, scaffold.CapabilityFinance}
+			if app == "generated-finance" {
+				capabilities = append(capabilities, scaffold.CapabilityFinance)
+			}
 		}
 		if err := scaffold.Generate(context.Background(), scaffold.Input{Destination: appDir, Name: "Browser fixture", Module: "example.com/browser/fixture", RepositoryURL: "https://example.com/browser/fixture", SecurityURL: "https://example.com/security", Maintainer: "@browser", SourceURL: "https://example.com/template", Version: "0.1.0", Commit: strings.Repeat("a", 40), Capabilities: capabilities}); err != nil {
 			t.Fatal(err)
@@ -65,9 +66,17 @@ func startSSRWorkspaceAppWithDB(t *testing.T, app, caFile string, extraOverlay .
 		t.Fatal(err)
 	}
 	replacements := map[string]string{filepath.Join(appDir, "cmd/server/browserfixture_roots.go"): rootsFile}
-	for _, prepare := range extraOverlay {
-		for source, replacement := range prepare(appDir) {
-			replacements[source] = replacement
+	var wrapBackend func(string) string
+	for _, option := range options {
+		switch prepare := option.(type) {
+		case func(string) map[string]string:
+			for source, replacement := range prepare(appDir) {
+				replacements[source] = replacement
+			}
+		case func(string) string:
+			wrapBackend = prepare
+		default:
+			t.Fatalf("unsupported workspace fixture option %T", option)
 		}
 	}
 	overlay, err := json.Marshal(map[string]any{"Replace": replacements})
@@ -123,6 +132,9 @@ func startSSRWorkspaceAppWithDB(t *testing.T, app, caFile string, extraOverlay .
 	db.Close()
 	frontend := exec.Command(filepath.Join(appDir, "frontend", "node_modules", ".bin", "vite"), "--host", "127.0.0.1", "--port", fmt.Sprint(frontendPort), "--strictPort", "--bypass-lock")
 	frontend.Dir = filepath.Join(appDir, "frontend")
+	if wrapBackend != nil {
+		backend = wrapBackend(backend)
+	}
 	frontend.Env = append(os.Environ(), "PRIVATE_UI_API_URL="+backend, "PRIVATE_UI_SERVICE_CREDENTIAL="+credential, "GO_UI_API_URL="+backend, "GO_UI_SERVICE_TOKEN="+credential, "PUBLIC_ORIGIN="+origin)
 	startSSRProcess(t, frontend, origin+"/login")
 	return origin, workspace, dbPath

@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"example.com/dynamis-code/apps-template/internal/scaffold"
 	"github.com/mxschmitt/playwright-go"
@@ -174,6 +175,7 @@ func startSSRProcess(t *testing.T, cmd *exec.Cmd, ready string) {
 	t.Helper()
 	var output bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &output, &output
+	cmd.WaitDelay = time.Second
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
