@@ -12,6 +12,60 @@ import (
 	"github.com/mxschmitt/playwright-go"
 )
 
+func TestSSRReceiptWithoutExpenseCategoryAccess(t *testing.T) {
+	fixture := newFixture(t, fixtureNone)
+	_, caFile := workspaceSMTP(t)
+	origin, workspace, dbPath := startSSRWorkspaceAppWithDB(t, "root", caFile)
+	db, err := database.Open(context.Background(), config.Database{Driver: config.SQLite, SQLitePath: dbPath, MaxOpenConns: 1, MaxIdleConns: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`UPDATE workspace_roles SET grants = ? WHERE workspace_id = ? AND id = 'browser-member'`, `[{"Permission":"workspace:read"},{"Permission":"finance_accounts:read"},{"Permission":"finance_accounts:update"},{"Permission":"transactions:read"},{"Permission":"transactions:create"},{"Permission":"currencies:read"},{"Permission":"payment_methods:read"}]`, workspace); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+
+	owner := fixture.newTab(t, 320, 800, "")
+	navigate(t, owner, origin+"/login")
+	fill(t, owner, "#email", fixtureOwnerEmail)
+	fill(t, owner, "#password", fixturePassword)
+	click(t, owner, `form:has(#email) button[type="submit"]`)
+	eventually(t, owner, `location.pathname !== '/login'`, "owner sign-in failed")
+	disableJS(t, owner)
+	navigate(t, owner, fmt.Sprintf("%s/workspaces/%d/finance/accounts/new", origin, workspace))
+	fill(t, owner, "#account-name", "Restricted till")
+	_, err = owner.SelectOption("#account-currency", playwright.SelectOptionValues{Values: &[]string{"USD"}})
+	must(t, err)
+	fill(t, owner, "#account-amount", "20.00")
+	fill(t, owner, "#account-date", "2026-01-01")
+	fill(t, owner, "#account-reference", "Opening evidence")
+	click(t, owner, `button[type="submit"]`)
+	eventually(t, owner, `document.body.textContent.includes('Account saved.')`, "account creation failed")
+
+	member := fixture.newTab(t, 320, 800, "")
+	navigate(t, member, origin+"/login")
+	fill(t, member, "#email", fixtureMemberEmail)
+	fill(t, member, "#password", fixturePassword)
+	click(t, member, `form:has(#email) button[type="submit"]`)
+	eventually(t, member, `location.pathname !== '/login'`, "member sign-in failed")
+	disableJS(t, member)
+	navigate(t, member, owner.URL())
+	click(t, member, `button[value="start-out"]`)
+	eventually(t, member, `document.body.textContent.includes('Expense categories are unavailable')`, "expense should be denied")
+	click(t, member, `a:has-text("Cancel and return to account")`)
+	click(t, member, `button[value="start-in"]`)
+	fill(t, member, `input[name="amount"]`, "7.00")
+	fill(t, member, `input[name="effectiveOn"]`, "2026-01-02")
+	fill(t, member, `input[name="description"]`, "Restricted receipt")
+	fill(t, member, `input[name="receiptCategory"]`, "Sales")
+	_, err = member.SelectOption(`select[name="paymentMethod"]`, playwright.SelectOptionValues{Values: &[]string{"cash"}})
+	must(t, err)
+	click(t, member, `button[value="review"]`)
+	eventually(t, member, `document.body.textContent.includes('Review movement')`, "receipt review unavailable")
+	click(t, member, `button[value="confirm"]`)
+	eventually(t, member, `document.body.textContent.includes('Movement saved.') && document.body.textContent.includes('Restricted receipt') && document.body.textContent.includes('27.00')`, "receipt was not recorded")
+}
+
 func TestSSRFinanceMovementNativeJourney(t *testing.T) {
 	fixture := newFixture(t, fixtureNone)
 	_, caFile := workspaceSMTP(t)

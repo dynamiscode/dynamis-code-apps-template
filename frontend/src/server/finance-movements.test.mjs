@@ -2,6 +2,7 @@ import { expect, mock, test } from 'bun:test'
 
 const requests = []
 let status = 201
+let categoriesDenied = false
 mock.module('@tanstack/react-start', () => ({ createServerOnlyFn: handler => handler }))
 mock.module('@tanstack/react-start/server', () => ({ getCookies: () => ({ session: 'session', csrf: 'token' }) }))
 mock.module('./private-ui', () => ({
@@ -10,7 +11,7 @@ mock.module('./private-ui', () => ({
     requests.push(request)
     if (request.method === 'POST') return status === 201 ? Response.json({ id: 'movement', transactionId: 'transaction' }, { status }) : Response.json({}, { status })
     if (request.path.endsWith('/payment-methods')) return Response.json({ methods: [{ id: 'cash', name: 'Cash', enabled: true }] })
-    if (request.path.endsWith('/categories')) return Response.json({ categories: [{ id: 'supplies', name: 'Supplies', archived: false }] })
+    if (request.path.endsWith('/categories')) return categoriesDenied ? new Response(null, { status: 403 }) : Response.json({ categories: [{ id: 'supplies', name: 'Supplies', archived: false }] })
     return Response.json({ account: { name: 'Cash', balance: '$90,071,992,547,409.93', balanceMinor: '9007199254740993', movementVersion: '9007199254740995', currency: 'USD' }, movements: [{ id: 'original', description: 'Receipt', amount: '$12.50', direction: 'in', corrected: false }], canRecord: true, canCorrect: true })
   },
 }))
@@ -31,6 +32,20 @@ test('review retains exact precondition and confirmation records it unchanged', 
   expect(JSON.parse(requests.at(-1).body).expectedRevision).toBe('9007199254740995')
   expect(JSON.parse(requests.at(-1).body).receiptCategory).toBe('Sales')
   expect(JSON.parse(requests.at(-1).body).categoryId).toBe('')
+})
+
+test('receipt review works without expense category access; expense remains denied', async () => {
+  categoriesDenied = true
+  try {
+    const receipt = await handleMovementForm(request({ movementAction: 'review' }), '1', 'cash')
+    expect(receipt.status).toBe(200)
+    expect(await receipt.text()).toContain('Review movement')
+    const expense = await handleMovementForm(request({ movementAction: 'review', direction: 'out', categoryId: 'supplies' }), '1', 'cash')
+    expect(expense.status).toBe(403)
+    expect(await expense.text()).toContain('Expense categories are unavailable')
+  } finally {
+    categoriesDenied = false
+  }
 })
 
 test('expense review retains category and sends the expense category ID', async () => {

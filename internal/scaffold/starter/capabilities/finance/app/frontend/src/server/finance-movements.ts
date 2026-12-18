@@ -64,15 +64,16 @@ export const handleMovementForm = createServerOnlyFn(async (request: Request, wo
     if (!accountResponse.ok) return errorPage('Current account details are unavailable. Your draft is retained.', 403)
     detail = await accountResponse.json() as FinanceDetail
     if (!correction) {
-      const [methodsResponse, categoriesResponse] = await Promise.all([
-        fetchAuthed(requestContext, { path: `/_internal/ui/v1/workspaces/${workspaceId}/settings/transactions/payment-methods`, method: 'GET' }),
-        fetchAuthed(requestContext, { path: `/_internal/ui/v1/workspaces/${workspaceId}/settings/transactions/categories`, method: 'GET' }),
-      ])
-      if (!methodsResponse.ok || !categoriesResponse.ok) return errorPage('Payment methods or categories are unavailable. Your draft is retained.', 403)
+      const methodsResponse = await fetchAuthed(requestContext, { path: `/_internal/ui/v1/workspaces/${workspaceId}/settings/transactions/payment-methods`, method: 'GET' })
+      if (!methodsResponse.ok) return errorPage('Payment methods are unavailable. Your draft is retained.', 403)
       const methodContext: WorkspacePaymentMethodsContext = await methodsResponse.json()
-      const categoryContext: ExpenseCategoriesContext = await categoriesResponse.json()
       methods = methodContext.methods
-      categories = categoryContext.categories
+      if (value('direction') === 'out') {
+        const categoriesResponse = await fetchAuthed(requestContext, { path: `/_internal/ui/v1/workspaces/${workspaceId}/settings/transactions/categories`, method: 'GET' })
+        if (!categoriesResponse.ok) return errorPage('Expense categories are unavailable. Your draft is retained.', 403)
+        const categoryContext: ExpenseCategoriesContext = await categoriesResponse.json()
+        categories = categoryContext.categories
+      }
     }
   } catch { return errorPage('Current account details are unavailable. Your draft is retained.', 502) }
   if (correction ? !detail.canCorrect : !detail.canRecord) return errorPage('You cannot record this movement. Your draft is retained.', 403)
