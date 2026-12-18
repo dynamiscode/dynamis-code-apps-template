@@ -38,6 +38,7 @@ import { Route as WorkspacesRecoverableRouteImport } from './routes/workspaces/r
 import { Route as AccountVerifyEmailTokenRouteImport } from './routes/account/verify-email/$token'
 import { Route as InvitationsTokenVerifyRouteImport } from './routes/invitations/$token/verify'
 import { Route as ManagedInvitationsVerifyTokenRouteImport } from './routes/managed-invitations/verify/$token'
+import { Route as WebhooksStripeEndpointTokenRouteImport } from './routes/webhooks/stripe/$endpointToken'
 import { Route as WorkspacesWorkspaceIdIndexRouteImport } from './routes/workspaces/$workspaceId/index'
 import { Route as WorkspacesWorkspaceIdCatalogRouteImport } from './routes/workspaces/$workspaceId/catalog'
 import { Route as WorkspacesWorkspaceIdClientsRouteRouteImport } from './routes/workspaces/$workspaceId/clients/route'
@@ -84,6 +85,7 @@ import { Route as WorkspacesWorkspaceIdSettingsMembersRouteImport } from './rout
 import { Route as WorkspacesWorkspaceIdSettingsOwnershipRouteImport } from './routes/workspaces/$workspaceId/settings/ownership'
 import { Route as WorkspacesWorkspaceIdSettingsProvisioningRouteImport } from './routes/workspaces/$workspaceId/settings/provisioning'
 import { Route as WorkspacesWorkspaceIdSettingsRolesRouteImport } from './routes/workspaces/$workspaceId/settings/roles'
+import { Route as WorkspacesWorkspaceIdSettingsStripeRouteImport } from './routes/workspaces/$workspaceId/settings/stripe'
 import { Route as WorkspacesWorkspaceIdSettingsTokensRouteImport } from './routes/workspaces/$workspaceId/settings/tokens'
 import { Route as WorkspacesWorkspaceIdSettingsWebhooksRouteRouteImport } from './routes/workspaces/$workspaceId/settings/webhooks/route'
 import { Route as WorkspacesWorkspaceIdClientsClientIdCommunicationPreferencesRouteImport } from './routes/workspaces/$workspaceId/clients/$clientId_.communication-preferences'
@@ -270,6 +272,12 @@ const ManagedInvitationsVerifyTokenRoute =
   ManagedInvitationsVerifyTokenRouteImport.update({
     id: '/managed-invitations/verify/$token',
     path: '/managed-invitations/verify/$token',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const WebhooksStripeEndpointTokenRoute =
+  WebhooksStripeEndpointTokenRouteImport.update({
+    id: '/webhooks/stripe/$endpointToken',
+    path: '/webhooks/stripe/$endpointToken',
     getParentRoute: () => rootRouteImport,
   } as any)
 const WorkspacesWorkspaceIdIndexRoute =
@@ -545,6 +553,12 @@ const WorkspacesWorkspaceIdSettingsRolesRoute =
   WorkspacesWorkspaceIdSettingsRolesRouteImport.update({
     id: '/roles',
     path: '/roles',
+    getParentRoute: () => WorkspacesWorkspaceIdSettingsRouteRoute,
+  } as any)
+const WorkspacesWorkspaceIdSettingsStripeRoute =
+  WorkspacesWorkspaceIdSettingsStripeRouteImport.update({
+    id: '/stripe',
+    path: '/stripe',
     getParentRoute: () => WorkspacesWorkspaceIdSettingsRouteRoute,
   } as any)
 const WorkspacesWorkspaceIdSettingsTokensRoute =
@@ -829,6 +843,7 @@ export interface FileRoutesByFullPath {
   '/account/verify-email/$token': typeof AccountVerifyEmailTokenRoute
   '/invitations/$token/verify': typeof InvitationsTokenVerifyRoute
   '/managed-invitations/verify/$token': typeof ManagedInvitationsVerifyTokenRoute
+  '/webhooks/stripe/$endpointToken': typeof WebhooksStripeEndpointTokenRoute
   '/workspaces/$workspaceId/catalog': typeof WorkspacesWorkspaceIdCatalogRoute
   '/workspaces/$workspaceId/conversations': typeof WorkspacesWorkspaceIdConversationsRoute
   '/workspaces/$workspaceId/scheduling': typeof WorkspacesWorkspaceIdSchedulingRoute
@@ -865,6 +880,7 @@ export interface FileRoutesByFullPath {
   '/workspaces/$workspaceId/settings/ownership': typeof WorkspacesWorkspaceIdSettingsOwnershipRoute
   '/workspaces/$workspaceId/settings/provisioning': typeof WorkspacesWorkspaceIdSettingsProvisioningRoute
   '/workspaces/$workspaceId/settings/roles': typeof WorkspacesWorkspaceIdSettingsRolesRouteWithChildren
+  '/workspaces/$workspaceId/settings/stripe': typeof WorkspacesWorkspaceIdSettingsStripeRoute
   '/workspaces/$workspaceId/settings/tokens': typeof WorkspacesWorkspaceIdSettingsTokensRoute
   '/auth/oidc/$providerId/': typeof AuthOidcProviderIdIndexRoute
   '/workspaces/$workspaceId/clients/': typeof WorkspacesWorkspaceIdClientsIndexRoute
@@ -937,6 +953,7 @@ export interface FileRoutesByTo {
   '/account/verify-email/$token': typeof AccountVerifyEmailTokenRoute
   '/invitations/$token/verify': typeof InvitationsTokenVerifyRoute
   '/managed-invitations/verify/$token': typeof ManagedInvitationsVerifyTokenRoute
+  '/webhooks/stripe/$endpointToken': typeof WebhooksStripeEndpointTokenRoute
   '/workspaces/$workspaceId/catalog': typeof WorkspacesWorkspaceIdCatalogRoute
   '/workspaces/$workspaceId/conversations': typeof WorkspacesWorkspaceIdConversationsRoute
   '/workspaces/$workspaceId/scheduling': typeof WorkspacesWorkspaceIdSchedulingRoute
@@ -971,6 +988,7 @@ export interface FileRoutesByTo {
   '/workspaces/$workspaceId/settings/ownership': typeof WorkspacesWorkspaceIdSettingsOwnershipRoute
   '/workspaces/$workspaceId/settings/provisioning': typeof WorkspacesWorkspaceIdSettingsProvisioningRoute
   '/workspaces/$workspaceId/settings/roles': typeof WorkspacesWorkspaceIdSettingsRolesRouteWithChildren
+  '/workspaces/$workspaceId/settings/stripe': typeof WorkspacesWorkspaceIdSettingsStripeRoute
   '/workspaces/$workspaceId/settings/tokens': typeof WorkspacesWorkspaceIdSettingsTokensRoute
   '/auth/oidc/$providerId': typeof AuthOidcProviderIdIndexRoute
   '/workspaces/$workspaceId/clients': typeof WorkspacesWorkspaceIdClientsIndexRoute
@@ -1049,6 +1067,7 @@ export interface FileRoutesById {
   '/account/verify-email/$token': typeof AccountVerifyEmailTokenRoute
   '/invitations/$token/verify': typeof InvitationsTokenVerifyRoute
   '/managed-invitations/verify/$token': typeof ManagedInvitationsVerifyTokenRoute
+  '/webhooks/stripe/$endpointToken': typeof WebhooksStripeEndpointTokenRoute
   '/workspaces/$workspaceId/catalog': typeof WorkspacesWorkspaceIdCatalogRoute
   '/workspaces/$workspaceId/conversations': typeof WorkspacesWorkspaceIdConversationsRoute
   '/workspaces/$workspaceId/scheduling': typeof WorkspacesWorkspaceIdSchedulingRoute
@@ -1085,6 +1104,7 @@ export interface FileRoutesById {
   '/workspaces/$workspaceId/settings/ownership': typeof WorkspacesWorkspaceIdSettingsOwnershipRoute
   '/workspaces/$workspaceId/settings/provisioning': typeof WorkspacesWorkspaceIdSettingsProvisioningRoute
   '/workspaces/$workspaceId/settings/roles': typeof WorkspacesWorkspaceIdSettingsRolesRouteWithChildren
+  '/workspaces/$workspaceId/settings/stripe': typeof WorkspacesWorkspaceIdSettingsStripeRoute
   '/workspaces/$workspaceId/settings/tokens': typeof WorkspacesWorkspaceIdSettingsTokensRoute
   '/auth/oidc/$providerId/': typeof AuthOidcProviderIdIndexRoute
   '/workspaces/$workspaceId/clients/': typeof WorkspacesWorkspaceIdClientsIndexRoute
@@ -1165,6 +1185,7 @@ export interface FileRouteTypes {
     | '/account/verify-email/$token'
     | '/invitations/$token/verify'
     | '/managed-invitations/verify/$token'
+    | '/webhooks/stripe/$endpointToken'
     | '/workspaces/$workspaceId/catalog'
     | '/workspaces/$workspaceId/conversations'
     | '/workspaces/$workspaceId/scheduling'
@@ -1201,6 +1222,7 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/settings/ownership'
     | '/workspaces/$workspaceId/settings/provisioning'
     | '/workspaces/$workspaceId/settings/roles'
+    | '/workspaces/$workspaceId/settings/stripe'
     | '/workspaces/$workspaceId/settings/tokens'
     | '/auth/oidc/$providerId/'
     | '/workspaces/$workspaceId/clients/'
@@ -1273,6 +1295,7 @@ export interface FileRouteTypes {
     | '/account/verify-email/$token'
     | '/invitations/$token/verify'
     | '/managed-invitations/verify/$token'
+    | '/webhooks/stripe/$endpointToken'
     | '/workspaces/$workspaceId/catalog'
     | '/workspaces/$workspaceId/conversations'
     | '/workspaces/$workspaceId/scheduling'
@@ -1307,6 +1330,7 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/settings/ownership'
     | '/workspaces/$workspaceId/settings/provisioning'
     | '/workspaces/$workspaceId/settings/roles'
+    | '/workspaces/$workspaceId/settings/stripe'
     | '/workspaces/$workspaceId/settings/tokens'
     | '/auth/oidc/$providerId'
     | '/workspaces/$workspaceId/clients'
@@ -1384,6 +1408,7 @@ export interface FileRouteTypes {
     | '/account/verify-email/$token'
     | '/invitations/$token/verify'
     | '/managed-invitations/verify/$token'
+    | '/webhooks/stripe/$endpointToken'
     | '/workspaces/$workspaceId/catalog'
     | '/workspaces/$workspaceId/conversations'
     | '/workspaces/$workspaceId/scheduling'
@@ -1420,6 +1445,7 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/settings/ownership'
     | '/workspaces/$workspaceId/settings/provisioning'
     | '/workspaces/$workspaceId/settings/roles'
+    | '/workspaces/$workspaceId/settings/stripe'
     | '/workspaces/$workspaceId/settings/tokens'
     | '/auth/oidc/$providerId/'
     | '/workspaces/$workspaceId/clients/'
@@ -1487,6 +1513,7 @@ export interface RootRouteChildren {
   VerifyClientEmailWorkspaceIdRoute: typeof VerifyClientEmailWorkspaceIdRoute
   WorkspacesRecoverableRoute: typeof WorkspacesRecoverableRoute
   ManagedInvitationsVerifyTokenRoute: typeof ManagedInvitationsVerifyTokenRoute
+  WebhooksStripeEndpointTokenRoute: typeof WebhooksStripeEndpointTokenRoute
   AuthOidcProviderIdCallbackRoute: typeof AuthOidcProviderIdCallbackRoute
   AuthOidcProviderIdIndexRoute: typeof AuthOidcProviderIdIndexRoute
 }
@@ -1694,6 +1721,13 @@ declare module '@tanstack/react-router' {
       path: '/managed-invitations/verify/$token'
       fullPath: '/managed-invitations/verify/$token'
       preLoaderRoute: typeof ManagedInvitationsVerifyTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/webhooks/stripe/$endpointToken': {
+      id: '/webhooks/stripe/$endpointToken'
+      path: '/webhooks/stripe/$endpointToken'
+      fullPath: '/webhooks/stripe/$endpointToken'
+      preLoaderRoute: typeof WebhooksStripeEndpointTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/workspaces/$workspaceId/': {
@@ -2016,6 +2050,13 @@ declare module '@tanstack/react-router' {
       path: '/roles'
       fullPath: '/workspaces/$workspaceId/settings/roles'
       preLoaderRoute: typeof WorkspacesWorkspaceIdSettingsRolesRouteImport
+      parentRoute: typeof WorkspacesWorkspaceIdSettingsRouteRoute
+    }
+    '/workspaces/$workspaceId/settings/stripe': {
+      id: '/workspaces/$workspaceId/settings/stripe'
+      path: '/stripe'
+      fullPath: '/workspaces/$workspaceId/settings/stripe'
+      preLoaderRoute: typeof WorkspacesWorkspaceIdSettingsStripeRouteImport
       parentRoute: typeof WorkspacesWorkspaceIdSettingsRouteRoute
     }
     '/workspaces/$workspaceId/settings/tokens': {
@@ -2512,6 +2553,7 @@ interface WorkspacesWorkspaceIdSettingsRouteRouteChildren {
   WorkspacesWorkspaceIdSettingsOwnershipRoute: typeof WorkspacesWorkspaceIdSettingsOwnershipRoute
   WorkspacesWorkspaceIdSettingsProvisioningRoute: typeof WorkspacesWorkspaceIdSettingsProvisioningRoute
   WorkspacesWorkspaceIdSettingsRolesRoute: typeof WorkspacesWorkspaceIdSettingsRolesRouteWithChildren
+  WorkspacesWorkspaceIdSettingsStripeRoute: typeof WorkspacesWorkspaceIdSettingsStripeRoute
   WorkspacesWorkspaceIdSettingsTokensRoute: typeof WorkspacesWorkspaceIdSettingsTokensRoute
   WorkspacesWorkspaceIdSettingsIndexRoute: typeof WorkspacesWorkspaceIdSettingsIndexRoute
   WorkspacesWorkspaceIdSettingsAuthoritiesIntakeEmailRoute: typeof WorkspacesWorkspaceIdSettingsAuthoritiesIntakeEmailRoute
@@ -2561,6 +2603,8 @@ const WorkspacesWorkspaceIdSettingsRouteRouteChildren: WorkspacesWorkspaceIdSett
       WorkspacesWorkspaceIdSettingsProvisioningRoute,
     WorkspacesWorkspaceIdSettingsRolesRoute:
       WorkspacesWorkspaceIdSettingsRolesRouteWithChildren,
+    WorkspacesWorkspaceIdSettingsStripeRoute:
+      WorkspacesWorkspaceIdSettingsStripeRoute,
     WorkspacesWorkspaceIdSettingsTokensRoute:
       WorkspacesWorkspaceIdSettingsTokensRoute,
     WorkspacesWorkspaceIdSettingsIndexRoute:
@@ -2704,6 +2748,7 @@ const rootRouteChildren: RootRouteChildren = {
   VerifyClientEmailWorkspaceIdRoute: VerifyClientEmailWorkspaceIdRoute,
   WorkspacesRecoverableRoute: WorkspacesRecoverableRoute,
   ManagedInvitationsVerifyTokenRoute: ManagedInvitationsVerifyTokenRoute,
+  WebhooksStripeEndpointTokenRoute: WebhooksStripeEndpointTokenRoute,
   AuthOidcProviderIdCallbackRoute: AuthOidcProviderIdCallbackRoute,
   AuthOidcProviderIdIndexRoute: AuthOidcProviderIdIndexRoute,
 }

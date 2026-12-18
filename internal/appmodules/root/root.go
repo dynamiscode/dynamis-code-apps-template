@@ -33,6 +33,7 @@ import (
 	domainclients "example.com/dynamis-code/apps-template/internal/clients"
 	domainengagement "example.com/dynamis-code/apps-template/internal/engagement"
 	domainfiles "example.com/dynamis-code/apps-template/internal/files"
+	domainfinance "example.com/dynamis-code/apps-template/internal/finance"
 	"example.com/dynamis-code/apps-template/internal/i18n"
 	"example.com/dynamis-code/apps-template/internal/identity"
 	identityusecases "example.com/dynamis-code/apps-template/internal/identity/usecases"
@@ -43,6 +44,7 @@ import (
 	"example.com/dynamis-code/apps-template/internal/platform/config"
 	"example.com/dynamis-code/apps-template/internal/platform/database"
 	appmail "example.com/dynamis-code/apps-template/internal/platform/mail"
+	"example.com/dynamis-code/apps-template/internal/platform/secretbox"
 	"example.com/dynamis-code/apps-template/internal/realtime"
 	domainscheduling "example.com/dynamis-code/apps-template/internal/scheduling"
 	domainbookings "example.com/dynamis-code/apps-template/internal/scheduling/catalog/clients"
@@ -117,6 +119,9 @@ func compose(shared *base.Services, slot *handlerSlot, cfg config.RootConfig) er
 	clientServices.Clients.SetOnboardingPaymentSource(transactionServices.Transactions)
 	financeService := finance.Compose(shared)
 	coreServices.Portability.AddSource(financeService)
+	stripeKeys := secretbox.New(shared.Config.Encryption.Keys, shared.Config.Encryption.Primary)
+	stripeService := domainfinance.NewStripeService(shared.DB, shared.Identity, &stripeKeys)
+	coreServices.Portability.AddSource(stripeService)
 	aiServices, err := ai.Compose(shared, cfg.AIConfig)
 	if err != nil {
 		return fmt.Errorf("compose AI: %w", err)
@@ -295,6 +300,18 @@ func compose(shared *base.Services, slot *handlerSlot, cfg config.RootConfig) er
 		mcpOAuthResource = cfg.MCP.OAuthResourceURL
 	}
 	mux := http.NewServeMux()
+	if os.Getenv("STRIPE_INTAKE_ENABLED") == "1" {
+		stripeUI := uiapi.NewWithEngagement(shared.Identity, clientServices.Engagement, cfg.PrivateUIServiceCredential, cfg.PublicURL, uiapi.WithStripe(stripeService))
+		for _, pattern := range []string{
+			"GET /_internal/ui/v1/workspaces/{workspaceId}/stripe",
+			"POST /_internal/ui/v1/workspaces/{workspaceId}/stripe",
+			"POST /_internal/ui/v1/workspaces/{workspaceId}/stripe/disconnect",
+			"POST /_internal/ui/v1/workspaces/{workspaceId}/stripe/reviews/{reviewId}/reconcile",
+		} {
+			mux.Handle(pattern, stripeUI)
+		}
+		mux.Handle("POST /webhooks/stripe/{endpointToken}", stripeWebhook(stripeService))
+	}
 	mux.Handle("/_internal/ui/v1/", uiapi.NewWithEngagement(shared.Identity, clientServices.Engagement, cfg.PrivateUIServiceCredential, cfg.PublicURL, uiapi.WithUseCaseExposure(func(id string) bool {
 		descriptor, ok := useCaseRegistry.Get(id)
 		return ok && exposure.Allows(useCaseRegistry, descriptor, usecases.SurfacePrivateUI)
