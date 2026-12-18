@@ -41,7 +41,7 @@ const LABELS = createLabels({
     members: 'Members & invitations', settings: 'Settings', audit: 'Audit history', export: 'Export',
     notifications: 'Notifications', language: 'Language settings', security: 'Security', sessions: 'Sessions',
     switchWorkspace: 'Switch workspace', signOut: 'Sign out', breadcrumb: 'Breadcrumb', busy: 'Working…',
-    catalog: 'Catalog', clients: 'Clients', engagements: 'Engagements', actionQueue: 'Action queue', files: 'Files',
+    catalog: 'Catalog', clients: 'Clients', engagements: 'Engagements', actionQueue: 'Action queue', reviewCases: 'Review cases', files: 'Files',
     scheduling: 'Scheduling', transactions: 'Transactions', financeAccounts: 'Accounts', webhooks: 'Webhooks', tokens: 'API tokens',
     provisioning: 'Provisioning (SCIM)', invitations: 'Invitations', roles: 'Roles', role: 'Role', newRole: 'New role', new: 'New', general: 'General',
     email: 'Email', currencies: 'Currencies', intake: 'Intake', managed: 'Managed workspaces',
@@ -53,7 +53,7 @@ const LABELS = createLabels({
     members: 'Miembros e invitaciones', settings: 'Configuración', audit: 'Historial de auditoría', export: 'Exportar',
     notifications: 'Notificaciones', language: 'Configuración de idioma', security: 'Seguridad', sessions: 'Sesiones',
     switchWorkspace: 'Cambiar espacio de trabajo', signOut: 'Cerrar sesión', breadcrumb: 'Ruta de navegación', busy: 'Trabajando…',
-    catalog: 'Catálogo', clients: 'Clientes', engagements: 'Compromisos', actionQueue: 'Cola de acciones', files: 'Archivos',
+    catalog: 'Catálogo', clients: 'Clientes', engagements: 'Compromisos', actionQueue: 'Cola de acciones', reviewCases: 'Casos de revisión', files: 'Archivos',
     scheduling: 'Programación', transactions: 'Transacciones', financeAccounts: 'Cuentas', webhooks: 'Webhooks', tokens: 'Tokens de API',
     provisioning: 'Aprovisionamiento (SCIM)', invitations: 'Invitaciones', roles: 'Roles', role: 'Rol', newRole: 'Nuevo rol', new: 'Nuevo', general: 'General',
     email: 'Correo electrónico', currencies: 'Monedas', intake: 'Admisión', managed: 'Espacios gestionados',
@@ -65,6 +65,7 @@ const LABELS = createLabels({
 const SEGMENT_LABEL: Record<string, string> = {
   ...Object.fromEntries(Object.keys(LABELS.en).filter((key) => /^[a-z]+$/.test(key)).map((key) => [key, key])),
   'managed-workspaces': 'managed',
+  'review-cases': 'reviewCases',
 }
 
 function initials(name: string): string {
@@ -243,6 +244,7 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
         { to: '/workspaces/$workspaceId/conversations' as const, label: labels.conversations!, icon: MessagesSquare, group: 0, visible: features.has('ai') },
         { to: '/workspaces/$workspaceId/clients' as const, label: labels.clients!, icon: Users, group: 1, visible: features.has('clients') && can('clients:read') },
         { to: '/workspaces/$workspaceId/engagements' as const, label: labels.engagements!, icon: Briefcase, group: 1, visible: features.has('clients') && can('engagements:read') },
+        { to: '/workspaces/$workspaceId/review-cases' as const, label: labels.reviewCases!, icon: Briefcase, group: 1, visible: features.has('clients') && can('review_cases:read') },
         { to: '/workspaces/$workspaceId/files' as const, label: labels.files!, icon: Folder, group: 1, visible: features.has('files') && (can('files:read') || can('files:create')) },
         { to: '/workspaces/$workspaceId/catalog' as const, label: labels.catalog!, icon: Tag, group: 2, visible: features.has('catalog') && (can('catalog_entries:read') || (can('catalog_entries:create') && can('prices:create') && can('currencies:read'))) },
         { to: '/workspaces/$workspaceId/transactions' as const, label: labels.transactions!, icon: ArrowLeftRight, group: 2, visible: features.has('transactions') && (can('transactions:read') || can('transactions:create')) },
