@@ -47,6 +47,7 @@ func TestResolveRejectsInvalidOrNonSelectableCapabilities(t *testing.T) {
 		{CapabilityIdentity},
 		{CapabilityCore, CapabilityIdentity, CapabilityClients},
 		{CapabilityCore, CapabilityIdentity, CapabilityTransactions},
+		{CapabilityCore, CapabilityIdentity, CapabilityOnboarding},
 		{CapabilityCore, CapabilityIdentity, "CompanySite"},
 		{CapabilityCore, CapabilityIdentity, "Integrations"},
 		{CapabilityCore, CapabilityCore, CapabilityIdentity},
@@ -54,6 +55,13 @@ func TestResolveRejectsInvalidOrNonSelectableCapabilities(t *testing.T) {
 		if _, err := resolve(selected); err == nil {
 			t.Errorf("resolve(%v) accepted invalid selection", selected)
 		}
+	}
+}
+
+func TestOnboardingIsOptionalAndRequiresClients(t *testing.T) {
+	selected, err := resolve([]CapabilityID{CapabilityCore, CapabilityIdentity, CapabilityAgent, CapabilityClients, CapabilityOnboarding})
+	if err != nil || !reflect.DeepEqual(selected, selection{CapabilityCore, CapabilityIdentity, CapabilityAgent, CapabilityClients, CapabilityOnboarding}) {
+		t.Fatalf("onboarding selection = %v, %v", selected, err)
 	}
 }
 

@@ -459,6 +459,7 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/clients/{clientId}/detail/values/{fieldId}", h.setClientValueDetail)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/clients/{clientId}/detail/values/{fieldId}/clear", h.clearClientValueDetail)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/clients/{clientId}/detail/timeline", h.addClientTimelineEntryDetail)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/clients/{clientId}/detail/onboarding", h.addClientOnboarding)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/clients/{clientId}/detail/archive", h.archiveClientDetail)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/clients/{clientId}/detail/unarchive", h.unarchiveClientDetail)
 	}

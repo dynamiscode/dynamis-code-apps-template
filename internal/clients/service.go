@@ -108,14 +108,15 @@ type EventPublisher interface {
 }
 
 type Service struct {
-	db          *sql.DB
-	driver      config.DatabaseDriver
-	auth        *identity.Service
-	now         func() time.Time
-	maxFields   int
-	publisher   EventPublisher
-	emailChange func(context.Context, *sql.Tx, identity.WorkspaceID, ClientID) error
-	home        ClientDetailHomeProvider
+	db                 *sql.DB
+	driver             config.DatabaseDriver
+	auth               *identity.Service
+	now                func() time.Time
+	maxFields          int
+	publisher          EventPublisher
+	emailChange        func(context.Context, *sql.Tx, identity.WorkspaceID, ClientID) error
+	home               ClientDetailHomeProvider
+	onboardingPayments OnboardingPaymentSource
 }
 
 // DetailEngagement is one related engagement shown on the client detail page.

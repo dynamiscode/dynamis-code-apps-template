@@ -111,6 +111,7 @@ func compose(shared *base.Services, slot *handlerSlot, cfg config.RootConfig) er
 		return err
 	}
 	coreServices.Portability.AddSource(transactionServices.Transactions)
+	clientServices.Clients.SetOnboardingPaymentSource(transactionServices.Transactions)
 	aiServices, err := ai.Compose(shared, cfg.AIConfig)
 	if err != nil {
 		return fmt.Errorf("compose AI: %w", err)

@@ -538,6 +538,8 @@ func newHandler(auth *identity.Service,{{if .Clients}} eng *engagement.Service,{
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/clients/{clientId}/detail/values/{fieldId}", h.setClientValueDetail)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/clients/{clientId}/detail/values/{fieldId}/clear", h.clearClientValueDetail)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/clients/{clientId}/detail/timeline", h.addClientTimelineEntryDetail)
+{{if .Onboarding}}		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/clients/{clientId}/detail/onboarding", h.addClientOnboarding)
+{{end}}
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/clients/{clientId}/detail/archive", h.archiveClientDetail)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/clients/{clientId}/detail/unarchive", h.unarchiveClientDetail)
 	}

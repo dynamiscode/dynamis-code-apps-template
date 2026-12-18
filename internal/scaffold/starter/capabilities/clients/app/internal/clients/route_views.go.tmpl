@@ -83,7 +83,10 @@ type clientDetailContextView struct {
 	CanReadStages         bool                            `json:"canReadStages"`
 	WorkItemLabelSingular string                          `json:"workItemLabelSingular,omitempty"`
 	WorkItemLabelPlural   string                          `json:"workItemLabelPlural,omitempty"`
-}
+{{if .Onboarding}}	Onboarding            *OnboardingState                `json:"onboarding,omitempty"`
+	CanUpdateOnboarding   bool                            `json:"canUpdateOnboarding"`
+	OnboardingTransactions bool                           `json:"onboardingTransactions"`
+{{end}}}
 
 type clientDetailTimelineEntryView struct {
 	ID          string  `json:"id"`
@@ -455,7 +458,17 @@ func (s *Service) privateUIClientDetailContext(ctx context.Context, ex usecases.
 	if client.CreatedByUserID != nil {
 		attributes.CreatedBy = *client.CreatedByUserID
 	}
-	for _, fact := range []struct {
+{{if .Onboarding}}	onboarding, onboardingErr := s.Onboarding(ctx, ex.Actor, ex.WorkspaceID, client.ID)
+	if onboardingErr == nil {
+		result.Onboarding = &onboarding
+		result.OnboardingTransactions = s.OnboardingTransactionsAvailable()
+		if plan, err := s.auth.PlanResourceAccess(ctx, ex.Actor, ex.WorkspaceID, "onboarding:update"); err == nil && plan.Allows(attributes) {
+			result.CanUpdateOnboarding = true
+		}
+	} else if !errors.Is(onboardingErr, identity.ErrForbidden) && !errors.Is(onboardingErr, ErrNotFound) {
+		return clientDetailContextView{}, onboardingErr
+	}
+{{end}}	for _, fact := range []struct {
 		permission identity.Permission
 		field      *bool
 	}{
@@ -518,6 +531,13 @@ func (s *Service) privateUIClientDetailContext(ctx context.Context, ex usecases.
 	for _, member := range members {
 		authors[member.UserID] = member.Email
 	}
+{{if .Onboarding}}	if result.Onboarding != nil {
+		for i := range result.Onboarding.History {
+			event := &result.Onboarding.History[i]
+			if event.ActorID != nil { event.ActorName = authors[*event.ActorID] }
+		}
+	}
+{{end}}
 	result.TimelineHasMore = len(entries) == 50 && page < 1000000
 	for _, entry := range entries {
 		row := clientDetailTimelineEntryView{

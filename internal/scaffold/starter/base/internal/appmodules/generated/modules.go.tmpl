@@ -98,7 +98,8 @@ func Compose(baseServices *base.Services{{if .Agent}}, agentConfig config.AgentC
 		return err
 	}
 	coreServices.Portability.AddSource(transactionServices.Transactions)
-{{end}}
+{{if .Onboarding}}	clientServices.Clients.SetOnboardingPaymentSource(transactionServices.Transactions)
+{{end}}{{end}}
 	useCaseRegistry := usecases.NewRegistry()
 	for _, declaration := range identity.PermissionDeclarations() {
 		if err := useCaseRegistry.DeclarePermission(declaration); err != nil {

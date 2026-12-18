@@ -13653,6 +13653,47 @@
         }
       }
     },
+    "/workspaces/{workspaceId}/clients/{clientId}/detail/onboarding": {
+      "post": {
+        "operationId": "changeClientOnboarding",
+        "security": [{ "ServiceCredential": [], "SessionCookie": [] }],
+        "parameters": [
+          { "name": "workspaceId", "in": "path", "required": true, "schema": { "type": "integer" } },
+          { "name": "clientId", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "Origin", "in": "header", "required": true, "schema": { "type": "string" } },
+          { "name": "X-CSRF-Token", "in": "header", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["action"],
+                "properties": {
+                  "action": { "type": "string", "enum": ["agreement", "payment", "revoke_agreement", "revoke_payment", "activate", "orientation", "welcome"] },
+                  "evidenceType": { "type": "string" },
+                  "evidenceReference": { "type": "string" },
+                  "engagementId": { "type": "string" },
+                  "confirm": { "type": "boolean" }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Action recorded" },
+          "400": { "$ref": "#/components/responses/Problem" },
+          "401": { "$ref": "#/components/responses/Problem" },
+          "403": { "$ref": "#/components/responses/Problem" },
+          "404": { "$ref": "#/components/responses/Problem" },
+          "409": { "$ref": "#/components/responses/Problem" },
+          "422": { "$ref": "#/components/responses/Problem" },
+          "500": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
     "/workspaces/{workspaceId}/clients/{clientId}/detail/timeline": {
       "post": {
         "operationId": "addClientTimelineEntry",
@@ -28044,6 +28085,36 @@
           },
           "canReadStages": {
             "type": "boolean"
+          },
+          "canUpdateOnboarding": { "type": "boolean" },
+          "onboardingTransactions": { "type": "boolean" },
+          "onboarding": {
+            "type": "object",
+            "required": ["status", "agreement", "payment", "activated", "orientation", "welcome", "history"],
+            "properties": {
+              "status": { "type": "string" },
+              "agreement": { "type": "boolean" },
+              "payment": { "type": "boolean" },
+              "activated": { "type": "boolean" },
+              "orientation": { "type": "boolean" },
+              "welcome": { "type": "boolean" },
+              "history": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["type", "actorId", "createdAt"],
+                  "properties": {
+                    "type": { "type": "string" },
+                    "actorId": { "type": ["string", "null"] },
+                    "actorName": { "type": "string" },
+                    "createdAt": { "type": "string", "format": "date-time" },
+                    "evidenceType": { "type": "string" },
+                    "evidenceReference": { "type": "string" },
+                    "engagementId": { "type": "string" }
+                  }
+                }
+              }
+            }
           },
           "workItemLabelSingular": {
             "type": "string"

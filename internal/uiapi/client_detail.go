@@ -93,25 +93,28 @@ type clientDetailEngagementJSON struct {
 }
 
 type clientDetailContextJSON struct {
-	WorkspaceID           int64                        `json:"workspaceId"`
-	Locale                string                       `json:"locale"`
-	Client                clientDetailClientJSON       `json:"client"`
-	CanUpdate             bool                         `json:"canUpdate"`
-	CanArchive            bool                         `json:"canArchive"`
-	CanRestore            bool                         `json:"canRestore"`
-	CanManageFields       bool                         `json:"canManageFields"`
-	CustomValuesVisible   bool                         `json:"customValuesVisible"`
-	CustomValues          []clientDetailValueJSON      `json:"customValues"`
-	Timeline              []clientDetailTimelineJSON   `json:"timeline"`
-	TimelinePage          int                          `json:"timelinePage"`
-	TimelineHasMore       bool                         `json:"timelineHasMore"`
-	EngagementsEnabled    bool                         `json:"engagementsEnabled"`
-	Engagements           []clientDetailEngagementJSON `json:"engagements"`
-	HasOpenStage          bool                         `json:"hasOpenStage"`
-	CanCreateEngagement   bool                         `json:"canCreateEngagement"`
-	CanReadStages         bool                         `json:"canReadStages"`
-	WorkItemLabelSingular string                       `json:"workItemLabelSingular,omitempty"`
-	WorkItemLabelPlural   string                       `json:"workItemLabelPlural,omitempty"`
+	WorkspaceID            int64                        `json:"workspaceId"`
+	Locale                 string                       `json:"locale"`
+	Client                 clientDetailClientJSON       `json:"client"`
+	CanUpdate              bool                         `json:"canUpdate"`
+	CanArchive             bool                         `json:"canArchive"`
+	CanRestore             bool                         `json:"canRestore"`
+	CanManageFields        bool                         `json:"canManageFields"`
+	CustomValuesVisible    bool                         `json:"customValuesVisible"`
+	CustomValues           []clientDetailValueJSON      `json:"customValues"`
+	Timeline               []clientDetailTimelineJSON   `json:"timeline"`
+	TimelinePage           int                          `json:"timelinePage"`
+	TimelineHasMore        bool                         `json:"timelineHasMore"`
+	EngagementsEnabled     bool                         `json:"engagementsEnabled"`
+	Engagements            []clientDetailEngagementJSON `json:"engagements"`
+	HasOpenStage           bool                         `json:"hasOpenStage"`
+	CanCreateEngagement    bool                         `json:"canCreateEngagement"`
+	CanReadStages          bool                         `json:"canReadStages"`
+	WorkItemLabelSingular  string                       `json:"workItemLabelSingular,omitempty"`
+	WorkItemLabelPlural    string                       `json:"workItemLabelPlural,omitempty"`
+	Onboarding             *appclients.OnboardingState  `json:"onboarding,omitempty"`
+	CanUpdateOnboarding    bool                         `json:"canUpdateOnboarding"`
+	OnboardingTransactions bool                         `json:"onboardingTransactions"`
 }
 
 type clientDetailResultJSON struct {
@@ -265,6 +268,21 @@ func (h *Handler) buildClientDetail(w http.ResponseWriter, r *http.Request, sess
 	if client.CreatedByUserID != nil {
 		attributes.CreatedBy = *client.CreatedByUserID
 	}
+	if service, ok := h.clientDetail.(clientOnboardingService); ok {
+		state, stateErr := service.Onboarding(ctx, principal, workspaceID, client.ID)
+		if stateErr == nil {
+			result.Onboarding = &state
+			if plan, err := h.identity.PlanResourceAccess(ctx, principal, workspaceID, "onboarding:update"); err == nil && plan.Allows(attributes) {
+				result.CanUpdateOnboarding = true
+			}
+			if available, ok := h.clientDetail.(interface{ OnboardingTransactionsAvailable() bool }); ok {
+				result.OnboardingTransactions = available.OnboardingTransactionsAvailable()
+			}
+		} else if !errors.Is(stateErr, identity.ErrForbidden) && !errors.Is(stateErr, appclients.ErrNotFound) {
+			writeProblem(w, http.StatusInternalServerError, "onboarding-failed", "Unable to load onboarding.", requestID(r))
+			return result, false
+		}
+	}
 	for permission, set := range map[identity.Permission]func(*clientDetailContextJSON){
 		"clients:update":  func(c *clientDetailContextJSON) { c.CanUpdate = true },
 		"clients:archive": func(c *clientDetailContextJSON) { c.CanArchive = true },
@@ -328,6 +346,14 @@ func (h *Handler) buildClientDetail(w http.ResponseWriter, r *http.Request, sess
 	} else if !errors.Is(memErr, identity.ErrForbidden) {
 		writeProblem(w, http.StatusInternalServerError, "client-detail-failed", "Unable to load the client.", requestID(r))
 		return result, false
+	}
+	if result.Onboarding != nil {
+		for i := range result.Onboarding.History {
+			event := &result.Onboarding.History[i]
+			if event.ActorID != nil {
+				event.ActorName = authors[*event.ActorID]
+			}
+		}
 	}
 	result.TimelineHasMore = len(entries) == 50 && page < 1000000
 	for _, entry := range entries {

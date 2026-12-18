@@ -64,25 +64,28 @@ type clientDetailEngagementView struct {
 }
 
 type clientDetailContextView struct {
-	WorkspaceID           int64                           `json:"workspaceId"`
-	Locale                string                          `json:"locale"`
-	Client                clientDetailClientView          `json:"client"`
-	CanUpdate             bool                            `json:"canUpdate"`
-	CanArchive            bool                            `json:"canArchive"`
-	CanRestore            bool                            `json:"canRestore"`
-	CanManageFields       bool                            `json:"canManageFields"`
-	CustomValuesVisible   bool                            `json:"customValuesVisible"`
-	CustomValues          []clientDetailValueView         `json:"customValues"`
-	Timeline              []clientDetailTimelineEntryView `json:"timeline"`
-	TimelinePage          int                             `json:"timelinePage"`
-	TimelineHasMore       bool                            `json:"timelineHasMore"`
-	EngagementsEnabled    bool                            `json:"engagementsEnabled"`
-	Engagements           []clientDetailEngagementView    `json:"engagements"`
-	HasOpenStage          bool                            `json:"hasOpenStage"`
-	CanCreateEngagement   bool                            `json:"canCreateEngagement"`
-	CanReadStages         bool                            `json:"canReadStages"`
-	WorkItemLabelSingular string                          `json:"workItemLabelSingular,omitempty"`
-	WorkItemLabelPlural   string                          `json:"workItemLabelPlural,omitempty"`
+	WorkspaceID            int64                           `json:"workspaceId"`
+	Locale                 string                          `json:"locale"`
+	Client                 clientDetailClientView          `json:"client"`
+	CanUpdate              bool                            `json:"canUpdate"`
+	CanArchive             bool                            `json:"canArchive"`
+	CanRestore             bool                            `json:"canRestore"`
+	CanManageFields        bool                            `json:"canManageFields"`
+	CustomValuesVisible    bool                            `json:"customValuesVisible"`
+	CustomValues           []clientDetailValueView         `json:"customValues"`
+	Timeline               []clientDetailTimelineEntryView `json:"timeline"`
+	TimelinePage           int                             `json:"timelinePage"`
+	TimelineHasMore        bool                            `json:"timelineHasMore"`
+	EngagementsEnabled     bool                            `json:"engagementsEnabled"`
+	Engagements            []clientDetailEngagementView    `json:"engagements"`
+	HasOpenStage           bool                            `json:"hasOpenStage"`
+	CanCreateEngagement    bool                            `json:"canCreateEngagement"`
+	CanReadStages          bool                            `json:"canReadStages"`
+	WorkItemLabelSingular  string                          `json:"workItemLabelSingular,omitempty"`
+	WorkItemLabelPlural    string                          `json:"workItemLabelPlural,omitempty"`
+	Onboarding             *OnboardingState                `json:"onboarding,omitempty"`
+	CanUpdateOnboarding    bool                            `json:"canUpdateOnboarding"`
+	OnboardingTransactions bool                            `json:"onboardingTransactions"`
 }
 
 type clientDetailTimelineEntryView struct {
@@ -455,6 +458,16 @@ func (s *Service) privateUIClientDetailContext(ctx context.Context, ex usecases.
 	if client.CreatedByUserID != nil {
 		attributes.CreatedBy = *client.CreatedByUserID
 	}
+	onboarding, onboardingErr := s.Onboarding(ctx, ex.Actor, ex.WorkspaceID, client.ID)
+	if onboardingErr == nil {
+		result.Onboarding = &onboarding
+		result.OnboardingTransactions = s.OnboardingTransactionsAvailable()
+		if plan, err := s.auth.PlanResourceAccess(ctx, ex.Actor, ex.WorkspaceID, "onboarding:update"); err == nil && plan.Allows(attributes) {
+			result.CanUpdateOnboarding = true
+		}
+	} else if !errors.Is(onboardingErr, identity.ErrForbidden) && !errors.Is(onboardingErr, ErrNotFound) {
+		return clientDetailContextView{}, onboardingErr
+	}
 	for _, fact := range []struct {
 		permission identity.Permission
 		field      *bool
@@ -517,6 +530,14 @@ func (s *Service) privateUIClientDetailContext(ctx context.Context, ex usecases.
 	}
 	for _, member := range members {
 		authors[member.UserID] = member.Email
+	}
+	if result.Onboarding != nil {
+		for i := range result.Onboarding.History {
+			event := &result.Onboarding.History[i]
+			if event.ActorID != nil {
+				event.ActorName = authors[*event.ActorID]
+			}
+		}
 	}
 	result.TimelineHasMore = len(entries) == 50 && page < 1000000
 	for _, entry := range entries {
