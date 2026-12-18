@@ -9,7 +9,8 @@ mock.module('./private-ui', () => ({
   fetchAuthed: async (_context, request) => {
     requests.push(request)
     if (request.method === 'POST') return status === 201 ? Response.json({ id: 'movement', transactionId: 'transaction' }, { status }) : Response.json({}, { status })
-    if (request.path.endsWith('/transactions')) return Response.json({ categories: [{ id: 'supplies', name: 'Supplies', archived: false }], methods: [{ id: 'cash', name: 'Cash', enabled: true }] })
+    if (request.path.endsWith('/payment-methods')) return Response.json({ methods: [{ id: 'cash', name: 'Cash', enabled: true }] })
+    if (request.path.endsWith('/categories')) return Response.json({ categories: [{ id: 'supplies', name: 'Supplies', archived: false }] })
     return Response.json({ account: { name: 'Cash', balance: '$90,071,992,547,409.93', balanceMinor: '9007199254740993', movementVersion: '9007199254740995', currency: 'USD' }, movements: [{ id: 'original', description: 'Receipt', amount: '$12.50', direction: 'in', corrected: false }], canRecord: true, canCorrect: true })
   },
 }))

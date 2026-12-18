@@ -3,7 +3,7 @@ import { getCookies } from '@tanstack/react-start/server'
 import { csrfCookieName, fetchAuthed, sessionCookieName } from './private-ui'
 import { SECURITY_HEADERS, checkOrigin, escapeHTML, hiddenField, parseWorkspaceParam, requireSessionRedirect, retryPage } from './native-form'
 import type { FinanceDetail } from './finance-accounts'
-import type { TransactionsContext } from './private-ui-types'
+import type { ExpenseCategoriesContext, WorkspacePaymentMethodsContext } from './private-ui-types'
 import type { operations } from './private-ui-schema'
 
 export const handleMovementForm = createServerOnlyFn(async (request: Request, workspace: string, accountId: string): Promise<Response> => {
@@ -57,15 +57,23 @@ export const handleMovementForm = createServerOnlyFn(async (request: Request, wo
     } catch { return errorPage('The result is unknown. Check the same request before starting another.', 502, true) }
   }
   let detail: FinanceDetail
-  let transactions: TransactionsContext
+  let methods: WorkspacePaymentMethodsContext['methods'] = []
+  let categories: ExpenseCategoriesContext['categories'] = []
   try {
-    const [accountResponse, transactionResponse] = await Promise.all([
-      fetchAuthed(requestContext, { path: api, method: 'GET' }),
-      fetchAuthed(requestContext, { path: `/_internal/ui/v1/workspaces/${workspaceId}/transactions`, method: 'GET' }),
-    ])
-    if (!accountResponse.ok || !transactionResponse.ok) return errorPage('Current account details are unavailable. Your draft is retained.', 403)
+    const accountResponse = await fetchAuthed(requestContext, { path: api, method: 'GET' })
+    if (!accountResponse.ok) return errorPage('Current account details are unavailable. Your draft is retained.', 403)
     detail = await accountResponse.json() as FinanceDetail
-    transactions = await transactionResponse.json() as TransactionsContext
+    if (!correction) {
+      const [methodsResponse, categoriesResponse] = await Promise.all([
+        fetchAuthed(requestContext, { path: `/_internal/ui/v1/workspaces/${workspaceId}/settings/transactions/payment-methods`, method: 'GET' }),
+        fetchAuthed(requestContext, { path: `/_internal/ui/v1/workspaces/${workspaceId}/settings/transactions/categories`, method: 'GET' }),
+      ])
+      if (!methodsResponse.ok || !categoriesResponse.ok) return errorPage('Payment methods or categories are unavailable. Your draft is retained.', 403)
+      const methodContext: WorkspacePaymentMethodsContext = await methodsResponse.json()
+      const categoryContext: ExpenseCategoriesContext = await categoriesResponse.json()
+      methods = methodContext.methods
+      categories = categoryContext.categories
+    }
   } catch { return errorPage('Current account details are unavailable. Your draft is retained.', 502) }
   if (correction ? !detail.canCorrect : !detail.canRecord) return errorPage('You cannot record this movement. Your draft is retained.', 403)
   const movement = correction ? detail.movements.find(item => item.id === value('movementId')) : undefined
@@ -73,13 +81,13 @@ export const handleMovementForm = createServerOnlyFn(async (request: Request, wo
   const input = (name: string, label: string, type = 'text', required = false) => `<p><label>${label} <input name="${name}" type="${type}" value="${escapeHTML(value(name))}"${required ? ' required' : ''}></label></p>`
   const options = (name: string, label: string, entries: { id: string; name: string }[], required = false) => `<p><label>${label} <select name="${name}"${required ? ' required' : ''}><option value="">${required ? 'Select an option' : 'None'}</option>${entries.map(item => `<option value="${escapeHTML(item.id)}"${item.id === value(name) ? ' selected' : ''}>${escapeHTML(item.name)}</option>`).join('')}</select></label></p>`
   if (action !== 'review') {
-    const fields = correction ? input('effectiveOn', 'Correction date', 'date', true) + input('reason', 'Reason', 'text', true) : `<p>Direction: ${value('direction') === 'out' ? 'Money out' : 'Money in'}</p>${hiddenField('direction', value('direction'))}` + input('amount', `Amount (${escapeHTML(detail.account.currency)})`, 'text', true) + input('effectiveOn', 'Date', 'date', true) + input('description', 'Concept', 'text', true) + (value('direction') === 'out' ? options('categoryId', 'Expense category', transactions.categories.filter(item => !item.archived), true) : input('receiptCategory', 'Receipt category', 'text', true)) + input('counterparty', 'Counterparty') + input('reference', 'Support reference') + options('paymentMethod', 'Payment method', transactions.methods.filter(item => item.enabled), true)
+    const fields = correction ? input('effectiveOn', 'Correction date', 'date', true) + input('reason', 'Reason', 'text', true) : `<p>Direction: ${value('direction') === 'out' ? 'Money out' : 'Money in'}</p>${hiddenField('direction', value('direction'))}` + input('amount', `Amount (${escapeHTML(detail.account.currency)})`, 'text', true) + input('effectiveOn', 'Date', 'date', true) + input('description', 'Concept', 'text', true) + (value('direction') === 'out' ? options('categoryId', 'Expense category', categories.filter(item => !item.archived), true) : input('receiptCategory', 'Receipt category', 'text', true)) + input('counterparty', 'Counterparty') + input('reference', 'Support reference') + options('paymentMethod', 'Payment method', methods.filter(item => item.enabled), true)
     return page(correction ? 'Correct movement' : 'Record movement', `<p>Account: ${escapeHTML(detail.account.name)}. Current balance: ${escapeHTML(detail.account.balance)}.</p><form method="post" action="${escapeHTML(accountPath)}">${hiddenField('csrf', csrf)}${hiddenField('operationKey', value('operationKey') || crypto.randomUUID())}${hiddenField('movementId', value('movementId'))}${hiddenField('returnArchived', value('returnArchived'))}${hiddenField('returnPage', value('returnPage'))}${fields}<button name="movementAction" value="review">Review</button></form>`)
   }
-  if (!value('effectiveOn') || (correction ? !value('reason').trim() : !value('description').trim() || !['in', 'out'].includes(value('direction')) || !/^[\d.,\s]+$/.test(value('amount')) || !/[1-9]/.test(value('amount')) || !transactions.methods.some(item => item.id === value('paymentMethod') && item.enabled) || (value('direction') === 'in' ? !value('receiptCategory').trim() : !transactions.categories.some(item => item.id === value('categoryId') && !item.archived)))) return errorPage('Enter a positive amount, date, concept, category and payment method, or a correction date and reason.', 422)
+  if (!value('effectiveOn') || (correction ? !value('reason').trim() : !value('description').trim() || !['in', 'out'].includes(value('direction')) || !/^[\d.,\s]+$/.test(value('amount')) || !/[1-9]/.test(value('amount')) || !methods.some(item => item.id === value('paymentMethod') && item.enabled) || (value('direction') === 'in' ? !value('receiptCategory').trim() : !categories.some(item => item.id === value('categoryId') && !item.archived)))) return errorPage('Enter a positive amount, date, concept, category and payment method, or a correction date and reason.', 422)
   const description = correction ? `Correct ${escapeHTML(movement?.description || '')}: ${escapeHTML(movement?.amount || '')}. Reason: ${escapeHTML(value('reason'))}.` : `${value('direction') === 'in' ? 'Money in' : 'Money out'}: ${escapeHTML(value('amount'))} ${escapeHTML(detail.account.currency)}. ${escapeHTML(value('description'))}.`
-  const category = value('direction') === 'in' ? value('receiptCategory') : transactions.categories.find(item => item.id === value('categoryId'))?.name || ''
-  const method = transactions.methods.find(item => item.id === value('paymentMethod'))?.name || ''
+  const category = value('direction') === 'in' ? value('receiptCategory') : categories.find(item => item.id === value('categoryId'))?.name || ''
+  const method = methods.find(item => item.id === value('paymentMethod'))?.name || ''
   const details = correction ? '' : `<p>Category: ${escapeHTML(category || 'None')}. Counterparty: ${escapeHTML(value('counterparty') || 'None')}. Support reference: ${escapeHTML(value('reference') || 'None')}. Payment method: ${escapeHTML(method || 'None')}.</p>`
   return page('Review movement', `<p>Account: ${escapeHTML(detail.account.name)}. Current balance: ${escapeHTML(detail.account.balance)}.</p><p>${description}</p><p>Date: ${escapeHTML(value('effectiveOn'))}. ${correction ? `The compensating movement reverses the original amount and will ${movement?.direction === 'in' ? 'decrease' : 'increase'} this balance.` : `The balance will ${value('direction') === 'in' ? 'increase' : 'decrease'} by this amount.`}</p>${details}<form method="post" action="${escapeHTML(accountPath)}">${hidden()}${hiddenField('expectedBalanceMinor', detail.account.balanceMinor)}${hiddenField('expectedRevision', detail.account.movementVersion)}<button name="movementAction" value="confirm">Confirm movement</button><button name="movementAction" value="edit">Edit draft</button></form>`)
 })

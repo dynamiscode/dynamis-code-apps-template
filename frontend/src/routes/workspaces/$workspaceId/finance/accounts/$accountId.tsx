@@ -7,7 +7,7 @@ import { buttonVariants } from '../../../../../components/ui/button'
 import { Input } from '../../../../../components/ui/input'
 
 export const Route = createFileRoute('/workspaces/$workspaceId/finance/accounts/$accountId')({
-  validateSearch: z.object({ archived: z.union([z.string(), z.number()]).transform(String).optional().catch(undefined), saved: z.union([z.string(), z.number()]).transform(String).optional().catch(undefined), movementSaved: z.string().optional().catch(undefined), page: z.coerce.number().int().min(1).max(10000).optional().catch(undefined) }),
+  validateSearch: z.object({ archived: z.union([z.string(), z.number()]).transform(String).optional().catch(undefined), saved: z.union([z.string(), z.number()]).transform(String).optional().catch(undefined), movementSaved: z.union([z.string(), z.number()]).transform(String).optional().catch(undefined), page: z.coerce.number().int().min(1).max(10000).optional().catch(undefined) }),
   server: { handlers: { POST: async ({ request, params }) => {
     const form = await request.clone().formData()
     return form.has('movementAction') ? handleMovementForm(request, params.workspaceId, params.accountId) : handleFinanceForm(request, params.workspaceId, params.accountId)
