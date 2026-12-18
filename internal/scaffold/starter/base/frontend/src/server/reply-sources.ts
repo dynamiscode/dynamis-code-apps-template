@@ -21,7 +21,9 @@ export const loadReplySources = createServerFn({ method: 'GET' }).middleware([se
     if (response.status === 403 || response.status === 404) return { status: 'denied' as const }
     if (!response.ok) throw new Error('Unable to load reply sources')
     const sources = z.array(sourceSchema).parse(await response.json())
-    const catalog = await fetchAuthed(context, { path: `/_internal/ui/v1/workspaces/${data.workspaceId}/catalog`, method: 'GET' })
+    const catalog = await fetchAuthed(context, { path: `/_internal/ui/v1/workspaces/${data.workspaceId}/catalog/context`, method: 'GET' })
+    if (clearSessionOn401(catalog, clearSessionCookies)) return { status: 'signed-out' as const }
+    if (!catalog.ok && catalog.status !== 403 && catalog.status !== 404) throw new Error('Unable to load catalog facts')
     const entries = catalog.ok ? catalogSchema.parse(await catalog.json()).entries.filter((entry) => !entry.archived) : []
     return { status: 'ok' as const, sources, entries, csrf: context.csrfCookie ?? '' }
   })
