@@ -360,7 +360,14 @@ func (s *Service) SetArchived(ctx context.Context, actor identity.Principal, wor
 		if archived {
 			at = time.Now().UTC().Format(time.RFC3339Nano)
 		}
-		return tx.ExecContext(ctx, `UPDATE catalog_entries SET archived_at = $1 WHERE workspace_id = $2 AND id = $3`, at, workspaceID, entryID)
+		result, err := tx.ExecContext(ctx, `UPDATE catalog_entries SET archived_at = $1, revision = revision + 1 WHERE workspace_id = $2 AND id = $3`, at, workspaceID, entryID)
+		if err != nil {
+			return nil, err
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO catalog_entry_revision_seeds (entry_id, revision) SELECT id, revision FROM catalog_entries WHERE workspace_id = $1 AND id = $2 ON CONFLICT (entry_id) DO UPDATE SET revision = excluded.revision`, workspaceID, entryID); err != nil {
+			return nil, err
+		}
+		return result, nil
 	})
 }
 func (s *Service) Delete(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, entryID EntryID) error {

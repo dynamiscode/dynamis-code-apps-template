@@ -129,6 +129,7 @@ func compose(shared *base.Services, slot *handlerSlot, cfg config.RootConfig) er
 		{"transaction assistant use cases", transactionServices.Transactions.AssistantUseCases},
 		{"currency assistant use cases", coreServices.Currency.AssistantUseCases},
 		{"client use cases", clientServices.Clients.UseCases},
+		{"reply source use cases", clientServices.ReplySources.UseCases},
 		{"engagement use cases", clientServices.Engagement.UseCases},
 		{"additional engagement use cases", clientServices.Engagement.AdditionalUseCases},
 		{"engagement action use cases", clientServices.Engagement.ActionUseCases},

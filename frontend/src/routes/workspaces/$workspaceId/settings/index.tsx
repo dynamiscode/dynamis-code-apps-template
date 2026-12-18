@@ -27,7 +27,7 @@ const LABELS = withCommonLabels({
     workspace: 'Workspace', peopleAccess: 'People & access', money: 'Money', communications: 'Communications', integrationsAccess: 'Integrations & access', dataAudit: 'Data & audit', dangerZone: 'Danger zone',
     workspaceJob: 'Name, currencies, stages, fields and intake for this workspace.', peopleJob: 'Members, invitations and roles.', moneyJob: 'Transaction settings, categories and payment methods.', communicationsJob: 'Email delivery and who may send intake and reminder mail.', integrationsJob: 'Webhooks, provisioning and API tokens.', dataJob: 'Export workspace and file data, review audit history.',
 
-    general: 'General', currencies: 'Currencies', engagementStages: 'Engagement stages', clientFields: 'Client fields', intake: 'Intake',
+    general: 'General', currencies: 'Currencies', engagementStages: 'Engagement stages', clientFields: 'Client fields', intake: 'Intake', replySources: 'Reply sources',
     members: 'Members', invitations: 'Invitations', roles: 'Roles',
     email: 'Email', webhooks: 'Webhooks', provisioning: 'Provisioning', tokens: 'API tokens', memberTokens: 'Member tokens',
     transactionSettings: 'Transaction settings',
@@ -41,7 +41,7 @@ const LABELS = withCommonLabels({
     workspace: 'Espacio de trabajo', peopleAccess: 'Personas y acceso', money: 'Dinero', communications: 'Comunicaciones', integrationsAccess: 'Integraciones y acceso', dataAudit: 'Datos y auditoría', dangerZone: 'Zona de peligro',
     workspaceJob: 'Nombre, monedas, etapas, campos y admisión de este espacio de trabajo.', peopleJob: 'Miembros, invitaciones y roles.', moneyJob: 'Configuración de transacciones, categorías y métodos de pago.', communicationsJob: 'Entrega de correo y quién puede enviar correos de admisión y recordatorios.', integrationsJob: 'Webhooks, aprovisionamiento y tokens de API.', dataJob: 'Exporta datos del espacio y de archivos, revisa el historial de auditoría.',
 
-    general: 'General', currencies: 'Monedas', engagementStages: 'Etapas de compromiso', clientFields: 'Campos de cliente', intake: 'Admisión',
+    general: 'General', currencies: 'Monedas', engagementStages: 'Etapas de compromiso', clientFields: 'Campos de cliente', intake: 'Admisión', replySources: 'Fuentes de respuesta',
     members: 'Miembros', invitations: 'Invitaciones', roles: 'Roles',
     email: 'Correo electrónico', webhooks: 'Webhooks', provisioning: 'Aprovisionamiento', tokens: 'Tokens de API', memberTokens: 'Tokens de miembros',
     transactionSettings: 'Configuración de transacciones',

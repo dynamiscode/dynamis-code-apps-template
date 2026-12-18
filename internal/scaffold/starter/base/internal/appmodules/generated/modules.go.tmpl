@@ -113,6 +113,7 @@ func Compose(baseServices *base.Services{{if .Agent}}, agentConfig config.AgentC
 {{if .Transactions}}		{"transaction assistant use cases", transactionServices.Transactions.AssistantUseCases},
 {{end}}		{"currency assistant use cases", coreServices.Currency.AssistantUseCases},
 {{if .Clients}}		{"client use cases", clientServices.Clients.UseCases},
+		{"reply source use cases", clientServices.ReplySources.UseCases},
 		{"engagement use cases", clientServices.Engagement.UseCases},
 		{"additional engagement use cases", clientServices.Engagement.AdditionalUseCases},
 		{"engagement action use cases", clientServices.Engagement.ActionUseCases},

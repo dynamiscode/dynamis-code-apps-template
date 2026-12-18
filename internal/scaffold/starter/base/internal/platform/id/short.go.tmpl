@@ -19,6 +19,8 @@ type TypeCode string
 const (
 	TypeCatalogEntry         TypeCode = "catalog_entry"
 	TypeCatalogPrice         TypeCode = "catalog_price"
+	TypeReplySource          TypeCode = "reply_source"
+	TypeReplySourceApproval  TypeCode = "reply_source_approval"
 	TypeTransactionsEntry    TypeCode = "transactions_entry"
 	TypeTransactionsCategory TypeCode = "transactions_category"
 	TypeSchedulingResource   TypeCode = "scheduling_resource"
@@ -62,7 +64,7 @@ const TypeManagementPreset TypeCode = "management_preset"
 // TypeCodes returns every registered type code.
 func TypeCodes() []TypeCode {
 	return []TypeCode{
-		TypeCatalogEntry, TypeCatalogPrice, TypeTransactionsEntry, TypeTransactionsCategory, TypeSchedulingResource, TypeSchedulingBooking, TypeItem, TypeWorkspace, TypeFile, TypeWebhook, TypeWebhookDelivery,
+		TypeCatalogEntry, TypeCatalogPrice, TypeReplySource, TypeReplySourceApproval, TypeTransactionsEntry, TypeTransactionsCategory, TypeSchedulingResource, TypeSchedulingBooking, TypeItem, TypeWorkspace, TypeFile, TypeWebhook, TypeWebhookDelivery,
 		TypeWebhookEvent, TypeJob, TypeInvitation, TypeManagedWorkspaceInvitation, TypeManagedGrantProposal, TypeManagementPreset, TypeMember, TypeToken,
 		TypePublicLink, TypeSCIMToken, TypeOAuthClient, TypeOAuthGrant, TypeItemEvent,
 		TypeNotification, TypeMFAPasskey, TypeAuditEvent, TypeUser,

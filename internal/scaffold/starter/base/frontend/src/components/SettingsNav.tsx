@@ -13,7 +13,7 @@ const LABELS = createLabels({
   workspace: 'Workspace', peopleAccess: 'People & access', money: 'Money',
   communications: 'Communications', integrationsAccess: 'Integrations & access',
   dataAudit: 'Data & audit', dangerZone: 'Danger zone', dangerNote: 'Irreversible actions, owners only.',
-  general: 'General', currencies: 'Currencies', engagementStages: 'Engagement stages', clientFields: 'Client fields', intake: 'Intake',
+  general: 'General', currencies: 'Currencies', engagementStages: 'Engagement stages', clientFields: 'Client fields', intake: 'Intake', replySources: 'Reply sources',
   members: 'Members', invitations: 'Invitations', roles: 'Roles',
   transactionSettings: 'Transaction settings',
   email: 'Email', ai: 'AI assistant',
@@ -26,7 +26,7 @@ const LABELS = createLabels({
   workspace: 'Espacio de trabajo', peopleAccess: 'Personas y acceso', money: 'Dinero',
   communications: 'Comunicaciones', integrationsAccess: 'Integraciones y acceso',
   dataAudit: 'Datos y auditoría', dangerZone: 'Zona de peligro', dangerNote: 'Acciones irreversibles, solo para propietarios.',
-  general: 'General', currencies: 'Monedas', engagementStages: 'Etapas de compromiso', clientFields: 'Campos de cliente', intake: 'Admisión',
+  general: 'General', currencies: 'Monedas', engagementStages: 'Etapas de compromiso', clientFields: 'Campos de cliente', intake: 'Admisión', replySources: 'Fuentes de respuesta',
   members: 'Miembros', invitations: 'Invitaciones', roles: 'Roles',
   transactionSettings: 'Configuración de transacciones',
   email: 'Correo electrónico', ai: 'Asistente de IA',
@@ -44,7 +44,7 @@ const LABELS = createLabels({
 // who can only see a hub alias never lands on a denied primary page.
 
 const SECTION_ICONS: Record<string, LucideIcon> = {
-  general: Settings, currencies: Coins, engagementStages: ListOrdered, clientFields: ScanText, intake: Inbox,
+  general: Settings, currencies: Coins, engagementStages: ListOrdered, clientFields: ScanText, intake: Inbox, replySources: ScanText,
   members: Users, invitations: MailPlus, roles: ShieldCheck,
   transactionSettings: ReceiptText, email: Mail, ai: Sparkles, webhooks: Webhook, provisioning: Network,
   tokens: KeyRound, memberTokens: UserRound, export: Download, audit: History,
