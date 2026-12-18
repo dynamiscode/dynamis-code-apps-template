@@ -194,7 +194,7 @@ func authorizePrivateUIWorkspace(shared *Services, writer http.ResponseWriter, r
 		writePrivateUIProblem(writer, requestID, http.StatusBadRequest, "invalid-workspace", "The workspace selection is invalid.")
 		return privateUIAuthentication{}, false
 	}
-	principal, ok := authorizePrivateUIPermissions(shared, writer, request.Context(), secret, workspaceID, requestID, descriptor.Permissions)
+	principal, ok := authorizePrivateUIPermissions(shared, writer, request.Context(), secret, workspaceID, requestID, descriptor)
 	if !ok {
 		return privateUIAuthentication{}, false
 	}
@@ -224,7 +224,7 @@ func authorizePrivateUISelf(shared *Services, writer http.ResponseWriter, reques
 		}, true
 	}
 	if workspacePresent {
-		principal, ok := authorizePrivateUIPermissions(shared, writer, request.Context(), secret, workspaceID, requestID, descriptor.Permissions)
+		principal, ok := authorizePrivateUIPermissions(shared, writer, request.Context(), secret, workspaceID, requestID, descriptor)
 		if !ok {
 			return privateUIAuthentication{}, false
 		}
@@ -380,8 +380,8 @@ func authorizePrivateUISession(shared *Services, writer http.ResponseWriter, req
 	return session, secret, true
 }
 
-func authorizePrivateUIPermissions(shared *Services, writer http.ResponseWriter, ctx context.Context, secret string, workspaceID identity.WorkspaceID, requestID string, permissions []identity.Permission) (identity.Principal, bool) {
-	if len(permissions) == 0 {
+func authorizePrivateUIPermissions(shared *Services, writer http.ResponseWriter, ctx context.Context, secret string, workspaceID identity.WorkspaceID, requestID string, descriptor *usecases.Descriptor) (identity.Principal, bool) {
+	if len(descriptor.Permissions) == 0 {
 		writePrivateUIProblem(writer, requestID, http.StatusForbidden, "forbidden", "You are not allowed to perform this operation.")
 		return identity.Principal{}, false
 	}
@@ -394,8 +394,15 @@ func authorizePrivateUIPermissions(shared *Services, writer http.ResponseWriter,
 		writePrivateUIProblem(writer, requestID, http.StatusForbidden, "forbidden", "You are not allowed to perform this operation.")
 		return identity.Principal{}, false
 	}
-	for _, permission := range permissions {
-		if _, err := shared.Identity.PlanResourceAccess(ctx, principal, workspaceID, permission); err != nil {
+	for _, permission := range descriptor.Permissions {
+		_, err := shared.Identity.PlanResourceAccess(ctx, principal, workspaceID, permission)
+		if err != nil && descriptor.Scope == usecases.ScopeWorkspace && descriptor.AllowsOwnerRecovery(permission) {
+			plan, recoveryErr := shared.Identity.PlanOwnerRecoveryAccess(ctx, principal, workspaceID, permission)
+			if recoveryErr == nil && plan.Allows(identity.ResourceAttributes{}) {
+				err = nil
+			}
+		}
+		if err != nil {
 			writePrivateUIProblem(writer, requestID, http.StatusForbidden, "forbidden", "You are not allowed to perform this operation.")
 			return identity.Principal{}, false
 		}

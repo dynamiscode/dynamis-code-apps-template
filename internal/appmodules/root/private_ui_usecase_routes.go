@@ -363,6 +363,12 @@ func authorizePrivateUIPermissions(shared *base.Services, writer http.ResponseWr
 		} else {
 			_, err = shared.Identity.Authorize(request.Context(), session.UserID, workspaceID, permission)
 		}
+		if err != nil && descriptor.Scope == usecases.ScopeWorkspace && descriptor.AllowsOwnerRecovery(permission) {
+			plan, recoveryErr := shared.Identity.PlanOwnerRecoveryAccess(request.Context(), principal, workspaceID, permission)
+			if recoveryErr == nil && plan.Allows(identity.ResourceAttributes{}) {
+				err = nil
+			}
+		}
 		if err != nil {
 			writePrivateUIPermissionProblem(shared, writer, request, requestID, descriptor, session, workspaceID)
 			return identity.Principal{}, false
