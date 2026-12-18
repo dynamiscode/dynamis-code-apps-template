@@ -64,6 +64,7 @@ type Handler struct {
 	transactions            transactionService
 	txnClients              transactionClients
 	transactionSettings     transactionSettingsService
+	financeAccounts         financeAccountService
 	expenseCategories       expenseCategoryService
 	currencySettings        currencySettingsService
 	schedulingResources     schedulingResourcesService
@@ -299,6 +300,12 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/files/{fileId}/versions/{versionFileId}/content", h.fileVersionDownload)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/files/{fileId}/operation/cancel", h.fileVersionCancelUpload)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/files/{fileId}/operation/acknowledge", h.fileVersionAcknowledgeUpload)
+	}
+	if h.financeAccounts != nil {
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/finance/accounts", h.financeAccountsContext)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/finance/accounts", h.createFinanceAccount)
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/finance/accounts/{accountId}", h.financeAccountDetail)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/finance/accounts/{accountId}", h.updateFinanceAccount)
 	}
 	if h.catalog != nil {
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/catalog", h.workspaceCatalog)

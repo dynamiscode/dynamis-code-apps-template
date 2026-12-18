@@ -21,6 +21,8 @@ const (
 	TypeCatalogPrice         TypeCode = "catalog_price"
 	TypeTransactionsEntry    TypeCode = "transactions_entry"
 	TypeTransactionsCategory TypeCode = "transactions_category"
+	TypeFinanceAccount       TypeCode = "finance_account"
+	TypeFinanceMovement      TypeCode = "finance_movement"
 	TypeSchedulingResource   TypeCode = "scheduling_resource"
 	TypeSchedulingBooking    TypeCode = "scheduling_booking"
 	TypeItem                 TypeCode = "item"
@@ -67,7 +69,7 @@ func TypeCodes() []TypeCode {
 		TypePublicLink, TypeSCIMToken, TypeOAuthClient, TypeOAuthGrant, TypeItemEvent,
 		TypeNotification, TypeMFAPasskey, TypeAuditEvent, TypeUser,
 		TypeClient, TypeClientField, TypeClientFieldOption, TypeClientEvent, TypeClientTimelineEntry, TypeEngagementStage, TypeEngagement,
-		TypeAIConversation, TypeAIMessage, TypeAIRun, TypeAIApproval,
+		TypeAIConversation, TypeAIMessage, TypeAIRun, TypeAIApproval, TypeFinanceAccount, TypeFinanceMovement,
 	}
 }
 
