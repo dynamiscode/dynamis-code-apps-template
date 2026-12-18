@@ -244,6 +244,10 @@ func (s *Service) CompleteEmailVerification(ctx context.Context, workspace ident
 
 func (s *Service) invalidateEmailVerification(ctx context.Context, tx *sql.Tx, workspace identity.WorkspaceID, clientID ClientID, email string, actor identity.UserID, now time.Time) error {
 	at := verificationTime(now)
+{{if .CustomerGrants}}	if _, err := s.exec(ctx, tx, `UPDATE customer_grants SET revoked_at = ? WHERE workspace_id = ? AND client_id = ? AND revoked_at IS NULL`, at, workspace, clientID); err != nil {
+		return err
+	}
+{{end}}
 	if _, err := s.exec(ctx, tx, `UPDATE client_email_challenges SET invalidated_at = ? WHERE workspace_id = ? AND client_id = ? AND consumed_at IS NULL AND invalidated_at IS NULL`, at, workspace, clientID); err != nil {
 		return err
 	}
