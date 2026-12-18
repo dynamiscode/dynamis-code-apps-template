@@ -52,6 +52,10 @@ import (
 {{end}}{{if .Transactions}}	"{{.Module}}/internal/appmodules/transactions"
 	transactionmigrations "{{.Module}}/internal/appmodules/transactions/migrations"
 	domaintransactions "{{.Module}}/internal/transactions"
+{{end}}{{if .Finance}}	"{{.Module}}/internal/appmodules/finance"
+	financemigrations "{{.Module}}/internal/appmodules/finance/migrations"
+	domainfinance "{{.Module}}/internal/finance"
+	"{{.Module}}/internal/platform/secretbox"
 {{end}})
 
 func Compose(baseServices *base.Services{{if .Agent}}, agentConfig config.AgentConfig{{end}}{{if .Files}}, filesConfig config.FilesConfig{{end}}{{if .Clients}}, clientsConfig config.ClientsConfig{{end}}{{if .AI}}, aiConfig config.AIConfig{{end}}) error {
@@ -87,6 +91,7 @@ func Compose(baseServices *base.Services{{if .Agent}}, agentConfig config.AgentC
 		return err
 	}
 	coreServices.Portability.AddSource(clientCatalogScheduling)
+	coreServices.Portability.AddSource(clientServices.Intake)
 {{end}}{{if .Catalog}}{{if .Clients}}	scheduleList := catalogclients.NewScheduleListAdapter(clientCatalogScheduling)
 {{else}}	scheduleList := catalog.NewScheduleListAdapter(catalogServices.Scheduling)
 {{end}}	if err := catalog.Register(baseServices, catalogServices, scheduleList); err != nil {
@@ -98,6 +103,12 @@ func Compose(baseServices *base.Services{{if .Agent}}, agentConfig config.AgentC
 		return err
 	}
 	coreServices.Portability.AddSource(transactionServices.Transactions)
+{{if .Onboarding}}	clientServices.Clients.SetOnboardingPaymentSource(transactionServices.Transactions)
+{{end}}{{end}}{{if .Finance}}	financeService := finance.Compose(baseServices)
+	coreServices.Portability.AddSource(financeService)
+	stripeKeys := secretbox.New(baseServices.Config.Encryption.Keys, baseServices.Config.Encryption.Primary)
+	stripeService := domainfinance.NewStripeService(baseServices.DB, baseServices.Identity, &stripeKeys)
+	coreServices.Portability.AddSource(stripeService)
 {{end}}
 	useCaseRegistry := usecases.NewRegistry()
 	for _, declaration := range identity.PermissionDeclarations() {
@@ -269,6 +280,10 @@ func Compose(baseServices *base.Services{{if .Agent}}, agentConfig config.AgentC
 	}
 {{end}}
 	opts := []uiapi.Option{
+		uiapi.WithUseCaseExposure(func(id string) bool {
+			descriptor, ok := useCaseRegistry.Get(id)
+			return ok && exposure.Allows(useCaseRegistry, descriptor, usecases.SurfacePrivateUI)
+		}),
 		uiapi.WithRealtime(streams.Notifications, {{if .Clients}}streams.Clients(clientServices.Clients){{else}}nil{{end}}),
 		uiapi.WithSetupToken(baseServices.Config.Bootstrap.SetupToken),
 		uiapi.WithOIDC(baseServices.OIDC),
@@ -300,11 +315,20 @@ func Compose(baseServices *base.Services{{if .Agent}}, agentConfig config.AgentC
 		uiapi.WithTransactionSettings(transactionServices.Transactions),
 		uiapi.WithExpenseCategories(transactionServices.Transactions),
 		uiapi.WithTransactions(transactionServices.Transactions, clientServices.Clients),
+{{end}}{{if .Finance}}		uiapi.WithFinanceAccounts(financeService),
+		uiapi.WithReceivables(financeService),
+		uiapi.WithSuppliers(financeService),
 {{end}}{{if and .Clients .Catalog}}		uiapi.WithReminderAuthority(clientCatalogScheduling),
 {{end}}{{if .Catalog}}		uiapi.WithScheduling(coreServices.Scheduling, catalogServices.Scheduling, {{if .Clients}}clientCatalogScheduling{{else}}nil{{end}}, catalogServices.Catalog),
 {{end}}	}
 {{if .Agent}}	if agentConfig.MCP.OAuthBuiltIn {
 		opts = append(opts, uiapi.WithMCPOAuth(agentConfig.MCP.OAuthResourceURL))
+	}
+{{end}}{{if .Finance}}	if os.Getenv("STRIPE_INTAKE_ENABLED") == "1" {
+		opts = append(opts, uiapi.WithStripe(stripeService))
+		if err := baseServices.Router.Handle("POST /webhooks/stripe/{endpointToken}", stripeWebhook(stripeService)); err != nil {
+			return err
+		}
 	}
 {{end}}{{if .Clients}}	handler := uiapi.NewWithEngagement(baseServices.Identity, clientServices.Engagement, baseServices.Config.PrivateUIServiceCredential, baseServices.Config.PublicURL, opts...)
 {{else}}	handler := uiapi.New(baseServices.Identity, baseServices.Config.PrivateUIServiceCredential, baseServices.Config.PublicURL, opts...)
@@ -329,6 +353,7 @@ func Migrations() []database.MigrationSource {
 {{end}}{{if .Clients}}		clientsmigrations.Migrations(),
 {{end}}{{if and .Clients .Catalog}}		catalogclientmigrations.Migrations(),
 {{end}}{{if .Transactions}}		transactionmigrations.Migrations(),
+{{end}}{{if .Finance}}		financemigrations.Migrations(),
 {{end}}	}
 }
 

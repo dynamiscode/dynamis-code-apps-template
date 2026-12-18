@@ -180,6 +180,14 @@ OIDC sessions retain only the provider identifier. Revocation returns that
 identifier so the web layer can also use the provider's discovered logout
 endpoint when available.
 
+## Client email verification limits
+
+Client email verification is separate from account email verification. A workspace
+can issue at most three verification challenges for one client per hour. It can
+process at most 20 code redemption attempts per UTC minute across all clients.
+A single source can use that shared limit and temporarily block other clients.
+The limit does not distinguish sources or prevent distributed abuse.
+
 ## Workspace permissions
 
 Owners and administrators have all grantable workspace permissions. Other

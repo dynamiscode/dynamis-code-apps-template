@@ -20,8 +20,38 @@ func WithIntake(service *intake.Service) Option {
 }
 
 type publicIntakeStatus struct {
-	Available   bool   `json:"available"`
-	ConsentText string `json:"consentText,omitempty"`
+	Available   bool              `json:"available"`
+	ConsentText string            `json:"consentText,omitempty"`
+	Offerings   []intake.Offering `json:"offerings,omitempty"`
+}
+
+func (h *Handler) engagementIntakeOffering(w http.ResponseWriter, r *http.Request) {
+	if h.intake == nil {
+		writeProblem(w, http.StatusNotFound, "not-found", "The requested resource is not available.", requestID(r))
+		return
+	}
+	session, ok := h.accountSession(w, r)
+	if !ok {
+		return
+	}
+	workspaceID, ok := txnWorkspaceID(w, r)
+	if !ok {
+		return
+	}
+	principal, ok := h.engagementDetailActor(w, r, session, workspaceID, "engagements:read")
+	if !ok {
+		return
+	}
+	value, err := h.intake.GetOfferingRequest(r.Context(), principal, workspaceID, engagementDetailID(r))
+	if errors.Is(err, intake.ErrNotFound) || errors.Is(err, identity.ErrForbidden) {
+		writeProblem(w, http.StatusNotFound, "not-found", "The requested resource is not available.", requestID(r))
+		return
+	}
+	if err != nil {
+		writeProblem(w, http.StatusInternalServerError, "intake-offering-failed", "Unable to load the offering.", requestID(r))
+		return
+	}
+	writeJSON(w, http.StatusOK, value)
 }
 
 // publicIntakeCheck reports whether a public intake token currently opens a
@@ -52,18 +82,30 @@ func (h *Handler) publicIntakeCheck(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		writeProblem(w, http.StatusInternalServerError, "intake-check-failed", "Unable to load the form. Please try again.", requestID(r))
 	default:
-		writeJSON(w, http.StatusOK, publicIntakeStatus{Available: true, ConsentText: consent})
+		offerings, err := h.intake.PublicOfferings(r.Context(), input.Token)
+		if errors.Is(err, intake.ErrNotFound) {
+			writeJSON(w, http.StatusOK, publicIntakeStatus{})
+		} else if err != nil {
+			writeProblem(w, http.StatusInternalServerError, "intake-check-failed", "Unable to load the form. Please try again.", requestID(r))
+		} else {
+			writeJSON(w, http.StatusOK, publicIntakeStatus{Available: true, ConsentText: consent, Offerings: offerings})
+		}
 	}
 }
 
 type publicIntakeSubmission struct {
-	Token       string `json:"token"`
-	DisplayName string `json:"name"`
-	Phone       string `json:"phone"`
-	Email       string `json:"email"`
-	Notes       string `json:"notes"`
-	Consent     bool   `json:"consent"`
-	Website     string `json:"website"`
+	Token         string `json:"token"`
+	DisplayName   string `json:"name"`
+	Phone         string `json:"phone"`
+	Email         string `json:"email"`
+	Notes         string `json:"notes"`
+	Consent       bool   `json:"consent"`
+	Website       string `json:"website"`
+	EntryID       int64  `json:"entryId"`
+	PriceID       int64  `json:"priceId"`
+	EntryRevision int64  `json:"entryRevision"`
+	PriceRevision int64  `json:"priceRevision"`
+	RequestKey    string `json:"requestKey"`
 }
 
 // publicIntakeSubmit creates a lead through the existing intake service.
@@ -92,7 +134,7 @@ func (h *Handler) publicIntakeSubmit(w http.ResponseWriter, r *http.Request) {
 	}
 	submission := intake.Submission{
 		DisplayName: input.DisplayName, Phone: input.Phone, Email: input.Email,
-		Notes: input.Notes, Consent: input.Consent,
+		Notes: input.Notes, Consent: input.Consent, EntryID: input.EntryID, PriceID: input.PriceID, EntryRevision: input.EntryRevision, PriceRevision: input.PriceRevision, RequestKey: input.RequestKey,
 	}
 	if fields := intakeFieldErrors(submission); len(fields) > 0 {
 		writeIntakeInvalid(w, r, fields)

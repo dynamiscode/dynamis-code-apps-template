@@ -291,6 +291,74 @@ func (s *Service) setCurrencies(ctx context.Context, actor identity.Principal, w
 			return err
 		}
 	}
+	removed := false
+	for code := range old {
+		if !seen[code] {
+			removed = true
+			break
+		}
+	}
+	if removed {
+		var hasFinance bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM schema_migrations_streamed WHERE stream = 'template' AND migration_id = $1)`, database.MigrationFinanceID).Scan(&hasFinance); err != nil {
+			return err
+		}
+		if hasFinance {
+			plan, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, "finance_accounts:read")
+			if err != nil || !plan.Allows(identity.ResourceAttributes{}) {
+				return identity.ErrForbidden
+			}
+			query := `SELECT currency, FALSE FROM finance_accounts WHERE workspace_id = $1`
+			var hasReceivables bool
+			if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM schema_migrations_streamed WHERE stream = 'template' AND migration_id = $1)`, "61100000-0000-4000-8000-000000000445").Scan(&hasReceivables); err != nil {
+				return err
+			}
+			if hasReceivables {
+				query += ` UNION SELECT currency, TRUE FROM finance_receivables WHERE workspace_id = $1 UNION SELECT currency, TRUE FROM finance_receivable_revisions WHERE workspace_id = $1`
+			}
+			rows, err := tx.QueryContext(ctx, query, workspaceID)
+			if err != nil {
+				return err
+			}
+			for rows.Next() {
+				var code string
+				var receivable bool
+				if err := rows.Scan(&code, &receivable); err != nil {
+					rows.Close()
+					return err
+				}
+				if !seen[code] {
+					rows.Close()
+					if receivable {
+						for _, permission := range []identity.Permission{"clients:read", "engagements:read"} {
+							access, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, permission)
+							if err != nil {
+								return ErrInvalidInput
+							}
+							unrestricted := false
+							for _, grant := range access.Grants {
+								if len(grant) == 0 {
+									unrestricted = true
+									break
+								}
+							}
+							if !unrestricted {
+								return ErrInvalidInput
+							}
+						}
+					}
+					return ErrInUse
+				}
+			}
+			if err := rows.Err(); err != nil {
+				rows.Close()
+				return err
+			}
+			if err := rows.Close(); err != nil {
+				return err
+			}
+		}
+	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM workspace_currencies WHERE workspace_id = $1`, workspaceID); err != nil {
 		return err
 	}

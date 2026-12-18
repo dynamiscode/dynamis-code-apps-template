@@ -106,6 +106,17 @@ func (s *Service) update(ctx context.Context, actor identity.Principal, workspac
 	}
 	before := entry
 
+	switch input.Field {
+	case "direction", "amount", "amount_minor", "currency", "occurred_on", "payment_method", "category_id", "description":
+		linked, err := linkedEntry(ctx, tx, workspace, entryID)
+		if err != nil {
+			return Entry{}, err
+		}
+		if linked {
+			return Entry{}, ErrConflict
+		}
+	}
+
 	value := strings.TrimSpace(input.Value)
 	changed := false
 	switch input.Field {

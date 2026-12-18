@@ -44,7 +44,9 @@ func (s *Service) SetAgreement(ctx context.Context, actor identity.Principal, wo
 		}
 		fileID = key
 	}
-	result, err := tx.ExecContext(ctx, database.Rebind(s.driver, `UPDATE engagements SET agreement_recorded = ?, agreement_file_id = ? WHERE workspace_id = ? AND id = ?`), agreement.Recorded, fileID, workspaceID, engagementID)
+{{if .Onboarding}}	result, err := tx.ExecContext(ctx, database.Rebind(s.driver, `UPDATE engagements SET agreement_revision = agreement_revision + CASE WHEN agreement_recorded = ? AND COALESCE(agreement_file_id, 0) = COALESCE(?, CAST(0 AS BIGINT)) THEN 0 ELSE 1 END, agreement_recorded = ?, agreement_file_id = ? WHERE workspace_id = ? AND id = ?`), agreement.Recorded, fileID, agreement.Recorded, fileID, workspaceID, engagementID)
+{{else}}	result, err := tx.ExecContext(ctx, database.Rebind(s.driver, `UPDATE engagements SET agreement_recorded = ?, agreement_file_id = ? WHERE workspace_id = ? AND id = ?`), agreement.Recorded, fileID, workspaceID, engagementID)
+{{end}}
 	if err != nil {
 		return err
 	}

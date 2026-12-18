@@ -91,6 +91,7 @@ type settingsFeaturesView struct {
 	Clients      bool `json:"clients"`
 	Transactions bool `json:"transactions"`
 	Files        bool `json:"files"`
+	Finance      bool `json:"finance"`
 }
 
 type workspaceSettingsLandingView struct {
@@ -405,7 +406,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 				Data: workspaceSettingsLandingView{
 					WorkspaceID: int64(ex.WorkspaceID), WorkspaceName: s.workspaceName(ctx, ex.Actor.UserID, ex.WorkspaceID),
 					Role: ex.Actor.Role, Permissions: sortedPermissions(ex.Actor),
-					Features: settingsFeaturesView{Clients: feature("clients"), Transactions: feature("transactions"), Files: feature("files")},
+					Features: settingsFeaturesView{Clients: feature("clients"), Transactions: feature("transactions"), Files: feature("files"), Finance: feature("finance")},
 				},
 				Summary:   "Read workspace settings landing.",
 				Reference: &usecases.Reference{Type: "workspace", ID: ex.WorkspaceID.String(), WorkspaceID: int64(ex.WorkspaceID)},

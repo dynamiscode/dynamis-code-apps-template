@@ -17,7 +17,7 @@ const LABELS = createLabels({
   members: 'Members', invitations: 'Invitations', roles: 'Roles',
   transactionSettings: 'Transaction settings',
   email: 'Email', ai: 'AI assistant',
-  webhooks: 'Webhooks', provisioning: 'Provisioning', tokens: 'API tokens', memberTokens: 'Member tokens',
+  webhooks: 'Webhooks', stripe: 'Stripe', provisioning: 'Provisioning', tokens: 'API tokens', memberTokens: 'Member tokens',
   export: 'Workspace export', audit: 'Audit history',
   managedWorkspaces: 'Managed workspaces',
   ownership: 'Ownership transfer', deletion: 'Delete workspace',
@@ -30,7 +30,7 @@ const LABELS = createLabels({
   members: 'Miembros', invitations: 'Invitaciones', roles: 'Roles',
   transactionSettings: 'Configuración de transacciones',
   email: 'Correo electrónico', ai: 'Asistente de IA',
-  webhooks: 'Webhooks', provisioning: 'Aprovisionamiento', tokens: 'Tokens de API', memberTokens: 'Tokens de miembros',
+  webhooks: 'Webhooks', stripe: 'Stripe', provisioning: 'Aprovisionamiento', tokens: 'Tokens de API', memberTokens: 'Tokens de miembros',
   export: 'Exportación del espacio', audit: 'Historial de auditoría',
   managedWorkspaces: 'Espacios administrados',
   ownership: 'Transferencia de propiedad', deletion: 'Eliminar espacio de trabajo',
@@ -46,7 +46,7 @@ const LABELS = createLabels({
 const SECTION_ICONS: Record<string, LucideIcon> = {
   general: Settings, currencies: Coins, engagementStages: ListOrdered, clientFields: ScanText, intake: Inbox, replySources: ScanText,
   members: Users, invitations: MailPlus, roles: ShieldCheck,
-  transactionSettings: ReceiptText, email: Mail, ai: Sparkles, webhooks: Webhook, provisioning: Network,
+  transactionSettings: ReceiptText, email: Mail, ai: Sparkles, webhooks: Webhook, stripe: ReceiptText, provisioning: Network,
   tokens: KeyRound, memberTokens: UserRound, export: Download, audit: History,
   managedWorkspaces: Building2, ownership: ArrowRightLeft, deletion: Trash2,
 }

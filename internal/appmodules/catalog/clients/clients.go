@@ -25,6 +25,7 @@ func Compose(shared *base.Services, core *coremodule.Services, catalog *catalogm
 
 	clients.ReplySources.SetCatalogFacts(replyFacts{})
 	service := schedulingclients.NewService(shared.DB, shared.Identity, catalog.Scheduling)
+	clients.Intake.ConfigureCatalog()
 	clients.Clients.SetEmailChangeHook(service.RefreshClientRemindersTx)
 	if err := service.ReconcileReminders(shared.Context); err != nil {
 		return nil, fmt.Errorf("reconcile booking reminders: %w", err)

@@ -44,9 +44,13 @@ func (s *Service) Summary(ctx context.Context, actor identity.Principal, workspa
 	if !access.currency {
 		return []SummaryRow{}, nil
 	}
-	query = "SELECT e.currency, e.direction, COUNT(*), CAST(COALESCE(SUM(e.amount_minor), 0) AS TEXT)" +
-		query[strings.Index(query, " FROM "):] +
-		" AND CAST($2 AS BIGINT) >= 0 AND e.voided_at IS NULL GROUP BY e.currency, e.direction ORDER BY e.currency, e.direction"
+	from := query[strings.Index(query, " FROM "):]
+	correction := strings.Replace(from, " FROM transactions_entries e ", " FROM transactions_entries e JOIN transactions_entry_corrections x ON x.workspace_id = e.workspace_id AND x.entry_id = e.id ", 1)
+	correction = strings.ReplaceAll(correction, "e.occurred_on", "x.effective_on")
+	query = "SELECT currency, direction, SUM(entry_count), CAST(COALESCE(SUM(amount), 0) AS TEXT) FROM (" +
+		"SELECT e.currency, e.direction, 1 AS entry_count, e.amount_minor AS amount" + from + " AND CAST($2 AS BIGINT) >= 0 AND e.voided_at IS NULL" +
+		" UNION ALL SELECT e.currency, e.direction, 0 AS entry_count, -e.amount_minor AS amount" + correction + " AND CAST($2 AS BIGINT) >= 0 AND e.voided_at IS NULL" +
+		") amounts GROUP BY currency, direction ORDER BY currency, direction"
 	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err

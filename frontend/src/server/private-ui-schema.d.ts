@@ -4,6 +4,91 @@
  */
 
 export interface paths {
+    "/workspaces/{workspaceId}/finance/accounts/{accountId}/movements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createFinanceMovement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/finance/accounts/{accountId}/movements/{movementId}/corrections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["correctFinanceMovement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/stripe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        /** @description Read one page of Stripe intake reviews. Requires finance_accounts:read; connection details require webhooks:manage. */
+        get: operations["getStripeSettings"];
+        put?: never;
+        /** @description Connect a Stripe account. The endpoint token is returned only once. */
+        post: operations["connectStripe"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/stripe/disconnect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["disconnectStripe"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/stripe/reviews/{reviewId}/reconcile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Record a manual review status and note; does not create financial movements. */
+        post: operations["reconcileStripeReview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/session": {
         parameters: {
             query?: never;
@@ -2158,7 +2243,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["getWorkspaceCatalog"];
+        get: operations["listWorkspaceCatalogEntries"];
         put?: never;
         post: operations["createWorkspaceCatalogEntry"];
         delete?: never;
@@ -2494,7 +2579,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["getWorkspaceScheduling"];
+        get: operations["listWorkspaceSchedulingResources"];
         put?: never;
         post: operations["createSchedulingResource"];
         delete?: never;
@@ -2807,6 +2892,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspaceId}/settings/intake/offering": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["setPublicIntakeOffering"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/engagements/{engagementId}/intake-offering": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getIntakeOfferingRequest"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{workspaceId}/settings/intake/consent": {
         parameters: {
             query?: never;
@@ -2871,6 +2988,102 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspaceId}/clients/{clientId}/customer-grant": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getCustomerGrant"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/clients/{clientId}/customer-grant/{action}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["manageCustomerGrant"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/customer-grants/{action}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["customerGrantAction"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/client-email-verification/{workspaceId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["completeClientEmailVerification"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/clients/{clientId}/email-verification": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getClientEmailVerification"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/clients/{clientId}/email-verification/{action}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["manageClientEmailVerification"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{workspaceId}/clients/{clientId}/detail": {
         parameters: {
             query?: never;
@@ -2929,6 +3142,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["clearClientValue"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/clients/{clientId}/detail/onboarding": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["changeClientOnboarding"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3791,6 +4020,54 @@ export interface paths {
         patch: operations["updateWorkspaceAIExceptions"];
         trace?: never;
     };
+    "/workspaces/{workspaceId}/catalog/context": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getWorkspaceCatalog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/scheduling/context": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getWorkspaceScheduling"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/catalog/{entryId}/unarchive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["restoreWorkspaceCatalogEntry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -4186,10 +4463,60 @@ export interface components {
             workspaceId: number;
             restored: boolean;
         };
+        StripeSettings: {
+            connection: components["schemas"]["StripeConnection"];
+            reviews: components["schemas"]["StripeReview"][];
+            canManage: boolean;
+            canRead: boolean;
+            canReconcile: boolean;
+            page: number;
+            hasNext: boolean;
+        };
+        StripeConnection: {
+            connected: boolean;
+            accountId: string;
+            environment: string;
+        };
+        StripeReview: {
+            /** Format: int64 */
+            id: number;
+            objectType: string;
+            objectId: string;
+            /** Format: int64 */
+            amountMinor: number | null;
+            currency: string;
+            paymentIntentId: string;
+            chargeId: string;
+            providerStatus: string;
+            reconciliationStatus: string;
+            originalEventId: string;
+            latestEventId: string;
+            reviewNote: string;
+        };
+        StripeConnectRequest: {
+            /** @enum {string} */
+            environment: "test" | "live";
+            apiKey: string;
+            webhookSecret: string;
+        };
+        StripeConnectResponse: {
+            /** @description One-time webhook endpoint token. */
+            endpointToken: string;
+        };
+        StripeReconcileRequest: {
+            /** @enum {string} */
+            status: "reviewed" | "unmatched" | "unknown";
+            note: string;
+        };
+        StripeMutationResponse: {
+            /** @constant */
+            ok: true;
+        };
         WorkspaceSettingsFeatures: {
             clients: boolean;
             transactions: boolean;
             files: boolean;
+            finance: boolean;
             /** @description Optional AI capability is composed and available for this workspace. */
             ai?: boolean;
         };
@@ -4379,9 +4706,32 @@ export interface components {
         PublicIntakeCheckRequest: {
             token: string;
         };
+        IntakeOfferingRequest: {
+            name: string;
+            mode: string;
+            amount: string | null;
+            currency: string;
+            variant: string;
+            eligibility: string;
+            recordedAt: string;
+        };
+        IntakeOffering: {
+            entryId: number;
+            priceId: number;
+            entryRevision: number;
+            priceRevision: number;
+            name: string;
+            mode: string;
+            amount: string | null;
+            currency: string;
+            variant: string;
+            eligibility: string;
+            published?: boolean;
+        };
         PublicIntakeStatus: {
             available: boolean;
             consentText?: string;
+            offerings?: components["schemas"]["IntakeOffering"][];
         };
         PublicIntakeSubmitRequest: {
             token: string;
@@ -4391,6 +4741,11 @@ export interface components {
             notes?: string;
             consent: boolean;
             website?: string;
+            entryId?: number;
+            priceId?: number;
+            entryRevision?: number;
+            priceRevision?: number;
+            requestKey?: string;
         };
         PublicIntakeSubmitResponse: {
             submitted: boolean;
@@ -5466,7 +5821,8 @@ export interface components {
             revision: number;
         };
         ArchiveCatalogEntryRequest: {
-            archived: boolean;
+            /** @constant */
+            archived: true;
         };
         DeleteCatalogEntryRequest: {
             confirm: boolean;
@@ -5869,6 +6225,9 @@ export interface components {
             members: components["schemas"]["SchedulingMember"][];
             entries: components["schemas"]["SchedulingEntryOption"][];
             engagements: components["schemas"]["SchedulingEngagementOption"][];
+            canUpdateTimeZone: boolean;
+            canMoveBooking: boolean;
+            canSetBookingStatus: boolean;
         };
         CreateSchedulingResourceRequest: {
             name: string;
@@ -6041,10 +6400,14 @@ export interface components {
             publicLink: string;
             /** @enum {string} */
             linkState: "none" | "available" | "unavailable" | "key-unavailable";
+            offerings?: components["schemas"]["IntakeOffering"][];
         };
         IntakeSettingsRequest: {
             consentText?: string;
             confirmed?: boolean;
+            entryId?: number;
+            priceId?: number;
+            published?: boolean;
         };
         ClientItem: {
             id: string;
@@ -6163,8 +6526,10 @@ export interface components {
             id: string;
             type: string;
             channel: string;
+            direction: string;
             text: string;
             correctsId?: string | null;
+            correctsPage?: number;
             authorEmail: string;
             createdAt: string;
         };
@@ -6174,11 +6539,20 @@ export interface components {
             stageId: string;
             stageName: string;
         };
+        ClientEmailVerification: {
+            verified: boolean;
+            method: string;
+            /** Format: date-time */
+            verifiedAt: string | null;
+            challengeState: string;
+        };
         ClientDetailContext: {
             workspaceId: number;
             locale: string;
             client: components["schemas"]["ClientDetailClient"];
             canUpdate: boolean;
+            emailVerification: components["schemas"]["ClientEmailVerification"] | null;
+            canVerifyEmail: boolean;
             canArchive: boolean;
             canRestore: boolean;
             canManageFields: boolean;
@@ -6192,6 +6566,26 @@ export interface components {
             hasOpenStage: boolean;
             canCreateEngagement: boolean;
             canReadStages: boolean;
+            canUpdateOnboarding?: boolean;
+            onboardingTransactions?: boolean;
+            onboarding?: {
+                status: string;
+                agreement: boolean;
+                payment: boolean;
+                activated: boolean;
+                orientation: boolean;
+                welcome: boolean;
+                history: {
+                    type: string;
+                    actorId: string | null;
+                    actorName?: string;
+                    /** Format: date-time */
+                    createdAt: string;
+                    evidenceType?: string;
+                    evidenceReference?: string;
+                    engagementId?: string;
+                }[];
+            };
             workItemLabelSingular?: string;
             workItemLabelPlural?: string;
         };
@@ -6223,6 +6617,8 @@ export interface components {
         AddClientTimelineRequest: {
             type?: string;
             channel?: string;
+            direction?: string;
+            requestKey?: string;
             text?: string;
             correctsId?: string | null;
         };
@@ -7094,6 +7490,40 @@ export interface components {
             }[];
             confirmed: boolean;
         };
+        CatalogEntryActionResult: {
+            entryId: string;
+        };
+        CatalogPriceActionResult: {
+            entryId: string;
+            priceId: string;
+        };
+        SchedulingResourceActionResult: {
+            resourceId: string;
+        };
+        SchedulingBookingActionResult: {
+            bookingId: string;
+        };
+        SchedulingTimeZoneActionResult: {
+            timeZone: string;
+        };
+        SchedulingResourceUseCase: {
+            id: string;
+            name: string;
+            userId: string | null;
+            workingHours: components["schemas"]["SchedulingWorkingHours"][];
+        };
+        SchedulingBookingUseCase: {
+            id: string;
+            resourceId: string;
+            entryId?: string;
+            entryName?: string;
+            /** Format: date-time */
+            start: string;
+            /** Format: date-time */
+            end: string;
+            status: string;
+            engagementId: string | null;
+        };
     };
     responses: {
         /** @description RFC 9457 problem details */
@@ -7113,6 +7543,231 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    createFinanceMovement: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                accountId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    direction: "in" | "out";
+                    amount: string;
+                    /** Format: date */
+                    effectiveOn: string;
+                    description: string;
+                    categoryId?: string;
+                    receiptCategory?: string;
+                    counterparty?: string;
+                    reference?: string;
+                    paymentMethod: string;
+                    operationKey: string;
+                    expectedBalanceMinor: string;
+                    expectedRevision: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Movement and linked transaction */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        transactionId: string;
+                    };
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    correctFinanceMovement: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                accountId: string;
+                movementId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: date */
+                    effectiveOn: string;
+                    reason: string;
+                    operationKey: string;
+                    expectedBalanceMinor: string;
+                    expectedRevision: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Compensating movement linked to the original transaction */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        transactionId: string;
+                    };
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getStripeSettings: {
+        parameters: {
+            query?: {
+                page?: number;
+            };
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Stripe connection and up to 50 reviews */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StripeSettings"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+        };
+    };
+    connectStripe: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StripeConnectRequest"];
+            };
+        };
+        responses: {
+            /** @description Connection created; endpoint token is shown once */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StripeConnectResponse"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
+    disconnectStripe: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Connection disconnected */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StripeMutationResponse"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+        };
+    };
+    reconcileStripeReview: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                reviewId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StripeReconcileRequest"];
+            };
+        };
+        responses: {
+            /** @description Review recorded */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StripeMutationResponse"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
     getCurrentSession: {
         parameters: {
             query?: never;
@@ -11700,7 +12355,7 @@ export interface operations {
             500: components["responses"]["Problem"];
         };
     };
-    getWorkspaceCatalog: {
+    listWorkspaceCatalogEntries: {
         parameters: {
             query?: never;
             header?: never;
@@ -11717,7 +12372,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["WorkspaceCatalogContext"];
+                    "application/json": components["schemas"]["CatalogEntry"][];
                 };
             };
             400: components["responses"]["Problem"];
@@ -11750,7 +12405,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CatalogEntryResult"];
+                    "application/json": components["schemas"]["CatalogEntry"];
                 };
             };
             400: components["responses"]["Problem"];
@@ -11786,7 +12441,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["UpdateCatalogEntryResult"];
+                    "application/json": components["schemas"]["CatalogEntryActionResult"];
                 };
             };
             400: components["responses"]["Problem"];
@@ -11822,7 +12477,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArchiveCatalogEntryResult"];
+                    "application/json": components["schemas"]["CatalogEntryActionResult"];
                 };
             };
             400: components["responses"]["Problem"];
@@ -11858,7 +12513,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["DeleteCatalogEntryResult"];
+                    "application/json": components["schemas"]["CatalogEntryActionResult"];
                 };
             };
             400: components["responses"]["Problem"];
@@ -11894,7 +12549,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CatalogPriceResult"];
+                    "application/json": components["schemas"]["CatalogPrice"];
                 };
             };
             400: components["responses"]["Problem"];
@@ -11931,7 +12586,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["UpdateCatalogPriceResult"];
+                    "application/json": components["schemas"]["CatalogPriceActionResult"];
                 };
             };
             400: components["responses"]["Problem"];
@@ -11968,7 +12623,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["DeleteCatalogPriceResult"];
+                    "application/json": components["schemas"]["CatalogPriceActionResult"];
                 };
             };
             400: components["responses"]["Problem"];
@@ -12572,7 +13227,7 @@ export interface operations {
             500: components["responses"]["Problem"];
         };
     };
-    getWorkspaceScheduling: {
+    listWorkspaceSchedulingResources: {
         parameters: {
             query?: never;
             header?: never;
@@ -12589,7 +13244,10 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["WorkspaceSchedulingContext"];
+                    "application/json": {
+                        resources: components["schemas"]["SchedulingResourceUseCase"][];
+                        timeZone: string;
+                    };
                 };
             };
             400: components["responses"]["Problem"];
@@ -12623,7 +13281,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SchedulingResourceResult"];
+                    "application/json": components["schemas"]["SchedulingResourceUseCase"];
                 };
             };
             400: components["responses"]["Problem"];
@@ -12658,7 +13316,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SchedulingOkResult"];
+                    "application/json": components["schemas"]["SchedulingTimeZoneActionResult"];
                 };
             };
             400: components["responses"]["Problem"];
@@ -12694,7 +13352,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SchedulingOkResult"];
+                    "application/json": components["schemas"]["SchedulingResourceActionResult"];
                 };
             };
             400: components["responses"]["Problem"];
@@ -12730,7 +13388,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SchedulingOkResult"];
+                    "application/json": components["schemas"]["SchedulingResourceActionResult"];
                 };
             };
             400: components["responses"]["Problem"];
@@ -12766,7 +13424,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SchedulingBookingResult"];
+                    "application/json": components["schemas"]["SchedulingBookingUseCase"];
                 };
             };
             400: components["responses"]["Problem"];
@@ -12803,7 +13461,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SchedulingOkResult"];
+                    "application/json": components["schemas"]["SchedulingBookingActionResult"];
                 };
             };
             400: components["responses"]["Problem"];
@@ -12841,7 +13499,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SchedulingOkResult"];
+                    "application/json": components["schemas"]["SchedulingBookingActionResult"];
                 };
             };
             400: components["responses"]["Problem"];
@@ -12878,7 +13536,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SchedulingOkResult"];
+                    "application/json": components["schemas"]["SchedulingBookingActionResult"];
                 };
             };
             400: components["responses"]["Problem"];
@@ -13387,6 +14045,60 @@ export interface operations {
             503: components["responses"]["Problem"];
         };
     };
+    setPublicIntakeOffering: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IntakeSettingsRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated settings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntakeSettingsContext"];
+                };
+            };
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
+    getIntakeOfferingRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                engagementId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Authorized informational offering snapshot */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntakeOfferingRequest"];
+                };
+            };
+            404: components["responses"]["Problem"];
+        };
+    };
     saveWorkspaceIntakeConsent: {
         parameters: {
             query?: never;
@@ -13524,6 +14236,215 @@ export interface operations {
             404: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
+        };
+    };
+    getCustomerGrant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Customer link status */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        email: string;
+                        /** @enum {string} */
+                        status: "none" | "pending" | "accepted" | "expired" | "revoked";
+                        canManage: boolean;
+                    };
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
+    manageCustomerGrant: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                clientId: string;
+                action: "issue" | "revoke";
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    evidence?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Issued or revoked */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        expiresAt: string;
+                    } | {
+                        revoked: boolean;
+                    };
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+        };
+    };
+    customerGrantAction: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                action: "review" | "accept";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    code: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Review or acceptance */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        workspaceName: string;
+                        clientName: string;
+                        email: string;
+                    } | {
+                        accepted: boolean;
+                    };
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+        };
+    };
+    completeClientEmailVerification: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+            };
+            path: {
+                workspaceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    code: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The code was consumed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        verified: boolean;
+                    };
+                };
+            };
+            422: components["responses"]["Problem"];
+        };
+    };
+    getClientEmailVerification: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current email verification state */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientEmailVerification"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
+    manageClientEmailVerification: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                clientId: string;
+                action: "send" | "attest";
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    evidence?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Action completed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        completed: boolean;
+                    };
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
         };
     };
     getClientDetail: {
@@ -13706,6 +14627,48 @@ export interface operations {
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             412: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    changeClientOnboarding: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    action: "agreement" | "payment" | "revoke_agreement" | "revoke_payment" | "activate" | "orientation" | "welcome";
+                    evidenceType?: string;
+                    evidenceReference?: string;
+                    engagementId?: string;
+                    confirm?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Action recorded */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
         };
@@ -15765,6 +16728,91 @@ export interface operations {
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getWorkspaceCatalog: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Workspace catalog facts from Go */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceCatalogContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getWorkspaceScheduling: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Workspace scheduling facts from Go (time zone, resources, bookings; schedulingEnabled is the catalog feature fact) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceSchedulingContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    restoreWorkspaceCatalogEntry: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                entryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Catalog entry archive state updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogEntryActionResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
         };

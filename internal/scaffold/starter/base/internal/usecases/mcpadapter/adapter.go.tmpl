@@ -5,6 +5,7 @@ package mcpadapter
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 
 	"{{.Module}}/internal/identity"
@@ -49,16 +50,21 @@ func New(registry *usecases.Registry, kernel *usecases.Kernel, exposure usecases
 	return &Adapter{Registry: registry, Kernel: kernel, Exposure: exposure, Resolve: resolve}, nil
 }
 
+var (
+	errMissingAuthContext = errors.New("MCP authentication context is missing")
+	errMissingPrincipal   = errors.New("MCP principal is missing")
+)
+
 // DefaultIdentity extracts the principal established by the existing bearer
 // token verifier. Workspace API/OAuth tokens are API-token principals.
 func DefaultIdentity(ctx context.Context) (Identity, error) {
 	info := auth.TokenInfoFromContext(ctx)
 	if info == nil {
-		return Identity{}, fmt.Errorf("MCP authentication context is missing")
+		return Identity{}, errMissingAuthContext
 	}
 	principal, ok := info.Extra["principal"].(identity.Principal)
 	if !ok {
-		return Identity{}, fmt.Errorf("MCP principal is missing")
+		return Identity{}, errMissingPrincipal
 	}
 	kind := usecases.PrincipalAPIToken
 	if principal.TokenKind == "" && principal.AuthMethod == "session" {
@@ -127,6 +133,9 @@ func (a *Adapter) handler(descriptor *usecases.Descriptor) mcp.ToolHandler {
 		}
 		identityContext, err := a.Resolve(ctx)
 		if err != nil {
+			if !errors.Is(err, identity.ErrForbidden) && !errors.Is(err, errMissingAuthContext) && !errors.Is(err, errMissingPrincipal) {
+				return toolError(errors.New("internal failure")), nil
+			}
 			return toolError(err), nil
 		}
 		response, err := a.Kernel.Execute(ctx, usecases.Request{
@@ -135,6 +144,9 @@ func (a *Adapter) handler(descriptor *usecases.Descriptor) mcp.ToolHandler {
 			Input: request.Params.Arguments, RequestID: identityContext.RequestID,
 			IdempotencyKey: identityContext.IdempotencyKey,
 		})
+		if errors.Is(err, usecases.ErrAuthorizationUnavailable) {
+			return toolError(errors.New("internal failure")), nil
+		}
 		if err != nil {
 			return toolError(err), nil
 		}

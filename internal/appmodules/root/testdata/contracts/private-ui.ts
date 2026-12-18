@@ -861,6 +861,63 @@ export const privateUIContract: PrivateUIContract = {
           },
           "consentText": {
             "type": "string"
+          },
+          "offerings": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "amount": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "currency": {
+                  "type": "string"
+                },
+                "eligibility": {
+                  "type": "string"
+                },
+                "entryId": {
+                  "type": "integer"
+                },
+                "entryRevision": {
+                  "type": "integer"
+                },
+                "mode": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "priceId": {
+                  "type": "integer"
+                },
+                "priceRevision": {
+                  "type": "integer"
+                },
+                "variant": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "entryId",
+                "priceId",
+                "entryRevision",
+                "priceRevision",
+                "name",
+                "mode",
+                "amount",
+                "currency",
+                "variant",
+                "eligibility"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
           }
         },
         "required": [
@@ -6929,6 +6986,49 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
+      "useCase": "catalog_unarchive_v1",
+      "useCaseVersion": "v1",
+      "title": "Restore catalog entry",
+      "description": "Restore one archived catalog entry to active catalog lists and booking choices.",
+      "method": "POST",
+      "path": "/_internal/ui/v1/workspaces/{workspaceId}/catalog/{entryId}/unarchive",
+      "successStatus": 200,
+      "permissions": [
+        "catalog_entries:restore"
+      ],
+      "risk": "write",
+      "classification": {
+        "class": "ordinary",
+        "version": "2026-12-16"
+      },
+      "idempotent": false,
+      "requiresIdempotencyKey": false,
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "entryId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "entryId"
+        ],
+        "type": "object"
+      },
+      "outputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "entryId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "entryId"
+        ],
+        "type": "object"
+      }
+    },
+    {
       "useCase": "clients_list_v1",
       "useCaseVersion": "v1",
       "title": "List clients",
@@ -7571,6 +7671,12 @@ export const privateUIContract: PrivateUIContract = {
               "null",
               "string"
             ]
+          },
+          "direction": {
+            "type": "string"
+          },
+          "requestKey": {
+            "type": "string"
           },
           "text": {
             "type": "string"
@@ -11034,6 +11140,9 @@ export const privateUIContract: PrivateUIContract = {
               "files": {
                 "type": "boolean"
               },
+              "finance": {
+                "type": "boolean"
+              },
               "transactions": {
                 "type": "boolean"
               }
@@ -11041,7 +11150,8 @@ export const privateUIContract: PrivateUIContract = {
             "required": [
               "clients",
               "transactions",
-              "files"
+              "files",
+              "finance"
             ],
             "type": "object"
           },
@@ -17079,15 +17189,642 @@ export const privateUIContract: PrivateUIContract = {
         "type": "object"
       },
       "outputSchema": {
-        "items": {
-          "maximum": 255,
-          "minimum": 0,
-          "type": "integer"
+        "properties": {
+          "auditEvents": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "action": {
+                  "type": "string"
+                },
+                "actorUserId": {
+                  "type": "string"
+                },
+                "authMethod": {
+                  "type": "string"
+                },
+                "createdAt": {
+                  "type": "string"
+                },
+                "eventType": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "metadata": true,
+                "outcome": {
+                  "type": "string"
+                },
+                "requestId": {
+                  "type": "string"
+                },
+                "sourceAddress": {
+                  "type": "string"
+                },
+                "targetId": {
+                  "type": "string"
+                },
+                "targetType": {
+                  "type": "string"
+                },
+                "workspaceId": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "eventType",
+                "authMethod",
+                "targetType",
+                "action",
+                "outcome",
+                "metadata",
+                "createdAt"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "clientFieldOptions": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "createdAt": {
+                  "type": "string"
+                },
+                "fieldId": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "fieldId",
+                "label",
+                "createdAt"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "clientFields": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "archivedAt": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "createdAt": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "type": {
+                  "type": "string"
+                },
+                "updatedAt": {
+                  "type": "string"
+                },
+                "workspaceId": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "workspaceId",
+                "label",
+                "type",
+                "archivedAt",
+                "createdAt",
+                "updatedAt"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "clientTimeline": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "authorId": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "channel": {
+                  "type": "string"
+                },
+                "clientId": {
+                  "type": "string"
+                },
+                "correctsId": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "createdAt": {
+                  "type": "string"
+                },
+                "direction": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "text": {
+                  "type": "string"
+                },
+                "type": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "clientId",
+                "authorId",
+                "type",
+                "channel",
+                "text",
+                "correctsId",
+                "createdAt"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "clients": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "archivedAt": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "createdAt": {
+                  "type": "string"
+                },
+                "createdByUserId": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "customValues": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                },
+                "displayName": {
+                  "type": "string"
+                },
+                "email": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "intakeConsentedAt": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "notes": {
+                  "type": "string"
+                },
+                "phone": {
+                  "type": "string"
+                },
+                "possibleDuplicate": {
+                  "type": "boolean"
+                },
+                "updatedAt": {
+                  "type": "string"
+                },
+                "version": {
+                  "type": "integer"
+                },
+                "workspaceId": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "workspaceId",
+                "createdByUserId",
+                "displayName",
+                "email",
+                "phone",
+                "notes",
+                "archivedAt",
+                "intakeConsentedAt",
+                "possibleDuplicate",
+                "version",
+                "createdAt",
+                "updatedAt",
+                "customValues"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "communicationPreferences": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "actorId": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "address": {
+                  "type": "string"
+                },
+                "channel": {
+                  "type": "string"
+                },
+                "clientId": {
+                  "type": "string"
+                },
+                "createdAt": {
+                  "type": "string"
+                },
+                "decision": {
+                  "type": "string"
+                },
+                "policyVersion": {
+                  "type": "string"
+                },
+                "purpose": {
+                  "type": "string"
+                },
+                "source": {
+                  "type": "string"
+                },
+                "version": {
+                  "type": "integer"
+                },
+                "wording": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "version",
+                "clientId",
+                "actorId",
+                "purpose",
+                "channel",
+                "decision",
+                "source",
+                "policyVersion",
+                "wording",
+                "address",
+                "createdAt"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "engagementActionHistory": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "actorUserId": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "createdAt": {
+                  "type": "string"
+                },
+                "dueDate": {
+                  "type": "string"
+                },
+                "engagementId": {
+                  "type": "string"
+                },
+                "outcome": {
+                  "type": "string"
+                },
+                "ownerId": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "text": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "engagementId",
+                "text",
+                "dueDate",
+                "ownerId",
+                "actorUserId",
+                "outcome",
+                "createdAt"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "engagementNextActions": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "dueDate": {
+                  "type": "string"
+                },
+                "engagementId": {
+                  "type": "string"
+                },
+                "ownerId": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "text": {
+                  "type": "string"
+                },
+                "version": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "engagementId",
+                "text",
+                "dueDate",
+                "ownerId",
+                "version"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "engagementStageHistory": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "actorUserId": {
+                  "type": "string"
+                },
+                "createdAt": {
+                  "type": "string"
+                },
+                "engagementId": {
+                  "type": "string"
+                },
+                "fromStageId": {
+                  "type": "string"
+                },
+                "toStageId": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "engagementId",
+                "actorUserId",
+                "fromStageId",
+                "toStageId",
+                "createdAt"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "engagementStages": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "archivedAt": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "id": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "position": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "kind",
+                "position",
+                "archivedAt"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "engagements": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "agreementFileId": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "agreementRecorded": {
+                  "type": "boolean"
+                },
+                "assigneeId": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "clientId": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "notes": {
+                  "type": "string"
+                },
+                "quoteAmount": {
+                  "type": "string"
+                },
+                "quoteDateSent": {
+                  "type": "string"
+                },
+                "quoteStatus": {
+                  "type": "string"
+                },
+                "stageId": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "clientId",
+                "stageId",
+                "name",
+                "notes",
+                "quoteStatus",
+                "quoteAmount",
+                "quoteDateSent",
+                "assigneeId",
+                "agreementRecorded",
+                "agreementFileId"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "excluded": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "exportedAt": {
+            "type": "string"
+          },
+          "formatVersion": {
+            "type": "string"
+          },
+          "members": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "createdAt": {
+                  "type": "string"
+                },
+                "email": {
+                  "type": "string"
+                },
+                "role": {
+                  "type": "string"
+                },
+                "userId": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "userId",
+                "email",
+                "role",
+                "createdAt"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "workspace": {
+            "additionalProperties": false,
+            "properties": {
+              "createdAt": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "locale": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "locale",
+              "createdAt"
+            ],
+            "type": "object"
+          }
         },
-        "type": [
-          "null",
-          "array"
-        ]
+        "required": [
+          "formatVersion",
+          "exportedAt",
+          "workspace",
+          "members",
+          "engagementStages",
+          "auditEvents",
+          "excluded"
+        ],
+        "type": "object"
       }
     },
     {
@@ -17655,6 +18392,67 @@ export const privateUIContract: PrivateUIContract = {
           "linkState": {
             "type": "string"
           },
+          "offerings": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "amount": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "currency": {
+                  "type": "string"
+                },
+                "eligibility": {
+                  "type": "string"
+                },
+                "entryId": {
+                  "type": "integer"
+                },
+                "entryRevision": {
+                  "type": "integer"
+                },
+                "mode": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "priceId": {
+                  "type": "integer"
+                },
+                "priceRevision": {
+                  "type": "integer"
+                },
+                "published": {
+                  "type": "boolean"
+                },
+                "variant": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "entryId",
+                "priceId",
+                "entryRevision",
+                "priceRevision",
+                "name",
+                "mode",
+                "amount",
+                "currency",
+                "variant",
+                "eligibility",
+                "published"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
           "publicLink": {
             "type": "string"
           },
@@ -17721,6 +18519,67 @@ export const privateUIContract: PrivateUIContract = {
           },
           "linkState": {
             "type": "string"
+          },
+          "offerings": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "amount": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "currency": {
+                  "type": "string"
+                },
+                "eligibility": {
+                  "type": "string"
+                },
+                "entryId": {
+                  "type": "integer"
+                },
+                "entryRevision": {
+                  "type": "integer"
+                },
+                "mode": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "priceId": {
+                  "type": "integer"
+                },
+                "priceRevision": {
+                  "type": "integer"
+                },
+                "published": {
+                  "type": "boolean"
+                },
+                "variant": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "entryId",
+                "priceId",
+                "entryRevision",
+                "priceRevision",
+                "name",
+                "mode",
+                "amount",
+                "currency",
+                "variant",
+                "eligibility",
+                "published"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
           },
           "publicLink": {
             "type": "string"
@@ -17790,6 +18649,67 @@ export const privateUIContract: PrivateUIContract = {
           "linkState": {
             "type": "string"
           },
+          "offerings": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "amount": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "currency": {
+                  "type": "string"
+                },
+                "eligibility": {
+                  "type": "string"
+                },
+                "entryId": {
+                  "type": "integer"
+                },
+                "entryRevision": {
+                  "type": "integer"
+                },
+                "mode": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "priceId": {
+                  "type": "integer"
+                },
+                "priceRevision": {
+                  "type": "integer"
+                },
+                "published": {
+                  "type": "boolean"
+                },
+                "variant": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "entryId",
+                "priceId",
+                "entryRevision",
+                "priceRevision",
+                "name",
+                "mode",
+                "amount",
+                "currency",
+                "variant",
+                "eligibility",
+                "published"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
           "publicLink": {
             "type": "string"
           },
@@ -17856,6 +18776,67 @@ export const privateUIContract: PrivateUIContract = {
           },
           "linkState": {
             "type": "string"
+          },
+          "offerings": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "amount": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "currency": {
+                  "type": "string"
+                },
+                "eligibility": {
+                  "type": "string"
+                },
+                "entryId": {
+                  "type": "integer"
+                },
+                "entryRevision": {
+                  "type": "integer"
+                },
+                "mode": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "priceId": {
+                  "type": "integer"
+                },
+                "priceRevision": {
+                  "type": "integer"
+                },
+                "published": {
+                  "type": "boolean"
+                },
+                "variant": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "entryId",
+                "priceId",
+                "entryRevision",
+                "priceRevision",
+                "name",
+                "mode",
+                "amount",
+                "currency",
+                "variant",
+                "eligibility",
+                "published"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
           },
           "publicLink": {
             "type": "string"
@@ -17928,6 +18909,67 @@ export const privateUIContract: PrivateUIContract = {
           },
           "linkState": {
             "type": "string"
+          },
+          "offerings": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "amount": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "currency": {
+                  "type": "string"
+                },
+                "eligibility": {
+                  "type": "string"
+                },
+                "entryId": {
+                  "type": "integer"
+                },
+                "entryRevision": {
+                  "type": "integer"
+                },
+                "mode": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "priceId": {
+                  "type": "integer"
+                },
+                "priceRevision": {
+                  "type": "integer"
+                },
+                "published": {
+                  "type": "boolean"
+                },
+                "variant": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "entryId",
+                "priceId",
+                "entryRevision",
+                "priceRevision",
+                "name",
+                "mode",
+                "amount",
+                "currency",
+                "variant",
+                "eligibility",
+                "published"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
           },
           "publicLink": {
             "type": "string"

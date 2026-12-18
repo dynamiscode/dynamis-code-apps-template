@@ -13,9 +13,12 @@ import type {
 } from './private-ui-types'
 import { privateUIFetch, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
+{{if .CustomerGrants}}import { handleCustomerGrantForm, readCustomerGrant } from './customer-grant'
+import type { CustomerGrant } from './customer-grant'
+{{end}}import { fetchCommunicationPreferences, type CommunicationPreferences } from './communication-preferences'
 
 export type ClientDetailLoadResult =
-  | { status: 'ok'; context: ClientDetailContext; csrf: string | null }
+  | { status: 'ok'; context: ClientDetailContext; csrf: string | null; preferences: CommunicationPreferences | null; preferencesUnavailable: boolean; messageRequestKey: string{{if .CustomerGrants}}; customerGrant: CustomerGrant | null{{end}} }
   | { status: 'signed-out' }
   | { status: 'denied' }
 
@@ -43,10 +46,15 @@ export const loadClientDetail = createServerFn({ method: 'GET' })
       const problem = await readProblem(response)
       throw new Error(problem?.detail ?? 'Unable to load client detail')
     }
+    const preferences = await fetchCommunicationPreferences({ session: cookies[sessionCookieName], origin: getRequestHeader('origin'), requestId: getRequestHeader('x-request-id') }, data).catch(() => ({ status: 'unavailable' as const }))
     return {
       status: 'ok',
       context: (await response.json()) as ClientDetailContext,
       csrf: cookies[csrfCookieName] ?? null,
+      preferences: preferences.status === 'ok' ? preferences.preferences : null,
+      preferencesUnavailable: preferences.status === 'unavailable',
+      messageRequestKey: crypto.randomUUID(),
+      {{if .CustomerGrants}}customerGrant: await readCustomerGrant(data.workspaceId, data.clientId, cookies[sessionCookieName], getRequestHeader('x-request-id')),{{end}}
     }
   })
 
@@ -130,7 +138,7 @@ export const unarchiveClient = createServerFn({ method: 'POST' })
 
 const escapeHTML = (value: string) => value.replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character] ?? character)
 
-const TIMELINE_TYPES = ['note', 'call', 'visit', 'document', 'update', 'change', 'delay']
+const TIMELINE_TYPES = ['note', 'call', 'visit', 'document', 'update', 'change', 'delay', 'message']
 const TIMELINE_CHANNELS = ['', 'phone', 'whatsapp', 'email', 'in_person', 'other']
 
 // Ordinary POST (not a serverFn) so the inline client field/value editors and
@@ -139,6 +147,9 @@ const TIMELINE_CHANNELS = ['', 'phone', 'whatsapp', 'email', 'in_person', 'other
 // conflict re-renders with the current values and a fresh version. Go
 // rechecks permissions on every mutation.
 export const handleClientDetailNative = createServerOnlyFn(async (request: Request, rawWorkspaceId: string, clientId: string): Promise<Response> => {
+  {{if .CustomerGrants}}const submittedOperation = await request.clone().formData().then((form) => form.get('operation')).catch(() => null)
+  if (typeof submittedOperation === 'string' && submittedOperation.startsWith('customer-grant-')) return handleCustomerGrantForm(request, rawWorkspaceId, clientId)
+  {{end}}
   const headers = { 'Cache-Control': 'private, no-store' }
   const workspaceId = Number(rawWorkspaceId)
   if (!Number.isSafeInteger(workspaceId) || workspaceId < 1 || !clientId) return new Response('Invalid client', { status: 400, headers })
@@ -160,10 +171,19 @@ export const handleClientDetailNative = createServerOnlyFn(async (request: Reque
     ? { archiveClient: 'Archivar', archiveConfirm: '¿Archivar este cliente? Se ocultará de la lista activa y podrá restaurarse.', unarchive: 'Desarchivar' }
     : { archiveClient: 'Archive', archiveConfirm: 'Archive this client? It will be hidden from the active list and can be restored.', unarchive: 'Unarchive' }
   const operation = text('operation')
-  if (!['field', 'value', 'clear-value', 'timeline', 'archive', 'unarchive'].includes(operation)) return new Response('Invalid form', { status: 400, headers })
+  if (!['field', 'value', 'clear-value', 'timeline', 'archive', 'unarchive', 'onboarding', 'verify-send', 'verify-attest'].includes(operation)) return new Response('Invalid form', { status: 400, headers })
   const session = cookies[sessionCookieName]
   const origin = request.headers.get('origin') ?? undefined
   const requestId = request.headers.get('x-request-id') ?? undefined
+  if (operation === 'verify-send' || operation === 'verify-attest') {
+    const action = operation === 'verify-send' ? 'send' : 'attest'
+    const response = await privateUIFetch({ path: `/_internal/ui/v1/workspaces/${workspaceId}/clients/${encodeURIComponent(clientId)}/email-verification/${action}`, method: 'POST', session, csrf, origin, requestId, body: JSON.stringify({ evidence: text('evidence') }) }).catch(() => undefined)
+    if (response?.status === 401) { clearSessionCookies(); return login() }
+    if (response?.ok && action === 'attest') return new Response(null, { status: 303, headers: { ...headers, Location: page } })
+    const denied = response?.status === 403 || response?.status === 404
+    const message = response?.ok ? (spanish ? 'Se envió un código de verificación.' : 'A verification code was sent.') : denied ? labels.forbidden : (spanish ? 'No se pudo completar la verificación. Inténtalo de nuevo.' : 'Verification could not be completed. Try again.')
+    return new Response(`<!doctype html><html lang="${spanish ? 'es' : 'en'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${labels.title}</title></head><body><main><h1>${labels.title}</h1><p role="${response?.ok ? 'status' : 'alert'}">${message}</p><a href="${escapeHTML(page)}">${labels.back}</a></main></body></html>`, { status: response?.ok ? 200 : denied ? 403 : 422, headers: { ...headers, 'Content-Type': 'text/html; charset=utf-8' } })
+  }
   const base = detailPath(workspaceId, clientId)
   const version = Number(text('version'))
   const field = text('field')
@@ -172,17 +192,25 @@ export const handleClientDetailNative = createServerOnlyFn(async (request: Reque
   const timelineType = text('type') || 'note'
   const timelineChannel = text('channel')
   const timelineText = text('text')
+  const direction = text('direction')
+  const requestKey = text('requestKey')
   const correctsId = text('correctsId')
+  const step = text('step')
+  const evidenceType = text('evidenceType')
+  const evidenceReference = text('evidenceReference')
+  const engagementId = text('engagementId')
   const validVersion = Number.isSafeInteger(version) && version > 0
-  const valid = operation === 'timeline'
-    ? timelineText.trim() !== '' && timelineText.length <= 2000 && TIMELINE_TYPES.includes(timelineType) && TIMELINE_CHANNELS.includes(timelineChannel)
+  const valid = operation === 'onboarding'
+    ? ['agreement', 'payment', 'revoke_agreement', 'revoke_payment', 'activate', 'orientation', 'welcome'].includes(step) && (step !== 'activate' || text('confirm') === 'yes')
+    : operation === 'timeline'
+    ? timelineText.trim() !== '' && timelineText.length <= 2000 && TIMELINE_TYPES.includes(timelineType) && TIMELINE_CHANNELS.includes(timelineChannel) && (timelineType !== 'message' || (timelineChannel !== '' && ['incoming', 'outgoing'].includes(direction) && requestKey.length > 0 && requestKey.length <= 128))
     : operation === 'unarchive' ? true
     : operation === 'archive' ? text('confirm') === 'yes'
     : validVersion && (operation !== 'field' || ['display_name', 'email', 'phone', 'notes'].includes(field)) && (operation === 'clear-value' || operation === 'field' || fieldId !== '')
   let response: Response | undefined
   if (valid) {
-    const suffix = operation === 'field' ? '/field' : operation === 'value' ? `/values/${encodeURIComponent(fieldId)}` : operation === 'clear-value' ? `/values/${encodeURIComponent(fieldId)}/clear` : operation === 'archive' ? '/archive' : operation === 'unarchive' ? '/unarchive' : '/timeline'
-    const body = operation === 'field' ? { field, value, version } : operation === 'value' ? { value, version } : operation === 'clear-value' ? { version } : operation === 'archive' || operation === 'unarchive' ? {} : { type: timelineType, channel: timelineChannel, text: timelineText, correctsId: correctsId || null }
+    const suffix = operation === 'onboarding' ? '/onboarding' : operation === 'field' ? '/field' : operation === 'value' ? `/values/${encodeURIComponent(fieldId)}` : operation === 'clear-value' ? `/values/${encodeURIComponent(fieldId)}/clear` : operation === 'archive' ? '/archive' : operation === 'unarchive' ? '/unarchive' : '/timeline'
+    const body = operation === 'onboarding' ? { action: step, evidenceType, evidenceReference, engagementId, confirm: text('confirm') === 'yes' } : operation === 'field' ? { field, value, version } : operation === 'value' ? { value, version } : operation === 'clear-value' ? { version } : operation === 'archive' || operation === 'unarchive' ? {} : { type: timelineType, channel: timelineChannel, ...(timelineType === 'message' ? { direction, requestKey } : {}), text: timelineText, correctsId: correctsId || null }
     response = await privateUIFetch({ path: `${base}${suffix}`, method: 'POST', session, csrf, origin, requestId, body: JSON.stringify(body) }).catch(() => undefined)
     if (response?.status === 401) { clearSessionCookies(); return login() }
     if (response?.ok) return new Response(null, { status: 303, headers: { ...headers, Location: operation === 'timeline' ? `${page}#client-timeline-heading` : page } })
@@ -199,11 +227,20 @@ export const handleClientDetailNative = createServerOnlyFn(async (request: Reque
   const contextResponse = await privateUIFetch({ path: base, method: 'GET', session, requestId }).catch(() => undefined)
   if (contextResponse?.status === 403 || contextResponse?.status === 404) return shell(`<p role="alert">${labels.forbidden}</p>`, 403)
   const context = contextResponse?.ok ? (await contextResponse.json().catch(() => null)) as ClientDetailContext | null : null
-  const permitted = operation === 'archive' ? context?.canArchive : operation === 'unarchive' ? context?.canRestore : context?.canUpdate
+  const permitted = operation === 'onboarding' ? context?.canUpdateOnboarding : operation === 'archive' ? context?.canArchive : operation === 'unarchive' ? context?.canRestore : context?.canUpdate
   if (!context || !permitted) return shell(`<p role="alert">${labels.forbidden}</p>`, 403)
   const hidden = (name: string, val: string) => `<input type="hidden" name="${name}" value="${escapeHTML(val)}">`
   const head = hidden('csrf', csrf) + hidden('locale', spanish ? 'es' : 'en') + hidden('operation', operation) + hidden('version', String(context.client.version))
   const alert = `<p role="alert">${escapeHTML(message)}</p>`
+  if (operation === 'onboarding') {
+    const description = spanish ? 'No se pudo guardar. Revisa los requisitos y la evidencia e inténtalo de nuevo.' : 'Could not save. Review the prerequisites and evidence, then try again.'
+    const referenceLabel = spanish ? 'Referencia de evidencia' : 'Evidence reference'
+    const confirmLabel = spanish ? 'Confirmo la activación.' : 'I confirm activation.'
+    const draft = hidden('step', step) + hidden('evidenceType', evidenceType) + hidden('engagementId', engagementId)
+    const reference = evidenceType === 'external' || evidenceType === 'transaction' ? `<label>${referenceLabel} <input name="evidenceReference" value="${escapeHTML(evidenceReference)}" required maxlength="500"></label>` : hidden('evidenceReference', evidenceReference)
+    const confirmation = step === 'activate' ? `<label><input type="checkbox" name="confirm" value="yes" required> ${confirmLabel}</label>` : ''
+    return shell(`<p role="alert">${escapeHTML(description)}</p><form method="post" action="${escapeHTML(page)}">${head}${draft}${reference}${confirmation}<button type="submit">${escapeHTML(labels.save)}</button></form>`, status)
+  }
   if (operation === 'archive' || operation === 'unarchive') {
     const archiveAlert = `<p role="alert">${escapeHTML(conflict ? labels.changed : labels.failure)}</p>`
     if (operation === 'archive') {
@@ -215,6 +252,14 @@ export const handleClientDetailNative = createServerOnlyFn(async (request: Reque
     const current = field === 'notes' ? context.client.notes : field === 'email' ? context.client.email : field === 'phone' ? context.client.phone : context.client.displayName
     const input = field === 'notes' ? `<textarea name="value" maxlength="5000">${escapeHTML(value)}</textarea>` : `<input name="value" type="${field === 'email' ? 'email' : field === 'phone' ? 'tel' : 'text'}" maxlength="${field === 'display_name' ? 200 : field === 'email' ? 254 : 50}" value="${escapeHTML(value)}"${field === 'display_name' ? ' required' : ''}>`
     return shell(`${alert}<p>${labels.current}: ${escapeHTML(current)}</p><form method="post" action="${escapeHTML(page)}">${head}${hidden('field', field)}<p><label>${escapeHTML(labels.fields[field] ?? field)} ${input}</label></p><p><button type="submit">${labels.save}</button></p></form>`, status)
+  }
+  if (operation === 'timeline' && timelineType === 'message') {
+    const error = !timelineText.trim() ? labels.timelineRequired : !['incoming', 'outgoing'].includes(direction) ? (spanish ? 'Elige una dirección.' : 'Choose a direction.') : !timelineChannel ? (spanish ? 'Elige un canal.' : 'Choose a channel.') : message
+    const directions = ['', 'incoming', 'outgoing'].map((item) => `<option value="${item}"${item === direction ? ' selected' : ''}>${item ? (item === 'incoming' ? (spanish ? 'Entrante' : 'Incoming') : (spanish ? 'Saliente' : 'Outgoing')) : (spanish ? 'Elige una dirección' : 'Choose a direction')}</option>`).join('')
+    const channels = TIMELINE_CHANNELS.map((item) => `<option value="${item}"${item === timelineChannel ? ' selected' : ''}>${item || (spanish ? 'Elige un canal' : 'Choose a channel')}</option>`).join('')
+    const retainedCorrection = correctsId && !context.timeline.some((entry) => entry.id === correctsId) ? `<option value="${escapeHTML(correctsId)}" selected>${escapeHTML(correctsId)}</option>` : ''
+    const corrections = `<option value="">${spanish ? 'Ninguna' : 'None'}</option>` + retainedCorrection + context.timeline.map((entry) => `<option value="${escapeHTML(entry.id)}"${entry.id === correctsId ? ' selected' : ''}>${escapeHTML(entry.id)} — ${escapeHTML(entry.text)}</option>`).join('')
+    return shell(`<p role="alert">${escapeHTML(error)}</p><form method="post" action="${escapeHTML(page)}">${hidden('csrf', csrf)}${hidden('locale', spanish ? 'es' : 'en')}${hidden('operation', 'timeline')}${hidden('type', 'message')}${hidden('requestKey', requestKey)}<p><label>${spanish ? 'Dirección' : 'Direction'} <select name="direction" required>${directions}</select></label></p><p><label>${labels.timelineChannel} <select name="channel" required>${channels}</select></label></p><p><label>${labels.timelineText} <textarea name="text" maxlength="2000" required>${escapeHTML(timelineText)}</textarea></label></p><p><label>${spanish ? 'Corrige la entrada (opcional)' : 'Corrects entry (optional)'} <select name="correctsId">${corrections}</select></label></p><p><button type="submit">${spanish ? 'Registrar mensaje' : 'Record message'}</button></p></form>`, status)
   }
   if (operation === 'timeline') {
     const typeOptions = TIMELINE_TYPES.map((item) => `<option value="${item}"${item === timelineType ? ' selected' : ''}>${item}</option>`).join('')
