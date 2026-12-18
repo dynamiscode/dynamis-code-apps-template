@@ -22,12 +22,20 @@ export const handleMovementForm = createServerOnlyFn(async (request: Request, wo
   const api = `/_internal/ui/v1/workspaces/${workspaceId}/finance/accounts/${encodeURIComponent(accountId)}`
   const requestContext = { session, origin: request.headers.get('origin') ?? undefined, requestId: request.headers.get('x-request-id') ?? undefined }
   const action = value('movementAction')
+  const search = new URL(request.url).searchParams
+  if (!form.has('returnArchived') && search.get('archived') === '1') form.set('returnArchived', '1')
+  if (!form.has('returnPage') && search.has('page')) form.set('returnPage', search.get('page') || '')
   if (action === 'start-in') form.set('direction', 'in')
   if (action === 'start-out') form.set('direction', 'out')
   const correction = value('movementId') !== ''
-  const keys = ['direction', 'amount', 'effectiveOn', 'description', 'categoryId', 'counterparty', 'reference', 'paymentMethod', 'operationKey', 'movementId', 'reason']
+  const keys = ['direction', 'amount', 'effectiveOn', 'description', 'categoryId', 'counterparty', 'reference', 'paymentMethod', 'operationKey', 'movementId', 'reason', 'returnArchived', 'returnPage']
+  const returnQuery = new URLSearchParams()
+  if (value('returnArchived') === '1') returnQuery.set('archived', '1')
+  const returnPage = Number(value('returnPage'))
+  if (Number.isInteger(returnPage) && returnPage > 1 && returnPage <= 10000) returnQuery.set('page', String(returnPage))
+  const accountReturn = `${accountPath}${returnQuery.size ? `?${returnQuery}` : ''}`
   const hidden = (extra: string[] = []) => [...keys, ...extra].map(key => hiddenField(key, value(key))).join('') + hiddenField('csrf', csrf)
-  const page = (title: string, content: string, status = 200) => retryPage({ title, content, backLink: { href: escapeHTML(accountPath), label: 'Cancel and return to account' }, viewport: 'width=device-width,initial-scale=1', status, headers })
+  const page = (title: string, content: string, status = 200) => retryPage({ title, content, backLink: { href: escapeHTML(accountReturn), label: 'Cancel and return to account' }, viewport: 'width=device-width,initial-scale=1', status, headers })
   const errorPage = (message: string, status: number, unknown = false) => page('Movement not confirmed', `<p role="alert">${escapeHTML(message)}</p><form method="post" action="${escapeHTML(accountPath)}">${hidden(unknown ? ['expectedBalanceMinor'] : [])}<button name="movementAction" value="${unknown ? 'confirm' : 'edit'}">${unknown ? 'Check the same request again' : 'Review draft'}</button></form>`, status)
   if (action === 'confirm') {
     const body = correction
@@ -38,7 +46,8 @@ export const handleMovementForm = createServerOnlyFn(async (request: Request, wo
       if (response.ok) {
         const result: { id: string; transactionId: string } = await response.json()
         if (!result.id || !result.transactionId) return errorPage('The result is unknown. Check the same request before starting another.', 502, true)
-        return new Response(null, { status: 303, headers: { ...headers, Location: `${accountPath}?movementSaved=1#movements` } })
+        returnQuery.set('movementSaved', '1')
+        return new Response(null, { status: 303, headers: { ...headers, Location: `${accountPath}?${returnQuery}#movements` } })
       }
       if (response.status >= 500) return errorPage('The result is unknown. Check the same request before starting another.', response.status, true)
       return errorPage(response.status === 409 ? 'The account changed or this request conflicts with an earlier one. Review current values and your draft.' : response.status === 422 ? 'Check the amount, date and details. Money out requires sufficient funds.' : 'You cannot record this movement. Your draft is retained.', response.status)
@@ -62,7 +71,7 @@ export const handleMovementForm = createServerOnlyFn(async (request: Request, wo
   const options = (name: string, label: string, entries: { id: string; name: string }[], required = false) => `<p><label>${label} <select name="${name}"${required ? ' required' : ''}><option value="">${required ? 'Select a method' : 'None'}</option>${entries.map(item => `<option value="${escapeHTML(item.id)}"${item.id === value(name) ? ' selected' : ''}>${escapeHTML(item.name)}</option>`).join('')}</select></label></p>`
   if (action !== 'review') {
     const fields = correction ? input('effectiveOn', 'Correction date', 'date', true) + input('reason', 'Reason', 'text', true) : `<p>Direction: ${value('direction') === 'out' ? 'Money out' : 'Money in'}</p>${hiddenField('direction', value('direction'))}` + input('amount', `Amount (${escapeHTML(detail.account.currency)})`, 'text', true) + input('effectiveOn', 'Date', 'date', true) + input('description', 'Concept', 'text', true) + (value('direction') === 'out' ? options('categoryId', 'Category', transactions.categories.filter(item => !item.archived)) : '') + input('counterparty', 'Counterparty') + input('reference', 'Support reference') + options('paymentMethod', 'Payment method', transactions.methods.filter(item => item.enabled), true)
-    return page(correction ? 'Correct movement' : 'Record movement', `<p>Account: ${escapeHTML(detail.account.name)}. Current balance: ${escapeHTML(detail.account.balance)}.</p><form method="post" action="${escapeHTML(accountPath)}">${hiddenField('csrf', csrf)}${hiddenField('operationKey', value('operationKey') || crypto.randomUUID())}${hiddenField('movementId', value('movementId'))}${fields}<button name="movementAction" value="review">Review</button></form>`)
+    return page(correction ? 'Correct movement' : 'Record movement', `<p>Account: ${escapeHTML(detail.account.name)}. Current balance: ${escapeHTML(detail.account.balance)}.</p><form method="post" action="${escapeHTML(accountPath)}">${hiddenField('csrf', csrf)}${hiddenField('operationKey', value('operationKey') || crypto.randomUUID())}${hiddenField('movementId', value('movementId'))}${hiddenField('returnArchived', value('returnArchived'))}${hiddenField('returnPage', value('returnPage'))}${fields}<button name="movementAction" value="review">Review</button></form>`)
   }
   if (!value('effectiveOn') || (correction ? !value('reason').trim() : !value('description').trim() || !['in', 'out'].includes(value('direction')) || !/^[\d.,\s]+$/.test(value('amount')) || !/[1-9]/.test(value('amount')) || !transactions.methods.some(item => item.id === value('paymentMethod') && item.enabled))) return errorPage('Enter a positive amount, date, concept and payment method, or a correction date and reason.', 422)
   const description = correction ? `Correct ${escapeHTML(movement?.description || '')}: ${escapeHTML(movement?.amount || '')}. Reason: ${escapeHTML(value('reason'))}.` : `${value('direction') === 'in' ? 'Money in' : 'Money out'}: ${escapeHTML(value('amount'))} ${escapeHTML(detail.account.currency)}. ${escapeHTML(value('description'))}.`
