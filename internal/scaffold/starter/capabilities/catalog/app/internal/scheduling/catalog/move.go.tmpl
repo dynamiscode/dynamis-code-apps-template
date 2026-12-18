@@ -108,7 +108,7 @@ func (s *Service) moveBooking(ctx context.Context, actor identity.Principal, wor
 	} else if err != nil {
 		return err
 	}
-	if status == BookingCancelled || status == BookingNoShow {
+	if status == BookingCancelled || status == BookingNoShow || status == "group" {
 		return ErrInvalidTransition
 	}
 	previousStart, err := time.Parse(bookingTimeLayout, oldStart)
@@ -141,7 +141,7 @@ func (s *Service) moveBooking(ctx context.Context, actor identity.Principal, wor
 		return ErrOutsideHours
 	}
 	var overlap bool
-	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM scheduling_bookings WHERE workspace_id = $1 AND resource_id = $2 AND id <> $3 AND status IN ('booked', 'done') AND starts_at < $4 AND ends_at > $5)`, workspace, resource, booking, end.Format(bookingTimeLayout), start.Format(bookingTimeLayout)).Scan(&overlap); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM scheduling_bookings WHERE workspace_id = $1 AND resource_id = $2 AND id <> $3 AND status IN ('booked', 'done', 'group') AND starts_at < $4 AND ends_at > $5)`, workspace, resource, booking, end.Format(bookingTimeLayout), start.Format(bookingTimeLayout)).Scan(&overlap); err != nil {
 		return err
 	}
 	if overlap {
