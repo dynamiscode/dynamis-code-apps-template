@@ -33,6 +33,8 @@ export const Route = createFileRoute('/workspaces/$workspaceId/engagements/$enga
 function EngagementDetailPage() {
   const data = Route.useLoaderData()
   const params = Route.useParams()
+  const shell = Route.useRouteContext().shell
+  const financeEnabled = shell?.workspaces.some((workspace) => String(workspace.id) === params.workspaceId && workspace.features?.includes('finance')) ?? false
   const router = useRouter()
   const [error, setError] = useState('')
   const [saved, setSaved] = useState(false)
@@ -66,6 +68,7 @@ function EngagementDetailPage() {
   return <div className="space-y-4 min-w-0">
     <a className="underline underline-offset-4" href={`/workspaces/${params.workspaceId}/engagements`}>{t('Back to engagements', 'Volver a gestiones')}</a>
     <p><a className="underline underline-offset-4" href={`/workspaces/${params.workspaceId}/clients/${item.clientId}`}>{item.clientName}</a></p>
+    {financeEnabled && <p><a href={`/workspaces/${encodeURIComponent(params.workspaceId)}/finance/receivables?clientId=${encodeURIComponent(String(item.clientId))}&engagementId=${encodeURIComponent(params.engagementId)}`}>{t('Receivables for this engagement', 'Cuentas por cobrar de esta gestión')}</a></p>}
     <h1>{item.name}</h1>
     {offeringSection}
     {saved && <p role="status">{t('Engagement saved.', 'Gestión guardada.')}</p>}

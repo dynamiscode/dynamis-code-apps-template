@@ -1,0 +1,60 @@
+//go:build browser
+
+package ssrtest
+
+import (
+	"context"
+	"fmt"
+	"testing"
+	"time"
+
+	"example.com/dynamis-code/apps-template/internal/platform/config"
+	"example.com/dynamis-code/apps-template/internal/platform/database"
+	"github.com/mxschmitt/playwright-go"
+)
+
+func TestSSRReceivableNativeJourney(t *testing.T) {
+	fixture := newFixture(t, fixtureNone)
+	for _, app := range []string{"root", "generated-finance"} {
+		t.Run(app, func(t *testing.T) {
+			_, caFile := workspaceSMTP(t)
+			origin, workspace, dbPath := startSSRWorkspaceAppWithDB(t, app, caFile)
+			db, err := database.Open(context.Background(), config.Database{Driver: config.SQLite, SQLitePath: dbPath, MaxOpenConns: 1, MaxIdleConns: 1})
+			if err != nil {
+				t.Fatal(err)
+			}
+			now := time.Now().UTC().Format(time.RFC3339Nano)
+			var client int64
+			if err := db.QueryRow(`INSERT INTO clients (workspace_id, display_name, version, created_at, updated_at) VALUES (?, 'Receivable client', 1, ?, ?) RETURNING id`, workspace, now, now).Scan(&client); err != nil {
+				t.Fatal(err)
+			}
+			db.Close()
+			tab := fixture.newTab(t, 320, 800, "")
+			navigate(t, tab, origin+"/login")
+			waitVisible(t, tab, "#email")
+			fill(t, tab, "#email", fixtureOwnerEmail)
+			fill(t, tab, "#password", fixturePassword)
+			click(t, tab, `form:has(#email) button[type="submit"]`)
+			eventually(t, tab, `location.pathname !== '/login'`, "sign-in failed")
+			disableJS(t, tab)
+			if _, err := tab.Goto(fmt.Sprintf("%s/workspaces/%d/finance/receivables/new?clientId=%d", origin, workspace, client), playwright.PageGotoOptions{Timeout: playwright.Float(60000)}); err != nil {
+				t.Fatal(err)
+			}
+			fill(t, tab, "#amount", "12.34")
+			fill(t, tab, "#currency", "USD")
+			fill(t, tab, "#issue", "2026-01-01")
+			fill(t, tab, "#due", "2025-12-31")
+			fill(t, tab, "#reason", "Historical agreement")
+			click(t, tab, `button[type="submit"]`)
+			eventually(t, tab, `document.body.textContent.includes('Check the client') && document.querySelector('input[name="amount"]').value === '12.34'`, "invalid draft was not retained")
+			fill(t, tab, `input[name="dueOn"]`, "2026-01-02")
+			click(t, tab, `button[type="submit"]`)
+			eventually(t, tab, `document.body.textContent.includes('Receivable saved.') && document.body.textContent.includes('12.34')`, "receivable was not created")
+			navigate(t, tab, fmt.Sprintf("%s/workspaces/%d/finance/receivables?asOf=2026-01-03&clientId=%d", origin, workspace, client))
+			eventually(t, tab, `document.body.textContent.includes('Overdue') && document.body.textContent.includes('2026-01-03')`, "overdue status or as-of date missing")
+			if eval[bool](t, tab, `document.documentElement.scrollWidth > innerWidth`) {
+				t.Fatal("receivable list overflows at 320px")
+			}
+		})
+	}
+}

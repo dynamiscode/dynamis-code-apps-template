@@ -201,6 +201,8 @@ function ClientDetailPage() {
   useEffect(() => { if (confirmArchive) confirmRef.current?.focus() }, [confirmArchive])
 
 
+  const shell = Route.useRouteContext().shell
+  const financeEnabled = shell?.workspaces.some((workspace) => String(workspace.id) === params.workspaceId && workspace.features?.includes('finance')) ?? false
   const context = data.status === 'ok' ? data.context : null
   const labels = applyWorkspaceTerms(baseLabels, locale, context?.workItemLabelSingular, context?.workItemLabelPlural)
   if (!context) return null
@@ -429,6 +431,7 @@ function ClientDetailPage() {
         </section>
       ) : null}
 
+      {financeEnabled && <p><a href={`${base}/finance/receivables?clientId=${encodeURIComponent(clientId)}`}>{locale === 'es' ? 'Cuentas por cobrar de este cliente' : 'Receivables for this client'}</a></p>}
       {context.engagementsEnabled ? (
         <section aria-labelledby="engagement-heading" className="flex flex-col rounded-lg border border-border bg-card p-6 shadow-card">
           <div className="flex flex-wrap items-center justify-between gap-3">

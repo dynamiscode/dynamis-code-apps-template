@@ -101,5 +101,66 @@ func (s *Service) ExportSection(ctx context.Context, tx *sql.Tx, actor identity.
 	if err := rows.Close(); err != nil {
 		return nil, 0, err
 	}
-	return map[string]any{"financeAccounts": accounts, "financeAccountMovements": movements, "financeAccountRevisions": revisions}, len(accounts) + len(movements) + len(revisions), nil
+	total := len(accounts) + len(movements) + len(revisions)
+	if total >= limit {
+		return nil, total, nil
+	}
+	var hasReceivables bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM finance_receivables WHERE workspace_id = $1)`, workspace).Scan(&hasReceivables); err != nil {
+		return nil, 0, err
+	}
+	receivables := []Receivable{}
+	type exportedReceivableRevision struct {
+		ReceivableID ReceivableID `json:"receivableId"`
+		ReceivableRevision
+	}
+	history := []exportedReceivableRevision{}
+	type receivableAdjustment struct {
+		ReceivableID ReceivableID `json:"receivableId"`
+		Revision int64 `json:"revision"`
+		Line int `json:"line"`
+		AmountMinor int64 `json:"amountMinor"`
+		Currency string `json:"currency"`
+	}
+	adjustments := []receivableAdjustment{}
+	if hasReceivables {
+		if err := s.receivableAccess(ctx, tx, actor, workspace, "finance_accounts:read"); err != nil {
+			return nil, 0, err
+		}
+		rows, err = tx.QueryContext(ctx, `SELECT `+receivableFields+` FROM finance_receivables WHERE workspace_id = $1 ORDER BY id LIMIT $2`, workspace, limit-total)
+		if err != nil {
+			return nil, 0, err
+		}
+		for rows.Next() {
+			value, scanErr := receivableScan(rows, today)
+			if scanErr != nil { rows.Close(); return nil, 0, scanErr }
+			receivables = append(receivables, value)
+		}
+		if err := rows.Err(); err != nil { rows.Close(); return nil, 0, err }
+		if err := rows.Close(); err != nil { return nil, 0, err }
+		total += len(receivables)
+		if total >= limit { return nil, total, nil }
+		rows, err = tx.QueryContext(ctx, `SELECT receivable_id, revision, amount_minor, currency, issue_on, due_on, reason, canceled, created_by, created_at FROM finance_receivable_revisions WHERE workspace_id = $1 ORDER BY receivable_id, revision LIMIT $2`, workspace, limit-total)
+		if err != nil { return nil, 0, err }
+		for rows.Next() {
+			var value exportedReceivableRevision
+			if err := rows.Scan(&value.ReceivableID, &value.Revision, &value.AmountMinor, &value.Currency, &value.IssueOn, &value.DueOn, &value.Reason, &value.Canceled, &value.CreatedBy, &value.CreatedAt); err != nil { rows.Close(); return nil, 0, err }
+			history = append(history, value)
+		}
+		if err := rows.Err(); err != nil { rows.Close(); return nil, 0, err }
+		if err := rows.Close(); err != nil { return nil, 0, err }
+		total += len(history)
+		if total >= limit { return nil, total, nil }
+		rows, err = tx.QueryContext(ctx, `SELECT receivable_id, revision, line, amount_minor, currency FROM finance_receivable_adjustments WHERE workspace_id = $1 ORDER BY receivable_id, revision, line LIMIT $2`, workspace, limit-total)
+		if err != nil { return nil, 0, err }
+		for rows.Next() {
+			var value receivableAdjustment
+			if err := rows.Scan(&value.ReceivableID, &value.Revision, &value.Line, &value.AmountMinor, &value.Currency); err != nil { rows.Close(); return nil, 0, err }
+			adjustments = append(adjustments, value)
+		}
+		if err := rows.Err(); err != nil { rows.Close(); return nil, 0, err }
+		if err := rows.Close(); err != nil { return nil, 0, err }
+		total += len(adjustments)
+	}
+	return map[string]any{"financeAccounts": accounts, "financeAccountMovements": movements, "financeAccountRevisions": revisions, "financeReceivables": receivables, "financeReceivableRevisions": history, "financeReceivableAdjustments": adjustments}, total, nil
 }

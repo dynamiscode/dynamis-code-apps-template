@@ -174,6 +174,7 @@ func startSSRProcess(t *testing.T, cmd *exec.Cmd, ready string) {
 	t.Helper()
 	var output bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &output, &output
+	cmd.WaitDelay = time.Second
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
