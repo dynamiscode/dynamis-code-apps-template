@@ -61,6 +61,7 @@ type Handler struct {
 	workspaceExport         workspaceExportService
 	catalog                 workspaceCatalogService
 	catalogCurrencies       workspaceCatalogCurrencies
+	inventory               inventoryService
 	paymentMethods          paymentMethodService
 	transactions            transactionService
 	txnClients              transactionClients
@@ -329,12 +330,17 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/finance/receivables", h.createReceivable)
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/finance/receivables/{receivableId}", h.receivableDetail)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/finance/receivables/{receivableId}", h.correctReceivable)
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/finance/receivables/{receivableId}/receipts", h.receiptsContext)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/finance/receivables/{receivableId}/receipts", h.recordReceipt)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/finance/receivables/{receivableId}/receipts/{receiptId}/corrections", h.correctReceipt)
 	}
 	if h.financeAccounts != nil {
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/finance/accounts", h.financeAccountsContext)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/finance/accounts", h.createFinanceAccount)
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/finance/accounts/{accountId}", h.financeAccountDetail)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/finance/accounts/{accountId}", h.updateFinanceAccount)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/finance/accounts/{accountId}/transfers", h.createFinanceTransfer)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/finance/accounts/{accountId}/transfers/{transferId}/corrections", h.correctFinanceTransfer)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/finance/accounts/{accountId}/movements", h.createFinanceMovement)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/finance/accounts/{accountId}/movements/{movementId}/corrections", h.correctFinanceMovement)
 	}
@@ -350,6 +356,11 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/finance/suppliers/{supplierId}", h.supplierDetail)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/finance/suppliers/{supplierId}", h.updateSupplier)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/finance/suppliers/{supplierId}/clients", h.linkSupplierClient)
+	}
+	if h.inventory != nil {
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/catalog/{entryId}/stock", h.inventoryStock)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/catalog/{entryId}/stock/enable", h.inventoryEnable)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/catalog/{entryId}/stock/adjustments", h.inventoryAdjust)
 	}
 	if h.catalog != nil {
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/catalog/context", h.workspaceCatalog)

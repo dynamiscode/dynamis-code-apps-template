@@ -22050,6 +22050,210 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
+      "useCase": "reply_sources_list_v1",
+      "useCaseVersion": "v1",
+      "title": "List reply sources",
+      "description": "List reply sources",
+      "method": "GET",
+      "path": "/_internal/ui/v1/workspaces/{workspaceId}/settings/reply-sources",
+      "successStatus": 200,
+      "permissions": [
+        "workspace:update"
+      ],
+      "risk": "read",
+      "classification": {
+        "class": "ordinary",
+        "version": "2026-12-16"
+      },
+      "idempotent": false,
+      "requiresIdempotencyKey": false,
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object"
+      },
+      "outputSchema": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "answer": {
+              "type": "string"
+            },
+            "content": {
+              "type": "string"
+            },
+            "entryId": {
+              "type": "string"
+            },
+            "entryRevision": {
+              "type": [
+                "null",
+                "integer"
+              ]
+            },
+            "id": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string"
+            },
+            "priceId": {
+              "type": "string"
+            },
+            "priceRevision": {
+              "type": [
+                "null",
+                "integer"
+              ]
+            },
+            "question": {
+              "type": "string"
+            },
+            "revision": {
+              "type": "integer"
+            },
+            "status": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "kind",
+            "question",
+            "answer",
+            "revision",
+            "status",
+            "content"
+          ],
+          "type": "object"
+        },
+        "type": [
+          "null",
+          "array"
+        ]
+      }
+    },
+    {
+      "useCase": "reply_sources_change_v1",
+      "useCaseVersion": "v1",
+      "title": "Change reply source",
+      "description": "Change reply source",
+      "method": "POST",
+      "path": "/_internal/ui/v1/workspaces/{workspaceId}/settings/reply-sources",
+      "successStatus": 200,
+      "permissions": [
+        "workspace:update"
+      ],
+      "risk": "write",
+      "classification": {
+        "class": "ordinary",
+        "version": "2026-12-16"
+      },
+      "idempotent": false,
+      "requiresIdempotencyKey": false,
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "answer": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
+          },
+          "entryId": {
+            "type": "string"
+          },
+          "entryRevision": {
+            "type": [
+              "null",
+              "integer"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "priceId": {
+            "type": "string"
+          },
+          "priceRevision": {
+            "type": [
+              "null",
+              "integer"
+            ]
+          },
+          "question": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "type": "object"
+      },
+      "outputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "answer": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
+          },
+          "entryId": {
+            "type": "string"
+          },
+          "entryRevision": {
+            "type": [
+              "null",
+              "integer"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "priceId": {
+            "type": "string"
+          },
+          "priceRevision": {
+            "type": [
+              "null",
+              "integer"
+            ]
+          },
+          "question": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "question",
+          "answer",
+          "revision",
+          "status",
+          "content"
+        ],
+        "type": "object"
+      }
+    },
+    {
       "useCase": "workspace_roles_list_v1",
       "useCaseVersion": "v1",
       "title": "List workspace roles",

@@ -4,6 +4,7 @@ import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 import { csrfCookieName, fetchAuthed, loadAuthedGet, sessionCookieName } from './private-ui'
 import { SECURITY_HEADERS, checkOrigin, escapeHTML, hiddenField, parseWorkspaceParam, requireSessionRedirect, retryPage } from './native-form'
+import { receiptPath, type ReceiptContext } from './finance-receipts'
 
 export type Receivable = { id: string; clientId: number; engagementId: number | null; amount: string; currency: string; issueOn: string; dueOn: string; status: string; asOf: string; revision: number }
 type List = { receivables: Receivable[]; canRead: boolean; canCreate: boolean; locale: string; page: number; hasNext: boolean }
@@ -17,9 +18,13 @@ export const loadReceivables = createServerFn({ method: 'GET' }).middleware([ses
  const result = await loadAuthedGet<List>(context, { path: `${base(data.workspaceId)}?${query}`, deniedStatuses: [403], errorMessage: 'Unable to load receivables' }, { onUnauthorized: () => clearSessionCookies() })
  return result.status === 'ok' ? { status: 'ok' as const, data: result.data, csrf: context.csrfCookie, operationKey: crypto.randomUUID() } : result
 })
-export const loadReceivable = createServerFn({ method: 'GET' }).middleware([sessionMiddleware]).validator((input: { workspaceId: number; id: string; asOf: string }) => input).handler(async ({ data, context }) => {
+export const loadReceivable = createServerFn({ method: 'GET' }).middleware([sessionMiddleware]).validator((input: { workspaceId: number; id: string; asOf: string; receiptMode: string; accountPage: number; accountId: string }) => input).handler(async ({ data, context }) => {
  const result = await loadAuthedGet<Detail>(context, { path: `${base(data.workspaceId)}/${encodeURIComponent(data.id)}?${new URLSearchParams({asOf: data.asOf})}`, deniedStatuses: [403,404], errorMessage: 'Unable to load receivable' }, { onUnauthorized: () => clearSessionCookies() })
- return result.status === 'ok' ? { status: 'ok' as const, data: result.data, csrf: context.csrfCookie, operationKey: crypto.randomUUID() } : result
+ if (result.status !== 'ok') return result
+ const receipts = await loadAuthedGet<ReceiptContext>(context, { path: `${receiptPath(data.workspaceId, data.id)}?${new URLSearchParams({asOf:data.receiptMode ? '' : data.asOf,accountId:data.accountId})}`, deniedStatuses: [403,404], errorMessage: 'Unable to load receipts' }, { onUnauthorized: () => clearSessionCookies() })
+ const accounts = data.receiptMode === 'select' ? await loadAuthedGet<{accounts:{id:string;name:string;currency:string}[];hasNext:boolean}>(context, {path:`/_internal/ui/v1/workspaces/${data.workspaceId}/finance/accounts?page=${data.accountPage}`,deniedStatuses:[403],errorMessage:'Unable to load accounts'}, {onUnauthorized:()=>clearSessionCookies()}) : null
+ const methods = data.receiptMode === 'record' ? await loadAuthedGet<{methods:{id:string;name:string;enabled:boolean}[]}>(context, {path:`/_internal/ui/v1/workspaces/${data.workspaceId}/settings/transactions/payment-methods`,deniedStatuses:[403],errorMessage:'Unable to load payment methods'}, {onUnauthorized:()=>clearSessionCookies()}) : null
+ return { status: 'ok' as const, data: result.data, receipts: receipts.status === 'ok' ? receipts.data : null, accounts:accounts?.status === 'ok' ? accounts.data : null, methods:methods?.status === 'ok' ? methods.data.methods : null, csrf: context.csrfCookie, operationKey: crypto.randomUUID() }
 })
 export const handleReceivableForm = createServerOnlyFn(async (request: Request, workspace: string, id?: string): Promise<Response> => {
  const workspaceId = parseWorkspaceParam(workspace, { safe: true }); const list = `/workspaces/${encodeURIComponent(workspace)}/finance/receivables`; const path = id ? `${list}/${encodeURIComponent(id)}` : `${list}/new`; const headers = { ...SECURITY_HEADERS, 'Cache-Control': 'private, no-store' }

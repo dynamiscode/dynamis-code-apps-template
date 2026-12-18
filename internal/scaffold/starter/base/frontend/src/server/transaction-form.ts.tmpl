@@ -89,7 +89,7 @@ export const handleTransactionForm = createServerOnlyFn(async (request: Request,
     Object.assign(draft, {
       description: action === 'refund' ? '' : entry.description,
       direction: action === 'refund' ? 'out' : entry.direction,
-      amount: action === 'refund' ? '' : String(entry.amountMinor),
+      amount: action === 'refund' ? '' : entry.amountMinorExact ?? '',
       amountMode: action === 'refund' ? 'decimal' : 'minor',
       currency: entry.currency, paymentMethod: entry.paymentMethod, occurredOn: context.today,
       clientId: entry.clientId, categoryId: action === 'refund' ? '' : entry.categoryId,

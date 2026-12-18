@@ -55,6 +55,14 @@ func startSSRWorkspaceAppWithDB(t *testing.T, app, caFile string, options ...any
 		if err := scaffold.Generate(context.Background(), scaffold.Input{Destination: appDir, Name: "Browser fixture", Module: "example.com/browser/fixture", RepositoryURL: "https://example.com/browser/fixture", SecurityURL: "https://example.com/security", Maintainer: "@browser", SourceURL: "https://example.com/template", Version: "0.1.0", Commit: strings.Repeat("a", 40), Capabilities: capabilities}); err != nil {
 			t.Fatal(err)
 		}
+		viteConfig := filepath.Join(appDir, "frontend", "vite.config.ts")
+		config, err := os.ReadFile(viteConfig)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(viteConfig, []byte(strings.Replace(string(config), "export default defineConfig({", "export default defineConfig({\n  server: { watch: null },", 1)), 0600); err != nil {
+			t.Fatal(err)
+		}
 		install := exec.Command("npm", "ci", "--no-audit", "--no-fund")
 		install.Dir = filepath.Join(appDir, "frontend")
 		if out, err := install.CombinedOutput(); err != nil {

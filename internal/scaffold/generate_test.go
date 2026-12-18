@@ -34,6 +34,7 @@ func TestGeneratedCatalogRegistrationSelectsOneScheduleListAdapter(t *testing.T)
 			Transactions:   slices.Contains(selected, CapabilityTransactions),
 			Onboarding:     slices.Contains(selected, CapabilityOnboarding),
 			Finance:        slices.Contains(selected, CapabilityFinance),
+			Inventory:      slices.Contains(selected, CapabilityInventory),
 		}
 
 		data.AI = slices.Contains(selected, CapabilityAI)
@@ -251,7 +252,7 @@ func TestGenerateComposesOnlySelectedBackendModules(t *testing.T) {
 			t.Errorf("%s includes root-only configuration aggregate: %v", selected, err)
 		}
 		for _, id := range []CapabilityID{
-			CapabilityAgent, CapabilityFiles, CapabilityClients, CapabilityCatalog, CapabilityTransactions, CapabilityFinance,
+			CapabilityAgent, CapabilityFiles, CapabilityClients, CapabilityCatalog, CapabilityTransactions, CapabilityFinance, CapabilityInventory,
 		} {
 			modulePath := "appmodules/" + strings.ToLower(string(id))
 			included := strings.Contains(string(composition), modulePath)
@@ -408,6 +409,7 @@ func TestGenerateComposesOnlySelectedBackendModules(t *testing.T) {
 			{CapabilityTransactions, "internal/appmodules/transactions", false},
 			{CapabilityFinance, "internal/appmodules/finance", false},
 			{CapabilityFinance, "internal/finance", false},
+			{CapabilityInventory, "internal/inventory", false},
 			{CapabilityFinance, "internal/uiapi/finance_accounts.go", false},
 			{CapabilityFinance, "frontend/src/routes/workspaces/$workspaceId/finance/accounts/index.tsx", false},
 			{CapabilityAgent, "internal/mcpserver", false},

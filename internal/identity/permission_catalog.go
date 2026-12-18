@@ -51,6 +51,7 @@ func PermissionDeclarations() []PermissionDeclaration {
 		{"transactions", "read create update void", []RoleCondition{RoleConditionCreatedByCurrentMember}, true},
 		{"finance_accounts", "read create update", nil, true},
 		{"payables", "read create update", nil, true},
+		{"inventory", "read create update", nil, true},
 		{"suppliers", "read create update", nil, true},
 		{"transaction_totals", "read", nil, true},
 		{"payment_methods", "read create update", nil, true},

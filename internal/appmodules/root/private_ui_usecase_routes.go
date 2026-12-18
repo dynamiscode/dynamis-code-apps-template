@@ -40,6 +40,14 @@ type privateUIAuthentication struct {
 	Session        identity.Session
 }
 
+// legacyPrivateUIRoutes are still served by the legacy private UI handlers.
+// Registry routes with the same paths would shadow their additive response
+// shapes. Keep the legacy handler authoritative for the transaction list
+// until the registry response shape matches the private UI contract.
+var legacyPrivateUIRoutes = map[string]bool{
+	"/_internal/ui/v1/workspaces/{workspaceId}/transactions": true,
+}
+
 // mountUseCasePrivateUIRoutes exposes registry use cases on the private UI
 // surface using the same service credential, exact-origin, session cookie, and
 // CSRF controls as the legacy private UI handler. Exact method+path patterns sit
@@ -93,6 +101,9 @@ func mountUseCasePrivateUIRoutes(shared *base.Services, cfg config.RootConfig, r
 			pattern := binding.Method + " " + binding.Path
 			if !exposure.Allows(registry, descriptor, usecases.SurfacePrivateUI) {
 				mux.Handle(pattern, http.NotFoundHandler())
+				continue
+			}
+			if legacyPrivateUIRoutes[binding.Path] {
 				continue
 			}
 			handler := http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
