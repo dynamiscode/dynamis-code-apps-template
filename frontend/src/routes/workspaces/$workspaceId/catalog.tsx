@@ -68,7 +68,7 @@ const catalogTableFeatures = tableFeatures({
 })
 type CatalogTableFeatures = typeof catalogTableFeatures
 import type {
-  ArchiveCatalogEntryRequest,
+  CatalogArchiveSelection,
   CatalogCurrency,
   CatalogEntry,
   CatalogPrice,
@@ -857,7 +857,7 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
     onSettled: onCatalogSettled,
   })
   const archiveMutation = useMutation({
-    mutationFn: (data: { workspaceId: number; entryId: string; csrf: string; body: ArchiveCatalogEntryRequest }) =>
+    mutationFn: (data: { workspaceId: number; entryId: string; csrf: string; body: CatalogArchiveSelection }) =>
       archiveEntryFn({ data }),
     onSuccess: (outcome) => settleCatalogOutcome(outcome, outcome.status === 200, () => {}),
     onError: onCatalogMutationError,

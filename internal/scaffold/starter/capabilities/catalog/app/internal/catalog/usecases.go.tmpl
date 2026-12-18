@@ -181,11 +181,17 @@ func catalogUseCaseError(surface usecases.Surface, err error) error {
 		if surface == usecases.SurfaceAPI {
 			return fmt.Errorf("%w: %w", identity.ErrNotFound, err)
 		}
+		if surface == usecases.SurfacePrivateUI {
+			return catalogHTTPProblem{status: http.StatusNotFound, code: "catalog-not-found", detail: "The catalog entry was not found.", cause: err}
+		}
 		return fmt.Errorf("%w: %w", identity.ErrForbidden, err)
 	case errors.Is(err, ErrConflict):
 		cause := fmt.Errorf("%w: %w", workspacetools.ErrPreconditionFailed, err)
 		if surface == usecases.SurfaceAPI {
 			return catalogHTTPProblem{status: http.StatusPreconditionFailed, code: "precondition-failed", detail: "The entity tag is invalid or stale.", cause: cause}
+		}
+		if surface == usecases.SurfacePrivateUI {
+			return catalogHTTPProblem{status: http.StatusConflict, code: "catalog-changed", detail: "The catalog entry changed. Review the current values and try again.", cause: cause}
 		}
 		return cause
 	case errors.Is(err, ErrInUse):
@@ -193,17 +199,26 @@ func catalogUseCaseError(surface usecases.Surface, err error) error {
 		if surface == usecases.SurfaceAPI {
 			return catalogHTTPProblem{status: http.StatusConflict, code: "in-use", detail: "Catalog entry is in use; archive it instead.", cause: cause}
 		}
+		if surface == usecases.SurfacePrivateUI {
+			return catalogHTTPProblem{status: http.StatusConflict, code: "catalog-in-use", detail: "This entry is in use. Archive it instead of deleting it.", cause: cause}
+		}
 		return cause
 	case errors.Is(err, ErrLastPrice):
 		cause := fmt.Errorf("%w: %w", usecases.ErrInvalidInput, err)
 		if surface == usecases.SurfaceAPI {
 			return catalogHTTPProblem{status: http.StatusConflict, code: "last-price", detail: "Catalog entry must have at least one price.", cause: cause}
 		}
+		if surface == usecases.SurfacePrivateUI {
+			return catalogHTTPProblem{status: http.StatusConflict, code: "catalog-last-price", detail: "An entry must have at least one price.", cause: cause}
+		}
 		return cause
 	case errors.Is(err, ErrInvalidInput):
 		cause := fmt.Errorf("%w: %w", usecases.ErrInvalidInput, err)
 		if surface == usecases.SurfaceAPI {
 			return catalogHTTPProblem{status: http.StatusUnprocessableEntity, code: "invalid-input", detail: "Catalog entry or price is invalid.", cause: cause}
+		}
+		if surface == usecases.SurfacePrivateUI {
+			return catalogHTTPProblem{status: http.StatusUnprocessableEntity, code: "catalog-invalid", detail: "Check the entered values, then try again.", cause: cause}
 		}
 		return cause
 	default:
@@ -376,8 +391,8 @@ func catalogArchiveUIRoute(r *http.Request) (json.RawMessage, error) {
 	if err := json.Unmarshal(raw, &body); err != nil {
 		return nil, err
 	}
-	if body.Archived == nil {
-		return nil, errors.New("archived is required")
+	if body.Archived == nil || !*body.Archived {
+		return nil, errors.New("archived must be true")
 	}
 	return catalogPathRoute(r, "entryId")
 }
@@ -643,6 +658,11 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 			SuccessStatus: http.StatusNoContent,
 			DecodeRequest: func(r *http.Request) (json.RawMessage, error) { return catalogPathRoute(r, "entryId") },
 		}),
+		usecases.WithRoute(usecases.RouteBinding{
+			Surface: usecases.SurfacePrivateUI, Method: http.MethodPost,
+			Path:          catalogUIPrefix + "/workspaces/{workspaceId}/catalog/{entryId}/unarchive",
+			DecodeRequest: func(r *http.Request) (json.RawMessage, error) { return catalogPathRoute(r, "entryId") },
+		}),
 	)
 	if err != nil {
 		return nil, err
@@ -784,6 +804,9 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 				return usecases.Reply[catalogPriceResult]{}, fmt.Errorf("%w: revision is required", usecases.ErrInvalidInput)
 			}
 			err = s.UpdatePriceAtRevision(ctx, ex.Actor, ex.WorkspaceID, entryID, priceID, option, input.Revision)
+		}
+		if ex.Surface == usecases.SurfacePrivateUI && errors.Is(err, ErrConflict) {
+			return usecases.Reply[catalogPriceResult]{}, catalogHTTPProblem{status: http.StatusConflict, code: "catalog-price-conflict", detail: "The catalog entry changed. Review the current values and try again.", cause: err}
 		}
 		if err != nil {
 			return usecases.Reply[catalogPriceResult]{}, catalogUseCaseError(ex.Surface, err)

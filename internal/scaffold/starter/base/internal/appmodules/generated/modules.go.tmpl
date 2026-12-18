@@ -269,6 +269,10 @@ func Compose(baseServices *base.Services{{if .Agent}}, agentConfig config.AgentC
 	}
 {{end}}
 	opts := []uiapi.Option{
+		uiapi.WithUseCaseExposure(func(id string) bool {
+			descriptor, ok := useCaseRegistry.Get(id)
+			return !ok || exposure.Allows(useCaseRegistry, descriptor, usecases.SurfacePrivateUI)
+		}),
 		uiapi.WithRealtime(streams.Notifications, {{if .Clients}}streams.Clients(clientServices.Clients){{else}}nil{{end}}),
 		uiapi.WithSetupToken(baseServices.Config.Bootstrap.SetupToken),
 		uiapi.WithOIDC(baseServices.OIDC),

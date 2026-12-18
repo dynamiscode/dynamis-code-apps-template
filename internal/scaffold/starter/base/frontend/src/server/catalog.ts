@@ -1,7 +1,7 @@
 import { createServerFn } from '@tanstack/react-start'
 import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
 import type {
-  ArchiveCatalogEntryRequest,
+  CatalogArchiveSelection,
   CatalogEntryResult,
   CatalogPriceInput,
   CatalogPriceResult,
@@ -34,7 +34,7 @@ export const loadWorkspaceCatalog = createServerFn({ method: 'GET' })
     setResponseHeader('Cache-Control', 'private, no-store')
     const cookies = getCookies()
     const response = await privateUIFetch({
-      path: catalogPath(data.workspaceId),
+      path: `${catalogPath(data.workspaceId)}/context`,
       method: 'GET',
       session: cookies[sessionCookieName],
       requestId: getRequestHeader('x-request-id'),
@@ -96,12 +96,12 @@ export const updateWorkspaceCatalogEntry = createServerFn({ method: 'POST' })
   )
 
 export const archiveWorkspaceCatalogEntry = createServerFn({ method: 'POST' })
-  .validator((input: { workspaceId: number; entryId: string; body: ArchiveCatalogEntryRequest; csrf: string }) => input)
-  .handler(async ({ data }): Promise<WorkspaceCatalogOutcome<{ archived: boolean }>> =>
-    catalogPost<{ archived: boolean }>(
-      `${catalogPath(data.workspaceId)}/${encodeURIComponent(data.entryId)}/archive`,
+  .validator((input: { workspaceId: number; entryId: string; body: CatalogArchiveSelection; csrf: string }) => input)
+  .handler(async ({ data }): Promise<WorkspaceCatalogOutcome<{ entryId: string }>> =>
+    catalogPost<{ entryId: string }>(
+      `${catalogPath(data.workspaceId)}/${encodeURIComponent(data.entryId)}/${data.body.archived ? 'archive' : 'unarchive'}`,
       data.csrf,
-      data.body,
+      data.body.archived ? data.body : {},
     ),
   )
 

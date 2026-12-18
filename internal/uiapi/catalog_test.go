@@ -128,7 +128,7 @@ type catalogContextBody struct {
 
 func (f catalogFixture) context(t *testing.T, secret string, workspaceID ...identity.WorkspaceID) catalogContextBody {
 	t.Helper()
-	rec := f.request(http.MethodGet, f.path("", workspaceID...), "", secret, "")
+	rec := f.request(http.MethodGet, f.path("/context", workspaceID...), "", secret, "")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET catalog = %d (%s)", rec.Code, rec.Body.String())
 	}
@@ -142,7 +142,7 @@ func (f catalogFixture) context(t *testing.T, secret string, workspaceID ...iden
 func TestCatalogContextPermissionsAndDisabledState(t *testing.T) {
 	f := newCatalogFixture(t)
 
-	if rec := f.request(http.MethodGet, f.path(""), "", "", ""); rec.Code != http.StatusUnauthorized {
+	if rec := f.request(http.MethodGet, f.path("/context"), "", "", ""); rec.Code != http.StatusUnauthorized {
 		t.Fatalf("signed-out GET = %d, want 401", rec.Code)
 	}
 

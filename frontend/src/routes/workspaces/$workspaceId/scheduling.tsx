@@ -370,6 +370,7 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
   const canCreateResource = Boolean(context?.canCreateResource && enabled)
   const canUpdateResource = Boolean(context?.canUpdateResource && enabled)
   const canUpdateHours = Boolean(context?.canUpdateHours && enabled)
+  const canUpdateTimeZone = Boolean(context?.canUpdateTimeZone && enabled)
   const canCreateBooking = Boolean(context?.canCreateBooking && enabled)
   const readOnly = Boolean(context?.readOnly) || !enabled
   const members = context?.members ?? []
@@ -429,7 +430,7 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
         <p>{labels.zone}: {zone}</p>
       ) : null}
 
-      {canUpdateHours ? (
+      {canUpdateTimeZone ? (
         <section aria-labelledby="scheduling-zone-title" className="rounded-lg border bg-card text-card-foreground shadow-xl max-w-xl">
           <div className="p-6">
             <h2 id="scheduling-zone-title" className={headingSectionClass}>{labels.zone}</h2>
