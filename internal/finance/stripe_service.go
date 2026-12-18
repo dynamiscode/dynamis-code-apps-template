@@ -253,7 +253,8 @@ func (s *StripeService) Reconcile(ctx context.Context, actor identity.Principal,
 	if err = s.finance.authorize(ctx, tx, actor, workspace, "finance_accounts:update"); err != nil {
 		return err
 	}
-	result, err := tx.ExecContext(ctx, `UPDATE finance_stripe_object_reviews SET reconciliation_status=$1,review_note=$2,reviewed_by=$3,reviewed_at=$4,updated_at=$4 WHERE id=$5 AND workspace_id=$6`, status, note, actor.UserID, stripeNow(), reviewID, workspace)
+	reviewedAt := stripeNow()
+	result, err := tx.ExecContext(ctx, `UPDATE finance_stripe_object_reviews SET reconciliation_status=$1,review_note=$2,reviewed_by=$3,reviewed_at=$4,updated_at=$4 WHERE id=$5 AND workspace_id=$6`, status, note, actor.UserID, reviewedAt, reviewID, workspace)
 	if err != nil {
 		return err
 	}
@@ -263,6 +264,9 @@ func (s *StripeService) Reconcile(ctx context.Context, actor identity.Principal,
 	}
 	if n != 1 {
 		return sql.ErrNoRows
+	}
+	if _, err = tx.ExecContext(ctx, `INSERT INTO finance_stripe_review_history (workspace_id,review_id,reconciliation_status,note,reviewed_by,reviewed_at) VALUES ($1,$2,$3,$4,$5,$6)`, workspace, reviewID, status, note, actor.UserID, reviewedAt); err != nil {
+		return err
 	}
 	metadata, err := json.Marshal(struct {
 		Status   string `json:"status"`
@@ -278,10 +282,10 @@ func (s *StripeService) Reconcile(ctx context.Context, actor identity.Principal,
 }
 
 type stripeConnectionSecret struct {
-	id                                            int64
-	workspace                                     identity.WorkspaceID
-	account, environment, api, webhook, updatedAt string
-	apiVersion, webhookVersion                    int
+	id, revision                       int64
+	workspace                          identity.WorkspaceID
+	account, environment, api, webhook string
+	apiVersion, webhookVersion         int
 }
 
 func (s *StripeService) Ingest(ctx context.Context, endpointToken, signature string, body []byte) error {
@@ -289,7 +293,7 @@ func (s *StripeService) Ingest(ctx context.Context, endpointToken, signature str
 		return ErrStripeInvalid
 	}
 	var c stripeConnectionSecret
-	err := s.db.QueryRowContext(ctx, `SELECT id,workspace_id,stripe_account_id,environment,encrypted_api_key,api_key_version,encrypted_webhook_secret,webhook_secret_key_version,updated_at FROM finance_stripe_connections WHERE endpoint_token_hash=$1 AND active=TRUE`, stripeHash(endpointToken)).Scan(&c.id, &c.workspace, &c.account, &c.environment, &c.api, &c.apiVersion, &c.webhook, &c.webhookVersion, &c.updatedAt)
+	err := s.db.QueryRowContext(ctx, `SELECT id,workspace_id,stripe_account_id,environment,encrypted_api_key,api_key_version,encrypted_webhook_secret,webhook_secret_key_version,revision FROM finance_stripe_connections WHERE endpoint_token_hash=$1 AND active=TRUE`, stripeHash(endpointToken)).Scan(&c.id, &c.workspace, &c.account, &c.environment, &c.api, &c.apiVersion, &c.webhook, &c.webhookVersion, &c.revision)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrStripeInvalid
 	}
@@ -312,6 +316,46 @@ func (s *StripeService) Ingest(ctx context.Context, endpointToken, signature str
 	if json.Unmarshal(body, &envelope) != nil || envelope.ID == "" || envelope.Livemode == nil || (envelope.Account != nil && (*envelope.Account == "" || *envelope.Account != c.account)) || event.Livemode != (c.environment == "live") {
 		return ErrStripeInvalid
 	}
+	// Admission is checked again after provider reads and before committing.
+	admission, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
+	if err != nil {
+		return err
+	}
+	for _, feature := range []string{"transactions", "finance"} {
+		ok, featureErr := s.finance.auth.FeatureAvailableInTx(ctx, admission, c.workspace, feature)
+		if featureErr != nil {
+			admission.Rollback()
+			return featureErr
+		}
+		if !ok {
+			admission.Rollback()
+			return identity.ErrForbidden
+		}
+	}
+	var active bool
+	err = admission.QueryRowContext(ctx, `SELECT active FROM finance_stripe_connections WHERE id=$1 AND workspace_id=$2`, c.id, c.workspace).Scan(&active)
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && !active) {
+		admission.Rollback()
+		return ErrStripeInvalid
+	}
+	if err != nil {
+		admission.Rollback()
+		return err
+	}
+	if err = admission.Commit(); err != nil {
+		return err
+	}
+	key, err := s.keys.Open(c.apiVersion, c.api)
+	if err != nil {
+		return err
+	}
+	confirmed, err := s.reader.Event(ctx, key, event.EventID)
+	if err != nil {
+		return errStripeUnavailable
+	}
+	if !sameStripeSnapshot(event, confirmed) {
+		return ErrStripeInvalid
+	}
 	objectType, objectID := event.ObjectType, event.ObjectID
 	dispute := (event.EventType == "charge.dispute.created" || event.EventType == "charge.dispute.closed") && event.ObjectType == "dispute" && strings.HasPrefix(event.ObjectID, "dp_") && event.Status != "" && event.Amount != nil && event.Currency != ""
 	// Unrecognized or incomplete snapshots must not replace known object evidence.
@@ -326,44 +370,16 @@ func (s *StripeService) Ingest(ctx context.Context, endpointToken, signature str
 	} else if dispute {
 		event.Status = "unknown"
 	}
-	// Verify availability before making any provider request; admission is checked again at commit.
+	refundUnknown := false
 	if event.ObjectType == "refund" {
-		admission, e := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
-		if e != nil {
-			return e
-		}
-		for _, feature := range []string{"transactions", "finance"} {
-			ok, featureErr := s.finance.auth.FeatureAvailableInTx(ctx, admission, c.workspace, feature)
-			if featureErr != nil {
-				admission.Rollback()
-				return featureErr
-			}
-			if !ok {
-				admission.Rollback()
-				return identity.ErrForbidden
-			}
-		}
-		var active bool
-		e = admission.QueryRowContext(ctx, `SELECT active FROM finance_stripe_connections WHERE id=$1 AND workspace_id=$2`, c.id, c.workspace).Scan(&active)
-		if errors.Is(e, sql.ErrNoRows) || (e == nil && !active) {
-			admission.Rollback()
-			return ErrStripeInvalid
-		}
-		if e != nil {
-			admission.Rollback()
-			return e
-		}
-		if e = admission.Commit(); e != nil {
-			return e
-		}
-		key, e := s.keys.Open(c.apiVersion, c.api)
-		if e != nil {
-			return e
-		}
 		current, e := s.reader.Refund(ctx, key, event.ObjectID)
 		if e != nil || current.ID != event.ObjectID || current.Object != "refund" || current.Amount <= 0 || current.Currency == "" || (current.Status != "pending" && current.Status != "requires_action" && current.Status != "succeeded" && current.Status != "failed" && current.Status != "canceled") {
+			refundUnknown = true
 			event.Status = "unknown"
-			event.RequiresReview = true
+			event.Amount = nil
+			event.Currency = ""
+			event.PaymentIntent = ""
+			event.Charge = ""
 		} else {
 			event.Status = current.Status
 			event.Amount = &current.Amount
@@ -396,7 +412,7 @@ func (s *StripeService) Ingest(ctx context.Context, endpointToken, signature str
 		}
 	}
 	// This write locks the active connection until commit, so disconnect cannot race intake.
-	result, err := tx.ExecContext(ctx, `UPDATE finance_stripe_connections SET updated_at=$1 WHERE id=$2 AND workspace_id=$3 AND active=TRUE AND updated_at=$4`, stripeNow(), c.id, c.workspace, c.updatedAt)
+	result, err := tx.ExecContext(ctx, `UPDATE finance_stripe_connections SET updated_at=$1, revision=revision+1 WHERE id=$2 AND workspace_id=$3 AND active=TRUE AND revision=$4`, stripeNow(), c.id, c.workspace, c.revision)
 	if err != nil {
 		return err
 	}
@@ -420,7 +436,7 @@ func (s *StripeService) Ingest(ctx context.Context, endpointToken, signature str
 	if n == 0 {
 		return tx.Commit()
 	}
-	_, err = tx.ExecContext(ctx, `INSERT INTO finance_stripe_object_reviews (workspace_id,stripe_account_id,environment,object_type,object_id,amount_minor,currency,payment_intent_id,charge_id,provider_status,reconciliation_status,original_event_id,latest_event_id,created_at,updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'unknown',$11,$11,$12,$12) ON CONFLICT (workspace_id,stripe_account_id,environment,object_type,object_id) DO UPDATE SET amount_minor=excluded.amount_minor,currency=excluded.currency,payment_intent_id=excluded.payment_intent_id,charge_id=excluded.charge_id,provider_status=excluded.provider_status,reconciliation_status='unknown',latest_event_id=excluded.latest_event_id,reviewed_by=NULL,reviewed_at=NULL,review_note='',updated_at=excluded.updated_at`, c.workspace, c.account, c.environment, event.ObjectType, event.ObjectID, event.Amount, event.Currency, event.PaymentIntent, event.Charge, event.Status, event.EventID, now)
+	_, err = tx.ExecContext(ctx, `INSERT INTO finance_stripe_object_reviews (workspace_id,stripe_account_id,environment,object_type,object_id,amount_minor,currency,payment_intent_id,charge_id,provider_status,reconciliation_status,original_event_id,latest_event_id,created_at,updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'unknown',$11,$11,$12,$12) ON CONFLICT (workspace_id,stripe_account_id,environment,object_type,object_id) DO UPDATE SET amount_minor=CASE WHEN $13 THEN finance_stripe_object_reviews.amount_minor ELSE excluded.amount_minor END,currency=CASE WHEN $13 THEN finance_stripe_object_reviews.currency ELSE excluded.currency END,payment_intent_id=CASE WHEN $13 THEN finance_stripe_object_reviews.payment_intent_id ELSE excluded.payment_intent_id END,charge_id=CASE WHEN $13 THEN finance_stripe_object_reviews.charge_id ELSE excluded.charge_id END,provider_status=excluded.provider_status,reconciliation_status='unknown',latest_event_id=excluded.latest_event_id,reviewed_by=NULL,reviewed_at=NULL,review_note='',updated_at=excluded.updated_at`, c.workspace, c.account, c.environment, event.ObjectType, event.ObjectID, event.Amount, event.Currency, event.PaymentIntent, event.Charge, event.Status, event.EventID, now, refundUnknown)
 	if err != nil {
 		return err
 	}

@@ -24,6 +24,8 @@ type stripeServiceReader struct {
 	calls        int
 	accountCalls int
 	onAccount    func()
+	events       map[string]StripeSnapshot
+	eventErr     error
 }
 
 func (r *stripeServiceReader) Account(context.Context, string) (stripeResource, error) {
@@ -32,6 +34,30 @@ func (r *stripeServiceReader) Account(context.Context, string) (stripeResource, 
 		r.onAccount()
 	}
 	return stripeResource{ID: "acct_1", Object: "account"}, nil
+}
+func (r *stripeServiceReader) recordEvent(body string) {
+	event, err := VerifyStripeSnapshot([]byte(body), stripeTestSignature(body, time.Now().Unix()), stripeTestSecret, time.Now())
+	if err != nil {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.events == nil {
+		r.events = make(map[string]StripeSnapshot)
+	}
+	r.events[event.EventID] = event
+}
+func (r *stripeServiceReader) Event(_ context.Context, _ string, eventID string) (StripeSnapshot, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.eventErr != nil {
+		return StripeSnapshot{}, r.eventErr
+	}
+	event, ok := r.events[eventID]
+	if !ok {
+		return StripeSnapshot{}, errStripeUnavailable
+	}
+	return event, nil
 }
 func (r *stripeServiceReader) Refund(context.Context, string, string) (stripeResource, error) {
 	r.mu.Lock()
@@ -95,6 +121,7 @@ func testStripeIntakeLifecycle(t *testing.T, db *sql.DB, driver config.DatabaseD
 		t.Fatalf("empty page: %+v %v", reviews, err)
 	}
 	ingest := func(body string) error {
+		reader.recordEvent(body)
 		return service.Ingest(ctx, connection.EndpointToken, stripeTestSignature(body, time.Now().Unix()), []byte(body))
 	}
 	if err = ingest(strings.Replace(stripeTestBody, `"account":"acct_1"`, `"account":"acct_other"`, 1)); !errors.Is(err, ErrStripeInvalid) {

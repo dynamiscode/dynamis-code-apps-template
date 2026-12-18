@@ -4,6 +4,7 @@ CREATE TABLE finance_stripe_connections (
     stripe_account_id TEXT NOT NULL,
     environment TEXT NOT NULL CHECK (environment IN ('test', 'live')),
     active BOOLEAN NOT NULL DEFAULT FALSE,
+    revision BIGINT NOT NULL DEFAULT 1,
     endpoint_token_hash TEXT NOT NULL UNIQUE,
     encrypted_api_key TEXT,
     api_key_version INTEGER,
@@ -54,6 +55,18 @@ CREATE TABLE finance_stripe_object_reviews (
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL,
     UNIQUE (workspace_id, stripe_account_id, environment, object_type, object_id),
+    UNIQUE (workspace_id, id),
     FOREIGN KEY (workspace_id, stripe_account_id, environment, original_event_id) REFERENCES finance_stripe_events(workspace_id, stripe_account_id, environment, event_id),
     FOREIGN KEY (workspace_id, stripe_account_id, environment, latest_event_id) REFERENCES finance_stripe_events(workspace_id, stripe_account_id, environment, event_id)
+);
+
+CREATE TABLE finance_stripe_review_history (
+    id {{integer_pk}},
+    workspace_id BIGINT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    review_id BIGINT NOT NULL,
+    reconciliation_status TEXT NOT NULL,
+    note TEXT NOT NULL,
+    reviewed_by BIGINT NOT NULL,
+    reviewed_at TEXT NOT NULL,
+    FOREIGN KEY (workspace_id, review_id) REFERENCES finance_stripe_object_reviews(workspace_id, id)
 );

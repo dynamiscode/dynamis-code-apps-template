@@ -78,7 +78,36 @@ func (s *StripeService) ExportSection(ctx context.Context, tx *sql.Tx, actor ide
 	if err := rows.Close(); err != nil {
 		return nil, 0, err
 	}
-	return map[string]any{"stripeEvents": events, "stripeReviews": reviews}, len(events) + len(reviews), nil
+	count := len(events) + len(reviews)
+	if count >= limit {
+		return nil, count, nil
+	}
+	rows, err = tx.QueryContext(ctx, `SELECT h.id, r.stripe_account_id, r.environment, r.object_type, r.object_id, h.reconciliation_status, h.note, h.reviewed_by, h.reviewed_at FROM finance_stripe_review_history h JOIN finance_stripe_object_reviews r ON r.workspace_id = h.workspace_id AND r.id = h.review_id WHERE h.workspace_id = $1 ORDER BY h.id LIMIT $2`, workspace, limit-count)
+	if err != nil {
+		return nil, 0, err
+	}
+	history := []map[string]any{}
+	for rows.Next() {
+		var historyID, reviewedBy int64
+		var account, environment, objectType, objectID, status, note, reviewedAt string
+		if err := rows.Scan(&historyID, &account, &environment, &objectType, &objectID, &status, &note, &reviewedBy, &reviewedAt); err != nil {
+			rows.Close()
+			return nil, 0, err
+		}
+		history = append(history, map[string]any{"id": historyID, "accountId": account, "environment": environment, "objectType": objectType, "objectId": objectID, "reconciliationStatus": status, "note": note, "reviewedBy": identity.UserID(reviewedBy), "reviewedAt": reviewedAt})
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return nil, 0, err
+	}
+	if err := rows.Close(); err != nil {
+		return nil, 0, err
+	}
+	count += len(history)
+	if count >= limit {
+		return nil, count, nil
+	}
+	return map[string]any{"stripeEvents": events, "stripeReviews": reviews, "stripeReviewHistory": history}, count, nil
 }
 
 func nullableStripeInt(value sql.NullInt64) any {

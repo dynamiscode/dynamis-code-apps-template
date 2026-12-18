@@ -48,13 +48,15 @@ backend instead. Redact the endpoint path token from reverse proxy and
 observability logs.
 
 Configure one workspace-owned Stripe account in workspace settings. Use a
-restricted key limited to account and refund reads, a signing secret for the
+restricted key limited to account, event and refund reads, a signing secret for the
 snapshot endpoint, and API version `2026-10-28.endive`. Subscribe to
 `payment_intent.succeeded`, `refund.created`, `refund.updated`,
 `refund.failed`, `charge.dispute.created`, and `charge.dispute.closed`.
 Confirm the actual Stripe account, environment, key permissions and endpoint
-configuration before enabling intake. The app cannot verify that a restricted
-key has only the intended permissions.
+configuration before enabling intake. Stripe permits event retrieval for 30 days;
+an unavailable or older event cannot be imported until its account ownership
+can be verified. The app cannot verify that a restricted key has only the
+intended permissions.
 
 Disconnect stops intake and removes stored credentials; review records remain.
 A Stripe event is not evidence of a bank deposit. Back up the database and

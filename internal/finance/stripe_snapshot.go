@@ -99,7 +99,10 @@ func VerifyStripeSnapshot(body []byte, signature, secret string, now time.Time) 
 	if !matched {
 		return StripeSnapshot{}, invalidSignature
 	}
+	return decodeStripeSnapshot(body)
+}
 
+func decodeStripeSnapshot(body []byte) (StripeSnapshot, error) {
 	var event struct {
 		ID         string `json:"id"`
 		Type       string `json:"type"`
@@ -125,7 +128,7 @@ func VerifyStripeSnapshot(body []byte, signature, secret string, now time.Time) 
 	if event.APIVersion != StripeSnapshotAPIVersion {
 		return StripeSnapshot{}, errors.New("unsupported Stripe API version")
 	}
-	if event.ID == "" || event.Livemode == nil || event.Created == nil {
+	if event.ID == "" || event.Livemode == nil || event.Created == nil || *event.Created < 0 {
 		return StripeSnapshot{}, errors.New("incomplete Stripe snapshot event")
 	}
 	o := event.Data.Object

@@ -28,6 +28,7 @@ type stripeResource struct {
 type stripeReader interface {
 	Account(context.Context, string) (stripeResource, error)
 	Refund(context.Context, string, string) (stripeResource, error)
+	Event(context.Context, string, string) (StripeSnapshot, error)
 }
 
 type stripeHTTPReader struct {
@@ -48,6 +49,46 @@ func (s *stripeHTTPReader) Refund(ctx context.Context, key, refundID string) (st
 		return stripeResource{}, errStripeUnavailable
 	}
 	return s.get(ctx, key, "/v1/refunds/"+url.PathEscape(refundID))
+}
+
+func (s *stripeHTTPReader) Event(ctx context.Context, key, eventID string) (StripeSnapshot, error) {
+	if !strings.HasPrefix(eventID, "evt_") || len(eventID) == len("evt_") {
+		return StripeSnapshot{}, errStripeUnavailable
+	}
+	for _, c := range eventID[len("evt_"):] {
+		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_') {
+			return StripeSnapshot{}, errStripeUnavailable
+		}
+	}
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, s.base+"/v1/events/"+url.PathEscape(eventID), nil)
+	if err != nil {
+		return StripeSnapshot{}, errStripeUnavailable
+	}
+	request.SetBasicAuth(key, "")
+	request.Header.Set("Stripe-Version", stripeAPIVersion)
+	response, err := s.client.Do(request)
+	if err != nil {
+		return StripeSnapshot{}, errStripeUnavailable
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		return StripeSnapshot{}, errStripeUnavailable
+	}
+	body, err := io.ReadAll(io.LimitReader(response.Body, (1<<20)+1))
+	if err != nil || len(body) > 1<<20 {
+		return StripeSnapshot{}, errStripeUnavailable
+	}
+	var envelope struct {
+		Object string `json:"object"`
+	}
+	if json.Unmarshal(body, &envelope) != nil || envelope.Object != "event" {
+		return StripeSnapshot{}, errStripeUnavailable
+	}
+	snapshot, err := decodeStripeSnapshot(body)
+	if err != nil || snapshot.EventID != eventID {
+		return StripeSnapshot{}, errStripeUnavailable
+	}
+	return snapshot, nil
 }
 
 func (s *stripeHTTPReader) get(ctx context.Context, key, path string) (stripeResource, error) {
