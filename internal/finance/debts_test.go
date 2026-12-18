@@ -195,6 +195,9 @@ func testDebtRepayment(t *testing.T, db *sql.DB, driver config.DatabaseDriver) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if _, err := s.RecordPrincipal(ctx, actor, owner.WorkspaceID, PrincipalInput{AccountID: account.ID, Direction: "in", Amount: "1.00", Locale: "en", EffectiveOn: "2019-12-31", Reference: "Statement", Reason: "Recorded from statement", OperationKey: "before-account", ExpectedBalanceMinor: "50000", ExpectedRevision: "1"}); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("movement preceding account opening: %v", err)
+	}
 	movement, err := s.RecordPrincipal(ctx, actor, owner.WorkspaceID, PrincipalInput{AccountID: account.ID, Direction: "out", Amount: "40.00", Locale: "en", EffectiveOn: "2024-01-02", Reference: "Bank transfer", Reason: "Recorded from statement", OperationKey: "movement", ExpectedBalanceMinor: "50000", ExpectedRevision: "1"})
 	if err != nil {
 		t.Fatal(err)

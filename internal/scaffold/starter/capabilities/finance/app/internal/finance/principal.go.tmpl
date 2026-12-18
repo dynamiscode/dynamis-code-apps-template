@@ -65,10 +65,10 @@ func (s *Service) recordPrincipal(ctx context.Context, actor identity.Principal,
 			return 0, err
 		}
 	}
-	var code string
+	var code, openingOn string
 	var actualRevision int64
 	var archived bool
-	err = tx.QueryRowContext(ctx, `UPDATE finance_accounts SET revision=revision WHERE workspace_id=$1 AND id=$2 RETURNING currency,revision,archived`, workspace, input.AccountID).Scan(&code, &actualRevision, &archived)
+	err = tx.QueryRowContext(ctx, `UPDATE finance_accounts SET revision=revision WHERE workspace_id=$1 AND id=$2 RETURNING currency,revision,archived,opening_on`, workspace, input.AccountID).Scan(&code, &actualRevision, &archived, &openingOn)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, identity.ErrNotFound
 	}
@@ -129,7 +129,7 @@ func (s *Service) recordPrincipal(ctx context.Context, actor identity.Principal,
 	if balance != expected {
 		return 0, ErrConflict
 	}
-	if input.EffectiveOn < today && input.Reason == "" {
+	if input.EffectiveOn < openingOn || (input.EffectiveOn < today && input.Reason == "") {
 		return 0, ErrInvalidInput
 	}
 	if input.Direction == "out" {
