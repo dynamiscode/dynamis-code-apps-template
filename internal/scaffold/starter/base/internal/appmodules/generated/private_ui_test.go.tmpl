@@ -13,7 +13,7 @@ import (
 	"path/filepath"
 {{if .Clients}}	"strings"
 {{end}}	"testing"
-{{if .Clients}}	"time"
+{{if or .Clients .Catalog}}	"time"
 {{end}}
 
 	"{{.Module}}/internal/bootstrap"
@@ -107,6 +107,21 @@ func TestPrivateUIComposition(t *testing.T) {
 		bookingBody := fmt.Sprintf(`{"entryId":%q,"start":"2099-01-05T10:00"}`, entry.ID)
 		if response := request("POST", base+bookingPath, bookingBody, credential, "", session.CSRFSecret); response.Code != http.StatusUnauthorized { t.Fatalf("booking without session: %d %s", response.Code, response.Body.String()) }
 		if response := call("POST", bookingPath, bookingBody, ""); response.Code != http.StatusForbidden { t.Fatalf("booking without CSRF: %d %s", response.Code, response.Body.String()) }
+		var viewerID, memberID int64
+		if err := app.DB.QueryRow(`INSERT INTO users (email, created_at) VALUES ('booking-reader@example.com', '2026-01-01T00:00:00Z') RETURNING id`).Scan(&viewerID); err != nil { t.Fatal(err) }
+		if err := app.DB.QueryRow(`INSERT INTO workspace_members (workspace_id, user_id, role, created_at) VALUES (?, ?, 'member', '2026-01-01T00:00:00Z') RETURNING id`, workspaceID, viewerID).Scan(&memberID); err != nil { t.Fatal(err) }
+		if _, err := app.DB.Exec(`INSERT INTO workspace_roles (workspace_id, id, version, name, parents, grants) VALUES (?, 'booking-reader', 1, 'Booking reader', '[]', '[{"Permission":"scheduling_resources:read"},{"Permission":"bookings:read"}]')`, workspaceID); err != nil { t.Fatal(err) }
+		if _, err := app.DB.Exec(`INSERT INTO workspace_role_assignments (workspace_id, member_id, role_id) VALUES (?, ?, 'booking-reader')`, workspaceID, memberID); err != nil { t.Fatal(err) }
+		t.Cleanup(func() {
+			if _, err := app.DB.Exec(`DELETE FROM workspace_role_assignments WHERE workspace_id = ? AND member_id = ? AND role_id = 'booking-reader'`, workspaceID, memberID); err != nil { t.Error(err) }
+			if _, err := app.DB.Exec(`DELETE FROM workspace_roles WHERE workspace_id = ? AND id = 'booking-reader'`, workspaceID); err != nil { t.Error(err) }
+		})
+		auth, err := identity.NewService(app.DB, config.SQLite)
+		if err != nil { t.Fatal(err) }
+		viewer, err := auth.CreateSession(context.Background(), identity.UserID(viewerID), "local", "", time.Hour, identity.AuditContext{})
+		if err != nil { t.Fatal(err) }
+		denied := request("POST", base+bookingPath, bookingBody, credential, "session="+viewer.Secret, viewer.CSRFSecret)
+		if denied.Code != http.StatusForbidden { t.Fatalf("reader booking: %d %s", denied.Code, denied.Body.String()) }
 		booked := call("POST", bookingPath, bookingBody, session.CSRFSecret)
 		var booking struct { ID string `json:"id"`; Booking struct { ID string `json:"id"` } `json:"booking"` }
 		if err := json.Unmarshal(booked.Body.Bytes(), &booking); booked.Code != http.StatusCreated || err != nil { t.Fatalf("create booking: %d %s (%v)", booked.Code, booked.Body.String(), err) }
