@@ -73,6 +73,7 @@ func financeTransferNativeJourney(t *testing.T, app string) {
 	eventually(t, tab, `document.body.textContent.includes('Transfer corrected')`, "correction not confirmed")
 	click(t, tab, `a:has-text("View source movement")`)
 	eventually(t, tab, `document.body.textContent.includes('Incorrect transfer')`, "correction history missing")
+	eventually(t, tab, `document.readyState === 'complete' && document.querySelector('#movements > div') !== null && getComputedStyle(document.querySelector('#movements > div')).overflowX === 'auto'`, "transfer styles not ready")
 	if eval[bool](t, tab, `document.documentElement.scrollWidth > innerWidth`) {
 		t.Fatal("transfer journey overflows at 320px")
 	}
