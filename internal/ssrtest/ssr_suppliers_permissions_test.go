@@ -18,7 +18,7 @@ import (
 func TestSSRSupplierReadOnlyAndDenied(t *testing.T) {
 	fixture := newFixture(t, fixtureNone)
 	_, caFile := workspaceSMTP(t)
-	origin, workspace, dbPath := startSSRWorkspaceAppWithDB(t, "root", caFile)
+	origin, workspace, dbPath := startSSRWorkspaceAppWithDB(t, "generated-finance", caFile)
 	db, err := database.Open(context.Background(), config.Database{Driver: config.SQLite, SQLitePath: dbPath, MaxOpenConns: 1, MaxIdleConns: 1})
 	must(t, err)
 	defer db.Close()
@@ -69,6 +69,7 @@ func TestSSRSupplierReadOnlyAndDenied(t *testing.T) {
 	})
 	t.Run("denied-desktop", func(t *testing.T) {
 		tab := fixture.newTab(t, 1280, 900, "")
+		disableJS(t, tab)
 		signIn(tab, "supplier-denied@example.com")
 		for _, path := range []string{list, detail, list + "/new"} {
 			navigate(t, tab, path)
