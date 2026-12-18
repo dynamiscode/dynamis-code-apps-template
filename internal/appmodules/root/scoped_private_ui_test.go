@@ -141,6 +141,7 @@ func TestScopedPrivateUIRoutes(t *testing.T) {
 			change := identity.RoleChange{Kind: identity.RoleChangeCreate, Draft: identity.WorkspaceRoleDraft{Name: "Scoped role", Grants: []identity.RoleGrant{
 				{Permission: identity.WorkspaceRead}, {Permission: "clients:read", Conditions: condition}, {Permission: "clients:update", Conditions: condition},
 				{Permission: "clients:archive", Conditions: condition}, {Permission: "engagements:read", Conditions: []identity.RoleCondition{identity.RoleConditionAssignedToCurrentMember}}, {Permission: "engagement_stages:read"},
+				{Permission: "communication_preferences:read", Conditions: condition}, {Permission: "communication_preferences:create", Conditions: condition},
 			}}}
 			preview, err := auth.PreviewWorkspaceRoleChange(ctx, owner, change, identity.RoleImpactQuery{})
 			if err != nil {
@@ -198,6 +199,14 @@ func TestScopedPrivateUIRoutes(t *testing.T) {
 				t.Fatalf("client detail engagement scope: %s", detail)
 			}
 			request(http.MethodGet, base+"/clients/"+foreign.ID.String()+"/detail", "", http.StatusNotFound)
+			preferencePath := "/clients/" + owned.ID.String() + "/communication-preferences"
+			foreignPreferencePath := "/clients/" + foreign.ID.String() + "/communication-preferences"
+			preferenceBody := `{"purpose":"promotional","decision":"granted","source":"Staff","policyVersion":"v1","wording":"May we email?","expectedVersion":0}`
+			request(http.MethodGet, base+preferencePath, "", http.StatusOK)
+			request(http.MethodPost, base+preferencePath, preferenceBody, http.StatusOK)
+			request(http.MethodGet, base+foreignPreferencePath, "", http.StatusNotFound)
+			request(http.MethodPost, base+foreignPreferencePath, preferenceBody, http.StatusNotFound)
+			request(http.MethodGet, fmt.Sprintf("/_internal/ui/v1/workspaces/%d%s", otherWorkspace, preferencePath), "", http.StatusNotFound)
 			list = request(http.MethodGet, base+"/engagements", "", http.StatusOK)
 			if !strings.Contains(list, "Assigned Work") || strings.Contains(list, "Foreign Work") {
 				t.Fatalf("engagement list scope: %s", list)
@@ -239,6 +248,8 @@ func TestScopedPrivateUIRoutes(t *testing.T) {
 				t.Fatal(err)
 			}
 			request(http.MethodGet, base+"/clients/"+owned.ID.String()+"/detail", "", http.StatusForbidden)
+			request(http.MethodGet, base+preferencePath, "", http.StatusForbidden)
+			request(http.MethodPost, base+preferencePath, preferenceBody, http.StatusForbidden)
 			request(http.MethodPost, base+"/clients/"+owned.ID.String()+"/detail/timeline", `{"type":"note","text":"Revoked"}`, http.StatusForbidden)
 		})
 	}

@@ -17457,6 +17457,67 @@ export const privateUIContract: PrivateUIContract = {
               "array"
             ]
           },
+          "communicationPreferences": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "actorId": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "address": {
+                  "type": "string"
+                },
+                "channel": {
+                  "type": "string"
+                },
+                "clientId": {
+                  "type": "string"
+                },
+                "createdAt": {
+                  "type": "string"
+                },
+                "decision": {
+                  "type": "string"
+                },
+                "policyVersion": {
+                  "type": "string"
+                },
+                "purpose": {
+                  "type": "string"
+                },
+                "source": {
+                  "type": "string"
+                },
+                "version": {
+                  "type": "integer"
+                },
+                "wording": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "version",
+                "clientId",
+                "actorId",
+                "purpose",
+                "channel",
+                "decision",
+                "source",
+                "policyVersion",
+                "wording",
+                "address",
+                "createdAt"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
           "engagementActionHistory": {
             "items": {
               "additionalProperties": false,
