@@ -2,7 +2,11 @@ package intake
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"strings"
 	"time"
@@ -18,6 +22,9 @@ import (
 type Submission struct {
 	DisplayName, Email, Phone, Notes string
 	Consent                          bool
+	EntryID, PriceID                 int64
+	EntryRevision, PriceRevision     int64
+	RequestKey                       string
 }
 
 // resolvePublicForm resolves an open public intake link. The query uses the
@@ -93,6 +100,42 @@ func (s *Service) Submit(ctx context.Context, token string, input Submission, au
 	if !available {
 		return ErrNotFound
 	}
+	var offering Offering
+	var requestKey, requestDigest string
+	if input.EntryID != 0 || input.PriceID != 0 || input.RequestKey != "" {
+		if !s.catalog {
+			return ErrNotFound
+		}
+		if input.EntryID <= 0 || input.PriceID <= 0 || len(input.RequestKey) < 32 || len(input.RequestKey) > 128 {
+			return ErrInvalidInput
+		}
+		requestKey = hashToken(input.RequestKey)
+		encoded, err := json.Marshal(input)
+		if err != nil {
+			return err
+		}
+		mac := hmac.New(sha256.New, []byte(token))
+		_, _ = mac.Write(encoded)
+		requestDigest = hex.EncodeToString(mac.Sum(nil))
+		var existing string
+		err = tx.QueryRowContext(ctx, database.Rebind(s.driver, `SELECT request_digest FROM intake_offering_requests WHERE workspace_id = ? AND request_key = ?`), workspace, requestKey).Scan(&existing)
+		if err == nil {
+			if !hmac.Equal([]byte(existing), []byte(requestDigest)) {
+				return ErrInvalidInput
+			}
+			return tx.Commit()
+		}
+		if !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		offering, err = s.offeringInTx(ctx, tx, workspace, input.EntryID, input.PriceID)
+		if err != nil {
+			return err
+		}
+		if offering.EntryRevision != input.EntryRevision || offering.PriceRevision != input.PriceRevision {
+			return ErrNotFound
+		}
+	}
 	client, err := s.clients.CreateIntakeInTx(ctx, tx, token, workspace, clients.Input{DisplayName: input.DisplayName, Email: input.Email, Phone: input.Phone, Notes: input.Notes}, audit)
 	if errors.Is(err, clients.ErrInvalidInput) {
 		return ErrInvalidInput
@@ -103,12 +146,18 @@ func (s *Service) Submit(ctx context.Context, token string, input Submission, au
 	if err != nil {
 		return err
 	}
-	_, err = s.engagement.CreateIntakeInTx(ctx, tx, token, workspace, &client, audit)
+	engagementRecord, err := s.engagement.CreateIntakeInTx(ctx, tx, token, workspace, &client, audit)
 	if errors.Is(err, engagement.ErrNoOpenStage) || errors.Is(err, identity.ErrForbidden) {
 		return ErrNotFound
 	}
 	if err != nil {
 		return err
+	}
+	if requestKey != "" {
+		_, err = tx.ExecContext(ctx, database.Rebind(s.driver, `INSERT INTO intake_offering_requests (workspace_id, engagement_id, client_id, entry_id, price_id, offering_name, price_mode, price_amount, price_currency, price_variant, price_eligibility, recorded_at, request_key, request_digest) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`), workspace, engagementRecord.ID, client.ID, offering.EntryID, offering.PriceID, offering.Name, offering.Mode, offering.Amount, offering.Currency, offering.Variant, offering.Eligibility, time.Now().UTC().Format(time.RFC3339Nano), requestKey, requestDigest)
+		if err != nil {
+			return err
+		}
 	}
 	rows, err := tx.QueryContext(ctx, database.Rebind(s.driver, `SELECT m.user_id, u.email FROM workspace_members m JOIN users u ON u.id = m.user_id WHERE m.workspace_id = ? AND m.role IN ('owner', 'admin')`), workspace)
 	if err != nil {

@@ -8,6 +8,7 @@ import { RoutePending } from '../../lib/route-boundaries'
 import { CardShell, StatePage } from '../../lib/state-page'
 import { headingPageClass } from '../../lib/table-classes'
 import { Checkbox } from '../../components/ui/checkbox'
+import type { PublicIntakeStatus } from '../../server/private-ui-types'
 
 type FieldName = 'name' | 'phone' | 'email' | 'notes' | 'consent'
 
@@ -17,6 +18,10 @@ const fieldOrder: FieldName[] = ['name', 'phone', 'email', 'notes', 'consent']
 
 
 export const Route = createFileRoute('/intake/$token')({
+  validateSearch: (search: Record<string, unknown>) => ({
+    entry: typeof search.entry === 'string' || typeof search.entry === 'number' ? String(search.entry) : '',
+    price: typeof search.price === 'string' || typeof search.price === 'number' ? String(search.price) : '',
+  }),
   // QUERY-17: critical page data, awaited via queryClient.query; a failed
   // load propagates to the error boundary as before.
   loader: ({ params, context }) => context.queryClient.query(publicIntakeOptions(params.token)),
@@ -29,24 +34,43 @@ export const Route = createFileRoute('/intake/$token')({
 function PublicIntakePage() {
   const loaderData = Route.useLoaderData()
   const { token } = Route.useParams()
+  const search = Route.useSearch()
   // QUERY-10: useSuspenseQuery over same options loader prefetched via
   // queryClient.query (mandatory, awaited). Signed-out/invalid resolved
   // values unchanged; loader data kept only as pre-hydration fallback.
   const { data: queryData } = useSuspenseQuery(publicIntakeOptions(token))
-  const { available, consentText } = queryData ?? loaderData
+  const { available, consentText, offerings, requestKey } = queryData ?? loaderData
   if (!available) {
     return <StatePage headingId="intake-heading" title="Form unavailable" text={unavailableMessage} />
   }
-  return <IntakeForm consentText={consentText ?? ''} />
+  const selected = offerings?.find((item) => String(item.entryId) === search.entry && String(item.priceId) === search.price)
+  if ((search.entry || search.price) && search.entry !== 'general' && !selected) {
+    return <StatePage headingId="intake-heading" title="Offering unavailable" text="This offering is no longer available. Contact the organization for help." />
+  }
+  if (offerings?.length && !selected && search.entry !== 'general') {
+    return <CardShell headingId="intake-heading" title="Ask about an offering">
+      <p>Select an offering to ask about. Your request is not a purchase.</p>
+      <ul>{offerings.map((item) => <li key={`${item.entryId}-${item.priceId}`} className="mt-6">
+        <h2 className="font-semibold">{item.name}</h2>
+        <p>{item.variant}: {item.mode === 'manual' ? 'Price on request' : item.amount === null ? 'Price unavailable' : `${item.amount} ${item.currency}`}</p>
+        {item.eligibility ? <p>{item.eligibility}</p> : null}
+        <a className="underline" href={`/intake/${encodeURIComponent(token)}?entry=${item.entryId}&price=${item.priceId}`}>Ask about this</a>
+      </li>)}</ul>
+      <p className="mt-6"><a className="underline" href={`/intake/${encodeURIComponent(token)}?entry=general`}>Contact us without selecting an offering</a></p>
+    </CardShell>
+  }
+  return <IntakeForm consentText={consentText ?? ''} selected={selected} requestKey={requestKey} />
 }
 
 
-function IntakeForm({ consentText }: { consentText: string }) {
+function IntakeForm({ consentText, selected: initialSelected, requestKey }: { consentText: string; selected?: NonNullable<PublicIntakeStatus['offerings']>[number]; requestKey: string }) {
   const { token } = Route.useParams()
+  const [selected] = useState(initialSelected)
   const [formError, setFormError] = useState<string | null>(null)
   const [fieldErrors, setFieldErrors] = useState<IntakeFieldErrors>({})
   const [unavailable, setUnavailable] = useState(false)
   const [submitted, setSubmitted] = useState(false)
+  const [stableRequestKey] = useState(requestKey)
   const thanksRef = useRef<HTMLDivElement>(null)
 
   const [submitBusy, setSubmitBusy] = useState<string | null>(null)
@@ -57,7 +81,7 @@ function IntakeForm({ consentText }: { consentText: string }) {
       setFormError(null)
       setFieldErrors({})
       try {
-        const result = await submitPublicIntake({ data: { token, name: value.name, phone: value.phone, email: value.email, notes: value.notes, consent: value.consent, website: value.website } })
+        const result = await submitPublicIntake({ data: { token, name: value.name, phone: value.phone, email: value.email, notes: value.notes, consent: value.consent, website: value.website, ...(selected ? { entryId: selected.entryId, priceId: selected.priceId, entryRevision: selected.entryRevision, priceRevision: selected.priceRevision, requestKey: stableRequestKey } : {}) } })
         switch (result.outcome) {
           case 'submitted':
             setSubmitted(true)
@@ -90,10 +114,6 @@ function IntakeForm({ consentText }: { consentText: string }) {
 
   useFocusOnSignal(thanksRef, submitted)
 
-  if (unavailable) {
-    return <StatePage headingId="intake-heading" title="Form unavailable" text={unavailableMessage} />
-  }
-
   if (submitted) {
     return (
       <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
@@ -112,6 +132,8 @@ function IntakeForm({ consentText }: { consentText: string }) {
 
   return (
     <CardShell headingId="intake-heading" title="Contact us">
+          {selected ? <div><h2 className="font-semibold">{selected.name}</h2><p>{selected.variant}: {selected.mode === 'manual' ? 'Price on request' : selected.amount === null ? 'Price unavailable' : `${selected.amount} ${selected.currency}`}</p>{selected.eligibility ? <p>{selected.eligibility}</p> : null}<p>This request is not a purchase.</p></div> : null}
+          {unavailable ? <p role="alert">This offering or form is no longer available. Copy your draft and contact the organization.</p> : null}
           <p id="intake-contact-help" className="mt-1">
             Enter a phone number or email address.
           </p>
@@ -123,6 +145,7 @@ function IntakeForm({ consentText }: { consentText: string }) {
           ) : null}
 
           <form className="mt-4" method="post" action={`/intake/${encodeURIComponent(token)}`} onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }} aria-busy={submitting} noValidate><form.AppForm>
+            {selected ? <><input type="hidden" name="entryId" value={selected.entryId} /><input type="hidden" name="priceId" value={selected.priceId} /><input type="hidden" name="entryRevision" value={selected.entryRevision} /><input type="hidden" name="priceRevision" value={selected.priceRevision} /><input type="hidden" name="requestKey" value={stableRequestKey} /><input type="hidden" name="offeringName" value={selected.name} /></> : null}
             <form.AppField name="website">
               {(field) => (
                 // Honeypot deliberately native, not SDK/ui Input: state-bound so the JS
@@ -218,9 +241,9 @@ function IntakeForm({ consentText }: { consentText: string }) {
               )}
             </form.AppField>
 
-            <form.SubmitButton className="mt-6 min-h-11 w-full" pendingChildren="Sending…">
+            {!unavailable ? <form.SubmitButton className="mt-6 min-h-11 w-full" pendingChildren="Sending…">
               Send
-            </form.SubmitButton>
+            </form.SubmitButton> : null}
           </form.AppForm></form>
     </CardShell>
   )

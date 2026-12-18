@@ -861,6 +861,63 @@ export const privateUIContract: PrivateUIContract = {
           },
           "consentText": {
             "type": "string"
+          },
+          "offerings": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "amount": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "currency": {
+                  "type": "string"
+                },
+                "eligibility": {
+                  "type": "string"
+                },
+                "entryId": {
+                  "type": "integer"
+                },
+                "entryRevision": {
+                  "type": "integer"
+                },
+                "mode": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "priceId": {
+                  "type": "integer"
+                },
+                "priceRevision": {
+                  "type": "integer"
+                },
+                "variant": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "entryId",
+                "priceId",
+                "entryRevision",
+                "priceRevision",
+                "name",
+                "mode",
+                "amount",
+                "currency",
+                "variant",
+                "eligibility"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
           }
         },
         "required": [
@@ -7571,6 +7628,12 @@ export const privateUIContract: PrivateUIContract = {
               "null",
               "string"
             ]
+          },
+          "direction": {
+            "type": "string"
+          },
+          "requestKey": {
+            "type": "string"
           },
           "text": {
             "type": "string"
@@ -17079,7 +17142,6 @@ export const privateUIContract: PrivateUIContract = {
         "type": "object"
       },
       "outputSchema": {
-        "additionalProperties": false,
         "properties": {
           "auditEvents": {
             "items": {
@@ -17103,17 +17165,7 @@ export const privateUIContract: PrivateUIContract = {
                 "id": {
                   "type": "string"
                 },
-                "metadata": {
-                  "items": {
-                    "maximum": 255,
-                    "minimum": 0,
-                    "type": "integer"
-                  },
-                  "type": [
-                    "null",
-                    "array"
-                  ]
-                },
+                "metadata": true,
                 "outcome": {
                   "type": "string"
                 },
@@ -17130,7 +17182,7 @@ export const privateUIContract: PrivateUIContract = {
                   "type": "string"
                 },
                 "workspaceId": {
-                  "type": "integer"
+                  "type": "string"
                 }
               },
               "required": [
@@ -17206,7 +17258,7 @@ export const privateUIContract: PrivateUIContract = {
                   "type": "string"
                 },
                 "workspaceId": {
-                  "type": "integer"
+                  "type": "string"
                 }
               },
               "required": [
@@ -17217,6 +17269,61 @@ export const privateUIContract: PrivateUIContract = {
                 "archivedAt",
                 "createdAt",
                 "updatedAt"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "clientTimeline": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "authorId": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "channel": {
+                  "type": "string"
+                },
+                "clientId": {
+                  "type": "string"
+                },
+                "correctsId": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "createdAt": {
+                  "type": "string"
+                },
+                "direction": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "text": {
+                  "type": "string"
+                },
+                "type": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "clientId",
+                "authorId",
+                "type",
+                "channel",
+                "text",
+                "correctsId",
+                "createdAt"
               ],
               "type": "object"
             },
@@ -17241,7 +17348,7 @@ export const privateUIContract: PrivateUIContract = {
                 "createdByUserId": {
                   "type": [
                     "null",
-                    "integer"
+                    "string"
                   ]
                 },
                 "customValues": {
@@ -17281,7 +17388,7 @@ export const privateUIContract: PrivateUIContract = {
                   "type": "integer"
                 },
                 "workspaceId": {
-                  "type": "integer"
+                  "type": "string"
                 }
               },
               "required": [
@@ -17314,7 +17421,7 @@ export const privateUIContract: PrivateUIContract = {
                 "actorUserId": {
                   "type": [
                     "null",
-                    "integer"
+                    "string"
                   ]
                 },
                 "createdAt": {
@@ -17332,7 +17439,7 @@ export const privateUIContract: PrivateUIContract = {
                 "ownerId": {
                   "type": [
                     "null",
-                    "integer"
+                    "string"
                   ]
                 },
                 "text": {
@@ -17368,7 +17475,7 @@ export const privateUIContract: PrivateUIContract = {
                 "ownerId": {
                   "type": [
                     "null",
-                    "integer"
+                    "string"
                   ]
                 },
                 "text": {
@@ -17397,7 +17504,7 @@ export const privateUIContract: PrivateUIContract = {
               "additionalProperties": false,
               "properties": {
                 "actorUserId": {
-                  "type": "integer"
+                  "type": "string"
                 },
                 "createdAt": {
                   "type": "string"
@@ -17479,7 +17586,7 @@ export const privateUIContract: PrivateUIContract = {
                 "assigneeId": {
                   "type": [
                     "null",
-                    "integer"
+                    "string"
                   ]
                 },
                 "clientId": {
@@ -17559,7 +17666,7 @@ export const privateUIContract: PrivateUIContract = {
                   "type": "string"
                 },
                 "userId": {
-                  "type": "integer"
+                  "type": "string"
                 }
               },
               "required": [
@@ -17606,13 +17713,6 @@ export const privateUIContract: PrivateUIContract = {
           "workspace",
           "members",
           "engagementStages",
-          "clients",
-          "clientFields",
-          "clientFieldOptions",
-          "engagements",
-          "engagementNextActions",
-          "engagementActionHistory",
-          "engagementStageHistory",
           "auditEvents",
           "excluded"
         ],
@@ -18184,6 +18284,67 @@ export const privateUIContract: PrivateUIContract = {
           "linkState": {
             "type": "string"
           },
+          "offerings": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "amount": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "currency": {
+                  "type": "string"
+                },
+                "eligibility": {
+                  "type": "string"
+                },
+                "entryId": {
+                  "type": "integer"
+                },
+                "entryRevision": {
+                  "type": "integer"
+                },
+                "mode": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "priceId": {
+                  "type": "integer"
+                },
+                "priceRevision": {
+                  "type": "integer"
+                },
+                "published": {
+                  "type": "boolean"
+                },
+                "variant": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "entryId",
+                "priceId",
+                "entryRevision",
+                "priceRevision",
+                "name",
+                "mode",
+                "amount",
+                "currency",
+                "variant",
+                "eligibility",
+                "published"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
           "publicLink": {
             "type": "string"
           },
@@ -18250,6 +18411,67 @@ export const privateUIContract: PrivateUIContract = {
           },
           "linkState": {
             "type": "string"
+          },
+          "offerings": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "amount": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "currency": {
+                  "type": "string"
+                },
+                "eligibility": {
+                  "type": "string"
+                },
+                "entryId": {
+                  "type": "integer"
+                },
+                "entryRevision": {
+                  "type": "integer"
+                },
+                "mode": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "priceId": {
+                  "type": "integer"
+                },
+                "priceRevision": {
+                  "type": "integer"
+                },
+                "published": {
+                  "type": "boolean"
+                },
+                "variant": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "entryId",
+                "priceId",
+                "entryRevision",
+                "priceRevision",
+                "name",
+                "mode",
+                "amount",
+                "currency",
+                "variant",
+                "eligibility",
+                "published"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
           },
           "publicLink": {
             "type": "string"
@@ -18319,6 +18541,67 @@ export const privateUIContract: PrivateUIContract = {
           "linkState": {
             "type": "string"
           },
+          "offerings": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "amount": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "currency": {
+                  "type": "string"
+                },
+                "eligibility": {
+                  "type": "string"
+                },
+                "entryId": {
+                  "type": "integer"
+                },
+                "entryRevision": {
+                  "type": "integer"
+                },
+                "mode": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "priceId": {
+                  "type": "integer"
+                },
+                "priceRevision": {
+                  "type": "integer"
+                },
+                "published": {
+                  "type": "boolean"
+                },
+                "variant": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "entryId",
+                "priceId",
+                "entryRevision",
+                "priceRevision",
+                "name",
+                "mode",
+                "amount",
+                "currency",
+                "variant",
+                "eligibility",
+                "published"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
           "publicLink": {
             "type": "string"
           },
@@ -18385,6 +18668,67 @@ export const privateUIContract: PrivateUIContract = {
           },
           "linkState": {
             "type": "string"
+          },
+          "offerings": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "amount": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "currency": {
+                  "type": "string"
+                },
+                "eligibility": {
+                  "type": "string"
+                },
+                "entryId": {
+                  "type": "integer"
+                },
+                "entryRevision": {
+                  "type": "integer"
+                },
+                "mode": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "priceId": {
+                  "type": "integer"
+                },
+                "priceRevision": {
+                  "type": "integer"
+                },
+                "published": {
+                  "type": "boolean"
+                },
+                "variant": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "entryId",
+                "priceId",
+                "entryRevision",
+                "priceRevision",
+                "name",
+                "mode",
+                "amount",
+                "currency",
+                "variant",
+                "eligibility",
+                "published"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
           },
           "publicLink": {
             "type": "string"
@@ -18457,6 +18801,67 @@ export const privateUIContract: PrivateUIContract = {
           },
           "linkState": {
             "type": "string"
+          },
+          "offerings": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "amount": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "currency": {
+                  "type": "string"
+                },
+                "eligibility": {
+                  "type": "string"
+                },
+                "entryId": {
+                  "type": "integer"
+                },
+                "entryRevision": {
+                  "type": "integer"
+                },
+                "mode": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "priceId": {
+                  "type": "integer"
+                },
+                "priceRevision": {
+                  "type": "integer"
+                },
+                "published": {
+                  "type": "boolean"
+                },
+                "variant": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "entryId",
+                "priceId",
+                "entryRevision",
+                "priceRevision",
+                "name",
+                "mode",
+                "amount",
+                "currency",
+                "variant",
+                "eligibility",
+                "published"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
           },
           "publicLink": {
             "type": "string"

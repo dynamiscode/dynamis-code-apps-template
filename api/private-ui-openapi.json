@@ -12834,6 +12834,36 @@
         }
       }
     },
+    "/workspaces/{workspaceId}/settings/intake/offering": {
+      "post": {
+        "operationId": "setPublicIntakeOffering",
+        "security": [{"ServiceCredential": [], "SessionCookie": []}],
+        "parameters": [
+          {"name": "workspaceId", "in": "path", "required": true, "schema": {"type": "integer"}},
+          {"name": "X-CSRF-Token", "in": "header", "required": true, "schema": {"type": "string"}}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/IntakeSettingsRequest"}}}},
+        "responses": {
+          "200": {"description": "Updated settings", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/IntakeSettingsContext"}}}},
+          "403": {"$ref": "#/components/responses/Problem"},
+          "409": {"$ref": "#/components/responses/Problem"}
+        }
+      }
+    },
+    "/workspaces/{workspaceId}/engagements/{engagementId}/intake-offering": {
+      "get": {
+        "operationId": "getIntakeOfferingRequest",
+        "security": [{"ServiceCredential": [], "SessionCookie": []}],
+        "parameters": [
+          {"name": "workspaceId", "in": "path", "required": true, "schema": {"type": "integer"}},
+          {"name": "engagementId", "in": "path", "required": true, "schema": {"type": "string"}}
+        ],
+        "responses": {
+          "200": {"description": "Authorized informational offering snapshot", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/IntakeOfferingRequest"}}}},
+          "404": {"$ref": "#/components/responses/Problem"}
+        }
+      }
+    },
     "/workspaces/{workspaceId}/settings/intake/consent": {
       "post": {
         "operationId": "saveWorkspaceIntakeConsent",
@@ -20644,6 +20674,38 @@
         },
         "additionalProperties": false
       },
+      "IntakeOfferingRequest": {
+        "type": "object",
+        "required": ["name", "mode", "amount", "currency", "variant", "eligibility", "recordedAt"],
+        "additionalProperties": false,
+        "properties": {
+          "name": {"type": "string"},
+          "mode": {"type": "string"},
+          "amount": {"type": ["string", "null"]},
+          "currency": {"type": "string"},
+          "variant": {"type": "string"},
+          "eligibility": {"type": "string"},
+          "recordedAt": {"type": "string"}
+        }
+      },
+      "IntakeOffering": {
+        "type": "object",
+        "required": ["entryId", "priceId", "entryRevision", "priceRevision", "name", "mode", "amount", "currency", "variant", "eligibility"],
+        "properties": {
+          "entryId": {"type": "integer"},
+          "priceId": {"type": "integer"},
+          "entryRevision": {"type": "integer"},
+          "priceRevision": {"type": "integer"},
+          "name": {"type": "string"},
+          "mode": {"type": "string"},
+          "amount": {"type": ["string", "null"]},
+          "currency": {"type": "string"},
+          "variant": {"type": "string"},
+          "eligibility": {"type": "string"},
+          "published": {"type": "boolean"}
+        },
+        "additionalProperties": false
+      },
       "PublicIntakeStatus": {
         "type": "object",
         "required": [
@@ -20655,7 +20717,8 @@
           },
           "consentText": {
             "type": "string"
-          }
+          },
+          "offerings": {"type": "array", "items": {"$ref": "#/components/schemas/IntakeOffering"}}
         },
         "additionalProperties": false
       },
@@ -20687,7 +20750,12 @@
           },
           "website": {
             "type": "string"
-          }
+          },
+          "entryId": {"type": "integer"},
+          "priceId": {"type": "integer"},
+          "entryRevision": {"type": "integer"},
+          "priceRevision": {"type": "integer"},
+          "requestKey": {"type": "string"}
         },
         "additionalProperties": false
       },
@@ -27418,7 +27486,8 @@
               "unavailable",
               "key-unavailable"
             ]
-          }
+          },
+          "offerings": {"type": "array", "items": {"$ref": "#/components/schemas/IntakeOffering"}}
         }
       },
       "IntakeSettingsRequest": {
@@ -27430,7 +27499,10 @@
           },
           "confirmed": {
             "type": "boolean"
-          }
+          },
+          "entryId": {"type": "integer"},
+          "priceId": {"type": "integer"},
+          "published": {"type": "boolean"}
         }
       },
       "ClientItem": {
@@ -27909,6 +27981,7 @@
           "id",
           "type",
           "channel",
+          "direction",
           "text",
           "authorEmail",
           "createdAt"
@@ -27923,6 +27996,9 @@
           "channel": {
             "type": "string"
           },
+          "direction": {
+            "type": "string"
+          },
           "text": {
             "type": "string"
           },
@@ -27931,6 +28007,9 @@
               "string",
               "null"
             ]
+          },
+          "correctsPage": {
+            "type": "integer"
           },
           "authorEmail": {
             "type": "string"
@@ -28154,6 +28233,12 @@
             "type": "string"
           },
           "channel": {
+            "type": "string"
+          },
+          "direction": {
+            "type": "string"
+          },
+          "requestKey": {
             "type": "string"
           },
           "text": {

@@ -89,6 +89,7 @@ func Compose(baseServices *base.Services{{if .Agent}}, agentConfig config.AgentC
 		return err
 	}
 	coreServices.Portability.AddSource(clientCatalogScheduling)
+	coreServices.Portability.AddSource(clientServices.Intake)
 {{end}}{{if .Catalog}}{{if .Clients}}	scheduleList := catalogclients.NewScheduleListAdapter(clientCatalogScheduling)
 {{else}}	scheduleList := catalog.NewScheduleListAdapter(catalogServices.Scheduling)
 {{end}}	if err := catalog.Register(baseServices, catalogServices, scheduleList); err != nil {

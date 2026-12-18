@@ -13,11 +13,18 @@ func TestClientExportFiltersBeforeLimitAndHidesFields(t *testing.T) {
 		{Permission: clientRead, Conditions: []identity.RoleCondition{identity.RoleConditionCreatedByCurrentMember}},
 	})
 	audit := identity.AuditContext{}
-	if _, err := f.service.Create(f.ctx, f.owner, f.workspaceID, Input{DisplayName: "hidden"}, audit); err != nil {
+	hidden, err := f.service.Create(f.ctx, f.owner, f.workspaceID, Input{DisplayName: "hidden"}, audit)
+	if err != nil {
 		t.Fatal(err)
 	}
 	visible, err := f.service.Create(f.ctx, actor, f.workspaceID, Input{DisplayName: "visible"}, audit)
 	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.service.AddTimelineEntry(f.ctx, f.owner, f.workspaceID, hidden.ID, TimelineInput{Type: "message", Direction: "incoming", Channel: "email", Text: "hidden message", RequestKey: "hidden"}, audit); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.service.AddTimelineEntry(f.ctx, f.owner, f.workspaceID, visible.ID, TimelineInput{Type: "message", Direction: "outgoing", Channel: "phone", Text: "visible message", RequestKey: "visible"}, audit); err != nil {
 		t.Fatal(err)
 	}
 	field, err := f.service.DefineField(f.ctx, f.owner, f.workspaceID, FieldInput{Label: "Secret", Type: FieldTypeText}, audit)
@@ -43,6 +50,9 @@ func TestClientExportFiltersBeforeLimitAndHidesFields(t *testing.T) {
 	result := export(actor)
 	if len(result.Clients) != 1 || result.Clients[0].DisplayName != "visible" {
 		t.Fatalf("visible export = %+v", result.Clients)
+	}
+	if len(result.ClientTimeline) != 1 || result.ClientTimeline[0].Text != "visible message" || result.ClientTimeline[0].Direction != "outgoing" || result.ClientTimeline[0].AuthorID != nil {
+		t.Fatalf("timeline export leaked or omitted data: %+v", result.ClientTimeline)
 	}
 	if len(result.ClientFields) != 0 || len(result.ClientFieldOptions) != 0 || len(result.Clients[0].CustomValues) != 0 {
 		t.Fatalf("field data leaked: %+v", result)

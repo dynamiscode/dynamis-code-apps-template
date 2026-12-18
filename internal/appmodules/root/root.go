@@ -101,6 +101,7 @@ func compose(shared *base.Services, slot *handlerSlot, cfg config.RootConfig) er
 		return err
 	}
 	coreServices.Portability.AddSource(catalogClientScheduling)
+	coreServices.Portability.AddSource(clientServices.Intake)
 	scheduleList := catalog.NewScheduleListAdapter(catalogServices.Scheduling)
 	if catalogClientScheduling != nil {
 		scheduleList = catalogclients.NewScheduleListAdapter(catalogClientScheduling)
