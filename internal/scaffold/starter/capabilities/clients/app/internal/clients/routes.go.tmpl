@@ -407,6 +407,8 @@ func decodeClientTimelineAddRoute(r *http.Request, allowNumeric, rejectQuery boo
 	var body struct {
 		Type       string  `json:"type"`
 		Channel    string  `json:"channel"`
+		Direction  string  `json:"direction"`
+		RequestKey string  `json:"requestKey"`
 		Text       string  `json:"text"`
 		CorrectsID *string `json:"correctsId"`
 	}
@@ -414,7 +416,7 @@ func decodeClientTimelineAddRoute(r *http.Request, allowNumeric, rejectQuery boo
 		return nil, err
 	}
 	return decodeRouteJSON(clientTimelineUseCaseInput{
-		ClientID: clientID, Type: body.Type, Channel: body.Channel, Text: body.Text, CorrectsID: body.CorrectsID,
+		ClientID: clientID, Type: body.Type, Channel: body.Channel, Direction: body.Direction, RequestKey: body.RequestKey, Text: body.Text, CorrectsID: body.CorrectsID,
 	})
 }
 

@@ -57,23 +57,29 @@ type publicIntakeCheckInput struct {
 }
 
 type publicIntakeSubmitInput struct {
-	Token       string `json:"token"`
-	DisplayName string `json:"name"`
-	Phone       string `json:"phone,omitempty"`
-	Email       string `json:"email,omitempty"`
-	Notes       string `json:"notes,omitempty"`
-	Consent     bool   `json:"consent"`
-	Website     string `json:"website,omitempty"`
+	Token         string `json:"token"`
+	DisplayName   string `json:"name"`
+	Phone         string `json:"phone,omitempty"`
+	Email         string `json:"email,omitempty"`
+	Notes         string `json:"notes,omitempty"`
+	Consent       bool   `json:"consent"`
+	Website       string `json:"website,omitempty"`
+	EntryID       int64  `json:"entryId,omitempty"`
+	PriceID       int64  `json:"priceId,omitempty"`
+	EntryRevision int64  `json:"entryRevision,omitempty"`
+	PriceRevision int64  `json:"priceRevision,omitempty"`
+	RequestKey    string `json:"requestKey,omitempty"`
 }
 
 type intakeSettingsView struct {
-	WorkspaceID            int64  `json:"workspaceId"`
-	Active                 bool   `json:"active"`
-	HasOpenStage           bool   `json:"hasOpenStage"`
-	StageAvailabilityKnown bool   `json:"stageAvailabilityKnown"`
-	ConsentText            string `json:"consentText"`
-	PublicLink             string `json:"publicLink"`
-	LinkState              string `json:"linkState"`
+	WorkspaceID            int64            `json:"workspaceId"`
+	Active                 bool             `json:"active"`
+	HasOpenStage           bool             `json:"hasOpenStage"`
+	StageAvailabilityKnown bool             `json:"stageAvailabilityKnown"`
+	ConsentText            string           `json:"consentText"`
+	PublicLink             string           `json:"publicLink"`
+	LinkState              string           `json:"linkState"`
+	Offerings              []OfferingChoice `json:"offerings,omitempty"`
 }
 
 type intakeEmailTokenView struct {
@@ -89,8 +95,9 @@ type intakeEmailAuthorityView struct {
 }
 
 type publicIntakeStatusView struct {
-	Available   bool   `json:"available"`
-	ConsentText string `json:"consentText,omitempty"`
+	Available   bool       `json:"available"`
+	ConsentText string     `json:"consentText,omitempty"`
+	Offerings   []Offering `json:"offerings,omitempty"`
 }
 
 type publicIntakeSubmittedView struct {
@@ -177,12 +184,17 @@ func decodePublicIntakeSubmitAPIRequest(r *http.Request) (json.RawMessage, error
 		return nil, errors.New("Content-Type must be application/json")
 	}
 	var body struct {
-		DisplayName string `json:"name"`
-		Phone       string `json:"phone"`
-		Email       string `json:"email"`
-		Notes       string `json:"notes"`
-		Consent     bool   `json:"consent"`
-		Website     string `json:"website"`
+		DisplayName   string `json:"name"`
+		Phone         string `json:"phone"`
+		Email         string `json:"email"`
+		Notes         string `json:"notes"`
+		Consent       bool   `json:"consent"`
+		Website       string `json:"website"`
+		EntryID       int64  `json:"entryId"`
+		PriceID       int64  `json:"priceId"`
+		EntryRevision int64  `json:"entryRevision"`
+		PriceRevision int64  `json:"priceRevision"`
+		RequestKey    string `json:"requestKey"`
 	}
 	decoder := json.NewDecoder(r.Body)
 	decoder.DisallowUnknownFields()
@@ -201,6 +213,7 @@ func decodePublicIntakeSubmitAPIRequest(r *http.Request) (json.RawMessage, error
 	return json.Marshal(publicIntakeSubmitInput{
 		Token: r.PathValue("token"), DisplayName: body.DisplayName, Phone: body.Phone,
 		Email: body.Email, Notes: body.Notes, Consent: body.Consent, Website: body.Website,
+		EntryID: body.EntryID, PriceID: body.PriceID, EntryRevision: body.EntryRevision, PriceRevision: body.PriceRevision, RequestKey: body.RequestKey,
 	})
 }
 
@@ -214,6 +227,11 @@ func (s *Service) intakeSettingsView(ctx context.Context, actor identity.Princip
 		HasOpenStage: settings.HasOpenStage, StageAvailabilityKnown: settings.StageAvailabilityKnown,
 		ConsentText: settings.ConsentText, LinkState: intakeLinkNone,
 	}
+	choices, choicesErr := s.OfferingChoices(ctx, actor, workspaceID)
+	if choicesErr != nil && !errors.Is(choicesErr, identity.ErrForbidden) {
+		return intakeSettingsView{}, choicesErr
+	}
+	view.Offerings = choices
 	if !settings.Active {
 		return view, nil
 	}
@@ -634,8 +652,15 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 			case err != nil:
 				return usecases.Reply[publicIntakeStatusView]{}, err
 			default:
+				offerings, err := s.PublicOfferings(ctx, input.Token)
+				if errors.Is(err, ErrNotFound) {
+					return usecases.Reply[publicIntakeStatusView]{Data: publicIntakeStatusView{Available: false}}, nil
+				}
+				if err != nil {
+					return usecases.Reply[publicIntakeStatusView]{}, err
+				}
 				return usecases.Reply[publicIntakeStatusView]{
-					Data:    publicIntakeStatusView{Available: true, ConsentText: consent},
+					Data:    publicIntakeStatusView{Available: true, ConsentText: consent, Offerings: offerings},
 					Summary: "The public intake form is available.",
 				}, nil
 			}
@@ -669,7 +694,8 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 			}
 			err := s.Submit(ctx, input.Token, Submission{
 				DisplayName: input.DisplayName, Phone: input.Phone, Email: input.Email,
-				Notes: input.Notes, Consent: input.Consent,
+				Notes: input.Notes, Consent: input.Consent, EntryID: input.EntryID,
+				PriceID: input.PriceID, EntryRevision: input.EntryRevision, PriceRevision: input.PriceRevision, RequestKey: input.RequestKey,
 			}, identity.AuditContext{RequestID: ex.RequestID})
 			if err != nil {
 				if errors.Is(err, ErrNotFound) {

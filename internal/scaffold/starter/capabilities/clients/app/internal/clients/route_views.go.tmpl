@@ -88,13 +88,15 @@ type clientDetailContextView struct {
 }
 
 type clientDetailTimelineEntryView struct {
-	ID          string  `json:"id"`
-	Type        string  `json:"type"`
-	Channel     string  `json:"channel"`
-	Text        string  `json:"text"`
-	CorrectsID  *string `json:"correctsId"`
-	AuthorEmail string  `json:"authorEmail"`
-	CreatedAt   string  `json:"createdAt"`
+	ID           string  `json:"id"`
+	Type         string  `json:"type"`
+	Channel      string  `json:"channel"`
+	Direction    string  `json:"direction"`
+	Text         string  `json:"text"`
+	CorrectsID   *string `json:"correctsId"`
+	CorrectsPage int     `json:"correctsPage,omitempty"`
+	AuthorEmail  string  `json:"authorEmail"`
+	CreatedAt    string  `json:"createdAt"`
 }
 
 type clientTimelineResultView struct {
@@ -527,9 +529,13 @@ func (s *Service) privateUIClientDetailContext(ctx context.Context, ex usecases.
 		authors[member.UserID] = member.Email
 	}
 	result.TimelineHasMore = len(entries) == 50 && page < 1000000
+	present := make(map[TimelineEntryID]bool, len(entries))
+	for _, entry := range entries {
+		present[entry.ID] = true
+	}
 	for _, entry := range entries {
 		row := clientDetailTimelineEntryView{
-			ID: entry.ID.String(), Type: entry.Type, Channel: entry.Channel, Text: entry.Text,
+			ID: entry.ID.String(), Type: entry.Type, Channel: entry.Channel, Direction: entry.Direction, Text: entry.Text,
 			CreatedAt: entry.CreatedAt.Format(time.RFC3339),
 		}
 		if entry.AuthorID != nil {
@@ -538,6 +544,13 @@ func (s *Service) privateUIClientDetailContext(ctx context.Context, ex usecases.
 		if entry.CorrectsID != nil {
 			corrects := entry.CorrectsID.String()
 			row.CorrectsID = &corrects
+			row.CorrectsPage = page
+			if !present[*entry.CorrectsID] {
+				row.CorrectsPage, err = s.TimelineEntryNewestPage(ctx, ex.Actor, ex.WorkspaceID, client.ID, *entry.CorrectsID, 50)
+				if err != nil {
+					return clientDetailContextView{}, err
+				}
+			}
 		}
 		result.Timeline = append(result.Timeline, row)
 	}
@@ -566,7 +579,7 @@ func (s *Service) privateUIClientDetailContext(ctx context.Context, ex usecases.
 
 func (s *Service) privateUITimelineEntryView(ctx context.Context, actor identity.Principal, entry TimelineEntry) clientDetailTimelineEntryView {
 	view := clientDetailTimelineEntryView{
-		ID: entry.ID.String(), Type: entry.Type, Channel: entry.Channel, Text: entry.Text,
+		ID: entry.ID.String(), Type: entry.Type, Channel: entry.Channel, Direction: entry.Direction, Text: entry.Text,
 		CreatedAt: entry.CreatedAt.Format(time.RFC3339),
 	}
 	if entry.CorrectsID != nil {

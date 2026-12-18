@@ -54,7 +54,12 @@
                   },
                   "website": {
                     "type": "string"
-                  }
+                  },
+                  "entryId": {"type": "integer"},
+                  "priceId": {"type": "integer"},
+                  "entryRevision": {"type": "integer"},
+                  "priceRevision": {"type": "integer"},
+                  "requestKey": {"type": "string", "minLength": 32, "maxLength": 128}
                 }
               }
             }
@@ -2116,7 +2121,8 @@
               "document",
               "update",
               "change",
-              "delay"
+              "delay",
+              "message"
             ]
           },
           "channel": {
@@ -2129,6 +2135,17 @@
               "in_person",
               "other"
             ]
+          },
+          "direction": {
+            "type": "string",
+            "enum": ["incoming", "outgoing"],
+            "description": "Required for recorded messages."
+          },
+          "requestKey": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "Stable request identity, required for recorded messages."
           },
           "text": {
             "type": "string",
@@ -2377,7 +2394,8 @@
               "document",
               "update",
               "change",
-              "delay"
+              "delay",
+              "message"
             ]
           },
           "channel": {
@@ -2390,6 +2408,10 @@
               "in_person",
               "other"
             ]
+          },
+          "direction": {
+            "type": "string",
+            "enum": ["incoming", "outgoing"]
           },
           "text": {
             "type": "string",
