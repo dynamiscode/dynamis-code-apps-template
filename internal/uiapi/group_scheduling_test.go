@@ -100,7 +100,7 @@ func TestGroupSchedulingAuthorizationAndLocalTime(t *testing.T) {
 	if rec := f.request(http.MethodPost, capacityPath, `{"capacity":1}`, f.secret, f.csrf); rec.Code != http.StatusUnprocessableEntity || decodeProblem(t, rec)["code"] != "group-occupied" {
 		t.Fatalf("occupied capacity: %d %s", rec.Code, rec.Body.String())
 	}
-	rec = f.request(http.MethodGet, f.path(""), "", viewerSession.Secret, "")
+	rec = f.request(http.MethodGet, f.path("/context"), "", viewerSession.Secret, "")
 	var state struct {
 		Resources []struct {
 			Bookings []struct {
