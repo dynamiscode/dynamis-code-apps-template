@@ -160,6 +160,7 @@ test("reports a failed job before its workflow completes", () => check((f) => {
   assert.equal(result.status, 1);
   assert.match(result.stdout, /job CI \/ tests: failure.*actions\/runs\/1\/job\/2/);
   assert.match(result.stderr, /Inspect failed workflow: gh run view 1 --log-failed/);
+  assert.match(result.stderr, /Inspect failed checks: node scripts\/diagnose-pr-checks\.mjs --json/);
   assert.match(result.stderr, /CI failed/);
   assert.doesNotMatch(result.stderr, /Timed out/);
 }));
@@ -246,3 +247,11 @@ test("rejects a head change before completion", () => check((f) => {
   assert.equal(result.status, 1);
   assert.doesNotMatch(result.stdout, /CI complete/);
 }));
+
+test("default timeout covers the slowest observed shard", () => {
+  const result = spawnSync(process.execPath, [script, "--timeout", "0"], { encoding: "utf8", timeout: 15000 });
+  assert.equal(result.status, 2);
+  const match = result.stderr.match(/default timeout (\d+) seconds/);
+  assert.ok(match, result.stderr);
+  assert.ok(Number(match[1]) >= 45 * 60, `default timeout ${match[1]}s is under 45 minutes`);
+});

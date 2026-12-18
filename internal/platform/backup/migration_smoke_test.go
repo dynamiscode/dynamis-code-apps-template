@@ -4,6 +4,7 @@ import (
 	"context"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 
@@ -77,6 +78,17 @@ func TestMigrationCrossPackageSmoke(t *testing.T) {
 		if len(matches) != 0 {
 			want = append(want, feature.name)
 			filesInstalled = filesInstalled || feature.name == "files"
+		}
+	}
+	for _, required := range []string{"clients", "catalog", "transactions", "finance", "inventory"} {
+		if !slices.Contains(features, required) {
+			t.Fatalf("installed features = %v, missing required capability %q", features, required)
+		}
+	}
+	for _, table := range []string{"review_cases", "scheduling_group_sessions", "finance_accounts", "inventory_stock"} {
+		var count int
+		if err := restored.QueryRowContext(ctx, "SELECT COUNT(*) FROM "+table).Scan(&count); err != nil {
+			t.Fatalf("restored capability table %s: %v", table, err)
 		}
 	}
 	if !reflect.DeepEqual(features, want) {

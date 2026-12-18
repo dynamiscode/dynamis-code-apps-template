@@ -58,7 +58,7 @@ func TestLinkManagementRequiresCurrentIntakeGrant(t *testing.T) {
 	}
 	actor := identity.Principal{UserID: user, WorkspaceID: boot.WorkspaceID, AuthMethod: "test"}
 	svc := NewService(db, config.SQLite, auth)
-	svc.ConfigureEncryption(secretbox.New(map[int][]byte{1: []byte("01234567890123456789012345678901")}, 1))
+	svc.ConfigureEncryption(secretbox.New(map[int][]byte{1: make([]byte, 32)}, 1))
 	if _, err := svc.Create(ctx, actor, boot.WorkspaceID, "Consent", identity.AuditContext{}); !errors.Is(err, identity.ErrForbidden) {
 		t.Fatalf("workspace-only create = %v", err)
 	}

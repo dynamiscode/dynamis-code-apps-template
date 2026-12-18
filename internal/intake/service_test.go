@@ -35,7 +35,7 @@ func TestLinkLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	svc := NewService(db, config.SQLite, auth)
-	svc.ConfigureEncryption(secretbox.New(map[int][]byte{1: []byte("01234567890123456789012345678901")}, 1))
+	svc.ConfigureEncryption(secretbox.New(map[int][]byte{1: make([]byte, 32)}, 1))
 	token, err := svc.Create(ctx, owner, boot.WorkspaceID, "Consent", identity.AuditContext{})
 	if err != nil {
 		t.Fatal(err)
@@ -80,7 +80,7 @@ func TestLinkLifecycle(t *testing.T) {
 	if _, _, err := svc.Resolve(ctx, token); err != nil {
 		t.Fatalf("failed rotation invalidated link: %v", err)
 	}
-	svc.ConfigureEncryption(secretbox.New(map[int][]byte{1: []byte("01234567890123456789012345678901")}, 1))
+	svc.ConfigureEncryption(secretbox.New(map[int][]byte{1: make([]byte, 32)}, 1))
 	rotated, err := svc.Rotate(ctx, owner, boot.WorkspaceID, "Updated", identity.AuditContext{})
 	if err != nil {
 		t.Fatal(err)
@@ -107,7 +107,7 @@ func TestLinkLifecycle(t *testing.T) {
 	if _, err := svc.Create(ctx, owner, boot.WorkspaceID, "Again", identity.AuditContext{}); !errors.Is(err, secretbox.ErrNoPrimaryKey) {
 		t.Fatalf("create without key: %v", err)
 	}
-	svc.ConfigureEncryption(secretbox.New(map[int][]byte{1: []byte("01234567890123456789012345678901")}, 1))
+	svc.ConfigureEncryption(secretbox.New(map[int][]byte{1: make([]byte, 32)}, 1))
 	newToken, err := svc.Create(ctx, owner, boot.WorkspaceID, "Again", identity.AuditContext{})
 	if err != nil {
 		t.Fatal(err)

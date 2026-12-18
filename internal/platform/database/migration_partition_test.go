@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -18,6 +19,7 @@ import (
 	financemigrations "example.com/dynamis-code/apps-template/internal/appmodules/finance/migrations"
 	groupsessionsmigrations "example.com/dynamis-code/apps-template/internal/appmodules/groupsessions/migrations"
 	inventorymigrations "example.com/dynamis-code/apps-template/internal/appmodules/inventory/migrations"
+	approot "example.com/dynamis-code/apps-template/internal/appmodules/root"
 	transactionmigrations "example.com/dynamis-code/apps-template/internal/appmodules/transactions/migrations"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
 	"example.com/dynamis-code/apps-template/internal/platform/database"
@@ -118,6 +120,76 @@ func TestCombiningCapabilityMigrationSourcesRetainsFullSource(t *testing.T) {
 		"c3589860-2255-4320-95c4-2b5e55435596",
 	} {
 		assertHasHook(t, source, id)
+	}
+	for _, migration := range capabilityMigrationMarkers {
+		assertHasMigration(t, source, migration.file)
+	}
+}
+
+// capabilityMigrationMarkers are one distinctive migration per capability
+// package. A source list that drops a capability omits its marker.
+var capabilityMigrationMarkers = []struct {
+	name string
+	file string
+}{
+	{"ai", "template_20200101000147_05af0280-b7a4-4eb1-a052-dabe972b70e3_workspace_ai_settings.sql"},
+	{"catalog", "template_20200101000040_90700a5c-1541-42b5-b18d-7be054e90bb7_catalog.sql"},
+	{"clients", "template_20200101000255_85169df7-9d1a-43cb-a052-dfb9316d6f5e_review_cases.sql"},
+	{"finance", "template_20200101000235_38348a35-2142-4377-9a7e-82ed0288a950_finance_accounts.sql"},
+	{"files", "template_20200101000014_14a7899d-32f3-4281-b572-b8b1f4040613_files.sql"},
+	{"group-sessions", "template_20200101000302_23d12c3a-20c2-4e6e-a94a-8f9b006913ea_group_sessions.sql"},
+	{"inventory", "template_20200101000310_7d15de45-0427-4449-8000-000000000310_inventory.sql"},
+	{"transactions", "template_20200101000057_cb3f0c0c-154c-45a7-8e85-ba634ef71ba9_transactions.sql"},
+}
+
+func TestRootPlanIncludesEveryCapabilityMigrationSource(t *testing.T) {
+	plan := approot.Plan(config.RootConfig{})
+	if len(plan.Migrations) == 0 {
+		t.Fatal("root plan has no migration sources")
+	}
+	combined, err := database.CombineMigrationSources(plan.Migrations...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, marker := range capabilityMigrationMarkers {
+		t.Run(marker.name, func(t *testing.T) {
+			assertHasMigration(t, combined, marker.file)
+		})
+	}
+}
+
+func TestScaffoldGeneratedMigrationsIncludeEveryCapabilitySource(t *testing.T) {
+	path := filepath.Join("..", "..", "..", "internal", "scaffold", "starter", "base", "internal", "appmodules", "generated", "modules.go.tmpl")
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(string(data), "\n")
+	for _, source := range []struct {
+		capability string
+		condition  string
+		call       string
+	}{
+		{"ai", "{{if .AI}}", "aimigrations.Migrations(),"},
+		{"catalog", "{{if .Catalog}}", "catalogmigrations.Migrations(),"},
+		{"clients", "{{if .Clients}}", "clientsmigrations.Migrations(),"},
+		{"clients-catalog", "{{if and .Clients .Catalog}}", "catalogclientmigrations.Migrations(),"},
+		{"files", "{{if .Files}}", "filesmigrations.Migrations(),"},
+		{"finance", "{{if .Finance}}", "financemigrations.Migrations(),"},
+		{"group-sessions", "{{if .GroupSessions}}", "groupsessionmigrations.Migrations(),"},
+		{"inventory", "{{if .Inventory}}", "inventorymigrations.Migrations(),"},
+		{"transactions", "{{if .Transactions}}", "transactionmigrations.Migrations(),"},
+	} {
+		found := false
+		for _, line := range lines {
+			if strings.Contains(line, source.condition) && strings.Contains(line, source.call) {
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Errorf("scaffold generated migrations omit %s (%s under %s)", source.call, source.capability, source.condition)
+		}
 	}
 }
 

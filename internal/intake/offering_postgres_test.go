@@ -28,7 +28,7 @@ func TestPostgresOfferingConcurrentRetry(t *testing.T) {
 	}
 	s := NewService(db, config.Postgres, auth)
 	s.ConfigureCatalog()
-	s.ConfigureEncryption(secretbox.New(map[int][]byte{1: []byte("01234567890123456789012345678901")}, 1))
+	s.ConfigureEncryption(secretbox.New(map[int][]byte{1: make([]byte, 32)}, 1))
 	if _, err := db.Exec(`INSERT INTO engagement_stages (workspace_id, name, kind, position) VALUES ($1, 'Open', 'open', 1)`, boot.WorkspaceID); err != nil {
 		t.Fatal(err)
 	}

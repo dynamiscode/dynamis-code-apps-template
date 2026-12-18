@@ -2,9 +2,9 @@
 import { execFileSync } from "node:child_process";
 
 const args = process.argv.slice(2);
-const usage = "Usage: node scripts/watch-pr-checks.mjs [--interval SECONDS] [--timeout SECONDS]";
+const usage = "Usage: node scripts/watch-pr-checks.mjs [--interval SECONDS] [--timeout SECONDS] (default timeout 2700 seconds)";
 let interval = 15;
-let timeout = 900;
+let timeout = 2700;
 for (let i = 0; i < args.length; i += 2) {
   const value = Number(args[i + 1]);
   if (!["--interval", "--timeout"].includes(args[i]) || !Number.isFinite(value) || value <= 0) {
@@ -134,6 +134,7 @@ try {
         if (job.status === "completed" && !["success", "skipped", "neutral"].includes(job.conclusion)) failedRuns.add(job.workflowRunId);
       }
       for (const id of failedRuns) console.error(`Inspect failed workflow: gh run view ${id} --log-failed`);
+      console.error("Inspect failed checks: node scripts/diagnose-pr-checks.mjs --json");
       throw new Error("CI failed or was cancelled");
     }
     const pending = !workflows.size || startupFailures.length > 0 || [...workflows.values(), ...jobs].some((run) => run.status !== "completed") || [...current.values()].some((state) => /^(missing|none reported|queued|in_progress|pending|requested|waiting|expected|unknown)\b/.test(state)) || [...runs.values()].some((run) => run.status !== "completed") || [...statuses.values()].some((status) => status.state !== "success");

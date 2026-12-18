@@ -3,22 +3,34 @@ set -eu
 
 head=$(git rev-parse --verify HEAD 2>/dev/null || :)
 seen=false
-run=false
+force_default=false
+paths=""
 while read -r local_ref local_sha remote_ref remote_sha; do
   seen=true
   case "$local_sha:$remote_sha" in
     *[!0-9a-f:]*|*:*0000000000000000000000000000000000000000|0000000000000000000000000000000000000000:*)
-      run=true
+      force_default=true
       continue
       ;;
   esac
-  if [ "$local_sha" != "$head" ] || ! git diff --quiet --no-renames "$remote_sha" "$local_sha" -- . ':(exclude,glob)docs/**'; then
-    run=true
+  if [ "$local_sha" != "$head" ]; then
+    force_default=true
+    continue
+  fi
+  if ! changed=$(git diff --no-ext-diff --no-renames --name-only "$remote_sha" "$local_sha" -- . ':(exclude,glob)docs/**'); then
+    force_default=true
+    continue
+  fi
+  if [ -n "$changed" ]; then
+    paths="${paths}${changed}
+"
   fi
 done
 
-if [ "$seen" = false ] || [ "$run" = true ]; then
-  make migration-history-check migration-history-guard generate-check scaffold-preflight-quick </dev/null
+hook_dir=$(CDPATH= cd "$(dirname "$0")" && pwd)
+gate="$hook_dir/../scripts/pre-push-gate.mjs"
+if [ "$seen" = false ] || [ "$force_default" = true ]; then
+  node "$gate" --default </dev/null
 else
-  echo "Skipping pre-push checks: pushed changes only affect docs."
+  printf '%s' "$paths" | node "$gate"
 fi

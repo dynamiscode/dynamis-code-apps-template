@@ -37,7 +37,7 @@ func TestPublishedOfferingSubmission(t *testing.T) {
 	}
 	s := NewService(db, config.SQLite, auth)
 	s.ConfigureCatalog()
-	s.ConfigureEncryption(secretbox.New(map[int][]byte{1: []byte("01234567890123456789012345678901")}, 1))
+	s.ConfigureEncryption(secretbox.New(map[int][]byte{1: make([]byte, 32)}, 1))
 	if _, err := db.Exec(`INSERT INTO engagement_stages (workspace_id, name, kind, position) VALUES (?, 'Open', 'open', 1)`, boot.WorkspaceID); err != nil {
 		t.Fatal(err)
 	}
@@ -204,7 +204,7 @@ func TestPublishedOfferingSubmission(t *testing.T) {
 		t.Fatalf("foreign snapshot: %v", err)
 	}
 	second := input
-	second.RequestKey = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	second.RequestKey = "request-key-for-offering-tests-0005"
 	if err := s.Submit(ctx, token, second, identity.AuditContext{}); err != nil {
 		t.Fatal(err)
 	}
