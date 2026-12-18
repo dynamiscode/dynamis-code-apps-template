@@ -20,7 +20,7 @@ export const loadCustomerGrantPage = createServerFn({ method: 'GET' }).handler((
   return { signedIn: Boolean(cookies[sessionCookieName]), csrf: cookies[csrfCookieName] ?? '' }
 })
 
-const headers = { 'Cache-Control': 'private, no-store', 'Content-Type': 'text/html; charset=utf-8', 'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'" }
+const headers = { 'Cache-Control': 'private, no-store', 'Content-Type': 'text/html; charset=utf-8', 'Referrer-Policy': 'same-origin', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'" }
 const page = (title: string, body: ReactNode, status = 200) => new Response(`<!doctype html>${renderToStaticMarkup(createElement(CustomerGrantDocument, { title, children: body }))}`, { status, headers })
 const failure = (back: string) => page('Customer access', createElement(CustomerGrantFailure, { back }), 400)
 
