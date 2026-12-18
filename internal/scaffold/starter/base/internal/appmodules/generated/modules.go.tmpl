@@ -101,7 +101,8 @@ func Compose(baseServices *base.Services{{if .Agent}}, agentConfig config.AgentC
 		return err
 	}
 	coreServices.Portability.AddSource(transactionServices.Transactions)
-{{end}}{{if .Finance}}	financeService := finance.Compose(baseServices)
+{{if .Onboarding}}	clientServices.Clients.SetOnboardingPaymentSource(transactionServices.Transactions)
+{{end}}{{end}}{{if .Finance}}	financeService := finance.Compose(baseServices)
 	coreServices.Portability.AddSource(financeService)
 {{end}}
 	useCaseRegistry := usecases.NewRegistry()
@@ -273,6 +274,10 @@ func Compose(baseServices *base.Services{{if .Agent}}, agentConfig config.AgentC
 	}
 {{end}}
 	opts := []uiapi.Option{
+		uiapi.WithUseCaseExposure(func(id string) bool {
+			descriptor, ok := useCaseRegistry.Get(id)
+			return ok && exposure.Allows(useCaseRegistry, descriptor, usecases.SurfacePrivateUI)
+		}),
 		uiapi.WithRealtime(streams.Notifications, {{if .Clients}}streams.Clients(clientServices.Clients){{else}}nil{{end}}),
 		uiapi.WithSetupToken(baseServices.Config.Bootstrap.SetupToken),
 		uiapi.WithOIDC(baseServices.OIDC),
