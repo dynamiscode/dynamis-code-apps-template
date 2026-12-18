@@ -27274,6 +27274,12 @@
           "status": {
             "type": "string"
           },
+          "capacity": {
+            "type": "integer"
+          },
+          "confirmed": {
+            "type": "integer"
+          },
           "engagementId": {
             "type": "string"
           },
@@ -27448,6 +27454,9 @@
             "type": "boolean"
           },
           "canCreateBooking": {
+            "type": "boolean"
+          },
+          "canCreateGroup": {
             "type": "boolean"
           },
           "canUpdateBooking": {
