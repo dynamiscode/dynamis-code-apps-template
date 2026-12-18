@@ -97,7 +97,7 @@ function IntakeForm({ consentText }: { consentText: string }) {
   if (submitted) {
     return (
       <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
-        <section aria-labelledby="intake-heading" className="rounded-2xl bg-background shadow-xl">
+        <section aria-labelledby="intake-heading" className="rounded-2xl bg-background shadow-card">
           <div className="flex flex-col gap-2 p-6 sm:p-8">
             <div ref={thanksRef} tabIndex={-1} className="outline-none">
               <h1 id="intake-heading" className={headingPageClass}>

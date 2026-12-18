@@ -218,7 +218,7 @@ function ManagedConnectionsContent({ workspaceId, targetId }: { workspaceId: num
         <p>{labels.unconfigured}</p>
       ) : (
         <>
-          <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-4">
+          <dl className="mt-2 grid grid-cols-label-value gap-x-4">
             <dt className="font-semibold">{labels.provider}</dt>
             <dd className="min-w-0 break-all">{item.provider}</dd>
             <dt className="font-semibold">{labels.senderName}</dt>

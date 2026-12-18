@@ -327,7 +327,7 @@ function MemberTokensContent() {
                 {labels.list}
               </h2>
               {ctx.tokens.length === 0 ? (
-                <EmptyState as="p" className="mt-2 text-sm opacity-80" description={labels.empty} />
+                <EmptyState as="p" className="mt-2 text-sm text-muted-foreground" description={labels.empty} />
 
               ) : (
                 <ul className="mt-2 flex flex-col gap-2">

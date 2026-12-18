@@ -201,17 +201,17 @@ function AccountPage() {
 
   return (
     <div className="flex flex-col gap-8">
-      <section className="relative overflow-hidden rounded-2xl bg-[oklch(16%_0.006_70)] p-6 text-[oklch(94%_0.006_80)] sm:p-8">
+      <section className="relative overflow-hidden rounded-2xl bg-hero-bg p-6 text-hero-text sm:p-8">
         <div
           aria-hidden
-          className="absolute -right-20 -top-24 size-80 rounded-full bg-[radial-gradient(closest-side,oklch(76%_0.17_76/0.28),transparent)]"
+          className="absolute -right-20 -top-24 size-80 rounded-full bg-hero-glow"
         />
         <BrandMarkIcon
-          className="pointer-events-none absolute -bottom-8 -right-4 size-56 text-primary opacity-10"
+          className="pointer-events-none absolute -bottom-8 -right-4 size-56 text-primary/10"
         />
         <div className="relative flex flex-col gap-2">
           {heroName && heroEmail ? (
-            <p className="flex items-center gap-2 text-sm font-medium text-[oklch(76%_0.17_76)]">
+            <p className="flex items-center gap-2 text-sm font-medium text-hero-accent">
               <User size={16} aria-hidden />
               {heroName}
             </p>
@@ -220,9 +220,9 @@ function AccountPage() {
             {labels.account}
           </h1>
           {heroSubtitle ? (
-            <p className="max-w-xl text-base opacity-80">{heroSubtitle}</p>
+            <p className="max-w-xl text-base text-hero-text/80">{heroSubtitle}</p>
           ) : null}
-          <p className="max-w-xl text-sm opacity-70">{labels.pageDescription}</p>
+          <p className="max-w-xl text-sm text-hero-text/80">{labels.pageDescription}</p>
         </div>
       </section>
 

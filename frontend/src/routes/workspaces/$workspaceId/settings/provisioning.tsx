@@ -288,7 +288,7 @@ function WorkspaceProvisioningContent({ routeWorkspaceId }: { routeWorkspaceId: 
               <input type="hidden" name="operation" value="default-role" />
               <div>
                 <label htmlFor="scim-default-role" className="mt-1 block font-medium">{labels.defaultRole}</label>
-                <p id="scim-default-role-scroll" className="mt-1 text-sm opacity-80">{labels.defaultRoleScroll}</p>
+                <p id="scim-default-role-scroll" className="mt-1 text-sm text-muted-foreground">{labels.defaultRoleScroll}</p>
                 <div
                   className="max-w-full overflow-x-auto"
                   role="group"

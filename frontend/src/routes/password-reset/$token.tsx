@@ -50,7 +50,7 @@ function PasswordResetTokenPage() {
   const { state } = Route.useSearch()
   if (!valid || state === 'unavailable') {
     return (
-      <StatePage headingId="reset-heading" title="Reset link unavailable" text="This password reset link is invalid or has expired. It may already have been used." sectionClassName="rounded-lg border border-input bg-background shadow-xl" innerClassName="p-6 sm:p-8">
+      <StatePage headingId="reset-heading" title="Reset link unavailable" text="This password reset link is invalid or has expired. It may already have been used." sectionClassName="rounded-lg border border-input bg-background shadow-card" innerClassName="p-6 sm:p-8">
         <p className="mt-4">
           <Link className="underline underline-offset-4" to="/password-reset">
             Request a new password reset link
@@ -134,7 +134,7 @@ function ResetForm() {
 
   if (unavailable) {
     return (
-      <StatePage headingId="reset-heading" title="Reset link unavailable" text={unavailableMessage} sectionClassName="rounded-lg border border-input bg-background shadow-xl" innerClassName="p-6 sm:p-8">
+      <StatePage headingId="reset-heading" title="Reset link unavailable" text={unavailableMessage} sectionClassName="rounded-lg border border-input bg-background shadow-card" innerClassName="p-6 sm:p-8">
         <p className="mt-4">
           <Link className="underline underline-offset-4" to="/password-reset">
             Request a new password reset link
@@ -150,7 +150,7 @@ function ResetForm() {
   }
 
   return (
-    <CardShell headingId="reset-heading" title="Choose a new password" sectionClassName="rounded-lg border border-input bg-background shadow-xl" innerClassName="p-6 sm:p-8">
+    <CardShell headingId="reset-heading" title="Choose a new password" sectionClassName="rounded-lg border border-input bg-background shadow-card" innerClassName="p-6 sm:p-8">
           <p className="mt-1">Enter a new password for your account.</p>
 
           {formError ? (

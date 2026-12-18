@@ -4,9 +4,15 @@ The target is WCAG 2.2 Level AA. Automated checks are evidence for the paths the
 
 ## Automated checks
 
-`make accessibility-smoke` starts a disposable Go backend and TanStack frontend, then runs `cmd/browsersmoke` in Chrome for English and Spanish. The runner scans its configured pages with axe, fails on critical or serious violations, and checks selected keyboard behavior, 320 CSS-pixel reflow, and named nodes in the accessibility tree. Read the runner output and `cmd/browsersmoke/accessibility.go` for the exact pages and assertions.
+`make accessibility-smoke` starts a disposable Go backend and TanStack frontend, then runs `frontend/accessibility-smoke.mjs` in Chromium for English and Spanish. The runner scans its configured pages with axe, fails on critical or serious violations, and checks selected keyboard behavior, 320 CSS-pixel reflow, and named nodes in the accessibility tree. Read the runner output and [runner source](../frontend/accessibility-smoke.mjs) for the exact pages and assertions.
 
-To run the runner against an already running instance, set `A11Y_BASE_URL`, `A11Y_EMAIL`, and `A11Y_PASSWORD`, then run `go run ./cmd/browsersmoke -mode accessibility`. Set `A11Y_LOCALE` to `en` or `es`, and set `CHROME_PATH` if Chrome is outside a standard location. The runner does not print the password.
+To run against an already running instance, install the frontend dependencies with `cd frontend && npm ci`. Install Chromium with `npx playwright install chromium` from the frontend directory if no Chrome or Chromium executable is available. On a fresh Linux host, add `--with-deps` to install browser system packages. Return to the repository root before running the command below.
+
+Set `A11Y_BASE_URL` to an HTTPS origin, or an HTTP origin on `localhost`, `127.0.0.1`, or `[::1]`. Do not include credentials, a path, a query, or a fragment. Set `A11Y_EMAIL` and `A11Y_PASSWORD` to a disposable workspace owner's credentials using a secret-injection mechanism. The login page must initially be in English: the runner checks its English accessibility names before signing in and changing the account language. Set `A11Y_LOCALE` to `en` or `es` (default `en`), and set `CHROME_PATH` if Chrome is outside a standard location. The runner changes the account's language to the selected locale and does not print the password.
+
+```sh
+node frontend/accessibility-smoke.mjs
+```
 
 `make browser-regression` covers selected server-rendered root and generated-app journeys, including no-JavaScript email-provider validation. `make webmcp-smoke` and `make starter-webmcp-smoke` check the optional browser-agent controls. A passing automated gate does not establish accessibility for untested routes, roles, or states.
 

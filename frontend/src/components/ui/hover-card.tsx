@@ -68,7 +68,7 @@ function HoverCard({
         collisionPadding={collisionPadding}
         arrowPadding={arrowPadding}
         className={cn(
-          'z-50 w-64 max-w-[min(20rem,calc(100vw-1.5rem))] rounded-lg border border-border bg-surface-raised p-3 text-sm text-foreground shadow-pop [transform-origin:var(--transform-origin)]',
+          'z-50 w-64 max-w-(--max-width-panel-viewport) rounded-lg border border-border bg-surface-raised p-3 text-sm text-foreground shadow-pop [transform-origin:var(--transform-origin)]',
           contentClassName,
         )}
       >

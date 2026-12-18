@@ -225,7 +225,7 @@ function AIPreferencesEditor({ workspaceId, workspaceName }: { workspaceId: numb
   return (
     <section className={panelVariants({ className: 'min-w-0' })} aria-labelledby="ai-prefs-form-heading">
       <h2 id="ai-prefs-form-heading" className={headingSectionClass}>{workspaceName || labels.workspace}</h2>
-      <p className="mt-1 max-w-2xl text-sm opacity-80">{labels.workspaceHelp}</p>
+      <p className="mt-1 max-w-2xl text-sm text-muted-foreground">{labels.workspaceHelp}</p>
       {showSelectionRequired ? (
         <Alert variant="warning" role="alert" className="mt-4"><span>{labels.selectionRequired}</span></Alert>
       ) : null}
@@ -256,7 +256,7 @@ function AIPreferencesEditor({ workspaceId, workspaceName }: { workspaceId: numb
                 ...approvedModels.map((option) => ({ value: option.model, label: option.model })),
               ]}
             />
-            <p id="ai-pref-workspace-help" className="mt-1 text-sm opacity-80">{labels.workspaceHelp}</p>
+            <p id="ai-pref-workspace-help" className="mt-1 text-sm text-muted-foreground">{labels.workspaceHelp}</p>
           </div>
           {selectedModel && reasoningLevels.length > 0 ? (
             <div>
@@ -273,15 +273,15 @@ function AIPreferencesEditor({ workspaceId, workspaceName }: { workspaceId: numb
               />
             </div>
           ) : selectedModel ? (
-            <p className="text-sm opacity-80">{labels.standardReasoning}</p>
+            <p className="text-sm text-muted-foreground">{labels.standardReasoning}</p>
           ) : null}
           <dl className="grid gap-2 text-sm sm:grid-cols-2">
             <div>
-              <dt className="opacity-80">{labels.savedSelection}</dt>
+              <dt className="text-muted-foreground">{labels.savedSelection}</dt>
               <dd className="break-all font-medium">{preferences.selectionState === 'ok' ? `${preferences.model}${preferences.reasoningLevel ? ` / ${preferences.reasoningLevel}` : ''}` : preferences.selectionState === 'selection_required' ? labels.selectionRequired : preferences.defaultModel ? `${preferences.defaultModel}${preferences.defaultReasoningLevel ? ` / ${preferences.defaultReasoningLevel}` : ''}` : labels.standardReasoning}</dd>
             </div>
             <div>
-              <dt className="opacity-80">{labels.currentSelection}</dt>
+              <dt className="text-muted-foreground">{labels.currentSelection}</dt>
               <dd className="break-all font-medium">{selectedModel ? `${selectedModel}${selectedReasoning ? ` / ${selectedReasoning}` : ''}` : labels.selectModel}</dd>
             </div>
           </dl>

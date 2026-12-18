@@ -53,7 +53,7 @@ export function FilterCondition({ field, operator, value, onRemove, removeLabel 
   removeLabel?: string
 }) {
   return (
-    <div className="grid min-w-0 gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,1fr)_auto] sm:items-end">
+    <div className="grid min-w-0 gap-2 sm:grid-cols-filter-condition sm:items-end">
       <div className="min-w-0">{field}</div>
       <div className="min-w-0">{operator}</div>
       <div className="min-w-0">{value}</div>

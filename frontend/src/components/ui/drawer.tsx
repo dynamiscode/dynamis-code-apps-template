@@ -61,10 +61,10 @@ function Drawer({
         data-slot="drawer-content"
         className={cn(
           'group flex max-h-full flex-col overflow-hidden border border-border bg-surface-raised text-foreground shadow-pop',
-          'data-[side=bottom]:max-h-[85dvh] data-[side=bottom]:w-full data-[side=bottom]:rounded-t-lg',
-          'data-[side=top]:max-h-[85dvh] data-[side=top]:w-full data-[side=top]:rounded-b-lg',
-          'data-[side=left]:h-full data-[side=left]:w-64 data-[side=left]:max-w-[85vw] data-[side=left]:rounded-r-lg',
-          'data-[side=right]:h-full data-[side=right]:w-64 data-[side=right]:max-w-[85vw] data-[side=right]:rounded-l-lg',
+          'data-[side=bottom]:max-h-(--max-height-overlay) data-[side=bottom]:w-full data-[side=bottom]:rounded-t-lg',
+          'data-[side=top]:max-h-(--max-height-overlay) data-[side=top]:w-full data-[side=top]:rounded-b-lg',
+          'data-[side=left]:h-full data-[side=left]:w-64 data-[side=left]:max-w-(--max-width-overlay) data-[side=left]:rounded-r-lg',
+          'data-[side=right]:h-full data-[side=right]:w-64 data-[side=right]:max-w-(--max-width-overlay) data-[side=right]:rounded-l-lg',
           contentClassName,
         )}
       >

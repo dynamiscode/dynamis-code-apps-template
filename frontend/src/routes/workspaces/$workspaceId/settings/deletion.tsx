@@ -341,27 +341,27 @@ function DeletionPreview(props: DeletionPreviewProps) {
                 <h4 className="font-semibold">{labels[`control_${detail.kind}`] ?? detail.kind}</h4>
                 <dl className="mt-2 grid gap-2">
                   <div>
-                    <dt className="text-sm opacity-70">{labels.affectedWorkspace}</dt>
+                    <dt className="text-sm text-muted-foreground">{labels.affectedWorkspace}</dt>
                     <dd className="break-words">{detail.workspaceName}</dd>
                   </div>
                   <div>
-                    <dt className="text-sm opacity-70">{labels.resource}</dt>
+                    <dt className="text-sm text-muted-foreground">{labels.resource}</dt>
                     <dd className="break-words">{controlResource(labels, detail)}</dd>
                   </div>
                   {value !== null ? (
                     <div>
-                      <dt className="text-sm opacity-70">{labels.value}</dt>
+                      <dt className="text-sm text-muted-foreground">{labels.value}</dt>
                       <dd className="break-words">{value}</dd>
                     </div>
                   ) : null}
                   {detail.source !== '' ? (
                     <div>
-                      <dt className="text-sm opacity-70">{labels.source}</dt>
+                      <dt className="text-sm text-muted-foreground">{labels.source}</dt>
                       <dd className="break-words">{detail.source}</dd>
                     </div>
                   ) : null}
                   <div>
-                    <dt className="text-sm opacity-70">{labels.effect}</dt>
+                    <dt className="text-sm text-muted-foreground">{labels.effect}</dt>
                     <dd>{labels[`effect_${detail.effect}`] ?? detail.effect}</dd>
                   </div>
                 </dl>
@@ -375,9 +375,9 @@ function DeletionPreview(props: DeletionPreviewProps) {
         {labels.deadline}:{' '}
         <time dateTime={preview.recoveryDeadline}>{formatTime(locale, preview.recoveryDeadline)}</time>
       </p>
-      <p className="mt-1 text-sm opacity-80">{labels.deadlineNote}</p>
+      <p className="mt-1 text-sm text-muted-foreground">{labels.deadlineNote}</p>
       <p className="mt-2">{labels.promotion}</p>
-      <p className="mt-2 text-sm opacity-80">{labels.scheduleNote}</p>
+      <p className="mt-2 text-sm text-muted-foreground">{labels.scheduleNote}</p>
 
       {preview.scheduledAt ? (
         <div className="mt-4 flex flex-col gap-2">

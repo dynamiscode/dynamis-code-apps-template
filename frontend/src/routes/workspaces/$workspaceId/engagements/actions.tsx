@@ -237,7 +237,7 @@ function DueActionsPage() {
   // prefetched through queryClient.query.
   if (!Number.isInteger(workspaceIdNum) || workspaceIdNum <= 0) {
     return loaderData.status === 'denied' ? (
-      <StatePage headingId="due-actions-denied-heading" title={labels.denied} text={labels.deniedBody} sectionClassName="flex min-w-0 flex-col rounded-2xl bg-background p-5 shadow-xl" innerClassName="">
+      <StatePage headingId="due-actions-denied-heading" title={labels.denied} text={labels.deniedBody} sectionClassName="flex min-w-0 flex-col rounded-2xl bg-background p-5 shadow-card" innerClassName="">
         <a className="mt-4 underline underline-offset-2 w-fit" href={`/workspaces/${encodeURIComponent(params.workspaceId)}/engagements`}>{labels.back}</a>
       </StatePage>
     ) : null

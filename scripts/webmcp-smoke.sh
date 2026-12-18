@@ -11,7 +11,7 @@ trap cleanup EXIT INT TERM
 bin="${BROWSER_SMOKE_BIN_DIR:-$work/bin}"
 if [ -z "${BROWSER_SMOKE_BIN_DIR:-}" ]; then
   mkdir -p "$bin"
-  go build -o "$bin/" ./cmd/server ./cmd/bootstrap-admin ./cmd/browsersmoke ./cmd/webmcpfixture
+  go build -o "$bin/" ./cmd/server ./cmd/bootstrap-admin ./cmd/webmcpfixture
 fi
 BOOTSTRAP_ADMIN_PASSWORD=webmcp-password-123 DATABASE_DRIVER=sqlite SQLITE_PATH="$work/app.db" \
   "$bin/bootstrap-admin" -email webmcp@example.com -workspace WebMCP >/dev/null
@@ -33,9 +33,8 @@ function finish(code) {
   clearTimeout(timer)
   clearTimeout(retryTimer)
   request?.destroy()
-  browser?.kill('SIGTERM')
   if (code !== 0 && log) process.stderr.write(log)
-  const children = [frontend, server].filter((child) => child?.pid && child.exitCode === null && child.signalCode === null)
+  const children = [browser, frontend, server].filter((child) => child?.pid && child.exitCode === null && child.signalCode === null)
   if (children.length === 0) return clean()
   let remaining = children.length
   for (const child of children) {
@@ -98,7 +97,9 @@ reservation.listen(0, '127.0.0.1', () => {
             process.stderr.write('Frontend security headers missing\n'); return finish(1)
           }
           clearTimeout(timer)
-          browser = spawn(path.join(bin, 'browsersmoke'), ['-mode', 'webmcp'], {
+          const browserCommand = process.env.WEBMCP_BROWSER_BIN || process.execPath
+          const browserArgs = process.env.WEBMCP_BROWSER_BIN ? [] : [path.join(root, 'frontend', 'webmcp-smoke.mjs')]
+          browser = spawn(browserCommand, browserArgs, {
             env: { ...process.env, WEBMCP_BASE_URL: origin, WEBMCP_EMAIL: 'webmcp@example.com', WEBMCP_PASSWORD: 'webmcp-password-123',
               WEBMCP_WORKSPACE_ID: String(JSON.parse(fs.readFileSync(path.join(work, 'fixture.json'), 'utf8')).workspaceId) },
             stdio: 'inherit',

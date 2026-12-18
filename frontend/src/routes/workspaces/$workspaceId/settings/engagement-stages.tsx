@@ -666,7 +666,7 @@ function EngagementStagesContent({ workspaceIdNum, loaderData }: { workspaceIdNu
                 onCreate={() => { void navigate({ to: '/workspaces/$workspaceId/engagements/new', params: { workspaceId: params.workspaceId } }) }}
               />
             ) : (
-              <p className="text-sm opacity-80">{labels.none}</p>
+              <p className="text-sm text-muted-foreground">{labels.none}</p>
             )}
             <div className="flex flex-col gap-2">{notices}</div>
           </div>
@@ -697,7 +697,7 @@ function EngagementStagesContent({ workspaceIdNum, loaderData }: { workspaceIdNu
                 {archivedStages.length === 0 ? (
                   <div className="flex flex-col gap-4">
                     <div className="flex flex-col gap-2">{notices}</div>
-                    <p className="text-sm opacity-80">{labels.filteredEmpty}</p>
+                    <p className="text-sm text-muted-foreground">{labels.filteredEmpty}</p>
                   </div>
                 ) : (
                   <StageEditor

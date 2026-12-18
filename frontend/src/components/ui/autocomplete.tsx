@@ -178,7 +178,7 @@ function Autocomplete({
       </div>
       <AutocompleteContent
         className={cn(
-          'z-50 max-h-[min(20rem,var(--available-height,20rem))] min-w-[min(100%,var(--anchor-width,10rem))] overflow-y-auto rounded-md border border-border bg-surface-raised p-1 text-foreground shadow-pop',
+          'popup-anchor-size z-50 overflow-y-auto rounded-md border border-border bg-surface-raised p-1 text-foreground shadow-pop',
           contentClassName,
         )}
       >

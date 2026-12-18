@@ -235,15 +235,15 @@ function ClientDetailPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <section className="relative overflow-hidden rounded-2xl bg-[oklch(16%_0.006_70)] p-6 text-[oklch(94%_0.006_80)] sm:p-8">
-        <div aria-hidden className="absolute -right-20 -top-24 size-80 rounded-full bg-[radial-gradient(closest-side,oklch(76%_0.17_76/0.28),transparent)]" />
+      <section className="relative overflow-hidden rounded-2xl bg-hero-bg p-6 text-hero-text sm:p-8">
+        <div aria-hidden className="absolute -right-20 -top-24 size-80 rounded-full bg-hero-glow" />
         <div className="relative flex flex-col gap-2">
-          <p><a href={`${base}/clients`} className="text-sm font-medium text-[oklch(76%_0.17_76)] underline underline-offset-2">{labels.back}</a></p>
+          <p><a href={`${base}/clients`} className="text-sm font-medium text-hero-accent underline underline-offset-2">{labels.back}</a></p>
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="flex min-w-0 flex-col gap-2">
-              <h1 className="min-w-0 break-words text-[1.75rem] leading-tight font-semibold tracking-tight">{context.client.displayName}</h1>
+              <h1 className="min-w-0 break-words text-stat leading-tight font-semibold tracking-tight">{context.client.displayName}</h1>
               {context.client.email || context.client.phone ? (
-                <p className="max-w-xl text-base opacity-80">{[context.client.email, context.client.phone].filter(Boolean).join(' · ')}</p>
+                <p className="max-w-xl text-base text-hero-text/80">{[context.client.email, context.client.phone].filter(Boolean).join(' · ')}</p>
               ) : null}
             </div>
             <div className="flex flex-wrap gap-2">

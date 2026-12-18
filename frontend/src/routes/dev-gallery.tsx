@@ -729,7 +729,7 @@ function GalleryPage() {
             <SdkDialogContent
               data-verify="dialog-viewport-content"
               initialFocus="content"
-              className="relative mx-auto my-8 w-[calc(100%-2rem)] max-w-lg rounded-lg border border-border bg-surface-raised text-foreground shadow-pop max-sm:my-0 max-sm:w-full max-sm:rounded-b-none max-sm:rounded-t-lg"
+              className="relative mx-auto my-8 w-(--width-dialog-inset) max-w-lg rounded-lg border border-border bg-surface-raised text-foreground shadow-pop max-sm:my-0 max-sm:w-full max-sm:rounded-b-none max-sm:rounded-t-lg"
             >
               <span aria-hidden="true" className="mx-auto mt-2 hidden h-1 w-9 rounded-full bg-muted-foreground/40 max-sm:block" />
               <div className="flex flex-col gap-4 p-6">

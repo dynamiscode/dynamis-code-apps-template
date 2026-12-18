@@ -43,6 +43,7 @@ server.listen(Number(port), host, () => {
 });
 `);
   executable("browsersmoke", `#!/usr/bin/env node
+if (process.env.FAIL_BROWSER) { console.error('browser failed'); process.exit(7); }
 require('node:http').get(process.env.WEBMCP_BASE_URL + '/health/ready', response => {
   let body = '';
   response.on('data', chunk => body += chunk);
@@ -52,7 +53,7 @@ require('node:http').get(process.env.WEBMCP_BASE_URL + '/health/ready', response
   const record = join(dir, "record");
   const frontendRecord = join(dir, "frontend-record");
   const run = (extra = {}) => new Promise((resolve, reject) => {
-    const child = spawn("sh", [script], { env: { ...process.env, BROWSER_SMOKE_BIN_DIR: bin, WEBMCP_FRONTEND_BIN: join(bin, "frontend"), RECORD: record, FRONTEND_RECORD: frontendRecord, WEBMCP_PORT: "", ...extra } });
+    const child = spawn("sh", [script], { env: { ...process.env, BROWSER_SMOKE_BIN_DIR: bin, WEBMCP_FRONTEND_BIN: join(bin, "frontend"), WEBMCP_BROWSER_BIN: join(bin, "browsersmoke"), RECORD: record, FRONTEND_RECORD: frontendRecord, WEBMCP_PORT: "", ...extra } });
     let stdout = "", stderr = "";
     child.stdout.on("data", chunk => stdout += chunk);
     child.stderr.on("data", chunk => stderr += chunk);
@@ -72,6 +73,15 @@ require('node:http').get(process.env.WEBMCP_BASE_URL + '/health/ready', response
   const frontendPIDs = readFileSync(frontendRecord, "utf8").trim().split("\n").map(Number);
   assert.equal(frontendPIDs.length, 2);
   for (const pid of frontendPIDs) assert.throws(() => process.kill(pid, 0), { code: "ESRCH" });
+
+  const browserFailure = await run({ FAIL_BROWSER: "1" });
+  assert.equal(browserFailure.code, 7);
+  assert.match(browserFailure.stderr, /browser failed/);
+  const browserFailureServer = JSON.parse(readFileSync(record, "utf8").trim().split("\n").at(-1));
+  assert.equal(existsSync(browserFailureServer.work), false);
+  assert.throws(() => process.kill(browserFailureServer.pid, 0), { code: "ESRCH" });
+  const browserFailureFrontend = Number(readFileSync(frontendRecord, "utf8").trim().split("\n").at(-1));
+  assert.throws(() => process.kill(browserFailureFrontend, 0), { code: "ESRCH" });
 
   const foreign = http.createServer((req, res) => res.end("foreign"));
   await new Promise(resolve => foreign.listen(0, "127.0.0.1", resolve));

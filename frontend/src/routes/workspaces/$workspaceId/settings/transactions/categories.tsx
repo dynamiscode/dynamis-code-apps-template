@@ -330,7 +330,7 @@ function ExpenseCategoriesContent({ workspaceIdNum, loaderData }: { workspaceIdN
 
         {context?.canRead ? (
           context.categories.length === 0 ? (
-            <p className="mt-4 text-sm opacity-80">{labels.none}</p>
+            <p className="mt-4 text-sm text-muted-foreground">{labels.none}</p>
           ) : (
             <ul className="settings-records mt-4 grid list-none gap-4 p-0">
               {context.categories.map((item) => {

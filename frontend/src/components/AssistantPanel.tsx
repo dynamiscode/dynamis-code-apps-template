@@ -1479,7 +1479,7 @@ export function AssistantPanel({
       style={{ ['--assistant-panel-width' as string]: `${panelWidth}px` }}
       className={cn(
         'fixed inset-0 z-50 flex flex-col overflow-hidden bg-background text-foreground outline-none',
-        'lg:left-auto lg:top-(--topbar-h) lg:right-0 lg:bottom-0 lg:z-20 lg:w-[var(--assistant-panel-width)] lg:max-w-[50vw] lg:border-l lg:border-border',
+        'lg:left-auto lg:top-(--topbar-h) lg:right-0 lg:bottom-0 lg:z-20 lg:w-(--assistant-panel-width) lg:max-w-(--max-width-assistant-panel) lg:border-l lg:border-border',
       )}
     >
       <div
@@ -1898,7 +1898,7 @@ export function AssistantPanel({
                 void onSend()
               }
             }}
-            className="min-h-11 max-h-40 w-full overflow-y-auto whitespace-pre-wrap break-words px-1 py-1 text-sm outline-none empty:before:pointer-events-none empty:before:text-muted-foreground empty:before:content-[attr(data-placeholder)]"
+            className="min-h-11 max-h-40 w-full overflow-y-auto whitespace-pre-wrap break-words px-1 py-1 text-sm outline-none empty:before:pointer-events-none empty:before:text-muted-foreground empty:before:placeholder-content"
           />
           <div className="mt-1 flex min-w-0 items-center gap-0.5">
             {context?.canUse && allowedModels.length > 0 ? (() => {
@@ -1919,7 +1919,7 @@ export function AssistantPanel({
               )
               const locked = selectionBusy || busy !== null || active
               if (locked) {
-                return <span className="flex min-h-8 min-w-0 items-center px-2 py-1 text-xs opacity-60">{trigger}</span>
+                return <span className="flex min-h-8 min-w-0 items-center px-2 py-1 text-xs text-muted-foreground">{trigger}</span>
               }
               return (
                 <Menu
@@ -2004,7 +2004,7 @@ export function AssistantPanel({
                 <li key={entry.action} className="break-words">{entry.title} — {entry.riskClass}</li>
               ))}
             </ul>
-            <p className="mt-2 break-words text-sm opacity-80">{labels.exceptionScopeNote}</p>
+            <p className="mt-2 break-words text-sm text-muted-foreground">{labels.exceptionScopeNote}</p>
           </>
         ) : null}
         <p className="break-words text-sm font-medium">

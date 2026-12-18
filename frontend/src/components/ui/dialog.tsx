@@ -22,7 +22,7 @@ import { buttonVariants } from './button'
 // SDK-108 (dev-gallery spike): parity holds, no named gain — deferred
 // until the part is @stable and a caller needs whole-dialog scroll.
 const dialogVariants = cva(
-  'ui-dialog fixed inset-0 z-50 m-auto h-fit max-h-dvh w-full overflow-y-auto rounded-b-lg rounded-t-lg border border-border bg-surface-raised p-0 text-foreground shadow-pop max-sm:inset-x-0 max-sm:bottom-0 max-sm:top-auto max-sm:m-0 max-sm:max-h-[85dvh] max-sm:w-full max-sm:rounded-b-none max-sm:rounded-t-lg',
+  'ui-dialog fixed inset-0 z-50 m-auto h-fit max-h-dvh w-full overflow-y-auto rounded-b-lg rounded-t-lg border border-border bg-surface-raised p-0 text-foreground shadow-pop max-sm:inset-x-0 max-sm:bottom-0 max-sm:top-auto max-sm:m-0 max-sm:max-h-(--max-height-overlay) max-sm:w-full max-sm:rounded-b-none max-sm:rounded-t-lg',
   {
     variants: {
       size: {

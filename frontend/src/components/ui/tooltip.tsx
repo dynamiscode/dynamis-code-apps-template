@@ -62,7 +62,7 @@ function Tooltip({
       >
         {label}
         {shortcut ? (
-          <TooltipShortcut className="ml-1.5 font-medium opacity-80" />
+          <TooltipShortcut className="ml-1.5 font-medium text-background/80" />
         ) : null}
       </TooltipContent>
     </TooltipPrimitive>

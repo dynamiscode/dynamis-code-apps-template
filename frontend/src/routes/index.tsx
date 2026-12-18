@@ -172,8 +172,8 @@ function WorkspaceSelection() {
 
   if (shell.workspaces.length > 1 || (shell.workspaces.length === 1 && workspacesParam === '1')) {
     return (
-      <CardShell headingId="workspace-picker-heading" title={labels.chooseWorkspace} sectionClassName="rounded-lg border border-input bg-background shadow-xl" innerClassName="p-6 sm:p-8">
-            <p id="workspace-picker-hint" className="mt-1 text-sm opacity-80">{labels.chooseHint}</p>
+      <CardShell headingId="workspace-picker-heading" title={labels.chooseWorkspace} sectionClassName="rounded-lg border border-input bg-background shadow-card" innerClassName="p-6 sm:p-8">
+            <p id="workspace-picker-hint" className="mt-1 text-sm text-muted-foreground">{labels.chooseHint}</p>
             <ul
               role="listbox"
               aria-labelledby="workspace-picker-heading"
@@ -194,7 +194,7 @@ function WorkspaceSelection() {
                   >
                     <span className="min-w-0">
                       <strong className="block truncate">{workspace.name}</strong>
-                      <span className="text-sm opacity-70">
+                      <span className="text-sm text-muted-foreground">
                         {labels.role}: {workspace.role}
                       </span>
                     </span>
@@ -208,7 +208,7 @@ function WorkspaceSelection() {
   }
 
   return (
-    <CardShell headingId="workspace-empty-heading" title={labels.noWorkspace} sectionClassName="rounded-lg border border-input bg-background shadow-xl" innerClassName="p-6 sm:p-8">
+    <CardShell headingId="workspace-empty-heading" title={labels.noWorkspace} sectionClassName="rounded-lg border border-input bg-background shadow-card" innerClassName="p-6 sm:p-8">
           <p className="mt-1">{canCreate ? labels.noWorkspaceBody : labels.noWorkspaceNoCreate}</p>
           <p className="mt-1">
             <Link className="underline underline-offset-4" to="/workspaces/recoverable">{labels.recoverDeleted}</Link>

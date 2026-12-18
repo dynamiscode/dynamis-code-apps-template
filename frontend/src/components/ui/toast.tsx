@@ -20,7 +20,7 @@ export function ToastHost() {
       {(toastData) => (
         <SdkToast
           data-slot="toast"
-          className="flex max-w-[calc(100%-2rem)] items-center gap-3 rounded-full border border-border bg-surface-raised py-2 pl-4 pr-2 text-sm shadow-pop"
+          className="flex max-w-(--max-width-toast) items-center gap-3 rounded-full border border-border bg-surface-raised py-2 pl-4 pr-2 text-sm shadow-pop"
         >
           <ToastTitle className="min-w-0" />
           {toastData.action ? (

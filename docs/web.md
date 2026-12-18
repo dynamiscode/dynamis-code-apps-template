@@ -24,7 +24,7 @@ The [route inventory](tanstack-route-inventory.md) records the former Go page fa
 
 ## Browser journey coverage reconciliation
 
-`make accessibility-smoke` checks the configured TanStack journeys in English and Spanish. `make browser-regression` runs the SSR browser cases in `internal/ssrtest`, including selected root and generated-app authentication, invitation, workspace settings, and email validation journeys. These checks do not cover every route, role, or failure state. See [accessibility](accessibility.md) for the checks and their limits.
+`make accessibility-smoke` checks the configured TanStack journeys in English and Spanish. `make browser-regression` runs the frontend SSR browser cases, including selected root and generated-app authentication, invitation, workspace settings, and email validation journeys. These checks do not cover every route, role, or failure state. See [accessibility](accessibility.md) for the checks and their limits.
 
 ## WebMCP progressive enhancement
 

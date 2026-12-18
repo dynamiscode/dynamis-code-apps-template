@@ -380,7 +380,7 @@ function WorkspaceGeneralSettingsContent({ routeWorkspaceId }: { routeWorkspaceI
                 ))}
               </ul>
             ) : (
-              <p className="mt-4 text-sm opacity-80">{labels.notificationsEmpty}</p>
+              <p className="mt-4 text-sm text-muted-foreground">{labels.notificationsEmpty}</p>
             )}
 
             <form method="post" onSubmit={(event) => { event.preventDefault(); void notificationForm.handleSubmit() }} aria-busy={savingNotification}><notificationForm.AppForm>

@@ -921,7 +921,7 @@ function WorkspaceClientsPage() {
               })}
             </ul>
           ) : null}
-          {addingCondition ? <div className="grid gap-2 sm:grid-cols-[1fr_1fr_1fr_auto] sm:items-end">
+          {addingCondition ? <div className="grid gap-2 sm:grid-cols-condition-editor sm:items-end">
             <noscript><p>{labels.configureHelp}</p></noscript>
             <div>
               <label htmlFor="filter-field" className="block font-medium">

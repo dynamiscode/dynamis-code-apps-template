@@ -166,7 +166,7 @@ function ReminderAuthorityContent({ routeWorkspaceId }: { routeWorkspaceId: numb
       <div className="flex flex-col gap-8">
         <header>
           <h1 className={headingPageClass}>{labels.title}</h1>
-          <p className="mt-1 text-sm opacity-80">{labels.settings}</p>
+          <p className="mt-1 text-sm text-muted-foreground">{labels.settings}</p>
         </header>
         <Alert variant="warning" role="alert" ><span>{labels.unavailable}</span></Alert>
       </div>

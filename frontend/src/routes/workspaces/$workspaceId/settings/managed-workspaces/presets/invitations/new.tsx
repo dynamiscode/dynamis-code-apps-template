@@ -308,7 +308,7 @@ function PresetInvitationContent({ routeWorkspaceId }: { routeWorkspaceId: numbe
     <div className={pageStackClass}>
       <header>
         <h1 ref={headingRef} tabIndex={-1} className={headingPageClass}>{labels.title}</h1>
-        <p className="mt-1 text-sm opacity-80">{context.workspaceName} · {labels.subtitle}</p>
+        <p className="mt-1 text-sm text-muted-foreground">{context.workspaceName} · {labels.subtitle}</p>
       </header>
 
       {!context.modeEnabled ? <p role="status" className="text-sm">{labels.singleMode}</p> : null}

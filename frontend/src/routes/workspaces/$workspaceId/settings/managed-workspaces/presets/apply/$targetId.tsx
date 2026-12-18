@@ -376,7 +376,7 @@ function PresetApplyContent({ workspaceId, targetId }: { workspaceId: number; ta
         <p className="mt-2">
           {labels.target.replace('{{workspace}}', context.targetName)}
         </p>
-        <p className="mt-1 text-sm opacity-80">{labels.customizeHelp}</p>
+        <p className="mt-1 text-sm text-muted-foreground">{labels.customizeHelp}</p>
       </header>
 
       {error ? (
@@ -448,7 +448,7 @@ function PresetApplyContent({ workspaceId, targetId }: { workspaceId: number; ta
             </p>
             <p className={MUTED_TEXT}>{labels.resetHelp}</p>
             {review.connection ? (
-              <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-4">
+              <dl className="mt-2 grid grid-cols-label-value gap-x-4">
                 <dt className="font-semibold">{labels.provider}</dt>
                 <dd className="min-w-0 break-all">{review.connection.provider}</dd>
                 <dt className="font-semibold">{labels.senderAddress}</dt>

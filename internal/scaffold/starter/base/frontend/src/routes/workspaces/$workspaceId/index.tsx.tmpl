@@ -88,7 +88,7 @@ function WorkspaceHomePage() {
   return (
     <div className="flex flex-col gap-8">
       <header>
-        <h1 className="text-2xl font-bold">{home.workspaceName || labels.home}</h1>
+        <h1 data-workspace-home className="text-2xl font-bold">{home.workspaceName || labels.home}</h1>
         {home.actionsAvailable ? (
           <p className="mt-1 text-sm tabular-nums">
             {home.overdueCount} {labels.overdue!.toLowerCase()} · {home.todayCount} {labels.dueToday!.toLowerCase()}
@@ -214,7 +214,7 @@ function WorkspaceHomePage() {
   const base = `/workspaces/${landing.workspaceId}`
   return (
     <div className="flex flex-col gap-4">
-      <h1 className="text-2xl font-bold">{landing.workspaceName || (spanish ? 'Inicio' : 'Home')}</h1>
+      <h1 data-workspace-home className="text-2xl font-bold">{landing.workspaceName || (spanish ? 'Inicio' : 'Home')}</h1>
       <nav aria-label={spanish ? 'Accesos directos' : 'Shortcuts'}>
         <ul className="flex w-full max-w-xs flex-col gap-1 rounded-sm bg-background p-2 [&_a]:block [&_a]:rounded-sm [&_a]:px-3 [&_a]:py-2 [&_a:hover]:bg-muted [&_a:focus-visible]:outline-2">
 {{if .Files}}          {landing.features.files && landing.permissions.includes('files:read') ? <li><a href={`${base}/files`}>{spanish ? 'Archivos' : 'Files'}</a></li> : null}

@@ -166,7 +166,7 @@ function ManagedFeaturesContent({ workspaceId, targetId }: { workspaceId: number
         {context.targetName ? (
           <p className="mt-2">{labels.workspace.replace('{{workspace}}', context.targetName)}</p>
         ) : null}
-        <p className="mt-1 text-sm opacity-80">{labels.explanation}</p>
+        <p className="mt-1 text-sm text-muted-foreground">{labels.explanation}</p>
       </header>
 
       {search.error ? <p role="alert" className={alertVariants({ variant: 'destructive' })}>{search.error === 'managed-feature-stale' ? labels.stale : labels.failed}</p> : null}

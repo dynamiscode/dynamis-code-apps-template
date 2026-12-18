@@ -7,12 +7,150 @@ import (
 	"go/parser"
 	"go/token"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
 )
+
+func TestGeneratedAccessibilitySmokeRejectsUnsafeConfiguration(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node is not installed")
+	}
+	destination := filepath.Join(t.TempDir(), "app")
+	input := validInput(destination)
+	input.Capabilities = append(input.Capabilities, CapabilityAI)
+	if err := Generate(context.Background(), input); err != nil {
+		t.Fatal(err)
+	}
+	runner := filepath.Join(destination, "frontend", "accessibility-smoke.mjs")
+	for _, tc := range []struct {
+		name string
+		env  []string
+		want string
+	}{
+		{"missing credentials", []string{}, "A11Y_BASE_URL, A11Y_EMAIL, and A11Y_PASSWORD are required"},
+		{"insecure origin", []string{"A11Y_BASE_URL=http://example.com", "A11Y_EMAIL=user@example.com", "A11Y_PASSWORD=secret"}, "A11Y_BASE_URL must be an HTTPS origin"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cmd := exec.Command(node, runner)
+			cmd.Env = tc.env
+			output, err := cmd.CombinedOutput()
+			if err == nil || !strings.Contains(string(output), tc.want) {
+				t.Fatalf("runner output = %q, error = %v; want rejection containing %q", output, err, tc.want)
+			}
+		})
+	}
+}
+
+func TestGeneratedAccessibilitySmokeRequiresWorkspaceHome(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node is not installed")
+	}
+
+	for _, variant := range []struct {
+		name         string
+		capabilities []CapabilityID
+	}{
+		{"minimal", []CapabilityID{CapabilityCore, CapabilityIdentity}},
+		{"clients", []CapabilityID{CapabilityCore, CapabilityIdentity, CapabilityAgent, CapabilityClients}},
+	} {
+		t.Run(variant.name, func(t *testing.T) {
+			destination := filepath.Join(t.TempDir(), "app")
+			input := validInput(destination)
+			input.Capabilities = variant.capabilities
+			if err := Generate(context.Background(), input); err != nil {
+				t.Fatal(err)
+			}
+			frontend := filepath.Join(destination, "frontend")
+			modules := map[string]string{
+				"playwright": `
+let currentURL = 'http://localhost/login'
+const page = {
+  setDefaultTimeout() {},
+  async goto(url) { currentURL = url },
+  url() { return currentURL },
+  locator(selector) {
+    return {
+      first() { return this },
+      async waitFor() {
+        if (selector === '#email') return
+        const heading = process.env.SMOKE_HEADING
+        if (selector === 'h1' || (selector === 'h1[data-workspace-home]' && heading === 'success')) return
+        console.error('workspace heading not found')
+        throw new Error('workspace heading not found')
+      },
+    }
+  },
+  async addScriptTag() {},
+  async evaluate(fn) { return fn.toString().includes('axe.run') ? [] : false },
+  async setViewportSize() {},
+  async waitForFunction() {},
+  async fill() {},
+  async click() { currentURL = 'http://localhost/workspaces/test' },
+  async waitForURL(predicate) {
+    if (!predicate(new URL(currentURL))) throw new Error('unexpected workspace URL')
+  },
+}
+export const chromium = {
+  async launch() {
+    return {
+      async newContext() {
+        return {
+          async newPage() { return page },
+          on() {},
+          async route() {},
+          async routeWebSocket() {},
+          async newCDPSession() { return { async send() {}, on() {} } },
+        }
+      },
+      async close() {},
+    }
+  },
+}
+`,
+				"axe-core": `export default { source: '' }`,
+			}
+			for name, source := range modules {
+				dir := filepath.Join(frontend, "node_modules", name)
+				if err := os.MkdirAll(dir, 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(dir, "package.json"), []byte(`{"type":"module","main":"index.js"}`), 0o644); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(dir, "index.js"), []byte(source), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			for _, tc := range []struct {
+				heading string
+				success bool
+			}{
+				{"success", true},
+				{"signed-out", false},
+				{"forbidden", false},
+			} {
+				t.Run(tc.heading, func(t *testing.T) {
+					cmd := exec.Command(node, filepath.Join(frontend, "accessibility-smoke.mjs"))
+					cmd.Env = append(os.Environ(), "A11Y_BASE_URL=http://localhost", "A11Y_EMAIL=user@example.com", "A11Y_PASSWORD=secret", "SMOKE_HEADING="+tc.heading)
+					output, err := cmd.CombinedOutput()
+					passed := strings.Contains(string(output), "Login and workspace accessibility smoke passed")
+					missingHeading := strings.Contains(string(output), "workspace heading not found")
+					if (err == nil) != tc.success || passed != tc.success || missingHeading == tc.success ||
+						!strings.Contains(string(output), "login: 0 critical/serious violations") {
+						t.Fatalf("runner output = %q, error = %v; want success = %v", output, err, tc.success)
+					}
+				})
+			}
+		})
+	}
+}
 
 func TestGeneratedCatalogRegistrationSelectsOneScheduleListAdapter(t *testing.T) {
 	content, err := starter.ReadFile("starter/base/internal/appmodules/generated/modules.go.tmpl")

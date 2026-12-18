@@ -2,7 +2,7 @@ GOVULNCHECK_VERSION ?= v1.7.0
 ACTIONLINT_VERSION ?= v1.7.12
 GITLEAKS_VERSION ?= v8.30.1
 
-.PHONY: setup setup-hooks fmt-check lint test ci-local vet race deps-check secret-check vuln-check workflow-check fuzz-smoke generate-check build frontend-build frontend-check frontend-dev image docker-smoke accessibility-smoke browser-smoke browser-regression browser-compile-check webmcp-smoke starter-webmcp-smoke scaffold-smoke scaffold-preflight scaffold-preflight-quick verify test-unit test-postgres test-postgres-routing logger-injection commit-msg-hook submitbutton-check
+.PHONY: setup setup-hooks fmt-check lint test ci-local vet race deps-check secret-check vuln-check workflow-check fuzz-smoke generate-check build frontend-build frontend-check frontend-test frontend-dev image docker-smoke accessibility-smoke browser-smoke browser-regression webmcp-smoke starter-webmcp-smoke scaffold-smoke scaffold-preflight scaffold-preflight-quick verify test-unit test-postgres test-postgres-routing logger-injection commit-msg-hook submitbutton-check
 
 setup: setup-hooks
 	test -f .env || cp .env.example .env
@@ -24,9 +24,8 @@ doc-links:
 	node --test scripts/check-formal-verification.test.mjs
 	node scripts/check-formal-verification.mjs
 
-test-unit:
+test-unit: frontend-test
 	node --test scripts/change-check.test.mjs
-	node --test frontend/src/webmcp.test.mjs
 	node --test scripts/pr-security-inventory.test.mjs
 	node --test scripts/webmcp-smoke.test.mjs
 	node --test scripts/table-browser-fixture.test.mjs
@@ -41,7 +40,7 @@ test-postgres:
 test-postgres-routing:
 	sh scripts/test-postgres-routing.sh
 
-lint: fmt-check vet doc-links logger-injection commit-msg-hook browser-compile-check migration-history-guard scaffold-preflight-quick frontend-check submitbutton-check
+lint: fmt-check vet doc-links logger-injection commit-msg-hook migration-history-guard scaffold-preflight-quick frontend-check submitbutton-check
 
 submitbutton-check:
 	./scripts/check-submitbutton-appform.sh
@@ -96,10 +95,13 @@ generate-check:
 
 
 frontend-build:
-	cd frontend && npm ci && node --test src/server/host-guard.test.mjs && npm run build
+	cd frontend && npm ci && npm run build
 
 frontend-check: frontend-build
 	cd frontend && npx tsc --noEmit
+
+frontend-test:
+	cd frontend && npm test
 
 frontend-dev:
 	cd frontend && npm run dev
@@ -119,17 +121,14 @@ starter-webmcp-smoke:
 	./scripts/starter-webmcp-smoke.sh
 
 accessibility-smoke:
+	cd frontend && node --test accessibility-origin-guard.test.mjs accessibility-smoke.test.mjs
 	./scripts/accessibility-smoke.sh
 
 browser-smoke: accessibility-smoke webmcp-smoke starter-webmcp-smoke browser-regression
 
 browser-regression:
-	go test -tags browser -count=1 -timeout 15m ./internal/ssrtest -run '^TestSSR(ClientCustomFieldSelectAtNarrowWidth|EmailProviderValidationWithoutJavaScript|InvitationDraftRecovery|InvitationProofNative|PasswordResetNative|RemainingNativeFormsNoJavaScript|SetupWizard|SignInNative|WorkspaceSettingsNative)$$'
-
-browser-compile-check:
-	@set -e; for package in ./cmd/browsersmoke ./cmd/webmcpfixture ./internal/ssrtest; do \
-		go test -tags browser -vet=off -c -o /dev/null "$$package"; \
-	done
+	cd frontend && node --test ssr-regression.test.mjs
+	cd frontend && bun test ./assistant-notes.integration.test.mjs
 
 scaffold-preflight:
 	go test ./internal/scaffold ./cmd/scaffold

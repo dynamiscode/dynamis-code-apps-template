@@ -130,23 +130,23 @@ function WorkspaceSettingsContent({ workspaceIdNum }: { workspaceIdNum: number }
 
   return (
     <div className="flex flex-col gap-8">
-      <section className="relative overflow-hidden rounded-2xl bg-[oklch(16%_0.006_70)] p-6 text-[oklch(94%_0.006_80)] sm:p-8">
+      <section className="relative overflow-hidden rounded-2xl bg-hero-bg p-6 text-hero-text sm:p-8">
         <div
           aria-hidden
-          className="absolute -right-20 -top-24 size-80 rounded-full bg-[radial-gradient(closest-side,oklch(76%_0.17_76/0.28),transparent)]"
+          className="absolute -right-20 -top-24 size-80 rounded-full bg-hero-glow"
         />
         <BrandMarkIcon
-          className="pointer-events-none absolute -bottom-8 -right-4 size-56 text-primary opacity-10"
+          className="pointer-events-none absolute -bottom-8 -right-4 size-56 text-primary/10"
         />
         <div className="relative flex flex-col gap-2">
-          <p className="flex items-center gap-2 text-sm font-medium text-[oklch(76%_0.17_76)]">
+          <p className="flex items-center gap-2 text-sm font-medium text-hero-accent">
             <Building2 size={16} aria-hidden />
             {landing.workspaceName}
           </p>
           <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">
             {labels.title}
           </h1>
-          <p className="max-w-xl text-base opacity-80">
+          <p className="max-w-xl text-base text-hero-text/80">
             {groupCount} {groupCount === 1 ? labels.areaAvailable : labels.areasAvailable}
             {roleLabel ? ` · ${roleLabel}` : null}
           </p>
@@ -175,13 +175,14 @@ function WorkspaceSettingsContent({ workspaceIdNum }: { workspaceIdNum: number }
                         <Link
                           to={target.to}
                           params={{ workspaceId: String(landing.workspaceId) }}
+                          activeOptions={{ exact: true }}
                           aria-current={active ? 'page' : undefined}
                           className={active ? 'font-semibold underline' : undefined}
                         >
                           {labels[group.labelKey]}
                         </Link>
                       </h2>
-                      <p className="mt-1 text-sm opacity-80">{labels[group.jobKey!]}</p>
+                      <p className="mt-1 text-sm text-muted-foreground">{labels[group.jobKey!]}</p>
                     </div>
                   </div>
                 </section>
@@ -201,6 +202,7 @@ function WorkspaceSettingsContent({ workspaceIdNum }: { workspaceIdNum: number }
                         <Link
                           to={target.to}
                           params={{ workspaceId: String(landing.workspaceId) }}
+                          activeOptions={{ exact: true }}
                           aria-current={active ? 'page' : undefined}
                           className={active ? 'font-semibold underline' : undefined}
                         >

@@ -262,7 +262,7 @@ function ClientFieldsContent({ workspaceIdNum, loaderData }: { workspaceIdNum: n
           </Alert>
         ) : null}
 
-        {readOnly ? <p className="mt-4 text-sm opacity-80">{labels.readOnly}</p> : null}
+        {readOnly ? <p className="mt-4 text-sm text-muted-foreground">{labels.readOnly}</p> : null}
 
         {context?.canCreate ? (
           <form method="post" className="mt-4 flex max-w-xl flex-col gap-3" noValidate aria-busy={creating} onSubmit={(event) => { event.preventDefault(); void createForm.handleSubmit() }}><createForm.AppForm>
@@ -329,7 +329,7 @@ function ClientFieldsContent({ workspaceIdNum, loaderData }: { workspaceIdNum: n
 
         {context?.canRead ? (
           fields.length === 0 ? (
-            <p className="mt-4 text-sm opacity-80">{labels.none}</p>
+            <p className="mt-4 text-sm text-muted-foreground">{labels.none}</p>
           ) : (
             <ul className="settings-records mt-4 grid list-none gap-4 p-0">
               {fields.map((field) => {
@@ -347,7 +347,7 @@ function ClientFieldsContent({ workspaceIdNum, loaderData }: { workspaceIdNum: n
                       <div className="mt-3">
                         <h3 className="font-medium">{labels.options}</h3>
                         {field.options.length === 0 ? (
-                          <p className="mt-1 text-sm opacity-80">{labels.optionNone}</p>
+                          <p className="mt-1 text-sm text-muted-foreground">{labels.optionNone}</p>
                         ) : (
                           <ul className="mt-2 grid list-none gap-2 p-0">
                             {field.options.map((option) => {

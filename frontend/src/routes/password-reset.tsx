@@ -88,7 +88,7 @@ function PasswordResetRequest() {
   }
 
   return (
-    <CardShell headingId="password-reset-heading" title="Reset password" sectionClassName="rounded-lg border border-input bg-background shadow-xl" innerClassName="p-6 sm:p-8">
+    <CardShell headingId="password-reset-heading" title="Reset password" sectionClassName="rounded-lg border border-input bg-background shadow-card" innerClassName="p-6 sm:p-8">
           {submitted ? (
             <div ref={sentRef} tabIndex={-1} className="mt-4 outline-none">
               <p className="mt-1">If an account exists, a password reset link was sent.</p>

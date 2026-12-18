@@ -82,30 +82,30 @@ export function HomeHero({
   }).format(now)
   const schedulingHref: string = `${base}/scheduling`
   const transactionsHref: string = `${base}/transactions`
-  const panelText = 'text-[oklch(94%_0.006_80)]'
+  const panelText = 'text-hero-text'
   return (
     <section
       className={cn(
-        'relative overflow-hidden rounded-2xl bg-[oklch(16%_0.006_70)] p-6 sm:p-8',
+        'relative overflow-hidden rounded-2xl bg-hero-bg p-6 sm:p-8',
         panelText,
       )}
     >
       <div
         aria-hidden
-        className="absolute -right-20 -top-24 size-80 rounded-full bg-[radial-gradient(closest-side,oklch(76%_0.17_76/0.28),transparent)]"
+        className="absolute -right-20 -top-24 size-80 rounded-full bg-hero-glow"
       />
       <BrandMarkIcon
-        className="pointer-events-none absolute -bottom-8 -right-4 size-56 text-primary opacity-10"
+        className="pointer-events-none absolute -bottom-8 -right-4 size-56 text-primary/10"
       />
       <div className="relative flex flex-col gap-2">
-        <p className="flex items-center gap-2 text-sm font-medium text-[oklch(76%_0.17_76)]">
+        <p className="flex items-center gap-2 text-sm font-medium text-hero-accent">
           <CalendarDays size={16} aria-hidden />
           {fullDate}
         </p>
         <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">
           {greetingForHour(now.getHours(), labels)}, {firstName}
         </h1>
-        <p className="max-w-xl text-base opacity-80">
+        <p className="max-w-xl text-base text-hero-text/80">
           {workspaceName}
           {summaryParts.length > 0 ? ` — ${summaryParts.join(' · ')}` : ''}
         </p>
@@ -119,7 +119,7 @@ export function HomeHero({
           </Link>
           <Link
             to={transactionsHref}
-            className="inline-flex min-h-11 items-center gap-2 rounded-full border border-[oklch(94%_0.006_80/0.35)] px-5 py-2 text-sm font-semibold hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            className="inline-flex min-h-11 items-center gap-2 rounded-full border border-hero-text/35 px-5 py-2 text-sm font-semibold hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
           >
             <Wallet size={16} aria-hidden />
             {labels.viewMoney}

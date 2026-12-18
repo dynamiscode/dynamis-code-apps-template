@@ -127,6 +127,7 @@ export function SettingsNav({ workspaceId, onSelect, variant = 'sidebar' }: { wo
                 <Link
                   to={navEntry.target!.to}
                   params={{ workspaceId }}
+                  activeOptions={{ exact: false }}
                   onClick={onSelect}
                   aria-current={navEntry.href === activeHref ? 'page' : undefined}
                   className={linkClass(navEntry.href === activeHref, Boolean(group.danger))}

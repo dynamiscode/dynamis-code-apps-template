@@ -388,7 +388,7 @@ function NotificationsPage() {
               {labels.previous}
             </Link>
           ) : (
-            <span className={buttonVariants({ variant: 'outline', size: 'sm', className: 'pointer-events-none opacity-50' })} aria-disabled="true">{labels.previous}</span>
+            <span className={buttonVariants({ variant: 'outline', size: 'sm', className: 'pointer-events-none aria-disabled:opacity-50' })} aria-disabled="true">{labels.previous}</span>
           )}
           <span aria-current="page">
             {labels.page} {page} {labels.of} {totalPages}
@@ -398,7 +398,7 @@ function NotificationsPage() {
               {labels.next}
             </Link>
           ) : (
-            <span className={buttonVariants({ variant: 'outline', size: 'sm', className: 'pointer-events-none opacity-50' })} aria-disabled="true">{labels.next}</span>
+            <span className={buttonVariants({ variant: 'outline', size: 'sm', className: 'pointer-events-none aria-disabled:opacity-50' })} aria-disabled="true">{labels.next}</span>
           )}
           <span className="text-sm text-text-muted tabular-nums">({total})</span>
         </nav>

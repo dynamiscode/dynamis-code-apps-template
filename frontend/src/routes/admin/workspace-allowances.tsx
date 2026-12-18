@@ -305,7 +305,7 @@ function WorkspaceAllowancesPage() {
               <li key={account.userId} className="flex min-w-0 flex-col rounded-lg border bg-card p-5 text-card-foreground shadow-sm">
                 <div className="flex flex-wrap items-center gap-2">
                   <strong className="min-w-0 break-all">{account.email}</strong>
-                  <span className="opacity-70">#{account.userId}</span>
+                  <span className="text-muted-foreground">#{account.userId}</span>
                 </div>
                 <p className="mt-2">{labels.count}: {account.count} · {labels.allowance}: {account.limit === null ? labels.unlimited : account.limit}</p>
                 <AllowanceLimitForm
@@ -405,7 +405,7 @@ function AllowanceLimitForm({ account, labels, locale, csrf, draft, savingAll, s
             autoComplete="off"
             help={labels.allowanceHint}
             helpId={hintID}
-            helpClassName="mt-1 text-sm opacity-70"
+            helpClassName="mt-1 text-sm text-muted-foreground"
             disabled={savingAll}
             className="min-h-11 w-full"
           />

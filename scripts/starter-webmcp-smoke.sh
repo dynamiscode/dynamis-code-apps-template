@@ -6,9 +6,14 @@ cd "$root"
 work=$(mktemp -d "${TMPDIR:-/tmp}/dynamis-starter-webmcp.XXXXXX")
 cleanup() { rm -rf "$work"; }
 trap cleanup EXIT INT TERM
+DATABASE_DRIVER=sqlite
+DATABASE_URL=
+SQLITE_PATH="$work/bootstrap.db"
+export DATABASE_DRIVER DATABASE_URL SQLITE_PATH
 
-go build -o "$work/" ./cmd/browsersmoke ./cmd/webmcpfixture
+go build -o "$work/" ./cmd/webmcpfixture
 for variant in minimal full; do
+  echo "$variant: generating starter"
   case "$variant" in
     minimal) capabilities=Core,Identity ;;
     full) capabilities=Core,Identity,Agent,Files,Clients,Catalog,Transactions ;;
@@ -23,6 +28,7 @@ for variant in minimal full; do
     -capabilities "$capabilities"
   (cd "$work/$variant" && go build -o "$work/$variant-server" ./cmd/server)
   (cd "$work/$variant/frontend" && npm ci --no-audit --no-fund)
+  cp frontend/browser-smoke.mjs frontend/webmcp-smoke.mjs frontend/webmcp-smoke-check.mjs "$work/$variant/frontend/"
 done
 
 test ! -e "$work/minimal/internal/realtime/clients.go"
@@ -112,6 +118,7 @@ async function runVariant(variant) {
   const backend = `http://127.0.0.1:${backendPort}`
   const log = []
   try {
+    process.stdout.write(`${variant}: starting generated starter WebMCP smoke\n`)
     const server = start(path.join(work, `${variant}-server`), [], {
       cwd: app,
       env: { ...process.env, SQLITE_PATH: db, HTTP_ADDRESS: `127.0.0.1:${backendPort}`, HTTP_SECURE: 'false',
@@ -131,7 +138,7 @@ async function runVariant(variant) {
     }, log)
     const response = await ready(`${origin}/login`, frontend)
     if (response.headers['permissions-policy'] !== 'tools=(self)' || response.headers['origin-agent-cluster'] !== '?1') throw new Error(`${variant}: missing SSR security headers`)
-    await execute(path.join(work, 'browsersmoke'), ['-mode', 'webmcp'], {
+    await execute(process.execPath, [path.join(app, 'frontend', 'webmcp-smoke.mjs')], {
       env: { ...process.env, WEBMCP_BASE_URL: origin, WEBMCP_EMAIL: 'webmcp@example.com', WEBMCP_PASSWORD: 'webmcp-password-123',
         WEBMCP_WORKSPACE_ID: String(fixture.workspaceId), WEBMCP_REQUIRE_NATIVE: '1' },
       timeout: 180000,

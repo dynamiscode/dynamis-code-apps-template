@@ -1377,7 +1377,7 @@ function WorkspaceTransactionsPage() {
             <RecordSelectionBar count={selectedEntries.length} onClear={() => setSelectedIds({})} />
             <p id="transactions-table-scroll" className="mt-3 text-sm text-muted-foreground">{labels.tableScroll}</p>
             <div className="mt-3 max-w-full overflow-x-auto rounded-lg border border-border bg-surface shadow-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" role="region" aria-label={labels.entries} aria-describedby="transactions-table-scroll" tabIndex={0}>
-              <table style={{ minWidth: flatHeaders.reduce((width, header) => width + header.getSize(), 140) }} className={`table-fixed w-full text-left text-sm [&_th]:p-[var(--row-pad,0.75rem)] [&_td]:p-[var(--row-pad,0.75rem)] [&_tr:not(:last-child)]:border-b [&_tr]:border-border ${stickyTableHeadClass} ${tableDensityClass(density)}`}>
+              <table style={{ minWidth: flatHeaders.reduce((width, header) => width + header.getSize(), 140) }} className={`table-fixed w-full text-left text-sm table-density-cells [&_tr:not(:last-child)]:border-b [&_tr]:border-border ${stickyTableHeadClass} ${tableDensityClass(density)}`}>
                  <caption className="sr-only">{labels.entries}</caption>
                  <colgroup>
                    <col style={{ width: 48 }} />
@@ -1544,7 +1544,7 @@ function WorkspaceTransactionsPage() {
       {detail && !createOnly ? (
         <section
           aria-labelledby="txn-detail-title"
-          className="rounded-lg border bg-card text-card-foreground shadow-xl"
+          className="rounded-lg border bg-card text-card-foreground shadow-card"
           id="transactions-entry-details"
         >
           <div className="p-6 sm:p-8">

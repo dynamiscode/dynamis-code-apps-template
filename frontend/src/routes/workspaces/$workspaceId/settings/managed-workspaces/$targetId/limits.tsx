@@ -368,7 +368,7 @@ function ManagedLimitsContent({ workspaceId, targetId }: { workspaceId: number; 
       ) : (
         <div className="mt-2">
           {limitList(context.direct)}
-          {context.filesEnabled ? <p className="mt-2 text-sm opacity-80">{labels.retainedHelp}</p> : null}
+          {context.filesEnabled ? <p className="mt-2 text-sm text-muted-foreground">{labels.retainedHelp}</p> : null}
         </div>
       )}
 
