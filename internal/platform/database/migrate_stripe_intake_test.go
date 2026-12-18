@@ -34,7 +34,7 @@ func TestStripeIntakeMigrationUpgrade(t *testing.T) {
 				t.Fatal(err)
 			}
 			for _, name := range names {
-				if name >= "migrations/template_20200101000405" {
+				if name >= "migrations/template_20200101000259" {
 					continue
 				}
 				data, err := fs.ReadFile(migrationFiles, name)
@@ -42,7 +42,7 @@ func TestStripeIntakeMigrationUpgrade(t *testing.T) {
 					t.Fatal(err)
 				}
 				after[name] = &fstest.MapFile{Data: data}
-				if name < "migrations/template_20200101000404" {
+				if name < "migrations/template_20200101000258" {
 					before[name] = &fstest.MapFile{Data: data}
 				}
 			}
