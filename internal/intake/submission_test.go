@@ -36,7 +36,7 @@ func TestSubmissionCreatesClientAndEngagementTogether(t *testing.T) {
 		t.Fatal(err)
 	}
 	svc := NewService(db, config.SQLite, auth)
-	svc.ConfigureEncryption(secretbox.New(map[int][]byte{1: []byte("01234567890123456789012345678901")}, 1))
+	svc.ConfigureEncryption(secretbox.New(map[int][]byte{1: make([]byte, 32)}, 1))
 	svc.ConfigureNotifications(jobs.NewQueue(db, config.SQLite, nil), "https://example.test")
 	for _, role := range []string{"admin", "member", "viewer"} {
 		var userID int64

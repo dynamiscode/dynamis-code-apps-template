@@ -1,0 +1,114 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { appendFileSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import test from "node:test";
+
+const checker = fileURLToPath(new URL("./check-generated-parity.mjs", import.meta.url));
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const fixtureFiles = [
+  "api/private-ui-openapi.json",
+  "api/openapi.json",
+  "api/contract.gen.go",
+  "frontend/src/server/private-ui-schema.d.ts",
+  "internal/scaffold/starter/base/frontend/src/server/private-ui-schema.d.ts",
+  "internal/mcpserver/testdata/clients-tools-v1.json",
+  "internal/scaffold/starter/capabilities/agent/app/internal/mcpserver/testdata/clients-tools-v1.json",
+];
+
+test("passes when generated artifacts and template copies match", () => {
+  const root = fixture();
+  try {
+    const result = run(root);
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /4 generated mirrors match/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("fails when the frontend private-UI schema is stale against the OpenAPI contract", () => {
+  const root = fixture();
+  try {
+    const specPath = path.join(root, "api/private-ui-openapi.json");
+    const spec = JSON.parse(readFileSync(specPath, "utf8"));
+    spec.paths["/parity-drift"] = {
+      get: {
+        operationId: "parityDrift",
+        responses: { 200: { description: "Drift" } },
+      },
+    };
+    writeFileSync(specPath, JSON.stringify(spec));
+
+    const result = run(root);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /stale frontend private-UI schema: frontend\/src\/server\/private-ui-schema\.d\.ts does not match api\/private-ui-openapi\.json/);
+    assert.match(result.stderr, /cd frontend && npm run generate:private-ui-types/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("fails when the starter template private-UI schema copy drifts from the root schema", () => {
+  const root = fixture();
+  try {
+    appendFileSync(
+      path.join(root, "internal/scaffold/starter/base/frontend/src/server/private-ui-schema.d.ts"),
+      "\n// starter drift\n",
+    );
+
+    const result = run(root);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /starter template schema copy: .*private-ui-schema\.d\.ts drifted from frontend\/src\/server\/private-ui-schema\.d\.ts/);
+    assert.match(result.stderr, /sync the starter schema from the root schema/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("fails when the starter MCP client fixture copy drifts from the root fixture", () => {
+  const root = fixture();
+  try {
+    appendFileSync(
+      path.join(root, "internal/scaffold/starter/capabilities/agent/app/internal/mcpserver/testdata/clients-tools-v1.json"),
+      "\n",
+    );
+
+    const result = run(root);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /starter MCP client fixture copy: .*clients-tools-v1\.json drifted from internal\/mcpserver\/testdata\/clients-tools-v1\.json/);
+    assert.match(result.stderr, /sync the starter fixture from the root fixture/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("fails when the generated API contract artifact drifts from the OpenAPI document", () => {
+  const root = fixture();
+  try {
+    appendFileSync(path.join(root, "api/openapi.json"), "\n");
+
+    const result = run(root);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /generated API contract artifact: api\/contract\.gen\.go OpenAPISHA256 .* does not match api\/openapi\.json/);
+    assert.match(result.stderr, /go generate \.\/api/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+function fixture() {
+  const root = mkdtempSync(path.join(tmpdir(), "generated-parity-"));
+  for (const relative of fixtureFiles) {
+    const destination = path.join(root, relative);
+    mkdirSync(path.dirname(destination), { recursive: true });
+    copyFileSync(path.join(repoRoot, relative), destination);
+  }
+  return root;
+}
+
+function run(root) {
+  return spawnSync(process.execPath, [checker, root], { encoding: "utf8", timeout: 120000 });
+}

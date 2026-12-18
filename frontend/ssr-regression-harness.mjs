@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict'
 import { spawn, execFileSync } from 'node:child_process'
 import { mkdtemp, realpath, rm, readFile, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:net'
@@ -11,8 +12,10 @@ export const owner = 'playwright@example.com'
 export const password = 'playwright-password-123'
 export const credential = 'browser-fixture-service-secret'
 export const member = 'playwright-member@example.com'
-let temp, serverBinary, seedBinary, smtpBinary
+let temp, serverBinary, smtpBinary
+export let seedBinary
 export const state = { browser: undefined }
+const diagnosed = new WeakSet()
 
 export function run(command, args, cwd = root) {
   return execFileSync(command, args, { cwd, stdio: 'pipe', encoding: 'utf8' })
@@ -55,8 +58,9 @@ export async function stop(processes) {
   })))
 }
 
-export function capabilitiesFor(app, workspaceFixture, options) {
+export function capabilitiesFor(app, workspaceFixture, options, setup = false) {
   if (options.capabilities) return options.capabilities
+  if (setup) return 'Core,Identity'
   if (app === 'generated-identity') return 'Core,Identity'
   if (app === 'generated-finance') return 'Core,Identity,Agent,Clients,Catalog,Transactions,Files,Finance'
   if (app === 'generated-full') return 'Core,Identity,Agent,Clients,Catalog,Transactions,Files'
@@ -72,12 +76,21 @@ export async function appFixture(app, setup, action, workspaceFixture = false, o
     let binary = serverBinary
     if (app !== 'root') {
       appDir = join(dir, 'app')
-      run('go', ['run', './cmd/scaffold', '-output', appDir, '-name', 'Browser fixture', '-module', 'example.com/browser/fixture', '-repository', 'https://example.com/browser/fixture', '-security-url', 'https://example.com/security', '-maintainer', '@browser', '-source', 'https://example.com/template', '-version', '0.1.0', '-commit', 'a'.repeat(40), '-capabilities', capabilitiesFor(app, workspaceFixture, options)])
+      run('go', ['run', './cmd/scaffold', '-output', appDir, '-name', 'Browser fixture', '-module', 'example.com/browser/fixture', '-repository', 'https://example.com/browser/fixture', '-security-url', 'https://example.com/security', '-maintainer', '@browser', '-source', 'https://example.com/template', '-version', '0.1.0', '-commit', 'a'.repeat(40), '-capabilities', capabilitiesFor(app, workspaceFixture, options, setup)])
       const viteConfig = join(appDir, 'frontend', 'vite.config.ts')
-      try {
-        const config = await readFile(viteConfig, 'utf8')
-        await writeFile(viteConfig, config.replace('export default defineConfig({', 'export default defineConfig({\n  server: { watch: null },'), 'utf8')
-      } catch {}
+      const config = await readFile(viteConfig, 'utf8').catch(error => {
+        throw new Error(`fixture vite config unreadable: ${viteConfig}: ${error.message}`)
+      })
+      const defineMarker = 'export default defineConfig({'
+      if (!config.includes(defineMarker)) throw new Error(`fixture vite config missing ${JSON.stringify(defineMarker)}: ${viteConfig}`)
+      if (/\bwatch\s*:/.test(config)) throw new Error(`fixture vite config already defines watch: ${viteConfig}`)
+      const serverCount = (config.match(/\bserver\s*:/g) || []).length
+      if (serverCount > 1) throw new Error(`fixture vite config defines server more than once: ${viteConfig}`)
+      const patched = serverCount === 1
+        ? (/\bserver\s*:\s*\{/.test(config) ? config.replace(/\bserver\s*:\s*\{/, match => `${match}\n    watch: null,`) : '')
+        : config.replace(defineMarker, `${defineMarker}\n  server: { watch: null },`)
+      if (!patched || patched === config || !patched.includes('watch: null')) throw new Error(`fixture vite config watch mitigation was not applied: ${viteConfig}`)
+      await writeFile(viteConfig, patched, 'utf8')
       binary = join(dir, 'server')
       run('go', ['build', '-o', binary, './cmd/server'], appDir)
       run('npm', ['ci', '--no-audit', '--no-fund'], join(appDir, 'frontend'))
@@ -135,19 +148,76 @@ export async function contextPage(width = 1280, height = 900) {
   return [context, await context.newPage()]
 }
 
-export async function wait(page, expression, message, timeout = 5000) {
-  try { await page.waitForFunction(expression, null, { timeout }) } catch (error) {
-    throw new Error(`${message}: ${error.message}\npage: ${page.url()}\ntext: ${(await page.locator('body').innerText().catch(() => '')).slice(0, 600)}`)
+export async function openPage(width = 1280, height = 900) {
+  const [context, page] = await contextPage(width, height)
+  context.setDefaultTimeout(15000)
+  context.setDefaultNavigationTimeout(60000)
+  return [context, page]
+}
+
+export async function pageSummary(page) {
+  const url = page.url()
+  try {
+    const summary = await page.evaluate(() => ({
+      readyState: document.readyState,
+      pendingResources: performance.getEntriesByType('resource').filter(entry => entry.responseEnd === 0).map(entry => entry.name).slice(0, 20),
+      stylesheets: [...document.styleSheets].map(sheet => sheet.href).filter(Boolean),
+      links: [...document.querySelectorAll('a[href]')].map(link => link.getAttribute('href')).slice(0, 20),
+      scripts: [...document.scripts].map(script => script.src || '[inline]'),
+      body: (document.body?.innerText ?? '').slice(0, 600),
+    }))
+    return `url: ${url}\nsummary: ${JSON.stringify(summary)}`
+  } catch (error) {
+    return `url: ${url}\nsummary unavailable: ${error.message}`
   }
 }
 
+export async function action(page, message, run) {
+  try {
+    return await run()
+  } catch (error) {
+    if (error && typeof error === 'object' && diagnosed.has(error)) throw error
+    const wrapped = new Error(`${message}: ${error?.message ?? error}\n${await pageSummary(page)}`)
+    diagnosed.add(wrapped)
+    throw wrapped
+  }
+}
+
+export async function wait(page, expression, message, timeout = 5000) {
+  return action(page, message, () => page.waitForFunction(expression, null, { timeout }))
+}
+
+export async function waitVisible(page, target, message = 'element not visible', timeout = 15000) {
+  const locator = typeof target === 'string' ? page.locator(target) : target
+  return action(page, message, () => locator.waitFor({ state: 'visible', timeout }))
+}
+
+export async function go(page, url, options = {}) {
+  return action(page, `navigate to ${url}`, () => page.goto(url, { timeout: 60000, ...options }))
+}
+
+export async function complete(page, message, timeout = 60000) {
+  return action(page, message, async () => {
+    await page.waitForLoadState('load', { timeout })
+    assert.equal(await page.evaluate(() => document.readyState), 'complete')
+  })
+}
+
+export async function assertNoOverflow(page, message) {
+  return action(page, message, async () => {
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false)
+  })
+}
+
 export async function signIn(page, origin, email = owner) {
-  await page.goto(`${origin}/login`)
-  await page.locator('#email').waitFor({ state: 'visible', timeout: 15000 })
-  await page.locator('#email').fill(email)
-  await page.locator('#password').fill(password)
-  await page.locator('form:has(#email) button[type="submit"]').click({ noWaitAfter: true })
-  await wait(page, `location.pathname !== '/login'`, 'sign-in failed', 60000)
+  return action(page, `sign in ${email}`, async () => {
+    await page.goto(`${origin}/login`)
+    await page.locator('#email').waitFor({ state: 'visible', timeout: 15000 })
+    await page.locator('#email').fill(email)
+    await page.locator('#password').fill(password)
+    await page.locator('form:has(#email) button[type="submit"]').click({ noWaitAfter: true })
+    await wait(page, `location.pathname !== '/login'`, 'sign-in failed', 60000)
+  })
 }
 
 export async function nativeMode(context, page, mode, origin) {
@@ -157,7 +227,7 @@ export async function nativeMode(context, page, mode, origin) {
   } else {
     await session.send('Network.enable')
     await session.send('Network.setCacheDisabled', { cacheDisabled: true })
-    await session.send('Network.setBlockedURLs', { urlPatterns: [`${origin}/@vite/*`, `${origin}/@react-refresh`, `${origin}/src/*`, `${origin}/node_modules/*`].map(urlPattern => ({ urlPattern, block: true })) })
+    await page.route('**/*', route => (route.request().resourceType() === 'script' ? route.abort() : route.fallback()).catch(() => {}))
   }
 }
 

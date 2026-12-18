@@ -1,156 +1,23 @@
 import assert from 'node:assert/strict'
-import { spawn, execFileSync } from 'node:child_process'
-import { mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
-import { createServer } from 'node:net'
-import { tmpdir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { after, before, test } from 'node:test'
-import { chromium } from 'playwright'
+import {
+  appFixture,
+  assertNoOverflow,
+  contextPage,
+  nativeMode,
+  owner,
+  password,
+  run,
+  seedBinary,
+  setupHarness,
+  signIn,
+  teardownHarness,
+  wait,
+} from './ssr-regression-harness.mjs'
+import { encodeKey } from './ssr-regression-ids.mjs'
 
-const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-const owner = 'playwright@example.com'
-const password = 'playwright-password-123'
-const credential = 'browser-fixture-service-secret'
-let temp, serverBinary, seedBinary, smtpBinary, browser
-
-function run(command, args, cwd = root) {
-  return execFileSync(command, args, { cwd, stdio: 'pipe', encoding: 'utf8' })
-}
-
-async function port() {
-  const server = createServer()
-  await new Promise((resolve, reject) => server.once('error', reject).listen(0, '127.0.0.1', resolve))
-  const number = server.address().port
-  await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()))
-  return number
-}
-
-async function start(command, args, options, ready, processes) {
-  const child = spawn(command, args, { ...options, stdio: ['ignore', 'pipe', 'pipe'] })
-  processes.push(child)
-  let output = ''
-  child.stdout.on('data', chunk => { output += chunk })
-  child.stderr.on('data', chunk => { output += chunk })
-  let failure
-  child.on('error', error => { failure = error })
-  child.on('exit', code => { failure = new Error(`${command} exited with ${code}`) })
-  const deadline = Date.now() + 120_000
-  while (Date.now() < deadline) {
-    if (failure) throw new Error(`${failure}\n${output}`)
-    try {
-      const response = await fetch(ready, { signal: AbortSignal.timeout(Math.max(1, deadline - Date.now())) })
-      if (response.ok) return
-    } catch {}
-    await new Promise(resolve => setTimeout(resolve, 200))
-  }
-  throw new Error(`server not ready at ${ready}\n${output}`)
-}
-
-async function stop(processes) {
-  await Promise.all(processes.map(child => new Promise(resolve => {
-    if (!child.pid || child.exitCode !== null || child.signalCode !== null) return resolve()
-    child.once('exit', resolve)
-    child.kill('SIGKILL')
-  })))
-}
-
-async function appFixture(app, setup, action, workspaceFixture = false) {
-  const dir = await mkdtemp(join(temp, 'app-'))
-  const processes = []
-  try {
-    let appDir = root
-    let binary = serverBinary
-    if (app !== 'root') {
-      appDir = join(dir, 'app')
-      run('go', ['run', './cmd/scaffold', '-output', appDir, '-name', 'Browser fixture', '-module', 'example.com/browser/fixture', '-repository', 'https://example.com/browser/fixture', '-security-url', 'https://example.com/security', '-maintainer', '@browser', '-source', 'https://example.com/template', '-version', '0.1.0', '-commit', 'a'.repeat(40), '-capabilities', setup || app === 'generated-identity' || (workspaceFixture && app === 'generated') ? 'Core,Identity' : app === 'generated-full' ? 'Core,Identity,Agent,Clients,Catalog,Transactions,Files' : 'Core,Identity,Agent,Clients,Files'])
-      binary = join(dir, 'server')
-      run('go', ['build', '-o', binary, './cmd/server'], appDir)
-      run('npm', ['ci', '--no-audit', '--no-fund'], join(appDir, 'frontend'))
-    }
-    let smtpPort, caFile
-    if (workspaceFixture) {
-      smtpPort = await port()
-      caFile = join(dir, 'ca.pem')
-      const smtp = spawn(smtpBinary, [`127.0.0.1:${smtpPort}`, caFile], { stdio: ['ignore', 'pipe', 'pipe'] })
-      processes.push(smtp)
-      await new Promise((resolve, reject) => {
-        let output = ''
-        smtp.stdout.on('data', chunk => { output += chunk; if (output.includes('ready')) resolve() })
-        smtp.stderr.on('data', chunk => { output += chunk })
-        smtp.once('error', reject)
-        smtp.once('exit', code => reject(new Error(`SMTP fixture exited ${code}: ${output}`)))
-      })
-      const rootsFile = join(dir, 'roots.go')
-      const overlayFile = join(dir, 'overlay.json')
-      await writeFile(rootsFile, 'package main\nimport ("crypto/x509"; "os")\nfunc init() { pem, err := os.ReadFile(os.Getenv("BROWSER_TEST_CA")); if err != nil { panic(err) }; roots := x509.NewCertPool(); if !roots.AppendCertsFromPEM(pem) { panic("invalid test CA") }; x509.SetFallbackRoots(roots) }\n')
-      await writeFile(overlayFile, JSON.stringify({ Replace: { [join(appDir, 'cmd/server/browserfixture_roots.go')]: rootsFile } }))
-      binary = join(dir, 'server')
-      run('go', ['build', '-overlay', overlayFile, '-o', binary, './cmd/server'], appDir)
-    }
-    const frontendPort = await port()
-    const backendPort = await port()
-    const origin = `http://127.0.0.1:${frontendPort}`
-    const backend = `http://127.0.0.1:${backendPort}`
-    const common = { ...process.env, PRIVATE_UI_SERVICE_CREDENTIAL: credential, GO_UI_SERVICE_TOKEN: credential }
-    const backendEnv = { ...Object.fromEntries(['PATH', 'HOME', 'TMPDIR', 'GOCACHE', 'GOMODCACHE', 'GOPATH', 'GOROOT'].filter(key => process.env[key]).map(key => [key, process.env[key]])), PRIVATE_UI_SERVICE_CREDENTIAL: credential, GO_UI_SERVICE_TOKEN: credential }
-    await start(binary, [], { cwd: appDir, env: { ...backendEnv, DATABASE_DRIVER: 'sqlite', SQLITE_PATH: join(dir, 'app.db'), STORAGE_DRIVER: 'local', STORAGE_LOCAL_PATH: join(dir, 'files'), HTTP_ADDRESS: `127.0.0.1:${backendPort}`, HTTP_SECURE: 'false', HTTP_REQUESTS_PER_MINUTE: '10000', HTTP_AUTH_REQUESTS_PER_MINUTE: '1000', MULTI_WORKSPACE_ENABLED: 'true', APP_PUBLIC_URL: origin, BOOTSTRAP_SETUP_TOKEN: setup ? 'setup-test-token' : '', BOOTSTRAP_ADMIN_EMAIL: setup ? '' : owner, BOOTSTRAP_ADMIN_PASSWORD: setup ? '' : password, BOOTSTRAP_ADMIN_WORKSPACE: setup ? '' : 'Browser fixture', ...(workspaceFixture ? { BROWSER_TEST_CA: caFile, GODEBUG: 'x509usefallbackroots=1', ENCRYPTION_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=' } : {}) } }, `${backend}/health/ready`, processes)
-    if (workspaceFixture) run(seedBinary, [join(dir, 'app.db'), 'member'])
-    await start(join(appDir, 'frontend/node_modules/.bin/vite'), ['--host', '127.0.0.1', '--port', String(frontendPort), '--strictPort', '--bypass-lock'], { cwd: join(appDir, 'frontend'), env: { ...common, PRIVATE_UI_API_URL: backend, GO_UI_API_URL: backend, PUBLIC_ORIGIN: origin } }, `${origin}/${setup ? 'setup' : 'login'}`, processes)
-    await action(origin, join(dir, 'app.db'), smtpPort)
-  } finally {
-    await stop(processes)
-    await rm(dir, { recursive: true, force: true })
-  }
-}
-
-async function contextPage(width = 1280, height = 900) {
-  const context = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' })
-  context.setDefaultTimeout(5000)
-  context.setDefaultNavigationTimeout(15000)
-  return [context, await context.newPage()]
-}
-
-async function wait(page, expression, message, timeout = 5000) {
-  try { await page.waitForFunction(expression, null, { timeout }) } catch (error) {
-    throw new Error(`${message}: ${error.message}\npage: ${page.url()}\ntext: ${(await page.locator('body').innerText().catch(() => '')).slice(0, 600)}`)
-  }
-}
-
-before(async () => {
-  temp = await realpath(await mkdtemp(join(tmpdir(), 'ssr-js-')))
-  serverBinary = join(temp, 'server')
-  run('go', ['build', '-o', serverBinary, './cmd/server'])
-  seedBinary = join(temp, 'seed')
-  run('go', ['build', '-o', seedBinary, './internal/ssrtest/fixture'])
-  smtpBinary = join(temp, 'smtp')
-  run('go', ['build', '-o', smtpBinary, './internal/ssrtest/smtp'])
-  browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {})
-})
-after(async () => {
-  await browser?.close()
-  if (temp) await rm(temp, { recursive: true, force: true })
-})
-
-async function signIn(page, origin, email = owner) {
-  await page.goto(`${origin}/login`)
-  await page.locator('#email').waitFor({ state: 'visible', timeout: 15000 })
-  await page.locator('#email').fill(email)
-  await page.locator('#password').fill(password)
-  await page.locator('form:has(#email) button[type="submit"]').click({ noWaitAfter: true })
-  await wait(page, `location.pathname !== '/login'`, 'sign-in failed', 60000)
-}
-
-async function nativeMode(context, page, mode, origin) {
-  const session = await context.newCDPSession(page)
-  if (mode === 'no-javascript') {
-    await session.send('Emulation.setScriptExecutionDisabled', { value: true })
-  } else {
-    await session.send('Network.enable')
-    await session.send('Network.setCacheDisabled', { cacheDisabled: true })
-    await session.send('Network.setBlockedURLs', { urlPatterns: [`${origin}/@vite/*`, `${origin}/@react-refresh`, `${origin}/src/*`, `${origin}/node_modules/*`].map(urlPattern => ({ urlPattern, block: true })) })
-  }
-}
+before(setupHarness)
+after(teardownHarness)
 
 for (const app of ['root', 'generated-full']) {
   test(`SSR remaining native forms ${app}`, { timeout: 900_000 }, async () => {
@@ -177,7 +44,7 @@ for (const app of ['root', 'generated-full']) {
         await deny('allowances', '/admin/workspace-allowances', { operation: 'allowance', userId: '1', limit: '1' })
         await deny('deletion', `${ws}/settings/deletion`, { operation: 'delete', confirm: 'yes', consequenceToken: 'x' })
         await deny('stages', `${ws}/settings/engagement-stages`, { operation: 'create', name: 'X', kind: 'open' })
-        await deny('client', `${ws}/clients/${data.client}`, { operation: 'field', field: 'email', value: 'a@example.com', version: '1' })
+        await deny('client', `${ws}/clients/${encodeKey('client', data.client)}`, { operation: 'field', field: 'email', value: 'a@example.com', version: '1' })
         const bodyHas = text => `document.body.innerText.includes(${JSON.stringify(text)})`
         const stageHas = name => `Array.from(document.querySelectorAll('input')).some(el => el.value === ${JSON.stringify(name)})`
         const stageBefore = (first, second) => `(() => { const v = Array.from(document.querySelectorAll('input')).map(el => el.value); const a = v.indexOf(${JSON.stringify(first)}), b = v.indexOf(${JSON.stringify(second)}); return a >= 0 && b >= 0 && a < b })()`
@@ -244,7 +111,7 @@ for (const app of ['root', 'generated-full']) {
           await page.locator('form:has(input[name="consequenceToken"]) input[name="confirm"]').click()
           await page.locator('form:has(input[name="consequenceToken"]) button[name="operation"][value="delete"]').click()
           await wait(page, `location.pathname === ${JSON.stringify(ws)}`, 'delete-now did not land on fixture workspace', 15000)
-          const clientPath = `${origin}${ws}/clients/${data.client}`
+          const clientPath = `${origin}${ws}/clients/${encodeKey('client', data.client)}`
           await enhanced.goto(clientPath)
           await enhanced.locator('#timeline-text').waitFor({ state: 'visible', timeout: 15000 })
           await wait(enhanced, `(() => { const b = [...document.querySelectorAll('button')].find(x => x.textContent.trim() === 'Edit'); return !!b && Object.keys(b).some(k => k.startsWith('__reactProps')); })()`, 'client page did not hydrate', 15000)
@@ -678,7 +545,7 @@ for (const app of ['root', 'generated']) {
       } finally { await interactiveContext.close() }
       const [context, page] = await contextPage()
       try {
-        await (await context.newCDPSession(page)).send('Emulation.setScriptExecutionDisabled', { value: true })
+        await nativeMode(context, page, 'no-javascript', origin)
         await signIn(page, origin)
         await page.goto(path)
         await page.locator('#email-sender-address').waitFor({ state: 'visible', timeout: 15000 })
@@ -765,8 +632,8 @@ test('SSR generated client identity with hidden name', { timeout: 900_000 }, asy
       await page.locator('button[aria-controls="list-view-columns"]').click()
       await wait(page, `document.querySelector(${JSON.stringify(checkbox)}).getAttribute('aria-checked') === 'false'`, 'display name preference was not saved')
       await wait(page, `document.querySelector(${JSON.stringify(emailCheckbox)}).getAttribute('aria-checked') === 'false'`, 'email preference was not saved')
-      await page.getByRole('button', { name: 'Close', exact: true }).click()
-      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, 'client page overflows at 320px')
+      await page.locator('#list-view-panel').getByRole('button', { name: 'Close', exact: true }).click()
+      await assertNoOverflow(page, 'client page overflows at 320px')
       await nativeMode(context, page, 'no-javascript', origin)
       await page.reload()
       const link = page.locator('a:visible:text-is("Recognizable client")')
@@ -837,7 +704,7 @@ for (const app of ['root', 'generated-full']) {
         await page.locator(columns).click()
         await page.locator(checkbox).waitFor({ state: 'visible', timeout: 15000 })
         await wait(page, `document.querySelector(${JSON.stringify(checkbox)}).getAttribute('aria-checked') === 'false'`, 'column visibility did not persist')
-        await page.getByRole('button', { name: 'Close', exact: true }).click()
+        await page.locator(panel).getByRole('button', { name: 'Close', exact: true }).click()
         assert.equal(await page.locator(panel).count(), 0, 'close button did not dismiss saved views')
         assert.equal(await page.locator(trigger).evaluate(node => document.activeElement === node), true, 'close button did not restore focus')
       } finally {
@@ -894,14 +761,7 @@ for (const app of ['root', 'generated']) {
             requests.push(request.url())
             if (request.resourceType() === 'document' && request.method() === 'POST') posts++
           })
-          const session = await context.newCDPSession(page)
-          if (mode === 'no-javascript') {
-            await session.send('Emulation.setScriptExecutionDisabled', { value: true })
-          } else {
-            await session.send('Network.enable')
-            await session.send('Network.setCacheDisabled', { cacheDisabled: true })
-            await session.send('Network.setBlockedURLs', { urlPatterns: [`${origin}/@vite/*`, `${origin}/@react-refresh`, `${origin}/src/*`, `${origin}/node_modules/*`].map(urlPattern => ({ urlPattern, block: true })) })
-          }
+          await nativeMode(context, page, mode, origin)
           await page.goto(`${origin}/login`)
           await page.locator('#email').waitFor({ state: 'visible', timeout: 15000 })
           if (mode === 'before-hydration') assert.equal(await page.evaluate(() => Object.keys(document.querySelector('form')).some(key => key.startsWith('__reactProps'))), false, 'sign-in form hydrated before submission')
@@ -937,14 +797,7 @@ for (const app of ['root', 'generated']) {
         try {
           const requests = []
           page.on('request', request => requests.push(request.url()))
-          const session = await context.newCDPSession(page)
-          if (mode === 'no-javascript') {
-            await session.send('Emulation.setScriptExecutionDisabled', { value: true })
-          } else {
-            await session.send('Network.enable')
-            await session.send('Network.setCacheDisabled', { cacheDisabled: true })
-            await session.send('Network.setBlockedURLs', { urlPatterns: [`${origin}/@vite/*`, `${origin}/@react-refresh`, `${origin}/src/*`, `${origin}/node_modules/*`].map(urlPattern => ({ urlPattern, block: true })) })
-          }
+          await nativeMode(context, page, mode, origin)
           await page.goto(`${origin}/password-reset/${token}?state=`)
           await page.locator('#password').waitFor({ state: 'visible', timeout: 15000 })
           const assertUnhydrated = async () => {
@@ -994,7 +847,7 @@ for (const app of ['root', 'generated']) {
       await appFixture(app, true, async origin => {
         const [context, page] = await contextPage()
         try {
-          if (mode === 'no-javascript') await (await context.newCDPSession(page)).send('Emulation.setScriptExecutionDisabled', { value: true })
+          if (mode === 'no-javascript') await nativeMode(context, page, 'no-javascript', origin)
           await page.goto(`${origin}/setup`)
           await page.locator('#setup-token').waitFor({ state: 'visible', timeout: 15000 })
           if (mode === 'interactive') {

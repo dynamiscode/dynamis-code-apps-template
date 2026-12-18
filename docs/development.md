@@ -8,7 +8,7 @@ set -a; . ./.env; set +a
 go run ./cmd/server
 ```
 
-Running `make setup` configures `.githooks` and installs dependencies. Refresh only the hook path with `make setup-hooks`. The hooks check Go formatting and conflict markers on commit, reject AI attribution trailers in commit messages, and run the migration-history, generate, and scaffold preflight checks before push except for known documentation-only updates. `make lint` tests the commit-message hook.
+Running `make setup` configures `.githooks` and installs dependencies. Refresh only the hook path with `make setup-hooks`. The hooks check Go formatting and conflict markers on commit, reject AI attribution trailers in commit messages, and run path-aware pre-push checks except for known documentation-only updates. `make lint` tests the commit-message hook.
 
 Run `make ci-local` optionally to check locally before pushing. It runs the CI checks that work without Docker, Postgres, or browser smoke (`lint` — which includes `doc-links`, the numeric migration-history guard, scaffold preflight, and `frontend-check` — plus `test-unit`, `race`, `deps-check`, `generate-check`, `build`, `secret-check`, `migration-history-check` against `origin/main`, and `scaffold-generate-smoke`, which generates the minimal app and proves it builds, vets, and installs with `npm ci`). CI-only targets are listed in the Makefile comment above `ci-local`; notably `browser-regression` needs the Playwright Chromium install below, so it stays in CI.
 
@@ -95,6 +95,12 @@ Bun for the assistant notes integration test. Install Chromium with
 `cd frontend && npx playwright install chromium`. On a fresh Linux host, add
 `--with-deps` to install browser system packages.
 
+`make browser-regression` runs the JavaScript Playwright harness in
+`frontend/ssr-regression-harness.mjs` across `ssr-regression.test.mjs`,
+`ssr-regression-clients.test.mjs`, `ssr-regression-finance.test.mjs`, and
+`ssr-regression-platform.test.mjs`, then runs the Bun assistant-notes
+integration test. Keep browser journey coverage in these JavaScript tests.
+
 For manual table verification, run `node scripts/table-browser-fixture.mjs`
 once and reuse its printed origin for all checks. One owner starts and stops the
 stack; coordinate access instead of starting parallel stacks on the same host.
@@ -119,7 +125,15 @@ New browser journeys and meaningful interaction or visual changes require
 [rendered UX review](ux-review.md). Report missing browser evidence as blocked;
 a passing automated check does not substitute for the review.
 
-The pre-push hook runs `make migration-history-check migration-history-guard generate-check scaffold-preflight-quick`, except when every pushed update is known to change only `docs/`. New branches, unknown revisions, and other changes run the checks. Run `make scaffold-smoke` to build and start the generated Go and frontend services independently.
+The pre-push hook classifies pushed changes through `scripts/pre-push-gate.mjs`. Known documentation-only pushes skip checks. Workflow changes run `make workflow-check`; frontend or OpenAPI changes run `cd frontend && npx tsc --noEmit` and `make generate-check`; test or secret-sensitive changes run `make secret-check`; Go, scaffold, migration, and unknown changes run `make migration-history-check migration-history-guard generate-check scaffold-preflight-quick`. New branches, unknown revisions, and multi-ref updates use the default checks. Run `make scaffold-smoke` to build and start the generated Go and frontend services independently.
+
+`node scripts/check-generated-parity.mjs` verifies that
+`frontend/src/server/private-ui-schema.d.ts` matches
+`api/private-ui-openapi.json`, that the starter private-UI schema and MCP
+client fixture copies match their root sources, and that
+`api/contract.gen.go` matches `api/openapi.json`. Run it after
+`cd frontend && npm ci`; `make test-unit` also runs it. Regenerate with
+`cd frontend && npm run generate:private-ui-types` or `go generate ./api`.
 
 ```sh
 make scaffold-preflight-quick
@@ -301,12 +315,14 @@ conformance test fails if the link changes.
    node scripts/watch-pr-checks.mjs
    ```
    The PR watcher needs read access to branch protection and rulesets. It reports
-   an inconclusive result when it cannot establish the required checks. For a
-   stacked PR, use its actual base branch; rerun verification when either its
-   head or base changes.
+   an inconclusive result when it cannot establish the required checks. It waits
+   up to its 45-minute default timeout for required checks and replacement runs.
+   For a stacked PR, use its actual base branch; rerun verification when either
+   its head or base changes.
    Use this single watcher as the authority for PR checks. Do not start another
-   watcher for the same PR. For a failure, use the diagnostic and job log
-   commands in [Diagnose CI failures](#diagnose-ci-failures).
+   watcher for the same PR. For a failure, it prints the failed workflow run
+   command and points to `node scripts/diagnose-pr-checks.mjs --json`; use the
+   diagnostic and job log commands in [Diagnose CI failures](#diagnose-ci-failures).
    A `startup_failure` means Actions could not start a workflow. Check the
    workflow configuration and PR mergeability, then check whether GitHub offers
    a retry for that run. The watcher waits up to its timeout for a replacement
@@ -339,8 +355,8 @@ opening a browser:
 node scripts/diagnose-pr-checks.mjs
 ```
 
-Use `--json` for structured output and follow the reported action. The
-diagnostic classifies failures conservatively:
+Use `node scripts/diagnose-pr-checks.mjs --json` for structured output and
+follow the reported action. The diagnostic classifies failures conservatively:
 
 - `ux_review`: run `node scripts/check-current-pr-ux-review.mjs --local --json`
   and correct the reported record or evidence gap. See
@@ -453,7 +469,7 @@ Prior to PR creation, verify changes with the following checklist:
 
 ## Worktree and branch lifecycle
 
-When working in concurrent feature worktrees (e.g. through Herdr or `git worktree`):
+When working in concurrent feature worktrees (e.g. through Herdr or `git worktree`), use absolute paths for worktree and file arguments, and verify the intended repository root with `git rev-parse --show-toplevel` before running repository commands. This repository has no worktree setup script; create and manage worktrees with `git worktree` or your tooling.
 
 1. **Active checkout isolation**: Git prevents deleting a branch that is actively
    checked out in an attached worktree. Running `gh pr merge <pr> --squash --delete-branch`

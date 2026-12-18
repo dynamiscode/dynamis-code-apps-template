@@ -92,7 +92,7 @@ func (s ReviewCasesExportSource) ExportSection(ctx context.Context, tx *sql.Tx, 
 		if count >= limit {
 			return nil, count, nil
 		}
-		value, err := s.reviewCaseInTx(ctx, tx, actor, workspaceID, key, "review_cases:read")
+		value, err := s.exportCaseInTx(ctx, tx, actor, workspaceID, key, casesPlan, clientsPlan, readMembers)
 		if err != nil {
 			return nil, 0, err
 		}
@@ -131,4 +131,50 @@ func (s ReviewCasesExportSource) ExportSection(ctx context.Context, tx *sql.Tx, 
 		}
 	}
 	return map[string]any{"reviewCases": result, "reviewCaseSources": sources}, count, nil
+}
+
+// exportCaseInTx reads one selected case using the owner-recovery-aware plans
+// already computed for the export, so a restricted feature cannot re-deny it.
+func (s ReviewCasesExportSource) exportCaseInTx(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspaceID identity.WorkspaceID, key ReviewCaseID, casesPlan, clientsPlan identity.ResourceAccessPlan, readMembers bool) (ReviewCase, error) {
+	var value ReviewCase
+	var assignee, source, creator, resolver, clientCreator sql.NullInt64
+	var resolution, resolvedAt sql.NullString
+	err := s.queryRow(ctx, tx, `SELECT c.id, c.client_id, c.assignee_id, c.source_timeline_entry_id, c.created_by_user_id, c.reason, c.next_action, c.created_at, r.actor_user_id, r.note, r.created_at, (SELECT created_by_user_id FROM clients WHERE workspace_id = c.workspace_id AND id = c.client_id) FROM review_cases c LEFT JOIN review_case_resolutions r ON r.case_id = c.id AND r.workspace_id = c.workspace_id WHERE c.workspace_id = ? AND c.id = ?`, workspaceID, key).Scan(&value.ID, &value.ClientID, &assignee, &source, &creator, &value.Reason, &value.NextAction, &value.CreatedAt, &resolver, &resolution, &resolvedAt, &clientCreator)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ReviewCase{}, ErrNotFound
+	}
+	if err != nil {
+		return ReviewCase{}, err
+	}
+	if assignee.Valid {
+		value.AssigneeID = identity.UserID(assignee.Int64)
+	}
+	if !casesPlan.Allows(identity.ResourceAttributes{AssignedTo: value.AssigneeID}) {
+		return ReviewCase{}, ErrNotFound
+	}
+	if !clientsPlan.Allows(identity.ResourceAttributes{CreatedBy: identity.UserID(clientCreator.Int64)}) {
+		return ReviewCase{}, ErrNotFound
+	}
+	if source.Valid {
+		sourceID := TimelineEntryID(source.Int64)
+		value.SourceID = &sourceID
+	}
+	if resolution.Valid {
+		value.Resolution = resolution.String
+	}
+	if resolvedAt.Valid {
+		value.ResolvedAt = resolvedAt.String
+	}
+	if !readMembers && value.AssigneeID != actor.UserID {
+		value.AssigneeID = 0
+	}
+	if creator.Valid && (readMembers || creator.Int64 == int64(actor.UserID)) {
+		user := identity.UserID(creator.Int64)
+		value.CreatedByID = &user
+	}
+	if resolver.Valid && (readMembers || resolver.Int64 == int64(actor.UserID)) {
+		user := identity.UserID(resolver.Int64)
+		value.ResolvedByID = &user
+	}
+	return value, nil
 }

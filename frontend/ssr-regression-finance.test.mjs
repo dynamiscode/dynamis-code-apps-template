@@ -3,17 +3,22 @@ import { after, before, test } from 'node:test'
 import { DatabaseSync } from 'node:sqlite'
 import { createServer, request as httpRequest } from 'node:http'
 import {
+  action,
   appFixture,
-  contextPage,
+  assertNoOverflow,
+  complete,
   credential,
+  go,
   member,
   nativeMode,
+  openPage,
   owner,
   port,
   setupHarness,
   signIn,
   teardownHarness,
   wait,
+  waitVisible,
 } from './ssr-regression-harness.mjs'
 
 before(setupHarness)
@@ -47,44 +52,17 @@ function setGrants(dbPath, workspace, grants) {
   run(dbPath, `UPDATE workspace_roles SET grants = ? WHERE workspace_id = ? AND id = 'browser-member'`, JSON.stringify(grants), workspace)
 }
 
-async function openPage(width = 1280, height = 900) {
-  const [context, page] = await contextPage(width, height)
-  context.setDefaultTimeout(15000)
-  context.setDefaultNavigationTimeout(60000)
-  return [context, page]
-}
-
-async function go(page, url) {
-  await page.goto(url, { timeout: 60000 })
-}
-
-async function eventually(page, expression, message, timeout = 15000) {
-  await wait(page, expression, message, timeout)
-}
-
-async function complete(page, message, timeout = 60000) {
-  await page.waitForLoadState('load', { timeout })
-  assert.equal(await page.evaluate(() => document.readyState), 'complete', message)
-}
-
-async function noOverflow(page, message) {
-  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, message)
-}
-
 async function createAccount(page, origin, workspace, { name, amount, date, reference = 'Opening evidence' }) {
-  await go(page, `${origin}/workspaces/${workspace}/finance/accounts/new`)
-  await page.locator('#account-name').fill(name)
-  await page.locator('#account-currency').selectOption({ value: 'USD' })
-  await page.locator('#account-amount').fill(amount)
-  await page.locator('#account-date').fill(date)
-  await page.locator('#account-reference').fill(reference)
-  await page.locator('button[type="submit"]').click()
-  await eventually(page, `document.body.textContent.includes('Account saved.')`, 'account creation failed')
-}
-
-async function nativeSignIn(context, page, origin, email = owner) {
-  await nativeMode(context, page, 'no-javascript', origin)
-  await signIn(page, origin, email)
+  return action(page, 'create account', async () => {
+    await go(page, `${origin}/workspaces/${workspace}/finance/accounts/new`)
+    await page.locator('#account-name').fill(name)
+    await page.locator('#account-currency').selectOption({ value: 'USD' })
+    await page.locator('#account-amount').fill(amount)
+    await page.locator('#account-date').fill(date)
+    await page.locator('#account-reference').fill(reference)
+    await page.locator('form:has(#account-name) button[type="submit"]').click()
+    await wait(page, `document.body.textContent.includes('Account saved.')`, 'account creation failed', 15000)
+  })
 }
 
 async function sessionCookies(context, origin) {
@@ -167,8 +145,8 @@ for (const app of ['root', 'generated-finance']) {
 
         await go(page, `${base}/suppliers/new`)
         await page.locator('#supplier-name').fill('Debt supplier')
-        await page.locator('button[type="submit"]').click()
-        await eventually(page, `document.body.textContent.includes('Supplier saved.')`, 'supplier creation failed')
+        await page.locator('form:has(#supplier-name) button[type="submit"]').click()
+        await wait(page, `document.body.textContent.includes('Supplier saved.')`, 'supplier creation failed')
         const supplierURL = page.url()
         const supplierID = new URL(supplierURL).pathname.split('/').pop()
         assert.ok(supplierID && supplierID !== 'new' && supplierID !== '.', `invalid supplier URL: ${supplierURL}`)
@@ -184,15 +162,15 @@ for (const app of ['root', 'generated-finance']) {
         await page.locator('#currency').fill('USD')
         await page.locator('#startOn').fill('2024-01-01')
         await page.locator('#reason').fill('Historical loan')
-        await page.locator('button[type="submit"]').click()
-        await eventually(page, `document.body.textContent.includes('Check the counterparty') && document.querySelector('input[name="supplierId"]').value !== ''`, 'invalid debt draft was not retained')
+        await page.locator('form:has(input[name="principal"]) button[type="submit"]').click()
+        await wait(page, `document.body.textContent.includes('Check the counterparty') && document.querySelector('input[name="supplierId"]').value !== ''`, 'invalid debt draft was not retained')
         await page.locator('input[name="principal"]').fill('12.34')
-        await page.locator('button[type="submit"]').click()
-        await eventually(page, `document.body.textContent.includes('Debt saved.') && document.body.textContent.includes('Debt supplier') && document.body.textContent.includes('12.34') && document.body.textContent.includes('We owe')`, 'opening debt was not created')
+        await page.locator('form:has(input[name="principal"]) button[type="submit"]').click()
+        await wait(page, `document.body.textContent.includes('Debt saved.') && document.body.textContent.includes('Debt supplier') && document.body.textContent.includes('12.34') && document.body.textContent.includes('We owe')`, 'opening debt was not created')
         const debtURL = page.url()
-        await noOverflow(page, 'debt detail overflows at 320px')
+        await assertNoOverflow(page, 'debt detail overflows at 320px')
 
-        await page.locator('a:has-text("Record a principal movement first")').click()
+        await page.getByRole('link', { name: 'Record a principal movement first', exact: true }).click()
         await page.locator('#accountId').selectOption({ label: 'Debt cash · USD' })
         await page.locator('#direction').selectOption({ value: 'out' })
         await page.locator('#amount').fill('12.34')
@@ -201,28 +179,28 @@ for (const app of ['root', 'generated-finance']) {
         await page.locator('#reason').fill('Historical repayment')
         await page.locator('button[value="review"]').focus()
         await page.keyboard.press('Enter')
-        await eventually(page, `document.body.textContent.includes('Review principal movement') && document.body.textContent.includes('Repayment evidence') && document.body.textContent.includes('Historical repayment')`, 'principal movement review missing')
-        await noOverflow(page, 'principal review overflows at 320px')
+        await wait(page, `document.body.textContent.includes('Review principal movement') && document.body.textContent.includes('Repayment evidence') && document.body.textContent.includes('Historical repayment')`, 'principal movement review missing')
+        await assertNoOverflow(page, 'principal review overflows at 320px')
         await page.locator('button[value="save"]').click()
-        await eventually(page, `document.body.textContent.includes('Record principal repayment') && !!document.querySelector('select[name="movementId"] option:not([disabled])')`, 'principal movement was not available for repayment')
+        await wait(page, `document.body.textContent.includes('Record principal repayment') && !!document.querySelector('select[name="movementId"] option:not([disabled])')`, 'principal movement was not available for repayment')
 
         const movementID = await page.evaluate(() => document.querySelector('#movementId option:not([disabled])').value)
         await page.locator('#movementId').selectOption({ value: movementID })
         await page.locator('#amount').fill('13.00')
         await page.locator('button[value="review"]').click()
-        await eventually(page, `document.body.textContent.includes('Check the counterparty') && document.querySelector('input[name="amount"]').value === '13.00'`, 'overpayment was not rejected with draft retained')
+        await wait(page, `document.body.textContent.includes('Check the counterparty') && document.querySelector('input[name="amount"]').value === '13.00'`, 'overpayment was not rejected with draft retained')
         await page.locator('input[name="amount"]').fill('12.34')
         await page.locator('button[value="review"]').click()
-        await eventually(page, `document.body.textContent.includes('Review principal repayment') && document.body.textContent.includes('12.34') && document.body.textContent.includes('0.00')`, 'repayment effect was not reviewed')
+        await wait(page, `document.body.textContent.includes('Review principal repayment') && document.body.textContent.includes('12.34') && document.body.textContent.includes('0.00')`, 'repayment effect was not reviewed')
         await page.locator('button[value="save"]').click()
-        await eventually(page, `document.body.textContent.includes('Debt saved.') && document.body.textContent.includes('Settled') && document.body.textContent.includes('Principal repayment history') && document.body.textContent.includes('12.34')`, 'repayment was not recorded and settled')
+        await wait(page, `document.body.textContent.includes('Debt saved.') && document.body.textContent.includes('Settled') && document.body.textContent.includes('Principal repayment history') && document.body.textContent.includes('12.34')`, 'repayment was not recorded and settled')
         assert.equal(page.url().split('?')[0], debtURL.split('?')[0], 'repayment returned a different debt')
 
         await go(page, supplierURL)
-        await eventually(page, `document.body.textContent.includes('Linked debts') && document.body.textContent.includes('Settled') && document.body.textContent.includes('Principal repayments') && document.body.textContent.includes('12.34')`, 'supplier debt history missing')
-        await noOverflow(page, 'supplier history overflows at 320px')
+        await wait(page, `document.body.textContent.includes('Linked debts') && document.body.textContent.includes('Settled') && document.body.textContent.includes('Principal repayments') && document.body.textContent.includes('12.34')`, 'supplier debt history missing')
+        await assertNoOverflow(page, 'supplier history overflows at 320px')
         await page.locator('a:has-text("We owe")').click()
-        await eventually(page, `document.body.textContent.includes('Principal repayment history') && document.body.textContent.includes('Settled')`, 'supplier history did not open the debt')
+        await wait(page, `document.body.textContent.includes('Principal repayment history') && document.body.textContent.includes('Settled')`, 'supplier history did not open the debt')
       } finally {
         await context.close()
       }
@@ -248,9 +226,9 @@ for (const app of ['root', 'generated-finance']) {
         await page.locator('#reference').fill('Large loan proceeds')
         await page.locator('#reason').fill('Historical loan proceeds')
         await page.locator('button[value="review"]').click()
-        await eventually(page, `document.body.textContent.includes('Review principal movement') && document.body.textContent.includes('90071992547409.93')`, 'large loan movement was not reviewed exactly')
+        await wait(page, `document.body.textContent.includes('Review principal movement') && document.body.textContent.includes('90071992547409.93')`, 'large loan movement was not reviewed exactly')
         await page.locator('button[value="save"]').click()
-        await eventually(page, `location.pathname.endsWith('/finance/debts/new') && !!document.querySelector('#movementId option[value]:not([value=""])')`, 'loan movement was not available')
+        await wait(page, `location.pathname.endsWith('/finance/debts/new') && !!document.querySelector('#movementId option[value]:not([value=""])')`, 'loan movement was not available')
 
         const loanMovement = await page.evaluate(() => document.querySelector('#movementId option[value]:not([value=""])').value)
         await page.locator('#movementId').selectOption({ value: loanMovement })
@@ -260,10 +238,10 @@ for (const app of ['root', 'generated-finance']) {
         await page.locator('#currency').fill('USD')
         await page.locator('#startOn').fill('2024-01-02')
         await page.locator('#reason').fill('Historical loan')
-        await page.locator('button[type="submit"]').click()
-        await eventually(page, `document.body.textContent.includes('Debt saved.') && document.body.textContent.includes('90,071,992,547,409.93') && document.body.textContent.includes('Loan movement')`, 'large linked loan was not displayed exactly')
+        await page.locator('form:has(input[name="principal"]) button[type="submit"]').click()
+        await wait(page, `document.body.textContent.includes('Debt saved.') && document.body.textContent.includes('90,071,992,547,409.93') && document.body.textContent.includes('Loan movement')`, 'large linked loan was not displayed exactly')
 
-        await page.locator('a:has-text("Record a principal movement first")').click()
+        await page.getByRole('link', { name: 'Record a principal movement first', exact: true }).click()
         await page.locator('#accountId').selectOption({ label: 'Large loan account · USD' })
         await page.locator('#direction').selectOption({ value: 'out' })
         await page.locator('#amount').fill('90071992547409.93')
@@ -271,17 +249,17 @@ for (const app of ['root', 'generated-finance']) {
         await page.locator('#reference').fill('Large loan repayment')
         await page.locator('#reason').fill('Historical repayment')
         await page.locator('button[value="review"]').click()
-        await eventually(page, `document.body.textContent.includes('Review principal movement') && document.body.textContent.includes('90,071,992,547,409.93')`, 'exact account snapshot was not reviewed')
+        await wait(page, `document.body.textContent.includes('Review principal movement') && document.body.textContent.includes('90,071,992,547,409.93')`, 'exact account snapshot was not reviewed')
         await page.locator('button[value="save"]').click()
-        await eventually(page, `!!document.querySelector('#movementId option:not([disabled])')`, 'large repayment movement was unavailable')
+        await wait(page, `!!document.querySelector('#movementId option:not([disabled])')`, 'large repayment movement was unavailable')
 
         const repaymentMovement = await page.evaluate(() => document.querySelector('#movementId option:not([disabled])').value)
         await page.locator('#movementId').selectOption({ value: repaymentMovement })
         await page.locator('#amount').fill('90071992547409.93')
         await page.locator('button[value="review"]').click()
-        await eventually(page, `document.body.textContent.includes('Review principal repayment') && document.body.textContent.includes('90,071,992,547,409.93') && document.body.textContent.includes('0.00')`, 'large repayment preview was not exact')
+        await wait(page, `document.body.textContent.includes('Review principal repayment') && document.body.textContent.includes('90,071,992,547,409.93') && document.body.textContent.includes('0.00')`, 'large repayment preview was not exact')
         await page.locator('button[value="save"]').click()
-        await eventually(page, `document.body.textContent.includes('Settled') && document.body.textContent.includes('90,071,992,547,409.93') && document.body.textContent.includes('Principal repayment history')`, 'large repayment did not settle exactly')
+        await wait(page, `document.body.textContent.includes('Settled') && document.body.textContent.includes('90,071,992,547,409.93') && document.body.textContent.includes('Principal repayment history')`, 'large repayment did not settle exactly')
       } finally {
         await context.close()
       }
@@ -311,8 +289,8 @@ for (const app of ['root', 'generated-finance']) {
         await nativeMode(memberContext, memberPage, 'no-javascript', origin)
         await go(memberPage, ownerPage.url())
         await memberPage.locator('button[value="start-out"]').click()
-        await eventually(memberPage, `document.body.textContent.includes('Expense categories are unavailable')`, 'expense should be denied')
-        await memberPage.locator('a:has-text("Cancel and return to account")').click()
+        await wait(memberPage, `document.body.textContent.includes('Expense categories are unavailable')`, 'expense should be denied')
+        await memberPage.getByRole('link', { name: 'Cancel and return to account', exact: true }).click()
         await memberPage.locator('button[value="start-in"]').click()
         await memberPage.locator('input[name="amount"]').fill('7.00')
         await memberPage.locator('input[name="effectiveOn"]').fill('2026-01-02')
@@ -320,9 +298,9 @@ for (const app of ['root', 'generated-finance']) {
         await memberPage.locator('input[name="receiptCategory"]').fill('Sales')
         await memberPage.locator('select[name="paymentMethod"]').selectOption({ value: 'cash' })
         await memberPage.locator('button[value="review"]').click()
-        await eventually(memberPage, `document.body.textContent.includes('Review movement')`, 'receipt review unavailable')
+        await wait(memberPage, `document.body.textContent.includes('Review movement')`, 'receipt review unavailable')
         await memberPage.locator('button[value="confirm"]').click()
-        await eventually(memberPage, `document.body.textContent.includes('Movement saved.') && document.body.textContent.includes('Restricted receipt') && document.body.textContent.includes('27.00')`, 'receipt was not recorded')
+        await wait(memberPage, `document.body.textContent.includes('Movement saved.') && document.body.textContent.includes('Restricted receipt') && document.body.textContent.includes('27.00')`, 'receipt was not recorded')
       } finally {
         await memberContext.close()
         await ownerContext.close()
@@ -352,20 +330,20 @@ for (const app of ['root', 'generated-finance']) {
 
         await page.locator('button[value="start-in"]').focus()
         await page.keyboard.press('Enter')
-        await eventually(page, `!!document.querySelector('input[name="amount"]')`, 'income form unavailable')
+        await wait(page, `!!document.querySelector('input[name="amount"]')`, 'income form unavailable')
         await page.locator('input[name="amount"]').fill('0')
         await page.locator('input[name="effectiveOn"]').fill('2026-01-02')
         await page.locator('input[name="description"]').fill('Cash sale')
         await page.locator('input[name="receiptCategory"]').fill('Sales')
         await page.locator('select[name="paymentMethod"]').selectOption({ value: 'cash' })
         await page.locator('button[value="review"]').click()
-        await eventually(page, `document.body.textContent.includes('positive amount') && document.querySelector('input[name="description"]').value === 'Cash sale'`, 'invalid draft was not retained')
+        await wait(page, `document.body.textContent.includes('positive amount') && document.querySelector('input[name="description"]').value === 'Cash sale'`, 'invalid draft was not retained')
         await page.locator('button[value="edit"]').click()
         await page.locator('input[name="amount"]').fill('10.00')
         await page.locator('button[value="review"]').click()
-        await eventually(page, `document.body.textContent.includes('Review movement') && document.body.textContent.includes('increase')`, 'income review missing')
-        await page.locator('a:has-text("Cancel and return to account")').click()
-        await eventually(page, `document.body.textContent.includes('100.00') && !document.body.textContent.includes('Cash sale')`, 'cancel changed account history')
+        await wait(page, `document.body.textContent.includes('Review movement') && document.body.textContent.includes('increase')`, 'income review missing')
+        await page.getByRole('link', { name: 'Cancel and return to account', exact: true }).click()
+        await wait(page, `document.body.textContent.includes('100.00') && !document.body.textContent.includes('Cash sale')`, 'cancel changed account history')
         await page.locator('button[value="start-in"]').click()
         await page.locator('input[name="amount"]').fill('10.00')
         await page.locator('input[name="effectiveOn"]').fill('2026-01-02')
@@ -374,7 +352,7 @@ for (const app of ['root', 'generated-finance']) {
         await page.locator('select[name="paymentMethod"]').selectOption({ value: 'cash' })
         await page.locator('button[value="review"]').click()
         await page.locator('button[value="confirm"]').click()
-        await eventually(page, `document.body.textContent.includes('Movement saved.') && document.body.textContent.includes('Cash sale')`, 'income not recorded')
+        await wait(page, `document.body.textContent.includes('Movement saved.') && document.body.textContent.includes('Cash sale')`, 'income not recorded')
 
         await page.locator('button[value="start-out"]').click()
         await page.locator('input[name="amount"]').fill('5.00')
@@ -383,17 +361,17 @@ for (const app of ['root', 'generated-finance']) {
         await page.locator('select[name="categoryId"]').selectOption({ label: 'Supplies' })
         await page.locator('select[name="paymentMethod"]').selectOption({ value: 'cash' })
         await page.locator('button[value="review"]').click()
-        await eventually(page, `document.body.textContent.includes('decrease') && document.body.textContent.includes('Supplies')`, 'expense review missing')
+        await wait(page, `document.body.textContent.includes('decrease') && document.body.textContent.includes('Supplies')`, 'expense review missing')
         await page.locator('button[value="confirm"]').click()
-        await eventually(page, `document.body.textContent.includes('Movement saved.') && document.body.textContent.includes('Paper')`, 'expense not recorded')
+        await wait(page, `document.body.textContent.includes('Movement saved.') && document.body.textContent.includes('Paper')`, 'expense not recorded')
 
         await page.locator('tr:has-text("Cash sale") button[value="start-correction"]').click()
         await page.locator('input[name="effectiveOn"]').fill('2026-01-04')
         await page.locator('input[name="reason"]').fill('Wrong sale')
         await page.locator('button[value="review"]').click()
-        await eventually(page, `document.body.textContent.includes('compensating movement') && document.body.textContent.includes('decrease')`, 'correction review missing')
+        await wait(page, `document.body.textContent.includes('compensating movement') && document.body.textContent.includes('decrease')`, 'correction review missing')
         await page.locator('button[value="confirm"]').click()
-        await eventually(page, `document.body.textContent.includes('Wrong sale') && document.body.textContent.includes('View original movement')`, 'correction history missing')
+        await wait(page, `document.body.textContent.includes('Wrong sale') && document.body.textContent.includes('View original movement')`, 'correction history missing')
 
         await page.locator('button[value="start-out"]').click()
         await page.locator('input[name="amount"]').fill('1000.00')
@@ -403,13 +381,13 @@ for (const app of ['root', 'generated-finance']) {
         await page.locator('select[name="paymentMethod"]').selectOption({ value: 'cash' })
         await page.locator('button[value="review"]').click()
         await page.locator('button[value="confirm"]').click()
-        await eventually(page, `document.body.textContent.includes('sufficient funds') && document.querySelector('input[name="description"]').value === 'Too much'`, 'insufficient funds did not retain draft')
-        await noOverflow(page, 'movement form overflows at 320px')
+        await wait(page, `document.body.textContent.includes('sufficient funds') && document.querySelector('input[name="description"]').value === 'Too much'`, 'insufficient funds did not retain draft')
+        await assertNoOverflow(page, 'movement form overflows at 320px')
 
         await signIn(reader, origin, member)
         await nativeMode(readerContext, reader, 'no-javascript', origin)
         await go(reader, accountURL)
-        await eventually(reader, `document.body.textContent.includes('Cash sale')`, 'reader could not view history')
+        await wait(reader, `document.body.textContent.includes('Cash sale')`, 'reader could not view history')
         assert.equal(await reader.evaluate(() => !!document.querySelector('button[name="movementAction"]')), false, 'reader can record or correct a movement')
       } finally {
         await readerContext.close()
@@ -444,23 +422,23 @@ for (const app of ['root', 'generated-finance']) {
         await page.locator('select[name="destinationAccountId"]').selectOption({ label: 'Transfer bank' })
         await page.locator('input[name="amount"]').fill('25.00')
         await page.locator('input[name="effectiveOn"]').fill('2026-01-02')
-        await page.locator('button:has-text("Review transfer")').click()
-        await eventually(page, `document.body.textContent.includes('Transfer till') && document.body.textContent.includes('Transfer bank') && document.body.textContent.includes('25.00')`, 'transfer review missing effects')
-        await page.locator('button:has-text("Confirm transfer")').click()
-        await eventually(page, `document.body.textContent.includes('Transfer recorded') && document.body.textContent.includes('View source movement') && document.body.textContent.includes('View destination movement')`, 'transfer confirmation or linked movements missing')
-        await page.locator('a:has-text("View source movement")').click()
-        await page.locator('button:has-text("Correct transfer")').click()
+        await page.locator('button[name="transferAction"][value="review"]').click()
+        await wait(page, `document.body.textContent.includes('Transfer till') && document.body.textContent.includes('Transfer bank') && document.body.textContent.includes('25.00')`, 'transfer review missing effects')
+        await page.locator('button[name="transferAction"][value="confirm"]').click()
+        await wait(page, `document.body.textContent.includes('Transfer recorded') && document.body.textContent.includes('View source movement') && document.body.textContent.includes('View destination movement')`, 'transfer confirmation or linked movements missing')
+        await page.getByRole('link', { name: 'View source movement', exact: true }).click()
+        await page.locator('button[name="transferAction"][value="start-correction"]').click()
         await page.locator('input[name="effectiveOn"]').fill('2026-01-03')
         await page.locator('input[name="reason"]').fill('Incorrect transfer')
-        await page.locator('button:has-text("Review")').click()
-        await eventually(page, `document.body.textContent.includes('Incorrect transfer') && document.body.textContent.includes('Transfer bank')`, 'correction review missing')
-        await page.locator('button:has-text("Confirm")').click()
-        await eventually(page, `document.body.textContent.includes('Transfer corrected')`, 'correction not confirmed')
-        await page.locator('a:has-text("View source movement")').click()
-        await eventually(page, `document.body.textContent.includes('Incorrect transfer')`, 'correction history missing')
+        await page.locator('button[name="transferAction"][value="review"]').click()
+        await wait(page, `document.body.textContent.includes('Incorrect transfer') && document.body.textContent.includes('Transfer bank')`, 'correction review missing')
+        await page.locator('button[name="transferAction"][value="confirm"]').click()
+        await wait(page, `document.body.textContent.includes('Transfer corrected')`, 'correction not confirmed')
+        await page.getByRole('link', { name: 'View source movement', exact: true }).click()
+        await wait(page, `document.body.textContent.includes('Incorrect transfer')`, 'correction history missing')
         await complete(page, 'transfer styles not ready')
-        await eventually(page, `document.querySelector('#movements > div') !== null && getComputedStyle(document.querySelector('#movements > div')).overflowX === 'auto'`, 'transfer styles not ready', 60000)
-        await noOverflow(page, 'transfer journey overflows at 320px')
+        await wait(page, `document.querySelector('#movements > div') !== null && getComputedStyle(document.querySelector('#movements > div')).overflowX === 'auto'`, 'transfer styles not ready', 60000)
+        await assertNoOverflow(page, 'transfer journey overflows at 320px')
 
         await signIn(reader, origin, member)
         await nativeMode(readerContext, reader, 'no-javascript', origin)
@@ -486,8 +464,8 @@ for (const app of ['root', 'generated-finance']) {
 
         await go(page, `${base}/suppliers/new`)
         await page.locator('#supplier-name').fill('Timber supplier')
-        await page.locator('button[type="submit"]').click()
-        await eventually(page, `document.body.textContent.includes('Supplier saved.')`, 'supplier creation failed')
+        await page.locator('form:has(#supplier-name) button[type="submit"]').click()
+        await wait(page, `document.body.textContent.includes('Supplier saved.')`, 'supplier creation failed')
 
         await createAccount(page, origin, workspace, { name: 'Payable till', amount: '100.00', date: '2020-01-01' })
         const parsedAccount = new URL(page.url().split('?')[0])
@@ -501,38 +479,39 @@ for (const app of ['root', 'generated-finance']) {
         await page.locator('input[name="effectiveOn"]').fill('2020-01-01')
         await page.locator('input[name="dueOn"]').fill('2020-01-02')
         await page.locator('input[name="reason"]').fill('Historical supplier bill')
-        await page.locator('button:has-text("Save bill")').click()
-        await eventually(page, `document.body.textContent.includes('Saved.') && document.body.textContent.includes('Supplier bill') && document.body.textContent.toLowerCase().includes('overdue') && document.body.textContent.includes('50.00 USD')`, 'bill detail did not show overdue balance')
-        await noOverflow(page, 'payable detail overflowed at 375px')
+        await page.locator('form:has(select[name="supplierId"]) button[type="submit"]').click()
+        await wait(page, `document.body.textContent.includes('Saved.') && document.body.textContent.includes('Supplier bill') && document.body.textContent.toLowerCase().includes('overdue') && document.body.textContent.includes('50.00 USD')`, 'bill detail did not show overdue balance')
+        await assertNoOverflow(page, 'payable detail overflowed at 375px')
         const billURL = page.url().split('?')[0]
 
         assert.equal(get(db, `SELECT COUNT(*) AS count FROM transactions_entries WHERE workspace_id=?`, workspace).count, 0, 'a bill alone created transaction entries')
 
-        const pay = async (amount, effectiveOn, reason) => {
+        const pay = async (amount, effectiveOn, reason) => action(page, 'record payable payment', async () => {
+          const form = 'form:has(input[name="kind"][value="payment"])'
           await page.locator('select[name="accountId"]').selectOption({ value: accountID })
-          await page.locator('section:has-text("Record payment") input[name="amount"]').fill(amount)
-          await page.locator('section:has-text("Record payment") input[name="effectiveOn"]').fill(effectiveOn)
+          await page.locator(`${form} input[name="amount"]`).fill(amount)
+          await page.locator(`${form} input[name="effectiveOn"]`).fill(effectiveOn)
           await page.locator('select[name="methodId"]').selectOption({ value: 'cash' })
-          await page.locator('section:has-text("Record payment") input[name="reason"]').fill(reason)
-          await page.locator('button:has-text("Review payment")').focus()
+          await page.locator(`${form} input[name="reason"]`).fill(reason)
+          await page.locator(`${form} button[type="submit"]`).focus()
           await page.keyboard.press('Enter')
-          await eventually(page, `document.body.textContent.includes('Review before confirming')`, 'payment review missing')
-        }
+          await wait(page, `document.body.textContent.includes('Review before confirming')`, 'payment review missing')
+        })
 
         await pay('20.00', '2020-01-03', 'Historical partial payment')
-        await eventually(page, `document.body.textContent.includes('Payable till')`, 'payment review did not identify account')
-        await page.locator('button:has-text("Confirm")').click()
-        await eventually(page, `document.body.textContent.includes('Saved.') && document.body.textContent.includes('30.00 USD') && document.body.textContent.includes('20.00 USD')`, 'partial payment balance or history missing')
+        await wait(page, `document.body.textContent.includes('Payable till')`, 'payment review did not identify account')
+        await page.locator('button[name="step"][value="confirm"]').click()
+        await wait(page, `document.body.textContent.includes('Saved.') && document.body.textContent.includes('30.00 USD') && document.body.textContent.includes('20.00 USD')`, 'partial payment balance or history missing')
 
         await pay('40.00', '2020-01-04', 'Historical overpayment')
-        await page.locator('button:has-text("Confirm")').click()
-        await eventually(page, `document.body.textContent.includes('Review your draft') && document.querySelector('input[name="amount"]')?.value === '40.00'`, 'overpayment error did not preserve draft')
+        await page.locator('button[name="step"][value="confirm"]').click()
+        await wait(page, `document.body.textContent.includes('Review your draft') && document.querySelector('input[name="amount"]')?.value === '40.00'`, 'overpayment error did not preserve draft')
 
         await go(page, billURL)
         await page.locator('select[name="methodId"]').waitFor({ state: 'visible', timeout: 15000 })
         await pay('30.00', '2020-01-05', 'Final historical payment')
-        await page.locator('button:has-text("Confirm")').click()
-        await eventually(page, `document.body.textContent.includes('Saved.') && document.body.textContent.includes('0.00 USD') && document.body.textContent.includes('paid') && document.body.textContent.includes('30.00 USD')`, 'full payment did not mark bill paid')
+        await page.locator('button[name="step"][value="confirm"]').click()
+        await wait(page, `document.body.textContent.includes('Saved.') && document.body.textContent.includes('0.00 USD') && document.body.textContent.includes('paid') && document.body.textContent.includes('30.00 USD')`, 'full payment did not mark bill paid')
 
         assert.equal(get(db, `SELECT COUNT(*) AS count FROM transactions_entries WHERE workspace_id=?`, workspace).count, 2, 'expected two payment transactions')
       } finally {
@@ -563,7 +542,9 @@ for (const app of ['root', 'generated-finance']) {
         try {
           await signIn(page, origin)
           await nativeMode(context, page, 'no-javascript', origin)
+          // Finance receivable routes accept numeric clientId (server converts with Number), not a short ID.
           await go(page, `${origin}/workspaces/${workspace}/finance/receivables/new?clientId=${client}`)
+          await waitVisible(page, '#client', 'receivable client field missing')
           await page.locator('#client').focus()
           await page.keyboard.press('Tab')
           assert.equal(await page.evaluate(() => document.activeElement?.id === 'engagement'), true, 'Tab did not move from client to engagement')
@@ -574,45 +555,45 @@ for (const app of ['root', 'generated-finance']) {
           await page.locator('#issue').fill('2026-01-01')
           await page.locator('#due').fill('2025-12-31')
           await page.locator('#reason').fill('Historical agreement')
-          await page.locator('button[type="submit"]').click()
-          await eventually(page, `document.body.textContent.includes('Check the client') && document.querySelector('input[name="amount"]').value === '12.34'`, 'invalid draft was not retained')
+          await page.locator('form:has(input[name="clientId"]) button[type="submit"]').click()
+          await wait(page, `document.body.textContent.includes('Check the client') && document.querySelector('input[name="amount"]').value === '12.34'`, 'invalid draft was not retained')
           await page.locator('input[name="dueOn"]').fill('2026-01-02')
-          await page.locator('button[type="submit"]').click()
-          await eventually(page, `document.body.textContent.includes('Receivable saved.') && document.body.textContent.includes('12.34')`, 'receivable was not created')
+          await page.locator('form:has(input[name="clientId"]) button[type="submit"]').click()
+          await wait(page, `document.body.textContent.includes('Receivable saved.') && document.body.textContent.includes('12.34')`, 'receivable was not created')
           const detailURL = page.url()
           const detailPath = await page.evaluate(() => location.pathname)
           await page.locator('#amount').fill('90071992547409.93')
           await page.locator('#reason').fill('Large correction')
           await page.locator('form:has(input[name="revision"]) button[type="submit"]').click()
-          await eventually(page, `document.body.textContent.includes('Proposed correction')`, 'correction review missing')
+          await wait(page, `document.body.textContent.includes('Proposed correction')`, 'correction review missing')
           const operationKey = await page.evaluate(() => document.querySelector('input[name="operationKey"]').value)
           dropCorrection.value = true
-          await page.locator('form button[type="submit"]').click()
-          await eventually(page, `document.body.textContent.includes('The result is unknown')`, 'lost response did not retain a retry')
+          await page.locator('form:has(input[name="operationKey"]):has(input[name="revision"]) button[type="submit"]').click()
+          await wait(page, `document.body.textContent.includes('The result is unknown')`, 'lost response did not retain a retry')
           assert.equal(await page.evaluate(() => document.querySelector('input[name="operationKey"]').value), operationKey, 'retry changed the operation key')
-          await page.locator('form button[type="submit"]').click()
-          await eventually(page, `document.body.textContent.includes('9007199254740993') && document.body.textContent.includes('Receivable saved.')`, 'retry or exact revision amount missing')
+          await page.locator('form:has(input[name="operationKey"]):has(input[name="revision"]) button[type="submit"]').click()
+          await wait(page, `document.body.textContent.includes('9007199254740993') && document.body.textContent.includes('Receivable saved.')`, 'retry or exact revision amount missing')
           assert.equal(await page.evaluate(() => location.pathname), detailPath, 'retry returned a different receivable')
           assert.equal(await page.evaluate(() => Array.from(document.querySelectorAll('section ul li')).filter(item => item.textContent.includes('Large correction')).length), 1, 'correction retry created duplicate history')
 
           await go(page, `${origin}/workspaces/${workspace}/finance/receivables?asOf=2026-01-03&clientId=${client}`)
-          await eventually(page, `document.body.textContent.includes('Overdue') && document.body.textContent.includes('2026-01-03')`, 'overdue status or as-of date missing')
-          await noOverflow(page, 'receivable list overflows at 320px')
+          await wait(page, `document.body.textContent.includes('Overdue') && document.body.textContent.includes('2026-01-03')`, 'overdue status or as-of date missing')
+          await assertNoOverflow(page, 'receivable list overflows at 320px')
 
           await signIn(reader, origin, member)
           await nativeMode(readerContext, reader, 'no-javascript', origin)
           await go(reader, detailURL)
-          await eventually(reader, `document.body.textContent.includes('9007199254740993')`, 'reader could not view exact revision amount')
+          await wait(reader, `document.body.textContent.includes('9007199254740993')`, 'reader could not view exact revision amount')
           assert.equal(await reader.evaluate(() => !!document.querySelector('form input[name="revision"]')), false, 'reader can see the correction form')
           await go(reader, `${origin}/workspaces/${workspace}/finance/receivables/new`)
-          await eventually(reader, `document.body.textContent.includes('do not have permission to create')`, 'reader was not denied creation')
+          await wait(reader, `document.body.textContent.includes('do not have permission to create')`, 'reader was not denied creation')
           assert.equal(await reader.evaluate(() => !!document.querySelector('input[name="amount"]')), false, 'reader can see the create form')
           setGrants(db, workspace, [
             { Permission: 'workspace:read' },
             { Permission: 'finance_accounts:create' },
           ])
           await go(reader, `${origin}/workspaces/${workspace}/finance/receivables/new`)
-          await eventually(reader, `document.body.textContent.includes('do not have permission to create')`, 'create-only member was offered creation')
+          await wait(reader, `document.body.textContent.includes('do not have permission to create')`, 'create-only member was offered creation')
           assert.equal(await reader.evaluate(() => !!document.querySelector('input[name="amount"], aside a[href$="/finance/receivables"]')), false, 'create-only member can see receivable creation or navigation')
         } finally {
           await readerContext.close()
@@ -640,50 +621,51 @@ for (const app of ['root', 'generated-finance']) {
         await signIn(page, origin)
         await nativeMode(context, page, 'no-javascript', origin)
         await createAccount(page, origin, workspace, { name: 'Receipt till', amount: '100.00', date: '2020-01-01' })
+        // Finance receivable routes accept numeric clientId (server converts with Number), not a short ID.
         await go(page, `${origin}/workspaces/${workspace}/finance/receivables/new?clientId=${client}`)
         await page.locator('#amount').fill('100.00')
         await page.locator('#currency').fill('USD')
         await page.locator('#issue').fill('2020-01-01')
         await page.locator('#reason').fill('Historical obligation')
-        await page.locator('button[type="submit"]').click()
-        await eventually(page, `document.body.textContent.includes('Receivable saved.')`, 'receivable not created')
+        await page.locator('form:has(input[name="clientId"]) button[type="submit"]').click()
+        await wait(page, `document.body.textContent.includes('Receivable saved.')`, 'receivable not created')
 
-        const record = async (amount, reference) => {
-          await page.locator('a:has-text("Record receipt")').focus()
+        const record = (amount, reference) => action(page, 'record receivable receipt', async () => {
+          await page.getByRole('link', { name: 'Record receipt', exact: true }).focus()
           await page.keyboard.press('Enter')
-          await eventually(page, `document.body.textContent.includes('Select a cash account')`, 'account selection did not load')
+          await wait(page, `document.body.textContent.includes('Select a cash account')`, 'account selection did not load')
           await page.locator('a:has-text("Receipt till")').click()
-          await eventually(page, `location.search.includes('receipt=record') && !!document.querySelector('input[name="amount"]')`, 'receipt form did not load')
+          await wait(page, `location.search.includes('receipt=record') && !!document.querySelector('input[name="amount"]')`, 'receipt form did not load')
           await page.locator('input[name="amount"]').fill(amount)
           await page.locator('input[name="effectiveOn"]').fill('2021-01-01')
           await page.locator('input[name="reference"]').fill(reference)
           await page.locator('input[name="reason"]').fill('Historical receipt')
           await page.locator('select[name="paymentMethod"]').selectOption({ value: 'cash' })
-          await page.locator('button:has-text("Review receipt")').click()
-          await eventually(page, `document.body.textContent.includes('Outstanding after this action')`, 'receipt review missing')
-          await page.locator('button:has-text("Confirm receipt")').click()
-          await eventually(page, `document.body.textContent.includes('Receipt recorded.')`, 'receipt not recorded')
-        }
+          await page.locator('form:has(input[name="receiptAction"]) button[type="submit"]').click()
+          await wait(page, `document.body.textContent.includes('Outstanding after this action')`, 'receipt review missing')
+          await page.locator('form:has(input[name="expectedRevision"]) button[type="submit"]').click()
+          await wait(page, `document.body.textContent.includes('Receipt recorded.')`, 'receipt not recorded')
+        })
         await record('40.00', 'partial-1')
-        await eventually(page, `document.body.textContent.includes('60.00') && document.body.textContent.includes('Partially paid')`, 'partial balance missing')
+        await wait(page, `document.body.textContent.includes('60.00') && document.body.textContent.includes('Partially paid')`, 'partial balance missing')
         await record('60.00', 'partial-2')
-        await eventually(page, `document.body.textContent.includes('Paid') && document.body.textContent.includes('0.00')`, 'paid balance missing')
+        await wait(page, `document.body.textContent.includes('Paid') && document.body.textContent.includes('0.00')`, 'paid balance missing')
         await page.locator('li:has-text("partial-1") input[name="effectiveOn"]').fill('2022-01-01')
         await page.locator('li:has-text("partial-1") input[name="reason"]').fill('Recorded twice')
-        await page.locator('li:has-text("partial-1") button:has-text("Review correction")').click()
-        await eventually(page, `document.body.textContent.includes('Review receipt correction')`, 'correction review missing')
-        await page.locator('button:has-text("Confirm correction")').click()
-        await eventually(page, `document.body.textContent.includes('Receipt corrected.') && document.body.textContent.includes('40.00')`, 'correction did not reopen')
+        await page.locator('li:has-text("partial-1") form:has(input[name="receiptAction"][value="correct"]) button[type="submit"]').click()
+        await wait(page, `document.body.textContent.includes('Review receipt correction')`, 'correction review missing')
+        await page.locator('form:has(input[name="expectedRevision"]) button[type="submit"]').click()
+        await wait(page, `document.body.textContent.includes('Receipt corrected.') && document.body.textContent.includes('40.00')`, 'correction did not reopen')
         await complete(page, 'receipt styles not ready')
-        await noOverflow(page, 'receipt journey overflows at 320px')
+        await assertNoOverflow(page, 'receipt journey overflows at 320px')
 
         await go(page, `${origin}/workspaces/${workspace}/finance/receivables/new?clientId=${client}`)
         await page.locator('#amount').fill('90071992547409.93')
         await page.locator('#currency').fill('USD')
         await page.locator('#issue').fill('2020-01-01')
         await page.locator('#reason').fill('Large historical obligation')
-        await page.locator('button[type="submit"]').click()
-        await eventually(page, `document.body.textContent.includes('Receivable saved.')`, 'large receivable not created')
+        await page.locator('form:has(input[name="clientId"]) button[type="submit"]').click()
+        await wait(page, `document.body.textContent.includes('Receivable saved.')`, 'large receivable not created')
         await record('90071992547409.93', 'large-exact')
 
         const transactionID = get(db, `SELECT d.transaction_id AS id FROM finance_direct_movements d WHERE d.workspace_id=? AND d.support_reference='large-exact'`, workspace).id
@@ -694,10 +676,10 @@ for (const app of ['root', 'generated-finance']) {
         assert.ok(entryID, 'large receipt transaction is missing from the list')
         await go(page, `${origin}/workspaces/${workspace}/transactions?details=${encodeURIComponent(entryID)}`)
         const exact = 'USD 90,071,992,547,409.93'
-        await eventually(page, `document.body.textContent.includes(${JSON.stringify(exact)})`, 'large transaction amount rounded or missing')
+        await wait(page, `document.body.textContent.includes(${JSON.stringify(exact)})`, 'large transaction amount rounded or missing')
         if (app === 'root') {
           const summary = 'USD 90,071,992,547,469.93'
-          await eventually(page, `document.body.textContent.includes(${JSON.stringify(summary)})`, 'large summary rounded or missing')
+          await wait(page, `document.body.textContent.includes(${JSON.stringify(summary)})`, 'large summary rounded or missing')
         }
 
         const created = await privateApi(context, origin, backendURL, workspace, '/transactions', 'POST', {
@@ -719,8 +701,8 @@ for (const app of ['root', 'generated-finance']) {
         assert.equal(voided.status, 200, `void transaction failed: ${voided.text}`)
 
         await go(page, `${origin}/workspaces/${workspace}/transactions?details=${encodeURIComponent(originalID)}`)
-        await page.locator('button:has-text("Replace this entry")').click()
-        await eventually(page, `document.querySelector('input[name="amount"]')?.value === '9007199254740993'`, 'replacement prefill rounded')
+        await page.getByRole('button', { name: 'Replace this entry', exact: true }).click()
+        await wait(page, `document.querySelector('input[name="amount"]')?.value === '9007199254740993'`, 'replacement prefill rounded')
       } finally {
         await context.close()
       }
@@ -770,7 +752,7 @@ test('SSR supplier read only and denied generated-finance', { timeout: 900_000 }
       assert.equal(await readOnlyPage.locator('form').count(), 0, 'mutation forms present')
       assert.ok((await readOnlyPage.locator('body').innerText()).includes('supplier@example.com'), 'detail not visible')
       await go(readOnlyPage, `${origin}${listPath}/new`)
-      await eventually(readOnlyPage, `document.body.innerText.includes('do not have permission')`, 'creation not denied')
+      await wait(readOnlyPage, `document.body.innerText.includes('do not have permission')`, 'creation not denied')
 
       await nativeMode(deniedContext, deniedPage, 'no-javascript', origin)
       await signIn(deniedPage, origin, 'supplier-denied@example.com')

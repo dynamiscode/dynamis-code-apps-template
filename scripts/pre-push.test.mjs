@@ -39,11 +39,11 @@ test("pre-push skips only known documentation-only updates", (t) => {
     cwd: dir, input, encoding: "utf8",
     env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, CALLS: calls, ...env },
   });
-  const expectRun = (input) => {
+  const expectRun = (input, commands = "migration-history-check migration-history-guard generate-check scaffold-preflight-quick") => {
     writeFileSync(calls, "");
     const result = run(input);
     assert.equal(result.status, 0, result.stderr);
-    assert.equal(readFileSync(calls, "utf8"), "migration-history-check migration-history-guard generate-check scaffold-preflight-quick\n");
+    assert.equal(readFileSync(calls, "utf8"), `${commands}\n`);
   };
 
   assert.match(run(update(docs, base)).stdout, /Skipping pre-push checks/);
@@ -59,4 +59,10 @@ test("pre-push skips only known documentation-only updates", (t) => {
   git("mv", "docs/initial.md", "moved.md");
   git("commit", "-qm", "move out of docs");
   expectRun(update(git("rev-parse", "HEAD"), docs));
+
+  mkdirSync(join(dir, ".github", "workflows"), { recursive: true });
+  writeFileSync(join(dir, ".github", "workflows", "demo.yml"), "name: demo\n");
+  git("add", ".github/workflows/demo.yml");
+  git("commit", "-qm", "workflow");
+  expectRun(update(git("rev-parse", "HEAD"), git("rev-parse", "HEAD^")), "workflow-check");
 });

@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import test from "node:test";
 
 const script = fileURLToPath(new URL("./watch-pr-checks.mjs", import.meta.url));
@@ -43,10 +43,10 @@ if (value && value.sequence) {
 }
 console.log(JSON.stringify(value));
 `, { mode: 0o755 });
-  const invoke = () => {
+  const invoke = (options = {}) => {
     writeFileSync(path.join(dir, "data.json"), JSON.stringify(data));
     try { rmSync(path.join(dir, "data.json.counts")); } catch {}
-    return spawnSync(process.execPath, [script, "--interval", "0.01", "--timeout", "2"], { encoding: "utf8", timeout: 15000, env: { ...process.env, PATH: `${dir}${path.delimiter}${process.env.PATH}`, GH_PATH: path.join(dir, "gh"), FIXTURE: path.join(dir, "data.json") } });
+    return spawnSync(process.execPath, [...(options.nodeArgs || []), script, ...(options.args || ["--interval", "0.01", "--timeout", "2"])], { encoding: "utf8", timeout: 15000, env: { ...process.env, PATH: `${dir}${path.delimiter}${process.env.PATH}`, GH_PATH: path.join(dir, "gh"), FIXTURE: path.join(dir, "data.json"), ...options.env } });
   };
   return { dir, data, invoke };
 }
@@ -160,6 +160,7 @@ test("reports a failed job before its workflow completes", () => check((f) => {
   assert.equal(result.status, 1);
   assert.match(result.stdout, /job CI \/ tests: failure.*actions\/runs\/1\/job\/2/);
   assert.match(result.stderr, /Inspect failed workflow: gh run view 1 --log-failed/);
+  assert.match(result.stderr, /Inspect failed checks: node scripts\/diagnose-pr-checks\.mjs --json/);
   assert.match(result.stderr, /CI failed/);
   assert.doesNotMatch(result.stderr, /Timed out/);
 }));
@@ -245,4 +246,32 @@ test("rejects a head change before completion", () => check((f) => {
   const result = f.invoke();
   assert.equal(result.status, 1);
   assert.doesNotMatch(result.stdout, /CI complete/);
+}));
+
+test("default timeout covers the slowest observed shard", () => check((f) => {
+  const invalid = f.invoke({ args: ["--timeout", "0"] });
+  assert.equal(invalid.status, 2);
+  const match = invalid.stderr.match(/default timeout (\d+) seconds/);
+  assert.ok(match, invalid.stderr);
+  assert.ok(Number(match[1]) >= 45 * 60, `default timeout ${match[1]}s is under 45 minutes`);
+
+  f.data["repos/acme/app/actions/runs?head_sha=head&per_page=100"] = [{ workflow_runs: [] }];
+  const preload = path.join(f.dir, "virtual-clock.mjs");
+  const clockFile = path.join(f.dir, "clock.txt");
+  writeFileSync(preload, `import { writeFileSync } from "node:fs";
+const start = Date.now();
+let now = start;
+const realSetTimeout = globalThis.setTimeout;
+Date.now = () => now;
+globalThis.setTimeout = (fn, ms, ...args) => realSetTimeout(() => { now += Number(ms) || 0; fn(...args); }, 0);
+process.on("exit", () => writeFileSync(process.env.CLOCK_FILE, String(now - start)));
+`);
+  const result = f.invoke({
+    nodeArgs: ["--import", pathToFileURL(preload).href],
+    args: ["--interval", "86400"],
+    env: { CLOCK_FILE: clockFile },
+  });
+  assert.equal(result.status, 3, result.stderr);
+  const elapsedMs = Number(readFileSync(clockFile, "utf8"));
+  assert.ok(elapsedMs >= 45 * 60 * 1000, `default timeout ${elapsedMs / 1000}s is under 45 minutes`);
 }));

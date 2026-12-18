@@ -48,7 +48,7 @@ func newIntakeUseCaseFixture(t *testing.T) intakeUseCaseFixture {
 		t.Fatal(err)
 	}
 	service := NewService(db, config.SQLite, auth)
-	service.ConfigureEncryption(secretbox.New(map[int][]byte{1: []byte("01234567890123456789012345678901")}, 1))
+	service.ConfigureEncryption(secretbox.New(map[int][]byte{1: make([]byte, 32)}, 1))
 	service.ConfigureNotifications(nil, "https://app.example/")
 	if _, err := service.engagement.CreateStage(ctx, owner, boot.WorkspaceID, engagement.StageInput{Name: "Open", Kind: "open"}, identity.AuditContext{}); err != nil {
 		t.Fatal(err)

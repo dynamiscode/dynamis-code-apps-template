@@ -3,7 +3,10 @@ package database_test
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"io/fs"
+	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -18,10 +21,12 @@ import (
 	financemigrations "example.com/dynamis-code/apps-template/internal/appmodules/finance/migrations"
 	groupsessionsmigrations "example.com/dynamis-code/apps-template/internal/appmodules/groupsessions/migrations"
 	inventorymigrations "example.com/dynamis-code/apps-template/internal/appmodules/inventory/migrations"
+	approot "example.com/dynamis-code/apps-template/internal/appmodules/root"
 	transactionmigrations "example.com/dynamis-code/apps-template/internal/appmodules/transactions/migrations"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
 	"example.com/dynamis-code/apps-template/internal/platform/database"
 	"example.com/dynamis-code/apps-template/internal/platform/testdb"
+	"example.com/dynamis-code/apps-template/internal/scaffold"
 )
 
 func TestCapabilityMigrationSourcesOwnOnlySelectedAssets(t *testing.T) {
@@ -118,6 +123,109 @@ func TestCombiningCapabilityMigrationSourcesRetainsFullSource(t *testing.T) {
 		"c3589860-2255-4320-95c4-2b5e55435596",
 	} {
 		assertHasHook(t, source, id)
+	}
+	for _, migration := range capabilityMigrationMarkers {
+		assertHasMigration(t, source, migration.file)
+	}
+}
+
+// capabilityMigrationMarkers are one distinctive migration per capability
+// package. A source list that drops a capability omits its marker.
+var capabilityMigrationMarkers = []struct {
+	name string
+	file string
+}{
+	{"ai", "template_20200101000147_05af0280-b7a4-4eb1-a052-dabe972b70e3_workspace_ai_settings.sql"},
+	{"catalog", "template_20200101000040_90700a5c-1541-42b5-b18d-7be054e90bb7_catalog.sql"},
+	{"clients", "template_20200101000255_85169df7-9d1a-43cb-a052-dfb9316d6f5e_review_cases.sql"},
+	{"finance", "template_20200101000235_38348a35-2142-4377-9a7e-82ed0288a950_finance_accounts.sql"},
+	{"files", "template_20200101000014_14a7899d-32f3-4281-b572-b8b1f4040613_files.sql"},
+	{"group-sessions", "template_20200101000302_23d12c3a-20c2-4e6e-a94a-8f9b006913ea_group_sessions.sql"},
+	{"inventory", "template_20200101000310_7d15de45-0427-4449-8000-000000000310_inventory.sql"},
+	{"transactions", "template_20200101000057_cb3f0c0c-154c-45a7-8e85-ba634ef71ba9_transactions.sql"},
+}
+
+func TestRootPlanIncludesEveryCapabilityMigrationSource(t *testing.T) {
+	plan := approot.Plan(config.RootConfig{})
+	if len(plan.Migrations) == 0 {
+		t.Fatal("root plan has no migration sources")
+	}
+	combined, err := database.CombineMigrationSources(plan.Migrations...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, marker := range capabilityMigrationMarkers {
+		t.Run(marker.name, func(t *testing.T) {
+			assertHasMigration(t, combined, marker.file)
+		})
+	}
+}
+
+func TestScaffoldGeneratedMigrationsIncludeEveryCapabilitySource(t *testing.T) {
+	const module = "example.com/acme/ledger"
+	destination := filepath.Join(t.TempDir(), "app")
+	if err := scaffold.Generate(context.Background(), scaffold.Input{
+		Destination:   destination,
+		Name:          "Ledger",
+		Module:        module,
+		RepositoryURL: "https://github.com/acme/ledger",
+		SecurityURL:   "https://github.com/acme/ledger/security/advisories/new",
+		Maintainer:    "@acme/platform",
+		SourceURL:     "https://github.com/dynamiscode/dynamis-code-apps-template",
+		Version:       "0.1.0",
+		Commit:        strings.Repeat("a", 40),
+		Capabilities: []scaffold.CapabilityID{
+			scaffold.CapabilityCore, scaffold.CapabilityIdentity, scaffold.CapabilityAgent,
+			scaffold.CapabilityFiles, scaffold.CapabilityClients, scaffold.CapabilityCustomerGrants,
+			scaffold.CapabilityCatalog, scaffold.CapabilityGroupSessions, scaffold.CapabilityTransactions,
+			scaffold.CapabilityOnboarding, scaffold.CapabilityFinance, scaffold.CapabilityInventory,
+			scaffold.CapabilityAI,
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	markers := append([]struct {
+		name string
+		file string
+	}{{"clients-catalog", "template_20200101000049_81721c80-1b3b-4ad3-82cf-48e987085853_scheduling_engagement.sql"}}, capabilityMigrationMarkers...)
+	var table strings.Builder
+	for _, marker := range markers {
+		fmt.Fprintf(&table, "\t\t{%q, %q},\n", marker.name, marker.file)
+	}
+	testSource := fmt.Sprintf(`package generated
+
+import (
+	"io/fs"
+	"testing"
+
+	%q
+)
+
+func TestScaffoldGeneratedMigrationsIncludeEveryCapabilitySource(t *testing.T) {
+	source, err := database.CombineMigrationSources(Migrations()...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, marker := range []struct {
+		name, file string
+	}{
+%s	} {
+		t.Run(marker.name, func(t *testing.T) {
+			if _, err := fs.Stat(source.FS, "migrations/"+marker.file); err != nil {
+				t.Fatalf("scaffold generated migrations omit %%s: %%v", marker.file, err)
+			}
+		})
+	}
+}
+`, module+"/internal/platform/database", table.String())
+	if err := os.WriteFile(filepath.Join(destination, "internal", "appmodules", "generated", "migration_sources_test.go"), []byte(testSource), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	command := exec.Command("go", "test", "./internal/appmodules/generated", "-run", "^TestScaffoldGeneratedMigrationsIncludeEveryCapabilitySource$")
+	command.Dir = destination
+	if output, err := command.CombinedOutput(); err != nil {
+		t.Fatalf("run generated migrations test: %v\n%s", err, output)
 	}
 }
 
