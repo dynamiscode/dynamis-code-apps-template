@@ -148,6 +148,31 @@ func (s *Service) create(ctx context.Context, actor identity.Principal, workspac
 		return Entry{}, err
 	}
 	defer tx.Rollback()
+	entry, err := s.createInTx(ctx, tx, actor, workspace, input)
+	if err != nil || entry.ID == 0 {
+		return Entry{}, err
+	}
+	readPlan, readErr := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspace, "transactions:read")
+	readable := readErr == nil && readPlan.Allows(identity.ResourceAttributes{CreatedBy: entry.CreatedBy})
+	if err := tx.Commit(); err != nil {
+		return Entry{}, err
+	}
+	if !readable {
+		return Entry{}, nil
+	}
+	return s.visibleEntry(ctx, actor, workspace, readPlan, entry)
+}
+
+// CreateInTx records an entry in the caller's transaction. The caller must commit or roll it back.
+func (s *Service) CreateInTx(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspace identity.WorkspaceID, input Input) (Entry, error) {
+	readPlan, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspace, "transactions:read")
+	if err != nil || !readPlan.Allows(identity.ResourceAttributes{CreatedBy: actor.UserID}) {
+		return Entry{}, identity.ErrForbidden
+	}
+	return s.createInTx(ctx, tx, actor, workspace, input)
+}
+
+func (s *Service) createInTx(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspace identity.WorkspaceID, input Input) (Entry, error) {
 	principal := actor
 	createPlan, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspace, "transactions:create")
 	if err != nil || !createPlan.Allows(identity.ResourceAttributes{CreatedBy: actor.UserID}) {
@@ -221,10 +246,24 @@ func (s *Service) create(ctx context.Context, actor identity.Principal, workspac
 		if !voidPlan.Allows(attrs) {
 			return Entry{}, identity.ErrForbidden
 		}
+		linked, err := linkedEntry(ctx, tx, workspace, input.ReplacesEntryID)
+		if err != nil {
+			return Entry{}, err
+		}
+		if linked {
+			return Entry{}, ErrInvalidInput
+		}
 	}
 	if input.RefundOfEntryID != 0 {
 		if err := s.requireEntryAccess(ctx, tx, actor, workspace, input.RefundOfEntryID, "transactions:read"); err != nil {
 			return Entry{}, err
+		}
+		linked, err := linkedEntry(ctx, tx, workspace, input.RefundOfEntryID)
+		if err != nil {
+			return Entry{}, err
+		}
+		if linked {
+			return Entry{}, ErrInvalidInput
 		}
 	}
 	currencies, err := currency.List(ctx, tx, workspace)
@@ -329,15 +368,7 @@ func (s *Service) create(ctx context.Context, actor identity.Principal, workspac
 	if err := s.auth.RecordAuditInTx(ctx, tx, identity.AuditEvent{EventType: "transactions.entry.created", ActorUserID: principal.UserID, AuthMethod: principal.AuthMethod, WorkspaceID: workspace, TargetType: "transactions_entry", TargetKey: int64(entry.ID), Action: "transactions.entry.create", Outcome: "success", Metadata: "{}", CreatedAt: now}); err != nil {
 		return Entry{}, err
 	}
-	readPlan, readErr := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspace, "transactions:read")
-	readable := readErr == nil && readPlan.Allows(identity.ResourceAttributes{CreatedBy: entry.CreatedBy})
-	if err := tx.Commit(); err != nil {
-		return Entry{}, err
-	}
-	if !readable {
-		return Entry{}, nil
-	}
-	return s.visibleEntry(ctx, actor, workspace, readPlan, entry)
+	return entry, nil
 }
 
 // Void preserves the original entry and records the authorized correction.
@@ -391,6 +422,13 @@ func (s *Service) Void(ctx context.Context, actor identity.Principal, workspace 
 			return Entry{}, identity.ErrForbidden
 		}
 		return Entry{}, nil
+	}
+	linked, err := linkedEntry(ctx, tx, workspace, entryID)
+	if err != nil {
+		return Entry{}, err
+	}
+	if linked {
+		return Entry{}, ErrInvalidInput
 	}
 	now := time.Now().UTC()
 	var entry Entry
