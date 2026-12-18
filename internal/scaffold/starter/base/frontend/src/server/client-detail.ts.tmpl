@@ -13,10 +13,12 @@ import type {
 } from './private-ui-types'
 import { privateUIFetch, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
-import { fetchCommunicationPreferences, type CommunicationPreferences } from './communication-preferences'
+{{if .CustomerGrants}}import { handleCustomerGrantForm, readCustomerGrant } from './customer-grant'
+import type { CustomerGrant } from './customer-grant'
+{{end}}import { fetchCommunicationPreferences, type CommunicationPreferences } from './communication-preferences'
 
 export type ClientDetailLoadResult =
-  | { status: 'ok'; context: ClientDetailContext; csrf: string | null; preferences: CommunicationPreferences | null; preferencesUnavailable: boolean; messageRequestKey: string }
+  | { status: 'ok'; context: ClientDetailContext; csrf: string | null; preferences: CommunicationPreferences | null; preferencesUnavailable: boolean; messageRequestKey: string{{if .CustomerGrants}}; customerGrant: CustomerGrant | null{{end}} }
   | { status: 'signed-out' }
   | { status: 'denied' }
 
@@ -52,6 +54,7 @@ export const loadClientDetail = createServerFn({ method: 'GET' })
       preferences: preferences.status === 'ok' ? preferences.preferences : null,
       preferencesUnavailable: preferences.status === 'unavailable',
       messageRequestKey: crypto.randomUUID(),
+      {{if .CustomerGrants}}customerGrant: await readCustomerGrant(data.workspaceId, data.clientId, cookies[sessionCookieName], getRequestHeader('x-request-id')),{{end}}
     }
   })
 
@@ -144,6 +147,9 @@ const TIMELINE_CHANNELS = ['', 'phone', 'whatsapp', 'email', 'in_person', 'other
 // conflict re-renders with the current values and a fresh version. Go
 // rechecks permissions on every mutation.
 export const handleClientDetailNative = createServerOnlyFn(async (request: Request, rawWorkspaceId: string, clientId: string): Promise<Response> => {
+  {{if .CustomerGrants}}const submittedOperation = await request.clone().formData().then((form) => form.get('operation')).catch(() => null)
+  if (typeof submittedOperation === 'string' && submittedOperation.startsWith('customer-grant-')) return handleCustomerGrantForm(request, rawWorkspaceId, clientId)
+  {{end}}
   const headers = { 'Cache-Control': 'private, no-store' }
   const workspaceId = Number(rawWorkspaceId)
   if (!Number.isSafeInteger(workspaceId) || workspaceId < 1 || !clientId) return new Response('Invalid client', { status: 400, headers })

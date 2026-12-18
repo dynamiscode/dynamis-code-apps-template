@@ -139,6 +139,54 @@ func (f catalogFixture) context(t *testing.T, secret string, workspaceID ...iden
 	return body
 }
 
+func TestCatalogMissingUseCasesCannotFallThrough(t *testing.T) {
+	f := newCatalogFixture(t)
+	rec := f.request(http.MethodPost, f.path(""), `{"name":"Protected","price":{"mode":"manual","currency":"USD","variant":"Standard"}}`, f.secret, f.csrf)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("seed catalog entry = %d (%s)", rec.Code, rec.Body.String())
+	}
+	entry := f.context(t, f.secret).Entries[0]
+	legacy := f.handler
+	f.handler = New(f.auth, "service-secret", "https://app.example",
+		WithCatalog(catalog.NewService(f.db, f.auth, nil), currency.NewService(f.db, f.auth)),
+		WithUseCaseExposure(func(id string) bool { return id != "catalog_archive_v1" && id != "catalog_unarchive_v1" }))
+
+	for _, test := range []struct{ path, body string }{
+		{"/" + entry.ID + "/archive", `{"archived":true}`},
+		{"/" + entry.ID + "/archive", `{"archived":false}`},
+		{"/" + entry.ID + "/unarchive", `{}`},
+	} {
+		if rec := f.request(http.MethodPost, f.path(test.path), test.body, f.secret, f.csrf); rec.Code != http.StatusNotFound {
+			t.Errorf("missing use case POST %s %s = %d, want 404", test.path, test.body, rec.Code)
+		}
+	}
+	f.handler = legacy
+	if f.context(t, f.secret).Entries[0].Archived {
+		t.Fatal("missing archive use case changed the entry")
+	}
+	if rec := f.request(http.MethodPost, f.path("/"+entry.ID+"/archive"), `{"archived":true}`, f.secret, f.csrf); rec.Code != http.StatusOK {
+		t.Fatalf("seed archived entry = %d (%s)", rec.Code, rec.Body.String())
+	}
+	f.handler = New(f.auth, "service-secret", "https://app.example",
+		WithCatalog(catalog.NewService(f.db, f.auth, nil), currency.NewService(f.db, f.auth)),
+		WithUseCaseExposure(func(id string) bool { return id != "catalog_archive_v1" && id != "catalog_unarchive_v1" }))
+	if rec := f.request(http.MethodPost, f.path("/"+entry.ID+"/archive"), `{"archived":false}`, f.secret, f.csrf); rec.Code != http.StatusNotFound {
+		t.Errorf("missing restore use case via legacy archive = %d, want 404", rec.Code)
+	}
+	f.handler = legacy
+	if !f.context(t, f.secret).Entries[0].Archived {
+		t.Fatal("missing restore use case changed the entry")
+	}
+	f.handler = New(f.auth, "service-secret", "https://app.example",
+		WithCatalog(catalog.NewService(f.db, f.auth, nil), currency.NewService(f.db, f.auth)),
+		WithUseCaseExposure(func(string) bool { return false }))
+	for _, suffix := range []string{"", "/" + entry.ID + "/edit", "/" + entry.ID + "/delete", "/" + entry.ID + "/prices", "/" + entry.ID + "/prices/abcd/edit", "/" + entry.ID + "/prices/abcd/delete"} {
+		if rec := f.request(http.MethodPost, f.path(suffix), `{}`, f.secret, f.csrf); rec.Code != http.StatusNotFound {
+			t.Errorf("missing descriptor POST %s = %d, want 404", suffix, rec.Code)
+		}
+	}
+}
+
 func TestCatalogContextPermissionsAndDisabledState(t *testing.T) {
 	f := newCatalogFixture(t)
 

@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AccountRouteRouteImport } from './routes/account/route'
+import { Route as CustomerGrantsRouteImport } from './routes/customer-grants'
 import { Route as DevGalleryRouteImport } from './routes/dev-gallery'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as MfaRouteImport } from './routes/mfa'
@@ -94,6 +95,9 @@ import { Route as WorkspacesWorkspaceIdFilesFileIdVersionsRouteImport } from './
 import { Route as WorkspacesWorkspaceIdFinanceAccountsIndexRouteImport } from './routes/workspaces/$workspaceId/finance/accounts/index'
 import { Route as WorkspacesWorkspaceIdFinanceAccountsAccountIdRouteImport } from './routes/workspaces/$workspaceId/finance/accounts/$accountId'
 import { Route as WorkspacesWorkspaceIdFinanceAccountsNewRouteImport } from './routes/workspaces/$workspaceId/finance/accounts/new'
+import { Route as WorkspacesWorkspaceIdFinanceSuppliersIndexRouteImport } from './routes/workspaces/$workspaceId/finance/suppliers/index'
+import { Route as WorkspacesWorkspaceIdFinanceSuppliersSupplierIdRouteImport } from './routes/workspaces/$workspaceId/finance/suppliers/$supplierId'
+import { Route as WorkspacesWorkspaceIdFinanceSuppliersNewRouteImport } from './routes/workspaces/$workspaceId/finance/suppliers/new'
 import { Route as WorkspacesWorkspaceIdReviewCasesCaseIdResolveRouteImport } from './routes/workspaces/$workspaceId/review-cases/$caseId_.resolve'
 import { Route as WorkspacesWorkspaceIdSettingsAuthoritiesIntakeEmailRouteImport } from './routes/workspaces/$workspaceId/settings/authorities/intake-email'
 import { Route as WorkspacesWorkspaceIdSettingsAuthoritiesRemindersRouteImport } from './routes/workspaces/$workspaceId/settings/authorities/reminders'
@@ -126,6 +130,11 @@ const IndexRoute = IndexRouteImport.update({
 const AccountRouteRoute = AccountRouteRouteImport.update({
   id: '/account',
   path: '/account',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CustomerGrantsRoute = CustomerGrantsRouteImport.update({
+  id: '/customer-grants',
+  path: '/customer-grants',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DevGalleryRoute = DevGalleryRouteImport.update({
@@ -606,6 +615,24 @@ const WorkspacesWorkspaceIdFinanceAccountsNewRoute =
     path: '/finance/accounts/new',
     getParentRoute: () => WorkspacesWorkspaceIdRouteRoute,
   } as any)
+const WorkspacesWorkspaceIdFinanceSuppliersIndexRoute =
+  WorkspacesWorkspaceIdFinanceSuppliersIndexRouteImport.update({
+    id: '/finance/suppliers/',
+    path: '/finance/suppliers/',
+    getParentRoute: () => WorkspacesWorkspaceIdRouteRoute,
+  } as any)
+const WorkspacesWorkspaceIdFinanceSuppliersSupplierIdRoute =
+  WorkspacesWorkspaceIdFinanceSuppliersSupplierIdRouteImport.update({
+    id: '/finance/suppliers/$supplierId',
+    path: '/finance/suppliers/$supplierId',
+    getParentRoute: () => WorkspacesWorkspaceIdRouteRoute,
+  } as any)
+const WorkspacesWorkspaceIdFinanceSuppliersNewRoute =
+  WorkspacesWorkspaceIdFinanceSuppliersNewRouteImport.update({
+    id: '/finance/suppliers/new',
+    path: '/finance/suppliers/new',
+    getParentRoute: () => WorkspacesWorkspaceIdRouteRoute,
+  } as any)
 const WorkspacesWorkspaceIdReviewCasesCaseIdResolveRoute =
   WorkspacesWorkspaceIdReviewCasesCaseIdResolveRouteImport.update({
     id: '/$caseId_/resolve',
@@ -771,6 +798,7 @@ const WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsInvitationsNewRoute =
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/account': typeof AccountRouteRouteWithChildren
+  '/customer-grants': typeof CustomerGrantsRoute
   '/dev-gallery': typeof DevGalleryRoute
   '/login': typeof LoginRoute
   '/mfa': typeof MfaRoute
@@ -853,6 +881,8 @@ export interface FileRoutesByFullPath {
   '/workspaces/$workspaceId/files/$fileId/versions': typeof WorkspacesWorkspaceIdFilesFileIdVersionsRoute
   '/workspaces/$workspaceId/finance/accounts/$accountId': typeof WorkspacesWorkspaceIdFinanceAccountsAccountIdRoute
   '/workspaces/$workspaceId/finance/accounts/new': typeof WorkspacesWorkspaceIdFinanceAccountsNewRoute
+  '/workspaces/$workspaceId/finance/suppliers/$supplierId': typeof WorkspacesWorkspaceIdFinanceSuppliersSupplierIdRoute
+  '/workspaces/$workspaceId/finance/suppliers/new': typeof WorkspacesWorkspaceIdFinanceSuppliersNewRoute
   '/workspaces/$workspaceId/review-cases/$caseId/resolve': typeof WorkspacesWorkspaceIdReviewCasesCaseIdResolveRoute
   '/workspaces/$workspaceId/settings/authorities/intake-email': typeof WorkspacesWorkspaceIdSettingsAuthoritiesIntakeEmailRoute
   '/workspaces/$workspaceId/settings/authorities/reminders': typeof WorkspacesWorkspaceIdSettingsAuthoritiesRemindersRoute
@@ -863,6 +893,7 @@ export interface FileRoutesByFullPath {
   '/workspaces/$workspaceId/settings/transactions/payment-methods': typeof WorkspacesWorkspaceIdSettingsTransactionsPaymentMethodsRoute
   '/workspaces/$workspaceId/files/$fileId/': typeof WorkspacesWorkspaceIdFilesFileIdIndexRoute
   '/workspaces/$workspaceId/finance/accounts/': typeof WorkspacesWorkspaceIdFinanceAccountsIndexRoute
+  '/workspaces/$workspaceId/finance/suppliers/': typeof WorkspacesWorkspaceIdFinanceSuppliersIndexRoute
   '/workspaces/$workspaceId/settings/managed-workspaces/': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesIndexRoute
   '/workspaces/$workspaceId/settings/transactions/': typeof WorkspacesWorkspaceIdSettingsTransactionsIndexRoute
   '/workspaces/$workspaceId/settings/webhooks/': typeof WorkspacesWorkspaceIdSettingsWebhooksIndexRoute
@@ -880,6 +911,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/customer-grants': typeof CustomerGrantsRoute
   '/dev-gallery': typeof DevGalleryRoute
   '/login': typeof LoginRoute
   '/mfa': typeof MfaRoute
@@ -954,6 +986,8 @@ export interface FileRoutesByTo {
   '/workspaces/$workspaceId/files/$fileId/versions': typeof WorkspacesWorkspaceIdFilesFileIdVersionsRoute
   '/workspaces/$workspaceId/finance/accounts/$accountId': typeof WorkspacesWorkspaceIdFinanceAccountsAccountIdRoute
   '/workspaces/$workspaceId/finance/accounts/new': typeof WorkspacesWorkspaceIdFinanceAccountsNewRoute
+  '/workspaces/$workspaceId/finance/suppliers/$supplierId': typeof WorkspacesWorkspaceIdFinanceSuppliersSupplierIdRoute
+  '/workspaces/$workspaceId/finance/suppliers/new': typeof WorkspacesWorkspaceIdFinanceSuppliersNewRoute
   '/workspaces/$workspaceId/review-cases/$caseId/resolve': typeof WorkspacesWorkspaceIdReviewCasesCaseIdResolveRoute
   '/workspaces/$workspaceId/settings/authorities/intake-email': typeof WorkspacesWorkspaceIdSettingsAuthoritiesIntakeEmailRoute
   '/workspaces/$workspaceId/settings/authorities/reminders': typeof WorkspacesWorkspaceIdSettingsAuthoritiesRemindersRoute
@@ -964,6 +998,7 @@ export interface FileRoutesByTo {
   '/workspaces/$workspaceId/settings/transactions/payment-methods': typeof WorkspacesWorkspaceIdSettingsTransactionsPaymentMethodsRoute
   '/workspaces/$workspaceId/files/$fileId': typeof WorkspacesWorkspaceIdFilesFileIdIndexRoute
   '/workspaces/$workspaceId/finance/accounts': typeof WorkspacesWorkspaceIdFinanceAccountsIndexRoute
+  '/workspaces/$workspaceId/finance/suppliers': typeof WorkspacesWorkspaceIdFinanceSuppliersIndexRoute
   '/workspaces/$workspaceId/settings/managed-workspaces': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesIndexRoute
   '/workspaces/$workspaceId/settings/transactions': typeof WorkspacesWorkspaceIdSettingsTransactionsIndexRoute
   '/workspaces/$workspaceId/settings/webhooks': typeof WorkspacesWorkspaceIdSettingsWebhooksIndexRoute
@@ -983,6 +1018,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/account': typeof AccountRouteRouteWithChildren
+  '/customer-grants': typeof CustomerGrantsRoute
   '/dev-gallery': typeof DevGalleryRoute
   '/login': typeof LoginRoute
   '/mfa': typeof MfaRoute
@@ -1065,6 +1101,8 @@ export interface FileRoutesById {
   '/workspaces/$workspaceId/files/$fileId/versions': typeof WorkspacesWorkspaceIdFilesFileIdVersionsRoute
   '/workspaces/$workspaceId/finance/accounts/$accountId': typeof WorkspacesWorkspaceIdFinanceAccountsAccountIdRoute
   '/workspaces/$workspaceId/finance/accounts/new': typeof WorkspacesWorkspaceIdFinanceAccountsNewRoute
+  '/workspaces/$workspaceId/finance/suppliers/$supplierId': typeof WorkspacesWorkspaceIdFinanceSuppliersSupplierIdRoute
+  '/workspaces/$workspaceId/finance/suppliers/new': typeof WorkspacesWorkspaceIdFinanceSuppliersNewRoute
   '/workspaces/$workspaceId/review-cases/$caseId_/resolve': typeof WorkspacesWorkspaceIdReviewCasesCaseIdResolveRoute
   '/workspaces/$workspaceId/settings/authorities/intake-email': typeof WorkspacesWorkspaceIdSettingsAuthoritiesIntakeEmailRoute
   '/workspaces/$workspaceId/settings/authorities/reminders': typeof WorkspacesWorkspaceIdSettingsAuthoritiesRemindersRoute
@@ -1075,6 +1113,7 @@ export interface FileRoutesById {
   '/workspaces/$workspaceId/settings/transactions/payment-methods': typeof WorkspacesWorkspaceIdSettingsTransactionsPaymentMethodsRoute
   '/workspaces/$workspaceId/files/$fileId/': typeof WorkspacesWorkspaceIdFilesFileIdIndexRoute
   '/workspaces/$workspaceId/finance/accounts/': typeof WorkspacesWorkspaceIdFinanceAccountsIndexRoute
+  '/workspaces/$workspaceId/finance/suppliers/': typeof WorkspacesWorkspaceIdFinanceSuppliersIndexRoute
   '/workspaces/$workspaceId/settings/managed-workspaces/': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesIndexRoute
   '/workspaces/$workspaceId/settings/transactions/': typeof WorkspacesWorkspaceIdSettingsTransactionsIndexRoute
   '/workspaces/$workspaceId/settings/webhooks/': typeof WorkspacesWorkspaceIdSettingsWebhooksIndexRoute
@@ -1095,6 +1134,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/account'
+    | '/customer-grants'
     | '/dev-gallery'
     | '/login'
     | '/mfa'
@@ -1177,6 +1217,8 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/files/$fileId/versions'
     | '/workspaces/$workspaceId/finance/accounts/$accountId'
     | '/workspaces/$workspaceId/finance/accounts/new'
+    | '/workspaces/$workspaceId/finance/suppliers/$supplierId'
+    | '/workspaces/$workspaceId/finance/suppliers/new'
     | '/workspaces/$workspaceId/review-cases/$caseId/resolve'
     | '/workspaces/$workspaceId/settings/authorities/intake-email'
     | '/workspaces/$workspaceId/settings/authorities/reminders'
@@ -1187,6 +1229,7 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/settings/transactions/payment-methods'
     | '/workspaces/$workspaceId/files/$fileId/'
     | '/workspaces/$workspaceId/finance/accounts/'
+    | '/workspaces/$workspaceId/finance/suppliers/'
     | '/workspaces/$workspaceId/settings/managed-workspaces/'
     | '/workspaces/$workspaceId/settings/transactions/'
     | '/workspaces/$workspaceId/settings/webhooks/'
@@ -1204,6 +1247,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/customer-grants'
     | '/dev-gallery'
     | '/login'
     | '/mfa'
@@ -1278,6 +1322,8 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/files/$fileId/versions'
     | '/workspaces/$workspaceId/finance/accounts/$accountId'
     | '/workspaces/$workspaceId/finance/accounts/new'
+    | '/workspaces/$workspaceId/finance/suppliers/$supplierId'
+    | '/workspaces/$workspaceId/finance/suppliers/new'
     | '/workspaces/$workspaceId/review-cases/$caseId/resolve'
     | '/workspaces/$workspaceId/settings/authorities/intake-email'
     | '/workspaces/$workspaceId/settings/authorities/reminders'
@@ -1288,6 +1334,7 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/settings/transactions/payment-methods'
     | '/workspaces/$workspaceId/files/$fileId'
     | '/workspaces/$workspaceId/finance/accounts'
+    | '/workspaces/$workspaceId/finance/suppliers'
     | '/workspaces/$workspaceId/settings/managed-workspaces'
     | '/workspaces/$workspaceId/settings/transactions'
     | '/workspaces/$workspaceId/settings/webhooks'
@@ -1306,6 +1353,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/account'
+    | '/customer-grants'
     | '/dev-gallery'
     | '/login'
     | '/mfa'
@@ -1388,6 +1436,8 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/files/$fileId/versions'
     | '/workspaces/$workspaceId/finance/accounts/$accountId'
     | '/workspaces/$workspaceId/finance/accounts/new'
+    | '/workspaces/$workspaceId/finance/suppliers/$supplierId'
+    | '/workspaces/$workspaceId/finance/suppliers/new'
     | '/workspaces/$workspaceId/review-cases/$caseId_/resolve'
     | '/workspaces/$workspaceId/settings/authorities/intake-email'
     | '/workspaces/$workspaceId/settings/authorities/reminders'
@@ -1398,6 +1448,7 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/settings/transactions/payment-methods'
     | '/workspaces/$workspaceId/files/$fileId/'
     | '/workspaces/$workspaceId/finance/accounts/'
+    | '/workspaces/$workspaceId/finance/suppliers/'
     | '/workspaces/$workspaceId/settings/managed-workspaces/'
     | '/workspaces/$workspaceId/settings/transactions/'
     | '/workspaces/$workspaceId/settings/webhooks/'
@@ -1417,6 +1468,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AccountRouteRoute: typeof AccountRouteRouteWithChildren
+  CustomerGrantsRoute: typeof CustomerGrantsRoute
   DevGalleryRoute: typeof DevGalleryRoute
   LoginRoute: typeof LoginRoute
   MfaRoute: typeof MfaRoute
@@ -1453,6 +1505,13 @@ declare module '@tanstack/react-router' {
       path: '/account'
       fullPath: '/account'
       preLoaderRoute: typeof AccountRouteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/customer-grants': {
+      id: '/customer-grants'
+      path: '/customer-grants'
+      fullPath: '/customer-grants'
+      preLoaderRoute: typeof CustomerGrantsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/dev-gallery': {
@@ -2036,6 +2095,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WorkspacesWorkspaceIdFinanceAccountsNewRouteImport
       parentRoute: typeof WorkspacesWorkspaceIdRouteRoute
     }
+    '/workspaces/$workspaceId/finance/suppliers/': {
+      id: '/workspaces/$workspaceId/finance/suppliers/'
+      path: '/finance/suppliers'
+      fullPath: '/workspaces/$workspaceId/finance/suppliers/'
+      preLoaderRoute: typeof WorkspacesWorkspaceIdFinanceSuppliersIndexRouteImport
+      parentRoute: typeof WorkspacesWorkspaceIdRouteRoute
+    }
+    '/workspaces/$workspaceId/finance/suppliers/$supplierId': {
+      id: '/workspaces/$workspaceId/finance/suppliers/$supplierId'
+      path: '/finance/suppliers/$supplierId'
+      fullPath: '/workspaces/$workspaceId/finance/suppliers/$supplierId'
+      preLoaderRoute: typeof WorkspacesWorkspaceIdFinanceSuppliersSupplierIdRouteImport
+      parentRoute: typeof WorkspacesWorkspaceIdRouteRoute
+    }
+    '/workspaces/$workspaceId/finance/suppliers/new': {
+      id: '/workspaces/$workspaceId/finance/suppliers/new'
+      path: '/finance/suppliers/new'
+      fullPath: '/workspaces/$workspaceId/finance/suppliers/new'
+      preLoaderRoute: typeof WorkspacesWorkspaceIdFinanceSuppliersNewRouteImport
+      parentRoute: typeof WorkspacesWorkspaceIdRouteRoute
+    }
     '/workspaces/$workspaceId/review-cases/$caseId_/resolve': {
       id: '/workspaces/$workspaceId/review-cases/$caseId_/resolve'
       path: '/$caseId/resolve'
@@ -2528,8 +2608,11 @@ interface WorkspacesWorkspaceIdRouteRouteChildren {
   WorkspacesWorkspaceIdFilesFileIdVersionsRoute: typeof WorkspacesWorkspaceIdFilesFileIdVersionsRoute
   WorkspacesWorkspaceIdFinanceAccountsAccountIdRoute: typeof WorkspacesWorkspaceIdFinanceAccountsAccountIdRoute
   WorkspacesWorkspaceIdFinanceAccountsNewRoute: typeof WorkspacesWorkspaceIdFinanceAccountsNewRoute
+  WorkspacesWorkspaceIdFinanceSuppliersSupplierIdRoute: typeof WorkspacesWorkspaceIdFinanceSuppliersSupplierIdRoute
+  WorkspacesWorkspaceIdFinanceSuppliersNewRoute: typeof WorkspacesWorkspaceIdFinanceSuppliersNewRoute
   WorkspacesWorkspaceIdFilesFileIdIndexRoute: typeof WorkspacesWorkspaceIdFilesFileIdIndexRoute
   WorkspacesWorkspaceIdFinanceAccountsIndexRoute: typeof WorkspacesWorkspaceIdFinanceAccountsIndexRoute
+  WorkspacesWorkspaceIdFinanceSuppliersIndexRoute: typeof WorkspacesWorkspaceIdFinanceSuppliersIndexRoute
   WorkspacesWorkspaceIdFilesFileIdVersionsVersionFileIdDownloadRoute: typeof WorkspacesWorkspaceIdFilesFileIdVersionsVersionFileIdDownloadRoute
 }
 
@@ -2569,10 +2652,16 @@ const WorkspacesWorkspaceIdRouteRouteChildren: WorkspacesWorkspaceIdRouteRouteCh
       WorkspacesWorkspaceIdFinanceAccountsAccountIdRoute,
     WorkspacesWorkspaceIdFinanceAccountsNewRoute:
       WorkspacesWorkspaceIdFinanceAccountsNewRoute,
+    WorkspacesWorkspaceIdFinanceSuppliersSupplierIdRoute:
+      WorkspacesWorkspaceIdFinanceSuppliersSupplierIdRoute,
+    WorkspacesWorkspaceIdFinanceSuppliersNewRoute:
+      WorkspacesWorkspaceIdFinanceSuppliersNewRoute,
     WorkspacesWorkspaceIdFilesFileIdIndexRoute:
       WorkspacesWorkspaceIdFilesFileIdIndexRoute,
     WorkspacesWorkspaceIdFinanceAccountsIndexRoute:
       WorkspacesWorkspaceIdFinanceAccountsIndexRoute,
+    WorkspacesWorkspaceIdFinanceSuppliersIndexRoute:
+      WorkspacesWorkspaceIdFinanceSuppliersIndexRoute,
     WorkspacesWorkspaceIdFilesFileIdVersionsVersionFileIdDownloadRoute:
       WorkspacesWorkspaceIdFilesFileIdVersionsVersionFileIdDownloadRoute,
   }
@@ -2596,6 +2685,7 @@ const InvitationsTokenRouteWithChildren =
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AccountRouteRoute: AccountRouteRouteWithChildren,
+  CustomerGrantsRoute: CustomerGrantsRoute,
   DevGalleryRoute: DevGalleryRoute,
   LoginRoute: LoginRoute,
   MfaRoute: MfaRoute,

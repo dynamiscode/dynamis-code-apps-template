@@ -17,7 +17,7 @@ type accountRevision struct {
 	CreatedAt string          `json:"createdAt"`
 }
 
-func (s *Service) ExportSection(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspace identity.WorkspaceID, limit int) (map[string]any, int, error) {
+func (s *Service) exportAccounts(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspace identity.WorkspaceID, limit int) (map[string]any, int, error) {
 	if err := s.authorize(ctx, tx, actor, workspace, "finance_accounts:read"); errors.Is(err, identity.ErrForbidden) {
 		return nil, 0, nil
 	} else if err != nil {

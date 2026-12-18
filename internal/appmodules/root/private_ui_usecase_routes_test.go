@@ -13,11 +13,14 @@ import (
 
 	"example.com/dynamis-code/apps-template/internal/appmodules/base"
 	"example.com/dynamis-code/apps-template/internal/assistant"
+	"example.com/dynamis-code/apps-template/internal/catalog"
+	"example.com/dynamis-code/apps-template/internal/currency"
 	"example.com/dynamis-code/apps-template/internal/engagement"
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
 	"example.com/dynamis-code/apps-template/internal/platform/database"
 	"example.com/dynamis-code/apps-template/internal/platform/secretbox"
+	"example.com/dynamis-code/apps-template/internal/uiapi"
 	"example.com/dynamis-code/apps-template/internal/usecases"
 	"example.com/dynamis-code/apps-template/internal/workspaceai"
 )
@@ -801,6 +804,56 @@ func TestPrivateUIDeletionAndExportContractsThroughRegistry(t *testing.T) {
 	viewerExport := serveMatrixWeb(viewer.app.Handler, viewer.actor, matrixRequest{method: http.MethodGet, path: fmt.Sprintf("/_internal/ui/v1/workspaces/%d/settings/export", viewer.a.id)})
 	if viewerExport.Code != http.StatusForbidden || !bytes.Contains(viewerExport.Body.Bytes(), []byte(`"code":"workspace-export-denied"`)) {
 		t.Fatalf("viewer export = %d %s", viewerExport.Code, viewerExport.Body.String())
+	}
+}
+
+func TestCatalogMissingStartupDescriptorsCannotFallThrough(t *testing.T) {
+	f := newClientAuthorizationFixture(t, identity.Owner, false)
+	path := fmt.Sprintf("/_internal/ui/v1/workspaces/%d/catalog", f.a.id)
+	created := serveMatrixWeb(f.app.Handler, f.actor, matrixRequest{
+		method: http.MethodPost, path: path, body: `{"name":"Startup missing","price":{"currency":"USD"}}`,
+	})
+	var entry struct {
+		ID string `json:"id"`
+	}
+	if created.Code != http.StatusCreated || json.Unmarshal(created.Body.Bytes(), &entry) != nil || entry.ID == "" {
+		t.Fatalf("seed entry = %d %s", created.Code, created.Body.String())
+	}
+
+	registry := usecases.NewRegistry()
+	kernel, err := usecases.NewKernel(registry, f.app.Identity)
+	if err != nil {
+		t.Fatal(err)
+	}
+	exposure := usecases.Exposure{}
+	mux := http.NewServeMux()
+	mux.Handle("/_internal/ui/v1/", uiapi.New(f.app.Identity, "matrix-service-secret", "https://matrix.example",
+		uiapi.WithCatalog(catalog.NewService(f.app.DB, f.app.Identity, nil), currency.NewService(f.app.DB, f.app.Identity)),
+		uiapi.WithUseCaseExposure(func(id string) bool {
+			descriptor, ok := registry.Get(id)
+			return ok && exposure.Allows(registry, descriptor, usecases.SurfacePrivateUI)
+		})))
+	cfg := config.RootConfig{PrivateUIServiceCredential: "matrix-service-secret"}
+	cfg.PublicURL = "https://matrix.example"
+	if err := mountUseCasePrivateUIRoutes(&base.Services{Identity: f.app.Identity}, cfg, registry, kernel, exposure, mux); err != nil {
+		t.Fatal(err)
+	}
+	for _, test := range []struct{ suffix, body string }{
+		{"/archive", `{"archived":true}`},
+		{"/archive", `{"archived":false}`},
+		{"/unarchive", `{}`},
+	} {
+		rec := serveMatrixWeb(mux, f.actor, matrixRequest{method: http.MethodPost, path: path + "/" + entry.ID + test.suffix, body: test.body})
+		if rec.Code != http.StatusNotFound {
+			t.Errorf("missing descriptor %s %s = %d, want 404", test.suffix, test.body, rec.Code)
+		}
+	}
+	var active bool
+	if err := f.app.DB.QueryRow(`SELECT archived_at IS NULL FROM catalog_entries WHERE workspace_id = ? AND name = ?`, f.a.id, "Startup missing").Scan(&active); err != nil {
+		t.Fatal(err)
+	}
+	if !active {
+		t.Fatal("missing descriptor changed catalog entry")
 	}
 }
 
