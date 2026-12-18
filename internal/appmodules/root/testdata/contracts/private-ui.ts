@@ -11140,6 +11140,9 @@ export const privateUIContract: PrivateUIContract = {
               "files": {
                 "type": "boolean"
               },
+              "finance": {
+                "type": "boolean"
+              },
               "transactions": {
                 "type": "boolean"
               }
@@ -11147,7 +11150,8 @@ export const privateUIContract: PrivateUIContract = {
             "required": [
               "clients",
               "transactions",
-              "files"
+              "files",
+              "finance"
             ],
             "type": "object"
           },
