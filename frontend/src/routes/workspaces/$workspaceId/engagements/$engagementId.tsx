@@ -285,6 +285,8 @@ function EngagementDetailPage() {
     defaultValues: { status: String(item.quote.status), amount: item.quote.amount ?? '', dateSent: item.quote.dateSent ?? '' },
     onSubmit: async ({ value }) => { await submitMutation({ kind: 'quote', body: { status: value.status, amount: value.amount, dateSent: value.dateSent } }) },
   })
+  const shell = Route.useRouteContext().shell
+  const financeEnabled = shell?.workspaces.some((workspace) => String(workspace.id) === params.workspaceId && workspace.features?.includes('finance') && workspace.permissions?.includes('finance_accounts:read')) ?? false
   const memberItems = [{ value: '0', label: labels.unassigned }, ...context.members.map((m) => ({ value: String(m.id), label: m.email }))]
   const button = (label: string) => <Button variant="secondary" disabled={busy} type="submit" name="_context" value={JSON.stringify({ csrf, revision: item.notesRevision, version: item.actionVersion, stage: item.stageId, locale: context.locale })}>{label}</Button>
   return <div className="space-y-4 min-w-0">
@@ -304,6 +306,7 @@ function EngagementDetailPage() {
         {error && <div role="alert"><p>{error}</p><Button variant="secondary" type="button" onClick={() => void queryClient.invalidateQueries({ queryKey: ['engagement-detail', { workspaceId: Number(params.workspaceId), engagementId: params.engagementId }] })}>{labels.reload_current_values}</Button></div>}
       </div>
     </section>
+    {financeEnabled && <p><a href={`/workspaces/${encodeURIComponent(params.workspaceId)}/finance/receivables?clientId=${encodeURIComponent(String(item.clientId))}&engagementId=${encodeURIComponent(params.engagementId)}`}>{es ? 'Cuentas por cobrar de esta gestión' : 'Receivables for this engagement'}</a></p>}
     {data.offering ? <section className="flex flex-col gap-3 rounded-lg border border-border bg-card p-5 shadow-card">
       <h2>{es ? 'Solicitud sobre una oferta' : 'Offering request'}</h2>
       <p>{data.offering.name} — {data.offering.variant}</p>

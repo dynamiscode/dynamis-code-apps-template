@@ -1,4 +1,5 @@
 import { Alert } from '../../../../components/ui/alert'
+import { CustomerGrantSection } from '../../../../components/CustomerGrantSection'
 import { Badge } from '../../../../components/ui/badge'
 import { Button, buttonVariants } from '../../../../components/ui/button'
 import { Collapsible } from '../../../../components/ui/collapsible'
@@ -207,6 +208,8 @@ function ClientDetailPage() {
   useEffect(() => { if (confirmArchive) confirmRef.current?.focus() }, [confirmArchive])
 
 
+  const shell = Route.useRouteContext().shell
+  const financeEnabled = shell?.workspaces.some((workspace) => String(workspace.id) === params.workspaceId && workspace.features?.includes('finance') && workspace.permissions?.includes('finance_accounts:read')) ?? false
   const context = data.status === 'ok' ? data.context : null
   const labels = applyWorkspaceTerms(baseLabels, locale, context?.workItemLabelSingular, context?.workItemLabelPlural)
   if (!context) return null
@@ -353,6 +356,7 @@ function ClientDetailPage() {
       ) : null}
       {!context.canUpdate ? <p className="status-line">{labels.readOnly}</p> : null}
 
+      <CustomerGrantSection grant={data.customerGrant} action={native.actionPath} csrf={csrf} locale={locale} />
       {data.status === 'ok' && data.preferencesUnavailable ? <p role="status">{locale === 'es' ? 'No se pudieron cargar las preferencias de comunicación.' : 'Communication preferences are unavailable.'}</p> : null}
       {data.status === 'ok' && data.preferences ? (
         <section aria-labelledby="communication-preferences-heading" className="flex flex-col gap-3 rounded-lg border border-border bg-card p-6">
@@ -451,6 +455,7 @@ function ClientDetailPage() {
         </section>
       ) : null}
 
+      {financeEnabled && <p><a href={`${base}/finance/receivables?clientId=${encodeURIComponent(clientId)}`}>{locale === 'es' ? 'Cuentas por cobrar de este cliente' : 'Receivables for this client'}</a></p>}
       {context.engagementsEnabled ? (
         <section aria-labelledby="engagement-heading" className="flex flex-col rounded-lg border border-border bg-card p-6 shadow-card">
           <div className="flex flex-wrap items-center justify-between gap-3">
