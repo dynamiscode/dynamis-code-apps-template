@@ -1,6 +1,6 @@
 // A11y audit (P21): run vendored axe-core over fixed routes in headless
-// Chrome with Playwright. Complements (does not replace) cmd/browsersmoke -mode
-// accessibility, which additionally drives keyboard/AX-tree/320px checks.
+// Chrome with Playwright. Complements (does not replace) the accessibility
+// smoke gate, which additionally drives keyboard/AX-tree/320px checks.
 //
 // Usage:
 //   node scripts/a11y-audit.mjs [--strict] [--json <path>] [--checklist]
@@ -11,7 +11,7 @@
 // A11Y_EMAIL/A11Y_PASSWORD (enable authed clients/settings routes).
 // Without credentials only public /login is audited; authed routes are
 // reported as SKIPPED, never silently faked.
-// Axe source: vendored cmd/browsersmoke/axe.min.js (4.14.0, matches the Go
+// Axe source: vendored frontend/axe-smoke.min.js (4.14.0, matches the
 // smoke gate). If that file is missing, axe 4.14.0 is fetched from the
 // jsDelivr CDN and injected — dev tooling only, never shipped to the app.
 // Exit: 0 no critical/serious violations (any violation with --strict),
@@ -22,7 +22,7 @@ import { fileURLToPath } from "node:url";
 import { launchBrowser, VIEWPORT, settle, fixedRoutes, signIn, assertServerUp } from "./browser-utils.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const vendoredAxe = path.join(repoRoot, "cmd/browsersmoke/axe.min.js");
+const vendoredAxe = path.join(repoRoot, "frontend/axe-smoke.min.js");
 const AXE_CDN = "https://cdn.jsdelivr.net/npm/axe-core@4.14.0/axe.min.js";
 const AXE_RUN_EXPR = `new Promise((done) => {
   axe.run(document, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"] } })

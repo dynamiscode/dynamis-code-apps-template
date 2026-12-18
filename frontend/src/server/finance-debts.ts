@@ -5,7 +5,7 @@ import { clearSessionCookies } from './session'
 import { csrfCookieName, fetchAuthed, loadAuthedGet, sessionCookieName } from './private-ui'
 import { SECURITY_HEADERS, checkOrigin, escapeHTML, hiddenField, parseWorkspaceParam, requireSessionRedirect, retryPage } from './native-form'
 import type { components } from './private-ui-schema'
- 
+
 export type Debt = components['schemas']['FinanceDebt']
 export type PrincipalMovement = components['schemas']['FinancePrincipalMovement']
 export type DebtList = components['schemas']['FinanceDebtList']

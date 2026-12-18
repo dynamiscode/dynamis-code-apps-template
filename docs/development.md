@@ -90,15 +90,10 @@ in-process S3-compatible endpoint. Set `S3_CONFORMANCE_ENDPOINT` and
 
 Browser tests should wait for application-managed focus before sending keyboard input. Treat fixture rendering canceled by a client navigation as a canceled request, not a rendering failure.
 
-The Go browser smoke and regression checks use Playwright Go. Install its
-version-matched driver and Chromium before running them:
-
-```sh
-go run github.com/mxschmitt/playwright-go/cmd/playwright@v0.6201.1 install chromium
-```
-
-On a fresh Linux host, add `--with-deps` to install browser system packages.
-This is separate from the frontend's Node Playwright installation.
+Browser regression checks use the frontend's Playwright installation and require
+Bun for the assistant notes integration test. Install Chromium with
+`cd frontend && npx playwright install chromium`. On a fresh Linux host, add
+`--with-deps` to install browser system packages.
 
 For manual table verification, run `node scripts/table-browser-fixture.mjs`
 once and reuse its printed origin for all checks. One owner starts and stops the

@@ -79,7 +79,7 @@ export function FilterPanel({ count, labels, children, className, open: controll
         )}
         // shortcut: [&>svg:last-child]:hidden hides the wrapper's chevron (no chevron in the old summary); drop when ui/collapsible gains a chevron opt-out.
         triggerClassName={buttonVariants({ variant: 'outline', className: 'min-h-11 w-full cursor-pointer sm:w-auto [&>svg:last-child]:hidden' })}
-        panelClassName={`filter-panel-enter fixed inset-x-3 bottom-3 z-50 max-h-[75dvh] overflow-auto rounded-xl border border-input bg-background shadow-lg sm:absolute sm:inset-x-auto sm:left-0 sm:z-50 sm:w-[min(42rem,calc(100vw-2rem))] sm:translate-x-[var(--filter-offset)] ${placement.above ? 'sm:bottom-full sm:mb-2' : 'sm:bottom-auto sm:top-full sm:mt-2'}`}
+        panelClassName={`filter-panel-enter fixed inset-x-3 bottom-3 z-50 max-h-(--max-height-filter) overflow-auto rounded-xl border border-input bg-background shadow-pop sm:absolute sm:inset-x-auto sm:left-0 sm:z-50 sm:w-(--width-filter-panel) sm:translate-x-(--filter-offset) ${placement.above ? 'sm:bottom-full sm:mb-2' : 'sm:bottom-auto sm:top-full sm:mt-2'}`}
       >
         <h2 className="px-4 pt-4 text-lg font-semibold">{labels.filters}</h2>
         {children}

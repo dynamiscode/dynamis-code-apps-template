@@ -4,7 +4,7 @@
 // Uses Playwright, as do a11y-audit.mjs and visual-regression.mjs.
 // Complements, not replaces:
 //   scripts/accessibility-smoke.sh  self-contained Go+frontend stack +
-//                                   cmd/browsersmoke -mode accessibility
+//                                   frontend/accessibility-smoke.mjs
 //                                   (axe, AX tree, keyboard, 320px, en/es)
 //   scripts/a11y-audit.mjs          axe over fixed routes
 //   scripts/visual-regression.mjs   pixel diff vs baselines at 1280px

@@ -234,9 +234,9 @@ function WorkspaceHomeContent({ data }: { data: WorkspaceHomeView }) {
       <section aria-labelledby="home-due-actions">
         <h2 id="home-due-actions" className={headingSectionClass}>{labels.dueTitle}</h2>
         {!home.actionsAvailable ? (
-          <p className="mt-2 text-sm opacity-80">{labels.actionsUnavailable}</p>
+          <p className="mt-2 text-sm text-muted-foreground">{labels.actionsUnavailable}</p>
         ) : home.dueActions.length === 0 ? (
-          <p className="mt-2 text-sm opacity-80">{labels.noDue}</p>
+          <p className="mt-2 text-sm text-muted-foreground">{labels.noDue}</p>
         ) : (
           <ul className="mt-3 flex flex-col gap-2">
             {home.dueActions.map((action, index) => {
@@ -255,7 +255,7 @@ function WorkspaceHomeContent({ data }: { data: WorkspaceHomeView }) {
                   <span className={action.overdue ? 'font-semibold text-destructive' : 'font-medium'}>
                     {action.overdue ? `${labels.overdue} · ${action.dueDate}` : `${labels.dueToday} · ${action.dueDate}`}
                   </span>
-                  <span className="opacity-80"> — {action.engagementName} · {action.clientName}</span>
+                  <span className="text-muted-foreground"> — {action.engagementName} · {action.clientName}</span>
                 </p>
               </li>
               )
@@ -267,9 +267,9 @@ function WorkspaceHomeContent({ data }: { data: WorkspaceHomeView }) {
       <section aria-labelledby="home-stages">
         <h2 id="home-stages" className={headingSectionClass}>{labels.stagesTitle}</h2>
         {!home.stagesAvailable ? (
-          <p className="mt-2 text-sm opacity-80">{labels.stagesUnavailable}</p>
+          <p className="mt-2 text-sm text-muted-foreground">{labels.stagesUnavailable}</p>
         ) : home.stages.length === 0 ? (
-          <p className="mt-2 text-sm opacity-80">{labels.noStages}</p>
+          <p className="mt-2 text-sm text-muted-foreground">{labels.noStages}</p>
         ) : (
           <ul className="mt-3 flex flex-wrap gap-2">
             {home.stages.map((stage) => (

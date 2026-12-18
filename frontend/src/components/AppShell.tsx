@@ -531,7 +531,7 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
                 label: labels.switchWorkspace,
                 items: shell.workspaces.map((workspace) => ({
                   value: String(workspace.id),
-                  label: <span><strong>{workspace.name}</strong>{' '}<span className="opacity-70">{workspace.role}</span></span>,
+                  label: <span><strong>{workspace.name}</strong>{' '}<span className="text-muted-foreground">{workspace.role}</span></span>,
                   current: workspace.id === current.id,
                   render: <Link to="/workspaces/$workspaceId" params={{ workspaceId: String(workspace.id) }} />,
                 })),
@@ -590,7 +590,7 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
                 label: (
                   <>
                     {displayName}
-                    <span className="block text-xs font-normal normal-case opacity-70">{shell.user.email}</span>
+                    <span className="block text-xs font-normal normal-case text-muted-foreground">{shell.user.email}</span>
                   </>
                 ),
                 items: accountLinks.map((link) => ({
@@ -618,7 +618,7 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
       >
         <aside
           id="app-sidebar"
-          className={cn(sidebarOpen ? 'block' : 'hidden', 'fixed inset-y-0 left-0 z-40 w-64 max-w-[85vw] overflow-y-auto bg-background pt-14 shadow-lg lg:sticky lg:top-(--topbar-h) lg:pt-3 lg:z-0 lg:block lg:h-[calc(100dvh-var(--topbar-h))] lg:shrink-0 lg:shadow-none')}
+          className={cn(sidebarOpen ? 'block' : 'hidden', 'fixed inset-y-0 left-0 z-40 w-64 max-w-(--max-width-overlay) overflow-y-auto bg-background pt-14 shadow-pop lg:sticky lg:top-(--topbar-h) lg:pt-3 lg:z-0 lg:block lg:h-[calc(100dvh-var(--topbar-h))] lg:shrink-0 lg:shadow-none')}
         >
           {inSettings ? (
             <SettingsNav workspaceId={workspaceId} onSelect={closeSidebar} />

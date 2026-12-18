@@ -280,7 +280,7 @@ function WorkspaceEmailSettingsContent({ routeWorkspaceId }: { routeWorkspaceId:
         </section>
       ) : null}
 
-      <p className="max-w-3xl text-sm opacity-80">{labels.rotationWarning}</p>
+      <p className="max-w-3xl text-sm text-muted-foreground">{labels.rotationWarning}</p>
 
       {email.canRead ? (
         <p>{email.configured ? labels.localConfigured : labels.localNotConfigured}</p>
@@ -328,7 +328,7 @@ function WorkspaceEmailSettingsContent({ routeWorkspaceId }: { routeWorkspaceId:
                 <fieldset className="mt-6">
                   <legend className="font-semibold">{labels.smtpSection}</legend>
                   <form.AppField name="host">
-                    {(field) => <field.TextField id="email-host" name="host" label={labels.host} type="text" maxLength={253} help={labels.smtpRequired} helpId="email-smtp-required" helpBeforeLabel helpClassName="mt-1 text-sm opacity-80" error={fieldError('host')} className={FIELD_CLASS} />}
+                    {(field) => <field.TextField id="email-host" name="host" label={labels.host} type="text" maxLength={253} help={labels.smtpRequired} helpId="email-smtp-required" helpBeforeLabel helpClassName="mt-1 text-sm text-muted-foreground" error={fieldError('host')} className={FIELD_CLASS} />}
                   </form.AppField>
                   <form.AppField name="port">
                     {() => <NumberField id="email-port" name="port" label={labels.port} incrementLabel={labels.increase} decrementLabel={labels.decrease} min={1} max={65535} error={fieldError('port')} className={FIELD_CLASS} />}

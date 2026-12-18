@@ -231,7 +231,7 @@ function Menu({
         align={align}
         side={side}
         className={cn(
-          'z-50 min-w-56 max-w-[min(20rem,calc(100vw-1.5rem))] rounded-lg border border-border bg-surface-raised p-1 text-foreground shadow-pop',
+          'z-50 min-w-56 max-w-(--max-width-panel-viewport) rounded-lg border border-border bg-surface-raised p-1 text-foreground shadow-pop',
           contentClassName,
         )}
       >

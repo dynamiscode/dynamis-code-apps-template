@@ -19,7 +19,7 @@ export function PageHeader({ title, description, eyebrow, actions, stats }: Page
         {eyebrow ? <p className={eyebrowClass}>{eyebrow}</p> : null}
         <h1 className={`${headingPageClass} wrap-anywhere`}>{title}</h1>
         {description ? (
-          <p className="max-w-[65ch] text-sm text-muted-foreground">{description}</p>
+          <p className="max-w-(--max-width-content) text-sm text-muted-foreground">{description}</p>
         ) : null}
       </div>
       {actions ? <div className="ml-auto flex flex-wrap items-center gap-2">{actions}</div> : null}

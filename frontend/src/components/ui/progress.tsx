@@ -34,7 +34,7 @@ function Progress({ className, value, max, ...props }: ProgressProps) {
       >
         <ProgressIndicatorPrimitive
           data-slot="progress-indicator"
-          className="h-full rounded-full bg-primary transition-[width] duration-fast ease-standard"
+          className="h-full rounded-full bg-primary transition-width duration-fast ease-standard"
         />
       </ProgressTrackPrimitive>
     </ProgressPrimitive>

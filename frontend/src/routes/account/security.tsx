@@ -621,7 +621,7 @@ function PasskeyRemoveForm({ passkey, csrf, labels, busy, locale, onRemove }: {
       <input type="hidden" name="csrf" value={csrf} />
       <input type="hidden" name="passkeyId" value={passkey.id} />
       <p className="font-semibold break-all">{passkey.name}</p>
-      <p className="mt-1 text-sm opacity-70">
+      <p className="mt-1 text-sm text-muted-foreground">
         {labels.added} {new Date(passkey.createdAt).toLocaleDateString(locale === 'es' ? 'es' : 'en')}
       </p>
       <form.AppForm>

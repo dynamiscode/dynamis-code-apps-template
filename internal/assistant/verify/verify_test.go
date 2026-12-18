@@ -111,6 +111,10 @@ func TestDefaultReportIsNonSecretChecklistWithClosedActivationGate(t *testing.T)
 	if provider.Status != StatusUnavailable {
 		t.Fatalf("default provider smoke status = %s, want unavailable", provider.Status)
 	}
+	browser := checkByID(t, report, "smoke.browser-synthetic")
+	if !strings.Contains(strings.Join(browser.NextSteps, "\n"), "A11Y_BASE_URL=... A11Y_EMAIL=... A11Y_PASSWORD=[REDACTED] A11Y_LOCALE=en node frontend/accessibility-smoke.mjs") {
+		t.Error("browser smoke next steps do not include the accessibility smoke command")
+	}
 
 	jsonReport, err := RenderJSON(report)
 	if err != nil {

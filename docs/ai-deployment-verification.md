@@ -119,14 +119,16 @@ reported.
    `enabled: false`.
 
 4. Run a disposable synthetic browser smoke against the deployed frontend. Use
-   invented credentials and workspace data, and do not use production data:
+   invented credentials and workspace data, and do not use production data.
+   Install frontend dependencies and a browser as described in the
+   [accessibility setup](accessibility.md#automated-checks). Set `A11Y_PASSWORD`
+   through a secret-injection mechanism, then run from the repository root:
 
    ```sh
    A11Y_BASE_URL=https://app.example.com \
    A11Y_EMAIL=disposable-owner@example.test \
-   A11Y_PASSWORD='<disposable-password>' \
    A11Y_LOCALE=en \
-     go run ./cmd/browsersmoke -mode accessibility
+     node frontend/accessibility-smoke.mjs
    ```
 
    Exercise ordinary sign-in, workspace navigation, records, and account flows

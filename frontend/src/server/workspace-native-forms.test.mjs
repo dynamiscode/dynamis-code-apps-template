@@ -39,7 +39,7 @@ mock.module('./private-ui', () => { const mocked = {
       return postStatus === 201 ? Response.json({ ok: true }, { status: 201 }) : Response.json({ code: postStatus === 409 ? 'edit-conflict' : 'invalid', detail: 'Invalid entry' }, { status: postStatus })
     }
     if (request.path.endsWith('/catalog')) return Response.json({ catalogEnabled: true, canCreate: allowed, currencies: [{ code: 'USD', decimals: 2, default: true }] })
-    if (request.path.endsWith('/scheduling')) return Response.json({ schedulingEnabled: true, canCreateResource: allowed, members: [] })
+    if (request.path.endsWith('/scheduling/context')) return Response.json({ schedulingEnabled: true, canCreateResource: allowed, members: [] })
     return Response.json({ canCreate: allowed, locale: 'en', today: '2026-12-10', currencies: [{ code: 'USD', usable: true }], methods: [{ id: 'cash', name: 'Cash', enabled: true }], categories: [], clientOptions: [], clientPage: 1, clientTotal: 0, detail: { id: 'entry-1', revision: transactionRevision, direction: 'in', amountMinor: 1250, amountMinorExact: '1250', amountFormatted: '$12.50', currency: 'USD', paymentMethod: 'cash', description: 'Original', clientId: '', categoryId: '', note: transactionNote, occurredOn: '2026-12-10', refundOfEntryId: '', voidedAt: '', canUpdate: allowed, canVoid: allowed } })
   },
   }

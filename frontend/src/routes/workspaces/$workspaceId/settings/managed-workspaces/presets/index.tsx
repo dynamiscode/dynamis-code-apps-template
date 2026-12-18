@@ -186,7 +186,7 @@ function ManagementPresetsContent({ routeWorkspaceId, preset }: { routeWorkspace
           <Link className={textLinkClass} to="/workspaces/$workspaceId/settings/managed-workspaces" activeOptions={{ exact: true }} params={{ workspaceId }}>{labels.managedWorkspaces}</Link>
         </p>
         <PageHeader title={labels.title} description={<>{context.workspaceName}{roleLabel ? ` · ${roleLabel}` : null}</>} />
-        <p className="mt-2 text-sm opacity-80">{labels.futureOnly}</p>
+        <p className="mt-2 text-sm text-muted-foreground">{labels.futureOnly}</p>
 
       {context.presetUnavailable ? (
         <section aria-labelledby="preset-unavailable-title">
@@ -203,7 +203,7 @@ function ManagementPresetsContent({ routeWorkspaceId, preset }: { routeWorkspace
       <section aria-labelledby="presets-list-title">
         <h2 id="presets-list-title" className={headingSectionClass}>{labels.savedTitle}</h2>
         {context.presets.length === 0 ? (
-          <p className="mt-2 text-sm opacity-80">{labels.empty}</p>
+          <p className="mt-2 text-sm text-muted-foreground">{labels.empty}</p>
         ) : (
           <ul className="mt-2 flex flex-col gap-4">
             {context.presets.map((preset) => {
@@ -219,7 +219,7 @@ function ManagementPresetsContent({ routeWorkspaceId, preset }: { routeWorkspace
                   </h3>
                   {preset.description ? <p className="mt-1 text-sm">{preset.description}</p> : null}
                   {summary.length > 0 ? (
-                    <ul className="mt-1 list-disc pl-5 text-sm opacity-80">
+                    <ul className="mt-1 list-disc pl-5 text-sm text-muted-foreground">
                       {summary.map((line) => (
                         <li key={line}>{line}</li>
                       ))}

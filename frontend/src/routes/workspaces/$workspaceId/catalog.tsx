@@ -1306,7 +1306,7 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
           </div>
           <ul className="flex flex-col gap-4 md:hidden">
             {visible.map((entry) => (
-              <li key={entry.id} className="rounded-lg border bg-card text-card-foreground p-4 shadow-xl [overflow-wrap:anywhere]">
+              <li key={entry.id} className="rounded-lg border bg-card text-card-foreground p-4 shadow-card [overflow-wrap:anywhere]">
                 <div className="mb-3 flex items-start gap-2">
                   <Checkbox
                     aria-label={labels.selectRow.replace('{name}', entry.name)}
@@ -1356,7 +1356,7 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
       ) : null}
 
       {detailEntry ? (
-        <article className="rounded-lg border bg-card text-card-foreground p-4 shadow-xl sm:p-6">
+        <article className="rounded-lg border bg-card text-card-foreground p-4 shadow-card sm:p-6">
           <h2 className={headingSectionClass}>{labels.entryDetails}</h2>
           <div className="mt-2 flex flex-wrap items-center gap-2">
             {detailEntry.archived ? <span className={badgeVariants({  })}>{labels.archived}</span> : null}

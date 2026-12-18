@@ -192,7 +192,7 @@ function ManagedWorkspacesLayout() {
           </ul>
         </nav>
         {onPresets && targetId && currentTarget ? (
-          <p className="text-sm opacity-80">{labels.targetLabel}: {currentTarget.name}</p>
+          <p className="text-sm text-muted-foreground">{labels.targetLabel}: {currentTarget.name}</p>
         ) : null}
       </header>
       <Outlet />

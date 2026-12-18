@@ -1,0 +1,629 @@
+import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
+import { DatabaseSync } from 'node:sqlite'
+import { after, before, test } from 'node:test'
+import {
+  appFixture,
+  contextPage,
+  member,
+  nativeMode,
+  owner,
+  password,
+  setupHarness,
+  signIn,
+  teardownHarness,
+  wait,
+} from './ssr-regression-harness.mjs'
+
+const baseAlphabet = '23456789abcdefghjkmnpqrstuvwxyz'
+const mask64 = (1n << 64n) - 1n
+
+function hashToUint64(value) {
+  return createHash('sha256').update(value, 'utf8').digest().readBigUInt64BE(0)
+}
+
+function splitmixShuffle(input, key) {
+  const chars = [...input]
+  let state = key
+  for (let i = chars.length - 1; i > 0; i--) {
+    state = (state + 0x9e3779b97f4a7c15n) & mask64
+    let z = state
+    z = ((z ^ (z >> 30n)) * 0xbf58476d1ce4e5b9n) & mask64
+    z = ((z ^ (z >> 27n)) * 0x94d049bb133111ebn) & mask64
+    z ^= z >> 31n
+    const j = Number(z % BigInt(i + 1))
+    ;[chars[i], chars[j]] = [chars[j], chars[i]]
+  }
+  return chars.join('')
+}
+
+function sqidsShuffle(chars) {
+  const shuffled = [...chars]
+  for (let i = 0, j = shuffled.length - 1; j > 0; i++, j--) {
+    const r = (i * j + shuffled[i].codePointAt(0) + shuffled[j].codePointAt(0)) % shuffled.length
+    ;[shuffled[i], shuffled[r]] = [shuffled[r], shuffled[i]]
+  }
+  return shuffled
+}
+
+function toID(value, alphabet) {
+  const chars = [...alphabet]
+  const count = BigInt(chars.length)
+  let result = value
+  let id = ''
+  do {
+    id = chars[Number(result % count)] + id
+    result /= count
+  } while (result > 0n)
+  return id
+}
+
+function encodeKey(code, key) {
+  const sqidsAlphabet = sqidsShuffle(splitmixShuffle(baseAlphabet, hashToUint64(code)))
+  const value = BigInt(key)
+  const length = sqidsAlphabet.length
+  const offset = (1 + sqidsAlphabet[Number(value % BigInt(length))].codePointAt(0)) % length
+  const rotated = [...sqidsAlphabet.slice(offset), ...sqidsAlphabet.slice(0, offset)]
+  const prefix = rotated[0]
+  let alphabet = rotated.reverse()
+  let id = prefix + toID(value, alphabet.slice(1).join(''))
+  if (id.length < 4) {
+    id += alphabet[0]
+    while (4 - id.length > 0) {
+      alphabet = sqidsShuffle(alphabet)
+      id += alphabet.slice(0, Math.min(4 - id.length, alphabet.length)).join('')
+    }
+  }
+  return id
+}
+
+function timestampWithNanoseconds(date) {
+  return date.toISOString().replace(/\.(\d{3})Z$/, '.$1000000Z')
+}
+
+function withDb(path, action) {
+  const db = new DatabaseSync(path)
+  try {
+    db.exec('PRAGMA busy_timeout = 5000')
+    return action(db)
+  } finally {
+    db.close()
+  }
+}
+
+function insertId(db, sql, ...params) {
+  const row = db.prepare(sql).get(...params)
+  assert.ok(row && typeof row.id === 'number', `insert did not return id: ${sql}`)
+  return row.id
+}
+
+function runSql(db, sql, ...params) {
+  db.prepare(sql).run(...params)
+}
+
+async function openTab(origin, email, options = {}) {
+  const { width = 375, height = 812, javaScript = false, loginWhileJavaScriptEnabled = false, restrictToOrigin = true } = options
+  const [context, page] = await contextPage(width, height)
+  try {
+    if (restrictToOrigin) {
+      await page.route('**/*', async route => {
+        if (route.request().url().startsWith(`${origin}/`)) return route.continue()
+        return route.abort()
+      })
+    }
+    if (!javaScript && !loginWhileJavaScriptEnabled) await nativeMode(context, page, 'no-javascript', origin)
+    await signIn(page, origin, email)
+    if (!javaScript && loginWhileJavaScriptEnabled) await nativeMode(context, page, 'no-javascript', origin)
+    return [context, page]
+  } catch (error) {
+    await context.close()
+    throw error
+  }
+}
+
+async function waitVisible(page, selector, timeout = 15000) {
+  await page.locator(selector).first().waitFor({ state: 'visible', timeout })
+}
+
+async function bodyText(page) {
+  return page.locator('body').innerText()
+}
+
+async function assertNoOverflow(page, message) {
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, message)
+}
+
+before(async () => {
+  await setupHarness()
+})
+
+after(async () => {
+  await teardownHarness()
+})
+
+test('SSR client context journey', { timeout: 900_000 }, async () => {
+  await appFixture('root', false, async (origin, dbPath) => {
+    const workspace = withDb(dbPath, db => db.prepare(`SELECT workspace_id AS id FROM workspace_members wm JOIN users u ON u.id = wm.user_id WHERE u.email = ?`).get(owner).id)
+    const { clientID } = withDb(dbPath, db => {
+      const ownerID = db.prepare(`SELECT id FROM users WHERE email = ?`).get(owner).id
+      const clientID = insertId(db, `INSERT INTO clients (workspace_id, created_by_user_id, display_name, version, created_at, updated_at) VALUES (?, ?, 'Ada Lovelace', 1, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z') RETURNING id`, workspace, ownerID)
+      const openStage = insertId(db, `INSERT INTO engagement_stages (workspace_id, name, kind, position) VALUES (?, 'Open', 'open', 1) RETURNING id`, workspace)
+      const wonStage = insertId(db, `INSERT INTO engagement_stages (workspace_id, name, kind, position) VALUES (?, 'Won', 'won', 2) RETURNING id`, workspace)
+      const nextActionEngagement = insertId(db, `INSERT INTO engagements (workspace_id, client_id, stage_id, name, notes) VALUES (?, ?, ?, 'Open work', '') RETURNING id`, workspace, clientID, openStage)
+      insertId(db, `INSERT INTO engagements (workspace_id, client_id, stage_id, name, notes) VALUES (?, ?, ?, 'Open follow-up', '') RETURNING id`, workspace, clientID, openStage)
+      insertId(db, `INSERT INTO engagements (workspace_id, client_id, stage_id, name, notes) VALUES (?, ?, ?, 'Closed work', '') RETURNING id`, workspace, clientID, wonStage)
+      runSql(db, `INSERT INTO engagement_next_actions (workspace_id, engagement_id, action_text, due_date, owner_id, version) VALUES (?, ?, 'Call about renewal', '2030-01-02', ?, 1)`, workspace, nextActionEngagement, ownerID)
+      const entryID = insertId(db, `INSERT INTO catalog_entries (workspace_id, name, duration_minutes) VALUES (?, 'Consultation', 60) RETURNING id`, workspace)
+      const resourceID = insertId(db, `INSERT INTO scheduling_resources (workspace_id, name) VALUES (?, 'Room A') RETURNING id`, workspace)
+      runSql(db, `INSERT INTO scheduling_bookings (workspace_id, resource_id, entry_id, starts_at, ends_at, status, engagement_id) VALUES (?, ?, ?, '2030-01-02T10:00:00.000000000Z', '2030-01-02T11:00:00.000000000Z', 'booked', ?)`, workspace, resourceID, entryID, nextActionEngagement)
+      runSql(db, `INSERT INTO scheduling_bookings (workspace_id, resource_id, entry_id, starts_at, ends_at, status, engagement_id) VALUES (?, ?, ?, '2020-01-02T10:00:00.000000000Z', '2020-01-02T11:00:00.000000000Z', 'done', ?)`, workspace, resourceID, entryID, nextActionEngagement)
+      return { clientID }
+    })
+    const [context, page] = await openTab(origin, owner)
+    try {
+      await page.goto(`${origin}/workspaces/${workspace}/clients?q=Ada`)
+      await wait(page, `document.body.innerText.includes('Ada Lovelace')`, 'filtered client list unavailable')
+      await page.locator(`a.min-w-0:has-text("Ada Lovelace")`).click()
+      await wait(page, `location.pathname.includes('/clients/') && document.body.innerText.includes('Open work')`, 'client context unavailable')
+      const text = await bodyText(page)
+      for (const expected of ['Open work', 'Open follow-up', 'Closed work', 'Call about renewal', 'No next action set', '2030-01-02', owner, 'Room A', 'Consultation']) {
+        assert.ok(text.includes(expected), `client context missing ${expected}`)
+      }
+      assert.ok(text.indexOf('Open work') <= text.indexOf('Closed work') && text.indexOf('Open follow-up') <= text.indexOf('Closed work'), 'open engagements were not shown before closed engagements')
+      await assertNoOverflow(page, 'client context overflowed the narrow viewport')
+      await page.locator(`a:has-text("Consultation")`).click()
+      await wait(page, `location.pathname.endsWith('/scheduling') && location.search.includes('booking=')`, 'booking link did not open the schedule entry')
+      await wait(page, `document.body.innerText.includes('Room A') && !document.body.innerText.includes('This booking is no longer available')`, 'schedule entry unavailable')
+      await page.locator(`a:has-text("Back to client bookings")`).click()
+      await wait(page, `location.pathname.includes('/clients/') && location.search.includes('bookings=all') && document.body.innerText.includes('Client bookings')`, 'booking back link lost client context')
+      await page.locator(`a:has-text("Back to clients")`).click()
+      await wait(page, `location.pathname.endsWith('/clients') && location.search.includes('q=Ada')`, 'return to client list lost filters')
+      await page.goto(`${origin}/workspaces/${workspace}/clients/${encodeKey('client', clientID)}`)
+      await wait(page, `document.body.innerText.includes('Open work')`, 'direct client entry unavailable')
+      await page.locator(`a:has-text("Back to clients")`).click()
+      await wait(page, `location.pathname.endsWith('/clients') && !location.search.includes('q=Ada')`, 'direct client entry returned stale list context')
+    } finally {
+      await context.close()
+    }
+  }, true)
+})
+
+test('SSR group courtesy journey', { timeout: 900_000 }, async () => {
+  await appFixture('root', false, async (origin, dbPath) => {
+    const { workspace, clientID, bookingA, bookingB, customerEmail } = withDb(dbPath, db => {
+      const workspace = db.prepare(`SELECT wm.workspace_id AS id FROM workspace_members wm JOIN users u ON u.id = wm.user_id WHERE u.email = ?`).get(owner).id
+      const ownerID = db.prepare(`SELECT id FROM users WHERE email = ?`).get(owner).id
+      const now = new Date()
+      const resourceID = insertId(db, `INSERT INTO scheduling_resources (workspace_id, name) VALUES (?, 'Room') RETURNING id`, workspace)
+      runSql(db, `INSERT INTO scheduling_working_hours (resource_id, weekday, start_time, end_time) VALUES (?, 1, '09:00', '17:00')`, resourceID)
+      const entryID = insertId(db, `INSERT INTO catalog_entries (workspace_id, name, duration_minutes) VALUES (?, 'Synthetic session', 60) RETURNING id`, workspace)
+      let daysUntilMonday = (8 - now.getUTCDay()) % 7
+      if (daysUntilMonday === 0) daysUntilMonday = 7
+      const startA = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + daysUntilMonday, 9, 0, 0)
+      let bookingA, bookingB
+      for (const start of [startA, startA + 3_600_000]) {
+        const booking = insertId(db, `INSERT INTO scheduling_bookings (workspace_id, resource_id, entry_id, starts_at, ends_at, status) VALUES (?, ?, ?, ?, ?, 'group') RETURNING id`, workspace, resourceID, entryID, timestampWithNanoseconds(new Date(start)), timestampWithNanoseconds(new Date(start + 3_600_000)))
+        runSql(db, `INSERT INTO scheduling_group_sessions (booking_id, workspace_id, capacity) VALUES (?, ?, 2)`, booking, workspace)
+        if (bookingA === undefined) bookingA = booking
+        else bookingB = booking
+      }
+      const customerEmail = 'courtesy-browser@example.com'
+      const nowStamp = timestampWithNanoseconds(now)
+      const clientID = insertId(db, `INSERT INTO clients (workspace_id, created_by_user_id, display_name, email, version, created_at, updated_at) VALUES (?, ?, 'Courtesy Client', ?, 1, ?, ?) RETURNING id`, workspace, ownerID, customerEmail, nowStamp, nowStamp)
+      const customerID = insertId(db, `INSERT INTO users (email, password_hash, email_verified_at, created_at) SELECT ?, password_hash, ?, ? FROM users WHERE email = ? RETURNING id`, customerEmail, nowStamp, nowStamp, owner)
+      runSql(db, `INSERT INTO customer_grants (token_hash, workspace_id, client_id, email, attested_by, evidence, created_at, expires_at, accepted_at, user_id) VALUES ('browser-seed-token-hash', ?, ?, ?, ?, 'Identity checked in person', ?, ?, ?, ?)`, workspace, clientID, customerEmail, ownerID, nowStamp, timestampWithNanoseconds(new Date(now.getTime() + 86_400_000)), nowStamp, customerID)
+      return { workspace, clientID, bookingA, bookingB, customerEmail }
+    })
+    const [ownerContext, ownerPage] = await openTab(origin, owner, { width: 390, height: 844 })
+    const [customerContext, customerPage] = await openTab(origin, customerEmail, { width: 390, height: 844 })
+    try {
+      const clientPath = `${origin}/workspaces/${workspace}/clients/${encodeKey('client', clientID)}`
+      const sessionPath = booking => `${origin}/workspaces/${workspace}/scheduling?groupSession=${encodeKey('scheduling_booking', booking)}`
+      const bookingsURL = `${origin}/my-bookings`
+      await ownerPage.goto(clientPath)
+      await waitVisible(ownerPage, '#courtesy-heading')
+      await wait(ownerPage, `document.body.innerText.includes('Available')`, 'staff eligibility available missing')
+      await customerPage.goto(bookingsURL)
+      await wait(customerPage, `document.body.innerText.includes('Synthetic session') && document.body.innerText.includes('Available')`, 'customer eligible booking missing')
+      await customerPage.locator(`#session-${encodeKey('scheduling_booking', bookingA)} input[name="courtesy"]`).click()
+      await customerPage.locator(`#session-${encodeKey('scheduling_booking', bookingA)} button:has-text("Reserve a place")`).click()
+      await wait(customerPage, `document.body.innerText.includes('Reserved') && document.body.innerText.includes('View source session')`, 'customer reservation missing')
+      await assertNoOverflow(customerPage, 'customer bookings overflowed at 390px')
+      await ownerPage.goto(clientPath)
+      await waitVisible(ownerPage, '#courtesy-heading')
+      await wait(ownerPage, `document.body.innerText.includes('Reserved') && !!document.querySelector('a[href*="groupSession="]')`, 'staff reserved state or source link missing')
+      await customerPage.goto(bookingsURL)
+      await customerPage.locator(`button:has-text("Cancel reservation")`).click()
+      await wait(customerPage, `document.body.innerText.includes('Available')`, 'cancellation did not release courtesy')
+      await customerPage.locator(`#session-${encodeKey('scheduling_booking', bookingA)} input[name="courtesy"]`).click()
+      await customerPage.locator(`#session-${encodeKey('scheduling_booking', bookingA)} button:has-text("Reserve a place")`).click()
+      await wait(customerPage, `document.body.innerText.includes('Reserved')`, 'second reservation missing')
+      await ownerPage.goto(sessionPath(bookingA))
+      await wait(ownerPage, `document.body.innerText.includes('Courtesy Client') && document.body.innerText.includes('Reserved')`, 'roster reservation state missing')
+      await ownerPage.locator(`button[name="status"][value="absent"]`).click()
+      await wait(ownerPage, `document.body.innerText.includes('Attendance: Absent') && document.body.innerText.includes('Complimentary session: Released')`, 'absence did not release courtesy')
+      await ownerPage.goto(clientPath)
+      await wait(ownerPage, `document.body.innerText.includes('Available')`, 'staff available after absence missing')
+      await ownerPage.goto(sessionPath(bookingA))
+      await wait(ownerPage, `!!document.querySelector('textarea[name="reason"]')`, 'correction form missing')
+      await ownerPage.locator(`textarea[name="reason"]`).fill('Arrived late')
+      await ownerPage.locator(`button:has-text("Save correction")`).click()
+      await wait(ownerPage, `document.body.innerText.includes('Complimentary session: Used') && document.body.innerText.includes('Attendance: Attended') && document.body.innerText.includes('Arrived late')`, 'correction did not consume courtesy or retain reason')
+      await ownerPage.goto(clientPath)
+      await wait(ownerPage, `document.body.innerText.includes('Used')`, 'staff used state missing')
+      await ownerPage.goto(sessionPath(bookingA))
+      await wait(ownerPage, `document.body.innerText.includes('Attendance: Attended')`, 'attended state missing')
+      await ownerPage.locator(`textarea[name="reason"]`).fill('Corrected attendance')
+      await ownerPage.locator(`button:has-text("Save correction")`).click()
+      await wait(ownerPage, `document.body.innerText.includes('Complimentary session: Released') && document.body.innerText.includes('Attendance: Absent') && document.body.innerText.includes('Corrected attendance')`, 'second correction did not release courtesy')
+      await customerPage.goto(bookingsURL)
+      await wait(customerPage, `document.body.innerText.includes('Available')`, 'customer available after correction missing')
+      await customerPage.locator(`#session-${encodeKey('scheduling_booking', bookingB)} input[name="courtesy"]`).click()
+      await customerPage.locator(`#session-${encodeKey('scheduling_booking', bookingB)} button:has-text("Reserve a place")`).click()
+      await wait(customerPage, `document.body.innerText.includes('Reserved')`, 'second session reservation missing')
+      await ownerPage.goto(sessionPath(bookingB))
+      await wait(ownerPage, `document.body.innerText.includes('Courtesy Client') && !!document.querySelector('button[name="status"][value="attended"]')`, 'session B roster missing')
+      await ownerPage.locator(`button[name="status"][value="attended"]`).click()
+      await wait(ownerPage, `document.body.innerText.includes('Attendance: Attended') && document.body.innerText.includes('Complimentary session: Used')`, 'attendance did not consume courtesy')
+      await assertNoOverflow(ownerPage, 'session detail overflowed at 390px')
+      await customerPage.goto(bookingsURL)
+      await wait(customerPage, `document.body.innerText.includes('Used')`, 'customer used state missing')
+    } finally {
+      await ownerContext.close()
+      await customerContext.close()
+    }
+  }, true)
+})
+
+test('SSR inventory native journey', { timeout: 900_000 }, async () => {
+  await appFixture('root', false, async (origin, dbPath) => {
+    const { workspace, entryKey } = withDb(dbPath, db => {
+      const workspace = db.prepare(`SELECT wm.workspace_id AS id FROM workspace_members wm JOIN users u ON u.id = wm.user_id WHERE u.email = ?`).get(owner).id
+      const entryID = insertId(db, `INSERT INTO catalog_entries(workspace_id,name) VALUES (?,'Synthetic stock') RETURNING id`, workspace)
+      runSql(db, `UPDATE workspace_roles SET grants='[{"Permission":"workspace:read"},{"Permission":"catalog_entries:read"},{"Permission":"inventory:read"}]' WHERE workspace_id=? AND id='browser-member'`, workspace)
+      return { workspace, entryKey: encodeKey('catalog_entry', entryID) }
+    })
+    const detailURL = `${origin}/workspaces/${workspace}/catalog?entry=${entryKey}`
+    const [ownerContext, ownerPage] = await openTab(origin, owner, { width: 390, height: 844 })
+    const [readerContext, readerPage] = await openTab(origin, member, { width: 390, height: 844 })
+    try {
+      await ownerPage.goto(detailURL)
+      await wait(ownerPage, `document.body.innerText.includes('Not tracked')`, 'untracked inventory state missing')
+      await ownerPage.locator(`section:has(#catalog-stock-title) summary`).focus()
+      await ownerPage.keyboard.press('Enter')
+      await ownerPage.locator(`input[name="unit"]`).fill('pieces')
+      await ownerPage.locator(`input[name="quantity"]`).fill('5')
+      await ownerPage.locator(`input[name="threshold"]`).fill('2')
+      await ownerPage.locator(`input[name="effectiveOn"]`).fill('2026-01-02')
+      await ownerPage.locator(`button:has-text("Enable tracking")`).focus()
+      await ownerPage.keyboard.press('Enter')
+      await wait(ownerPage, `document.body.innerText.includes('Stock saved.') && document.body.innerText.includes('Available quantity: 5 pieces')`, 'opening stock was not saved')
+      await ownerPage.locator(`section:has(#catalog-stock-title) summary`).focus()
+      await ownerPage.keyboard.press('Enter')
+      await ownerPage.locator(`section:has(#catalog-stock-title) input[name="quantity"]`).fill('-10')
+      await ownerPage.locator(`section:has(#catalog-stock-title) input[name="effectiveOn"]`).fill('2026-01-03')
+      await ownerPage.locator(`section:has(#catalog-stock-title) textarea[name="reason"]`).fill('Damaged stock')
+      await ownerPage.locator(`button:has-text("Review adjustment")`).focus()
+      await ownerPage.keyboard.press('Enter')
+      await wait(ownerPage, `document.body.innerText.includes('Stock cannot be negative') && document.querySelector('input[name="quantity"]')?.value === '-10'`, 'invalid adjustment did not preserve draft')
+      await ownerPage.locator(`input[name="quantity"]`).fill('-3')
+      await ownerPage.locator(`textarea[name="reason"]`).fill('Damaged stock')
+      await ownerPage.locator(`button:has-text("Review again")`).click()
+      await wait(ownerPage, `document.body.innerText.includes('Resulting stock') && document.body.innerText.includes('2 pieces') && document.body.innerText.includes('Damaged stock')`, 'adjustment review did not show result')
+      await ownerPage.locator(`button:has-text("Confirm adjustment")`).click()
+      await wait(ownerPage, `document.body.innerText.includes('Available quantity: 2 pieces') && document.body.innerText.includes('Low stock') && document.body.innerText.includes('Damaged stock')`, 'confirmed inventory adjustment missing')
+      await assertNoOverflow(ownerPage, 'inventory detail overflowed at 390px')
+      await readerPage.goto(detailURL)
+      await wait(readerPage, `document.body.innerText.includes('2 pieces') && document.body.innerText.includes('Damaged stock')`, 'read-only user cannot see stock history')
+      const readerText = await bodyText(readerPage)
+      assert.ok(!readerText.includes('Adjust stock') && !readerText.includes('Enable tracking'), 'read-only user saw inventory mutation controls')
+    } finally {
+      await ownerContext.close()
+      await readerContext.close()
+    }
+  }, true)
+})
+
+test('SSR onboarding scoped access', { timeout: 900_000 }, async () => {
+  await appFixture('root', false, async (origin, dbPath) => {
+    const { workspace, own, other, foreignWorkspace, foreign } = withDb(dbPath, db => {
+      const workspace = db.prepare(`SELECT wm.workspace_id AS id FROM workspace_members wm JOIN users u ON u.id = wm.user_id WHERE u.email = ?`).get(owner).id
+      const now = new Date().toISOString()
+      const own = insertId(db, `INSERT INTO clients (workspace_id, display_name, version, created_at, updated_at, created_by_user_id) VALUES (?, 'Owned onboarding client', 1, ?, ?, (SELECT id FROM users WHERE email = ?)) RETURNING id`, workspace, now, now, member)
+      const other = insertId(db, `INSERT INTO clients (workspace_id, display_name, version, created_at, updated_at, created_by_user_id) VALUES (?, 'Hidden onboarding client', 1, ?, ?, (SELECT id FROM users WHERE email = ?)) RETURNING id`, workspace, now, now, owner)
+      const foreignWorkspace = insertId(db, `INSERT INTO workspaces (name, created_at) VALUES ('Other workspace', ?) RETURNING id`, now)
+      const foreign = insertId(db, `INSERT INTO clients (workspace_id, display_name, version, created_at, updated_at, created_by_user_id) VALUES (?, 'Foreign onboarding client', 1, ?, ?, (SELECT id FROM users WHERE email = ?)) RETURNING id`, foreignWorkspace, now, now, member)
+      runSql(db, `UPDATE workspace_roles SET grants = '[{"Permission":"workspace:read"},{"Permission":"clients:read","Conditions":["created_by_current_member"]},{"Permission":"onboarding:read","Conditions":["created_by_current_member"]},{"Permission":"onboarding:update","Conditions":["created_by_current_member"]}]' WHERE workspace_id = ? AND id = 'browser-member'`, workspace)
+      return { workspace, own, other, foreignWorkspace, foreign }
+    })
+    const [context, page] = await openTab(origin, member, { width: 320, height: 800, loginWhileJavaScriptEnabled: true })
+    try {
+      const path = (workspaceID, client) => `/workspaces/${workspaceID}/clients/${encodeKey('client', client)}`
+      await page.goto(origin + path(workspace, own))
+      await waitVisible(page, '#onboarding-heading')
+      await wait(page, `document.documentElement.scrollWidth <= innerWidth`, 'owned client overflows at 320px')
+      await page.locator(`details:has(#onboarding-agreement-external) > summary`).focus()
+      await page.keyboard.press('Enter')
+      await page.locator('#onboarding-agreement-external').fill('scoped agreement reference')
+      await page.locator(`form:has(#onboarding-agreement-external) button`).click()
+      await waitVisible(page, '#onboarding-heading')
+      assert.ok((await page.evaluate(() => document.body.textContent)).includes('scoped agreement reference'), 'owned agreement was not visible after save')
+      await page.goto(origin + path(workspace, other))
+      assert.equal(await page.evaluate(() => document.body.textContent.includes('Hidden onboarding client') || !!document.querySelector('#onboarding-heading')), false, "another member's client is visible")
+      await page.goto(origin + path(foreignWorkspace, foreign))
+      assert.equal(await page.evaluate(() => document.body.textContent.includes('Foreign onboarding client') || !!document.querySelector('#onboarding-heading')), false, 'foreign workspace client is visible')
+      await page.goto(origin + path(workspace, own))
+      await waitVisible(page, '#onboarding-heading')
+      await page.setViewportSize({ width: 1440, height: 900 })
+      await page.locator(`details:has(#onboarding-payment-external) > summary`).click()
+      await page.locator('#onboarding-payment-external').fill('should not save after revocation')
+      withDb(dbPath, db => {
+        runSql(db, `UPDATE workspace_roles SET grants = '[{"Permission":"workspace:read"},{"Permission":"clients:read","Conditions":["created_by_current_member"]},{"Permission":"onboarding:read","Conditions":["created_by_current_member"]}]' WHERE workspace_id = ? AND id = 'browser-member'`, workspace)
+      })
+      await page.locator(`form:has(#onboarding-payment-external) button`).click()
+      await waitVisible(page, `[role="alert"]`)
+      await page.goto(origin + path(workspace, own))
+      await waitVisible(page, '#onboarding-heading')
+      assert.equal(await page.evaluate(() => document.body.textContent.includes('should not save after revocation') || !!document.querySelector('form input[name="operation"][value="onboarding"]')), false, 'revoked mutation saved or controls remained available')
+    } finally {
+      await context.close()
+    }
+  }, true)
+})
+
+test('SSR onboarding journey', { timeout: 900_000 }, async () => {
+  await appFixture('root', false, async (origin, dbPath) => {
+    const { workspace, client } = withDb(dbPath, db => {
+      const workspace = db.prepare(`SELECT wm.workspace_id AS id FROM workspace_members wm JOIN users u ON u.id = wm.user_id WHERE u.email = ?`).get(owner).id
+      const now = new Date().toISOString()
+      const client = insertId(db, `INSERT INTO clients (workspace_id, display_name, version, created_at, updated_at) VALUES (?, 'Onboarding fixture', 1, ?, ?) RETURNING id`, workspace, now, now)
+      runSql(db, `UPDATE workspace_roles SET grants = '[{"Permission":"workspace:read"},{"Permission":"clients:read"},{"Permission":"onboarding:read"}]' WHERE workspace_id = ? AND id = 'browser-member'`, workspace)
+      return { workspace, client }
+    })
+    const clientPath = `/workspaces/${workspace}/clients/${encodeKey('client', client)}`
+    const [context, page] = await openTab(origin, owner, { width: 390, height: 844, loginWhileJavaScriptEnabled: true })
+    const [wideContext, wide] = await openTab(origin, member, { width: 1440, height: 900, javaScript: true })
+    try {
+      await page.goto(origin + clientPath, { timeout: 60000 })
+      await waitVisible(page, '#onboarding-heading')
+      assert.ok((await page.evaluate(() => document.body.textContent)).includes('Record both agreement and payment'), 'missing blocked reason')
+      await page.locator(`details:has(#onboarding-agreement-external) > summary`).focus()
+      await page.keyboard.press('Enter')
+      await page.locator('#onboarding-agreement-external').fill('signed agreement reference')
+      await page.locator(`form:has(#onboarding-agreement-external) button`).click()
+      await waitVisible(page, '#onboarding-heading')
+      assert.ok((await page.evaluate(() => document.body.textContent)).includes('Record both agreement and payment'), 'partial state missing blocked reason')
+      await page.locator(`details:has(#onboarding-payment-external) > summary`).click()
+      await page.locator('#onboarding-transaction').fill('invalid-reference')
+      await page.locator(`form:has(#onboarding-transaction) button`).click()
+      await waitVisible(page, `[role="alert"]`)
+      assert.equal(await page.evaluate(() => document.querySelector('input[name="evidenceReference"]')?.value), 'invalid-reference', 'error lost the evidence draft')
+      await page.goto(origin + clientPath)
+      await page.locator(`details:has(#onboarding-payment-external) > summary`).click()
+      await page.locator('#onboarding-payment-external').fill('receipt reference')
+      await page.locator(`form:has(#onboarding-payment-external) button`).click()
+      await waitVisible(page, `input[name="confirm"]`)
+      assert.ok((await page.evaluate(() => document.body.textContent)).includes('Ready to activate'), 'ready state missing')
+      await page.locator(`input[name="confirm"]`).click()
+      await page.locator(`form:has(input[name="confirm"]) button`).click()
+      await waitVisible(page, `form:has(input[name="step"][value="orientation"]) button`)
+      await page.locator(`form:has(input[name="step"][value="welcome"]) button`).click()
+      await page.locator(`form:has(input[name="step"][value="orientation"]) button`).click()
+      assert.ok((await page.evaluate(() => document.body.textContent)).includes('Completed'), 'completed state missing')
+      await page.locator(`form:has(input[name="step"][value="revoke_agreement"]) button`).click()
+      assert.ok((await page.evaluate(() => document.body.textContent)).includes('Needs review'), 'revocation state missing')
+      await page.setViewportSize({ width: 320, height: 800 })
+      await wait(page, `innerWidth === 320 && document.documentElement.scrollWidth <= innerWidth`, 'review state overflows at 320px')
+      await assertNoOverflow(page, 'mobile overflow')
+      await wide.goto(origin + clientPath)
+      await waitVisible(wide, '#onboarding-heading')
+      assert.equal(await wide.evaluate(() => !!document.querySelector('form input[name="operation"][value="onboarding"]')), false, 'reader has onboarding mutation form')
+    } finally {
+      await context.close()
+      await wideContext.close()
+    }
+  }, true)
+})
+
+test('SSR reply sources native journey', { timeout: 900_000 }, async () => {
+  await appFixture('root', false, async (origin, dbPath) => {
+    const { workspace, entryID } = withDb(dbPath, db => {
+      const workspace = db.prepare(`SELECT wm.workspace_id AS id FROM workspace_members wm JOIN users u ON u.id = wm.user_id WHERE u.email = ?`).get(owner).id
+      const adminID = insertId(db, `INSERT INTO users(email,password_hash,email_verified_at,created_at) SELECT 'reply-admin@example.invalid',password_hash,email_verified_at,'2026-01-01' FROM users WHERE email=? RETURNING id`, owner)
+      runSql(db, `INSERT INTO workspace_members(workspace_id,user_id,role,created_at) VALUES(?,?,'admin','2026-01-01')`, workspace, adminID)
+      const entryID = insertId(db, `INSERT INTO catalog_entries(workspace_id,name,duration_minutes,archived_at) VALUES(?,?,NULL,NULL) RETURNING id`, workspace, 'Initial consultation')
+      runSql(db, `INSERT INTO catalog_prices(entry_id,mode,amount,currency,variant,eligibility) VALUES(?,'manual',NULL,'USD','Standard','')`, entryID)
+      return { workspace, entryID }
+    })
+    const path = `/workspaces/${workspace}/settings/reply-sources`
+    const [ownerContext, ownerPage] = await openTab(origin, owner)
+    const [adminContext, adminPage] = await openTab(origin, 'reply-admin@example.invalid')
+    const [enhancedContext, enhancedPage] = await openTab(origin, owner, { javaScript: true })
+    const [restrictedContext, restrictedPage] = await openTab(origin, member)
+    try {
+      await ownerPage.goto(origin + path)
+      await waitVisible(ownerPage, '#new-question')
+      await ownerPage.locator('#new-question').focus()
+      await ownerPage.keyboard.press('Tab')
+      assert.equal(await ownerPage.evaluate(() => document.activeElement?.id), 'new-answer-text', 'keyboard focus did not advance from question to answer')
+      await ownerPage.locator('#new-question').fill('Opening hours?')
+      await ownerPage.locator('#new-answer-text').fill('Open weekdays.')
+      await ownerPage.locator(`button:has-text("Save draft")`).click()
+      await wait(ownerPage, `document.body.innerText.includes('Opening hours?') && document.body.innerText.includes('Draft') && document.body.innerText.includes('Open weekdays.')`, 'draft preview unavailable')
+      await ownerPage.locator(`button:has-text("Approve this version")`).click()
+      await wait(ownerPage, `document.body.innerText.includes('Approved')`, 'owner approval missing')
+
+      await adminPage.goto(origin + path)
+      await wait(adminPage, `document.body.innerText.includes('Opening hours?') && document.body.innerText.includes('Approved')`, 'admin cannot view approved source')
+      await adminPage.locator(`article textarea[name=answer]`).fill('Open Monday.')
+      await adminPage.locator(`article button:has-text("Save draft")`).click()
+      await wait(adminPage, `document.body.innerText.includes('Stale') && document.body.innerText.includes('Open Monday.')`, 'edited content did not become stale')
+      await adminPage.locator(`button:has-text("Approve this version")`).click()
+      await wait(adminPage, `document.body.innerText.includes('Approved')`, 'admin reapproval failed')
+      await adminPage.locator(`button:has-text("Archive")`).click()
+      await wait(adminPage, `document.body.innerText.includes('Archived')`, 'archive failed')
+
+      await enhancedPage.goto(origin + path)
+      await waitVisible(enhancedPage, '#fact')
+      await enhancedPage.locator('#fact').selectOption({ label: 'Initial consultation — Standard' })
+      await enhancedPage.locator(`button:has-text("Add fact")`).click()
+      await wait(enhancedPage, `document.body.innerText.includes('Draft') && document.body.innerText.includes('Initial consultation') && document.body.innerText.includes('Standard')`, 'catalog fact draft unavailable')
+      await enhancedPage.locator(`button:has-text("Approve this version")`).click()
+      await wait(enhancedPage, `document.body.innerText.includes('Approved')`, 'catalog fact approval failed')
+      withDb(dbPath, db => runSql(db, `UPDATE catalog_prices SET variant='Changed' WHERE entry_id=?`, entryID))
+      await enhancedPage.goto(origin + path)
+      await wait(enhancedPage, `document.body.innerText.includes('Stale') && document.body.innerText.includes('Content changed or is no longer available')`, 'catalog change did not stale approval')
+      await enhancedPage.locator(`button:has-text("Approve this version")`).click()
+      await wait(enhancedPage, `document.body.innerText.includes('Approved') && document.body.innerText.includes('Changed')`, 'catalog fact reapproval failed')
+
+      await restrictedPage.goto(origin + path)
+      await wait(restrictedPage, `document.body.innerText.includes('You cannot access reply sources.')`, 'restricted user not denied')
+      assert.equal(await restrictedPage.evaluate(() => document.body.innerText.includes('Opening hours?') || !!document.querySelector('input[name=question]')), false, 'restricted user saw source or controls')
+      await assertNoOverflow(adminPage, 'reply sources overflowed at 375px')
+    } finally {
+      await ownerContext.close()
+      await adminContext.close()
+      await enhancedContext.close()
+      await restrictedContext.close()
+    }
+  }, true)
+})
+
+test('SSR review cases conditional client scope', { timeout: 900_000 }, async () => {
+  await appFixture('root', false, async (origin, dbPath) => {
+    const { workspace, ownClient, hiddenCase, ownCase, otherWorkspace } = withDb(dbPath, db => {
+      const workspace = db.prepare(`SELECT wm.workspace_id AS id FROM workspace_members wm JOIN users u ON u.id = wm.user_id WHERE u.email = ?`).get(owner).id
+      runSql(db, `UPDATE workspace_roles SET grants = ? WHERE workspace_id = ? AND id = 'browser-member'`, `[{"Permission":"workspace:read"},{"Permission":"clients:read","Conditions":["created_by_current_member"]},{"Permission":"review_cases:read","Conditions":["assigned_to_current_member"]}]`, workspace)
+      const memberID = db.prepare(`SELECT id FROM users WHERE email = ?`).get(member).id
+      const ownerID = db.prepare(`SELECT id FROM users WHERE email = ?`).get(owner).id
+      const ownClient = insertId(db, `INSERT INTO clients (workspace_id, created_by_user_id, display_name, version, created_at, updated_at) VALUES (?, ?, 'Own client', 1, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z') RETURNING id`, workspace, memberID)
+      const hiddenClient = insertId(db, `INSERT INTO clients (workspace_id, created_by_user_id, display_name, version, created_at, updated_at) VALUES (?, ?, 'Hidden client', 1, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z') RETURNING id`, workspace, ownerID)
+      const ownCase = insertId(db, `INSERT INTO review_cases (workspace_id, client_id, assignee_id, created_by_user_id, reason, next_action, request_key, created_at) VALUES (?, ?, ?, ?, 'Own case', 'Call', 'own', '2026-01-01T00:00:00Z') RETURNING id`, workspace, ownClient, memberID, ownerID)
+      const hiddenCase = insertId(db, `INSERT INTO review_cases (workspace_id, client_id, assignee_id, created_by_user_id, reason, next_action, request_key, created_at) VALUES (?, ?, ?, ?, 'Hidden case', 'Call', 'hidden', '2026-01-01T00:00:00Z') RETURNING id`, workspace, hiddenClient, memberID, ownerID)
+      const otherWorkspace = insertId(db, `INSERT INTO workspaces (name, created_at) VALUES ('Other workspace', '2026-01-01T00:00:00Z') RETURNING id`)
+      return { workspace, ownClient, hiddenCase, ownCase, otherWorkspace }
+    })
+    const root = `${origin}/workspaces/${workspace}`
+    const [context, page] = await openTab(origin, member)
+    try {
+      await page.goto(`${root}/clients/${encodeKey('client', ownClient)}`)
+      await wait(page, `document.body.innerText.includes('Own client') && document.body.innerText.includes('Own case')`, 'own client and case unavailable')
+      await page.goto(`${root}/review-cases`)
+      assert.equal(await page.evaluate(() => document.body.innerText.includes('Own case') && !document.body.innerText.includes('Hidden case')), true, 'conditional case list leaked another client')
+      await page.goto(`${root}/review-cases/${encodeKey('review_case', hiddenCase)}`)
+      await wait(page, `document.body.innerText.includes('Case unavailable')`, 'other client case was not denied')
+      await page.goto(`${origin}/workspaces/${otherWorkspace}/review-cases/${encodeKey('review_case', ownCase)}`)
+      assert.equal(await page.evaluate(() => document.body.innerText.includes('Own case') || document.body.innerText.includes('Hidden case')), false, 'other workspace leaked case data')
+      withDb(dbPath, db => runSql(db, `UPDATE workspace_roles SET grants = ? WHERE workspace_id = ? AND id = 'browser-member'`, `[{"Permission":"workspace:read"},{"Permission":"clients:read","Conditions":["created_by_current_member"]}]`, workspace))
+      await page.goto(`${root}/review-cases/${encodeKey('review_case', ownCase)}`)
+      await wait(page, `document.body.innerText.includes('Case unavailable')`, 'revoked case access was not denied')
+      assert.equal(await page.evaluate(() => document.body.innerText.includes('Own case')), false, 'revoked access leaked case')
+    } finally {
+      await context.close()
+    }
+  }, true)
+})
+
+test('SSR review case wide keyboard and denied', { timeout: 900_000 }, async () => {
+  await appFixture('root', false, async (origin, dbPath) => {
+    const { workspace, client, caseID } = withDb(dbPath, db => {
+      const workspace = db.prepare(`SELECT wm.workspace_id AS id FROM workspace_members wm JOIN users u ON u.id = wm.user_id WHERE u.email = ?`).get(owner).id
+      const client = insertId(db, `INSERT INTO clients (workspace_id, created_by_user_id, display_name, version, created_at, updated_at) SELECT ?, id, 'Case fixture', 1, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z' FROM users WHERE email = ? RETURNING id`, workspace, owner)
+      const caseID = insertId(db, `INSERT INTO review_cases (workspace_id, client_id, assignee_id, created_by_user_id, reason, next_action, request_key, created_at) SELECT ?, ?, id, id, 'Wide case', 'Call', 'fixture', '2026-01-01T00:00:00Z' FROM users WHERE email = ? RETURNING id`, workspace, client, owner)
+      return { workspace, client, caseID }
+    })
+    const root = `${origin}/workspaces/${workspace}`
+    const casePath = `${root}/review-cases/${encodeKey('review_case', caseID)}`
+    const [wideContext, wide] = await openTab(origin, owner, { width: 1440, height: 900 })
+    const [conflictContext, conflict] = await openTab(origin, owner, { width: 1440, height: 900 })
+    const [deniedContext, denied] = await openTab(origin, member, { width: 1440, height: 900 })
+    try {
+      await wide.goto(`${root}/review-cases`)
+      let focused = false
+      for (let i = 0; i < 80; i++) {
+        await wide.keyboard.press('Tab')
+        if (await wide.evaluate(() => document.activeElement?.tagName === 'A' && document.activeElement.textContent.trim() === 'Wide case')) {
+          focused = await wide.evaluate(() => document.activeElement.matches(':focus-visible'))
+          break
+        }
+      }
+      assert.equal(focused, true, 'case link did not receive visible keyboard focus')
+      await wide.keyboard.press('Enter')
+      await wide.waitForURL('**/review-cases/*')
+      await wait(wide, `document.body.innerText.includes('Wide case')`, 'keyboard case navigation failed')
+      await assertNoOverflow(wide, 'wide page overflow')
+      await conflict.goto(casePath + '/resolve')
+      await conflict.locator(`textarea[name="note"]`).fill('Second draft')
+      await wide.locator(`a:has-text("Resolve case")`).click()
+      await wide.locator(`textarea[name="note"]`).fill('First resolution')
+      await wide.locator(`button:has-text("Resolve case")`).click()
+      await wait(wide, `document.body.innerText.includes('First resolution')`, 'first resolution missing')
+      await conflict.locator(`button:has-text("Resolve case")`).click()
+      await waitVisible(conflict, `[role="alert"]`)
+      assert.equal(await conflict.evaluate(() => document.querySelector('[name=note]').value), 'Second draft', 'conflict did not preserve draft')
+      assert.ok((await bodyText(conflict)).includes('First resolution'), 'conflict did not show current resolution')
+      assert.equal(await conflict.evaluate(() => !!document.querySelector('button[type=submit]')), false, 'resolved case offered an impossible retry')
+      await denied.goto(casePath)
+      await wait(denied, `document.body.innerText.includes('Case unavailable')`, 'permission denied state missing')
+      assert.equal(await denied.evaluate(() => document.body.innerText.includes('Wide case')), false, 'denied case leaked content')
+      let spanishCase
+      withDb(dbPath, db => {
+        runSql(db, `UPDATE users SET locale = 'es' WHERE email = ?`, owner)
+        spanishCase = insertId(db, `INSERT INTO review_cases (workspace_id, client_id, assignee_id, created_by_user_id, reason, next_action, request_key, created_at) SELECT ?, ?, id, id, 'Consulta', 'Llamar', 'spanish', '2026-01-01T00:00:00Z' FROM users WHERE email = ? RETURNING id`, workspace, client, owner)
+      })
+      const [spanishContext, spanish] = await openTab(origin, owner, { width: 375, height: 812 })
+      try {
+        await spanish.goto(`${root}/review-cases/${encodeKey('review_case', spanishCase)}/resolve`)
+        await wait(spanish, `document.body.innerText.includes('Resolver caso')`, 'Spanish resolution form missing')
+        await spanish.locator(`textarea[name="note"]`).fill(' ')
+        await spanish.locator(`button:has-text("Resolver caso")`).click()
+        await waitVisible(spanish, `[role="alert"]`)
+        assert.equal(await spanish.evaluate(() => document.documentElement.lang === 'es' && document.body.innerText.includes('Revisa los datos') && document.querySelector('[name=note]').value === ' '), true, 'Spanish validation did not preserve the draft')
+      } finally {
+        await spanishContext.close()
+      }
+    } finally {
+      await wideContext.close()
+      await conflictContext.close()
+      await deniedContext.close()
+    }
+  }, true)
+})
+
+test('SSR review cases no JavaScript', { timeout: 900_000 }, async () => {
+  await appFixture('root', false, async (origin, dbPath) => {
+    const { workspace, client, entry } = withDb(dbPath, db => {
+      const workspace = db.prepare(`SELECT wm.workspace_id AS id FROM workspace_members wm JOIN users u ON u.id = wm.user_id WHERE u.email = ?`).get(owner).id
+      const client = insertId(db, `INSERT INTO clients (workspace_id, created_by_user_id, display_name, version, created_at, updated_at) SELECT ?, id, 'Case fixture', 1, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z' FROM users WHERE email = ? RETURNING id`, workspace, owner)
+      const entry = insertId(db, `INSERT INTO client_timeline_entries (workspace_id, client_id, author_id, entry_type, text, created_at) SELECT ?, ?, id, 'note', 'Synthetic question', '2026-01-01T00:00:00Z' FROM users WHERE email = ? RETURNING id`, workspace, client, owner)
+      return { workspace, client, entry }
+    })
+    const root = `${origin}/workspaces/${workspace}`
+    const [context, page] = await openTab(origin, owner)
+    try {
+      await page.goto(`${root}/review-cases`)
+      await wait(page, `document.body.innerText.includes('No cases match these filters.')`, 'empty queue missing')
+      await page.goto(`${root}/clients/${encodeKey('client', client)}`)
+      await page.locator(`a:has-text("Create case from this entry")`).click()
+      await page.locator(`textarea[name="reason"]`).fill('Needs staff review')
+      await page.locator(`textarea[name="nextAction"]`).fill('Call client')
+      await page.locator(`button:has-text("Create case")`).click()
+      await wait(page, `document.body.innerText.includes('Needs staff review')`, 'created case missing')
+      await page.locator(`a:has-text("Needs staff review")`).click()
+      await wait(page, `document.body.innerText.includes('View source entry')`, 'source link missing')
+      await page.locator(`a:has-text("Resolve case")`).click()
+      await page.locator(`textarea[name="note"]`).fill(' ')
+      await page.locator(`button:has-text("Resolve case")`).click()
+      await waitVisible(page, `[role="alert"]`)
+      assert.ok((await page.evaluate(() => document.querySelector('[name=note]').value)).includes(' '), 'invalid note draft was lost')
+      await page.locator(`textarea[name="note"]`).fill('Called client')
+      await page.locator(`button:has-text("Retry")`).click()
+      await wait(page, `document.body.innerText.includes('Called client')`, 'resolution missing')
+      await page.locator(`a:has-text("View source entry")`).click()
+      await waitVisible(page, `#timeline-${encodeKey('client_timeline_entry', entry)}`)
+      await assertNoOverflow(page, 'mobile overflow')
+    } finally {
+      await context.close()
+    }
+  }, true)
+})

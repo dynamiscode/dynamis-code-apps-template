@@ -36,7 +36,7 @@ export function AskAIButton({ reference, label, summary, className }: AskAIButto
     <Button
       type="button"
       variant="outline"
-      className={cn('min-h-11', className)}
+      className={cn('min-h-11 text-foreground', className)}
       aria-label={ariaLabel}
       onClick={() => launcher.openWithReference(reference, label, summary)}
     >

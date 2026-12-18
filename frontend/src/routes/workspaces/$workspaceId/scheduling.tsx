@@ -474,7 +474,7 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
       ) : null}
 
       {canUpdateTimeZone ? (
-        <section aria-labelledby="scheduling-zone-title" className="rounded-lg border bg-card text-card-foreground shadow-xl max-w-xl">
+        <section aria-labelledby="scheduling-zone-title" className="rounded-lg border bg-card text-card-foreground shadow-card max-w-xl">
           <div className="p-6">
             <h2 id="scheduling-zone-title" className={headingSectionClass}>{labels.zone}</h2>
             <form method="post" action={scheduleAction} className="mt-4 flex flex-col gap-4" noValidate onSubmit={(event) => { event.preventDefault(); void zoneForm.handleSubmit() }}>
@@ -550,7 +550,7 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
       ) : null}
 
       {!context?.canReadResources && canUpdateResource ? (
-        <section aria-labelledby="scheduling-target-title" className="rounded-lg border bg-card text-card-foreground shadow-xl max-w-xl">
+        <section aria-labelledby="scheduling-target-title" className="rounded-lg border bg-card text-card-foreground shadow-card max-w-xl">
           <div className="p-6">
             <h2 id="scheduling-target-title" className={headingSectionClass}>{labels.edit}</h2>
             <form method="post" action={scheduleAction} className="mt-4 flex flex-col gap-4" noValidate onSubmit={(event) => { event.preventDefault(); void targetForm.handleSubmit() }}>
@@ -601,7 +601,7 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
         ) : (
           <ul className="flex flex-col gap-6">
             {resources.map((resource) => (
-              <li key={resource.id} className="rounded-lg border bg-card text-card-foreground shadow-xl">
+              <li key={resource.id} className="rounded-lg border bg-card text-card-foreground shadow-card">
                 <div className="p-6 flex flex-col gap-4">
                   <h2 className={`${headingSectionClass} break-words`}>{resource.name}</h2>
                   {resource.userId ? <p className="break-words">{members.find((m) => m.id === resource.userId)?.email ?? ''}</p> : null}

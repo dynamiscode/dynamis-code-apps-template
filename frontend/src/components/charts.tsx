@@ -64,12 +64,12 @@ export function StatCard({
       </p>
       {empty ? (
         <>
-          <p aria-hidden className="mt-1 text-[1.75rem] leading-tight font-semibold tracking-tight text-foreground tabular-nums">—</p>
+          <p aria-hidden className="mt-1 text-stat leading-tight font-semibold tracking-tight text-foreground tabular-nums">—</p>
           {emptyLabel ? <p className="mt-1 text-sm text-muted-foreground">{emptyLabel}</p> : null}
         </>
       ) : (
         <>
-          <p className="mt-1 text-[1.75rem] leading-tight font-semibold tracking-tight text-foreground tabular-nums">{value}</p>
+          <p className="mt-1 text-stat leading-tight font-semibold tracking-tight text-foreground tabular-nums">{value}</p>
           {detail ? <p className="mt-1 text-sm text-muted-foreground">{detail}</p> : null}
         </>
       )}
@@ -150,7 +150,7 @@ export function BarSeries({ data, label, emptyLabel, formatValue = String, heigh
   const baseline = 18 + plotH
   return (
     <figure className="m-0">
-      <svg viewBox={`0 0 ${width} ${height}`} className="block w-full max-w-[480px]" role="img" aria-label={summary} preserveAspectRatio="xMidYMid meet">
+      <svg viewBox={`0 0 ${width} ${height}`} className="block w-full max-w-(--max-width-chart)" role="img" aria-label={summary} preserveAspectRatio="xMidYMid meet">
         {rows.map((r, i) => {
           const h = max > 0 ? (r.value / max) * plotH : 0
           const cx = i * slot + slot / 2

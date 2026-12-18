@@ -101,7 +101,7 @@ function LanguagePage() {
         <p className="mt-1">{labels.description}</p>
       </header>
 
-      <section aria-labelledby="language-heading" className="rounded-lg border bg-card text-card-foreground shadow-xl">
+      <section aria-labelledby="language-heading" className="rounded-lg border bg-card text-card-foreground shadow-card">
         <div className="flex flex-col p-6 sm:p-8">
           <h2 id="language-heading" className={headingSectionClass}>{labels.heading}</h2>
           <p className="mt-1">{labels.current}: {optionLabel(effective)}</p>

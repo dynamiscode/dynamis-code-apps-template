@@ -286,7 +286,7 @@ function IntakeEmailAuthorityContent({ routeWorkspaceId }: { routeWorkspaceId: n
           ) : null}
 
           {context.tokens.length === 0 ? (
-            <p className="mt-4 text-sm opacity-80">{labels.empty}</p>
+            <p className="mt-4 text-sm text-muted-foreground">{labels.empty}</p>
           ) : (
             <form method="post" onSubmit={(event) => { event.preventDefault(); void saveForm.handleSubmit() }} aria-busy={saving}><saveForm.AppForm>
               <CsrfHidden token={csrfToken} />

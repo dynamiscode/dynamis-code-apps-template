@@ -144,7 +144,7 @@ function EngagementBoardPage() {
   // prefetched through queryClient.query.
   if (!Number.isInteger(workspaceIdNum) || workspaceIdNum <= 0) {
     return loaderData.status === 'denied' ? (
-      <StatePage headingId="engagement-board-denied-heading" title={labels.denied} text={labels.deniedBody} sectionClassName="flex min-w-0 flex-col rounded-2xl bg-background p-5 shadow-xl" innerClassName="">
+      <StatePage headingId="engagement-board-denied-heading" title={labels.denied} text={labels.deniedBody} sectionClassName="flex min-w-0 flex-col rounded-2xl bg-background p-5 shadow-card" innerClassName="">
         <a className="mt-4 underline underline-offset-2 w-fit" href={`/workspaces/${encodeURIComponent(params.workspaceId)}/engagements`}>{labels.back}</a>
       </StatePage>
     ) : null
@@ -307,7 +307,7 @@ function EngagementBoardContent({ workspaceIdNum }: { workspaceIdNum: number }) 
     return (
       <div className="flex flex-col gap-4">
         <a className="underline underline-offset-2 w-fit" href={engagementsHref}>{labels.back}</a>
-        <section className="flex min-w-0 flex-col rounded-2xl bg-background p-5 shadow-xl" aria-labelledby="engagement-board-denied-heading">
+        <section className="flex min-w-0 flex-col rounded-2xl bg-background p-5 shadow-card" aria-labelledby="engagement-board-denied-heading">
           <h1 id="engagement-board-denied-heading" className={headingPageClass}>{labels.denied}</h1>
           <p className="mt-2">{labels.deniedBody}</p>
         </section>
@@ -364,7 +364,7 @@ function EngagementBoardContent({ workspaceIdNum }: { workspaceIdNum: number }) 
       ) : null}
 
       {pending && csrf ? (
-        <section className="flex min-w-0 flex-col rounded-2xl bg-background p-5 shadow-xl" aria-labelledby="engagement-board-confirm-heading">
+        <section className="flex min-w-0 flex-col rounded-2xl bg-background p-5 shadow-card" aria-labelledby="engagement-board-confirm-heading">
           <h2 id="engagement-board-confirm-heading" className="text-xl font-bold">{labels.confirmMove}</h2>
           <p className="mt-2">
             {labels.confirmText} <strong>{pending.item.name}</strong> → <strong>{moveTargetName(pending.stageId)}</strong>
@@ -387,7 +387,7 @@ function EngagementBoardContent({ workspaceIdNum }: { workspaceIdNum: number }) 
           {board.columns.map((column) => (
             <section
               key={column.stage.id}
-              className="flex min-w-72 flex-1 flex-col rounded-2xl bg-background p-4 shadow-xl"
+              className="flex min-w-72 flex-1 flex-col rounded-2xl bg-background p-4 shadow-card"
               aria-labelledby={`engagement-board-stage-${column.stage.id}`}
             >
               <h2 id={`engagement-board-stage-${column.stage.id}`} className="text-lg font-bold">
@@ -396,14 +396,14 @@ function EngagementBoardContent({ workspaceIdNum }: { workspaceIdNum: number }) 
                   <Badge variant="outline" className="ml-2">{labels.archived}</Badge>
                 ) : null}
               </h2>
-              <p className="mt-1 text-sm opacity-80">
+              <p className="mt-1 text-sm text-muted-foreground">
                 {column.total} {labels.total}
                 {column.total > column.engagements.length
                   ? ` · ${labels.showing} ${column.engagements.length}`
                   : ''}
               </p>
               {column.engagements.length === 0 ? (
-                <EmptyState as="p" className="mt-3 text-sm opacity-80" description={labels.emptyColumn} />
+                <EmptyState as="p" className="mt-3 text-sm text-muted-foreground" description={labels.emptyColumn} />
 
               ) : (
                 <ul className="mt-3 flex flex-col gap-3">

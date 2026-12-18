@@ -291,14 +291,14 @@ function EngagementDetailPage() {
   const memberItems = [{ value: '0', label: labels.unassigned }, ...context.members.map((m) => ({ value: String(m.id), label: m.email }))]
   const button = (label: string) => <Button variant="secondary" disabled={busy} type="submit" name="_context" value={JSON.stringify({ csrf, revision: item.notesRevision, version: item.actionVersion, stage: item.stageId, locale: context.locale })}>{label}</Button>
   return <div className="space-y-4 min-w-0">
-    <section className="relative overflow-hidden rounded-2xl bg-[oklch(16%_0.006_70)] p-6 text-[oklch(94%_0.006_80)] sm:p-8">
-      <div aria-hidden className="absolute -right-20 -top-24 size-80 rounded-full bg-[radial-gradient(closest-side,oklch(76%_0.17_76/0.28),transparent)]" />
+    <section className="relative overflow-hidden rounded-2xl bg-hero-bg p-6 text-hero-text sm:p-8">
+      <div aria-hidden className="absolute -right-20 -top-24 size-80 rounded-full bg-hero-glow" />
       <div className="relative flex flex-col gap-2">
-        <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-[oklch(76%_0.17_76)]"><Link className="underline underline-offset-2" to="/workspaces/$workspaceId/engagements" params={{ workspaceId: params.workspaceId }}>{labels.back_to_engagements}</Link><span aria-hidden>·</span><a className="underline underline-offset-2" href={`/workspaces/${encodeURIComponent(params.workspaceId)}/clients/${encodeURIComponent(String(item.clientId))}${search.list ? `?${new URLSearchParams({ list: search.list })}` : ''}`}>{item.clientName}</a></p>
+        <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-hero-accent"><Link className="underline underline-offset-2" to="/workspaces/$workspaceId/engagements" params={{ workspaceId: params.workspaceId }}>{labels.back_to_engagements}</Link><span aria-hidden>·</span><a className="underline underline-offset-2" href={`/workspaces/${encodeURIComponent(params.workspaceId)}/clients/${encodeURIComponent(String(item.clientId))}${search.list ? `?${new URLSearchParams({ list: search.list })}` : ''}`}>{item.clientName}</a></p>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex min-w-0 flex-col gap-2">
             <h1 className="break-words text-3xl font-semibold tracking-tight sm:text-4xl">{item.name}</h1>
-            <p className="max-w-xl text-base opacity-80">{context.canReadStages ? <>{stage(item.stageId)} · </> : null}{labels.assignee}: {member(item.assigneeId)}{item.nextAction.dueDate ? <> · {labels.due_date}: {item.nextAction.dueDate}</> : null}</p>
+            <p className="max-w-xl text-base text-hero-text/80">{context.canReadStages ? <>{stage(item.stageId)} · </> : null}{labels.assignee}: {member(item.assigneeId)}{item.nextAction.dueDate ? <> · {labels.due_date}: {item.nextAction.dueDate}</> : null}</p>
           </div>
           <AskAIButton reference={{ kind: 'record', type: 'engagement', id: params.engagementId }} label={item.name} />
           {context.canUpdate && <Collapsible trigger={labels.edit_name} triggerClassName="min-h-11 w-auto cursor-pointer justify-start px-0 py-2 font-medium hover:bg-transparent [&>svg:last-child]:hidden" panelClassName="mt-2"><form method="post" onSubmit={(event) => { event.preventDefault(); void nameForm.handleSubmit() }}><nameForm.AppField name="name">{(field) => <field.TextField label={labels.name} maxLength={200} required />}</nameForm.AppField>{button(labels.save)}</form></Collapsible>}

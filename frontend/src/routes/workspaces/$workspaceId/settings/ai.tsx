@@ -1191,18 +1191,18 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
           <div className="min-w-0">
             <h2 id="ai-status-heading" className={headingSectionClass}>{labels.statusTitle}</h2>
             <p className="mt-2 max-w-3xl text-sm" role="status" aria-live="polite">
-              <Badge variant={statusTone}>{statusLabel}</Badge>{statusExplanation ? <span className="ml-2 opacity-80">{statusExplanation}</span> : null}
+              <Badge variant={statusTone}>{statusLabel}</Badge>{statusExplanation ? <span className="ml-2 text-muted-foreground">{statusExplanation}</span> : null}
             </p>
           </div>
           {dirty ? <Badge variant="warning">{labels.unsavedBadge}</Badge> : null}
         </div>
         <dl className="mt-3 grid gap-3 sm:grid-cols-2">
           <div className="min-w-0">
-            <dt className="text-sm opacity-80">{labels.savedPreference}</dt>
+            <dt className="text-sm text-muted-foreground">{labels.savedPreference}</dt>
             <dd className="break-words font-medium">{saved.savedEnabled ? labels.preferenceEnabled : labels.preferenceDisabled}</dd>
           </div>
           <div className="min-w-0">
-            <dt className="text-sm opacity-80">{labels.activationGate}</dt>
+            <dt className="text-sm text-muted-foreground">{labels.activationGate}</dt>
             <dd className="break-words font-medium">{saved.activationGateOpen ? labels.gateOpen : labels.gateClosed}</dd>
           </div>
         </dl>
@@ -1239,27 +1239,27 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
                   ) : null}
                   <dl className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                     <div className="min-w-0 rounded-md border border-border bg-surface p-3">
-                      <dt className="text-sm opacity-80">{labels.tabConnection}</dt>
+                      <dt className="text-sm text-muted-foreground">{labels.tabConnection}</dt>
                       <dd className="mt-1 break-words font-medium">{savedProviderLabel}</dd>
-                      <dd className="mt-1 break-words text-sm opacity-80">{savedModelLabel}</dd>
+                      <dd className="mt-1 break-words text-sm text-muted-foreground">{savedModelLabel}</dd>
                     </div>
                     <div className="min-w-0 rounded-md border border-border bg-surface p-3">
-                      <dt className="text-sm opacity-80">{labels.accessSection}</dt>
+                      <dt className="text-sm text-muted-foreground">{labels.accessSection}</dt>
                       <dd className="mt-1 break-words font-medium">{effectiveMemberCount} / {members.length} {labels.members}</dd>
-                      <dd className="mt-1 text-sm opacity-80">
+                      <dd className="mt-1 text-sm text-muted-foreground">
                         <button type="button" className={textLinkClass} onClick={() => onTabChange('access')}>{labels.manageAccess}</button>
                       </dd>
                     </div>
                     <div className="min-w-0 rounded-md border border-border bg-surface p-3">
-                      <dt className="text-sm opacity-80">{labels.spendingSection}</dt>
+                      <dt className="text-sm text-muted-foreground">{labels.spendingSection}</dt>
                       <dd className="mt-1 break-words font-medium">{savedLimitsLabel}</dd>
-                      {saved.usage ? <dd className="mt-1 text-sm opacity-80">{labels.actualLabel}: {formatCentsUSD(saved.usage.actualCents)} · {labels.remainingLabel}: {formatCentsUSD(saved.usage.remainingCents)}</dd> : null}
+                      {saved.usage ? <dd className="mt-1 text-sm text-muted-foreground">{labels.actualLabel}: {formatCentsUSD(saved.usage.actualCents)} · {labels.remainingLabel}: {formatCentsUSD(saved.usage.remainingCents)}</dd> : null}
                     </div>
                   </dl>
                   <div className="mt-5">
                     <h3 className="font-semibold">{labels.setupChecklist}</h3>
                     {setupMissing.length === 0 ? (
-                      <p className="mt-2 text-sm opacity-80">{labels.setupComplete}</p>
+                      <p className="mt-2 text-sm text-muted-foreground">{labels.setupComplete}</p>
                     ) : (
                       <ul className="mt-2 flex list-none flex-col gap-2 p-0 text-sm">
                         {setupMissing.map((item) => (
@@ -1302,7 +1302,7 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
                     )}
                   </div>
                   {!saved.savedEnabled && saved.status !== 'ready' && setupMissing.length === 0 ? (
-                    <p className="mt-2 max-w-xl text-sm opacity-80">{labels.enableBlocked}</p>
+                    <p className="mt-2 max-w-xl text-sm text-muted-foreground">{labels.enableBlocked}</p>
                   ) : null}
                 </section>
               </TabsContent>
@@ -1314,7 +1314,7 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
                     <div className="min-w-0 rounded-md border border-border bg-surface p-3">
                       <p className="text-sm font-medium">{labels.provider}</p>
                       <p className="mt-1 font-medium">{labels.providerOpenAI}</p>
-                      <p className="mt-1 text-sm opacity-80">{labels.providerStatic}</p>
+                      <p className="mt-1 text-sm text-muted-foreground">{labels.providerStatic}</p>
                     </div>
                     <div className="min-w-0 rounded-md border border-border bg-surface p-3">
                       {saved.apiKeySet && !apiKeyEditing ? (
@@ -1328,7 +1328,7 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
                         </>
                       ) : (
                         <>
-                          {!saved.apiKeySet ? <p className="text-sm opacity-80">{labels.apiKeyNotSaved}</p> : null}
+                          {!saved.apiKeySet ? <p className="text-sm text-muted-foreground">{labels.apiKeyNotSaved}</p> : null}
                           <form.AppField name="apiKey">
                             {() => (
                               <PasswordField
@@ -1351,7 +1351,7 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div className="min-w-0">
                         <h3 id="ai-models-heading" className="font-semibold">{labels.modelsSection}</h3>
-                        <p className="mt-1 max-w-2xl text-sm opacity-80">{labels.modelsHelp}</p>
+                        <p className="mt-1 max-w-2xl text-sm text-muted-foreground">{labels.modelsHelp}</p>
                       </div>
                       <Button id="ai-add-model" type="button" variant="outline" className="min-h-11" onClick={openAddModel}>{labels.addModel}</Button>
                     </div>
@@ -1359,7 +1359,7 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
                     {fieldErrors.models ? <p role="alert" className="mt-2 text-sm text-destructive">{fieldErrors.models}</p> : null}
                     {fieldErrors.model ? <p role="alert" className="mt-2 text-sm text-destructive">{fieldErrors.model}</p> : null}
                     {models.length === 0 ? (
-                      <p className="mt-3 text-sm opacity-80">{labels.noModels}</p>
+                      <p className="mt-3 text-sm text-muted-foreground">{labels.noModels}</p>
                     ) : (
                       <div className="mt-3 max-w-full overflow-x-auto">
                         <table className={RESPONSIVE_TABLE} aria-label={labels.modelsTableLabel}>
@@ -1431,8 +1431,8 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
               <TabsContent value="access" keepMounted className="pt-4">
                 <section className={panelVariants({ className: 'min-w-0' })} aria-labelledby="ai-access-heading">
                   <h2 id="ai-access-heading" className={headingSectionClass}>{labels.tabAccess}</h2>
-                  <p id="ai-access-help" className="mt-2 max-w-3xl text-sm opacity-80">{labels.accessHelp}</p>
-                  <Collapsible className="mt-2" trigger={labels.howModesWork} triggerClassName="min-h-11 w-auto justify-start px-0 py-0 font-medium hover:bg-transparent" panelClassName="mt-2 max-w-3xl text-sm opacity-80">
+                  <p id="ai-access-help" className="mt-2 max-w-3xl text-sm text-muted-foreground">{labels.accessHelp}</p>
+                  <Collapsible className="mt-2" trigger={labels.howModesWork} triggerClassName="min-h-11 w-auto justify-start px-0 py-0 font-medium hover:bg-transparent" panelClassName="mt-2 max-w-3xl text-sm text-muted-foreground">
                     <p>{labels.autoModesHelp}</p>
                   </Collapsible>
                   <div className="mt-3">
@@ -1473,7 +1473,7 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
                                   <Checkbox id={`ai-auto-role-${grant.role}`} checked={roleAuto} onCheckedChange={(checked) => toggleAutoRoleGrant(grant.role, checked === true)} />
                                   <span>{roleLabel(grant.role)}</span>
                                 </label>
-                                {!grant.granted ? <p className="text-xs opacity-70">{labels.autoUnavailableForMember}</p> : null}
+                                {!grant.granted ? <p className="text-xs text-muted-foreground">{labels.autoUnavailableForMember}</p> : null}
                               </td>
                               <td className={RESPONSIVE_CELL}>
                                 <span className={MOBILE_LABEL}>{labels.unrestrictedColumn}</span>
@@ -1486,7 +1486,7 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
                                   />
                                   <span>{roleLabel(grant.role)}</span>
                                 </label>
-                                {roleUnrestrictedDisabled ? <p className="text-xs opacity-70">{labels.unrestrictedRequiresAuto}</p> : null}
+                                {roleUnrestrictedDisabled ? <p className="text-xs text-muted-foreground">{labels.unrestrictedRequiresAuto}</p> : null}
                               </td>
                             </tr>
                           )
@@ -1508,7 +1508,7 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
                               <th scope="row" className={RESPONSIVE_ROW_HEADER}>
                                 <span className={MOBILE_LABEL}>{labels.principalColumn}</span>
                                 <span className="break-all font-medium">{member.displayName || member.email}</span>
-                                <span className="mt-1 block break-all text-xs opacity-70">{member.email} · {roleLabel(member.role)}</span>
+                                <span className="mt-1 block break-all text-xs text-muted-foreground">{member.email} · {roleLabel(member.role)}</span>
                               </th>
                               <td className={RESPONSIVE_CELL}>
                                 <span className={MOBILE_LABEL}>{labels.aiAccessColumn}</span>
@@ -1521,7 +1521,7 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
                                   </label>
                                 )}
                                 {inheritedAccess ? <Badge variant="info" className="mt-1">{labels.includedVia} {roleLabel(member.role)}</Badge> : null}
-                                {member.role !== 'owner' ? <p className="mt-1 text-xs opacity-70">{labels.effectiveLabel}: {accessPreview.effective ? labels.accessGranted : labels.accessRevoked} · {sourceLabel(accessPreview.source)}</p> : null}
+                                {member.role !== 'owner' ? <p className="mt-1 text-xs text-muted-foreground">{labels.effectiveLabel}: {accessPreview.effective ? labels.accessGranted : labels.accessRevoked} · {sourceLabel(accessPreview.source)}</p> : null}
                               </td>
                               <td className={RESPONSIVE_CELL}>
                                 <span className={MOBILE_LABEL}>{labels.autoColumn}</span>
@@ -1530,8 +1530,8 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
                                   <span>{member.displayName || member.email}</span>
                                 </label>
                                 {inheritedAuto ? <Badge variant="info" className="mt-1">{labels.includedVia} {roleLabel(member.role)}</Badge> : null}
-                                {!accessPreview.effective ? <p className="text-xs opacity-70">{labels.autoUnavailableForMember}</p> : null}
-                                <p className="mt-1 text-xs opacity-70">{labels.effectiveLabel}: {autoPreview.effective ? labels.autoGranted : labels.autoNotGranted} · {autoSourceLabel(autoPreview.source)}</p>
+                                {!accessPreview.effective ? <p className="text-xs text-muted-foreground">{labels.autoUnavailableForMember}</p> : null}
+                                <p className="mt-1 text-xs text-muted-foreground">{labels.effectiveLabel}: {autoPreview.effective ? labels.autoGranted : labels.autoNotGranted} · {autoSourceLabel(autoPreview.source)}</p>
                               </td>
                               <td className={RESPONSIVE_CELL}>
                                 <span className={MOBILE_LABEL}>{labels.unrestrictedColumn}</span>
@@ -1545,8 +1545,8 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
                                   <span>{member.displayName || member.email}</span>
                                 </label>
                                 {inheritedUnrestricted ? <Badge variant="info" className="mt-1">{labels.includedVia} {roleLabel(member.role)}</Badge> : null}
-                                {unrestrictedDisabled ? <p className="text-xs opacity-70">{labels.unrestrictedRequiresAuto}</p> : null}
-                                <p className="mt-1 text-xs opacity-70">{labels.effectiveLabel}: {unrestrictedPreview.effective ? labels.unrestrictedGranted : labels.unrestrictedNotGranted} · {unrestrictedSourceLabel(unrestrictedPreview.source)}</p>
+                                {unrestrictedDisabled ? <p className="text-xs text-muted-foreground">{labels.unrestrictedRequiresAuto}</p> : null}
+                                <p className="mt-1 text-xs text-muted-foreground">{labels.effectiveLabel}: {unrestrictedPreview.effective ? labels.unrestrictedGranted : labels.unrestrictedNotGranted} · {unrestrictedSourceLabel(unrestrictedPreview.source)}</p>
                               </td>
                             </tr>
                           )
@@ -1572,7 +1572,7 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
               <TabsContent value="budget" keepMounted className="pt-4">
                 <section className={panelVariants({ className: 'min-w-0' })} aria-labelledby="ai-spending-heading">
                   <h2 id="ai-spending-heading" className={headingSectionClass}>{labels.tabBudget}</h2>
-                  <p className="mt-2 max-w-3xl text-sm opacity-80">{labels.budgetHint}</p>
+                  <p className="mt-2 max-w-3xl text-sm text-muted-foreground">{labels.budgetHint}</p>
                   <div className="mt-3 grid gap-4 md:grid-cols-2">
                     <form.AppField name="workspaceBudget">
                       {(field) => (
@@ -1586,7 +1586,7 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
                     </form.AppField>
                   </div>
                   <Collapsible className="mt-4" trigger={labels.advancedRequestLimits} triggerClassName="min-h-11 w-auto justify-start px-0 py-0 font-medium hover:bg-transparent" panelClassName="mt-3">
-                    <p id="ai-limits-help" className="max-w-3xl text-sm opacity-80">{labels.limitsHelp}</p>
+                    <p id="ai-limits-help" className="max-w-3xl text-sm text-muted-foreground">{labels.limitsHelp}</p>
                     <div className="mt-3 grid gap-4 md:grid-cols-3">
                       <form.AppField name="userRate">
                         {(field) => (
@@ -1609,24 +1609,24 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
                   {saved.usage ? (
                     <section className="mt-6" aria-labelledby="ai-usage-heading">
                       <h3 id="ai-usage-heading" className="font-semibold">{labels.usageSection}</h3>
-                      <p className="mt-1 max-w-3xl text-sm opacity-80">{labels.usageCardActual}, {labels.heldUnknownLabel}, {labels.usageCardRemaining}, {labels.usageCardReset} — {saved.usage.blocked ? labels.usageBlocked : labels.usageAllowed}.</p>
+                      <p className="mt-1 max-w-3xl text-sm text-muted-foreground">{labels.usageCardActual}, {labels.heldUnknownLabel}, {labels.usageCardRemaining}, {labels.usageCardReset} — {saved.usage.blocked ? labels.usageBlocked : labels.usageAllowed}.</p>
                       <dl className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                         <div className="min-w-0 rounded-md border border-border bg-surface p-3">
-                          <dt className="text-sm opacity-80">{labels.usageCardActual}</dt>
+                          <dt className="text-sm text-muted-foreground">{labels.usageCardActual}</dt>
                           <dd className="mt-1 break-words font-medium">{formatCentsUSD(saved.usage.actualCents)}</dd>
                         </div>
                         <div className="min-w-0 rounded-md border border-border bg-surface p-3">
-                          <dt className="text-sm opacity-80">{labels.heldUnknownLabel}</dt>
+                          <dt className="text-sm text-muted-foreground">{labels.heldUnknownLabel}</dt>
                           <dd className="mt-1 break-words font-medium">{formatCentsUSD(saved.usage.reservedCents + saved.usage.unknownCents)}</dd>
-                          <dd className="mt-1 text-xs opacity-70">{labels.reservedLabel}: {formatCentsUSD(saved.usage.reservedCents)} · {labels.unknownLabel}: {formatCentsUSD(saved.usage.unknownCents)}</dd>
+                          <dd className="mt-1 text-xs text-muted-foreground">{labels.reservedLabel}: {formatCentsUSD(saved.usage.reservedCents)} · {labels.unknownLabel}: {formatCentsUSD(saved.usage.unknownCents)}</dd>
                         </div>
                         <div className="min-w-0 rounded-md border border-border bg-surface p-3">
-                          <dt className="text-sm opacity-80">{labels.usageCardRemaining}</dt>
+                          <dt className="text-sm text-muted-foreground">{labels.usageCardRemaining}</dt>
                           <dd className="mt-1 break-words font-medium">{formatCentsUSD(saved.usage.remainingCents)}</dd>
-                          <dd className="mt-1 text-xs opacity-70">{labels.usageBlocked}: {saved.usage.blocked ? labels.usageBlocked : labels.usageAllowed}</dd>
+                          <dd className="mt-1 text-xs text-muted-foreground">{labels.usageBlocked}: {saved.usage.blocked ? labels.usageBlocked : labels.usageAllowed}</dd>
                         </div>
                         <div className="min-w-0 rounded-md border border-border bg-surface p-3">
-                          <dt className="text-sm opacity-80">{labels.usageCardReset}</dt>
+                          <dt className="text-sm text-muted-foreground">{labels.usageCardReset}</dt>
                           <dd className="mt-1 break-words font-medium">{formatUTCReset(saved.usage.resetsAt)}</dd>
                         </div>
                       </dl>
@@ -1636,24 +1636,24 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
                       </p>
                       <Collapsible className="mt-3" trigger={labels.usageDetails} triggerClassName="min-h-11 w-auto justify-start px-0 py-0 font-medium hover:bg-transparent" panelClassName="mt-3">
                         <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                          <div><dt className="text-sm opacity-80">{labels.capLabel}</dt><dd className="font-medium">{formatCentsUSD(saved.usage.capCents)}</dd></div>
-                          <div><dt className="text-sm opacity-80">{labels.estimatedLabel}</dt><dd className="font-medium">{formatCentsUSD(saved.usage.estimatedCents)}</dd></div>
-                          <div><dt className="text-sm opacity-80">{labels.reservedLabel}</dt><dd className="font-medium">{formatCentsUSD(saved.usage.reservedCents)}</dd></div>
-                          <div><dt className="text-sm opacity-80">{labels.unknownLabel}</dt><dd className="font-medium">{formatCentsUSD(saved.usage.unknownCents)}</dd></div>
-                          <div><dt className="text-sm opacity-80">{labels.overageLabel}</dt><dd className="font-medium">{formatCentsUSD(saved.usage.overageCents)}</dd></div>
-                          <div><dt className="text-sm opacity-80">{labels.committedLabel}</dt><dd className="font-medium">{formatCentsUSD(saved.usage.committedCents)}</dd></div>
-                          <div><dt className="text-sm opacity-80">{labels.periodStartLabel}</dt><dd className="font-medium">{formatUTCReset(saved.usage.periodStart)}</dd></div>
+                          <div><dt className="text-sm text-muted-foreground">{labels.capLabel}</dt><dd className="font-medium">{formatCentsUSD(saved.usage.capCents)}</dd></div>
+                          <div><dt className="text-sm text-muted-foreground">{labels.estimatedLabel}</dt><dd className="font-medium">{formatCentsUSD(saved.usage.estimatedCents)}</dd></div>
+                          <div><dt className="text-sm text-muted-foreground">{labels.reservedLabel}</dt><dd className="font-medium">{formatCentsUSD(saved.usage.reservedCents)}</dd></div>
+                          <div><dt className="text-sm text-muted-foreground">{labels.unknownLabel}</dt><dd className="font-medium">{formatCentsUSD(saved.usage.unknownCents)}</dd></div>
+                          <div><dt className="text-sm text-muted-foreground">{labels.overageLabel}</dt><dd className="font-medium">{formatCentsUSD(saved.usage.overageCents)}</dd></div>
+                          <div><dt className="text-sm text-muted-foreground">{labels.committedLabel}</dt><dd className="font-medium">{formatCentsUSD(saved.usage.committedCents)}</dd></div>
+                          <div><dt className="text-sm text-muted-foreground">{labels.periodStartLabel}</dt><dd className="font-medium">{formatUTCReset(saved.usage.periodStart)}</dd></div>
                         </dl>
                         <h4 className="mt-4 font-semibold">{labels.pendingChargesTitle}</h4>
-                        <p className="mt-1 max-w-2xl text-sm opacity-80">{labels.pendingChargesHelp}</p>
-                        {(saved.pendingCharges ?? []).length === 0 ? <p className="mt-2 text-sm opacity-80">{labels.pendingEmpty}</p> : (
+                        <p className="mt-1 max-w-2xl text-sm text-muted-foreground">{labels.pendingChargesHelp}</p>
+                        {(saved.pendingCharges ?? []).length === 0 ? <p className="mt-2 text-sm text-muted-foreground">{labels.pendingEmpty}</p> : (
                           <ul className="mt-2 flex list-none flex-col gap-2 p-0 text-sm">
                             {(saved.pendingCharges ?? []).map((charge) => {
                               const member = (saved.memberUsage ?? []).find((item) => item.userId === charge.userId)
                               return (
                                 <li key={charge.id} className="rounded-md border border-border bg-surface p-3">
                                   <p className="break-words font-medium">{charge.model} — {formatCentsUSD(charge.heldCents)}</p>
-                                  <p className="mt-1 break-words text-xs opacity-80">
+                                  <p className="mt-1 break-words text-xs text-muted-foreground">
                                     {labels.memberLabel}: {member ? (member.displayName || member.email) : `#${charge.userId}`} · {charge.status === 'unknown' ? labels.pendingUnknown : labels.pendingHeld}
                                     {charge.reason ? ` · ${charge.reason}` : ''} · {labels.periodStartLabel}: {formatUTCReset(charge.periodStart)}
                                   </p>
@@ -1664,7 +1664,7 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
                         )}
                       </Collapsible>
                       <h3 className="mt-6 font-semibold">{labels.memberUsageTitle}</h3>
-                      <p className="mt-1 max-w-2xl text-sm opacity-80">{labels.memberUsageHelp}</p>
+                      <p className="mt-1 max-w-2xl text-sm text-muted-foreground">{labels.memberUsageHelp}</p>
                       <div className="mt-2">
                         <label htmlFor="ai-usage-search" className="block text-sm font-medium">{labels.searchMemberUsage}</label>
                         <Input id="ai-usage-search" type="search" value={usageSearch} onChange={(event) => setUsageSearch(event.target.value)} placeholder={labels.searchMemberUsage} className="mt-1 max-w-sm" />
@@ -1672,7 +1672,7 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
                       {(saved.memberUsage ?? []).filter((member) => {
                         const query = usageSearch.trim().toLowerCase()
                         return !query || `${member.displayName} ${member.email}`.toLowerCase().includes(query)
-                      }).length === 0 ? <p className="mt-2 text-sm opacity-80">{labels.noUsageMatches}</p> : (
+                      }).length === 0 ? <p className="mt-2 text-sm text-muted-foreground">{labels.noUsageMatches}</p> : (
                         <div className="mt-3 max-w-full overflow-x-auto">
                           <table className={RESPONSIVE_TABLE} aria-label={labels.memberUsageTitle}>
                             <thead className={RESPONSIVE_THEAD}>
@@ -1693,7 +1693,7 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
                                   <th scope="row" className={RESPONSIVE_ROW_HEADER}>
                                     <span className={MOBILE_LABEL}>{labels.memberLabel}</span>
                                     <span className="break-words font-medium">{member.displayName || member.email}</span>
-                                    <span className="mt-1 block break-all text-xs opacity-70">{member.email}</span>
+                                    <span className="mt-1 block break-all text-xs text-muted-foreground">{member.email}</span>
                                   </th>
                                   <td className={RESPONSIVE_CELL}><span className={MOBILE_LABEL}>{labels.actualLabel}</span>{formatCentsUSD(member.usage.actualCents)}</td>
                                   <td className={RESPONSIVE_CELL}><span className={MOBILE_LABEL}>{labels.remainingLabel}</span>{formatCentsUSD(member.usage.remainingCents)}</td>
@@ -1765,10 +1765,10 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
               <Input id="ai-model-output-price" type="text" inputMode="decimal" autoComplete="off" value={modelDraft.outputPrice} onChange={(event) => setModelDraft((current) => ({ ...current, outputPrice: event.target.value }))} className="mt-1 min-h-11 w-full" />
             </div>
           </div>
-          <p className="text-sm opacity-80">{labels.modelPricingHelp}</p>
+          <p className="text-sm text-muted-foreground">{labels.modelPricingHelp}</p>
           <fieldset>
             <legend className="text-sm font-medium">{labels.reasoningLevels}</legend>
-            <p className="mt-1 text-sm opacity-80">{labels.modelReasoningHelp}</p>
+            <p className="mt-1 text-sm text-muted-foreground">{labels.modelReasoningHelp}</p>
             <div className="mt-2 flex flex-wrap gap-4">
               {AI_REASONING_LEVELS.map((level) => (
                 <label key={level} htmlFor={`ai-model-level-${level}`} className="flex min-h-11 items-center gap-2">
@@ -1951,7 +1951,7 @@ function WorkspaceAISkillsEditor({ routeWorkspaceId, initialSkills, csrf }: { ro
   return (
     <section className={panelVariants({ className: 'min-w-0' })} aria-labelledby="ai-skills-heading">
       <h2 id="ai-skills-heading" className={headingSectionClass}>{labels.skillsSection}</h2>
-      <p className="mt-2 max-w-3xl text-sm opacity-80">{labels.skillsIntro}</p>
+      <p className="mt-2 max-w-3xl text-sm text-muted-foreground">{labels.skillsIntro}</p>
       {error ? (
         <Alert variant="destructive" ref={errorRef} tabIndex={-1} role="alert" className="mt-3 outline-none">
           <span>{error}</span>
@@ -1982,7 +1982,7 @@ function WorkspaceAISkillsEditor({ routeWorkspaceId, initialSkills, csrf }: { ro
                   </th>
                   <td className={RESPONSIVE_CELL}>
                     <span className={MOBILE_LABEL}>{labels.skillPurposeColumn}</span>
-                    <span className="break-words text-sm opacity-80">{skill.purpose}</span>
+                    <span className="break-words text-sm text-muted-foreground">{skill.purpose}</span>
                   </td>
                   <td className={RESPONSIVE_CELL}>
                     <span className={MOBILE_LABEL}>{labels.skillStatusColumn}</span>
@@ -2003,7 +2003,7 @@ function WorkspaceAISkillsEditor({ routeWorkspaceId, initialSkills, csrf }: { ro
           </tbody>
         </table>
       </div>
-      <p className="mt-3 max-w-3xl text-sm opacity-80">{labels.skillsFutureNote}</p>
+      <p className="mt-3 max-w-3xl text-sm text-muted-foreground">{labels.skillsFutureNote}</p>
       <div className="mt-4">
         <Button type="button" className="min-h-11 w-full sm:w-auto" disabled={!dirty || busy || !csrf} onClick={() => void onSaveSkills()}>
           {busy ? labels.savingSkills : labels.saveSkills}
@@ -2147,8 +2147,8 @@ export function WorkspaceAIExceptionsEditor({ routeWorkspaceId, initialException
   return (
     <section className={panelVariants({ className: 'min-w-0' })} aria-labelledby="ai-exceptions-heading">
       <h2 id="ai-exceptions-heading" className={headingSectionClass}>{labels.exceptionsSection}</h2>
-      <p className="mt-1 text-xs opacity-80">{labels.exceptionsCatalogVersion}: {saved.catalogVersion}</p>
-      <Collapsible className="mt-2" trigger={labels.detailsLabel} triggerClassName="min-h-11 w-auto justify-start px-0 py-0 font-medium hover:bg-transparent" panelClassName="mt-2 max-w-3xl text-sm opacity-80">
+      <p className="mt-1 text-xs text-muted-foreground">{labels.exceptionsCatalogVersion}: {saved.catalogVersion}</p>
+      <Collapsible className="mt-2" trigger={labels.detailsLabel} triggerClassName="min-h-11 w-auto justify-start px-0 py-0 font-medium hover:bg-transparent" panelClassName="mt-2 max-w-3xl text-sm text-muted-foreground">
         <p>{labels.exceptionsIntro}</p>
       </Collapsible>
       {error ? (
@@ -2164,7 +2164,7 @@ export function WorkspaceAIExceptionsEditor({ routeWorkspaceId, initialException
 
       <h3 className="mt-4 font-semibold">{labels.eligibleActionsTitle}</h3>
       {approvedActions.length === 0 ? (
-        <p className="mt-2 text-sm opacity-80">{labels.exceptionsNoActions}</p>
+        <p className="mt-2 text-sm text-muted-foreground">{labels.exceptionsNoActions}</p>
       ) : (
         <div className="mt-2 max-w-full overflow-x-auto">
           <table className={RESPONSIVE_TABLE} aria-label={labels.eligibleActionsTitle}>
@@ -2184,8 +2184,8 @@ export function WorkspaceAIExceptionsEditor({ routeWorkspaceId, initialException
                     <th scope="row" className={RESPONSIVE_ROW_HEADER}>
                       <span className={MOBILE_LABEL}>{labels.actionColumn}</span>
                       <span className="break-words font-medium">{action.title}</span>
-                      <span className="mt-1 block break-all text-xs opacity-70">{action.action}</span>
-                      <details className="mt-1 text-xs opacity-80">
+                      <span className="mt-1 block break-all text-xs text-muted-foreground">{action.action}</span>
+                      <details className="mt-1 text-xs text-muted-foreground">
                         <summary className="min-h-11 cursor-pointer py-2">{labels.detailsLabel}</summary>
                         <p className="break-words">{action.description}</p>
                         <p className="mt-1 break-words">{labels.exceptionsRisk}: {action.riskCategory ? `${action.riskClass} (${action.riskCategory})` : action.riskClass} · {labels.exceptionsAudit}: {action.auditAction}</p>
@@ -2221,7 +2221,7 @@ export function WorkspaceAIExceptionsEditor({ routeWorkspaceId, initialException
             {pendingActions.map((action) => (
               <li key={action.action} className="rounded-md border border-border bg-surface p-3">
                 <p className="break-words font-medium">{action.title}</p>
-                <p className="mt-1 break-all text-xs opacity-70">{action.action} · {action.stale ? labels.exceptionsStale : labels.exceptionsPending}</p>
+                <p className="mt-1 break-all text-xs text-muted-foreground">{action.action} · {action.stale ? labels.exceptionsStale : labels.exceptionsPending}</p>
               </li>
             ))}
           </ul>
@@ -2231,14 +2231,14 @@ export function WorkspaceAIExceptionsEditor({ routeWorkspaceId, initialException
       <div className="mt-6 flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <h3 className="font-semibold">{labels.exceptionsGrantsTitle}</h3>
-          <p className="mt-1 max-w-3xl text-sm opacity-80">{labels.exceptionsGrantsHelp}</p>
+          <p className="mt-1 max-w-3xl text-sm text-muted-foreground">{labels.exceptionsGrantsHelp}</p>
         </div>
         <Button type="button" variant="outline" className="min-h-11" disabled={busy || availableGrantActions.length === 0 || saved.members.length === 0} onClick={() => { setGrantError(null); setGrantOpen(true) }}>
           {labels.exceptionsAddGrant}
         </Button>
       </div>
       {grantRows.length === 0 ? (
-        <p className="mt-2 text-sm opacity-80">{labels.exceptionsNoGrants}</p>
+        <p className="mt-2 text-sm text-muted-foreground">{labels.exceptionsNoGrants}</p>
       ) : (
         <div className="mt-3 max-w-full overflow-x-auto">
           <table className={RESPONSIVE_TABLE} aria-label={labels.exceptionsGrantsTitle}>
@@ -2263,7 +2263,7 @@ export function WorkspaceAIExceptionsEditor({ routeWorkspaceId, initialException
                     <td className={RESPONSIVE_CELL}>
                       <span className={MOBILE_LABEL}>{labels.exceptionsAction}</span>
                       <span className="break-words">{actionTitle(grant.action)}</span>
-                      <span className="mt-1 block break-all text-xs opacity-70">{grant.action}</span>
+                      <span className="mt-1 block break-all text-xs text-muted-foreground">{grant.action}</span>
                     </td>
                     <td className={RESPONSIVE_CELL}>
                       <span className={MOBILE_LABEL}>{labels.statusColumn}</span>

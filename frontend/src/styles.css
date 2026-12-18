@@ -128,6 +128,8 @@
   --color-border-strong: var(--shadcn-border-strong);
   --shadow-card: var(--shadcn-shadow-card);
   --shadow-pop: var(--shadcn-shadow-pop);
+  --color-hero-bg: oklch(16% .006 70);
+  --color-hero-accent: oklch(76% .17 76);
   /* Radius scale (§2.4): control 6px, surface 8px; pill stays rounded-full. */
   --radius-md: 6px;
   --radius-lg: 8px;
@@ -139,13 +141,79 @@
 }
 
 /* Motion tokens (§2.6, T8): non-inline @theme so vars emit on :root for
-   plain CSS below (keyframes) as well as duration-*/ease-* utilities. */
-@theme {
-  --duration-instant: 80ms;
-  --duration-fast: 150ms;
-  --duration-medium: 250ms;
+   plain CSS below (keyframes) as well as duration-* and ease-* utilities. */
+@theme static {
+  --color-hero-text: oklch(94% .006 80);
+  --max-width-panel-viewport: min(20rem, calc(100vw - 1.5rem));
+  --max-height-overlay: 85dvh;
+  --max-width-overlay: 85vw;
+  --max-height-filter: 75dvh;
+  --max-height-list-panel: 75vh;
+  --max-width-list-panel: 90vw;
+  --max-width-content: 65ch;
+  --max-width-chart: 480px;
+  --max-width-assistant-panel: 50vw;
+  --width-filter-panel: min(42rem, calc(100vw - 2rem));
+  --max-width-viewport-inset: calc(100vw - 1.5rem);
+  --max-width-toast: calc(100% - 2rem);
+  --width-dialog-inset: calc(100% - 2rem);
+  --spacing-preview: 70vh;
+  --text-stat: 1.75rem;
+  --transition-duration-instant: 80ms;
+  --transition-duration-fast: 150ms;
+  --transition-duration-medium: 250ms;
   --ease-standard: cubic-bezier(.2, 0, .38, .9);
   --ease-emphasized: cubic-bezier(.05, .7, .1, 1);
+}
+
+@utility bg-hero-glow {
+  background-image: radial-gradient(closest-side, oklch(76% .17 76/.28), transparent);
+}
+
+@utility grid-cols-filter-condition {
+  grid-template-columns: minmax(0, 1fr) minmax(0, .8fr) minmax(0, 1fr) auto;
+}
+
+@utility grid-cols-timeline {
+  grid-template-columns: 1rem 1fr;
+}
+
+@utility grid-cols-label-value {
+  grid-template-columns: auto 1fr;
+}
+
+@utility grid-cols-login-status {
+  grid-template-columns: 1fr auto auto;
+}
+
+@utility grid-cols-condition-editor {
+  grid-template-columns: 1fr 1fr 1fr auto;
+}
+
+@utility transition-indicator {
+  transition-property: top, left, width, height;
+  transition-timing-function: var(--default-transition-timing-function);
+  transition-duration: var(--default-transition-duration);
+}
+
+@utility transition-width {
+  transition-property: width;
+  transition-timing-function: var(--default-transition-timing-function);
+  transition-duration: var(--default-transition-duration);
+}
+
+@utility placeholder-content {
+  content: attr(data-placeholder);
+}
+
+.popup-anchor-size {
+  max-height: min(20rem, var(--available-height, 20rem));
+  min-width: min(100%, var(--anchor-width, 10rem));
+}
+
+.table-density-cells th,
+.table-density-cells td {
+  padding: var(--row-pad, 0.75rem);
 }
 
 @keyframes filter-panel-enter {
@@ -162,7 +230,7 @@
 /* FilterPanel open (§2.6/§2.13): fade + 4px rise, 150ms emphasized.
    Runs when the filter panel opens (closed panel is display:none). */
 .filter-panel-enter {
-  animation: filter-panel-enter var(--duration-fast) var(--ease-emphasized);
+  animation: filter-panel-enter var(--transition-duration-fast) var(--ease-emphasized);
 }
 
 /* Progress indeterminate sweep (SDK-048, starter pattern): SDK indicator
@@ -190,7 +258,7 @@ body {
   left: 0.75rem;
   top: -4rem;
   z-index: 60;
-  transition: top var(--duration-fast) var(--ease-standard);
+  transition: top var(--transition-duration-fast) var(--ease-standard);
 }
 .skip-link:focus-visible {
   top: 0.75rem;
@@ -230,6 +298,10 @@ body {
   outline-offset: 2px;
 }
 
+.bg-hero-bg :focus-visible {
+  outline-color: var(--color-hero-text);
+}
+
 /* Stage rows own the focus indicator via focus-within; child controls stay borderless. */
 [data-stage-row] :focus-visible {
   outline: none;
@@ -249,7 +321,7 @@ body {
 }
 [data-slot="dialog-backdrop"] {
   background: oklch(0% 0 0/.5);
-  animation: dialog-backdrop-enter var(--duration-fast) var(--ease-standard);
+  animation: dialog-backdrop-enter var(--transition-duration-fast) var(--ease-standard);
 }
 [data-slot="dialog-content"][data-open] {
   animation: dialog-panel-enter 200ms var(--ease-standard);

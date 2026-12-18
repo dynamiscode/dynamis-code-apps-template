@@ -1388,7 +1388,7 @@ func providerSmokeCheck(observations *Observations) Check {
 func browserSmokeCheck() Check {
 	return newCheck("smoke.browser-synthetic", "smoke", "Disposable synthetic browser smoke",
 		StatusUnavailable, "no browser smoke was executed by this command",
-		"Run the accessibility smoke against the deployed frontend with disposable credentials: A11Y_BASE_URL=... A11Y_EMAIL=... A11Y_PASSWORD=... A11Y_LOCALE=en go run ./cmd/browsersmoke -mode accessibility",
+		"Run the accessibility smoke against the deployed frontend with disposable credentials: A11Y_BASE_URL=... A11Y_EMAIL=... A11Y_PASSWORD=... A11Y_LOCALE=en node frontend/accessibility-smoke.mjs",
 		"Independently drive assistant journeys in the deployed browser with a disposable workspace: open/close panel, navigate and keep conversation/draft, references, approval, reconnect, history, deletion, owner settings, and keyboard/focus. Record screenshots/outcomes and never use production data.",
 		"Confirm ordinary app journeys still work with AI disabled and the activation gate closed.")
 }

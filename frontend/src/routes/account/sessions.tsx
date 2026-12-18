@@ -146,7 +146,7 @@ function SessionsPage() {
         return (
           <span className="flex flex-wrap items-center gap-2">
             <strong>{authLabel}</strong>
-            {session.oidcProviderId ? <span className="opacity-70">{session.oidcProviderId}</span> : null}
+            {session.oidcProviderId ? <span className="text-muted-foreground">{session.oidcProviderId}</span> : null}
             {session.id === currentSessionId ? <Badge variant="secondary">{labels.current}</Badge> : null}
           </span>
         )

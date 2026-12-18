@@ -521,7 +521,7 @@ function WorkspaceInvitationsContent({ workspaceIdNum }: { workspaceIdNum: numbe
               </div>
               <fieldset aria-describedby="invitation-roles-help" className="min-w-0">
                 <legend className="font-medium">{labels.roles}</legend>
-                <p id="invitation-roles-help" className="mt-1 text-sm opacity-80">{labels.rolesHelp}</p>
+                <p id="invitation-roles-help" className="mt-1 text-sm text-muted-foreground">{labels.rolesHelp}</p>
                 <div className="mt-2 flex flex-col gap-2">
                   <createForm.AppField name="roleIds">
                     {(field) => context.roles.map((entry) => (
@@ -540,7 +540,7 @@ function WorkspaceInvitationsContent({ workspaceIdNum }: { workspaceIdNum: numbe
                 <div>
                   <createForm.AppField name="replaceId">
                     {(field) => (
-                      <SelectField id="replace-invitation" name="replace_invitation_id" label={labels.replace} labelClassName="mt-1 block font-medium" help={labels.replaceHelp} helpId="replace-invitation-help" helpClassName="mt-1 text-sm opacity-80" className={FIELD_CLASS} items={[{ value: '', label: labels.noReplacement }, ...pendingInvitations.map((item) => (
+                      <SelectField id="replace-invitation" name="replace_invitation_id" label={labels.replace} labelClassName="mt-1 block font-medium" help={labels.replaceHelp} helpId="replace-invitation-help" helpClassName="mt-1 text-sm text-muted-foreground" className={FIELD_CLASS} items={[{ value: '', label: labels.noReplacement }, ...pendingInvitations.map((item) => (
                           ({ value: String(item.id), label: item.email })
                         ))]} />
                     )}
@@ -585,7 +585,7 @@ function WorkspaceInvitationsContent({ workspaceIdNum }: { workspaceIdNum: numbe
               <p className="mt-4">{labels.empty}</p>
             ) : (
               <>
-                <p id="invitation-table-scroll-help" className="mt-2 text-sm opacity-80">{labels.tableScroll}</p>
+                <p id="invitation-table-scroll-help" className="mt-2 text-sm text-muted-foreground">{labels.tableScroll}</p>
                 <div
                   className="mt-4 max-w-full overflow-x-auto"
                   tabIndex={0} role="region" aria-labelledby="invitation-list-title"

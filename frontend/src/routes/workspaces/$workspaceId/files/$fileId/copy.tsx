@@ -195,7 +195,7 @@ function FileCopyContent({ workspaceIdNum, loaderData }: { workspaceIdNum: numbe
 
   return (
     <div className={pageStackClass}>
-      <h1 tabIndex={-1} autoFocus className="text-[1.75rem] leading-tight font-semibold tracking-tight outline-none">{labels.title}</h1>
+      <h1 tabIndex={-1} autoFocus className="text-stat leading-tight font-semibold tracking-tight outline-none">{labels.title}</h1>
 
       {error ? (
         <Alert ref={errorRef} tabIndex={-1} role="alert" variant="destructive" className="outline-none">

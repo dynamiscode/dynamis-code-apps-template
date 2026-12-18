@@ -15,7 +15,7 @@ type SegmentedControlItemProps = Omit<Parameters<typeof SegmentedControlItemPrim
 function SegmentedControl({ className, children, ...props }: SegmentedControlProps) {
   return (
     <SegmentedControlPrimitive data-slot="segmented-control" {...props} className={cn(`relative inline-flex max-w-full isolate flex-row gap-1 rounded-lg border border-border-strong bg-surface p-1 data-[orientation=vertical]:flex-col data-[orientation=vertical]:items-stretch`, className)}>
-      <SegmentedControlIndicator className="pointer-events-none absolute -z-10 top-[var(--segmented-control-indicator-top)] left-[var(--segmented-control-indicator-left)] h-[var(--segmented-control-indicator-height)] w-[var(--segmented-control-indicator-width)] rounded-md bg-muted opacity-0 transition-[top,left,width,height] duration-200 data-[activation-direction=none]:transition-none data-visible:opacity-100" />
+      <SegmentedControlIndicator className="pointer-events-none absolute -z-10 top-(--segmented-control-indicator-top) left-(--segmented-control-indicator-left) h-(--segmented-control-indicator-height) w-(--segmented-control-indicator-width) rounded-md bg-muted opacity-0 transition-indicator duration-200 data-[activation-direction=none]:transition-none data-visible:opacity-100" />
       {children}
     </SegmentedControlPrimitive>
   )

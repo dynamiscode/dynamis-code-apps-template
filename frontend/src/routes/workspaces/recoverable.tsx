@@ -169,11 +169,11 @@ function RecoverablePage() {
                 <h2 className={headingSectionClass}>{workspace.workspaceName}</h2>
                 <dl className="my-4 grid gap-3 [grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr))]">
                   <div>
-                    <dt className="text-sm opacity-70">{labels.manager}</dt>
+                    <dt className="text-sm text-muted-foreground">{labels.manager}</dt>
                     <dd>{workspace.managerName}</dd>
                   </div>
                   <div>
-                    <dt className="text-sm opacity-70">{labels.deadline}</dt>
+                    <dt className="text-sm text-muted-foreground">{labels.deadline}</dt>
                     <dd><time dateTime={workspace.recoveryDeadline}>{formatDeadline(locale, workspace.recoveryDeadline)}</time></dd>
                   </div>
                 </dl>

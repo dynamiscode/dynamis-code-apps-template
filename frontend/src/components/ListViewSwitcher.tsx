@@ -37,6 +37,7 @@ const LABELS = createLabels({
     unavailable: 'Saved filters are not available here.',
     deleteConfirm: 'Delete these saved filters?',
     cancel: 'Cancel',
+    close: 'Close',
     columns: 'Columns',
     moveUp: 'Move up',
     moveDown: 'Move down',
@@ -63,6 +64,7 @@ const LABELS = createLabels({
     unavailable: 'Los filtros guardados no están disponibles aquí.',
     deleteConfirm: '¿Eliminar estos filtros guardados?',
     cancel: 'Cancelar',
+    close: 'Cerrar',
     columns: 'Columnas',
     moveUp: 'Subir',
     moveDown: 'Bajar',
@@ -307,7 +309,8 @@ export function ListViewSwitcher({
         ) : null}
       </button>
       {viewsOpen ? (
-      <div id="list-view-panel" className="fixed inset-x-4 z-20 max-h-[75vh] overflow-y-auto rounded-lg border bg-background p-3 shadow-lg sm:absolute sm:inset-x-auto sm:right-0 sm:w-80 sm:max-w-[90vw]">
+      <div id="list-view-panel" className="fixed inset-x-4 top-4 z-40 max-h-(--max-height-list-panel) overflow-y-auto rounded-lg border bg-background p-3 shadow-pop sm:absolute sm:inset-x-auto sm:top-auto sm:right-0 sm:z-20 sm:w-80 sm:max-w-(--max-width-list-panel)">
+        <button type="button" className={buttonVariants({ variant: 'outline', className: 'mb-2 min-h-11 sm:hidden' })} onClick={() => { setViewsOpen(false); viewsTriggerRef.current?.focus() }}>{labels.close}</button>
         <p className="text-sm">{labels.intro}</p>
         {error ? (
           <p role="alert" className="mt-2 text-sm text-destructive">
@@ -399,7 +402,7 @@ export function ListViewSwitcher({
                             triggerLabel={`${labels.manage}: ${view.name}`}
                             triggerClassName={buttonVariants({ variant: 'outline', size: 'sm', className: 'min-h-11' })}
                             align="end"
-                            contentClassName="w-72 max-w-[calc(100vw-1.5rem)] p-2"
+                            contentClassName="w-72 max-w-(--max-width-viewport-inset) p-2"
                             items={[
                               {
                                 value: `default-${view.id}`,

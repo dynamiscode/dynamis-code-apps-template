@@ -34,7 +34,7 @@ function EmailVerificationPage() {
         headingId="verify-heading"
         title="Verification link unavailable"
         text={unavailableMessage}
-        sectionClassName="rounded-lg border bg-card text-card-foreground shadow-xl"
+        sectionClassName="rounded-lg border bg-card text-card-foreground shadow-card"
         innerClassName="flex flex-col p-6 sm:p-8"
       >
         <p className="mt-4">
@@ -106,7 +106,7 @@ function ConfirmForm() {
         headingId="verify-heading"
         title="Verification link unavailable"
         text={unavailableMessage}
-        sectionClassName="rounded-lg border bg-card text-card-foreground shadow-xl"
+        sectionClassName="rounded-lg border bg-card text-card-foreground shadow-card"
         innerClassName="flex flex-col p-6 sm:p-8"
       >
         <p className="mt-4">
@@ -125,7 +125,7 @@ function ConfirmForm() {
 
   if (verified) {
     return (
-      <CardShell headingId="verify-heading" title="Email verification" sectionClassName="rounded-lg border bg-card text-card-foreground shadow-xl" innerClassName="flex flex-col p-6 sm:p-8">
+      <CardShell headingId="verify-heading" title="Email verification" sectionClassName="rounded-lg border bg-card text-card-foreground shadow-card" innerClassName="flex flex-col p-6 sm:p-8">
             <Alert ref={successRef} tabIndex={-1} role="status" variant="success" className="mt-4 outline-none">
               <span>Email verified.</span>
             </Alert>
@@ -144,7 +144,7 @@ function ConfirmForm() {
   }
 
   return (
-    <CardShell headingId="verify-heading" title="Email verification" sectionClassName="rounded-lg border bg-card text-card-foreground shadow-xl" innerClassName="flex flex-col p-6 sm:p-8">
+    <CardShell headingId="verify-heading" title="Email verification" sectionClassName="rounded-lg border bg-card text-card-foreground shadow-card" innerClassName="flex flex-col p-6 sm:p-8">
           <p className="mt-1">Confirm this email address to finish verifying your account.</p>
 
           {formError ? (

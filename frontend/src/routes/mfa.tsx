@@ -243,7 +243,7 @@ function MFAChallenge() {
   }
 
   return (
-    <CardShell headingId="mfa-heading" title="Multi-factor authentication" sectionClassName="rounded-lg border border-input bg-background shadow-xl" innerClassName="p-6 sm:p-8">
+    <CardShell headingId="mfa-heading" title="Multi-factor authentication" sectionClassName="rounded-lg border border-input bg-background shadow-card" innerClassName="p-6 sm:p-8">
           <p className="mt-1">Verify your identity with a passkey, authenticator code, or recovery code.</p>
 
           {error ? (

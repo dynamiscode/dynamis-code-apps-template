@@ -170,7 +170,7 @@ function SignIn() {
 
   return (
     <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10 lg:max-w-5xl">
-      <section aria-labelledby="sign-in-heading" className="overflow-hidden rounded-lg border border-input bg-background shadow-xl">
+      <section aria-labelledby="sign-in-heading" className="overflow-hidden rounded-lg border border-input bg-background shadow-card">
         <div className="grid lg:grid-cols-2">
           <aside className="relative overflow-hidden border-b border-border bg-muted px-6 py-6 sm:px-8 lg:border-b-0 lg:border-r lg:px-10 lg:py-12">
             <div aria-hidden="true" className="pointer-events-none absolute -left-16 -top-16 h-56 w-56 rounded-full bg-primary/10 blur-3xl" />
@@ -183,13 +183,13 @@ function SignIn() {
               <div aria-hidden="true" className="mt-10 hidden rounded-lg border border-border bg-background p-4 shadow-card lg:block">
                 <p className="text-sm font-semibold">{labels.mockClientsHeading}</p>
                 <div className="mt-3 flex flex-col divide-y divide-border">
-                  <p className="grid grid-cols-[1fr_auto_auto] items-center gap-3 pb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  <p className="grid grid-cols-login-status items-center gap-3 pb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                     <span>{labels.mockClient}</span>
                     <span>{labels.mockStatus}</span>
                     <span className="text-right">{labels.mockAmount}</span>
                   </p>
                   {MOCK_CLIENT_ROWS.map((row, index) => (
-                    <p key={row.name} className="grid grid-cols-[1fr_auto_auto] items-center gap-3 py-2 text-sm">
+                    <p key={row.name} className="grid grid-cols-login-status items-center gap-3 py-2 text-sm">
                       <span className="truncate">{row.name}</span>
                       <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium">
                         {index === 2 ? labels.mockPending : labels.mockActive}

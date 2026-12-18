@@ -53,7 +53,7 @@ function TimelineItem({ className, ...props }: TimelineItemProps) {
     <TimelineItemPrimitive
       {...props}
       className={cn(
-        `grid grid-cols-[1rem_1fr] gap-x-3 rounded-md pb-6 last:[&>[data-slot="timeline-connector"]]:hidden last:pb-0 focus-visible:outline-none ${focusRingClass}`,
+        `grid grid-cols-timeline gap-x-3 rounded-md pb-6 last:[&>[data-slot="timeline-connector"]]:hidden last:pb-0 focus-visible:outline-none ${focusRingClass}`,
         className,
       )}
     />

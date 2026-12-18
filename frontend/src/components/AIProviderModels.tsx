@@ -178,25 +178,25 @@ export function AIProvidersPanel({ workspaceId, csrf, onChanged }: { workspaceId
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 id="ai-providers-heading" className={headingSectionClass}>{t.providersTitle}</h2>
-          <p className="mt-1 max-w-2xl text-sm opacity-80">{t.providerHelp}</p>
+          <p className="mt-1 max-w-2xl text-sm text-muted-foreground">{t.providerHelp}</p>
         </div>
         <Button type="button" className="min-h-11" onClick={() => openConnect()}>{t.connectProvider}</Button>
       </div>
       {error ? <Alert variant="destructive" role="alert" className="mt-3"><span>{error}</span></Alert> : null}
-      {!view ? <p className="mt-4 text-sm opacity-80">{t.loading}</p> : (
+      {!view ? <p className="mt-4 text-sm text-muted-foreground">{t.loading}</p> : (
         <div className="mt-4 grid gap-3 md:grid-cols-2">
-          {view.connections.length === 0 ? <p className="text-sm opacity-80">{t.noConnectedProviders}</p> : null}
+          {view.connections.length === 0 ? <p className="text-sm text-muted-foreground">{t.noConnectedProviders}</p> : null}
           {view.connections.map((connection) => (
             <article key={connection.id} className="min-w-0 rounded-lg border border-border bg-surface p-4">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-0">
                   <h3 className="break-words font-semibold">{connection.providerName}</h3>
-                  <p className="break-all text-xs opacity-70">{connection.name}{connection.region ? ` · ${connection.region}` : ''}</p>
+                  <p className="break-all text-xs text-muted-foreground">{connection.name}{connection.region ? ` · ${connection.region}` : ''}</p>
                 </div>
                 <Badge variant={providerStatusVariant(connection.status)}>{statusLabel(connection.status, t)}</Badge>
               </div>
-              <p className="mt-2 break-words text-sm opacity-80">{connection.statusDetail}</p>
-              <p className="mt-1 text-xs opacity-70">{connection.validatedAt ? `${t.validated}: ${connection.validatedAt}` : t.neverValidated}</p>
+              <p className="mt-2 break-words text-sm text-muted-foreground">{connection.statusDetail}</p>
+              <p className="mt-1 text-xs text-muted-foreground">{connection.validatedAt ? `${t.validated}: ${connection.validatedAt}` : t.neverValidated}</p>
               <div className="mt-3 flex flex-wrap gap-2">
                 <Button type="button" variant="outline" size="sm" className="min-h-11" onClick={() => openEdit(connection)}>{t.edit}</Button>
                 <Button type="button" variant="destructive" size="sm" className="min-h-11" onClick={() => setRemoveTarget(connection)}>{t.remove}</Button>
@@ -237,7 +237,7 @@ export function AIProvidersPanel({ workspaceId, csrf, onChanged }: { workspaceId
           {definition?.requiresKey ? (
             <div>
               <label htmlFor="ai-provider-key" className="block text-sm font-medium">{t.apiKey}</label>
-              {form.id ? <p className="mt-1 text-xs opacity-70">{t.keepKey}</p> : null}
+              {form.id ? <p className="mt-1 text-xs text-muted-foreground">{t.keepKey}</p> : null}
               <Input id="ai-provider-key" type="password" autoComplete="off" value={form.apiKey} onChange={(event) => setForm((current) => ({ ...current, apiKey: event.target.value }))} className="mt-1 min-h-11 w-full" />
             </div>
           ) : null}
@@ -273,7 +273,7 @@ export function AIProvidersPanel({ workspaceId, csrf, onChanged }: { workspaceId
               </div>
               <div>
                 <label htmlFor="ai-provider-secret-key" className="block text-sm font-medium">{t.secretKey}</label>
-                {form.id ? <p className="mt-1 text-xs opacity-70">{t.keepKey}</p> : null}
+                {form.id ? <p className="mt-1 text-xs text-muted-foreground">{t.keepKey}</p> : null}
                 <Input id="ai-provider-secret-key" type="password" autoComplete="off" value={form.secretAccessKey} onChange={(event) => setForm((current) => ({ ...current, secretAccessKey: event.target.value }))} className="mt-1 min-h-11 w-full" />
               </div>
             </>
@@ -390,15 +390,15 @@ export function AIModelsPanel({ workspaceId, csrf, onChanged }: { workspaceId: n
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 id="ai-models-panel-heading" className={headingSectionClass}>{t.workspaceModels}</h2>
-            <p className="mt-1 max-w-2xl text-sm opacity-80">{t.modelsHelp}</p>
+            <p className="mt-1 max-w-2xl text-sm text-muted-foreground">{t.modelsHelp}</p>
           </div>
           {connectedDefinitions.length > 0 && csrf && defaultModel === '' && filteredCatalog.length > 0 ? <Button type="button" variant="outline" className="min-h-11" disabled={saving} onClick={() => setRecommendedOpen(true)}>{t.enableRecommended}</Button> : null}
         </div>
         {error ? <Alert variant="destructive" role="alert" className="mt-3"><span>{error}</span></Alert> : null}
-        {!providers ? <p className="mt-4 text-sm opacity-80">{t.loading}</p> : connectedDefinitions.length === 0 ? (
+        {!providers ? <p className="mt-4 text-sm text-muted-foreground">{t.loading}</p> : connectedDefinitions.length === 0 ? (
           <Alert variant="warning" role="status" className="mt-4"><span>{t.noConnectedProviders}</span></Alert>
-        ) : !models ? <p className="mt-4 text-sm opacity-80">{t.loading}</p> : models.models.length === 0 ? (
-          <p className="mt-4 text-sm opacity-80">{t.noModels}</p>
+        ) : !models ? <p className="mt-4 text-sm text-muted-foreground">{t.loading}</p> : models.models.length === 0 ? (
+          <p className="mt-4 text-sm text-muted-foreground">{t.noModels}</p>
         ) : (
           <div className="mt-4 max-w-full overflow-x-auto">
             <table className="block w-full text-left text-sm md:table" aria-label={t.workspaceModels}>
@@ -419,7 +419,7 @@ export function AIModelsPanel({ workspaceId, csrf, onChanged }: { workspaceId: n
                     <tr key={`${option.provider}:${option.model}`} className="mb-3 block rounded-lg border border-border bg-surface p-3 last:mb-0 md:mb-0 md:table-row md:rounded-none md:border-0 md:border-b md:border-border md:p-0">
                       <th scope="row" className="block font-medium md:table-cell md:px-3 md:py-3 md:align-top">
                         <span className="break-all">{option.displayName || option.model}</span>
-                        <span className="mt-1 block break-all text-xs opacity-70">{option.model}</span>
+                        <span className="mt-1 block break-all text-xs text-muted-foreground">{option.model}</span>
                         <span className="mt-1 flex flex-wrap gap-1">
                           {isDefault ? <Badge variant="success">{t.defaultBadge}</Badge> : null}
                           {!complete ? <Badge variant="warning">{t.priceIncomplete}</Badge> : null}
@@ -434,7 +434,7 @@ export function AIModelsPanel({ workspaceId, csrf, onChanged }: { workspaceId: n
                       <td className="block py-1 md:table-cell md:px-3 md:py-3 md:align-top">
                         <label htmlFor={`ai-model-enabled-${option.provider}-${option.model}`} className="flex min-h-11 items-center gap-2">
                           <Checkbox id={`ai-model-enabled-${option.provider}-${option.model}`} checked={option.enabled} onCheckedChange={(checked) => void toggleEnabled(option, checked === true)} />
-                          <span className="text-xs opacity-80">{option.enabled ? t.enable : t.notConnected}</span>
+                          <span className="text-xs text-muted-foreground">{option.enabled ? t.enable : t.notConnected}</span>
                         </label>
                       </td>
                       <td className="block py-1 md:table-cell md:px-3 md:py-3 md:align-top">
@@ -457,7 +457,7 @@ export function AIModelsPanel({ workspaceId, csrf, onChanged }: { workspaceId: n
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <h2 id="ai-catalog-heading" className={headingSectionClass}>{t.browseCatalog}</h2>
-              <p className="mt-1 text-sm opacity-80">
+              <p className="mt-1 text-sm text-muted-foreground">
                 {catalogStatus === 'ready' ? t.statusReady : catalogStatus === 'stale' ? t.statusStale : t.statusFailed}
                 {models?.catalog.lastSyncedAt ? ` · ${t.lastSync}: ${models.catalog.lastSyncedAt}` : ''}
               </p>
@@ -497,9 +497,9 @@ export function AIModelsPanel({ workspaceId, csrf, onChanged }: { workspaceId: n
               <Button type="submit" className="min-h-11">{t.applyFilters}</Button>
             </div>
           </form>
-          {!catalog ? <p className="mt-4 text-sm opacity-80">{t.loading}</p> : (
+          {!catalog ? <p className="mt-4 text-sm text-muted-foreground">{t.loading}</p> : (
             <>
-              <p className="mt-3 text-xs opacity-70">{catalog.total} models · snapshot {catalog.snapshotId}</p>
+              <p className="mt-3 text-xs text-muted-foreground">{catalog.total} models · snapshot {catalog.snapshotId}</p>
               <div className="mt-2 max-w-full overflow-x-auto">
                 <table className="block w-full text-left text-sm md:table" aria-label={t.browseCatalog}>
                   <thead className="hidden md:table-header-group">
@@ -520,7 +520,7 @@ export function AIModelsPanel({ workspaceId, csrf, onChanged }: { workspaceId: n
                         <tr key={`${model.provider}:${model.model}`} className="mb-3 block rounded-lg border border-border p-3 last:mb-0 md:mb-0 md:table-row md:rounded-none md:border-0 md:border-b md:border-border md:p-0">
                           <th scope="row" className="block font-medium md:table-cell md:px-3 md:py-3 md:align-top">
                             <span className="break-all">{model.displayName || model.model}</span>
-                            <span className="mt-1 block break-all text-xs opacity-70">{model.model}</span>
+                            <span className="mt-1 block break-all text-xs text-muted-foreground">{model.model}</span>
                             <span className="mt-1 flex flex-wrap gap-1">
                               {!complete ? <Badge variant="warning">{t.priceIncomplete}</Badge> : null}
                               {traitList(model).map((trait) => <Badge key={trait} variant="outline">{trait}</Badge>)}
