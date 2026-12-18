@@ -4,11 +4,12 @@ import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 import { csrfCookieName, fetchAuthed, loadAuthedGet, sessionCookieName } from './private-ui'
 import { SECURITY_HEADERS, checkOrigin, escapeHTML, hiddenField, parseWorkspaceParam, requireSessionRedirect, retryPage } from './native-form'
-
-export type Debt = { id: number; counterparty: string; clientId: number | null; supplierId: string | null; direction: string; principal: string; outstanding: string; outstandingMinor: string; currency: string; startOn: string; movementId: string | null; revision: number }
-export type PrincipalMovement = { movementId: string; accountId: string; amount: string; currency: string; effectiveOn: string; direction: string }
-export type DebtList = { debts: Debt[]; movements: PrincipalMovement[]; canRead: boolean; canCreate: boolean; locale: string }
-export type DebtDetail = { debt: Debt; history: { id: number; movementId: string; amount: string; effectiveOn: string; reversed: boolean }[]; movements: PrincipalMovement[]; canRepay: boolean; locale: string }
+import type { components } from './private-ui-schema'
+ 
+export type Debt = components['schemas']['FinanceDebt']
+export type PrincipalMovement = components['schemas']['FinancePrincipalMovement']
+export type DebtList = components['schemas']['FinanceDebtList']
+export type DebtDetail = components['schemas']['FinanceDebtDetail']
 const base = (workspace: number) => `/_internal/ui/v1/workspaces/${workspace}/finance/debts`
 export const loadDebts = createServerFn({ method: 'GET' }).middleware([sessionMiddleware]).validator((input: { workspaceId: number; movements?: boolean }) => input).handler(async ({ data, context }) => {
  const result = await loadAuthedGet<DebtList>(context, { path: `${base(data.workspaceId)}${data.movements ? '?movements=1' : ''}`, deniedStatuses: [403], errorMessage: 'Unable to load debts' }, { onUnauthorized: () => clearSessionCookies() })
@@ -44,7 +45,7 @@ export const handleDebtForm = createServerOnlyFn(async (request: Request, worksp
    return retry(response.status, response.status === 409 ? t('The debt or movement changed. Review current records and your draft before trying again.','La deuda o el movimiento cambió. Revisa los datos actuales y tu borrador antes de reintentar.') : response.status === 403 ? t('You cannot access this debt or its related records.','No tienes acceso a esta deuda o sus registros relacionados.') : response.status === 422 ? t('Check the counterparty, movement, amount, currency and dates.','Revisa la contraparte, el movimiento, el importe, la moneda y las fechas.') : response.status >= 500 ? t('The result is unknown. Retry with the same operation or check the record first.','Se desconoce el resultado. Reintenta con la misma operación o revisa el registro primero.') : t('The request could not be completed.','No se pudo completar la solicitud.'), response.status >= 500 && !reviewing)
   }
   if (reviewing) {
-   const review: { outstanding: string; amount: string; remaining: string; currency: string; movement: Pick<PrincipalMovement, 'movementId' | 'effectiveOn'> } = await response.json()
+   const review: components['schemas']['FinanceDebtRepaymentPreview'] = await response.json()
    return retryPage({ lang:es?'es':'en', title:t('Review principal repayment','Revisar pago del principal'), content:`<dl><dt>${t('Principal outstanding before repayment on this date','Principal pendiente antes del pago en esta fecha')}</dt><dd>${escapeHTML(review.outstanding)} ${escapeHTML(review.currency)}</dd><dt>${t('Principal repayment','Pago del principal')}</dt><dd>${escapeHTML(review.amount)} ${escapeHTML(review.currency)}</dd><dt>${t('Principal outstanding after repayment on this date','Principal pendiente después del pago en esta fecha')}</dt><dd>${escapeHTML(review.remaining)} ${escapeHTML(review.currency)}</dd><dt>${t('Money movement and effective date','Movimiento de dinero y fecha efectiva')}</dt><dd>${escapeHTML(review.movement.movementId)} · ${escapeHTML(review.movement.effectiveOn)}</dd></dl><p>${t('Interest and fees are recorded separately.','Los intereses y cargos se registran por separado.')}</p><form method="post" action="${escapeHTML(path)}">${hidden()}<button type="submit" name="action" value="save">${t('Confirm repayment','Confirmar pago')}</button></form>`,backLink:{href:escapeHTML(path),label:t('Return to debt','Volver a la deuda')},status:200,headers })
   }
   const result: { id: number } = await response.json(); return new Response(null, { status:303, headers:{ ...headers, Location:`${list}/${encodeURIComponent(String(result.id))}?saved=1` } })

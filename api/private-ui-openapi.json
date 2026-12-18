@@ -15,6 +15,138 @@
     }
   ],
   "paths": {
+    "/workspaces/{workspaceId}/finance/debts": {
+      "parameters": [
+        {"name": "workspaceId", "in": "path", "required": true, "schema": {"type": "integer", "minimum": 1}}
+      ],
+      "get": {
+        "operationId": "listFinanceDebts",
+        "description": "List authorized debts and optionally eligible principal movements. Finance is optional; unavailable routes return 404.",
+        "security": [{"ServiceCredential": [], "SessionCookie": []}],
+        "parameters": [{"name": "movements", "in": "query", "schema": {"type": "string", "enum": ["1"]}}],
+        "responses": {
+          "200": {"description": "Authorized debt list", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/FinanceDebtList"}}}},
+          "400": {"$ref": "#/components/responses/Problem"},
+          "401": {"$ref": "#/components/responses/Problem"},
+          "403": {"$ref": "#/components/responses/Problem"},
+          "404": {"$ref": "#/components/responses/Problem"},
+          "500": {"$ref": "#/components/responses/Problem"}
+        }
+      },
+      "post": {
+        "operationId": "createFinanceDebt",
+        "description": "Record an opening debt or link a new loan to an authorized principal movement.",
+        "security": [{"ServiceCredential": [], "SessionCookie": []}],
+        "parameters": [
+          {"name": "Origin", "in": "header", "required": true, "schema": {"type": "string"}},
+          {"name": "X-CSRF-Token", "in": "header", "required": true, "schema": {"type": "string"}}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/FinanceDebtCreate"}}}},
+        "responses": {
+          "201": {"description": "Debt recorded", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/FinanceDebtID"}}}},
+          "400": {"$ref": "#/components/responses/Problem"},
+          "401": {"$ref": "#/components/responses/Problem"},
+          "403": {"$ref": "#/components/responses/Problem"},
+          "404": {"$ref": "#/components/responses/Problem"},
+          "409": {"$ref": "#/components/responses/Problem"},
+          "422": {"$ref": "#/components/responses/Problem"},
+          "500": {"$ref": "#/components/responses/Problem"}
+        }
+      }
+    },
+    "/workspaces/{workspaceId}/finance/debts/{debtId}": {
+      "parameters": [
+        {"name": "workspaceId", "in": "path", "required": true, "schema": {"type": "integer", "minimum": 1}},
+        {"name": "debtId", "in": "path", "required": true, "schema": {"type": "integer", "minimum": 1}}
+      ],
+      "get": {
+        "operationId": "getFinanceDebt",
+        "security": [{"ServiceCredential": [], "SessionCookie": []}],
+        "responses": {
+          "200": {"description": "Authorized debt and repayment history", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/FinanceDebtDetail"}}}},
+          "400": {"$ref": "#/components/responses/Problem"},
+          "401": {"$ref": "#/components/responses/Problem"},
+          "403": {"$ref": "#/components/responses/Problem"},
+          "404": {"$ref": "#/components/responses/Problem"},
+          "500": {"$ref": "#/components/responses/Problem"}
+        }
+      }
+    },
+    "/workspaces/{workspaceId}/finance/debts/{debtId}/review": {
+      "parameters": [
+        {"name": "workspaceId", "in": "path", "required": true, "schema": {"type": "integer", "minimum": 1}},
+        {"name": "debtId", "in": "path", "required": true, "schema": {"type": "integer", "minimum": 1}}
+      ],
+      "post": {
+        "operationId": "reviewFinanceDebtRepayment",
+        "description": "Preview principal outstanding before and after repayment on the movement's effective date; no repayment is committed.",
+        "security": [{"ServiceCredential": [], "SessionCookie": []}],
+        "parameters": [
+          {"name": "Origin", "in": "header", "required": true, "schema": {"type": "string"}},
+          {"name": "X-CSRF-Token", "in": "header", "required": true, "schema": {"type": "string"}}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/FinanceDebtRepaymentRequest"}}}},
+        "responses": {
+          "200": {"description": "Dated repayment preview", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/FinanceDebtRepaymentPreview"}}}},
+          "400": {"$ref": "#/components/responses/Problem"},
+          "401": {"$ref": "#/components/responses/Problem"},
+          "403": {"$ref": "#/components/responses/Problem"},
+          "404": {"$ref": "#/components/responses/Problem"},
+          "409": {"$ref": "#/components/responses/Problem"},
+          "422": {"$ref": "#/components/responses/Problem"},
+          "500": {"$ref": "#/components/responses/Problem"}
+        }
+      }
+    },
+    "/workspaces/{workspaceId}/finance/debts/{debtId}/repayments": {
+      "parameters": [
+        {"name": "workspaceId", "in": "path", "required": true, "schema": {"type": "integer", "minimum": 1}},
+        {"name": "debtId", "in": "path", "required": true, "schema": {"type": "integer", "minimum": 1}}
+      ],
+      "post": {
+        "operationId": "createFinanceDebtRepayment",
+        "description": "Allocate a principal movement atomically to a debt; does not create a second cash movement.",
+        "security": [{"ServiceCredential": [], "SessionCookie": []}],
+        "parameters": [
+          {"name": "Origin", "in": "header", "required": true, "schema": {"type": "string"}},
+          {"name": "X-CSRF-Token", "in": "header", "required": true, "schema": {"type": "string"}}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/FinanceDebtRepaymentRequest"}}}},
+        "responses": {
+          "200": {"description": "Repayment recorded", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/FinanceDebtID"}}}},
+          "400": {"$ref": "#/components/responses/Problem"},
+          "401": {"$ref": "#/components/responses/Problem"},
+          "403": {"$ref": "#/components/responses/Problem"},
+          "404": {"$ref": "#/components/responses/Problem"},
+          "409": {"$ref": "#/components/responses/Problem"},
+          "422": {"$ref": "#/components/responses/Problem"},
+          "500": {"$ref": "#/components/responses/Problem"}
+        }
+      }
+    },
+    "/workspaces/{workspaceId}/finance/debts/movements": {
+      "parameters": [{"name": "workspaceId", "in": "path", "required": true, "schema": {"type": "integer", "minimum": 1}}],
+      "post": {
+        "operationId": "createFinancePrincipalMovement",
+        "description": "Record an actual principal movement, without classifying it as revenue or expense.",
+        "security": [{"ServiceCredential": [], "SessionCookie": []}],
+        "parameters": [
+          {"name": "Origin", "in": "header", "required": true, "schema": {"type": "string"}},
+          {"name": "X-CSRF-Token", "in": "header", "required": true, "schema": {"type": "string"}}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/FinancePrincipalCreate"}}}},
+        "responses": {
+          "201": {"description": "Principal movement recorded", "content": {"application/json": {"schema": {"type": "object", "required": ["id"], "properties": {"id": {"type": "string"}}}}}},
+          "400": {"$ref": "#/components/responses/Problem"},
+          "401": {"$ref": "#/components/responses/Problem"},
+          "403": {"$ref": "#/components/responses/Problem"},
+          "404": {"$ref": "#/components/responses/Problem"},
+          "409": {"$ref": "#/components/responses/Problem"},
+          "422": {"$ref": "#/components/responses/Problem"},
+          "500": {"$ref": "#/components/responses/Problem"}
+        }
+      }
+    },
     "/workspaces/{workspaceId}/finance/accounts/{accountId}/movements": {
       "post": {
         "operationId": "createFinanceMovement",
@@ -19004,6 +19136,128 @@
       }
     },
     "schemas": {
+      "FinanceDebt": {
+        "type": "object",
+        "required": ["id", "counterparty", "clientId", "supplierId", "direction", "principal", "outstanding", "outstandingMinor", "currency", "startOn", "movementId", "revision"],
+        "properties": {
+          "id": {"type": "integer"},
+          "counterparty": {"type": "string"},
+          "clientId": {"type": ["integer", "null"]},
+          "supplierId": {"type": ["string", "null"]},
+          "direction": {"type": "string", "enum": ["owe", "owed"]},
+          "principal": {"type": "string", "description": "Locale-formatted original principal."},
+          "outstanding": {"type": "string", "description": "Locale-formatted principal outstanding as of today."},
+          "outstandingMinor": {"type": "string", "description": "Exact decimal integer minor units."},
+          "currency": {"type": "string"},
+          "startOn": {"type": "string", "format": "date"},
+          "movementId": {"type": ["string", "null"]},
+          "revision": {"type": "integer"}
+        }
+      },
+      "FinancePrincipalMovement": {
+        "type": "object",
+        "required": ["movementId", "accountId", "amount", "currency", "effectiveOn", "direction"],
+        "properties": {
+          "movementId": {"type": "string"},
+          "accountId": {"type": "string"},
+          "amount": {"type": "string", "description": "Locale-formatted absolute amount."},
+          "currency": {"type": "string"},
+          "effectiveOn": {"type": "string", "format": "date"},
+          "direction": {"type": "string", "enum": ["in", "out"]}
+        }
+      },
+      "FinanceDebtRepayment": {
+        "type": "object",
+        "required": ["id", "movementId", "amount", "effectiveOn", "reversed"],
+        "properties": {
+          "id": {"type": "integer"},
+          "movementId": {"type": "string"},
+          "amount": {"type": "string", "description": "Locale-formatted repayment amount."},
+          "effectiveOn": {"type": "string", "format": "date"},
+          "reversed": {"type": "boolean"}
+        }
+      },
+      "FinanceDebtList": {
+        "type": "object",
+        "required": ["debts", "movements", "canRead", "canCreate", "locale"],
+        "properties": {
+          "debts": {"type": "array", "items": {"$ref": "#/components/schemas/FinanceDebt"}},
+          "movements": {"type": "array", "items": {"$ref": "#/components/schemas/FinancePrincipalMovement"}},
+          "canRead": {"type": "boolean"},
+          "canCreate": {"type": "boolean"},
+          "locale": {"type": "string"}
+        }
+      },
+      "FinanceDebtDetail": {
+        "type": "object",
+        "required": ["debt", "history", "movements", "canRepay", "locale"],
+        "properties": {
+          "debt": {"$ref": "#/components/schemas/FinanceDebt"},
+          "history": {"type": "array", "items": {"$ref": "#/components/schemas/FinanceDebtRepayment"}},
+          "movements": {"type": "array", "items": {"$ref": "#/components/schemas/FinancePrincipalMovement"}},
+          "canRepay": {"type": "boolean"},
+          "locale": {"type": "string"}
+        }
+      },
+      "FinanceDebtID": {
+        "type": "object", "required": ["id"], "properties": {"id": {"type": "integer"}}
+      },
+      "FinanceDebtCreate": {
+        "type": "object",
+        "required": ["direction", "principal", "currency", "startOn", "operationKey"],
+        "description": "Specify exactly one of counterparty, clientId or supplierId. A blank movementId records an opening debt.",
+        "properties": {
+          "counterparty": {"type": "string"},
+          "clientId": {"type": "string"},
+          "supplierId": {"type": "string"},
+          "direction": {"type": "string", "enum": ["owe", "owed"]},
+          "principal": {"type": "string"},
+          "currency": {"type": "string"},
+          "startOn": {"type": "string", "format": "date"},
+          "reason": {"type": "string"},
+          "movementId": {"type": "string"},
+          "operationKey": {"type": "string"}
+        }
+      },
+      "FinanceDebtRepaymentRequest": {
+        "type": "object",
+        "required": ["movementId", "amount", "revision", "operationKey"],
+        "properties": {
+          "movementId": {"type": "string"},
+          "amount": {"type": "string"},
+          "revision": {"type": "integer"},
+          "operationKey": {"type": "string"}
+        }
+      },
+      "FinanceDebtRepaymentPreview": {
+        "type": "object",
+        "required": ["outstanding", "amount", "remaining", "currency", "movement"],
+        "properties": {
+          "outstanding": {"type": "string", "description": "Locale-formatted principal before repayment on the effective date."},
+          "amount": {"type": "string", "description": "Locale-formatted principal repayment."},
+          "remaining": {"type": "string", "description": "Locale-formatted principal after repayment on the effective date."},
+          "currency": {"type": "string"},
+          "movement": {
+            "type": "object", "required": ["movementId", "effectiveOn"],
+            "properties": {"movementId": {"type": "string"}, "effectiveOn": {"type": "string", "format": "date"}}
+          }
+        }
+      },
+      "FinancePrincipalCreate": {
+        "type": "object",
+        "required": ["accountId", "direction", "amount", "effectiveOn", "operationKey", "expectedBalanceMinor", "expectedRevision"],
+        "properties": {
+          "accountId": {"type": "string"},
+          "direction": {"type": "string", "enum": ["in", "out"]},
+          "amount": {"type": "string"},
+          "effectiveOn": {"type": "string", "format": "date"},
+          "reference": {"type": "string"},
+          "reason": {"type": "string"},
+          "operationKey": {"type": "string"},
+          "expectedBalanceMinor": {"type": "string", "description": "Exact decimal integer minor units."},
+          "expectedRevision": {"type": "string"}
+        }
+      },
       "Session": {
         "type": "object",
         "required": [

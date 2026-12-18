@@ -4,6 +4,104 @@
  */
 
 export interface paths {
+    "/workspaces/{workspaceId}/finance/debts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        /** @description List authorized debts and optionally eligible principal movements. Finance is optional; unavailable routes return 404. */
+        get: operations["listFinanceDebts"];
+        put?: never;
+        /** @description Record an opening debt or link a new loan to an authorized principal movement. */
+        post: operations["createFinanceDebt"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/finance/debts/{debtId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                debtId: number;
+            };
+            cookie?: never;
+        };
+        get: operations["getFinanceDebt"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/finance/debts/{debtId}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                debtId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Preview principal outstanding before and after repayment on the movement's effective date; no repayment is committed. */
+        post: operations["reviewFinanceDebtRepayment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/finance/debts/{debtId}/repayments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                debtId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Allocate a principal movement atomically to a debt; does not create a second cash movement. */
+        post: operations["createFinanceDebtRepayment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/finance/debts/movements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Record an actual principal movement, without classifying it as revenue or expense. */
+        post: operations["createFinancePrincipalMovement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{workspaceId}/finance/accounts/{accountId}/movements": {
         parameters: {
             query?: never;
@@ -4072,6 +4170,111 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        FinanceDebt: {
+            id: number;
+            counterparty: string;
+            clientId: number | null;
+            supplierId: string | null;
+            /** @enum {string} */
+            direction: "owe" | "owed";
+            /** @description Locale-formatted original principal. */
+            principal: string;
+            /** @description Locale-formatted principal outstanding as of today. */
+            outstanding: string;
+            /** @description Exact decimal integer minor units. */
+            outstandingMinor: string;
+            currency: string;
+            /** Format: date */
+            startOn: string;
+            movementId: string | null;
+            revision: number;
+        };
+        FinancePrincipalMovement: {
+            movementId: string;
+            accountId: string;
+            /** @description Locale-formatted absolute amount. */
+            amount: string;
+            currency: string;
+            /** Format: date */
+            effectiveOn: string;
+            /** @enum {string} */
+            direction: "in" | "out";
+        };
+        FinanceDebtRepayment: {
+            id: number;
+            movementId: string;
+            /** @description Locale-formatted repayment amount. */
+            amount: string;
+            /** Format: date */
+            effectiveOn: string;
+            reversed: boolean;
+        };
+        FinanceDebtList: {
+            debts: components["schemas"]["FinanceDebt"][];
+            movements: components["schemas"]["FinancePrincipalMovement"][];
+            canRead: boolean;
+            canCreate: boolean;
+            locale: string;
+        };
+        FinanceDebtDetail: {
+            debt: components["schemas"]["FinanceDebt"];
+            history: components["schemas"]["FinanceDebtRepayment"][];
+            movements: components["schemas"]["FinancePrincipalMovement"][];
+            canRepay: boolean;
+            locale: string;
+        };
+        FinanceDebtID: {
+            id: number;
+        };
+        /** @description Specify exactly one of counterparty, clientId or supplierId. A blank movementId records an opening debt. */
+        FinanceDebtCreate: {
+            counterparty?: string;
+            clientId?: string;
+            supplierId?: string;
+            /** @enum {string} */
+            direction: "owe" | "owed";
+            principal: string;
+            currency: string;
+            /** Format: date */
+            startOn: string;
+            reason?: string;
+            movementId?: string;
+            operationKey: string;
+        };
+        FinanceDebtRepaymentRequest: {
+            movementId: string;
+            amount: string;
+            revision: number;
+            operationKey: string;
+        };
+        FinanceDebtRepaymentPreview: {
+            /** @description Locale-formatted principal before repayment on the effective date. */
+            outstanding: string;
+            /** @description Locale-formatted principal repayment. */
+            amount: string;
+            /** @description Locale-formatted principal after repayment on the effective date. */
+            remaining: string;
+            currency: string;
+            movement: {
+                movementId: string;
+                /** Format: date */
+                effectiveOn: string;
+            };
+        };
+        FinancePrincipalCreate: {
+            accountId: string;
+            /** @enum {string} */
+            direction: "in" | "out";
+            amount: string;
+            /** Format: date */
+            effectiveOn: string;
+            reference?: string;
+            reason?: string;
+            operationKey: string;
+            /** @description Exact decimal integer minor units. */
+            expectedBalanceMinor: string;
+            expectedRevision: string;
+        };
         Session: {
             userId: number;
             sessionId: string;
@@ -7543,6 +7746,211 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    listFinanceDebts: {
+        parameters: {
+            query?: {
+                movements?: "1";
+            };
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Authorized debt list */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceDebtList"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    createFinanceDebt: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FinanceDebtCreate"];
+            };
+        };
+        responses: {
+            /** @description Debt recorded */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceDebtID"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getFinanceDebt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                debtId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Authorized debt and repayment history */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceDebtDetail"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    reviewFinanceDebtRepayment: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                debtId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FinanceDebtRepaymentRequest"];
+            };
+        };
+        responses: {
+            /** @description Dated repayment preview */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceDebtRepaymentPreview"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    createFinanceDebtRepayment: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                debtId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FinanceDebtRepaymentRequest"];
+            };
+        };
+        responses: {
+            /** @description Repayment recorded */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceDebtID"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    createFinancePrincipalMovement: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FinancePrincipalCreate"];
+            };
+        };
+        responses: {
+            /** @description Principal movement recorded */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                    };
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
     createFinanceMovement: {
         parameters: {
             query?: never;
