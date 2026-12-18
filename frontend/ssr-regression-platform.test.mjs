@@ -6,7 +6,7 @@ import { createServer } from 'node:http'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { after, before, test } from 'node:test'
-import { appFixture, contextPage, nativeMode, owner, setupHarness, signIn, teardownHarness } from './ssr-regression-harness.mjs'
+import { appFixture, assertNoOverflow, contextPage, nativeMode, owner, setupHarness, signIn, teardownHarness } from './ssr-regression-harness.mjs'
 
 before(setupHarness)
 after(teardownHarness)
@@ -183,8 +183,7 @@ test('SSR workspace export limit no JavaScript', { timeout: 900_000 }, async () 
       assert.ok(message.includes('Contact your administrator for a separate backup'), `export recovery message = ${JSON.stringify(message)}`)
       assert.ok(page.url().startsWith(`${origin}${path}?`), `export recovery URL = ${page.url()}`)
       await page.locator('a[data-webmcp-tool="workspace-export-v1"]').waitFor({ state: 'visible', timeout: 15000 })
-      const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)
-      assert.equal(overflow, false, 'export recovery overflows the narrow viewport')
+      await assertNoOverflow(page, 'export recovery overflows the narrow viewport')
       const session = (await context.cookies()).find(cookie => cookie.name === 'session')
       assert.ok(session, 'missing session cookie')
       const response = await fetch(`${origin}${path}/download`, { method: 'GET', headers: { Cookie: `session=${session.value}` }, redirect: 'manual' })

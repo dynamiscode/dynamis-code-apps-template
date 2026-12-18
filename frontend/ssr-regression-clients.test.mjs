@@ -1,81 +1,20 @@
 import assert from 'node:assert/strict'
-import { createHash } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import { after, before, test } from 'node:test'
 import {
   appFixture,
+  assertNoOverflow,
   contextPage,
   member,
   nativeMode,
   owner,
-  password,
   setupHarness,
   signIn,
   teardownHarness,
   wait,
+  waitVisible,
 } from './ssr-regression-harness.mjs'
-
-const baseAlphabet = '23456789abcdefghjkmnpqrstuvwxyz'
-const mask64 = (1n << 64n) - 1n
-
-function hashToUint64(value) {
-  return createHash('sha256').update(value, 'utf8').digest().readBigUInt64BE(0)
-}
-
-function splitmixShuffle(input, key) {
-  const chars = [...input]
-  let state = key
-  for (let i = chars.length - 1; i > 0; i--) {
-    state = (state + 0x9e3779b97f4a7c15n) & mask64
-    let z = state
-    z = ((z ^ (z >> 30n)) * 0xbf58476d1ce4e5b9n) & mask64
-    z = ((z ^ (z >> 27n)) * 0x94d049bb133111ebn) & mask64
-    z ^= z >> 31n
-    const j = Number(z % BigInt(i + 1))
-    ;[chars[i], chars[j]] = [chars[j], chars[i]]
-  }
-  return chars.join('')
-}
-
-function sqidsShuffle(chars) {
-  const shuffled = [...chars]
-  for (let i = 0, j = shuffled.length - 1; j > 0; i++, j--) {
-    const r = (i * j + shuffled[i].codePointAt(0) + shuffled[j].codePointAt(0)) % shuffled.length
-    ;[shuffled[i], shuffled[r]] = [shuffled[r], shuffled[i]]
-  }
-  return shuffled
-}
-
-function toID(value, alphabet) {
-  const chars = [...alphabet]
-  const count = BigInt(chars.length)
-  let result = value
-  let id = ''
-  do {
-    id = chars[Number(result % count)] + id
-    result /= count
-  } while (result > 0n)
-  return id
-}
-
-function encodeKey(code, key) {
-  const sqidsAlphabet = sqidsShuffle(splitmixShuffle(baseAlphabet, hashToUint64(code)))
-  const value = BigInt(key)
-  const length = sqidsAlphabet.length
-  const offset = (1 + sqidsAlphabet[Number(value % BigInt(length))].codePointAt(0)) % length
-  const rotated = [...sqidsAlphabet.slice(offset), ...sqidsAlphabet.slice(0, offset)]
-  const prefix = rotated[0]
-  let alphabet = rotated.reverse()
-  let id = prefix + toID(value, alphabet.slice(1).join(''))
-  if (id.length < 4) {
-    id += alphabet[0]
-    while (4 - id.length > 0) {
-      alphabet = sqidsShuffle(alphabet)
-      id += alphabet.slice(0, Math.min(4 - id.length, alphabet.length)).join('')
-    }
-  }
-  return id
-}
+import { encodeKey } from './ssr-regression-ids.mjs'
 
 function timestampWithNanoseconds(date) {
   return date.toISOString().replace(/\.(\d{3})Z$/, '.$1000000Z')
@@ -121,16 +60,8 @@ async function openTab(origin, email, options = {}) {
   }
 }
 
-async function waitVisible(page, selector, timeout = 15000) {
-  await page.locator(selector).first().waitFor({ state: 'visible', timeout })
-}
-
 async function bodyText(page) {
   return page.locator('body').innerText()
-}
-
-async function assertNoOverflow(page, message) {
-  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, message)
 }
 
 before(async () => {
@@ -171,16 +102,16 @@ test('SSR client context journey', { timeout: 900_000 }, async () => {
       }
       assert.ok(text.indexOf('Open work') <= text.indexOf('Closed work') && text.indexOf('Open follow-up') <= text.indexOf('Closed work'), 'open engagements were not shown before closed engagements')
       await assertNoOverflow(page, 'client context overflowed the narrow viewport')
-      await page.locator(`a:has-text("Consultation")`).click()
+      await page.locator('a[href*="booking="]').click()
       await wait(page, `location.pathname.endsWith('/scheduling') && location.search.includes('booking=')`, 'booking link did not open the schedule entry')
       await wait(page, `document.body.innerText.includes('Room A') && !document.body.innerText.includes('This booking is no longer available')`, 'schedule entry unavailable')
-      await page.locator(`a:has-text("Back to client bookings")`).click()
+      await page.getByRole('link', { name: 'Back to client bookings', exact: true }).click()
       await wait(page, `location.pathname.includes('/clients/') && location.search.includes('bookings=all') && document.body.innerText.includes('Client bookings')`, 'booking back link lost client context')
-      await page.locator(`a:has-text("Back to clients")`).click()
+      await page.getByRole('link', { name: 'Back to clients', exact: true }).click()
       await wait(page, `location.pathname.endsWith('/clients') && location.search.includes('q=Ada')`, 'return to client list lost filters')
       await page.goto(`${origin}/workspaces/${workspace}/clients/${encodeKey('client', clientID)}`)
       await wait(page, `document.body.innerText.includes('Open work')`, 'direct client entry unavailable')
-      await page.locator(`a:has-text("Back to clients")`).click()
+      await page.getByRole('link', { name: 'Back to clients', exact: true }).click()
       await wait(page, `location.pathname.endsWith('/clients') && !location.search.includes('q=Ada')`, 'direct client entry returned stale list context')
     } finally {
       await context.close()
@@ -361,7 +292,7 @@ test('SSR onboarding scoped access', { timeout: 900_000 }, async () => {
         runSql(db, `UPDATE workspace_roles SET grants = '[{"Permission":"workspace:read"},{"Permission":"clients:read","Conditions":["created_by_current_member"]},{"Permission":"onboarding:read","Conditions":["created_by_current_member"]}]' WHERE workspace_id = ? AND id = 'browser-member'`, workspace)
       })
       await page.locator(`form:has(#onboarding-payment-external) button`).click()
-      await waitVisible(page, `[role="alert"]`)
+      await waitVisible(page, page.locator('[role="alert"]').first())
       await page.goto(origin + path(workspace, own))
       await waitVisible(page, '#onboarding-heading')
       assert.equal(await page.evaluate(() => document.body.textContent.includes('should not save after revocation') || !!document.querySelector('form input[name="operation"][value="onboarding"]')), false, 'revoked mutation saved or controls remained available')
@@ -396,7 +327,7 @@ test('SSR onboarding journey', { timeout: 900_000 }, async () => {
       await page.locator(`details:has(#onboarding-payment-external) > summary`).click()
       await page.locator('#onboarding-transaction').fill('invalid-reference')
       await page.locator(`form:has(#onboarding-transaction) button`).click()
-      await waitVisible(page, `[role="alert"]`)
+      await waitVisible(page, page.locator('[role="alert"]').first())
       assert.equal(await page.evaluate(() => document.querySelector('input[name="evidenceReference"]')?.value), 'invalid-reference', 'error lost the evidence draft')
       await page.goto(origin + clientPath)
       await page.locator(`details:has(#onboarding-payment-external) > summary`).click()
@@ -559,7 +490,7 @@ test('SSR review case wide keyboard and denied', { timeout: 900_000 }, async () 
       await wide.locator(`button:has-text("Resolve case")`).click()
       await wait(wide, `document.body.innerText.includes('First resolution')`, 'first resolution missing')
       await conflict.locator(`button:has-text("Resolve case")`).click()
-      await waitVisible(conflict, `[role="alert"]`)
+      await waitVisible(conflict, conflict.locator('[role="alert"]').first())
       assert.equal(await conflict.evaluate(() => document.querySelector('[name=note]').value), 'Second draft', 'conflict did not preserve draft')
       assert.ok((await bodyText(conflict)).includes('First resolution'), 'conflict did not show current resolution')
       assert.equal(await conflict.evaluate(() => !!document.querySelector('button[type=submit]')), false, 'resolved case offered an impossible retry')
@@ -577,7 +508,7 @@ test('SSR review case wide keyboard and denied', { timeout: 900_000 }, async () 
         await wait(spanish, `document.body.innerText.includes('Resolver caso')`, 'Spanish resolution form missing')
         await spanish.locator(`textarea[name="note"]`).fill(' ')
         await spanish.locator(`button:has-text("Resolver caso")`).click()
-        await waitVisible(spanish, `[role="alert"]`)
+        await waitVisible(spanish, spanish.locator('[role="alert"]').first())
         assert.equal(await spanish.evaluate(() => document.documentElement.lang === 'es' && document.body.innerText.includes('Revisa los datos') && document.querySelector('[name=note]').value === ' '), true, 'Spanish validation did not preserve the draft')
       } finally {
         await spanishContext.close()
@@ -614,7 +545,7 @@ test('SSR review cases no JavaScript', { timeout: 900_000 }, async () => {
       await page.locator(`a:has-text("Resolve case")`).click()
       await page.locator(`textarea[name="note"]`).fill(' ')
       await page.locator(`button:has-text("Resolve case")`).click()
-      await waitVisible(page, `[role="alert"]`)
+      await waitVisible(page, page.locator('[role="alert"]').first())
       assert.ok((await page.evaluate(() => document.querySelector('[name=note]').value)).includes(' '), 'invalid note draft was lost')
       await page.locator(`textarea[name="note"]`).fill('Called client')
       await page.locator(`button:has-text("Retry")`).click()
