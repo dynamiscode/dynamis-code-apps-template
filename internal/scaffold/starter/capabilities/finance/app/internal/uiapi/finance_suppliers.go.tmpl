@@ -5,9 +5,9 @@ import (
 	"errors"
 	"net/http"
 
-	"example.com/dynamis-code/apps-template/internal/clients"
-	"example.com/dynamis-code/apps-template/internal/finance"
-	"example.com/dynamis-code/apps-template/internal/identity"
+	"{{.Module}}/internal/clients"
+	"{{.Module}}/internal/finance"
+	"{{.Module}}/internal/identity"
 )
 
 type supplierService interface {
