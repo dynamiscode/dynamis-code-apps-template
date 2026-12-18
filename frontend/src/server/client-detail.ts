@@ -19,9 +19,11 @@ import type { PrivateUIContext } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 import { SECURITY_HEADERS, jsonOrNull, localeFromForm } from './native-form'
+import { handleCustomerGrantForm, readCustomerGrant } from './customer-grant'
+import type { CustomerGrant } from './customer-grant'
 import { fetchCommunicationPreferences, type CommunicationPreferences } from './communication-preferences'
 
-export type ClientDetailLoadResult = PostSelectView<{ context: ClientDetailContext; csrf: string | null; preferences: CommunicationPreferences | null; preferencesUnavailable: boolean; messageRequestKey: string }>
+export type ClientDetailLoadResult = PostSelectView<{ context: ClientDetailContext; csrf: string | null; preferences: CommunicationPreferences | null; preferencesUnavailable: boolean; messageRequestKey: string; customerGrant: CustomerGrant | null }>
 
 const detailPath = (workspaceId: number, clientId: string) =>
   `/_internal/ui/v1/workspaces/${workspaceId}/clients/${encodeURIComponent(clientId)}/detail`
@@ -48,6 +50,7 @@ export const loadClientDetail = createServerFn({ method: 'GET' }).middleware([se
       preferences: preferences.status === 'ok' ? preferences.preferences : null,
       preferencesUnavailable: preferences.status === 'unavailable',
       messageRequestKey: crypto.randomUUID(),
+      customerGrant: await readCustomerGrant(data.workspaceId, data.clientId, context.session, context.requestId),
     }
   })
 
@@ -159,6 +162,8 @@ const TIMELINE_CHANNELS = ['', 'phone', 'whatsapp', 'email', 'in_person', 'other
 // conflict re-renders with the current values and a fresh version. Go
 // rechecks permissions on every mutation.
 export const handleClientDetailNative = createServerOnlyFn(async (request: Request, rawWorkspaceId: string, clientId: string): Promise<Response> => {
+  const submittedOperation = await request.clone().formData().then((form) => form.get('operation')).catch(() => null)
+  if (typeof submittedOperation === 'string' && submittedOperation.startsWith('customer-grant-')) return handleCustomerGrantForm(request, rawWorkspaceId, clientId)
   const headers = { ...SECURITY_HEADERS }
   const workspaceId = Number(rawWorkspaceId)
   if (!Number.isSafeInteger(workspaceId) || workspaceId < 1 || !clientId) return new Response('Invalid client', { status: 400, headers })
