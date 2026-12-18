@@ -545,6 +545,8 @@ func newHandler(auth *identity.Service,{{if .Clients}} eng *engagement.Service,{
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/finance/accounts", h.createFinanceAccount)
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/finance/accounts/{accountId}", h.financeAccountDetail)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/finance/accounts/{accountId}", h.updateFinanceAccount)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/finance/accounts/{accountId}/movements", h.createFinanceMovement)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/finance/accounts/{accountId}/movements/{movementId}/corrections", h.correctFinanceMovement)
 	}
 	if h.financeStripe != nil {
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/stripe", h.stripeContext)

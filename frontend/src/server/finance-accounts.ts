@@ -5,9 +5,9 @@ import { clearSessionCookies } from './session'
 import { csrfCookieName, fetchAuthed, loadAuthedGet, sessionCookieName } from './private-ui'
 import { SECURITY_HEADERS, checkOrigin, escapeHTML, hiddenField, parseWorkspaceParam, requireSessionRedirect, retryPage } from './native-form'
 
-export type FinanceAccount = { id: string; name: string; currency: string; balance: string; openingAmount: string; openingOn: string; openingReference: string; archived: boolean; revision: number }
+export type FinanceAccount = { id: string; name: string; currency: string; balance: string; balanceMinor: string; movementVersion: string; openingAmount: string; openingOn: string; openingReference: string; archived: boolean; revision: number }
 export type FinanceList = { accounts: FinanceAccount[]; currencies: { Code: string; Decimals: number; Default: boolean }[]; canRead: boolean; canCreate: boolean; locale: string; page: number; hasNext: boolean }
-export type FinanceDetail = { account: FinanceAccount; movements: { id: string; date: string; amount: string; sourceType: string }[]; canUpdate: boolean; locale: string }
+export type FinanceDetail = { account: FinanceAccount; movements: { id: string; date: string; amount: string; direction: 'in' | 'out'; sourceType: string; transactionId: string; description: string; category: string; categoryId: string; corrected: boolean; reason: string; originalMovementId: string }[]; canUpdate: boolean; canRecord: boolean; canCorrect: boolean; locale: string }
 
 const base = (workspace: number) => `/_internal/ui/v1/workspaces/${workspace}/finance/accounts`
 

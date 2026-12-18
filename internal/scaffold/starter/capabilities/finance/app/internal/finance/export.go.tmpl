@@ -6,6 +6,7 @@ import (
 	"errors"
 
 	"{{.Module}}/internal/identity"
+	"{{.Module}}/internal/transactions"
 )
 
 type accountRevision struct {
@@ -15,6 +16,20 @@ type accountRevision struct {
 	Archived  bool            `json:"archived"`
 	CreatedBy identity.UserID `json:"createdBy"`
 	CreatedAt string          `json:"createdAt"`
+}
+
+type directExport struct {
+	ID              int64                `json:"id"`
+	AccountID       AccountID            `json:"accountId"`
+	TransactionID   transactions.EntryID `json:"transactionId"`
+	MovementID      MovementID           `json:"movementId"`
+	Counterparty    string               `json:"counterparty"`
+	ReceiptCategory string               `json:"receiptCategory"`
+	Reference       string               `json:"reference"`
+	CorrectionOf    *int64               `json:"correctionOf,omitempty"`
+	Reason          string               `json:"reason"`
+	CreatedBy       identity.UserID      `json:"createdBy"`
+	CreatedAt       string               `json:"createdAt"`
 }
 
 func (s *Service) exportAccounts(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspace identity.WorkspaceID, limit int) (map[string]any, int, error) {
@@ -28,7 +43,7 @@ func (s *Service) exportAccounts(ctx context.Context, tx *sql.Tx, actor identity
 			return nil, 0, err
 		}
 	}
-	if err := requireKnownSources(ctx, tx, workspace, 0); err != nil {
+	if err := s.requireKnownSources(ctx, tx, actor, workspace, 0); err != nil {
 		return nil, 0, err
 	}
 	today, err := workspaceToday(ctx, tx, workspace)
@@ -198,5 +213,32 @@ func (s *Service) exportAccounts(ctx context.Context, tx *sql.Tx, actor identity
 		}
 		total += len(adjustments)
 	}
-	return map[string]any{"financeAccounts": accounts, "financeAccountMovements": movements, "financeAccountRevisions": revisions, "financeReceivables": receivables, "financeReceivableRevisions": history, "financeReceivableAdjustments": adjustments}, total, nil
+	if total >= limit {
+		return nil, total, nil
+	}
+	direct := []directExport{}
+	rows, err = tx.QueryContext(ctx, `SELECT id, account_id, transaction_id, movement_id, counterparty, receipt_category, support_reference, correction_of, reason, created_by, created_at FROM finance_direct_movements WHERE workspace_id = $1 ORDER BY id LIMIT $2`, workspace, limit-total)
+	if err != nil {
+		return nil, 0, err
+	}
+	for rows.Next() {
+		var value directExport
+		var correction sql.NullInt64
+		if err := rows.Scan(&value.ID, &value.AccountID, &value.TransactionID, &value.MovementID, &value.Counterparty, &value.ReceiptCategory, &value.Reference, &correction, &value.Reason, &value.CreatedBy, &value.CreatedAt); err != nil {
+			rows.Close()
+			return nil, 0, err
+		}
+		if correction.Valid {
+			value.CorrectionOf = &correction.Int64
+		}
+		direct = append(direct, value)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return nil, 0, err
+	}
+	if err := rows.Close(); err != nil {
+		return nil, 0, err
+	}
+	return map[string]any{"financeAccounts": accounts, "financeAccountMovements": movements, "financeAccountRevisions": revisions, "financeReceivables": receivables, "financeReceivableRevisions": history, "financeReceivableAdjustments": adjustments, "financeDirectMovements": direct}, total + len(direct), nil
 }

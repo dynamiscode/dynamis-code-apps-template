@@ -15,6 +15,80 @@
     }
   ],
   "paths": {
+    "/workspaces/{workspaceId}/finance/accounts/{accountId}/movements": {
+      "post": {
+        "operationId": "createFinanceMovement",
+        "security": [{"ServiceCredential": [], "SessionCookie": []}],
+        "parameters": [
+          {"name": "workspaceId", "in": "path", "required": true, "schema": {"type": "integer"}},
+          {"name": "accountId", "in": "path", "required": true, "schema": {"type": "string"}},
+          {"name": "Origin", "in": "header", "required": true, "schema": {"type": "string"}},
+          {"name": "X-CSRF-Token", "in": "header", "required": true, "schema": {"type": "string"}}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {
+          "type": "object",
+          "required": ["direction", "amount", "effectiveOn", "description", "paymentMethod", "operationKey", "expectedBalanceMinor", "expectedRevision"],
+          "properties": {
+            "direction": {"type": "string", "enum": ["in", "out"]},
+            "amount": {"type": "string"},
+            "effectiveOn": {"type": "string", "format": "date"},
+            "description": {"type": "string"},
+            "categoryId": {"type": "string"},
+            "receiptCategory": {"type": "string"},
+            "counterparty": {"type": "string"},
+            "reference": {"type": "string"},
+            "paymentMethod": {"type": "string"},
+            "operationKey": {"type": "string"},
+            "expectedBalanceMinor": {"type": "string"},
+            "expectedRevision": {"type": "string"}
+          }
+        }}}},
+        "responses": {
+          "201": {"description": "Movement and linked transaction", "content": {"application/json": {"schema": {"type": "object", "required": ["id", "transactionId"], "properties": {"id": {"type": "string"}, "transactionId": {"type": "string"}}}}}},
+          "400": {"$ref": "#/components/responses/Problem"},
+          "401": {"$ref": "#/components/responses/Problem"},
+          "403": {"$ref": "#/components/responses/Problem"},
+          "404": {"$ref": "#/components/responses/Problem"},
+          "409": {"$ref": "#/components/responses/Problem"},
+          "422": {"$ref": "#/components/responses/Problem"},
+          "500": {"$ref": "#/components/responses/Problem"}
+        }
+      }
+    },
+    "/workspaces/{workspaceId}/finance/accounts/{accountId}/movements/{movementId}/corrections": {
+      "post": {
+        "operationId": "correctFinanceMovement",
+        "security": [{"ServiceCredential": [], "SessionCookie": []}],
+        "parameters": [
+          {"name": "workspaceId", "in": "path", "required": true, "schema": {"type": "integer"}},
+          {"name": "accountId", "in": "path", "required": true, "schema": {"type": "string"}},
+          {"name": "movementId", "in": "path", "required": true, "schema": {"type": "string"}},
+          {"name": "Origin", "in": "header", "required": true, "schema": {"type": "string"}},
+          {"name": "X-CSRF-Token", "in": "header", "required": true, "schema": {"type": "string"}}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {
+          "type": "object",
+          "required": ["effectiveOn", "reason", "operationKey", "expectedBalanceMinor", "expectedRevision"],
+          "properties": {
+            "effectiveOn": {"type": "string", "format": "date"},
+            "reason": {"type": "string"},
+            "operationKey": {"type": "string"},
+            "expectedBalanceMinor": {"type": "string"},
+            "expectedRevision": {"type": "string"}
+          }
+        }}}},
+        "responses": {
+          "201": {"description": "Compensating movement linked to the original transaction", "content": {"application/json": {"schema": {"type": "object", "required": ["id", "transactionId"], "properties": {"id": {"type": "string"}, "transactionId": {"type": "string"}}}}}},
+          "400": {"$ref": "#/components/responses/Problem"},
+          "401": {"$ref": "#/components/responses/Problem"},
+          "403": {"$ref": "#/components/responses/Problem"},
+          "404": {"$ref": "#/components/responses/Problem"},
+          "409": {"$ref": "#/components/responses/Problem"},
+          "422": {"$ref": "#/components/responses/Problem"},
+          "500": {"$ref": "#/components/responses/Problem"}
+        }
+      }
+    },
     "/workspaces/{workspaceId}/stripe": {
       "parameters": [
         { "name": "workspaceId", "in": "path", "required": true, "schema": { "type": "integer", "minimum": 1 } }
