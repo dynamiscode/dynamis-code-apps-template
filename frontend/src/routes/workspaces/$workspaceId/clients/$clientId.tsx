@@ -347,6 +347,22 @@ function ClientDetailPage() {
       ) : null}
       {!context.canUpdate ? <p className="status-line">{labels.readOnly}</p> : null}
 
+      {data.status === 'ok' && data.preferencesUnavailable ? <p role="status">{locale === 'es' ? 'No se pudieron cargar las preferencias de comunicación.' : 'Communication preferences are unavailable.'}</p> : null}
+      {data.status === 'ok' && data.preferences ? (
+        <section aria-labelledby="communication-preferences-heading" className="flex flex-col gap-3 rounded-lg border border-border bg-card p-6">
+          <h2 id="communication-preferences-heading" className={headingSectionClass}>{locale === 'es' ? 'Preferencias de comunicación' : 'Communication preferences'}</h2>
+          <p>{locale === 'es' ? 'Registro del personal; no verifica la dirección de correo.' : 'Staff attestation; this does not verify the email address.'}</p>
+          {(['operational', 'promotional'] as const).map((purpose) => {
+            const item = data.preferences?.current[purpose]
+            const title = purpose === 'operational' ? (locale === 'es' ? 'Correo operativo' : 'Operational email') : (locale === 'es' ? 'Correo promocional' : 'Promotional email')
+            const state = !item ? (locale === 'es' ? 'Sin registrar' : 'Not recorded') : item.decision === 'granted' ? (locale === 'es' ? 'Permiso registrado' : 'Permission recorded') : (locale === 'es' ? 'Retirado' : 'Withdrawn')
+            const path = `${native.actionPath}/communication-preferences`
+            return <div key={purpose} className="border-t pt-3"><h3 className="font-semibold">{title}</h3><p>{state}{item ? ` — ${item.createdAt} — ${item.source}${item.actorId ? ` — ${locale === 'es' ? 'Registrado por' : 'Recorded by'} ${item.actorId}` : ''}` : ''}</p>{data.preferences?.canRecord ? <p className="mt-2 flex flex-wrap gap-4"><a className="underline" href={`${path}?purpose=${purpose}&decision=granted`}>{locale === 'es' ? 'Registrar permiso' : 'Record permission'}</a><a className="underline" href={`${path}?purpose=${purpose}&decision=withdrawn`}>{locale === 'es' ? 'Registrar retirada' : 'Record withdrawal'}</a></p> : null}</div>
+          })}
+          <p><a className="underline" href={`${native.actionPath}/communication-preferences?view=history`}>{locale === 'es' ? 'Ver historial' : 'View preference history'}</a></p>
+        </section>
+      ) : null}
+
       <section aria-labelledby="client-heading" className="flex flex-col rounded-lg border border-border bg-card p-6 shadow-card">
         <h2 id="client-heading" className="sr-only">{context.client.displayName}</h2>
         <dl className="grid grid-cols-1 gap-y-1">
@@ -366,6 +382,40 @@ function ClientDetailPage() {
             onSave={(value) => run(() => updateClientField({ data: { workspaceId, clientId, csrf, body: { field: 'phone', value, version } } }), 'field')}
           />
         </dl>
+        {context.emailVerification ? (
+          <div className="mt-4">
+            <p role="status">
+              {context.emailVerification.verified
+                ? context.emailVerification.method === 'attestation'
+                  ? (locale === 'es' ? 'Correo verificado por declaración del personal.' : 'Email verified by staff attestation.')
+                  : (locale === 'es' ? 'Correo verificado mediante código.' : 'Email verified by code.')
+                : context.emailVerification.challengeState === 'expired'
+                  ? (locale === 'es' ? 'Correo sin verificar. El código venció.' : 'Email unverified. The code expired.')
+                  : context.emailVerification.challengeState === 'pending'
+                    ? (locale === 'es' ? 'Correo sin verificar. Código pendiente.' : 'Email unverified. Code pending.')
+                    : (locale === 'es' ? 'Correo sin verificar.' : 'Email unverified.')}
+            </p>
+            {context.canVerifyEmail && context.client.email && !archived ? (
+              <div className="mt-3 space-y-3">
+                <form method="post" action={native.actionPath}>
+                  <input type="hidden" name="csrf" value={csrf} />
+                  <input type="hidden" name="locale" value={locale} />
+                  <input type="hidden" name="operation" value="verify-send" />
+                  <Button type="submit" variant="secondary">{locale === 'es' ? 'Enviar código de verificación' : 'Send verification code'}</Button>
+                </form>
+                <form method="post" action={native.actionPath} className="space-y-2">
+                  <input type="hidden" name="csrf" value={csrf} />
+                  <input type="hidden" name="locale" value={locale} />
+                  <input type="hidden" name="operation" value="verify-attest" />
+                  <label htmlFor="email-attestation-evidence" className="block">{locale === 'es' ? 'Referencia de la evidencia' : 'Evidence reference'}</label>
+                  <input id="email-attestation-evidence" name="evidence" required maxLength={1000} className="min-h-11 w-full rounded-md border border-input bg-background px-3" />
+                  <p>{locale === 'es' ? 'La declaración del personal no es una prueba independiente de identidad.' : 'Staff attestation is not independent proof of identity.'}</p>
+                  <Button type="submit" variant="secondary">{locale === 'es' ? 'Registrar declaración' : 'Record staff attestation'}</Button>
+                </form>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
         <div className="mt-6">
           <h3 className="text-sm font-semibold">{labels.notes}</h3>
           <NotesField

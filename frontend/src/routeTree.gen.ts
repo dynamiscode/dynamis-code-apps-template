@@ -31,6 +31,7 @@ import { Route as ManagedInvitationsContinueRouteImport } from './routes/managed
 import { Route as NotificationsEventsRouteImport } from './routes/notifications_.events'
 import { Route as OauthAuthorizeRouteImport } from './routes/oauth/authorize'
 import { Route as PasswordResetTokenRouteImport } from './routes/password-reset/$token'
+import { Route as VerifyClientEmailWorkspaceIdRouteImport } from './routes/verify-client-email/$workspaceId'
 import { Route as WorkspacesWorkspaceIdRouteRouteImport } from './routes/workspaces/$workspaceId/route'
 import { Route as WorkspacesRecoverableRouteImport } from './routes/workspaces/recoverable'
 import { Route as AccountVerifyEmailTokenRouteImport } from './routes/account/verify-email/$token'
@@ -80,6 +81,7 @@ import { Route as WorkspacesWorkspaceIdSettingsProvisioningRouteImport } from '.
 import { Route as WorkspacesWorkspaceIdSettingsRolesRouteImport } from './routes/workspaces/$workspaceId/settings/roles'
 import { Route as WorkspacesWorkspaceIdSettingsTokensRouteImport } from './routes/workspaces/$workspaceId/settings/tokens'
 import { Route as WorkspacesWorkspaceIdSettingsWebhooksRouteRouteImport } from './routes/workspaces/$workspaceId/settings/webhooks/route'
+import { Route as WorkspacesWorkspaceIdClientsClientIdCommunicationPreferencesRouteImport } from './routes/workspaces/$workspaceId/clients/$clientId_.communication-preferences'
 import { Route as WorkspacesWorkspaceIdEngagementsActionsRecoveryStyleRouteImport } from './routes/workspaces/$workspaceId/engagements/actions_.recovery-style'
 import { Route as WorkspacesWorkspaceIdFilesFileIdIndexRouteImport } from './routes/workspaces/$workspaceId/files/$fileId/index'
 import { Route as WorkspacesWorkspaceIdFilesFileIdCopyRouteImport } from './routes/workspaces/$workspaceId/files/$fileId/copy'
@@ -223,6 +225,12 @@ const PasswordResetTokenRoute = PasswordResetTokenRouteImport.update({
   path: '/$token',
   getParentRoute: () => PasswordResetRoute,
 } as any)
+const VerifyClientEmailWorkspaceIdRoute =
+  VerifyClientEmailWorkspaceIdRouteImport.update({
+    id: '/verify-client-email/$workspaceId',
+    path: '/verify-client-email/$workspaceId',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const WorkspacesWorkspaceIdRouteRoute =
   WorkspacesWorkspaceIdRouteRouteImport.update({
     id: '/workspaces/$workspaceId',
@@ -513,6 +521,14 @@ const WorkspacesWorkspaceIdSettingsWebhooksRouteRoute =
     path: '/webhooks',
     getParentRoute: () => WorkspacesWorkspaceIdSettingsRouteRoute,
   } as any)
+const WorkspacesWorkspaceIdClientsClientIdCommunicationPreferencesRoute =
+  WorkspacesWorkspaceIdClientsClientIdCommunicationPreferencesRouteImport.update(
+    {
+      id: '/$clientId_/communication-preferences',
+      path: '/$clientId/communication-preferences',
+      getParentRoute: () => WorkspacesWorkspaceIdClientsRouteRoute,
+    } as any,
+  )
 const WorkspacesWorkspaceIdEngagementsActionsRecoveryStyleRoute =
   WorkspacesWorkspaceIdEngagementsActionsRecoveryStyleRouteImport.update({
     id: '/actions_/recovery-style',
@@ -740,6 +756,7 @@ export interface FileRoutesByFullPath {
   '/notifications/events': typeof NotificationsEventsRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
   '/password-reset/$token': typeof PasswordResetTokenRoute
+  '/verify-client-email/$workspaceId': typeof VerifyClientEmailWorkspaceIdRoute
   '/workspaces/recoverable': typeof WorkspacesRecoverableRoute
   '/account/': typeof AccountIndexRoute
   '/workspaces/$workspaceId/clients': typeof WorkspacesWorkspaceIdClientsRouteRouteWithChildren
@@ -790,6 +807,7 @@ export interface FileRoutesByFullPath {
   '/workspaces/$workspaceId/finance/': typeof WorkspacesWorkspaceIdFinanceIndexRoute
   '/workspaces/$workspaceId/settings/': typeof WorkspacesWorkspaceIdSettingsIndexRoute
   '/workspaces/$workspaceId/settings/managed-workspaces/presets': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsRouteRouteWithChildren
+  '/workspaces/$workspaceId/clients/$clientId/communication-preferences': typeof WorkspacesWorkspaceIdClientsClientIdCommunicationPreferencesRoute
   '/workspaces/$workspaceId/engagements/actions/recovery-style': typeof WorkspacesWorkspaceIdEngagementsActionsRecoveryStyleRoute
   '/workspaces/$workspaceId/files/$fileId/copy': typeof WorkspacesWorkspaceIdFilesFileIdCopyRoute
   '/workspaces/$workspaceId/files/$fileId/download': typeof WorkspacesWorkspaceIdFilesFileIdDownloadRoute
@@ -841,6 +859,7 @@ export interface FileRoutesByTo {
   '/notifications/events': typeof NotificationsEventsRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
   '/password-reset/$token': typeof PasswordResetTokenRoute
+  '/verify-client-email/$workspaceId': typeof VerifyClientEmailWorkspaceIdRoute
   '/workspaces/recoverable': typeof WorkspacesRecoverableRoute
   '/account': typeof AccountIndexRoute
   '/account/verify-email/$token': typeof AccountVerifyEmailTokenRoute
@@ -885,6 +904,7 @@ export interface FileRoutesByTo {
   '/workspaces/$workspaceId/files': typeof WorkspacesWorkspaceIdFilesIndexRoute
   '/workspaces/$workspaceId/finance': typeof WorkspacesWorkspaceIdFinanceIndexRoute
   '/workspaces/$workspaceId/settings': typeof WorkspacesWorkspaceIdSettingsIndexRoute
+  '/workspaces/$workspaceId/clients/$clientId/communication-preferences': typeof WorkspacesWorkspaceIdClientsClientIdCommunicationPreferencesRoute
   '/workspaces/$workspaceId/engagements/actions/recovery-style': typeof WorkspacesWorkspaceIdEngagementsActionsRecoveryStyleRoute
   '/workspaces/$workspaceId/files/$fileId/copy': typeof WorkspacesWorkspaceIdFilesFileIdCopyRoute
   '/workspaces/$workspaceId/files/$fileId/download': typeof WorkspacesWorkspaceIdFilesFileIdDownloadRoute
@@ -939,6 +959,7 @@ export interface FileRoutesById {
   '/notifications_/events': typeof NotificationsEventsRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
   '/password-reset/$token': typeof PasswordResetTokenRoute
+  '/verify-client-email/$workspaceId': typeof VerifyClientEmailWorkspaceIdRoute
   '/workspaces/recoverable': typeof WorkspacesRecoverableRoute
   '/account/': typeof AccountIndexRoute
   '/workspaces/$workspaceId/clients': typeof WorkspacesWorkspaceIdClientsRouteRouteWithChildren
@@ -989,6 +1010,7 @@ export interface FileRoutesById {
   '/workspaces/$workspaceId/finance/': typeof WorkspacesWorkspaceIdFinanceIndexRoute
   '/workspaces/$workspaceId/settings/': typeof WorkspacesWorkspaceIdSettingsIndexRoute
   '/workspaces/$workspaceId/settings/managed-workspaces/presets': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsRouteRouteWithChildren
+  '/workspaces/$workspaceId/clients/$clientId_/communication-preferences': typeof WorkspacesWorkspaceIdClientsClientIdCommunicationPreferencesRoute
   '/workspaces/$workspaceId/engagements/actions_/recovery-style': typeof WorkspacesWorkspaceIdEngagementsActionsRecoveryStyleRoute
   '/workspaces/$workspaceId/files/$fileId/copy': typeof WorkspacesWorkspaceIdFilesFileIdCopyRoute
   '/workspaces/$workspaceId/files/$fileId/download': typeof WorkspacesWorkspaceIdFilesFileIdDownloadRoute
@@ -1044,6 +1066,7 @@ export interface FileRouteTypes {
     | '/notifications/events'
     | '/oauth/authorize'
     | '/password-reset/$token'
+    | '/verify-client-email/$workspaceId'
     | '/workspaces/recoverable'
     | '/account/'
     | '/workspaces/$workspaceId/clients'
@@ -1094,6 +1117,7 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/finance/'
     | '/workspaces/$workspaceId/settings/'
     | '/workspaces/$workspaceId/settings/managed-workspaces/presets'
+    | '/workspaces/$workspaceId/clients/$clientId/communication-preferences'
     | '/workspaces/$workspaceId/engagements/actions/recovery-style'
     | '/workspaces/$workspaceId/files/$fileId/copy'
     | '/workspaces/$workspaceId/files/$fileId/download'
@@ -1145,6 +1169,7 @@ export interface FileRouteTypes {
     | '/notifications/events'
     | '/oauth/authorize'
     | '/password-reset/$token'
+    | '/verify-client-email/$workspaceId'
     | '/workspaces/recoverable'
     | '/account'
     | '/account/verify-email/$token'
@@ -1189,6 +1214,7 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/files'
     | '/workspaces/$workspaceId/finance'
     | '/workspaces/$workspaceId/settings'
+    | '/workspaces/$workspaceId/clients/$clientId/communication-preferences'
     | '/workspaces/$workspaceId/engagements/actions/recovery-style'
     | '/workspaces/$workspaceId/files/$fileId/copy'
     | '/workspaces/$workspaceId/files/$fileId/download'
@@ -1242,6 +1268,7 @@ export interface FileRouteTypes {
     | '/notifications_/events'
     | '/oauth/authorize'
     | '/password-reset/$token'
+    | '/verify-client-email/$workspaceId'
     | '/workspaces/recoverable'
     | '/account/'
     | '/workspaces/$workspaceId/clients'
@@ -1292,6 +1319,7 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/finance/'
     | '/workspaces/$workspaceId/settings/'
     | '/workspaces/$workspaceId/settings/managed-workspaces/presets'
+    | '/workspaces/$workspaceId/clients/$clientId_/communication-preferences'
     | '/workspaces/$workspaceId/engagements/actions_/recovery-style'
     | '/workspaces/$workspaceId/files/$fileId/copy'
     | '/workspaces/$workspaceId/files/$fileId/download'
@@ -1341,6 +1369,7 @@ export interface RootRouteChildren {
   ManagedInvitationsContinueRoute: typeof ManagedInvitationsContinueRoute
   NotificationsEventsRoute: typeof NotificationsEventsRoute
   OauthAuthorizeRoute: typeof OauthAuthorizeRoute
+  VerifyClientEmailWorkspaceIdRoute: typeof VerifyClientEmailWorkspaceIdRoute
   WorkspacesRecoverableRoute: typeof WorkspacesRecoverableRoute
   ManagedInvitationsVerifyTokenRoute: typeof ManagedInvitationsVerifyTokenRoute
   AuthOidcProviderIdCallbackRoute: typeof AuthOidcProviderIdCallbackRoute
@@ -1502,6 +1531,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/password-reset/$token'
       preLoaderRoute: typeof PasswordResetTokenRouteImport
       parentRoute: typeof PasswordResetRoute
+    }
+    '/verify-client-email/$workspaceId': {
+      id: '/verify-client-email/$workspaceId'
+      path: '/verify-client-email/$workspaceId'
+      fullPath: '/verify-client-email/$workspaceId'
+      preLoaderRoute: typeof VerifyClientEmailWorkspaceIdRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/workspaces/$workspaceId': {
       id: '/workspaces/$workspaceId'
@@ -1846,6 +1882,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WorkspacesWorkspaceIdSettingsWebhooksRouteRouteImport
       parentRoute: typeof WorkspacesWorkspaceIdSettingsRouteRoute
     }
+    '/workspaces/$workspaceId/clients/$clientId_/communication-preferences': {
+      id: '/workspaces/$workspaceId/clients/$clientId_/communication-preferences'
+      path: '/$clientId/communication-preferences'
+      fullPath: '/workspaces/$workspaceId/clients/$clientId/communication-preferences'
+      preLoaderRoute: typeof WorkspacesWorkspaceIdClientsClientIdCommunicationPreferencesRouteImport
+      parentRoute: typeof WorkspacesWorkspaceIdClientsRouteRoute
+    }
     '/workspaces/$workspaceId/engagements/actions_/recovery-style': {
       id: '/workspaces/$workspaceId/engagements/actions_/recovery-style'
       path: '/actions/recovery-style'
@@ -2098,6 +2141,7 @@ interface WorkspacesWorkspaceIdClientsRouteRouteChildren {
   WorkspacesWorkspaceIdClientsNewRoute: typeof WorkspacesWorkspaceIdClientsNewRoute
   WorkspacesWorkspaceIdClientsResultRoute: typeof WorkspacesWorkspaceIdClientsResultRoute
   WorkspacesWorkspaceIdClientsIndexRoute: typeof WorkspacesWorkspaceIdClientsIndexRoute
+  WorkspacesWorkspaceIdClientsClientIdCommunicationPreferencesRoute: typeof WorkspacesWorkspaceIdClientsClientIdCommunicationPreferencesRoute
 }
 
 const WorkspacesWorkspaceIdClientsRouteRouteChildren: WorkspacesWorkspaceIdClientsRouteRouteChildren =
@@ -2109,6 +2153,8 @@ const WorkspacesWorkspaceIdClientsRouteRouteChildren: WorkspacesWorkspaceIdClien
       WorkspacesWorkspaceIdClientsResultRoute,
     WorkspacesWorkspaceIdClientsIndexRoute:
       WorkspacesWorkspaceIdClientsIndexRoute,
+    WorkspacesWorkspaceIdClientsClientIdCommunicationPreferencesRoute:
+      WorkspacesWorkspaceIdClientsClientIdCommunicationPreferencesRoute,
   }
 
 const WorkspacesWorkspaceIdClientsRouteRouteWithChildren =
@@ -2440,6 +2486,7 @@ const rootRouteChildren: RootRouteChildren = {
   ManagedInvitationsContinueRoute: ManagedInvitationsContinueRoute,
   NotificationsEventsRoute: NotificationsEventsRoute,
   OauthAuthorizeRoute: OauthAuthorizeRoute,
+  VerifyClientEmailWorkspaceIdRoute: VerifyClientEmailWorkspaceIdRoute,
   WorkspacesRecoverableRoute: WorkspacesRecoverableRoute,
   ManagedInvitationsVerifyTokenRoute: ManagedInvitationsVerifyTokenRoute,
   AuthOidcProviderIdCallbackRoute: AuthOidcProviderIdCallbackRoute,
