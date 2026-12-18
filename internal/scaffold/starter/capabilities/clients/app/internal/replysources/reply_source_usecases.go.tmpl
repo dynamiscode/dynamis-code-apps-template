@@ -51,9 +51,17 @@ type replySourceCommand struct {
 	PriceRevision *int64 `json:"priceRevision,omitempty"`
 }
 
+type replySourceConflictProblem struct{ error }
+
+func (problem replySourceConflictProblem) Unwrap() error { return problem.error }
+
+func (replySourceConflictProblem) HTTPProblem() (int, string, string) {
+	return http.StatusConflict, "reply-source-changed", "The source changed. Review the current version before retrying."
+}
+
 func replySourceError(err error) error {
 	if errors.Is(err, ErrReplySourceConflict) {
-		return fmt.Errorf("%w: %w", workspacetools.ErrPreconditionFailed, err)
+		return replySourceConflictProblem{fmt.Errorf("%w: %w", workspacetools.ErrPreconditionFailed, err)}
 	}
 	if errors.Is(err, ErrInvalidInput) {
 		return fmt.Errorf("%w: %w", usecases.ErrInvalidInput, err)

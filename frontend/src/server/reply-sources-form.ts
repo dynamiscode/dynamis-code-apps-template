@@ -33,9 +33,11 @@ export async function handleReplySourceForm(request: Request, workspace: string)
   const spanish = localeFromForm(form) === 'es'
   const message = response?.status === 403
     ? (spanish ? 'No tienes permiso para realizar este cambio.' : 'You do not have permission to make this change.')
-    : (spanish ? 'No se guardó el cambio. Revisa la versión actual antes de volver a intentarlo.' : 'The change was not saved. Review the current version before trying again.')
+    : response?.status === 409
+      ? (spanish ? 'La fuente cambió. Copia tu borrador y vuelve para revisar la versión actual.' : 'The source changed. Copy your draft and go back to review the current version.')
+      : (spanish ? 'No se guardó el cambio. Revisa la versión actual antes de volver a intentarlo.' : 'The change was not saved. Review the current version before trying again.')
   const fields = action === 'save-answer' ? `<p><label>${spanish ? 'Pregunta' : 'Question'}<textarea name="question" required maxlength="2000">${escapeHTML(text('question'))}</textarea></label></p><p><label>${spanish ? 'Respuesta' : 'Answer'}<textarea name="answer" required maxlength="10000">${escapeHTML(text('answer'))}</textarea></label></p>` : ''
-  const retry = action === 'save-answer' && response?.status !== 403
+  const retry = action === 'save-answer' && response?.status !== 403 && response?.status !== 409
     ? `<form method="post" action="${escapeHTML(page)}"><input type="hidden" name="csrf" value="${escapeHTML(csrf)}"><input type="hidden" name="locale" value="${spanish ? 'es' : 'en'}"><input type="hidden" name="id" value="${escapeHTML(text('id'))}"><input type="hidden" name="revision" value="${escapeHTML(text('revision'))}">${fields}<button name="action" value="save-answer">${spanish ? 'Reintentar' : 'Retry'}</button></form>`
     : fields
   return retryPage({ lang: spanish ? 'es' : 'en', title: spanish ? 'Fuentes de respuesta' : 'Reply sources', message, content: retry, backLink: { href: page, label: spanish ? 'Volver a las fuentes' : 'Back to reply sources' }, viewport: 'width=device-width,initial-scale=1', status: response?.status ?? 503, headers })

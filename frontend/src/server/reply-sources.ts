@@ -10,7 +10,7 @@ const sourceSchema = z.object({
   status: z.enum(['Draft', 'Approved', 'Stale', 'Archived']), content: z.string(), entryRevision: z.number().optional(), priceRevision: z.number().optional(),
 })
 const entriesSchema = z.array(z.object({ id: z.string(), name: z.string(), archived: z.boolean(), prices: z.array(z.object({ id: z.string(), variant: z.string() })) }))
-const catalogSchema = z.union([entriesSchema, z.object({ entries: entriesSchema })])
+const catalogSchema = z.object({ entries: entriesSchema })
 export type ReplySource = z.infer<typeof sourceSchema>
 
 export const loadReplySources = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
@@ -22,7 +22,6 @@ export const loadReplySources = createServerFn({ method: 'GET' }).middleware([se
     if (!response.ok) throw new Error('Unable to load reply sources')
     const sources = z.array(sourceSchema).parse(await response.json())
     const catalog = await fetchAuthed(context, { path: `/_internal/ui/v1/workspaces/${data.workspaceId}/catalog`, method: 'GET' })
-    const result = catalog.ok ? catalogSchema.parse(await catalog.json()) : []
-    const entries = (Array.isArray(result) ? result : result.entries).filter((entry) => !entry.archived)
+    const entries = catalog.ok ? catalogSchema.parse(await catalog.json()).entries.filter((entry) => !entry.archived) : []
     return { status: 'ok' as const, sources, entries, csrf: context.csrfCookie ?? '' }
   })
