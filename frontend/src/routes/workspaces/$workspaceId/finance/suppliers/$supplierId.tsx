@@ -1,6 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { z } from 'zod'
 import { handleSupplierForm, loadSupplierDetail } from '../../../../../server/finance-suppliers'
+import { loadDebts, loadDebt } from '../../../../../server/finance-debts'
 import { throwSignedOut } from '../../../../../lib/auth-redirects'
 import { buttonVariants } from '../../../../../components/ui/button'
 import { Input } from '../../../../../components/ui/input'
@@ -15,7 +16,15 @@ export const Route = createFileRoute('/workspaces/$workspaceId/finance/suppliers
     if (!Number.isSafeInteger(workspaceId) || workspaceId < 1) return { status: 'denied' as const }
     const result = await loadSupplierDetail({ data: { workspaceId, supplierId: params.supplierId } })
     if (result.status === 'signed-out') throwSignedOut({ returnTo: `/workspaces/${encodeURIComponent(params.workspaceId)}/finance/suppliers/${encodeURIComponent(params.supplierId)}` })
-    return result
+    if (result.status !== 'ok') return result
+    try {
+      const debts = await loadDebts({ data: { workspaceId } })
+      if (debts.status !== 'ok' || !debts.data.canRead) return { ...result, debtHistory: null }
+      const related = debts.data.debts.filter(debt => debt.supplierId === params.supplierId)
+      const details = await Promise.all(related.map(debt => loadDebt({ data: { workspaceId, id: String(debt.id) } })))
+      if (details.some(detail => detail.status !== 'ok')) return { ...result, debtHistory: null }
+      return { ...result, debtHistory: details.flatMap(detail => detail.status === 'ok' ? [detail.data] : []) }
+    } catch { return { ...result, debtHistory: null } }
   },
   component: SupplierPage,
 })
@@ -31,7 +40,7 @@ function SupplierPage() {
     {search.saved === '1' && <p role="status">{es ? 'Proveedor guardado.' : 'Supplier saved.'}</p>}
     <p>{supplier.archived ? (es ? 'Archivado' : 'Archived') : (es ? 'Activo' : 'Active')}</p>
     <dl className="space-y-2"><dt>{es ? 'Correo electrónico' : 'Email'}</dt><dd>{supplier.email || '—'}</dd><dt>{es ? 'Teléfono' : 'Phone'}</dt><dd>{supplier.phone || '—'}</dd><dt>{es ? 'Notas' : 'Notes'}</dt><dd className="whitespace-pre-wrap">{supplier.notes || '—'}</dd></dl>
-    <section className="space-y-3"><h2 className="text-xl font-semibold">{es ? 'Historial financiero' : 'Financial history'}</h2><p>{es ? 'Las obligaciones de proveedores no están disponibles en esta versión.' : 'Supplier obligations are not available in this version.'}</p></section>
+    {result.debtHistory !== null && result.debtHistory !== undefined && <section className="space-y-3"><h2 className="text-xl font-semibold">{es ? 'Deudas vinculadas' : 'Linked debts'}</h2>{result.debtHistory.length === 0 ? <p>{es ? 'No hay deudas vinculadas.' : 'No linked debts.'}</p> : <ul className="space-y-4">{result.debtHistory.map(({debt, history}) => <li key={debt.id}><a href={`/workspaces/${encodeURIComponent(workspaceId)}/finance/debts/${debt.id}`}>{debt.direction === 'owe' ? (es ? 'Debemos' : 'We owe') : (es ? 'Nos deben' : 'Owed to us')} · {debt.outstanding} {debt.currency}</a><p>{debt.outstandingMinor === '0' ? (es ? 'Saldada' : 'Settled') : (es ? 'Activa' : 'Active')}</p><h3>{es ? 'Pagos del principal' : 'Principal repayments'}</h3>{history.length === 0 ? <p>{es ? 'Sin pagos registrados.' : 'No repayments recorded.'}</p> : <ul>{history.map(payment => <li key={payment.id}>{payment.effectiveOn} · {payment.amount} {debt.currency} · {es ? 'Movimiento' : 'Movement'} {payment.movementId}{payment.reversed && (es ? ' · Revertido' : ' · Reversed')}</li>)}</ul>}</li>)}</ul>}</section>}
     <section className="space-y-3"><h2 className="text-xl font-semibold">{es ? 'Clientes vinculados' : 'Linked clients'}</h2>{links.length ? <ul className="space-y-2">{links.map(link => <li key={link.clientId}><a href={`/workspaces/${encodeURIComponent(workspaceId)}/clients/${encodeURIComponent(link.clientId)}`}>{link.name}</a></li>)}</ul> : <p>{es ? 'No hay vínculos visibles.' : 'No visible links.'}</p>}
       {canLink && <p><a href={`/workspaces/${encodeURIComponent(workspaceId)}/clients`}>{es ? 'Buscar un cliente' : 'Find a client'}</a>{es ? ' y copia el ID de su dirección.' : ' and copy the ID from its address.'}</p>}
       {canLink && result.csrf && <form method="post" className="space-y-3"><input type="hidden" name="csrf" value={result.csrf}/><input type="hidden" name="locale" value={es ? 'es' : 'en'}/><input type="hidden" name="returnArchived" value={search.archived === '1' ? '1' : ''}/><input type="hidden" name="revision" value={supplier.revision}/><input type="hidden" name="action" value="link"/><div><label htmlFor="client-id">{es ? 'ID del cliente existente' : 'Existing client ID'}</label><Input id="client-id" name="clientId" required /></div><p>{es ? 'El vínculo no concede permisos adicionales.' : 'Linking does not grant additional permissions.'}</p><button className={buttonVariants()} type="submit">{es ? 'Vincular cliente' : 'Link client'}</button></form>}
