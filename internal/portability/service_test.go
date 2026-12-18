@@ -406,6 +406,107 @@ func TestScopedExportRequiresOnlyExportAndRedactsAudit(t *testing.T) {
 	}
 }
 
+func TestEngagementExportRequiresVisibleValidStages(t *testing.T) {
+	ctx := context.Background()
+	db, err := database.Open(ctx, config.Database{Driver: config.SQLite, SQLitePath: ":memory:", MaxOpenConns: 1, MaxIdleConns: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	if err := database.Migrate(ctx, db, config.SQLite); err != nil {
+		t.Fatal(err)
+	}
+	auth, err := identity.NewService(db, config.SQLite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner, err := auth.BootstrapFirstOwner(ctx, identity.BootstrapInput{Email: "stages-export@example.com", Password: "long-enough-password", WorkspaceName: "Test"}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	actor, err := auth.Authorize(ctx, owner.UserID, owner.WorkspaceID, identity.WorkspaceRead)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	insert := func(query string, args ...any) int64 {
+		t.Helper()
+		var key int64
+		if err := db.QueryRowContext(ctx, query, args...).Scan(&key); err != nil {
+			t.Fatal(err)
+		}
+		return key
+	}
+	stage := insert(`INSERT INTO engagement_stages (workspace_id, name, kind, position) VALUES (?, 'Open', 'open', 1) RETURNING id`, owner.WorkspaceID)
+	client := insert(`INSERT INTO clients (workspace_id, created_by_user_id, display_name, version, created_at, updated_at) VALUES (?, ?, 'Client', 1, ?, ?) RETURNING id`, owner.WorkspaceID, owner.UserID, now, now)
+	engagement := insert(`INSERT INTO engagements (workspace_id, client_id, stage_id) VALUES (?, ?, ?) RETURNING id`, owner.WorkspaceID, client, stage)
+	otherWorkspace := insert(`INSERT INTO workspaces (name, locale, created_at) VALUES ('Other', 'en', ?) RETURNING id`, now)
+	otherStage := insert(`INSERT INTO engagement_stages (workspace_id, name, kind, position) VALUES (?, 'Other', 'open', 1) RETURNING id`, otherWorkspace)
+	source := clientSourceFunc(func(context.Context, *sql.Tx, identity.Principal, identity.WorkspaceID, int) (ClientExport, error) {
+		return ClientExport{}, nil
+	})
+	exporter := NewService(db, config.SQLite, auth, 100, 1<<20, source)
+	if _, err := exporter.Export(ctx, actor, owner.WorkspaceID, identity.AuditContext{}); err != nil {
+		t.Fatalf("valid stage: %v", err)
+	}
+	token, err := auth.CreateAPIToken(ctx, actor, "no stages", []identity.Permission{"exports:create", "clients:read", "engagements:read"}, nil, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	scoped, err := auth.AuthenticateAPIToken(ctx, token.Secret, "exports:create", identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := exporter.Export(ctx, scoped, owner.WorkspaceID, identity.AuditContext{}); !errors.Is(err, identity.ErrForbidden) {
+		t.Fatalf("hidden stage: %v", err)
+	}
+	foreignFile := insert(`INSERT INTO files (workspace_id, owner_user_id, object_key, original_name, size, status, created_at, updated_at) VALUES (?, ?, 'foreign-file', 'document.txt', 1, 'ready', ?, ?) RETURNING id`, otherWorkspace, owner.UserID, now, now)
+	if _, err := db.ExecContext(ctx, `UPDATE engagements SET agreement_file_id = ? WHERE id = ?`, foreignFile, engagement); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := exporter.Export(ctx, actor, owner.WorkspaceID, identity.AuditContext{}); !errors.Is(err, identity.ErrForbidden) {
+		t.Fatalf("foreign agreement file: %v", err)
+	}
+	if err := auth.UpdateAPITokenScopes(ctx, actor, token.ID, []identity.Permission{"exports:create", "clients:read", "engagements:read", "engagement_stages:read"}, identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	scoped, err = auth.AuthenticateAPIToken(ctx, token.Secret, "exports:create", identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := exporter.Export(ctx, scoped, owner.WorkspaceID, identity.AuditContext{})
+	if err != nil {
+		t.Fatalf("redacted agreement file: %v", err)
+	}
+	var result Export
+	if err := json.Unmarshal(data, &result); err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Engagements) != 1 || result.Engagements[0].AgreementFileID != nil {
+		t.Fatalf("agreement file not redacted: %+v", result.Engagements)
+	}
+	if _, err := db.ExecContext(ctx, `UPDATE engagements SET agreement_file_id = NULL WHERE id = ?`, engagement); err != nil {
+		t.Fatal(err)
+	}
+	// Simulate legacy rows written without the composite workspace foreign keys.
+	if _, err := db.ExecContext(ctx, `PRAGMA foreign_keys = OFF`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx, `UPDATE engagements SET stage_id = ? WHERE id = ?`, otherStage, engagement); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := exporter.Export(ctx, actor, owner.WorkspaceID, identity.AuditContext{}); !errors.Is(err, identity.ErrForbidden) {
+		t.Fatalf("foreign stage: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `UPDATE engagements SET stage_id = ? WHERE id = ?`, stage, engagement); err != nil {
+		t.Fatal(err)
+	}
+	insert(`INSERT INTO engagement_stage_history (workspace_id, engagement_id, actor_user_id, from_stage_id, to_stage_id, created_at) VALUES (?, ?, ?, ?, ?, ?) RETURNING id`, owner.WorkspaceID, engagement, owner.UserID, otherStage, stage, now)
+	if _, err := exporter.Export(ctx, actor, owner.WorkspaceID, identity.AuditContext{}); !errors.Is(err, identity.ErrForbidden) {
+		t.Fatalf("foreign history stage: %v", err)
+	}
+}
+
 func TestEngagementExportFiltersParentsAndHistoryBeforeLimit(t *testing.T) {
 	ctx := context.Background()
 	db, err := database.Open(ctx, config.Database{Driver: config.SQLite, SQLitePath: ":memory:", MaxOpenConns: 1, MaxIdleConns: 1})

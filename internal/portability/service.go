@@ -184,32 +184,56 @@ func (s *Service) Export(
 	audit identity.AuditContext,
 ) ([]byte, error) {
 	catalog, catalogErr := s.identity.ListWorkspaceRoleCatalog(ctx, actor)
+	if catalogErr != nil && !errors.Is(catalogErr, identity.ErrForbidden) {
+		return nil, catalogErr
+	}
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil {
 		return nil, err
 	}
 	defer tx.Rollback()
 	exportPlan, err := s.identity.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, "exports:create")
-	if err != nil || !exportPlan.Allows(identity.ResourceAttributes{}) {
+	if err != nil {
+		return nil, err
+	}
+	if !exportPlan.Allows(identity.ResourceAttributes{}) {
 		return nil, identity.ErrForbidden
 	}
-	access := func(permission identity.Permission) identity.ResourceAccessPlan {
+	plans := make(map[identity.Permission]identity.ResourceAccessPlan)
+	access := func(permission identity.Permission) error {
 		plan, err := s.identity.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, permission)
-		if err != nil {
-			plan, _ = s.identity.PlanOwnerRecoveryAccessInTx(ctx, tx, actor, workspaceID, permission)
+		if errors.Is(err, identity.ErrForbidden) {
+			plan, err = s.identity.PlanOwnerRecoveryAccessInTx(ctx, tx, actor, workspaceID, permission)
 		}
-		return plan
+		if err != nil && !errors.Is(err, identity.ErrForbidden) {
+			return err
+		}
+		plans[permission] = plan
+		return nil
 	}
-	membersRead := access("members:read").Allows(identity.ResourceAttributes{})
-	stagesRead := access("engagement_stages:read").Allows(identity.ResourceAttributes{})
-	auditRead := access("audit:read").Allows(identity.ResourceAttributes{})
-	workspaceRead := access("workspace:read").Allows(identity.ResourceAttributes{})
-	clientPlan := access("clients:read")
-	engagementPlan := access("engagements:read")
-	fileRead := access("files:read").Allows(identity.ResourceAttributes{})
+	for _, permission := range []identity.Permission{"members:read", "engagement_stages:read", "audit:read", "workspace:read", "clients:read", "engagements:read", "files:read"} {
+		if err := access(permission); err != nil {
+			return nil, err
+		}
+	}
+	membersRead := plans["members:read"].Allows(identity.ResourceAttributes{})
+	stagesRead := plans["engagement_stages:read"].Allows(identity.ResourceAttributes{})
+	auditRead := plans["audit:read"].Allows(identity.ResourceAttributes{})
+	workspaceRead := plans["workspace:read"].Allows(identity.ResourceAttributes{})
+	clientPlan := plans["clients:read"]
+	engagementPlan := plans["engagements:read"]
+	fileRead := plans["files:read"].Allows(identity.ResourceAttributes{})
 	safeAudit := catalogErr == nil && len(catalog) > 0
 	for _, entry := range catalog {
-		safeAudit = safeAudit && access(entry.Permission).Allows(identity.ResourceAttributes{})
+		if !safeAudit {
+			break
+		}
+		if _, ok := plans[entry.Permission]; !ok {
+			if err := access(entry.Permission); err != nil {
+				return nil, err
+			}
+		}
+		safeAudit = plans[entry.Permission].Allows(identity.ResourceAttributes{})
 	}
 	result := Export{
 		FormatVersion: FormatVersion, ExportedAt: s.now().UTC(),
@@ -277,16 +301,36 @@ func (s *Service) Export(
 		if err != nil {
 			return nil, err
 		}
+		stageIDs := make(map[string]bool, len(result.EngagementStages))
+		for _, stage := range result.EngagementStages {
+			stageIDs[stage.ID] = true
+		}
+		validStage := func(stageID string) bool {
+			return stagesRead && (stageIDs[stageID] || len(result.EngagementStages) > s.maxRecords)
+		}
 		for i := range section.Engagements {
 			e := &section.Engagements[i]
-			if !stagesRead {
-				e.StageID = ""
+			if !validStage(e.StageID) {
+				return nil, identity.ErrForbidden
 			}
 			if !membersRead && e.AssigneeID != nil && *e.AssigneeID != actor.UserID {
 				e.AssigneeID = nil
 			}
 			if !fileRead {
 				e.AgreementFileID = nil
+			} else if e.AgreementFileID != nil {
+				key, err := id.DecodeKey(id.TypeFile, *e.AgreementFileID)
+				if err != nil {
+					return nil, identity.ErrForbidden
+				}
+				var found int
+				err = s.queryRow(ctx, tx, `SELECT 1 FROM files WHERE workspace_id = ? AND id = ? AND status = 'ready'`, workspaceID, key).Scan(&found)
+				if errors.Is(err, sql.ErrNoRows) {
+					return nil, identity.ErrForbidden
+				}
+				if err != nil {
+					return nil, err
+				}
 			}
 		}
 		for i := range section.EngagementNextActions {
@@ -309,8 +353,8 @@ func (s *Service) Export(
 			if !membersRead && h.ActorUserID != actor.UserID {
 				h.ActorUserID = 0
 			}
-			if !stagesRead {
-				h.FromStageID, h.ToStageID = "", ""
+			if !validStage(h.FromStageID) || !validStage(h.ToStageID) {
+				return nil, identity.ErrForbidden
 			}
 		}
 		result.ClientExport = &section
