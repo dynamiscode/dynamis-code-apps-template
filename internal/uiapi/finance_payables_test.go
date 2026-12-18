@@ -80,6 +80,19 @@ func TestPayableRESTExactMoneyAndCSRF(t *testing.T) {
 	if err = json.Unmarshal(response.Body.Bytes(), &detail); err != nil || detail.Payable.OutstandingMinor != "9007199254740993" || len(detail.Revisions) != 1 || detail.Revisions[0].AmountMinor != "9007199254740993" {
 		t.Fatalf("exact response: %s %v", response.Body.String(), err)
 	}
+	account, err := service.Create(ctx, actor, owner.WorkspaceID, finance.CreateInput{Name: "Bank", Currency: "USD", OpeningAmount: "100.00", Locale: "en", OpeningOn: "2020-01-01", OpeningReference: "Opening", OperationKey: "account"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	payment := fmt.Sprintf(`{"accountId":%q,"categoryId":%q,"amount":"10.00","currency":"USD","effectiveOn":"2021-02-01","reason":"Historical payment","methodId":"cash","operationKey":"payment","expectedOutstandingMinor":"9007199254740993","expectedAccountBalanceMinor":"10000","expectedAccountRevision":"1"}`, account.ID.String(), category.ID.String())
+	response = send("POST", path+"/"+created.ID+"/payments", payment, session.CSRFSecret)
+	if response.Code != http.StatusCreated {
+		t.Fatalf("payment: %d %s", response.Code, response.Body.String())
+	}
+	response = send("GET", path+"/"+created.ID, "", "")
+	if err = json.Unmarshal(response.Body.Bytes(), &detail); response.Code != http.StatusOK || err != nil || detail.Payable.OutstandingMinor != "9007199254739993" {
+		t.Fatalf("payment exact remainder: %d %s %v", response.Code, response.Body.String(), err)
+	}
 	invalid := strings.Replace(strings.Replace(body, "90071992547409.93", "12.345", 1), "\"bill\"", "\"invalid\"", 1)
 	response = send("POST", path, invalid, session.CSRFSecret)
 	if response.Code != http.StatusUnprocessableEntity {

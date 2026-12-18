@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"example.com/dynamis-code/apps-template/internal/finance"
 	"example.com/dynamis-code/apps-template/internal/identity"
@@ -38,7 +39,7 @@ type payableView struct {
 }
 
 func payableJSON(p finance.Payable, locale string) payableView {
-	return payableView{strconv.FormatInt(p.ID, 10), p.SupplierID.String(), p.CategoryID.String(), transactions.FormatAmount(p.AmountMinor, p.Currency, locale), transactions.FormatAmount(p.OutstandingMinor, p.Currency, locale), strconv.FormatInt(p.OutstandingMinor, 10), p.Currency, p.EffectiveOn, p.DueOn, p.Status, p.Revision}
+	return payableView{strconv.FormatInt(p.ID, 10), p.SupplierID.String(), p.CategoryID.String(), strings.TrimPrefix(transactions.FormatAmount(p.AmountMinor, p.Currency, locale), p.Currency+" "), strings.TrimPrefix(transactions.FormatAmount(p.OutstandingMinor, p.Currency, locale), p.Currency+" "), strconv.FormatInt(p.OutstandingMinor, 10), p.Currency, p.EffectiveOn, p.DueOn, p.Status, p.Revision}
 }
 func payableID(raw string) (int64, error) {
 	id, err := strconv.ParseInt(raw, 10, 64)
@@ -110,7 +111,7 @@ func (h *Handler) payableDetail(w http.ResponseWriter, r *http.Request) {
 	}
 	history := make([]paymentView, 0, len(payments))
 	for _, v := range payments {
-		history = append(history, paymentView{strconv.FormatInt(v.ID, 10), v.AccountID.String(), transactions.FormatAmount(v.AmountMinor, p.Currency, locale), v.EffectiveOn, v.Corrected, v.Reason, v.CreatedAt})
+		history = append(history, paymentView{strconv.FormatInt(v.ID, 10), v.AccountID.String(), strings.TrimPrefix(transactions.FormatAmount(v.AmountMinor, p.Currency, locale), p.Currency+" "), v.EffectiveOn, v.Corrected, v.Reason, v.CreatedAt})
 	}
 	_, payErr := h.identity.Authorize(r.Context(), session.UserID, workspace, "payables:create")
 	_, accountErr := h.identity.Authorize(r.Context(), session.UserID, workspace, "finance_accounts:update")
