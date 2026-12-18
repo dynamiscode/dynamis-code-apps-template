@@ -104,6 +104,9 @@ type Handler struct {
 	catalog               workspaceCatalogService
 	catalogCurrencies     workspaceCatalogCurrencies
 {{end}}
+{{if .Inventory}}
+	inventory             inventoryService
+{{end}}
 {{if .Transactions}}
 	paymentMethods        paymentMethodService
 	transactions          transactionService
@@ -380,6 +383,13 @@ func newHandler(auth *identity.Service,{{if .Clients}} eng *engagement.Service,{
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/files/{fileId}/versions/{versionFileId}/content", h.fileVersionDownload)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/files/{fileId}/operation/cancel", h.fileVersionCancelUpload)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/files/{fileId}/operation/acknowledge", h.fileVersionAcknowledgeUpload)
+	}
+{{end}}
+{{if .Inventory}}
+	if h.inventory != nil {
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/catalog/{entryId}/stock", h.inventoryStock)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/catalog/{entryId}/stock/enable", h.inventoryEnable)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/catalog/{entryId}/stock/adjustments", h.inventoryAdjust)
 	}
 {{end}}
 {{if .Catalog}}

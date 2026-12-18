@@ -58,6 +58,8 @@ import (
 	financemigrations "{{.Module}}/internal/appmodules/finance/migrations"
 	domainfinance "{{.Module}}/internal/finance"
 	"{{.Module}}/internal/platform/secretbox"
+{{end}}{{if .Inventory}}	inventorymigrations "{{.Module}}/internal/appmodules/inventory/migrations"
+	"{{.Module}}/internal/inventory"
 {{end}})
 
 func Compose(baseServices *base.Services{{if .Agent}}, agentConfig config.AgentConfig{{end}}{{if .Files}}, filesConfig config.FilesConfig{{end}}{{if .Clients}}, clientsConfig config.ClientsConfig{{end}}{{if .AI}}, aiConfig config.AIConfig{{end}}) error {
@@ -112,6 +114,8 @@ func Compose(baseServices *base.Services{{if .Agent}}, agentConfig config.AgentC
 	stripeKeys := secretbox.New(baseServices.Config.Encryption.Keys, baseServices.Config.Encryption.Primary)
 	stripeService := domainfinance.NewStripeService(baseServices.DB, baseServices.Identity, &stripeKeys)
 	coreServices.Portability.AddSource(stripeService)
+{{end}}{{if .Inventory}}	inventoryService := inventory.NewService(baseServices.DB, baseServices.Identity)
+	coreServices.Portability.AddSource(inventoryService)
 {{end}}
 	useCaseRegistry := usecases.NewRegistry()
 	for _, declaration := range identity.PermissionDeclarations() {
@@ -316,6 +320,7 @@ func Compose(baseServices *base.Services{{if .Agent}}, agentConfig config.AgentC
 		uiapi.WithEngagementsList(clientServices.Engagement),
 		uiapi.WithEngagementDetail(clientServices.Engagement, clientServices.Clients{{if .Files}}, fileServices.Files{{end}}),
 {{end}}{{if .Catalog}}		uiapi.WithCatalog(catalogServices.Catalog, coreServices.Currency),
+{{end}}{{if .Inventory}}		uiapi.WithInventory(inventoryService),
 {{end}}{{if .Transactions}}		uiapi.WithPaymentMethods(transactionServices.Transactions),
 		uiapi.WithTransactionSettings(transactionServices.Transactions),
 		uiapi.WithExpenseCategories(transactionServices.Transactions),
@@ -360,6 +365,7 @@ func Migrations() []database.MigrationSource {
 {{end}}{{if .GroupSessions}}		groupsessionmigrations.Migrations(),
 {{end}}{{if .Transactions}}		transactionmigrations.Migrations(),
 {{end}}{{if .Finance}}		financemigrations.Migrations(),
+{{end}}{{if .Inventory}}		inventorymigrations.Migrations(),
 {{end}}	}
 }
 
