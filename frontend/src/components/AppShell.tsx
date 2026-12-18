@@ -42,7 +42,7 @@ const LABELS = createLabels({
     notifications: 'Notifications', language: 'Language settings', security: 'Security', sessions: 'Sessions',
     switchWorkspace: 'Switch workspace', signOut: 'Sign out', breadcrumb: 'Breadcrumb', busy: 'Working…',
     catalog: 'Catalog', clients: 'Clients', engagements: 'Engagements', actionQueue: 'Action queue', reviewCases: 'Review cases', files: 'Files',
-    scheduling: 'Scheduling', transactions: 'Transactions', webhooks: 'Webhooks', tokens: 'API tokens',
+    scheduling: 'Scheduling', transactions: 'Transactions', financeAccounts: 'Accounts', webhooks: 'Webhooks', tokens: 'API tokens',
     provisioning: 'Provisioning (SCIM)', invitations: 'Invitations', roles: 'Roles', role: 'Role', newRole: 'New role', new: 'New', general: 'General',
     email: 'Email', currencies: 'Currencies', intake: 'Intake', managed: 'Managed workspaces',
     askAI: 'Ask AI', ai: 'AI preferences', conversations: 'Conversations',
@@ -54,7 +54,7 @@ const LABELS = createLabels({
     notifications: 'Notificaciones', language: 'Configuración de idioma', security: 'Seguridad', sessions: 'Sesiones',
     switchWorkspace: 'Cambiar espacio de trabajo', signOut: 'Cerrar sesión', breadcrumb: 'Ruta de navegación', busy: 'Trabajando…',
     catalog: 'Catálogo', clients: 'Clientes', engagements: 'Compromisos', actionQueue: 'Cola de acciones', reviewCases: 'Casos de revisión', files: 'Archivos',
-    scheduling: 'Programación', transactions: 'Transacciones', webhooks: 'Webhooks', tokens: 'Tokens de API',
+    scheduling: 'Programación', transactions: 'Transacciones', financeAccounts: 'Cuentas', webhooks: 'Webhooks', tokens: 'Tokens de API',
     provisioning: 'Aprovisionamiento (SCIM)', invitations: 'Invitaciones', roles: 'Roles', role: 'Rol', newRole: 'Nuevo rol', new: 'Nuevo', general: 'General',
     email: 'Correo electrónico', currencies: 'Monedas', intake: 'Admisión', managed: 'Espacios gestionados',
     askAI: 'Preguntar a IA', ai: 'Preferencias de IA', conversations: 'Conversaciones',
@@ -487,7 +487,7 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
     { heading: labels.work!, group: 1 },
     { heading: labels.business!, group: 2 },
     { heading: labels.configure!, group: 3 },
-  ].map((group) => ({ ...group, links: workspaceLinks.filter((link) => link.group === group.group) })).filter((group) => group.links.length > 0)
+  ].map((group) => ({ ...group, links: workspaceLinks.filter((link) => link.group === group.group) })).filter((group) => group.links.length > 0 || (group.group === 2 && current && features.has('finance') && (can('finance_accounts:read') || can('finance_accounts:create'))))
 
   // Panel swap (P1): /settings/** shows SettingsNav, /account/** the
   // account subnav — never both panels, so each visible nav context
@@ -631,6 +631,7 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
                   <h2 className={navHeadingClass}>{group.heading}</h2>
                   <ul className={cn('w-full list-none p-0', navListClass)}>
                     <NavList links={group.links} onSelect={closeSidebar} />
+                    {group.group === 2 && current && features.has('finance') && (can('finance_accounts:read') || can('finance_accounts:create')) && <NavLink href={`/workspaces/${current.id}/finance/accounts`} onClick={closeSidebar} active={pathname.startsWith(`/workspaces/${current.id}/finance/accounts`)} icon={ArrowLeftRight}>{labels.financeAccounts}</NavLink>}
                   </ul>
                 </div>
               ))}

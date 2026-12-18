@@ -13241,6 +13241,72 @@
         }
       }
     },
+    "/public/client-email-verification/{workspaceId}": {
+      "post": {
+        "operationId": "completeClientEmailVerification",
+        "security": [{ "ServiceCredential": [] }],
+        "parameters": [
+          { "name": "workspaceId", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "Origin", "in": "header", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": {
+            "type": "object", "required": ["code"],
+            "properties": { "code": { "type": "string" } }
+          } } }
+        },
+        "responses": {
+          "200": { "description": "The code was consumed", "content": { "application/json": { "schema": {
+            "type": "object", "required": ["verified"], "properties": { "verified": { "type": "boolean" } }
+          } } } },
+          "422": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
+    "/workspaces/{workspaceId}/clients/{clientId}/email-verification": {
+      "get": {
+        "operationId": "getClientEmailVerification",
+        "security": [{ "ServiceCredential": [], "SessionCookie": [] }],
+        "parameters": [
+          { "name": "workspaceId", "in": "path", "required": true, "schema": { "type": "integer" } },
+          { "name": "clientId", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "Current email verification state", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ClientEmailVerification" } } } },
+          "401": { "$ref": "#/components/responses/Problem" },
+          "403": { "$ref": "#/components/responses/Problem" },
+          "404": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
+    "/workspaces/{workspaceId}/clients/{clientId}/email-verification/{action}": {
+      "post": {
+        "operationId": "manageClientEmailVerification",
+        "security": [{ "ServiceCredential": [], "SessionCookie": [] }],
+        "parameters": [
+          { "name": "workspaceId", "in": "path", "required": true, "schema": { "type": "integer" } },
+          { "name": "clientId", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "action", "in": "path", "required": true, "schema": { "type": "string", "enum": ["send", "attest"] } },
+          { "name": "Origin", "in": "header", "required": true, "schema": { "type": "string" } },
+          { "name": "X-CSRF-Token", "in": "header", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": { "application/json": { "schema": {
+            "type": "object", "properties": { "evidence": { "type": "string" } }
+          } } }
+        },
+        "responses": {
+          "200": { "description": "Action completed", "content": { "application/json": { "schema": {
+            "type": "object", "required": ["completed"], "properties": { "completed": { "type": "boolean" } }
+          } } } },
+          "401": { "$ref": "#/components/responses/Problem" },
+          "403": { "$ref": "#/components/responses/Problem" },
+          "422": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
     "/workspaces/{workspaceId}/clients/{clientId}/detail": {
       "get": {
         "operationId": "getClientDetail",
@@ -28042,6 +28108,16 @@
           }
         }
       },
+      "ClientEmailVerification": {
+        "type": "object",
+        "required": ["verified", "method", "verifiedAt", "challengeState"],
+        "properties": {
+          "verified": { "type": "boolean" },
+          "method": { "type": "string" },
+          "verifiedAt": { "type": ["string", "null"], "format": "date-time" },
+          "challengeState": { "type": "string" }
+        }
+      },
       "ClientDetailContext": {
         "type": "object",
         "required": [
@@ -28049,6 +28125,8 @@
           "locale",
           "client",
           "canUpdate",
+          "emailVerification",
+          "canVerifyEmail",
           "canArchive",
           "canRestore",
           "canManageFields",
@@ -28074,6 +28152,12 @@
             "$ref": "#/components/schemas/ClientDetailClient"
           },
           "canUpdate": {
+            "type": "boolean"
+          },
+          "emailVerification": {
+            "oneOf": [{ "$ref": "#/components/schemas/ClientEmailVerification" }, { "type": "null" }]
+          },
+          "canVerifyEmail": {
             "type": "boolean"
           },
           "canArchive": {
