@@ -272,6 +272,7 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 	mux.HandleFunc("POST "+prefix+"/intake/submit", h.publicIntakeSubmit)
 	if eng != nil {
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/home", h.workspaceHome)
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/engagements/{engagementId}/intake-offering", h.engagementIntakeOffering)
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/engagement-stages", h.engagementStagesContext)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/engagement-stages", h.createEngagementStage)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/engagement-stages/batch", h.createEngagementStageConfiguration)

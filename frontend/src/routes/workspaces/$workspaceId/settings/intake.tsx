@@ -292,6 +292,26 @@ function IntakeSettingsContent({ routeWorkspaceId }: { routeWorkspaceId: number 
         </div>
       </section>
 
+      {context.offerings?.length ? <section aria-labelledby="intake-offerings-title" className={panelVariants({ className: 'p-0' })}>
+        <div className="flex flex-col gap-2 p-6 sm:p-8">
+          <h2 id="intake-offerings-title" className={headingSectionClass}>Public offerings</h2>
+          <p>Only published price options appear on the request form. Requests are not purchases.</p>
+          <ul>{context.offerings.map((item) => <li key={`${item.entryId}-${item.priceId}`} className="mt-4">
+            <p><strong>{item.name}</strong> — {item.variant}: {item.mode === 'manual' ? 'Price on request' : item.amount === null ? 'Price unavailable' : `${item.amount} ${item.currency}`}</p>
+            {item.eligibility ? <p>{item.eligibility}</p> : null}
+            <p>{item.published ? 'Published' : 'Not published'}</p>
+            <form method="post">
+              <CsrfHidden token={csrfToken} />
+              <input type="hidden" name="locale" value={locale} />
+              <input type="hidden" name="entryId" value={item.entryId} />
+              <input type="hidden" name="priceId" value={item.priceId} />
+              <input type="hidden" name="published" value={item.published ? 'false' : 'true'} />
+              <Button type="submit" name="action" value="offering" variant="outline" className="min-h-11">{item.published ? 'Unpublish' : 'Publish'}</Button>
+            </form>
+          </li>)}</ul>
+        </div>
+      </section> : null}
+
       <section aria-labelledby="intake-consent-title" className={panelVariants({ className: 'p-0' })}>
         <div className="flex flex-col gap-2 p-6 sm:p-8">
           <h2 id="intake-consent-title" className={headingSectionClass}>{labels.consent}</h2>

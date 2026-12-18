@@ -10,8 +10,58 @@ import (
 	"example.com/dynamis-code/apps-template/internal/platform/database"
 )
 
-func TestTimelineSQLite(t *testing.T)   { exerciseTimeline(t, newFixture(t)) }
-func TestTimelinePostgres(t *testing.T) { exerciseTimeline(t, newPostgresFixture(t)) }
+func TestTimelineSQLite(t *testing.T)           { exerciseTimeline(t, newFixture(t)) }
+func TestTimelinePostgres(t *testing.T)         { exerciseTimeline(t, newPostgresFixture(t)) }
+func TestRecordedMessagesSQLite(t *testing.T)   { exerciseRecordedMessages(t, newFixture(t)) }
+func TestRecordedMessagesPostgres(t *testing.T) { exerciseRecordedMessages(t, newPostgresFixture(t)) }
+
+func exerciseRecordedMessages(t *testing.T, f fixture) {
+	t.Helper()
+	ctx, ws, audit := f.ctx, f.workspaceID, identity.AuditContext{}
+	client, err := f.service.Create(ctx, f.owner, ws, Input{DisplayName: "Conversation"}, audit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old, err := f.service.AddTimelineEntry(ctx, f.owner, ws, client.ID, TimelineInput{Type: "note", Text: "Earlier"}, audit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	input := TimelineInput{Type: "message", Direction: "incoming", Channel: "email", Text: "Hello", RequestKey: "message-1", CorrectsID: &old.ID}
+	first, err := f.service.AddTimelineEntry(ctx, f.owner, ws, client.ID, input, audit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	retry, err := f.service.AddTimelineEntry(ctx, f.owner, ws, client.ID, input, audit)
+	if err != nil || retry.ID != first.ID {
+		t.Fatalf("retry = %+v, %v", retry, err)
+	}
+	input.Text = "Different"
+	if _, err := f.service.AddTimelineEntry(ctx, f.owner, ws, client.ID, input, audit); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("mismatched retry: %v", err)
+	}
+	for _, bad := range []TimelineInput{
+		{Type: "message", Channel: "email", Text: "x", RequestKey: "a"},
+		{Type: "message", Direction: "incoming", Text: "x", RequestKey: "b"},
+		{Type: "message", Direction: "outgoing", Channel: "email", Text: " ", RequestKey: "c"},
+		{Type: "message", Direction: "outgoing", Channel: "email", Text: "x"},
+	} {
+		if _, err := f.service.AddTimelineEntry(ctx, f.owner, ws, client.ID, bad, audit); !errors.Is(err, ErrInvalidInput) {
+			t.Fatalf("invalid message %+v: %v", bad, err)
+		}
+	}
+	input = TimelineInput{Type: "message", Direction: "outgoing", Channel: "phone", Text: "Response", RequestKey: "message-2"}
+	if _, err := f.service.AddTimelineEntry(ctx, forgedPrincipal(f.viewer), ws, client.ID, input, audit); !errors.Is(err, identity.ErrForbidden) {
+		t.Fatalf("read-only writer: %v", err)
+	}
+	last, err := f.service.AddTimelineEntry(ctx, f.owner, ws, client.ID, input, audit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entries, err := f.service.ListTimelineEntries(ctx, f.viewer, ws, client.ID)
+	if err != nil || len(entries) != 3 || entries[0].ID != old.ID || entries[0].Direction != "" || entries[1].ID != first.ID || entries[1].Direction != "incoming" || entries[1].CorrectsID == nil || *entries[1].CorrectsID != old.ID || entries[2].ID != last.ID || entries[2].Direction != "outgoing" {
+		t.Fatalf("history = %+v, %v", entries, err)
+	}
+}
 
 func exerciseTimeline(t *testing.T, f fixture) {
 	t.Helper()

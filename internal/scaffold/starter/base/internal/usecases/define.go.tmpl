@@ -12,7 +12,8 @@ import (
 
 // Define registers a typed use case. Input and output JSON schemas are derived
 // from TIn and TOut at composition time, so every surface consumes the same
-// contract without hand-maintained schema copies.
+// contract without hand-maintained schema copies. An output type may supply
+// OutputJSONSchema when its JSON encoding includes extensible fields.
 func Define[TIn, TOut any](meta Meta, handler Handler[TIn, TOut], options ...Option) (*Descriptor, error) {
 	if handler == nil {
 		return nil, fmt.Errorf("use case %q: handler is required", meta.ID)
@@ -21,7 +22,15 @@ func Define[TIn, TOut any](meta Meta, handler Handler[TIn, TOut], options ...Opt
 	if err != nil {
 		return nil, fmt.Errorf("use case %q input schema: %w", meta.ID, err)
 	}
-	outputSchema, err := schemaFor[TOut]()
+	var outputSchema json.RawMessage
+	var output TOut
+	if custom, ok := any(output).(interface {
+		OutputJSONSchema() (json.RawMessage, error)
+	}); ok {
+		outputSchema, err = custom.OutputJSONSchema()
+	} else {
+		outputSchema, err = schemaFor[TOut]()
+	}
 	if err != nil {
 		return nil, fmt.Errorf("use case %q output schema: %w", meta.ID, err)
 	}

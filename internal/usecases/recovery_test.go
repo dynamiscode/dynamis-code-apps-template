@@ -14,9 +14,14 @@ type recoveryAuthorizer struct {
 	allowed       map[identity.Permission]bool
 	recovery      map[identity.Permission]bool
 	recoveryCalls []identity.Permission
+	normalErr     error
+	recoveryErr   error
 }
 
 func (a *recoveryAuthorizer) PlanResourceAccess(_ context.Context, actor identity.Principal, _ identity.WorkspaceID, permission identity.Permission) (identity.ResourceAccessPlan, error) {
+	if a.normalErr != nil {
+		return identity.ResourceAccessPlan{}, a.normalErr
+	}
 	if !a.allowed[permission] {
 		return identity.ResourceAccessPlan{}, identity.ErrForbidden
 	}
@@ -25,6 +30,9 @@ func (a *recoveryAuthorizer) PlanResourceAccess(_ context.Context, actor identit
 
 func (a *recoveryAuthorizer) PlanOwnerRecoveryAccess(_ context.Context, actor identity.Principal, _ identity.WorkspaceID, permission identity.Permission) (identity.ResourceAccessPlan, error) {
 	a.recoveryCalls = append(a.recoveryCalls, permission)
+	if a.recoveryErr != nil {
+		return identity.ResourceAccessPlan{}, a.recoveryErr
+	}
 	if !a.recovery[permission] {
 		return identity.ResourceAccessPlan{}, identity.ErrForbidden
 	}
@@ -101,6 +109,27 @@ func TestKernelOwnerRecoveryFallbackOnlyWhenNormalAccessFails(t *testing.T) {
 	}
 	if calls != 2 || len(denied.recoveryCalls) != 1 {
 		t.Fatalf("denied recovery ran handler: calls=%d recovery=%v", calls, denied.recoveryCalls)
+	}
+
+	databaseErr := errors.New("database unavailable")
+	for _, test := range []struct {
+		name         string
+		auth         *recoveryAuthorizer
+		wantRecovery int
+	}{
+		{name: "normal", auth: &recoveryAuthorizer{normalErr: databaseErr}},
+		{name: "recovery", auth: &recoveryAuthorizer{recoveryErr: databaseErr}, wantRecovery: 1},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			kernel, err := usecases.NewKernel(registry, test.auth)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = kernel.Execute(context.Background(), request)
+			if !errors.Is(err, databaseErr) || errors.Is(err, usecases.ErrForbidden) || len(test.auth.recoveryCalls) != test.wantRecovery {
+				t.Fatalf("error=%v recovery calls=%v", err, test.auth.recoveryCalls)
+			}
+		})
 	}
 
 	// Authorizers without the optional extension cannot broaden access.

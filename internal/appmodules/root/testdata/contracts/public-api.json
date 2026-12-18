@@ -27,6 +27,12 @@
           "email": {
             "type": "string"
           },
+          "entryId": {
+            "type": "integer"
+          },
+          "entryRevision": {
+            "type": "integer"
+          },
           "name": {
             "type": "string"
           },
@@ -34,6 +40,15 @@
             "type": "string"
           },
           "phone": {
+            "type": "string"
+          },
+          "priceId": {
+            "type": "integer"
+          },
+          "priceRevision": {
+            "type": "integer"
+          },
+          "requestKey": {
             "type": "string"
           },
           "token": {
@@ -1760,6 +1775,12 @@
               "string"
             ]
           },
+          "direction": {
+            "type": "string"
+          },
+          "requestKey": {
+            "type": "string"
+          },
           "text": {
             "type": "string"
           },
@@ -2836,7 +2857,6 @@
         "type": "object"
       },
       "outputSchema": {
-        "additionalProperties": false,
         "properties": {
           "auditEvents": {
             "items": {
@@ -2860,17 +2880,7 @@
                 "id": {
                   "type": "string"
                 },
-                "metadata": {
-                  "items": {
-                    "maximum": 255,
-                    "minimum": 0,
-                    "type": "integer"
-                  },
-                  "type": [
-                    "null",
-                    "array"
-                  ]
-                },
+                "metadata": true,
                 "outcome": {
                   "type": "string"
                 },
@@ -2887,7 +2897,7 @@
                   "type": "string"
                 },
                 "workspaceId": {
-                  "type": "integer"
+                  "type": "string"
                 }
               },
               "required": [
@@ -2963,7 +2973,7 @@
                   "type": "string"
                 },
                 "workspaceId": {
-                  "type": "integer"
+                  "type": "string"
                 }
               },
               "required": [
@@ -2974,6 +2984,61 @@
                 "archivedAt",
                 "createdAt",
                 "updatedAt"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "clientTimeline": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "authorId": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "channel": {
+                  "type": "string"
+                },
+                "clientId": {
+                  "type": "string"
+                },
+                "correctsId": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "createdAt": {
+                  "type": "string"
+                },
+                "direction": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "text": {
+                  "type": "string"
+                },
+                "type": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "clientId",
+                "authorId",
+                "type",
+                "channel",
+                "text",
+                "correctsId",
+                "createdAt"
               ],
               "type": "object"
             },
@@ -2998,7 +3063,7 @@
                 "createdByUserId": {
                   "type": [
                     "null",
-                    "integer"
+                    "string"
                   ]
                 },
                 "customValues": {
@@ -3038,7 +3103,7 @@
                   "type": "integer"
                 },
                 "workspaceId": {
-                  "type": "integer"
+                  "type": "string"
                 }
               },
               "required": [
@@ -3071,7 +3136,7 @@
                 "actorUserId": {
                   "type": [
                     "null",
-                    "integer"
+                    "string"
                   ]
                 },
                 "createdAt": {
@@ -3089,7 +3154,7 @@
                 "ownerId": {
                   "type": [
                     "null",
-                    "integer"
+                    "string"
                   ]
                 },
                 "text": {
@@ -3125,7 +3190,7 @@
                 "ownerId": {
                   "type": [
                     "null",
-                    "integer"
+                    "string"
                   ]
                 },
                 "text": {
@@ -3154,7 +3219,7 @@
               "additionalProperties": false,
               "properties": {
                 "actorUserId": {
-                  "type": "integer"
+                  "type": "string"
                 },
                 "createdAt": {
                   "type": "string"
@@ -3236,7 +3301,7 @@
                 "assigneeId": {
                   "type": [
                     "null",
-                    "integer"
+                    "string"
                   ]
                 },
                 "clientId": {
@@ -3316,7 +3381,7 @@
                   "type": "string"
                 },
                 "userId": {
-                  "type": "integer"
+                  "type": "string"
                 }
               },
               "required": [
@@ -3363,13 +3428,6 @@
           "workspace",
           "members",
           "engagementStages",
-          "clients",
-          "clientFields",
-          "clientFieldOptions",
-          "engagements",
-          "engagementNextActions",
-          "engagementActionHistory",
-          "engagementStageHistory",
           "auditEvents",
           "excluded"
         ],

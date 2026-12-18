@@ -3,6 +3,7 @@ package mcpadapter_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 
@@ -11,6 +12,12 @@ import (
 	"example.com/dynamis-code/apps-template/internal/usecases/mcpadapter"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
+
+type failingAuthorizer struct{ err error }
+
+func (a failingAuthorizer) PlanResourceAccess(context.Context, identity.Principal, identity.WorkspaceID, identity.Permission) (identity.ResourceAccessPlan, error) {
+	return identity.ResourceAccessPlan{}, a.err
+}
 
 type allowAll struct{}
 
@@ -93,6 +100,94 @@ func TestMCPAdapterRegistersExposedToolsAndCallsKernel(t *testing.T) {
 	scopes := adapter.ToolPermissions()
 	if perms := scopes[descriptor.ID]; len(perms) != 1 || perms[0] != "clients:read" {
 		t.Fatalf("declared MCP permissions = %#v", scopes)
+	}
+}
+
+func TestMCPAdapterAuthorizationErrorsAreSafe(t *testing.T) {
+	const secret = "database-password-sensitive-sentinel"
+	for _, tc := range []struct {
+		name       string
+		authorizer usecases.Authorizer
+		resolveErr error
+		argument   string
+		want       string
+	}{
+		{name: "unexpected authorization failure", authorizer: failingAuthorizer{errors.New(secret)}, argument: "Ada", want: "internal"},
+		{name: "access denied", authorizer: failingAuthorizer{identity.ErrForbidden}, argument: "Ada", want: "forbidden"},
+		{name: "unexpected identity resolution failure", authorizer: allowAll{}, resolveErr: errors.New(secret), argument: "Ada", want: "internal"},
+		{name: "identity resolution denied", authorizer: allowAll{}, resolveErr: identity.ErrForbidden, argument: "Ada", want: "forbidden"},
+		{name: "validation failure", authorizer: allowAll{}, argument: "", want: "name is required"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			type input struct {
+				Name string `json:"name"`
+			}
+			type output struct {
+				Message string `json:"message"`
+			}
+			registry := usecases.NewRegistry()
+			descriptor, err := usecases.Define[input, output](usecases.Meta{
+				ID: "records_error_v1", Title: "Records", Description: "Read records.",
+				Permissions: []identity.Permission{"clients:read"}, PrincipalKinds: []usecases.PrincipalKind{usecases.PrincipalAPIToken},
+				Risk: usecases.RiskRead,
+			}, func(_ context.Context, _ usecases.Execution, in input) (usecases.Reply[output], error) {
+				if in.Name == "" {
+					return usecases.Reply[output]{}, errors.New("name is required")
+				}
+				return usecases.Reply[output]{Data: output{Message: in.Name}}, nil
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := registry.Register(descriptor); err != nil {
+				t.Fatal(err)
+			}
+			kernel, err := usecases.NewKernel(registry, tc.authorizer)
+			if err != nil {
+				t.Fatal(err)
+			}
+			adapter, err := mcpadapter.New(registry, kernel, usecases.Exposure{}, func(context.Context) (mcpadapter.Identity, error) {
+				if tc.resolveErr != nil {
+					return mcpadapter.Identity{}, tc.resolveErr
+				}
+				return mcpadapter.Identity{
+					Actor:       identity.Principal{UserID: 7, WorkspaceID: 3, Role: identity.Admin},
+					WorkspaceID: 3, PrincipalKind: usecases.PrincipalAPIToken,
+				}, nil
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			server := mcp.NewServer(&mcp.Implementation{Name: "test", Version: "1"}, nil)
+			if err := adapter.Register(server); err != nil {
+				t.Fatal(err)
+			}
+			serverTransport, clientTransport := mcp.NewInMemoryTransports()
+			serverSession, err := server.Connect(context.Background(), serverTransport, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer serverSession.Close()
+			client := mcp.NewClient(&mcp.Implementation{Name: "client", Version: "1"}, nil)
+			clientSession, err := client.Connect(context.Background(), clientTransport, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer clientSession.Close()
+			result, err := clientSession.CallTool(context.Background(), &mcp.CallToolParams{
+				Name: descriptor.ID, Arguments: map[string]any{"name": tc.argument},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			raw, err := json.Marshal(result)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !result.IsError || !strings.Contains(strings.ToLower(string(raw)), tc.want) || strings.Contains(string(raw), secret) {
+				t.Fatalf("tool error = %s", raw)
+			}
+		})
 	}
 }
 
