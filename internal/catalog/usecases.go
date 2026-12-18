@@ -666,7 +666,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 			Summary:   "Deleted catalog entry " + entryID.String() + ".",
 			Reference: &usecases.Reference{Type: "catalog_entry", ID: entryID.String()},
 		}, nil
-	}, usecases.WithPropose(func(_ context.Context, _ usecases.Execution, value any) (any, error) {
+	}, usecases.WithOwnerRecoveryAccess(identity.Permission("catalog_entries:delete")), usecases.WithPropose(func(_ context.Context, _ usecases.Execution, value any) (any, error) {
 		input := value.(catalogEntryInput)
 		entryID := ParseEntryID(input.EntryID)
 		if entryID <= 0 {

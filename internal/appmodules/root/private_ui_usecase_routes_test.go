@@ -802,3 +802,189 @@ func TestPrivateUIDeletionAndExportContractsThroughRegistry(t *testing.T) {
 		t.Fatalf("viewer export = %d %s", viewerExport.Code, viewerExport.Body.String())
 	}
 }
+
+func TestCatalogPageAndIndependentArchiveExposure(t *testing.T) {
+	for _, disabled := range []string{"", "catalog_archive_v1", "catalog_unarchive_v1"} {
+		t.Run(disabled, func(t *testing.T) {
+			if disabled != "" {
+				t.Setenv("USECASE_EXPOSURE_JSON", fmt.Sprintf(`{"disabledUseCases":[%q]}`, disabled))
+			}
+			f := newClientAuthorizationFixture(t, identity.Owner, false)
+			base := fmt.Sprintf("/_internal/ui/v1/workspaces/%d/catalog", f.a.id)
+			request := func(method, path, body string) *httptest.ResponseRecorder {
+				return serveMatrixWeb(f.app.Handler, f.actor, matrixRequest{method: method, path: path, body: body})
+			}
+			page := request(http.MethodGet, base+"/context", "")
+			var context struct {
+				CanArchive bool `json:"canArchive"`
+				CanRestore bool `json:"canRestore"`
+				Entries    []struct {
+					ID       string `json:"id"`
+					Archived bool   `json:"archived"`
+				} `json:"entries"`
+				Currencies []struct {
+					Code string `json:"code"`
+				} `json:"currencies"`
+			}
+			if page.Code != http.StatusOK || json.Unmarshal(page.Body.Bytes(), &context) != nil || len(context.Currencies) == 0 {
+				t.Fatalf("catalog context = %d %s", page.Code, page.Body.String())
+			}
+			if context.CanArchive != (disabled != "catalog_archive_v1") || context.CanRestore != (disabled != "catalog_unarchive_v1") {
+				t.Fatalf("archive facts = %+v", context)
+			}
+			created := request(http.MethodPost, base, fmt.Sprintf(`{"name":"Visit","price":{"currency":%q}}`, context.Currencies[0].Code))
+			var entry struct{ ID string `json:"id"` }
+			if created.Code != http.StatusCreated || json.Unmarshal(created.Body.Bytes(), &entry) != nil || entry.ID == "" {
+				t.Fatalf("create catalog = %d %s", created.Code, created.Body.String())
+			}
+			path := base + "/" + entry.ID
+			if disabled == "" {
+				incorrect := request(http.MethodPost, path+"/archive", `{"archived":false}`)
+				if incorrect.Code < 400 {
+					t.Fatalf("restore request archived entry: %d %s", incorrect.Code, incorrect.Body.String())
+				}
+			}
+			archive := request(http.MethodPost, path+"/archive", `{"archived":true}`)
+			if disabled == "catalog_archive_v1" {
+				if archive.Code != http.StatusNotFound {
+					t.Fatalf("disabled archive = %d %s", archive.Code, archive.Body.String())
+				}
+				if _, err := f.app.DB.Exec(`UPDATE catalog_entries SET archived_at = '2026-01-01T00:00:00Z' WHERE workspace_id = ? AND name = 'Visit'`, f.a.id); err != nil {
+					t.Fatal(err)
+				}
+			} else if archive.Code != http.StatusOK {
+				t.Fatalf("archive = %d %s", archive.Code, archive.Body.String())
+			}
+			restore := request(http.MethodPost, path+"/unarchive", `{}`)
+			if disabled == "catalog_unarchive_v1" {
+				if restore.Code != http.StatusNotFound {
+					t.Fatalf("disabled restore = %d %s", restore.Code, restore.Body.String())
+				}
+				return
+			}
+			if restore.Code != http.StatusOK {
+				t.Fatalf("restore = %d %s", restore.Code, restore.Body.String())
+			}
+			page = request(http.MethodGet, base+"/context", "")
+			if page.Code != http.StatusOK || json.Unmarshal(page.Body.Bytes(), &context) != nil || len(context.Entries) != 1 || context.Entries[0].Archived {
+				t.Fatalf("restored catalog = %d %s", page.Code, page.Body.String())
+			}
+		})
+	}
+}
+
+func TestSchedulingPageIndependentActionExposure(t *testing.T) {
+	for _, tc := range []struct {
+		disabled string
+		field    string
+		other    string
+	}{
+		{"scheduling_hours_set_v1", "canUpdateHours", "canUpdateTimeZone"},
+		{"scheduling_timezone_set_v1", "canUpdateTimeZone", "canUpdateHours"},
+		{"scheduling_booking_move_v1", "canMoveBooking", "canSetBookingStatus"},
+		{"scheduling_booking_status_set_v1", "canSetBookingStatus", "canMoveBooking"},
+	} {
+		t.Run(tc.disabled, func(t *testing.T) {
+			t.Setenv("USECASE_EXPOSURE_JSON", fmt.Sprintf(`{"disabledUseCases":[%q]}`, tc.disabled))
+			f := newClientAuthorizationFixture(t, identity.Owner, false)
+			base := fmt.Sprintf("/_internal/ui/v1/workspaces/%d/scheduling", f.a.id)
+			page := serveMatrixWeb(f.app.Handler, f.actor, matrixRequest{method: http.MethodGet, path: base + "/context"})
+			var context map[string]any
+			if page.Code != http.StatusOK || json.Unmarshal(page.Body.Bytes(), &context) != nil {
+				t.Fatalf("scheduling context = %d %s", page.Code, page.Body.String())
+			}
+			if context[tc.field] != false || context[tc.other] != true {
+				t.Fatalf("scheduling action facts = %s", page.Body.String())
+			}
+			created := serveMatrixWeb(f.app.Handler, f.actor, matrixRequest{method: http.MethodPost, path: base, body: `{"name":"Staff","userId":null}`})
+			if created.Code != http.StatusCreated {
+				t.Fatalf("create resource = %d %s", created.Code, created.Body.String())
+			}
+			page = serveMatrixWeb(f.app.Handler, f.actor, matrixRequest{method: http.MethodGet, path: base + "/context"})
+			if page.Code != http.StatusOK || json.Unmarshal(page.Body.Bytes(), &context) != nil {
+				t.Fatalf("populated scheduling context = %d %s", page.Code, page.Body.String())
+			}
+			resources, ok := context["resources"].([]any)
+			if !ok || len(resources) != 1 {
+				t.Fatalf("populated scheduling context = %s", page.Body.String())
+			}
+		})
+	}
+}
+
+func TestRestrictedCatalogOwnerRecoveryRespectsExposure(t *testing.T) {
+	for _, disabled := range []bool{false, true} {
+		t.Run(fmt.Sprintf("disabled=%t", disabled), func(t *testing.T) {
+			if disabled {
+				t.Setenv("USECASE_EXPOSURE_JSON", `{"disabledUseCases":["catalog_delete_v1"]}`)
+			}
+			f := newClientAuthorizationFixture(t, identity.Owner, false)
+			ctx := context.Background()
+			audit := identity.AuditContext{}
+			var ownerID identity.UserID
+			if err := f.app.DB.QueryRowContext(ctx, `SELECT user_id FROM workspace_members WHERE workspace_id = ? AND role = 'owner'`, f.a.id).Scan(&ownerID); err != nil {
+				t.Fatal(err)
+			}
+			owner, err := f.app.Identity.Authorize(ctx, ownerID, f.a.id, identity.WorkspaceUpdate)
+			if err != nil {
+				t.Fatal(err)
+			}
+			viewerID := matrixInvite(t, f.app.Identity, ownerID, f.a.id, "catalog-viewer@example.com", identity.Viewer)
+			viewer := matrixSignIn(t, f.app.Identity, viewerID, f.a.id)
+			base := fmt.Sprintf("/_internal/ui/v1/workspaces/%d/catalog", f.a.id)
+			created := serveMatrixWeb(f.app.Handler, f.actor, matrixRequest{method: http.MethodPost, path: base, body: `{"name":"Recovery","price":{"currency":"USD"}}`})
+			var entry struct{ ID string `json:"id"` }
+			if created.Code != http.StatusCreated || json.Unmarshal(created.Body.Bytes(), &entry) != nil || entry.ID == "" {
+				t.Fatalf("create catalog = %d %s", created.Code, created.Body.String())
+			}
+			managerID, err := f.app.Identity.CreateWorkspace(ctx, owner, identity.WorkspaceCreateInput{Name: "Manager"}, audit)
+			if err != nil {
+				t.Fatal(err)
+			}
+			manager, err := f.app.Identity.Authorize(ctx, ownerID, managerID, identity.WorkspaceUpdate)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := f.app.DB.ExecContext(ctx, `INSERT INTO managed_workspace_relationships (workspace_id, managing_workspace_id, created_at, grants) VALUES (?, ?, ?, ?)`, f.a.id, managerID, time.Now().UTC().Format(time.RFC3339Nano), `{"features":{"exercise":true}}`); err != nil {
+				t.Fatal(err)
+			}
+			f.app.Identity.SetWorkspaceMode(config.WorkspaceModeSingle)
+			if err := f.app.Identity.SetManagedFeatureRestriction(ctx, manager, f.a.id, "catalog", true, audit); err != nil {
+				t.Fatal(err)
+			}
+			target := base + "/" + entry.ID + "/delete"
+			if !disabled {
+				noCSRF := httptest.NewRequest(http.MethodPost, target, strings.NewReader(`{"confirm":true}`))
+				noCSRF.Header.Set("Authorization", "Bearer matrix-service-secret")
+				noCSRF.Header.Set("Origin", "https://matrix.example")
+				for _, cookie := range f.actor.cookies {
+					noCSRF.AddCookie(cookie)
+				}
+				noCSRFResponse := httptest.NewRecorder()
+				f.app.Handler.ServeHTTP(noCSRFResponse, noCSRF)
+				if noCSRFResponse.Code != http.StatusForbidden {
+					t.Fatalf("owner deletion without CSRF = %d %s", noCSRFResponse.Code, noCSRFResponse.Body.String())
+				}
+			}
+			denied := serveMatrixWeb(f.app.Handler, viewer, matrixRequest{method: http.MethodPost, path: target, body: `{"confirm":true}`})
+			if denied.Code != http.StatusForbidden && !(disabled && denied.Code == http.StatusNotFound) {
+				t.Fatalf("viewer deletion = %d %s", denied.Code, denied.Body.String())
+			}
+			response := serveMatrixWeb(f.app.Handler, f.actor, matrixRequest{method: http.MethodPost, path: target, body: `{"confirm":true}`})
+			want := http.StatusOK
+			if disabled {
+				want = http.StatusNotFound
+			}
+			if response.Code != want {
+				t.Fatalf("owner deletion = %d %s, want %d", response.Code, response.Body.String(), want)
+			}
+			var count int
+			if err := f.app.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM catalog_entries WHERE workspace_id = ? AND name = 'Recovery'`, f.a.id).Scan(&count); err != nil {
+				t.Fatal(err)
+			}
+			if (count == 0) == disabled {
+				t.Fatalf("entry count after deletion = %d, disabled=%t", count, disabled)
+			}
+		})
+	}
+}
