@@ -110,6 +110,8 @@ type Handler struct {
 	transactionSettings   transactionSettingsService
 	expenseCategories     expenseCategoryService
 {{end}}
+{{if .Finance}}	financeAccounts       financeAccountService
+{{end}}
 	currencySettings      currencySettingsService
 {{if .Catalog}}
 	schedulingResources   schedulingResourcesService
@@ -507,6 +509,14 @@ func newHandler(auth *identity.Service,{{if .Clients}} eng *engagement.Service,{
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/transactions/{entryId}/void", h.voidTransaction)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/transactions/{entryId}/update-field", h.updateTransactionField)
 	}
+{{if .Finance}}
+	if h.financeAccounts != nil {
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/finance/accounts", h.financeAccountsContext)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/finance/accounts", h.createFinanceAccount)
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/finance/accounts/{accountId}", h.financeAccountDetail)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/finance/accounts/{accountId}", h.updateFinanceAccount)
+	}
+{{end}}
 {{end}}
 {{if .Catalog}}
 	if h.schedulingResources != nil {
@@ -533,6 +543,9 @@ func newHandler(auth *identity.Service,{{if .Clients}} eng *engagement.Service,{
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/engagements/bulk-move", h.bulkMoveEngagements)
 	}
 	if h.clientDetail != nil {
+		mux.HandleFunc("POST "+prefix+"/public/client-email-verification/{workspaceId}", h.completeClientEmailVerification)
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/clients/{clientId}/email-verification", h.clientEmailVerificationStatus)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/clients/{clientId}/email-verification/{action}", h.clientEmailVerificationAction)
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/clients/{clientId}/detail", h.clientDetailContext)
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/clients/{clientId}/communication-preferences", h.communicationPreferences)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/clients/{clientId}/communication-preferences", h.recordCommunicationPreference)

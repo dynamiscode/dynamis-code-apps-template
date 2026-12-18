@@ -291,6 +291,47 @@ func (s *Service) setCurrencies(ctx context.Context, actor identity.Principal, w
 			return err
 		}
 	}
+	removed := false
+	for code := range old {
+		if !seen[code] {
+			removed = true
+			break
+		}
+	}
+	if removed {
+		var hasFinance bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM schema_migrations_streamed WHERE stream = 'template' AND migration_id = $1)`, database.MigrationFinanceID).Scan(&hasFinance); err != nil {
+			return err
+		}
+		if hasFinance {
+			plan, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, "finance_accounts:read")
+			if err != nil || !plan.Allows(identity.ResourceAttributes{}) {
+				return identity.ErrForbidden
+			}
+			rows, err := tx.QueryContext(ctx, `SELECT DISTINCT currency FROM finance_accounts WHERE workspace_id = $1`, workspaceID)
+			if err != nil {
+				return err
+			}
+			for rows.Next() {
+				var code string
+				if err := rows.Scan(&code); err != nil {
+					rows.Close()
+					return err
+				}
+				if !seen[code] {
+					rows.Close()
+					return ErrInUse
+				}
+			}
+			if err := rows.Err(); err != nil {
+				rows.Close()
+				return err
+			}
+			if err := rows.Close(); err != nil {
+				return err
+			}
+		}
+	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM workspace_currencies WHERE workspace_id = $1`, workspaceID); err != nil {
 		return err
 	}
