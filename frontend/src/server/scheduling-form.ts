@@ -82,6 +82,18 @@ export const handleSchedulingCreate = createServerOnlyFn(async (request: Request
         target = `${path}/group-sessions/${booking}/capacity`
         body = { capacity: Number(value('capacity')) }
         break
+      case 'group-attendance':
+        if (!context.schedulingEnabled || !context.canUpdateBooking) return fail(403, 'Request denied.')
+        if (!['attended', 'absent'].includes(value('status'))) return fail(400, 'Invalid request.')
+        target = `${path}/group-sessions/${booking}/reservations/${encodeURIComponent(value('reservation_id'))}/attendance`
+        body = { status: value('status'), idempotencyKey: value('request_key') }
+        break
+      case 'group-correction':
+        if (!context.schedulingEnabled || !context.canUpdateBooking) return fail(403, 'Request denied.')
+        if (!['attended', 'absent'].includes(value('status')) || !value('reason').trim()) return fail(400, 'Invalid request.')
+        target = `${path}/group-sessions/${booking}/reservations/${encodeURIComponent(value('reservation_id'))}/attendance/corrections`
+        body = { status: value('status'), reason: value('reason'), idempotencyKey: value('request_key') }
+        break
       case 'move':
         if (!context.schedulingEnabled || !context.canMoveBooking) return fail(403, 'Request denied.')
         target = `${path}/${resource}/bookings/${booking}/move`
@@ -112,7 +124,7 @@ export const handleSchedulingCreate = createServerOnlyFn(async (request: Request
       return `<label>${escapeHTML(label)} <select name="${name}">${choices}</select></label><br>`
     }
     const retry = (status: number, message: string) => {
-      const hidden = ['intent', ...(intent === 'edit' ? [] : ['resource_id']), 'booking_id', 'status'].map((name) => hiddenField(name, value(name))).join('')
+      const hidden = ['intent', ...(intent === 'edit' ? [] : ['resource_id']), 'booking_id', 'reservation_id', 'status', 'reason', 'request_key', 'return_session'].map((name) => hiddenField(name, value(name))).join('')
       let fields = ''
       if (intent === 'zone') fields = input('time_zone', t('Time zone', 'Zona horaria'))
       if (intent === 'edit') fields = input('resource_id', t('Resource ID', 'ID del recurso')) + input('name', t('Resource name', 'Nombre del recurso')) + select('user_id', t('Linked member', 'Miembro vinculado'), (context.members ?? []).map((member) => ({ id: member.id, label: member.email })), true)
@@ -123,6 +135,8 @@ export const handleSchedulingCreate = createServerOnlyFn(async (request: Request
         const current = context.resources.flatMap((item) => item.bookings).find((item) => item.id === bookingId)?.capacity
         fields = (current === undefined ? '' : `<p>${escapeHTML(t('Current capacity', 'Capacidad actual'))}: ${current}</p>`) + input('capacity', t('Attempted capacity', 'Capacidad intentada'), 'number')
       }
+      if (intent === 'group-attendance') fields = input('status', t('Attendance', 'Asistencia')) + input('reservation_id', t('Reservation', 'Reserva')) + input('request_key', t('Request key', 'Clave de solicitud'))
+      if (intent === 'group-correction') fields = input('status', t('Corrected attendance', 'Asistencia corregida')) + input('reason', t('Reason', 'Motivo')) + input('reservation_id', t('Reservation', 'Reserva')) + input('request_key', t('Request key', 'Clave de solicitud'))
       if (intent === 'move') fields = input('start', t('Start', 'Inicio'), 'datetime-local')
       if (intent === 'engagement') fields = select('engagement_id', t('Engagement', 'Vinculación'), (context.engagements ?? []).map((entry) => ({ id: entry.id, label: entry.label })), true)
       return retryPage({ lang: spanish ? 'es' : 'en', title: escapeHTML(t('Scheduling', 'Agenda')), message: escapeHTML(message), content: `<form method="post" action="${escapeHTML(base)}"><input type="hidden" name="csrf" value="${escapeHTML(csrf)}">${hidden}${fields}<button type="submit">${escapeHTML(t('Try again', 'Intentar de nuevo'))}</button></form>`, backLink: { href: escapeHTML(base), label: escapeHTML(t('Back to scheduling', 'Volver a la agenda')) }, viewport: 'width=device-width,initial-scale=1', status, headers })
@@ -130,7 +144,11 @@ export const handleSchedulingCreate = createServerOnlyFn(async (request: Request
     try {
       const response = await fetchAuthed({ session, origin: request.headers.get('origin') ?? undefined, requestId }, { path: target, method: 'POST', csrf, body: JSON.stringify(body) })
       if (clearSessionOn401(response, clearSessionCookies)) return loginRedirect(base, { 'Cache-Control': 'private, no-store' })
-      if (response.ok) return redirect(`${base}?${savedParams}`)
+      if (response.ok) {
+        const session = value('return_session')
+        if (session) savedParams.set('groupSession', session)
+        return redirect(`${base}?${savedParams}`)
+      }
       const problem = await readProblem(response)
       const messages: Record<string, string> = {
         'booking-overlap': t('The booking overlaps another booking.', 'La reserva coincide con otra reserva.'),
@@ -139,6 +157,17 @@ export const handleSchedulingCreate = createServerOnlyFn(async (request: Request
         'group-invalid-time': t('Enter a valid local time. For a repeated time, enter its UTC offset.', 'Introduce una hora local válida. Si se repite, indica su desfase UTC.'),
         'group-invalid': t('Enter a capacity from 1 to 10,000 and a valid service.', 'Introduce una capacidad de 1 a 10.000 y un servicio válido.'),
         'group-occupied': t('Capacity cannot be below confirmed reservations.', 'La capacidad no puede ser menor que las reservas confirmadas.'),
+        'group-session-full': t('This session is full.', 'Esta sesión está completa.'),
+        'group-already-reserved': t('The client already has an active reservation for this session.', 'El cliente ya tiene una reserva activa para esta sesión.'),
+        'courtesy-held': t('The client already holds a complimentary session reservation.', 'El cliente ya tiene una reserva de sesión de cortesía.'),
+        'courtesy-used': t('The client already used the complimentary session.', 'El cliente ya utilizó la sesión de cortesía.'),
+        'courtesy-conflict': t('This correction conflicts with another active complimentary reservation or use and needs review.', 'Esta corrección entra en conflicto con otra reserva de cortesía activa o uso y requiere revisión.'),
+        'attendance-recorded': t('Attendance is already recorded. An owner or administrator can correct it with a reason.', 'La asistencia ya está registrada. Un propietario o administrador puede corregirla con un motivo.'),
+        'attendance-missing': t('Record attendance before making a correction.', 'Registra la asistencia antes de corregirla.'),
+        'attendance-invalid': t('Choose attended or absent.', 'Elige asistió o no asistió.'),
+        'correction-reason': t('Enter a reason for the correction.', 'Introduce un motivo para la corrección.'),
+        'cancel-too-late': t('This reservation can no longer be cancelled.', 'Esta reserva ya no se puede cancelar.'),
+        'group-session-started': t('This session has already started.', 'Esta sesión ya comenzó.'),
         'booking-invalid-transition': t('This booking can no longer be changed that way.', 'Esta reserva ya no se puede cambiar de esa manera.'),
         'scheduling-invalid-hours': t('Enter valid, non-overlapping ranges.', 'Introduce intervalos válidos que no se superpongan.'),
         'scheduling-invalid-zone': t('Enter a valid time zone.', 'Introduce una zona horaria válida.'),

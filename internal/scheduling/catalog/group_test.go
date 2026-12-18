@@ -130,6 +130,25 @@ func testGroupCapacityAndResourceConflicts(t *testing.T, db *sql.DB, driver conf
 	if _, err := db.ExecContext(ctx, `INSERT INTO scheduling_group_reservations (workspace_id, booking_id, client_id, status) VALUES ($1, $2, $3, 'confirmed')`, owner.WorkspaceID, session.ID, client); err != nil {
 		t.Fatal(err)
 	}
+	var otherSession BookingID
+	if err := db.QueryRowContext(ctx, `SELECT booking_id FROM scheduling_group_sessions WHERE workspace_id = $1 AND booking_id <> $2 LIMIT 1`, owner.WorkspaceID, session.ID).Scan(&otherSession); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx, `UPDATE scheduling_group_reservations SET courtesy_state = 'held' WHERE workspace_id = $1 AND booking_id = $2 AND client_id = $3`, owner.WorkspaceID, session.ID, client); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO scheduling_group_reservations (workspace_id, booking_id, client_id, status, courtesy_state) VALUES ($1, $2, $3, 'confirmed', 'held')`, owner.WorkspaceID, otherSession, client); err == nil {
+		t.Fatal("a client held courtesy in two sessions")
+	}
+	if _, err := db.ExecContext(ctx, `UPDATE scheduling_group_reservations SET courtesy_state = 'released' WHERE workspace_id = $1 AND booking_id = $2 AND client_id = $3`, owner.WorkspaceID, session.ID, client); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO scheduling_group_reservations (workspace_id, booking_id, client_id, status, courtesy_state) VALUES ($1, $2, $3, 'confirmed', 'held')`, owner.WorkspaceID, otherSession, client); err != nil {
+		t.Fatalf("released courtesy could not be reserved again: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `DELETE FROM scheduling_group_reservations WHERE workspace_id = $1 AND booking_id = $2 AND client_id = $3`, owner.WorkspaceID, otherSession, client); err != nil {
+		t.Fatal(err)
+	}
 	if err := svc.SetGroupCapacity(ctx, actor, owner.WorkspaceID, session.ID, 1); err != nil {
 		t.Fatal(err)
 	}

@@ -48,6 +48,10 @@ var capabilityCatalog = []capabilityDefinition{
 
 var capabilityCompositions = []capabilityComposition{
 	{
+		requires:  []CapabilityID{CapabilityCustomerGrants, CapabilityGroupSessions},
+		assetTree: "starter/compositions/customer-grants-group-sessions/app",
+	},
+	{
 		requires:  []CapabilityID{CapabilityOnboarding, CapabilityTransactions},
 		assetTree: "starter/compositions/onboarding-transactions/app",
 	},
