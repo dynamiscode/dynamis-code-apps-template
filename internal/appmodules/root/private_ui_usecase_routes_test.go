@@ -917,7 +917,30 @@ func TestCatalogPageConcealsDisabledData(t *testing.T) {
 }
 
 func TestPageContextsReaderAndDenied(t *testing.T) {
-	viewer := newClientAuthorizationFixture(t, identity.Viewer, false)
+	viewer := newClientAuthorizationFixture(t, identity.Owner, false)
+	ctx := context.Background()
+	var ownerID, readerID identity.UserID
+	if err := viewer.app.DB.QueryRowContext(ctx, `SELECT user_id FROM workspace_members WHERE workspace_id = ? AND role = 'owner'`, viewer.a.id).Scan(&ownerID); err != nil {
+		t.Fatal(err)
+	}
+	owner, err := viewer.app.Identity.Authorize(ctx, ownerID, viewer.a.id, identity.InvitationsManage)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := viewer.app.DB.ExecContext(ctx, `INSERT INTO workspace_roles (workspace_id, id, version, name, parents, grants) VALUES (?, 'page-reader', 1, 'Page reader', '[]', '[{"Permission":"catalog_entries:read"},{"Permission":"prices:read"},{"Permission":"currencies:read"},{"Permission":"scheduling_resources:read"},{"Permission":"working_hours:read"},{"Permission":"bookings:read"}]')`, viewer.a.id); err != nil {
+		t.Fatal(err)
+	}
+	if err := viewer.app.DB.QueryRowContext(ctx, `INSERT INTO users (email, created_at) VALUES ('page-reader@example.com', '2026-01-01T00:00:00Z') RETURNING id`).Scan(&readerID); err != nil {
+		t.Fatal(err)
+	}
+	if err := viewer.app.Identity.AddMember(ctx, owner, readerID, identity.Member, identity.AuditContext{}, "page-reader"); err != nil {
+		t.Fatal(err)
+	}
+	session, err := viewer.app.Identity.CreateSession(ctx, readerID, "local", "", time.Hour, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	viewer.actor = matrixActor{cookies: []*http.Cookie{{Name: "session", Value: session.Secret}}, csrf: session.CSRFSecret}
 	for _, page := range []struct {
 		name       string
 		createBody string

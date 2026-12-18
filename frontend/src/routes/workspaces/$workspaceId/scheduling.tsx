@@ -395,6 +395,7 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
 
   return (
     <div className={pageStackClass}>
+      <noscript><style>{'.scheduling-js-only { display: none; }'}</style></noscript>
       <PageHeader
         title={labels.title}
         stats={context?.canReadResources && resources.length > 0 ? (
@@ -457,7 +458,18 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
 
       {canCreateResource ? (
         <>
-          <Button className="min-h-11 w-fit" onClick={() => { setError(null); setCreateOpen(true) }}>{labels.createResource}</Button>
+          <noscript><details>
+            <summary className={buttonVariants({ className: 'min-h-11 w-fit cursor-pointer' })}>{labels.createResource}</summary>
+            <form method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/scheduling`} className="mt-4 flex flex-col gap-4">
+              <input type="hidden" name="csrf" value={csrf} />
+              <label className={formLabelClass}>{labels.name}<input className={FIELD_CLASS} name="name" required /></label>
+              <label className={formLabelClass}>{labels.user}<select className={FIELD_CLASS} name="user_id">
+                {memberOptions.map((member) => <option key={member.value} value={member.value}>{member.label}</option>)}
+              </select></label>
+              <button className={buttonVariants({ className: 'min-h-11 w-fit' })} type="submit">{labels.createResource}</button>
+            </form>
+          </details></noscript>
+          <Button className="scheduling-js-only min-h-11 w-fit" onClick={() => { setError(null); setCreateOpen(true) }}>{labels.createResource}</Button>
           <Dialog open={createOpen} onClose={() => { setCreateOpen(false); setError(null) }} title={labels.createResource} closeLabel={labels.cancel} size="sm" preventClose={busy !== null}>
             {error ? <div ref={errorRef} tabIndex={-1} role="alert" className={alertVariants({ variant: 'destructive', className: 'outline-none' })}>{error}</div> : null}
             <form method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/scheduling`} className="mt-4 flex flex-col gap-4" noValidate onSubmit={(event) => { event.preventDefault(); void createForm.handleSubmit() }}>
@@ -695,8 +707,21 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
                     />
                   ) : null}
 
+                  {canUpdateResource ? <noscript><details>
+                    <summary className={buttonVariants({ variant: 'secondary', size: 'sm', className: 'min-h-11 w-fit cursor-pointer' })}>{labels.edit}</summary>
+                    <form method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/scheduling`} className="mt-4 flex flex-col gap-4">
+                      <input type="hidden" name="csrf" value={csrf} />
+                      <input type="hidden" name="intent" value="edit" />
+                      <input type="hidden" name="resource_id" value={resource.id} />
+                      <label className={formLabelClass}>{labels.name}<input className={FIELD_CLASS} name="name" defaultValue={resource.name} required /></label>
+                      <label className={formLabelClass}>{labels.user}<select className={FIELD_CLASS} name="user_id" defaultValue={resource.userId ?? ''}>
+                        {memberOptions.map((member) => <option key={member.value} value={member.value}>{member.label}</option>)}
+                      </select></label>
+                      <button className={buttonVariants({ className: 'min-h-11 w-fit' })} type="submit">{labels.save}</button>
+                    </form>
+                  </details></noscript> : null}
                   {canUpdateResource ? (
-                    <Collapsible trigger={labels.edit} triggerClassName={buttonVariants({ variant: 'secondary', size: 'sm', className: 'min-h-11 w-fit justify-start' })} panelClassName="mt-2">
+                    <div className="scheduling-js-only"><Collapsible trigger={labels.edit} triggerClassName={buttonVariants({ variant: 'secondary', size: 'sm', className: 'min-h-11 w-fit justify-start' })} panelClassName="mt-2">
                       <RenameResourceForm
                         action={`/workspaces/${encodeURIComponent(params.workspaceId)}/scheduling`}
                         workspaceId={workspaceId}
@@ -709,7 +734,7 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
                         disabled={busy !== null}
                         onUpdate={updateResourceMutation.mutate}
                       />
-                    </Collapsible>
+                    </Collapsible></div>
                   ) : null}
                 </div>
               </li>
