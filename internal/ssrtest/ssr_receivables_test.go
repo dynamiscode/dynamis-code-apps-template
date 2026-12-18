@@ -28,6 +28,9 @@ func TestSSRReceivableNativeJourney(t *testing.T) {
 			if err := db.QueryRow(`INSERT INTO clients (workspace_id, display_name, version, created_at, updated_at) VALUES (?, 'Receivable client', 1, ?, ?) RETURNING id`, workspace, now, now).Scan(&client); err != nil {
 				t.Fatal(err)
 			}
+			if _, err := db.Exec(`UPDATE workspace_roles SET grants = ? WHERE workspace_id = ? AND id = 'browser-member'`, `[{"Permission":"workspace:read"},{"Permission":"finance_accounts:read"},{"Permission":"clients:read"},{"Permission":"engagements:read"},{"Permission":"currencies:read"}]`, workspace); err != nil {
+				t.Fatal(err)
+			}
 			db.Close()
 			tab := fixture.newTab(t, 320, 800, "")
 			navigate(t, tab, origin+"/login")
@@ -40,6 +43,15 @@ func TestSSRReceivableNativeJourney(t *testing.T) {
 			if _, err := tab.Goto(fmt.Sprintf("%s/workspaces/%d/finance/receivables/new?clientId=%d", origin, workspace, client), playwright.PageGotoOptions{Timeout: playwright.Float(60000)}); err != nil {
 				t.Fatal(err)
 			}
+			must(t, tab.Locator("#client").Focus())
+			must(t, tab.Keyboard().Press("Tab"))
+			if !eval[bool](t, tab, `document.activeElement?.id === 'engagement'`) {
+				t.Fatal("Tab did not move from client to engagement")
+			}
+			must(t, tab.Keyboard().Press("Tab"))
+			if !eval[bool](t, tab, `document.activeElement?.id === 'amount'`) {
+				t.Fatal("Tab did not move from engagement to amount")
+			}
 			fill(t, tab, "#amount", "12.34")
 			fill(t, tab, "#currency", "USD")
 			fill(t, tab, "#issue", "2026-01-01")
@@ -50,10 +62,30 @@ func TestSSRReceivableNativeJourney(t *testing.T) {
 			fill(t, tab, `input[name="dueOn"]`, "2026-01-02")
 			click(t, tab, `button[type="submit"]`)
 			eventually(t, tab, `document.body.textContent.includes('Receivable saved.') && document.body.textContent.includes('12.34')`, "receivable was not created")
+			detailURL := tab.URL()
 			navigate(t, tab, fmt.Sprintf("%s/workspaces/%d/finance/receivables?asOf=2026-01-03&clientId=%d", origin, workspace, client))
 			eventually(t, tab, `document.body.textContent.includes('Overdue') && document.body.textContent.includes('2026-01-03')`, "overdue status or as-of date missing")
 			if eval[bool](t, tab, `document.documentElement.scrollWidth > innerWidth`) {
 				t.Fatal("receivable list overflows at 320px")
+			}
+
+			reader := fixture.newTab(t, 320, 800, "")
+			navigate(t, reader, origin+"/login")
+			waitVisible(t, reader, "#email")
+			fill(t, reader, "#email", fixtureMemberEmail)
+			fill(t, reader, "#password", fixturePassword)
+			click(t, reader, `form:has(#email) button[type="submit"]`)
+			eventually(t, reader, `location.pathname !== '/login'`, "reader sign-in failed")
+			disableJS(t, reader)
+			navigate(t, reader, detailURL)
+			eventually(t, reader, `document.body.textContent.includes('12.34')`, "reader could not view receivable")
+			if eval[bool](t, reader, `!!document.querySelector('form input[name="revision"]')`) {
+				t.Fatal("reader can see the correction form")
+			}
+			navigate(t, reader, fmt.Sprintf("%s/workspaces/%d/finance/receivables/new", origin, workspace))
+			eventually(t, reader, `document.body.textContent.includes('do not have permission to create')`, "reader was not denied creation")
+			if eval[bool](t, reader, `!!document.querySelector('input[name="amount"]')`) {
+				t.Fatal("reader can see the create form")
 			}
 		})
 	}
