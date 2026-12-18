@@ -9,12 +9,12 @@ mock.module('./private-ui', () => ({
   fetchAuthed: async (_context, request) => {
     requests.push(request)
     if (request.method === 'POST') return status === 201 ? Response.json({ id: 'movement', transactionId: 'transaction' }, { status }) : Response.json({}, { status })
-    if (request.path.endsWith('/transactions')) return Response.json({ categories: [], methods: [{ id: 'cash', name: 'Cash', enabled: true }] })
+    if (request.path.endsWith('/transactions')) return Response.json({ categories: [{ id: 'supplies', name: 'Supplies', archived: false }], methods: [{ id: 'cash', name: 'Cash', enabled: true }] })
     return Response.json({ account: { name: 'Cash', balance: '$90,071,992,547,409.93', balanceMinor: '9007199254740993', movementVersion: '9007199254740995', currency: 'USD' }, movements: [{ id: 'original', description: 'Receipt', amount: '$12.50', direction: 'in', corrected: false }], canRecord: true, canCorrect: true })
   },
 }))
 const { handleMovementForm } = await import('./finance-movements')
-const request = fields => new Request('https://example.test/workspaces/1', { method: 'POST', headers: { origin: 'https://example.test' }, body: new URLSearchParams({ csrf: 'token', operationKey: 'key', direction: 'in', amount: '12.50', effectiveOn: '2026-12-10', description: 'Receipt', paymentMethod: 'cash', ...fields }) })
+const request = fields => new Request('https://example.test/workspaces/1', { method: 'POST', headers: { origin: 'https://example.test' }, body: new URLSearchParams({ csrf: 'token', operationKey: 'key', direction: 'in', amount: '12.50', effectiveOn: '2026-12-10', description: 'Receipt', receiptCategory: 'Sales', paymentMethod: 'cash', ...fields }) })
 
 test('review retains exact precondition and confirmation records it unchanged', async () => {
   requests.length = 0
@@ -28,6 +28,19 @@ test('review retains exact precondition and confirmation records it unchanged', 
   expect(result.status).toBe(303)
   expect(JSON.parse(requests.at(-1).body).expectedBalanceMinor).toBe('9007199254740993')
   expect(JSON.parse(requests.at(-1).body).expectedRevision).toBe('9007199254740995')
+  expect(JSON.parse(requests.at(-1).body).receiptCategory).toBe('Sales')
+  expect(JSON.parse(requests.at(-1).body).categoryId).toBe('')
+})
+
+test('expense review retains category and sends the expense category ID', async () => {
+  status = 201
+  const fields = { direction: 'out', categoryId: 'supplies', receiptCategory: '' }
+  const review = await handleMovementForm(request({ ...fields, movementAction: 'review' }), '1', 'cash')
+  expect(await review.text()).toContain('Supplies')
+  const result = await handleMovementForm(request({ ...fields, movementAction: 'confirm', expectedBalanceMinor: '9007199254740993', expectedRevision: '9007199254740995' }), '1', 'cash')
+  expect(result.status).toBe(303)
+  expect(JSON.parse(requests.at(-1).body).categoryId).toBe('supplies')
+  expect(JSON.parse(requests.at(-1).body).receiptCategory).toBe('')
 })
 
 test('correction reviews original and preserves draft on stale balance', async () => {
