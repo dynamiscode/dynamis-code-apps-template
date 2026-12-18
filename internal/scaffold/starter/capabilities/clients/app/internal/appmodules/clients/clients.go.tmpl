@@ -32,6 +32,7 @@ func Compose(shared *base.Services, coreServices *core.Services, cfg config.Clie
 		cfg.ClientFieldsMaxPerWorkspace, coreServices.Webhooks,
 	)
 	coreServices.Portability.SetClientSource(clientService)
+	coreServices.Portability.AddSource(clientService)
 
 	engagementService := engagement.NewService(shared.DB, shared.Config.Database.Driver, shared.Identity)
 	clientService.SetClientDetailHome(engagementService)

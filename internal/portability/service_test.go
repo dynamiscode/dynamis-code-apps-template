@@ -263,7 +263,7 @@ func runExportContract(t *testing.T, db *sql.DB, driver config.DatabaseDriver) {
 	if len(wantTargets) != 0 {
 		t.Fatalf("missing audit targets: %v", wantTargets)
 	}
-	if !strings.Contains(string(encoded), `"clientTimelineEntries"`) {
+	if !strings.Contains(string(encoded), `"clientTimelineEntriesExceptReviewCaseSources"`) {
 		t.Fatal("export must disclose excluded client timeline entries")
 	}
 	for _, excluded := range []string{"privateAssistantConversations", "assistantConversationContent", "assistantDelegations"} {

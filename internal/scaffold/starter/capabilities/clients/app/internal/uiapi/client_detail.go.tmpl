@@ -29,6 +29,10 @@ import (
 // The BFF carries no permission rule.
 
 type clientDetailService interface {
+	ListReviewCases(context.Context, identity.Principal, identity.WorkspaceID, appclients.ClientID, identity.UserID, bool, int, int) ([]appclients.ReviewCase, error)
+	GetReviewCase(context.Context, identity.Principal, identity.WorkspaceID, appclients.ReviewCaseID) (appclients.ReviewCase, error)
+	CreateReviewCase(context.Context, identity.Principal, identity.WorkspaceID, appclients.ReviewCaseInput, identity.AuditContext) (appclients.ReviewCase, error)
+	ResolveReviewCase(context.Context, identity.Principal, identity.WorkspaceID, appclients.ReviewCaseID, string, string, identity.AuditContext) (appclients.ReviewCase, error)
 	Get(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, clientID appclients.ClientID) (appclients.Client, error)
 	Update(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, clientID appclients.ClientID, version int64, input appclients.UpdateInput, audit identity.AuditContext) (appclients.Client, error)
 	SetValue(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, clientID appclients.ClientID, version int64, fieldID appclients.FieldID, value string, audit identity.AuditContext) (appclients.Client, error)
@@ -36,6 +40,7 @@ type clientDetailService interface {
 	ListValues(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, clientID appclients.ClientID) ([]appclients.FieldValue, error)
 	ListOptions(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, fieldID appclients.FieldID) ([]appclients.Option, error)
 	ListTimelineEntriesNewestPage(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, clientID appclients.ClientID, limit, page int) ([]appclients.TimelineEntry, error)
+	TimelineEntryNewestPage(context.Context, identity.Principal, identity.WorkspaceID, appclients.ClientID, appclients.TimelineEntryID, int) (int, error)
 	AddTimelineEntry(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, clientID appclients.ClientID, input appclients.TimelineInput, audit identity.AuditContext) (appclients.TimelineEntry, error)
 	Archive(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, clientID appclients.ClientID, audit identity.AuditContext) (appclients.Client, error)
 	Unarchive(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, clientID appclients.ClientID, audit identity.AuditContext) (appclients.Client, error)

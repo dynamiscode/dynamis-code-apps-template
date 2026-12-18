@@ -204,7 +204,7 @@ func (s *Service) Export(
 		Excluded: []string{
 			"credentials", "sessions", "apiTokens", "externalIdentities",
 			"invitations", "oidcTransactions", "idempotencyRecords", "realtimeReplay",
-			"notifications", "notificationPreferences", "clientTimelineEntries",
+			"notifications", "notificationPreferences", "clientTimelineEntriesExceptReviewCaseSources",
 			"webhooks", "webhookDeliveries", "backgroundJobs",
 			"privateAssistantConversations", "assistantConversationContent",
 			"assistantRunEvents", "assistantApprovals", "assistantToolActivity",
