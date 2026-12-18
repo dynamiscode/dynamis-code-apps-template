@@ -1,7 +1,7 @@
 import { createServerFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
 import type {
-  ArchiveCatalogEntryRequest,
+  CatalogArchiveSelection,
   CatalogEntryResult,
   CatalogPriceInput,
   CatalogPriceResult,
@@ -36,7 +36,7 @@ export const loadWorkspaceCatalog = createServerFn({ method: 'GET' }).middleware
       () =>
         fetchAuthed(
           context,
-          { path: catalogPath(data.workspaceId), method: 'GET' },
+          { path: `${catalogPath(data.workspaceId)}/context`, method: 'GET' },
         ),
       {
         onUnauthorized: () => clearSessionCookies(),
@@ -120,13 +120,13 @@ export const updateWorkspaceCatalogEntry = createServerFn({ method: 'POST' }).mi
   )
 
 export const archiveWorkspaceCatalogEntry = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
-  .validator((input: { workspaceId: number; entryId: string; body: ArchiveCatalogEntryRequest; csrf: string }) => input)
-  .handler(async ({ data, context }): Promise<WorkspaceCatalogOutcome<{ archived: boolean }>> =>
-    catalogPost<{ archived: boolean }>(
+  .validator((input: { workspaceId: number; entryId: string; body: CatalogArchiveSelection; csrf: string }) => input)
+  .handler(async ({ data, context }): Promise<WorkspaceCatalogOutcome<{ entryId: string }>> =>
+    catalogPost<{ entryId: string }>(
       context,
-      `${catalogPath(data.workspaceId)}/${encodeURIComponent(data.entryId)}/archive`,
+      `${catalogPath(data.workspaceId)}/${encodeURIComponent(data.entryId)}/${data.body.archived ? 'archive' : 'unarchive'}`,
       data.csrf,
-      data.body,
+      data.body.archived ? data.body : {},
     ),
   )
 

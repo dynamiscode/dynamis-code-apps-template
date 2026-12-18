@@ -26,6 +26,7 @@ import (
 const prefix = "/_internal/ui/v1"
 
 type Handler struct {
+	exposure                func(string) bool
 	identity                *identity.Service
 	notificationEvents      http.HandlerFunc
 	clientEvents            http.HandlerFunc
@@ -88,6 +89,14 @@ type Handler struct {
 
 // Option configures optional Handler dependencies.
 type Option func(*Handler)
+
+func WithUseCaseExposure(allows func(string) bool) Option {
+	return func(h *Handler) { h.exposure = allows }
+}
+
+func (h *Handler) useCaseExposed(id string) bool {
+	return h.exposure == nil || h.exposure(id)
+}
 
 func WithRealtime(notifications, clients http.HandlerFunc) Option {
 	return func(h *Handler) {
@@ -309,7 +318,7 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/finance/accounts/{accountId}", h.updateFinanceAccount)
 	}
 	if h.catalog != nil {
-		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/catalog", h.workspaceCatalog)
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/catalog/context", h.workspaceCatalog)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/catalog", h.createCatalogEntry)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/catalog/{entryId}/edit", h.updateCatalogEntry)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/catalog/{entryId}/archive", h.archiveCatalogEntry)
@@ -432,7 +441,7 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/transactions/{entryId}/update-field", h.updateTransactionField)
 	}
 	if h.schedulingResources != nil {
-		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/scheduling", h.schedulingContext)
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/scheduling/context", h.schedulingContext)
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/scheduling/next-booking", h.schedulingNextBooking)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/scheduling", h.createSchedulingResource)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/scheduling/time-zone", h.updateSchedulingTimeZone)
