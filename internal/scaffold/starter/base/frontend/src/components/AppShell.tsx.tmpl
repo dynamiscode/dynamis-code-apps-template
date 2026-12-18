@@ -149,7 +149,7 @@ function NavLink({ href, active, exact, onClick, shortcut, icon: Icon, children 
     <li>
       <Link
         to={href}
-        activeOptions={{ exact: Boolean(exact) }}
+        activeOptions={ { exact: Boolean(exact) } }
         onClick={onClick}
         aria-current={active ? 'page' : undefined}
         aria-keyshortcuts={shortcut ? `Alt+${shortcut}` : undefined}
@@ -193,7 +193,7 @@ function Breadcrumbs({ shell, labels, pathname }: { shell: ShellContext; labels:
             {crumb.href && i < crumbs.length - 1 ? (
               <Link
                 className={cn('block max-w-56 truncate rounded-sm px-1 py-0.5 text-muted-foreground underline-offset-4 hover:text-foreground hover:underline', focusRingClass)}
-                activeOptions={{ exact: true }}
+                activeOptions={ { exact: true } }
                 to={crumb.href}
               >{crumb.label}</Link>
             ) : (
@@ -244,7 +244,8 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
         { to: '/workspaces/$workspaceId/conversations' as const, label: labels.conversations!, icon: MessagesSquare, group: 0, visible: features.has('ai') },
         { to: '/workspaces/$workspaceId/clients' as const, label: labels.clients!, icon: Users, group: 1, visible: features.has('clients') && can('clients:read') },
         { to: '/workspaces/$workspaceId/engagements' as const, label: labels.engagements!, icon: Briefcase, group: 1, visible: features.has('clients') && can('engagements:read') },
-        { to: '/workspaces/$workspaceId/review-cases' as const, label: labels.reviewCases!, icon: Briefcase, group: 1, visible: features.has('clients') && can('review_cases:read') },
+{{if .Clients}}        { to: '/workspaces/$workspaceId/review-cases' as const, label: labels.reviewCases!, icon: Briefcase, group: 1, visible: features.has('clients') && can('review_cases:read') },
+{{end}}
         { to: '/workspaces/$workspaceId/files' as const, label: labels.files!, icon: Folder, group: 1, visible: features.has('files') && (can('files:read') || can('files:create')) },
         { to: '/workspaces/$workspaceId/catalog' as const, label: labels.catalog!, icon: Tag, group: 2, visible: features.has('catalog') && (can('catalog_entries:read') || (can('catalog_entries:create') && can('prices:create') && can('currencies:read'))) },
         { to: '/workspaces/$workspaceId/transactions' as const, label: labels.transactions!, icon: ArrowLeftRight, group: 2, visible: features.has('transactions') && (can('transactions:read') || can('transactions:create')) },
@@ -502,7 +503,7 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
 
   return (
     <AssistantLauncherContext.Provider
-      value={{ available: Boolean(current && features.has('ai')), openWithReference }}
+      value={ { available: Boolean(current && features.has('ai')), openWithReference } }
     >
     <div className="min-h-screen bg-muted text-foreground" onKeyDown={sidebarDismiss.onKeyDown}>
       <a href="#main-content" className={buttonVariants({ size: 'sm', className: 'skip-link' })}>
@@ -533,12 +534,12 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
                   value: String(workspace.id),
                   label: <span><strong>{workspace.name}</strong>{' '}<span className="opacity-70">{workspace.role}</span></span>,
                   current: workspace.id === current.id,
-                  render: <Link to="/workspaces/$workspaceId" params={{ workspaceId: String(workspace.id) }} />,
+                  render: <Link to="/workspaces/$workspaceId" params={ { workspaceId: String(workspace.id) } } />,
                 })),
               }]}
             />
           ) : current ? (
-            <Link className={buttonVariants({ variant: 'ghost', size: 'sm', className: 'min-h-11 min-w-0 max-w-full shrink justify-start text-base font-bold' })} to="/workspaces/$workspaceId" params={{ workspaceId: String(current.id) }}>
+            <Link className={buttonVariants({ variant: 'ghost', size: 'sm', className: 'min-h-11 min-w-0 max-w-full shrink justify-start text-base font-bold' })} to="/workspaces/$workspaceId" params={ { workspaceId: String(current.id) } }>
               <span className="truncate">{current.name}</span>
             </Link>
           ) : null}
@@ -598,7 +599,7 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
                   label: link.label,
                   icon: <link.icon size={16} strokeWidth={2} aria-hidden="true" className="shrink-0" />,
                   current: link.active,
-                  render: <Link to={link.href} activeOptions={{ exact: Boolean(link.exact) }} />,
+                  render: <Link to={link.href} activeOptions={ { exact: Boolean(link.exact) } } />,
                 })),
               },
               ...(csrf ? [{
