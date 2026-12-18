@@ -4,6 +4,59 @@
  */
 
 export interface paths {
+    "/workspaces/{workspaceId}/stripe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        /** @description Read one page of Stripe intake reviews. Requires finance_accounts:read; connection details require webhooks:manage. */
+        get: operations["getStripeSettings"];
+        put?: never;
+        /** @description Connect a Stripe account. The endpoint token is returned only once. */
+        post: operations["connectStripe"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/stripe/disconnect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["disconnectStripe"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/stripe/reviews/{reviewId}/reconcile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Record a manual review status and note; does not create financial movements. */
+        post: operations["reconcileStripeReview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/session": {
         parameters: {
             query?: never;
@@ -4378,10 +4431,60 @@ export interface components {
             workspaceId: number;
             restored: boolean;
         };
+        StripeSettings: {
+            connection: components["schemas"]["StripeConnection"];
+            reviews: components["schemas"]["StripeReview"][];
+            canManage: boolean;
+            canRead: boolean;
+            canReconcile: boolean;
+            page: number;
+            hasNext: boolean;
+        };
+        StripeConnection: {
+            connected: boolean;
+            accountId: string;
+            environment: string;
+        };
+        StripeReview: {
+            /** Format: int64 */
+            id: number;
+            objectType: string;
+            objectId: string;
+            /** Format: int64 */
+            amountMinor: number | null;
+            currency: string;
+            paymentIntentId: string;
+            chargeId: string;
+            providerStatus: string;
+            reconciliationStatus: string;
+            originalEventId: string;
+            latestEventId: string;
+            reviewNote: string;
+        };
+        StripeConnectRequest: {
+            /** @enum {string} */
+            environment: "test" | "live";
+            apiKey: string;
+            webhookSecret: string;
+        };
+        StripeConnectResponse: {
+            /** @description One-time webhook endpoint token. */
+            endpointToken: string;
+        };
+        StripeReconcileRequest: {
+            /** @enum {string} */
+            status: "reviewed" | "unmatched" | "unknown";
+            note: string;
+        };
+        StripeMutationResponse: {
+            /** @constant */
+            ok: true;
+        };
         WorkspaceSettingsFeatures: {
             clients: boolean;
             transactions: boolean;
             files: boolean;
+            finance: boolean;
             /** @description Optional AI capability is composed and available for this workspace. */
             ai?: boolean;
         };
@@ -7408,6 +7511,128 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    getStripeSettings: {
+        parameters: {
+            query?: {
+                page?: number;
+            };
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Stripe connection and up to 50 reviews */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StripeSettings"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+        };
+    };
+    connectStripe: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StripeConnectRequest"];
+            };
+        };
+        responses: {
+            /** @description Connection created; endpoint token is shown once */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StripeConnectResponse"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
+    disconnectStripe: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Connection disconnected */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StripeMutationResponse"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+        };
+    };
+    reconcileStripeReview: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                reviewId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StripeReconcileRequest"];
+            };
+        };
+        responses: {
+            /** @description Review recorded */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StripeMutationResponse"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
     getCurrentSession: {
         parameters: {
             query?: never;
