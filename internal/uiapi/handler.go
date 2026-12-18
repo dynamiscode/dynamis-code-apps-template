@@ -65,6 +65,7 @@ type Handler struct {
 	txnClients              transactionClients
 	transactionSettings     transactionSettingsService
 	financeAccounts         financeAccountService
+	suppliers               supplierService
 	expenseCategories       expenseCategoryService
 	currencySettings        currencySettingsService
 	schedulingResources     schedulingResourcesService
@@ -307,6 +308,13 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/finance/accounts", h.createFinanceAccount)
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/finance/accounts/{accountId}", h.financeAccountDetail)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/finance/accounts/{accountId}", h.updateFinanceAccount)
+	}
+	if h.suppliers != nil {
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/finance/suppliers", h.suppliersContext)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/finance/suppliers", h.createSupplier)
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/finance/suppliers/{supplierId}", h.supplierDetail)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/finance/suppliers/{supplierId}", h.updateSupplier)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/finance/suppliers/{supplierId}/clients", h.linkSupplierClient)
 	}
 	if h.catalog != nil {
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/catalog", h.workspaceCatalog)
