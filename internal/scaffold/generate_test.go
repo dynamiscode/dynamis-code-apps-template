@@ -24,14 +24,17 @@ func TestGeneratedCatalogRegistrationSelectsOneScheduleListAdapter(t *testing.T)
 		hasCatalog := slices.Contains(selected, CapabilityCatalog)
 		hasClientsCatalog := hasCatalog && slices.Contains(selected, CapabilityClients)
 		data := templateData{
-			Input:        Input{Module: "example.com/test"},
-			Agent:        slices.Contains(selected, CapabilityAgent),
-			Files:        slices.Contains(selected, CapabilityFiles),
-			Clients:      slices.Contains(selected, CapabilityClients),
-			Catalog:      hasCatalog,
-			Transactions: slices.Contains(selected, CapabilityTransactions),
-			Onboarding:   slices.Contains(selected, CapabilityOnboarding),
-			Finance:      slices.Contains(selected, CapabilityFinance),
+			Input:          Input{Module: "example.com/test"},
+			Agent:          slices.Contains(selected, CapabilityAgent),
+			Files:          slices.Contains(selected, CapabilityFiles),
+			Clients:        slices.Contains(selected, CapabilityClients),
+			CustomerGrants: slices.Contains(selected, CapabilityCustomerGrants),
+			Catalog:        hasCatalog,
+			GroupSessions:  slices.Contains(selected, CapabilityGroupSessions),
+			Transactions:   slices.Contains(selected, CapabilityTransactions),
+			Onboarding:     slices.Contains(selected, CapabilityOnboarding),
+			Finance:        slices.Contains(selected, CapabilityFinance),
+			Inventory:      slices.Contains(selected, CapabilityInventory),
 		}
 
 		data.AI = slices.Contains(selected, CapabilityAI)
@@ -249,7 +252,7 @@ func TestGenerateComposesOnlySelectedBackendModules(t *testing.T) {
 			t.Errorf("%s includes root-only configuration aggregate: %v", selected, err)
 		}
 		for _, id := range []CapabilityID{
-			CapabilityAgent, CapabilityFiles, CapabilityClients, CapabilityCatalog, CapabilityTransactions, CapabilityFinance,
+			CapabilityAgent, CapabilityFiles, CapabilityClients, CapabilityCatalog, CapabilityTransactions, CapabilityFinance, CapabilityInventory,
 		} {
 			modulePath := "appmodules/" + strings.ToLower(string(id))
 			included := strings.Contains(string(composition), modulePath)
@@ -406,6 +409,7 @@ func TestGenerateComposesOnlySelectedBackendModules(t *testing.T) {
 			{CapabilityTransactions, "internal/appmodules/transactions", false},
 			{CapabilityFinance, "internal/appmodules/finance", false},
 			{CapabilityFinance, "internal/finance", false},
+			{CapabilityInventory, "internal/inventory", false},
 			{CapabilityFinance, "internal/uiapi/finance_accounts.go", false},
 			{CapabilityFinance, "frontend/src/routes/workspaces/$workspaceId/finance/accounts/index.tsx", false},
 			{CapabilityAgent, "internal/mcpserver", false},

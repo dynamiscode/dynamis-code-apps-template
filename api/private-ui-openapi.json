@@ -15,6 +15,64 @@
     }
   ],
   "paths": {
+    "/workspaces/{workspaceId}/finance/accounts/{accountId}/transfers": {
+      "post": {
+        "operationId": "createFinanceTransfer",
+        "security": [{"ServiceCredential": [], "SessionCookie": []}],
+        "parameters": [
+          {"name": "workspaceId", "in": "path", "required": true, "schema": {"type": "integer"}},
+          {"name": "accountId", "in": "path", "required": true, "schema": {"type": "string"}},
+          {"name": "Origin", "in": "header", "required": true, "schema": {"type": "string"}},
+          {"name": "X-CSRF-Token", "in": "header", "required": true, "schema": {"type": "string"}}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {
+          "type": "object",
+          "required": ["destinationAccountId", "amount", "effectiveOn", "operationKey", "expectedBalanceMinor", "expectedRevision", "expectedDestinationBalanceMinor", "expectedDestinationRevision"],
+          "properties": {
+            "destinationAccountId": {"type": "string"}, "amount": {"type": "string"},
+            "effectiveOn": {"type": "string", "format": "date"}, "operationKey": {"type": "string"},
+            "expectedBalanceMinor": {"type": "string"}, "expectedRevision": {"type": "string"},
+            "expectedDestinationBalanceMinor": {"type": "string"}, "expectedDestinationRevision": {"type": "string"}
+          }
+        }}}},
+        "responses": {
+          "201": {"description": "Transfer with linked movements", "content": {"application/json": {"schema": {"type": "object", "required": ["id", "sourceMovementId", "destinationMovementId"], "properties": {"id": {"type": "string"}, "sourceMovementId": {"type": "string"}, "destinationMovementId": {"type": "string"}}}}}},
+          "400": {"$ref": "#/components/responses/Problem"}, "401": {"$ref": "#/components/responses/Problem"},
+          "403": {"$ref": "#/components/responses/Problem"}, "404": {"$ref": "#/components/responses/Problem"},
+          "409": {"$ref": "#/components/responses/Problem"}, "422": {"$ref": "#/components/responses/Problem"},
+          "500": {"$ref": "#/components/responses/Problem"}
+        }
+      }
+    },
+    "/workspaces/{workspaceId}/finance/accounts/{accountId}/transfers/{transferId}/corrections": {
+      "post": {
+        "operationId": "correctFinanceTransfer",
+        "security": [{"ServiceCredential": [], "SessionCookie": []}],
+        "parameters": [
+          {"name": "workspaceId", "in": "path", "required": true, "schema": {"type": "integer"}},
+          {"name": "accountId", "in": "path", "required": true, "schema": {"type": "string"}},
+          {"name": "transferId", "in": "path", "required": true, "schema": {"type": "string"}},
+          {"name": "Origin", "in": "header", "required": true, "schema": {"type": "string"}},
+          {"name": "X-CSRF-Token", "in": "header", "required": true, "schema": {"type": "string"}}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {
+          "type": "object",
+          "required": ["effectiveOn", "reason", "operationKey", "expectedBalanceMinor", "expectedRevision", "expectedDestinationBalanceMinor", "expectedDestinationRevision"],
+          "properties": {
+            "effectiveOn": {"type": "string", "format": "date"}, "reason": {"type": "string"}, "operationKey": {"type": "string"},
+            "expectedBalanceMinor": {"type": "string"}, "expectedRevision": {"type": "string"},
+            "expectedDestinationBalanceMinor": {"type": "string"}, "expectedDestinationRevision": {"type": "string"}
+          }
+        }}}},
+        "responses": {
+          "201": {"description": "Compensating transfer with linked movements", "content": {"application/json": {"schema": {"type": "object", "required": ["id", "sourceMovementId", "destinationMovementId"], "properties": {"id": {"type": "string"}, "sourceMovementId": {"type": "string"}, "destinationMovementId": {"type": "string"}}}}}},
+          "400": {"$ref": "#/components/responses/Problem"}, "401": {"$ref": "#/components/responses/Problem"},
+          "403": {"$ref": "#/components/responses/Problem"}, "404": {"$ref": "#/components/responses/Problem"},
+          "409": {"$ref": "#/components/responses/Problem"}, "422": {"$ref": "#/components/responses/Problem"},
+          "500": {"$ref": "#/components/responses/Problem"}
+        }
+      }
+    },
     "/workspaces/{workspaceId}/finance/accounts/{accountId}/movements": {
       "post": {
         "operationId": "createFinanceMovement",
@@ -27280,6 +27338,12 @@
           "status": {
             "type": "string"
           },
+          "capacity": {
+            "type": "integer"
+          },
+          "confirmed": {
+            "type": "integer"
+          },
           "engagementId": {
             "type": "string"
           },
@@ -27454,6 +27518,9 @@
             "type": "boolean"
           },
           "canCreateBooking": {
+            "type": "boolean"
+          },
+          "canCreateGroup": {
             "type": "boolean"
           },
           "canUpdateBooking": {

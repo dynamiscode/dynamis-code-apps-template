@@ -4,6 +4,38 @@
  */
 
 export interface paths {
+    "/workspaces/{workspaceId}/finance/accounts/{accountId}/transfers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createFinanceTransfer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/finance/accounts/{accountId}/transfers/{transferId}/corrections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["correctFinanceTransfer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{workspaceId}/finance/accounts/{accountId}/movements": {
         parameters: {
             query?: never;
@@ -6173,6 +6205,8 @@ export interface components {
             endLabel: string;
             entryName: string;
             status: string;
+            capacity?: number;
+            confirmed?: number;
             engagementId?: string;
             engagementLabel?: string;
             history: components["schemas"]["SchedulingBookingMove"][];
@@ -6219,6 +6253,7 @@ export interface components {
             canReadHours: boolean;
             canReadBookings: boolean;
             canCreateBooking: boolean;
+            canCreateGroup?: boolean;
             canUpdateBooking: boolean;
             canChangeEngagement: boolean;
             canReadMembers: boolean;
@@ -7545,6 +7580,108 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    createFinanceTransfer: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                accountId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    destinationAccountId: string;
+                    amount: string;
+                    /** Format: date */
+                    effectiveOn: string;
+                    operationKey: string;
+                    expectedBalanceMinor: string;
+                    expectedRevision: string;
+                    expectedDestinationBalanceMinor: string;
+                    expectedDestinationRevision: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Transfer with linked movements */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        sourceMovementId: string;
+                        destinationMovementId: string;
+                    };
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    correctFinanceTransfer: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                accountId: string;
+                transferId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: date */
+                    effectiveOn: string;
+                    reason: string;
+                    operationKey: string;
+                    expectedBalanceMinor: string;
+                    expectedRevision: string;
+                    expectedDestinationBalanceMinor: string;
+                    expectedDestinationRevision: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Compensating transfer with linked movements */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        sourceMovementId: string;
+                        destinationMovementId: string;
+                    };
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
     createFinanceMovement: {
         parameters: {
             query?: never;

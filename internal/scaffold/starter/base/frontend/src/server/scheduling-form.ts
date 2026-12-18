@@ -65,6 +65,16 @@ export const handleSchedulingCreate = createServerOnlyFn(async (request: Request
         target = `${path}/${resource}/bookings`
         body = { entryId: value('entry_id'), start: value('start'), engagementId: linked('engagement_id') }
         break
+      case 'group-create':
+        if (!context.schedulingEnabled || !context.canCreateGroup) return fail(403, 'Request denied.')
+        target = `${path}/${resource}/group-sessions`
+        body = { entryId: value('entry_id'), start: value('start'), offset: value('offset'), capacity: Number(value('capacity')) }
+        break
+      case 'group-capacity':
+        if (!context.schedulingEnabled || !context.canUpdateBooking) return fail(403, 'Request denied.')
+        target = `${path}/group-sessions/${booking}/capacity`
+        body = { capacity: Number(value('capacity')) }
+        break
       case 'move':
         if (!context.schedulingEnabled || !context.canMoveBooking) return fail(403, 'Request denied.')
         target = `${path}/${resource}/bookings/${booking}/move`
@@ -101,6 +111,11 @@ export const handleSchedulingCreate = createServerOnlyFn(async (request: Request
       if (intent === 'edit') fields = input('resource_id', t('Resource ID', 'ID del recurso')) + input('name', t('Resource name', 'Nombre del recurso')) + select('user_id', t('Linked member', 'Miembro vinculado'), (context.members ?? []).map((member) => ({ id: member.id, label: member.email })), true)
       if (intent === 'hours') fields = days.map((day, index) => input('weekday', t('Weekday (0–6)', 'Día de la semana (0–6)'), 'number', day) + input('start', t('Start', 'Inicio'), 'time', starts[index]) + input('end', t('End', 'Fin'), 'time', ends[index])).join('')
       if (intent === 'book') fields = select('entry_id', t('Entry', 'Servicio'), (context.entries ?? []).map((entry) => ({ id: entry.id, label: entry.name })) ) + select('engagement_id', t('Engagement', 'Vinculación'), (context.engagements ?? []).map((entry) => ({ id: entry.id, label: entry.label })), true) + input('start', t('Start', 'Inicio'), 'datetime-local')
+      if (intent === 'group-create') fields = select('entry_id', t('Service', 'Servicio'), (context.entries ?? []).map((entry) => ({ id: entry.id, label: entry.name }))) + input('start', `${t('Start', 'Inicio')} (${context.timeZone})`, 'datetime-local') + input('offset', t('UTC offset if ambiguous (for example -04:00)', 'Desfase UTC si es ambiguo (por ejemplo -04:00)')) + input('capacity', t('Capacity', 'Capacidad'), 'number')
+      if (intent === 'group-capacity') {
+        const current = context.resources.flatMap((item) => item.bookings).find((item) => item.id === bookingId)?.capacity
+        fields = (current === undefined ? '' : `<p>${escape(t('Current capacity', 'Capacidad actual'))}: ${current}</p>`) + input('capacity', t('Attempted capacity', 'Capacidad intentada'), 'number')
+      }
       if (intent === 'move') fields = input('start', t('Start', 'Inicio'), 'datetime-local')
       if (intent === 'engagement') fields = select('engagement_id', t('Engagement', 'Vinculación'), (context.engagements ?? []).map((entry) => ({ id: entry.id, label: entry.label })), true)
       return new Response(`<!doctype html><html lang="${spanish ? 'es' : 'en'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(t('Scheduling', 'Agenda'))}</title></head><body><main><h1>${escape(t('Scheduling', 'Agenda'))}</h1><p role="alert">${escape(message)}</p><form method="post" action="${escape(base)}"><input type="hidden" name="csrf" value="${escape(csrf)}">${hidden}${fields}<button type="submit">${escape(t('Try again', 'Intentar de nuevo'))}</button></form><p><a href="${escape(base)}">${escape(t('Back to scheduling', 'Volver a la agenda'))}</a></p></main></body></html>`, { status, headers })
@@ -114,6 +129,9 @@ export const handleSchedulingCreate = createServerOnlyFn(async (request: Request
         'booking-overlap': t('The booking overlaps another booking.', 'La reserva coincide con otra reserva.'),
         'booking-outside-hours': t('The booking is outside working hours.', 'La reserva está fuera del horario laboral.'),
         'booking-no-duration': t('This entry has no duration.', 'Este servicio no tiene duración.'),
+        'group-invalid-time': t('Enter a valid local time. For a repeated time, enter its UTC offset.', 'Introduce una hora local válida. Si se repite, indica su desfase UTC.'),
+        'group-invalid': t('Enter a capacity from 1 to 10,000 and a valid service.', 'Introduce una capacidad de 1 a 10.000 y un servicio válido.'),
+        'group-occupied': t('Capacity cannot be below confirmed reservations.', 'La capacidad no puede ser menor que las reservas confirmadas.'),
         'booking-invalid-transition': t('This booking can no longer be changed that way.', 'Esta reserva ya no se puede cambiar de esa manera.'),
         'scheduling-invalid-hours': t('Enter valid, non-overlapping ranges.', 'Introduce intervalos válidos que no se superpongan.'),
         'scheduling-invalid-zone': t('Enter a valid time zone.', 'Introduce una zona horaria válida.'),

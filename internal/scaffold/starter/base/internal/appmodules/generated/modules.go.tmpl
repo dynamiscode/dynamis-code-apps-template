@@ -42,6 +42,8 @@ import (
 {{end}}{{if .Catalog}}	"{{.Module}}/internal/appmodules/catalog"
 	catalogmigrations "{{.Module}}/internal/appmodules/catalog/migrations"
 	domaincatalog "{{.Module}}/internal/catalog"
+{{end}}{{if .GroupSessions}}	groupsessionmigrations "{{.Module}}/internal/appmodules/groupsessions/migrations"
+	groupcatalog "{{.Module}}/internal/scheduling/catalog"
 {{end}}{{if and .Clients .Catalog}}	catalogclients "{{.Module}}/internal/appmodules/catalog/clients"
 	catalogclientmigrations "{{.Module}}/internal/appmodules/catalog/clients/migrations"
 	domainbookings "{{.Module}}/internal/scheduling/catalog/clients"
@@ -56,6 +58,8 @@ import (
 	financemigrations "{{.Module}}/internal/appmodules/finance/migrations"
 	domainfinance "{{.Module}}/internal/finance"
 	"{{.Module}}/internal/platform/secretbox"
+{{end}}{{if .Inventory}}	inventorymigrations "{{.Module}}/internal/appmodules/inventory/migrations"
+	"{{.Module}}/internal/inventory"
 {{end}})
 
 func Compose(baseServices *base.Services{{if .Agent}}, agentConfig config.AgentConfig{{end}}{{if .Files}}, filesConfig config.FilesConfig{{end}}{{if .Clients}}, clientsConfig config.ClientsConfig{{end}}{{if .AI}}, aiConfig config.AIConfig{{end}}) error {
@@ -70,6 +74,7 @@ func Compose(baseServices *base.Services{{if .Agent}}, agentConfig config.AgentC
 	coreServices.Portability.AddSource(coreServices.Scheduling)
 {{if .Catalog}}	catalog.AttachPortability(catalogServices, coreServices.Portability)
 	coreServices.Portability.AddSource(catalogServices.Scheduling)
+{{end}}{{if .GroupSessions}}	coreServices.Portability.AddSource(groupcatalog.GroupExportSource{Service: catalogServices.Scheduling})
 {{end}}
 {{if .AI}}	aiServices, err := ai.Compose(baseServices, aiConfig)
 	if err != nil {
@@ -109,6 +114,8 @@ func Compose(baseServices *base.Services{{if .Agent}}, agentConfig config.AgentC
 	stripeKeys := secretbox.New(baseServices.Config.Encryption.Keys, baseServices.Config.Encryption.Primary)
 	stripeService := domainfinance.NewStripeService(baseServices.DB, baseServices.Identity, &stripeKeys)
 	coreServices.Portability.AddSource(stripeService)
+{{end}}{{if .Inventory}}	inventoryService := inventory.NewService(baseServices.DB, baseServices.Identity)
+	coreServices.Portability.AddSource(inventoryService)
 {{end}}
 	useCaseRegistry := usecases.NewRegistry()
 	for _, declaration := range identity.PermissionDeclarations() {
@@ -124,6 +131,7 @@ func Compose(baseServices *base.Services{{if .Agent}}, agentConfig config.AgentC
 {{if .Transactions}}		{"transaction assistant use cases", transactionServices.Transactions.AssistantUseCases},
 {{end}}		{"currency assistant use cases", coreServices.Currency.AssistantUseCases},
 {{if .Clients}}		{"client use cases", clientServices.Clients.UseCases},
+		{"reply source use cases", clientServices.ReplySources.UseCases},
 		{"engagement use cases", clientServices.Engagement.UseCases},
 		{"additional engagement use cases", clientServices.Engagement.AdditionalUseCases},
 		{"engagement action use cases", clientServices.Engagement.ActionUseCases},
@@ -296,6 +304,8 @@ func Compose(baseServices *base.Services{{if .Agent}}, agentConfig config.AgentC
 		uiapi.WithAIManagement(aiServices.Catalog, aiServices.Providers),
 		uiapi.WithAssistant(aiServices.Assistant, aiConfig.WorkerServiceCredential),
 {{end}}		uiapi.WithWorkspaceExport(coreServices.Portability),
+{{if .GroupSessions}}		uiapi.WithGroupScheduling(catalogServices.Scheduling),
+{{end}}
 		uiapi.WithProvisioningPublicURL(baseServices.Config.PublicURL),
 		uiapi.WithCurrencySettings(coreServices.Currency),
 		uiapi.WithListViews(coreServices.ListViews, coreServices.ListPreferences),
@@ -310,6 +320,7 @@ func Compose(baseServices *base.Services{{if .Agent}}, agentConfig config.AgentC
 		uiapi.WithEngagementsList(clientServices.Engagement),
 		uiapi.WithEngagementDetail(clientServices.Engagement, clientServices.Clients{{if .Files}}, fileServices.Files{{end}}),
 {{end}}{{if .Catalog}}		uiapi.WithCatalog(catalogServices.Catalog, coreServices.Currency),
+{{end}}{{if .Inventory}}		uiapi.WithInventory(inventoryService),
 {{end}}{{if .Transactions}}		uiapi.WithPaymentMethods(transactionServices.Transactions),
 		uiapi.WithTransactionSettings(transactionServices.Transactions),
 		uiapi.WithExpenseCategories(transactionServices.Transactions),
@@ -351,8 +362,10 @@ func Migrations() []database.MigrationSource {
 {{end}}{{if .Files}}		filesmigrations.Migrations(),
 {{end}}{{if .Clients}}		clientsmigrations.Migrations(),
 {{end}}{{if and .Clients .Catalog}}		catalogclientmigrations.Migrations(),
+{{end}}{{if .GroupSessions}}		groupsessionmigrations.Migrations(),
 {{end}}{{if .Transactions}}		transactionmigrations.Migrations(),
 {{end}}{{if .Finance}}		financemigrations.Migrations(),
+{{end}}{{if .Inventory}}		inventorymigrations.Migrations(),
 {{end}}	}
 }
 

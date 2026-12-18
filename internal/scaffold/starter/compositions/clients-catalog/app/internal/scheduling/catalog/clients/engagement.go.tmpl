@@ -175,7 +175,7 @@ func (s *Service) SetEngagement(ctx context.Context, actor identity.Principal, w
 			return err
 		}
 	}
-	result, err := tx.ExecContext(ctx, `UPDATE scheduling_bookings SET engagement_id = $1 WHERE workspace_id = $2 AND id = $3`, id, workspace, booking)
+	result, err := tx.ExecContext(ctx, `UPDATE scheduling_bookings SET engagement_id = $1 WHERE workspace_id = $2 AND id = $3 AND status <> 'group'`, id, workspace, booking)
 	if err != nil {
 		return err
 	}
