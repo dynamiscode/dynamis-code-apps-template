@@ -54,7 +54,12 @@
                   },
                   "website": {
                     "type": "string"
-                  }
+                  },
+                  "entryId": {"type": "integer"},
+                  "priceId": {"type": "integer"},
+                  "entryRevision": {"type": "integer"},
+                  "priceRevision": {"type": "integer"},
+                  "requestKey": {"type": "string", "minLength": 32, "maxLength": 128}
                 }
               }
             }
