@@ -101,7 +101,7 @@ func TestGenerateOnboardingCapability(t *testing.T) {
 		if err := Generate(context.Background(), input); err != nil {
 			t.Fatal(err)
 		}
-		for _, path := range []string{"internal/clients/onboarding.go", "internal/transactions/onboarding.go", "frontend/src/components/ClientOnboardingChecklist.tsx", "internal/appmodules/clients/migrations/migrations/template_20200101000231_69eb01a2-29b6-46b2-8c12-2b7f1e3b0231_onboarding.sql"} {
+		for _, path := range []string{"internal/clients/onboarding.go", "internal/transactions/onboarding.go", "frontend/src/components/ClientOnboardingChecklist.tsx", "internal/appmodules/clients/migrations/migrations/template_20200101000254_69eb01a2-29b6-46b2-8c12-2b7f1e3b0231_onboarding.sql"} {
 			_, err := os.Stat(filepath.Join(destination, path))
 			if enabled && err != nil {
 				t.Fatalf("enabled: %s: %v", path, err)
