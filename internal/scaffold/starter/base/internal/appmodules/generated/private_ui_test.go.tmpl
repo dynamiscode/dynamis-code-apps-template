@@ -457,9 +457,10 @@ func TestPrivateUIComposition(t *testing.T) {
 {{end}}			app, err := bootstrap.New(context.Background(), cfg, Plan({{if .Agent}}agentConfig{{end}}{{if .Files}}{{if .Agent}}, {{end}}filesConfig{{end}}{{if .Clients}}{{if or .Agent .Files}}, {{end}}clientsConfig{{end}}{{if .AI}}{{if or .Agent .Files .Clients}}, {{end}}aiConfig{{end}}))
 			if err != nil { t.Fatal(err) }
 			t.Cleanup(func() { if err := app.Close(context.Background()); err != nil { t.Error(err) } })
-			for _, action := range []struct { suffix, id string }{{"/archive", "catalog_archive_v1"}, {"/unarchive", "catalog_unarchive_v1"}} {
+			for _, action := range []struct { suffix, id string }{ {"/archive", "catalog_archive_v1"}, {"/unarchive", "catalog_unarchive_v1"} } {
 				req := httptest.NewRequest(http.MethodPost, "http://localhost:8080/_internal/ui/v1/workspaces/1/catalog/abcd"+action.suffix, bytes.NewBufferString(`{"archived":true}`))
 				req.Header.Set("Authorization", "Bearer test-service-credential")
+				req.Header.Set("Origin", "http://localhost:8080")
 				rec := httptest.NewRecorder()
 				app.Handler.ServeHTTP(rec, req)
 				want := http.StatusUnauthorized
