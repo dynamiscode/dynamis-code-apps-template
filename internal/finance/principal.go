@@ -16,9 +16,9 @@ import (
 )
 
 type PrincipalInput struct {
-	AccountID                                                       AccountID
-	Direction, Amount, Locale, EffectiveOn, Reference, OperationKey string
-	ExpectedBalanceMinor, ExpectedRevision                          string
+	AccountID                                                               AccountID
+	Direction, Amount, Locale, EffectiveOn, Reference, Reason, OperationKey string
+	ExpectedBalanceMinor, ExpectedRevision                                  string
 }
 
 type PrincipalCorrection struct {
@@ -42,8 +42,9 @@ func (s *Service) RecordPrincipal(ctx context.Context, actor identity.Principal,
 
 func (s *Service) recordPrincipal(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, input PrincipalInput) (MovementID, error) {
 	input.Reference = strings.TrimSpace(input.Reference)
+	input.Reason = strings.TrimSpace(input.Reason)
 	input.OperationKey = strings.TrimSpace(input.OperationKey)
-	if input.AccountID <= 0 || (input.Direction != "in" && input.Direction != "out") || !validReceivableDate(input.EffectiveOn) || input.Reference == "" || !validText(input.Reference, 1000) || input.OperationKey == "" || !validText(input.OperationKey, 200) {
+	if input.AccountID <= 0 || (input.Direction != "in" && input.Direction != "out") || !validReceivableDate(input.EffectiveOn) || input.Reference == "" || !validText(input.Reference, 1000) || !validText(input.Reason, 1000) || input.OperationKey == "" || !validText(input.OperationKey, 200) {
 		return 0, ErrInvalidInput
 	}
 	expected, err := strconv.ParseInt(input.ExpectedBalanceMinor, 10, 64)
@@ -128,13 +129,16 @@ func (s *Service) recordPrincipal(ctx context.Context, actor identity.Principal,
 	if balance != expected {
 		return 0, ErrConflict
 	}
+	if input.EffectiveOn < today && input.Reason == "" {
+		return 0, ErrInvalidInput
+	}
 	if input.Direction == "out" {
 		amount = -amount
 	}
 	now := time.Now().UTC()
 	created := now.Format(time.RFC3339Nano)
 	var source int64
-	if err := tx.QueryRowContext(ctx, `INSERT INTO finance_principal_movements (workspace_id,account_id,amount_minor,currency,effective_on,operation_key,request_hash,reference,reason,created_by,created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'',$9,$10) RETURNING id`, workspace, input.AccountID, amount, code, input.EffectiveOn, input.OperationKey, hash, input.Reference, actor.UserID, created).Scan(&source); err != nil {
+	if err := tx.QueryRowContext(ctx, `INSERT INTO finance_principal_movements (workspace_id,account_id,amount_minor,currency,effective_on,operation_key,request_hash,reference,reason,created_by,created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`, workspace, input.AccountID, amount, code, input.EffectiveOn, input.OperationKey, hash, input.Reference, input.Reason, actor.UserID, created).Scan(&source); err != nil {
 		return 0, err
 	}
 	var movement MovementID

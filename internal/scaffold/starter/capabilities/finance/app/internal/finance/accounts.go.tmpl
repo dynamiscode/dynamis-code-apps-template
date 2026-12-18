@@ -70,6 +70,17 @@ type Movement struct {
 	OriginalMovementID MovementID               `json:"originalMovementId,omitempty"`
 }
 
+func (v Movement) MarshalJSON() ([]byte, error) {
+	type movement Movement
+	if v.SourceType == "principal" || v.SourceType == "principal_correction" {
+		return json.Marshal(struct {
+			movement
+			AmountMinor int64 `json:"amountMinor,string"`
+		}{movement(v), v.AmountMinor})
+	}
+	return json.Marshal(movement(v))
+}
+
 type CreateInput struct {
 	Name             string
 	Currency         string
@@ -343,6 +354,20 @@ func (s *Service) requireKnownSources(ctx context.Context, tx *sql.Tx, actor ide
 	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (
 		SELECT 1 FROM finance_account_movements m
 		WHERE m.workspace_id = $1 AND ($2 = 0 OR m.account_id = $2) AND m.source_type <> 'opening'
+		AND NOT (m.source_type IN ('principal','principal_correction') AND EXISTS (
+			SELECT 1 FROM finance_principal_movements p
+			JOIN finance_accounts a ON a.workspace_id=p.workspace_id AND a.id=p.account_id
+			WHERE p.workspace_id=m.workspace_id AND p.account_id=m.account_id AND p.movement_id=m.id
+			AND CAST(p.id AS TEXT)=m.source_id AND p.amount_minor=m.amount_minor AND p.effective_on=m.effective_on
+			AND p.currency=a.currency AND p.created_by=m.created_by AND p.created_at=m.created_at
+			AND ((m.source_type='principal' AND p.correction_of IS NULL) OR
+				(m.source_type='principal_correction' AND p.correction_of IS NOT NULL AND EXISTS (
+					SELECT 1 FROM finance_principal_movements original
+					WHERE original.workspace_id=p.workspace_id AND original.id=p.correction_of
+					AND original.account_id=p.account_id AND original.correction_of IS NULL
+					AND original.amount_minor=-p.amount_minor AND p.effective_on>=original.effective_on
+				)))
+		))
 		AND (m.source_type NOT IN ('direct', 'direct_correction') OR NOT EXISTS (
 			SELECT 1 FROM finance_direct_movements d
 			JOIN transactions_entries e ON e.workspace_id = d.workspace_id AND e.id = d.transaction_id
@@ -367,6 +392,31 @@ func (s *Service) requireKnownSources(ctx context.Context, tx *sql.Tx, actor ide
 	}
 	if unknown {
 		return identity.ErrForbidden
+	}
+	linkedRows, err := tx.QueryContext(ctx, `SELECT m.id FROM finance_account_movements m WHERE m.workspace_id=$1 AND ($2=0 OR m.account_id=$2) AND (EXISTS (SELECT 1 FROM finance_debts d WHERE d.workspace_id=m.workspace_id AND d.loan_movement_id=m.id) OR EXISTS (SELECT 1 FROM finance_debt_repayments r WHERE r.workspace_id=m.workspace_id AND r.movement_id=m.id)) ORDER BY m.id`, workspace, accountID)
+	if err != nil {
+		return err
+	}
+	var linked []MovementID
+	for linkedRows.Next() {
+		var movement MovementID
+		if err := linkedRows.Scan(&movement); err != nil {
+			linkedRows.Close()
+			return err
+		}
+		linked = append(linked, movement)
+	}
+	if err := linkedRows.Err(); err != nil {
+		linkedRows.Close()
+		return err
+	}
+	if err := linkedRows.Close(); err != nil {
+		return err
+	}
+	for _, movement := range linked {
+		if err := s.authorizeMovementDebts(ctx, tx, actor, workspace, movement); err != nil {
+			return err
+		}
 	}
 	rows, err := tx.QueryContext(ctx, `SELECT e.created_by, e.category_id FROM finance_account_movements m JOIN finance_direct_movements d ON d.workspace_id = m.workspace_id AND d.movement_id = m.id JOIN transactions_entries e ON e.workspace_id = d.workspace_id AND e.id = d.transaction_id WHERE m.workspace_id = $1 AND ($2 = 0 OR m.account_id = $2) AND m.source_type IN ('direct','direct_correction')`, workspace, accountID)
 	if err != nil {
@@ -482,7 +532,7 @@ func (s *Service) Get(ctx context.Context, actor identity.Principal, workspace i
 	if err != nil {
 		return Account{}, nil, err
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT m.id, m.account_id, m.amount_minor, m.effective_on, m.source_type, m.source_id, m.created_by, m.created_at, COALESCE(e.id,0), COALESCE(e.description,''), e.category_id, COALESCE(NULLIF(d.receipt_category,''), (SELECT NULLIF(original.receipt_category,'') FROM finance_direct_movements original WHERE original.workspace_id=d.workspace_id AND original.id=d.correction_of), c.name, ''), COALESCE(d.reason,''), COALESCE((SELECT original.movement_id FROM finance_direct_movements original WHERE original.workspace_id=d.workspace_id AND original.id=d.correction_of),0), EXISTS (SELECT 1 FROM finance_direct_movements correction WHERE correction.workspace_id = d.workspace_id AND correction.correction_of = d.id) FROM finance_account_movements m LEFT JOIN finance_direct_movements d ON d.workspace_id = m.workspace_id AND d.movement_id = m.id LEFT JOIN transactions_entries e ON e.workspace_id = d.workspace_id AND e.id = d.transaction_id LEFT JOIN transactions_expense_categories c ON c.workspace_id = e.workspace_id AND c.id = e.category_id WHERE m.workspace_id = $1 AND m.account_id = $2 ORDER BY m.effective_on, m.id`, workspace, id)
+	rows, err := tx.QueryContext(ctx, `SELECT m.id, m.account_id, m.amount_minor, m.effective_on, m.source_type, m.source_id, m.created_by, m.created_at, COALESCE(e.id,0), COALESCE(e.description,''), e.category_id, COALESCE(NULLIF(d.receipt_category,''), (SELECT NULLIF(original.receipt_category,'') FROM finance_direct_movements original WHERE original.workspace_id=d.workspace_id AND original.id=d.correction_of), c.name, ''), COALESCE(d.reason,p.reason,''), COALESCE((SELECT original.movement_id FROM finance_direct_movements original WHERE original.workspace_id=d.workspace_id AND original.id=d.correction_of),(SELECT original.movement_id FROM finance_principal_movements original WHERE original.workspace_id=p.workspace_id AND original.id=p.correction_of),0), (EXISTS (SELECT 1 FROM finance_direct_movements correction WHERE correction.workspace_id = d.workspace_id AND correction.correction_of = d.id) OR EXISTS (SELECT 1 FROM finance_principal_movements correction WHERE correction.workspace_id=p.workspace_id AND correction.correction_of=p.id)) FROM finance_account_movements m LEFT JOIN finance_direct_movements d ON d.workspace_id = m.workspace_id AND d.movement_id = m.id LEFT JOIN finance_principal_movements p ON p.workspace_id=m.workspace_id AND p.movement_id=m.id LEFT JOIN transactions_entries e ON e.workspace_id = d.workspace_id AND e.id = d.transaction_id LEFT JOIN transactions_expense_categories c ON c.workspace_id = e.workspace_id AND c.id = e.category_id WHERE m.workspace_id = $1 AND m.account_id = $2 ORDER BY m.effective_on, m.id`, workspace, id)
 	if err != nil {
 		return Account{}, nil, err
 	}

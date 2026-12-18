@@ -108,6 +108,16 @@ func (s *Service) correctDirect(ctx context.Context, actor identity.Principal, w
 	if !errors.Is(err, sql.ErrNoRows) {
 		return DirectResult{}, err
 	}
+	if err := s.authorizeMovementDebts(ctx, tx, actor, workspace, input.MovementID); err != nil {
+		return DirectResult{}, err
+	}
+	var allocated bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM finance_debts WHERE workspace_id=$1 AND loan_movement_id=$2) OR EXISTS(SELECT 1 FROM finance_debt_repayments WHERE workspace_id=$1 AND movement_id=$2)`, workspace, input.MovementID).Scan(&allocated); err != nil {
+		return DirectResult{}, err
+	}
+	if allocated {
+		return DirectResult{}, ErrConflict
+	}
 	if archived || revision != expectedRevision {
 		return DirectResult{}, ErrConflict
 	}

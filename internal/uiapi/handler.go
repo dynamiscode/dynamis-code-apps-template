@@ -67,6 +67,7 @@ type Handler struct {
 	transactionSettings     transactionSettingsService
 	financeAccounts         financeAccountService
 	receivables             receivableService
+	debts                   debtService
 	financeStripe           stripeService
 	suppliers               supplierService
 	expenseCategories       expenseCategoryService
@@ -313,6 +314,14 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/files/{fileId}/versions/{versionFileId}/content", h.fileVersionDownload)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/files/{fileId}/operation/cancel", h.fileVersionCancelUpload)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/files/{fileId}/operation/acknowledge", h.fileVersionAcknowledgeUpload)
+	}
+	if h.debts != nil {
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/finance/debts", h.debtsContext)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/finance/debts", h.createDebt)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/finance/debts/movements", h.createDebtMovement)
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/finance/debts/{debtId}", h.debtDetail)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/finance/debts/{debtId}/review", h.reviewDebtRepayment)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/finance/debts/{debtId}/repayments", h.repayDebt)
 	}
 	if h.receivables != nil {
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/finance/receivables", h.receivablesList)

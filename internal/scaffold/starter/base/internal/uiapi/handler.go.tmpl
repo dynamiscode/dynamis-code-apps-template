@@ -113,6 +113,7 @@ type Handler struct {
 {{end}}
 {{if .Finance}}	financeAccounts       financeAccountService
 	receivables           receivableService
+	debts                 debtService
 	financeStripe         stripeService
 	suppliers             supplierService
 {{end}}
@@ -524,6 +525,14 @@ func newHandler(auth *identity.Service,{{if .Clients}} eng *engagement.Service,{
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/transactions/{entryId}/update-field", h.updateTransactionField)
 	}
 {{if .Finance}}
+	if h.debts != nil {
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/finance/debts", h.debtsContext)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/finance/debts", h.createDebt)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/finance/debts/movements", h.createDebtMovement)
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/finance/debts/{debtId}", h.debtDetail)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/finance/debts/{debtId}/review", h.reviewDebtRepayment)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/finance/debts/{debtId}/repayments", h.repayDebt)
+	}
 	if h.receivables != nil {
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/finance/receivables", h.receivablesList)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/finance/receivables", h.createReceivable)
