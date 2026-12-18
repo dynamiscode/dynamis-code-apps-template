@@ -20,6 +20,7 @@ type financeAccountService interface {
 	Currencies(context.Context, identity.Principal, identity.WorkspaceID) ([]currency.Currency, error)
 	RecordDirect(context.Context, identity.Principal, identity.WorkspaceID, finance.DirectInput) (finance.DirectResult, error)
 	CorrectDirect(context.Context, identity.Principal, identity.WorkspaceID, finance.CorrectionInput) (finance.DirectResult, error)
+	Transfer(context.Context, identity.Principal, identity.WorkspaceID, finance.TransferInput) (finance.TransferResult, error)
 }
 
 func WithFinanceAccounts(service financeAccountService) Option {
@@ -137,18 +138,21 @@ func (h *Handler) financeAccountDetail(w http.ResponseWriter, r *http.Request) {
 	}
 	locale := txnLocale(h, r, session, workspace)
 	type movementView struct {
-		ID                 string `json:"id"`
-		Date               string `json:"date"`
-		Amount             string `json:"amount"`
-		SourceType         string `json:"sourceType"`
-		Direction          string `json:"direction"`
-		TransactionID      string `json:"transactionId"`
-		Description        string `json:"description"`
-		CategoryID         string `json:"categoryId"`
-		Category           string `json:"category"`
-		Corrected          bool   `json:"corrected"`
-		Reason             string `json:"reason"`
-		OriginalMovementID string `json:"originalMovementId"`
+		ID                    string `json:"id"`
+		Date                  string `json:"date"`
+		Amount                string `json:"amount"`
+		SourceType            string `json:"sourceType"`
+		Direction             string `json:"direction"`
+		TransactionID         string `json:"transactionId"`
+		Description           string `json:"description"`
+		CategoryID            string `json:"categoryId"`
+		Category              string `json:"category"`
+		Corrected             bool   `json:"corrected"`
+		Reason                string `json:"reason"`
+		OriginalMovementID    string `json:"originalMovementId"`
+		TransferID            string `json:"transferId"`
+		CounterpartAccountID  string `json:"counterpartAccountId"`
+		CounterpartMovementID string `json:"counterpartMovementId"`
 	}
 	history := make([]movementView, 0, len(movements))
 	for _, m := range movements {
@@ -166,7 +170,17 @@ func (h *Handler) financeAccountDetail(w http.ResponseWriter, r *http.Request) {
 		if m.AmountMinor < 0 {
 			direction = "out"
 		}
-		history = append(history, movementView{ID: m.ID.String(), Date: m.EffectiveOn, Amount: transactions.FormatAmount(m.AmountMinor, account.Currency, locale), SourceType: m.SourceType, Direction: direction, TransactionID: transactionID, Description: m.Description, CategoryID: categoryID, Category: m.Category, Corrected: m.Corrected, Reason: m.Reason, OriginalMovementID: originalMovementID})
+		transferID, counterpartAccountID, counterpartMovementID := "", "", ""
+		if m.TransferID != 0 {
+			transferID = m.TransferID.String()
+		}
+		if m.CounterpartAccountID != 0 {
+			counterpartAccountID = m.CounterpartAccountID.String()
+		}
+		if m.CounterpartMovementID != 0 {
+			counterpartMovementID = m.CounterpartMovementID.String()
+		}
+		history = append(history, movementView{ID: m.ID.String(), Date: m.EffectiveOn, Amount: transactions.FormatAmount(m.AmountMinor, account.Currency, locale), SourceType: m.SourceType, Direction: direction, TransactionID: transactionID, Description: m.Description, CategoryID: categoryID, Category: m.Category, Corrected: m.Corrected, Reason: m.Reason, OriginalMovementID: originalMovementID, TransferID: transferID, CounterpartAccountID: counterpartAccountID, CounterpartMovementID: counterpartMovementID})
 	}
 	_, updateErr := h.identity.Authorize(r.Context(), session.UserID, workspace, "finance_accounts:update")
 	_, createErr := h.identity.Authorize(r.Context(), session.UserID, workspace, "transactions:create")
@@ -174,7 +188,7 @@ func (h *Handler) financeAccountDetail(w http.ResponseWriter, r *http.Request) {
 	_, voidErr := h.identity.Authorize(r.Context(), session.UserID, workspace, "transactions:void")
 	canRecord := updateErr == nil && createErr == nil && transactionReadErr == nil && !account.Archived
 	canCorrect := updateErr == nil && voidErr == nil && transactionReadErr == nil && !account.Archived && (actor.Role == identity.Owner || actor.Role == identity.Admin)
-	writeJSON(w, http.StatusOK, map[string]any{"account": financeView(account, locale), "movements": history, "canUpdate": updateErr == nil, "canRecord": canRecord, "canCorrect": canCorrect, "locale": locale})
+	writeJSON(w, http.StatusOK, map[string]any{"account": financeView(account, locale), "movements": history, "canUpdate": updateErr == nil, "canRecord": canRecord, "canCorrect": canCorrect, "canTransfer": updateErr == nil && !account.Archived, "canCorrectTransfer": updateErr == nil && !account.Archived && (actor.Role == identity.Owner || actor.Role == identity.Admin), "locale": locale})
 }
 
 type financeCreateRequest struct {

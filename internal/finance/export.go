@@ -134,7 +134,7 @@ func (s *Service) exportAccounts(ctx context.Context, tx *sql.Tx, actor identity
 		ReceivableID ReceivableID `json:"receivableId"`
 		Revision     int64        `json:"revision"`
 		Line         int          `json:"line"`
-		AmountMinor  int64        `json:"amountMinor"`
+		AmountMinor  int64        `json:"amountMinor,string"`
 		Currency     string       `json:"currency"`
 	}
 	adjustments := []receivableAdjustment{}
@@ -164,6 +164,11 @@ func (s *Service) exportAccounts(ctx context.Context, tx *sql.Tx, actor identity
 		}
 		if err := rows.Close(); err != nil {
 			return nil, 0, err
+		}
+		for i := range receivables {
+			if err := s.receivableApplyBalance(ctx, tx, actor, workspace, &receivables[i]); err != nil {
+				return nil, 0, err
+			}
 		}
 		total += len(receivables)
 		if total >= limit {
@@ -240,5 +245,74 @@ func (s *Service) exportAccounts(ctx context.Context, tx *sql.Tx, actor identity
 	if err := rows.Close(); err != nil {
 		return nil, 0, err
 	}
-	return map[string]any{"financeAccounts": accounts, "financeAccountMovements": movements, "financeAccountRevisions": revisions, "financeReceivables": receivables, "financeReceivableRevisions": history, "financeReceivableAdjustments": adjustments, "financeDirectMovements": direct}, total + len(direct), nil
+	total += len(direct)
+	if total >= limit {
+		return nil, total, nil
+	}
+	receipts := []Receipt{}
+	scope, err := s.receivableScope(ctx, tx, actor, workspace)
+	if err != nil {
+		return nil, 0, err
+	}
+	rows, err = tx.QueryContext(ctx, `SELECT `+receiptFields+receiptJoins+` JOIN finance_receivables r ON r.workspace_id=a.workspace_id AND r.id=a.receivable_id WHERE a.workspace_id=$1 AND `+receivableVisible+` ORDER BY a.id LIMIT $7`, append(scope, limit-total)...)
+	if err != nil {
+		return nil, 0, err
+	}
+	for rows.Next() {
+		receipt, err := scanReceipt(rows)
+		if err != nil {
+			rows.Close()
+			return nil, 0, err
+		}
+		receipts = append(receipts, receipt)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return nil, 0, err
+	}
+	if err := rows.Close(); err != nil {
+		return nil, 0, err
+	}
+	total += len(receipts)
+	if total >= limit {
+		return nil, total, nil
+	}
+	type transferExport struct {
+		ID                    int64           `json:"id"`
+		SourceAccountID       AccountID       `json:"sourceAccountId"`
+		DestinationAccountID  AccountID       `json:"destinationAccountId"`
+		SourceMovementID      MovementID      `json:"sourceMovementId"`
+		DestinationMovementID MovementID      `json:"destinationMovementId"`
+		AmountMinor           int64           `json:"amountMinor,string"`
+		EffectiveOn           string          `json:"effectiveOn"`
+		CorrectionOf          *int64          `json:"correctionOf,omitempty"`
+		Reason                string          `json:"reason"`
+		CreatedBy             identity.UserID `json:"createdBy"`
+		CreatedAt             string          `json:"createdAt"`
+	}
+	transfers := []transferExport{}
+	rows, err = tx.QueryContext(ctx, `SELECT id,source_account_id,destination_account_id,source_movement_id,destination_movement_id,amount_minor,effective_on,correction_of,reason,created_by,created_at FROM finance_transfers WHERE workspace_id=$1 ORDER BY id LIMIT $2`, workspace, limit-total)
+	if err != nil {
+		return nil, 0, err
+	}
+	for rows.Next() {
+		var value transferExport
+		var correction sql.NullInt64
+		if err := rows.Scan(&value.ID, &value.SourceAccountID, &value.DestinationAccountID, &value.SourceMovementID, &value.DestinationMovementID, &value.AmountMinor, &value.EffectiveOn, &correction, &value.Reason, &value.CreatedBy, &value.CreatedAt); err != nil {
+			rows.Close()
+			return nil, 0, err
+		}
+		if correction.Valid {
+			value.CorrectionOf = &correction.Int64
+		}
+		transfers = append(transfers, value)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return nil, 0, err
+	}
+	if err := rows.Close(); err != nil {
+		return nil, 0, err
+	}
+	return map[string]any{"financeAccounts": accounts, "financeAccountMovements": movements, "financeAccountRevisions": revisions, "financeReceivables": receivables, "financeReceivableRevisions": history, "financeReceivableAdjustments": adjustments, "financeDirectMovements": direct, "financeReceiptAllocations": receipts, "financeTransfers": transfers}, total + len(transfers), nil
 }

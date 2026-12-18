@@ -142,6 +142,13 @@ func (s *Service) correctDirect(ctx context.Context, actor identity.Principal, w
 	if input.EffectiveOn < originalDate {
 		return DirectResult{}, ErrInvalidInput
 	}
+	var receiptLinked bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM finance_receipt_allocations WHERE direct_id=$1)`, sourceID).Scan(&receiptLinked); err != nil {
+		return DirectResult{}, err
+	}
+	if receiptLinked {
+		return DirectResult{}, ErrConflict
+	}
 	var corrected bool
 	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM finance_direct_movements WHERE workspace_id=$1 AND correction_of=$2)`, workspace, sourceID).Scan(&corrected); err != nil {
 		return DirectResult{}, err

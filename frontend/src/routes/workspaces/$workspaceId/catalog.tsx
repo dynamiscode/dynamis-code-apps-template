@@ -1,3 +1,5 @@
+import { CatalogStock } from '../../../components/CatalogStock'
+import { loadStock } from '../../../server/stock'
 import { FilterPanel } from '../../../components/FilterPanel'
 import { FilterActions, FilterCondition } from '../../../components/FilterCondition'
 import { Collapsible } from '../../../components/ui/collapsible'
@@ -100,6 +102,7 @@ const catalogSearchSchema = z.object({
   sort: catalogTextParam,
   direction: catalogTextParam,
   created: catalogTextParam,
+  stockSaved: catalogTextParam,
 })
 
 type CatalogSearch = z.infer<typeof catalogSearchSchema>
@@ -196,13 +199,14 @@ export const Route = createFileRoute('/workspaces/$workspaceId/catalog')({
   // Reference data (entries/currencies/prices): bounded 30s freshness; mutations invalidate
   // the catalog query, so catalog edits never wait out the window. Once stale, reload blocks.
   staleTime: 30_000,
+  loaderDeps: ({ search }) => ({ entry: search.entry }),
   loader: {
     staleReloadMode: 'blocking',
-    handler: async ({ params, context }: { params: { workspaceId: string }; context: { queryClient: QueryClient } }) => {
+    handler: async ({ params, context, deps }: { params: { workspaceId: string }; context: { queryClient: QueryClient }; deps: { entry?: string } }) => {
       const workspaceId = parseRouteId(params.workspaceId)
       const returnTo = `/workspaces/${encodeURIComponent(params.workspaceId)}/catalog`
       if (workspaceId === null) {
-        return { status: 'denied' as const, context: null, csrf: '' }
+        return { status: 'denied' as const, context: null, csrf: '', stock: null }
       }
       // QUERY-17 + QUERY-10: catalog is critical page data, so the loader
       // prefetch is mandatory and awaited (no .catch noop); a failed load
@@ -216,7 +220,10 @@ export const Route = createFileRoute('/workspaces/$workspaceId/catalog')({
       if (result.status === 'ok' && import.meta.env.DEV && entryCount > 500) {
         console.warn(`[R210] /workspaces/$workspaceId/catalog loader returned ${entryCount} rows (>500)`)
       }
-      return result
+      const stock = result.status === 'ok' && deps.entry && result.context?.entries.some((entry) => entry.id === deps.entry)
+        ? await loadStock({ data: { workspaceId, entryId: deps.entry } })
+        : null
+      return { ...result, stock }
     },
   },
   pendingComponent: RoutePending,
@@ -646,6 +653,7 @@ function CatalogPage() {
 function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
   const params = Route.useParams()
   const search = Route.useSearch()
+  const { stock } = Route.useLoaderData()
   // QUERY-10: useSuspenseQuery over the same options the loader prefetched
   // via queryClient.query (mandatory, awaited). `?entry=`/`includeArchived`
   // stay render/filter state seeded from search below (TABLE client-mode),
@@ -1387,6 +1395,8 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
               <button className={buttonVariants({ className: 'min-h-11 w-fit' })} type="submit">{labels.save}</button>
             </form>
           </details></noscript> : null}
+
+          <CatalogStock view={stock} entryId={detailEntry.id} archived={detailEntry.archived} csrf={csrf} locale={locale} basePath={buildHref(basePath, search, {}, (merged, query) => { if (merged.includeArchived) query.set('includeArchived', merged.includeArchived); if (merged.sort) query.set('sort', merged.sort); if (merged.direction) query.set('direction', merged.direction) })} saved={search.stockSaved === '1'} />
 
           <h3 className={`mt-6 ${headingSectionClass}`}>{labels.prices}</h3>
           {canPriceCreate && !detailEntry.archived && !addingPrice ? (

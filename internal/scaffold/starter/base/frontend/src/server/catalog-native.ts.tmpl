@@ -1,4 +1,6 @@
 import { getCookies } from '@tanstack/react-start/server'
+{{if .Inventory}}import { handleStockMutation } from './stock-native'
+{{end}}
 import { privateUIFetch, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import type { WorkspaceCatalogContext } from './private-ui-types'
 
@@ -64,7 +66,8 @@ export async function handleCatalogMutation(request: Request, rawWorkspaceId: st
   try { form = await request.clone().formData() } catch { return new Response('Invalid form', { status: 400, headers }) }
   const text = (key: string) => { const value = form.get(key); return typeof value === 'string' ? value : '' }
   const action = text('action')
-  if (!action) return handleCatalogCreate(request, rawWorkspaceId)
+  {{if .Inventory}}if (action.startsWith('stock-')) return handleStockMutation(request, rawWorkspaceId, form)
+  {{end}}if (!action) return handleCatalogCreate(request, rawWorkspaceId)
   const cookies = getCookies()
   if (!cookies[sessionCookieName]) return new Response(null, { status: 303, headers: { ...headers, Location: `/login?return_to=${encodeURIComponent(page)}` } })
   if (!publicOrigin || request.headers.get('origin') !== publicOrigin) return new Response('Forbidden', { status: 403, headers })

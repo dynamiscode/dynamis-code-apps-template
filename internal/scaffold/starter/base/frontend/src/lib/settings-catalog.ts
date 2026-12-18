@@ -11,6 +11,7 @@ export type SettingsTo =
   | '/workspaces/$workspaceId/settings/engagement-stages'
   | '/workspaces/$workspaceId/settings/client-fields'
   | '/workspaces/$workspaceId/settings/intake'
+  | '/workspaces/$workspaceId/settings/reply-sources'
   | '/workspaces/$workspaceId/settings/members'
   | '/workspaces/$workspaceId/settings/invitations'
   | '/workspaces/$workspaceId/settings/roles'
@@ -50,6 +51,7 @@ export const GROUPS: { key: string; sections: Section[] }[] = [
       { key: 'engagementStages', to: '/workspaces/$workspaceId/settings/engagement-stages', permissions: ['engagement_stages:read'] },
       { key: 'clientFields', to: '/workspaces/$workspaceId/settings/client-fields', permissions: ['client_fields:read', 'client_fields:create'], feature: 'clients' },
       { key: 'intake', to: '/workspaces/$workspaceId/settings/intake', permissions: ['public_intake:manage'], feature: 'clients' },
+      { key: 'replySources', to: '/workspaces/$workspaceId/settings/reply-sources', permissions: ['workspace:update'], roles: ['owner', 'admin'], feature: 'clients' },
     ],
   },
   {
@@ -148,7 +150,7 @@ function hubEntry(key: string, aliasKeys: string[] = []): HubEntry {
 // Inventory §4 grouping, shared by SettingsNav and the settings landing.
 // Hubs collapse to one entry each (Money, Communications, Export).
 export const HUB_GROUPS: HubGroup[] = [
-  { key: 'workspace', labelKey: 'workspace', jobKey: 'workspaceJob', entries: [hubEntry('general'), hubEntry('currencies'), hubEntry('engagementStages'), hubEntry('clientFields'), hubEntry('intake')] },
+  { key: 'workspace', labelKey: 'workspace', jobKey: 'workspaceJob', entries: [hubEntry('general'), hubEntry('currencies'), hubEntry('engagementStages'), hubEntry('clientFields'), hubEntry('intake'), hubEntry('replySources')] },
   { key: 'people', labelKey: 'peopleAccess', jobKey: 'peopleJob', entries: [hubEntry('members'), hubEntry('invitations'), hubEntry('roles')] },
   { key: 'money', labelKey: 'money', jobKey: 'moneyJob', entries: [hubEntry('transactionSettings', ['expenseCategories', 'paymentMethods'])] },
   { key: 'communications', labelKey: 'communications', jobKey: 'communicationsJob', entries: [hubEntry('email', ['intakeEmailAuthority', 'reminderAuthority'])] },

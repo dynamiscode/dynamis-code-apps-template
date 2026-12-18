@@ -30,8 +30,10 @@ type Receivable struct {
 	ID           ReceivableID    `json:"id"`
 	ClientID     int64           `json:"clientId"`
 	EngagementID *int64          `json:"engagementId,omitempty"`
-	AmountMinor  int64           `json:"amountMinor"`
-	Currency     string          `json:"currency"`
+	AmountMinor      int64           `json:"amountMinor,string"`
+	AppliedMinor     int64           `json:"appliedMinor,string"`
+	OutstandingMinor int64           `json:"outstandingMinor,string"`
+	Currency         string          `json:"currency"`
 	IssueOn      string          `json:"issueOn"`
 	DueOn        string          `json:"dueOn"`
 	Status       string          `json:"status"`
@@ -42,7 +44,7 @@ type Receivable struct {
 }
 type ReceivableRevision struct {
 	Revision    int64           `json:"revision"`
-	AmountMinor int64           `json:"amountMinor"`
+	AmountMinor int64           `json:"amountMinor,string"`
 	Currency    string          `json:"currency"`
 	IssueOn     string          `json:"issueOn"`
 	DueOn       string          `json:"dueOn"`
@@ -164,15 +166,100 @@ func receivableScan(row interface{ Scan(...any) error }, asOf string) (Receivabl
 		r.EngagementID = &engagement.Int64
 	}
 	r.AsOf = asOf
+	receivableBalanceStatus(&r, canceled)
+	return r, nil
+}
+
+func receivableBalanceStatus(r *Receivable, canceled bool) {
+	r.OutstandingMinor = r.AmountMinor - r.AppliedMinor
 	r.Status = "open"
 	if canceled {
 		r.Status = "canceled"
-	} else if r.DueOn != "" && r.DueOn == asOf {
+		r.OutstandingMinor = 0
+	} else if r.OutstandingMinor == 0 {
+		r.Status = "paid"
+	} else if r.AppliedMinor > 0 {
+		r.Status = "partial"
+	} else if r.DueOn != "" && r.DueOn == r.AsOf {
 		r.Status = "due"
-	} else if r.DueOn != "" && r.DueOn < asOf {
+	} else if r.DueOn != "" && r.DueOn < r.AsOf {
 		r.Status = "overdue"
 	}
-	return r, nil
+}
+
+func (s *Service) receivableTransactionScope(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspace identity.WorkspaceID) (bool, bool, error) {
+	plan, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspace, "transactions:read")
+	if err != nil && !errors.Is(err, identity.ErrForbidden) {
+		return false, false, err
+	}
+	return plan.Allows(identity.ResourceAttributes{}), plan.Allows(identity.ResourceAttributes{CreatedBy: actor.UserID}), nil
+}
+
+const receivableTransactionsVisible = `NOT EXISTS (
+	SELECT 1 FROM finance_receipt_allocations a
+	LEFT JOIN finance_direct_movements d ON d.workspace_id=a.workspace_id AND d.id=a.direct_id
+	LEFT JOIN transactions_entries e ON e.workspace_id=d.workspace_id AND e.id=d.transaction_id
+	WHERE a.workspace_id=r.workspace_id AND a.receivable_id=r.id
+	AND (e.id IS NULL OR NOT ($12 OR ($13 AND e.created_by=$2)))
+)`
+
+func (s *Service) receivableAccountSources(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspace identity.WorkspaceID, id ReceivableID) error {
+	rows, err := tx.QueryContext(ctx, `SELECT DISTINCT d.account_id FROM finance_receipt_allocations a JOIN finance_direct_movements d ON d.workspace_id=a.workspace_id AND d.id=a.direct_id WHERE a.workspace_id=$1 AND ($2=0 OR a.receivable_id=$2)`, workspace, id)
+	if err != nil {
+		return err
+	}
+	var accounts []int64
+	for rows.Next() {
+		var account int64
+		if err := rows.Scan(&account); err != nil {
+			rows.Close()
+			return err
+		}
+		accounts = append(accounts, account)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return err
+	}
+	if err := rows.Close(); err != nil {
+		return err
+	}
+	for _, account := range accounts {
+		if err := s.requireKnownSources(ctx, tx, actor, workspace, account); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Service) receivableApplyBalance(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspace identity.WorkspaceID, r *Receivable) error {
+	all, own, err := s.receivableTransactionScope(ctx, tx, actor, workspace)
+	if err != nil {
+		return err
+	}
+	var visible bool
+	err = tx.QueryRowContext(ctx, `SELECT NOT EXISTS (
+		SELECT 1 FROM finance_receipt_allocations a
+		LEFT JOIN finance_direct_movements d ON d.workspace_id=a.workspace_id AND d.id=a.direct_id
+		LEFT JOIN transactions_entries e ON e.workspace_id=d.workspace_id AND e.id=d.transaction_id
+		WHERE a.workspace_id=$1 AND a.receivable_id=$2
+		AND (e.id IS NULL OR NOT ($3 OR ($4 AND e.created_by=$5)))
+	)`, workspace, r.ID, all, own, actor.UserID).Scan(&visible)
+	if err != nil {
+		return err
+	}
+	if !visible {
+		return identity.ErrNotFound
+	}
+	if err := s.receivableAccountSources(ctx, tx, actor, workspace, r.ID); err != nil {
+		return err
+	}
+	err = tx.QueryRowContext(ctx, `SELECT COALESCE(SUM(amount_minor),0) FROM finance_receipt_allocations WHERE workspace_id=$1 AND receivable_id=$2 AND effective_on<=$3`, workspace, r.ID, r.AsOf).Scan(&r.AppliedMinor)
+	if err != nil {
+		return err
+	}
+	receivableBalanceStatus(r, r.Status == "canceled")
+	return nil
 }
 
 const receivableFields = `id, client_id, engagement_id, amount_minor, currency, issue_on, due_on, canceled, revision, created_by, created_at`
@@ -205,14 +292,7 @@ func receivableSnapshot(r Receivable, revision int64, amount int64, code, issue,
 	r.Currency = code
 	r.IssueOn = issue
 	r.DueOn = due
-	r.Status = "open"
-	if canceled {
-		r.Status = "canceled"
-	} else if due != "" && due == r.AsOf {
-		r.Status = "due"
-	} else if due != "" && due < r.AsOf {
-		r.Status = "overdue"
-	}
+	receivableBalanceStatus(&r, canceled)
 	return r
 }
 func retryReceivable(ctx context.Context, f func() (Receivable, error)) (Receivable, error) {
@@ -282,6 +362,9 @@ func (s *Service) createReceivable(ctx context.Context, actor identity.Principal
 		if !visible {
 			return Receivable{}, identity.ErrNotFound
 		}
+		if err := s.receivableApplyBalance(ctx, tx, actor, workspace, &r); err != nil {
+			return Receivable{}, err
+		}
 		if rev != 1 || by != actor.UserID || r.ClientID != input.ClientID || !sameNullable(r.EngagementID, input.EngagementID) || oldAmount != amount || oldCurrency != input.Currency || oldIssue != input.IssueOn || oldDue != input.DueOn || oldReason != input.Reason {
 			return Receivable{}, ErrConflict
 		}
@@ -326,7 +409,7 @@ func (s *Service) ListReceivables(ctx context.Context, actor identity.Principal,
 	return s.ListReceivablesFiltered(ctx, actor, workspace, asOf, page, 0, 0, "")
 }
 func (s *Service) ListReceivablesFiltered(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, asOf string, page int, clientID, engagementID int64, status string) ([]Receivable, error) {
-	if page < 1 || page > 10000 || clientID < 0 || engagementID < 0 || (status != "" && status != "open" && status != "due" && status != "overdue" && status != "canceled") {
+	if page < 1 || page > 10000 || clientID < 0 || engagementID < 0 || (status != "" && status != "open" && status != "due" && status != "overdue" && status != "canceled" && status != "partial" && status != "paid") {
 		return nil, ErrInvalidInput
 	}
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
@@ -345,8 +428,39 @@ func (s *Service) ListReceivablesFiltered(ctx context.Context, actor identity.Pr
 	if err != nil {
 		return nil, err
 	}
-	args := append(scope, clientID, engagementID, status, asOf, (page-1)*50)
-	rows, err := tx.QueryContext(ctx, `SELECT `+receivableFields+` FROM finance_receivables r WHERE r.workspace_id=$1 AND `+receivableVisible+` AND ($7=0 OR client_id=$7) AND ($8=0 OR engagement_id=$8) AND ($9='' OR ($9='canceled' AND canceled=TRUE) OR ($9='open' AND canceled=FALSE AND (due_on='' OR due_on>$10)) OR ($9='due' AND canceled=FALSE AND due_on=$10) OR ($9='overdue' AND canceled=FALSE AND due_on<>'' AND due_on<$10)) ORDER BY id DESC LIMIT 51 OFFSET $11`, args...)
+	all, own, err := s.receivableTransactionScope(ctx, tx, actor, workspace)
+	if err != nil {
+		return nil, err
+	}
+	args := append(scope, clientID, engagementID, status, asOf, (page-1)*50, all, own)
+	preflightScope := strings.NewReplacer("$12", "$9", "$13", "$10").Replace(receivableTransactionsVisible)
+	preflightArgs := append(scope, clientID, engagementID, all, own)
+	preflight, err := tx.QueryContext(ctx, `SELECT DISTINCT d.account_id FROM finance_receivables r JOIN finance_receipt_allocations a ON a.workspace_id=r.workspace_id AND a.receivable_id=r.id JOIN finance_direct_movements d ON d.workspace_id=a.workspace_id AND d.id=a.direct_id WHERE r.workspace_id=$1 AND `+receivableVisible+` AND `+preflightScope+` AND ($7=0 OR r.client_id=$7) AND ($8=0 OR r.engagement_id=$8)`, preflightArgs...)
+	if err != nil {
+		return nil, err
+	}
+	var accountIDs []int64
+	for preflight.Next() {
+		var id int64
+		if err := preflight.Scan(&id); err != nil {
+			preflight.Close()
+			return nil, err
+		}
+		accountIDs = append(accountIDs, id)
+	}
+	if err := preflight.Err(); err != nil {
+		preflight.Close()
+		return nil, err
+	}
+	if err := preflight.Close(); err != nil {
+		return nil, err
+	}
+	for _, id := range accountIDs {
+		if err := s.requireKnownSources(ctx, tx, actor, workspace, id); err != nil {
+			return nil, err
+		}
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT `+receivableFields+` FROM finance_receivables r WHERE r.workspace_id=$1 AND `+receivableVisible+` AND `+receivableTransactionsVisible+` AND ($7=0 OR client_id=$7) AND ($8=0 OR engagement_id=$8) AND ($9='' OR $9=CASE WHEN canceled THEN 'canceled' WHEN COALESCE((SELECT SUM(a.amount_minor) FROM finance_receipt_allocations a WHERE a.workspace_id=r.workspace_id AND a.receivable_id=r.id AND a.effective_on<=$10),0)>=r.amount_minor THEN 'paid' WHEN COALESCE((SELECT SUM(a.amount_minor) FROM finance_receipt_allocations a WHERE a.workspace_id=r.workspace_id AND a.receivable_id=r.id AND a.effective_on<=$10),0)>0 THEN 'partial' WHEN due_on<>'' AND due_on=$10 THEN 'due' WHEN due_on<>'' AND due_on<$10 THEN 'overdue' ELSE 'open' END) ORDER BY id DESC LIMIT 51 OFFSET $11`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -364,6 +478,11 @@ func (s *Service) ListReceivablesFiltered(ctx context.Context, actor identity.Pr
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err
+	}
+	for i := range result {
+		if err := s.receivableApplyBalance(ctx, tx, actor, workspace, &result[i]); err != nil {
+			return nil, err
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		return nil, err
@@ -397,6 +516,9 @@ func (s *Service) GetReceivable(ctx context.Context, actor identity.Principal, w
 	}
 	if !visible {
 		return Receivable{}, nil, identity.ErrNotFound
+	}
+	if err := s.receivableApplyBalance(ctx, tx, actor, workspace, &r); err != nil {
+		return Receivable{}, nil, err
 	}
 	rows, err := tx.QueryContext(ctx, `SELECT revision,amount_minor,currency,issue_on,due_on,reason,canceled,created_by,created_at FROM finance_receivable_revisions WHERE workspace_id=$1 AND receivable_id=$2 ORDER BY revision`, workspace, id)
 	if err != nil {
@@ -460,6 +582,9 @@ func (s *Service) correctReceivable(ctx context.Context, actor identity.Principa
 	if !visible {
 		return Receivable{}, identity.ErrNotFound
 	}
+	if err := s.receivableApplyBalance(ctx, tx, actor, workspace, &r); err != nil {
+		return Receivable{}, err
+	}
 	var prevID ReceivableID
 	var rev, prevAmount int64
 	var code, issue, due, reason string
@@ -479,6 +604,17 @@ func (s *Service) correctReceivable(ctx context.Context, actor identity.Principa
 		return Receivable{}, err
 	}
 	if r.Revision != input.ExpectedRevision || r.Status == "canceled" {
+		return Receivable{}, ErrConflict
+	}
+	var allocated int64
+	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(running),0) FROM (SELECT effective_on, SUM(amount) OVER (ORDER BY effective_on) AS running FROM (SELECT effective_on, SUM(amount_minor) AS amount FROM finance_receipt_allocations WHERE workspace_id=$1 AND receivable_id=$2 GROUP BY effective_on UNION ALL SELECT $3, 0) dates) balances WHERE effective_on >= $3`, workspace, id, today).Scan(&allocated); err != nil {
+		return Receivable{}, err
+	}
+	var hasAllocations bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM finance_receipt_allocations WHERE workspace_id=$1 AND receivable_id=$2)`, workspace, id).Scan(&hasAllocations); err != nil {
+		return Receivable{}, err
+	}
+	if (hasAllocations && (input.Currency != r.Currency || input.IssueOn != r.IssueOn)) || amount < allocated || (input.Cancel && allocated != 0) {
 		return Receivable{}, ErrConflict
 	}
 	if err := enabledReceivableCurrency(ctx, tx, workspace, input.Currency); err != nil {
@@ -515,6 +651,9 @@ func (s *Service) correctReceivable(ctx context.Context, actor identity.Principa
 	}
 	r, err = receivableScan(tx.QueryRowContext(ctx, `SELECT `+receivableFields+` FROM finance_receivables WHERE workspace_id=$1 AND id=$2`, workspace, id), today)
 	if err != nil {
+		return Receivable{}, err
+	}
+	if err := s.receivableApplyBalance(ctx, tx, actor, workspace, &r); err != nil {
 		return Receivable{}, err
 	}
 	if err := tx.Commit(); err != nil {

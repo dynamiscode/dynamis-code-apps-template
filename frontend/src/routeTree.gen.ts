@@ -84,6 +84,7 @@ import { Route as WorkspacesWorkspaceIdSettingsMemberTokensRouteImport } from '.
 import { Route as WorkspacesWorkspaceIdSettingsMembersRouteImport } from './routes/workspaces/$workspaceId/settings/members'
 import { Route as WorkspacesWorkspaceIdSettingsOwnershipRouteImport } from './routes/workspaces/$workspaceId/settings/ownership'
 import { Route as WorkspacesWorkspaceIdSettingsProvisioningRouteImport } from './routes/workspaces/$workspaceId/settings/provisioning'
+import { Route as WorkspacesWorkspaceIdSettingsReplySourcesRouteImport } from './routes/workspaces/$workspaceId/settings/reply-sources'
 import { Route as WorkspacesWorkspaceIdSettingsRolesRouteImport } from './routes/workspaces/$workspaceId/settings/roles'
 import { Route as WorkspacesWorkspaceIdSettingsStripeRouteImport } from './routes/workspaces/$workspaceId/settings/stripe'
 import { Route as WorkspacesWorkspaceIdSettingsTokensRouteImport } from './routes/workspaces/$workspaceId/settings/tokens'
@@ -101,6 +102,9 @@ import { Route as WorkspacesWorkspaceIdFinanceDebtsIndexRouteImport } from './ro
 import { Route as WorkspacesWorkspaceIdFinanceDebtsDebtIdRouteImport } from './routes/workspaces/$workspaceId/finance/debts/$debtId'
 import { Route as WorkspacesWorkspaceIdFinanceDebtsMovementRouteImport } from './routes/workspaces/$workspaceId/finance/debts/movement'
 import { Route as WorkspacesWorkspaceIdFinanceDebtsNewRouteImport } from './routes/workspaces/$workspaceId/finance/debts/new'
+import { Route as WorkspacesWorkspaceIdFinancePayablesIndexRouteImport } from './routes/workspaces/$workspaceId/finance/payables/index'
+import { Route as WorkspacesWorkspaceIdFinancePayablesPayableIdRouteImport } from './routes/workspaces/$workspaceId/finance/payables/$payableId'
+import { Route as WorkspacesWorkspaceIdFinancePayablesNewRouteImport } from './routes/workspaces/$workspaceId/finance/payables/new'
 import { Route as WorkspacesWorkspaceIdFinanceReceivablesIndexRouteImport } from './routes/workspaces/$workspaceId/finance/receivables/index'
 import { Route as WorkspacesWorkspaceIdFinanceReceivablesReceivableIdRouteImport } from './routes/workspaces/$workspaceId/finance/receivables/$receivableId'
 import { Route as WorkspacesWorkspaceIdFinanceReceivablesNewRouteImport } from './routes/workspaces/$workspaceId/finance/receivables/new'
@@ -556,6 +560,12 @@ const WorkspacesWorkspaceIdSettingsProvisioningRoute =
     path: '/provisioning',
     getParentRoute: () => WorkspacesWorkspaceIdSettingsRouteRoute,
   } as any)
+const WorkspacesWorkspaceIdSettingsReplySourcesRoute =
+  WorkspacesWorkspaceIdSettingsReplySourcesRouteImport.update({
+    id: '/reply-sources',
+    path: '/reply-sources',
+    getParentRoute: () => WorkspacesWorkspaceIdSettingsRouteRoute,
+  } as any)
 const WorkspacesWorkspaceIdSettingsRolesRoute =
   WorkspacesWorkspaceIdSettingsRolesRouteImport.update({
     id: '/roles',
@@ -658,6 +668,24 @@ const WorkspacesWorkspaceIdFinanceDebtsNewRoute =
   WorkspacesWorkspaceIdFinanceDebtsNewRouteImport.update({
     id: '/finance/debts/new',
     path: '/finance/debts/new',
+    getParentRoute: () => WorkspacesWorkspaceIdRouteRoute,
+  } as any)
+const WorkspacesWorkspaceIdFinancePayablesIndexRoute =
+  WorkspacesWorkspaceIdFinancePayablesIndexRouteImport.update({
+    id: '/finance/payables/',
+    path: '/finance/payables/',
+    getParentRoute: () => WorkspacesWorkspaceIdRouteRoute,
+  } as any)
+const WorkspacesWorkspaceIdFinancePayablesPayableIdRoute =
+  WorkspacesWorkspaceIdFinancePayablesPayableIdRouteImport.update({
+    id: '/finance/payables/$payableId',
+    path: '/finance/payables/$payableId',
+    getParentRoute: () => WorkspacesWorkspaceIdRouteRoute,
+  } as any)
+const WorkspacesWorkspaceIdFinancePayablesNewRoute =
+  WorkspacesWorkspaceIdFinancePayablesNewRouteImport.update({
+    id: '/finance/payables/new',
+    path: '/finance/payables/new',
     getParentRoute: () => WorkspacesWorkspaceIdRouteRoute,
   } as any)
 const WorkspacesWorkspaceIdFinanceReceivablesIndexRoute =
@@ -928,6 +956,7 @@ export interface FileRoutesByFullPath {
   '/workspaces/$workspaceId/settings/members': typeof WorkspacesWorkspaceIdSettingsMembersRoute
   '/workspaces/$workspaceId/settings/ownership': typeof WorkspacesWorkspaceIdSettingsOwnershipRoute
   '/workspaces/$workspaceId/settings/provisioning': typeof WorkspacesWorkspaceIdSettingsProvisioningRoute
+  '/workspaces/$workspaceId/settings/reply-sources': typeof WorkspacesWorkspaceIdSettingsReplySourcesRoute
   '/workspaces/$workspaceId/settings/roles': typeof WorkspacesWorkspaceIdSettingsRolesRouteWithChildren
   '/workspaces/$workspaceId/settings/stripe': typeof WorkspacesWorkspaceIdSettingsStripeRoute
   '/workspaces/$workspaceId/settings/tokens': typeof WorkspacesWorkspaceIdSettingsTokensRoute
@@ -949,6 +978,8 @@ export interface FileRoutesByFullPath {
   '/workspaces/$workspaceId/finance/debts/$debtId': typeof WorkspacesWorkspaceIdFinanceDebtsDebtIdRoute
   '/workspaces/$workspaceId/finance/debts/movement': typeof WorkspacesWorkspaceIdFinanceDebtsMovementRoute
   '/workspaces/$workspaceId/finance/debts/new': typeof WorkspacesWorkspaceIdFinanceDebtsNewRoute
+  '/workspaces/$workspaceId/finance/payables/$payableId': typeof WorkspacesWorkspaceIdFinancePayablesPayableIdRoute
+  '/workspaces/$workspaceId/finance/payables/new': typeof WorkspacesWorkspaceIdFinancePayablesNewRoute
   '/workspaces/$workspaceId/finance/receivables/$receivableId': typeof WorkspacesWorkspaceIdFinanceReceivablesReceivableIdRoute
   '/workspaces/$workspaceId/finance/receivables/new': typeof WorkspacesWorkspaceIdFinanceReceivablesNewRoute
   '/workspaces/$workspaceId/finance/suppliers/$supplierId': typeof WorkspacesWorkspaceIdFinanceSuppliersSupplierIdRoute
@@ -964,6 +995,7 @@ export interface FileRoutesByFullPath {
   '/workspaces/$workspaceId/files/$fileId/': typeof WorkspacesWorkspaceIdFilesFileIdIndexRoute
   '/workspaces/$workspaceId/finance/accounts/': typeof WorkspacesWorkspaceIdFinanceAccountsIndexRoute
   '/workspaces/$workspaceId/finance/debts/': typeof WorkspacesWorkspaceIdFinanceDebtsIndexRoute
+  '/workspaces/$workspaceId/finance/payables/': typeof WorkspacesWorkspaceIdFinancePayablesIndexRoute
   '/workspaces/$workspaceId/finance/receivables/': typeof WorkspacesWorkspaceIdFinanceReceivablesIndexRoute
   '/workspaces/$workspaceId/finance/suppliers/': typeof WorkspacesWorkspaceIdFinanceSuppliersIndexRoute
   '/workspaces/$workspaceId/settings/managed-workspaces/': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesIndexRoute
@@ -1043,6 +1075,7 @@ export interface FileRoutesByTo {
   '/workspaces/$workspaceId/settings/members': typeof WorkspacesWorkspaceIdSettingsMembersRoute
   '/workspaces/$workspaceId/settings/ownership': typeof WorkspacesWorkspaceIdSettingsOwnershipRoute
   '/workspaces/$workspaceId/settings/provisioning': typeof WorkspacesWorkspaceIdSettingsProvisioningRoute
+  '/workspaces/$workspaceId/settings/reply-sources': typeof WorkspacesWorkspaceIdSettingsReplySourcesRoute
   '/workspaces/$workspaceId/settings/roles': typeof WorkspacesWorkspaceIdSettingsRolesRouteWithChildren
   '/workspaces/$workspaceId/settings/stripe': typeof WorkspacesWorkspaceIdSettingsStripeRoute
   '/workspaces/$workspaceId/settings/tokens': typeof WorkspacesWorkspaceIdSettingsTokensRoute
@@ -1063,6 +1096,8 @@ export interface FileRoutesByTo {
   '/workspaces/$workspaceId/finance/debts/$debtId': typeof WorkspacesWorkspaceIdFinanceDebtsDebtIdRoute
   '/workspaces/$workspaceId/finance/debts/movement': typeof WorkspacesWorkspaceIdFinanceDebtsMovementRoute
   '/workspaces/$workspaceId/finance/debts/new': typeof WorkspacesWorkspaceIdFinanceDebtsNewRoute
+  '/workspaces/$workspaceId/finance/payables/$payableId': typeof WorkspacesWorkspaceIdFinancePayablesPayableIdRoute
+  '/workspaces/$workspaceId/finance/payables/new': typeof WorkspacesWorkspaceIdFinancePayablesNewRoute
   '/workspaces/$workspaceId/finance/receivables/$receivableId': typeof WorkspacesWorkspaceIdFinanceReceivablesReceivableIdRoute
   '/workspaces/$workspaceId/finance/receivables/new': typeof WorkspacesWorkspaceIdFinanceReceivablesNewRoute
   '/workspaces/$workspaceId/finance/suppliers/$supplierId': typeof WorkspacesWorkspaceIdFinanceSuppliersSupplierIdRoute
@@ -1078,6 +1113,7 @@ export interface FileRoutesByTo {
   '/workspaces/$workspaceId/files/$fileId': typeof WorkspacesWorkspaceIdFilesFileIdIndexRoute
   '/workspaces/$workspaceId/finance/accounts': typeof WorkspacesWorkspaceIdFinanceAccountsIndexRoute
   '/workspaces/$workspaceId/finance/debts': typeof WorkspacesWorkspaceIdFinanceDebtsIndexRoute
+  '/workspaces/$workspaceId/finance/payables': typeof WorkspacesWorkspaceIdFinancePayablesIndexRoute
   '/workspaces/$workspaceId/finance/receivables': typeof WorkspacesWorkspaceIdFinanceReceivablesIndexRoute
   '/workspaces/$workspaceId/finance/suppliers': typeof WorkspacesWorkspaceIdFinanceSuppliersIndexRoute
   '/workspaces/$workspaceId/settings/managed-workspaces': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesIndexRoute
@@ -1166,6 +1202,7 @@ export interface FileRoutesById {
   '/workspaces/$workspaceId/settings/members': typeof WorkspacesWorkspaceIdSettingsMembersRoute
   '/workspaces/$workspaceId/settings/ownership': typeof WorkspacesWorkspaceIdSettingsOwnershipRoute
   '/workspaces/$workspaceId/settings/provisioning': typeof WorkspacesWorkspaceIdSettingsProvisioningRoute
+  '/workspaces/$workspaceId/settings/reply-sources': typeof WorkspacesWorkspaceIdSettingsReplySourcesRoute
   '/workspaces/$workspaceId/settings/roles': typeof WorkspacesWorkspaceIdSettingsRolesRouteWithChildren
   '/workspaces/$workspaceId/settings/stripe': typeof WorkspacesWorkspaceIdSettingsStripeRoute
   '/workspaces/$workspaceId/settings/tokens': typeof WorkspacesWorkspaceIdSettingsTokensRoute
@@ -1187,6 +1224,8 @@ export interface FileRoutesById {
   '/workspaces/$workspaceId/finance/debts/$debtId': typeof WorkspacesWorkspaceIdFinanceDebtsDebtIdRoute
   '/workspaces/$workspaceId/finance/debts/movement': typeof WorkspacesWorkspaceIdFinanceDebtsMovementRoute
   '/workspaces/$workspaceId/finance/debts/new': typeof WorkspacesWorkspaceIdFinanceDebtsNewRoute
+  '/workspaces/$workspaceId/finance/payables/$payableId': typeof WorkspacesWorkspaceIdFinancePayablesPayableIdRoute
+  '/workspaces/$workspaceId/finance/payables/new': typeof WorkspacesWorkspaceIdFinancePayablesNewRoute
   '/workspaces/$workspaceId/finance/receivables/$receivableId': typeof WorkspacesWorkspaceIdFinanceReceivablesReceivableIdRoute
   '/workspaces/$workspaceId/finance/receivables/new': typeof WorkspacesWorkspaceIdFinanceReceivablesNewRoute
   '/workspaces/$workspaceId/finance/suppliers/$supplierId': typeof WorkspacesWorkspaceIdFinanceSuppliersSupplierIdRoute
@@ -1202,6 +1241,7 @@ export interface FileRoutesById {
   '/workspaces/$workspaceId/files/$fileId/': typeof WorkspacesWorkspaceIdFilesFileIdIndexRoute
   '/workspaces/$workspaceId/finance/accounts/': typeof WorkspacesWorkspaceIdFinanceAccountsIndexRoute
   '/workspaces/$workspaceId/finance/debts/': typeof WorkspacesWorkspaceIdFinanceDebtsIndexRoute
+  '/workspaces/$workspaceId/finance/payables/': typeof WorkspacesWorkspaceIdFinancePayablesIndexRoute
   '/workspaces/$workspaceId/finance/receivables/': typeof WorkspacesWorkspaceIdFinanceReceivablesIndexRoute
   '/workspaces/$workspaceId/finance/suppliers/': typeof WorkspacesWorkspaceIdFinanceSuppliersIndexRoute
   '/workspaces/$workspaceId/settings/managed-workspaces/': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesIndexRoute
@@ -1291,6 +1331,7 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/settings/members'
     | '/workspaces/$workspaceId/settings/ownership'
     | '/workspaces/$workspaceId/settings/provisioning'
+    | '/workspaces/$workspaceId/settings/reply-sources'
     | '/workspaces/$workspaceId/settings/roles'
     | '/workspaces/$workspaceId/settings/stripe'
     | '/workspaces/$workspaceId/settings/tokens'
@@ -1312,6 +1353,8 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/finance/debts/$debtId'
     | '/workspaces/$workspaceId/finance/debts/movement'
     | '/workspaces/$workspaceId/finance/debts/new'
+    | '/workspaces/$workspaceId/finance/payables/$payableId'
+    | '/workspaces/$workspaceId/finance/payables/new'
     | '/workspaces/$workspaceId/finance/receivables/$receivableId'
     | '/workspaces/$workspaceId/finance/receivables/new'
     | '/workspaces/$workspaceId/finance/suppliers/$supplierId'
@@ -1327,6 +1370,7 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/files/$fileId/'
     | '/workspaces/$workspaceId/finance/accounts/'
     | '/workspaces/$workspaceId/finance/debts/'
+    | '/workspaces/$workspaceId/finance/payables/'
     | '/workspaces/$workspaceId/finance/receivables/'
     | '/workspaces/$workspaceId/finance/suppliers/'
     | '/workspaces/$workspaceId/settings/managed-workspaces/'
@@ -1406,6 +1450,7 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/settings/members'
     | '/workspaces/$workspaceId/settings/ownership'
     | '/workspaces/$workspaceId/settings/provisioning'
+    | '/workspaces/$workspaceId/settings/reply-sources'
     | '/workspaces/$workspaceId/settings/roles'
     | '/workspaces/$workspaceId/settings/stripe'
     | '/workspaces/$workspaceId/settings/tokens'
@@ -1426,6 +1471,8 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/finance/debts/$debtId'
     | '/workspaces/$workspaceId/finance/debts/movement'
     | '/workspaces/$workspaceId/finance/debts/new'
+    | '/workspaces/$workspaceId/finance/payables/$payableId'
+    | '/workspaces/$workspaceId/finance/payables/new'
     | '/workspaces/$workspaceId/finance/receivables/$receivableId'
     | '/workspaces/$workspaceId/finance/receivables/new'
     | '/workspaces/$workspaceId/finance/suppliers/$supplierId'
@@ -1441,6 +1488,7 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/files/$fileId'
     | '/workspaces/$workspaceId/finance/accounts'
     | '/workspaces/$workspaceId/finance/debts'
+    | '/workspaces/$workspaceId/finance/payables'
     | '/workspaces/$workspaceId/finance/receivables'
     | '/workspaces/$workspaceId/finance/suppliers'
     | '/workspaces/$workspaceId/settings/managed-workspaces'
@@ -1528,6 +1576,7 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/settings/members'
     | '/workspaces/$workspaceId/settings/ownership'
     | '/workspaces/$workspaceId/settings/provisioning'
+    | '/workspaces/$workspaceId/settings/reply-sources'
     | '/workspaces/$workspaceId/settings/roles'
     | '/workspaces/$workspaceId/settings/stripe'
     | '/workspaces/$workspaceId/settings/tokens'
@@ -1549,6 +1598,8 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/finance/debts/$debtId'
     | '/workspaces/$workspaceId/finance/debts/movement'
     | '/workspaces/$workspaceId/finance/debts/new'
+    | '/workspaces/$workspaceId/finance/payables/$payableId'
+    | '/workspaces/$workspaceId/finance/payables/new'
     | '/workspaces/$workspaceId/finance/receivables/$receivableId'
     | '/workspaces/$workspaceId/finance/receivables/new'
     | '/workspaces/$workspaceId/finance/suppliers/$supplierId'
@@ -1564,6 +1615,7 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/files/$fileId/'
     | '/workspaces/$workspaceId/finance/accounts/'
     | '/workspaces/$workspaceId/finance/debts/'
+    | '/workspaces/$workspaceId/finance/payables/'
     | '/workspaces/$workspaceId/finance/receivables/'
     | '/workspaces/$workspaceId/finance/suppliers/'
     | '/workspaces/$workspaceId/settings/managed-workspaces/'
@@ -2136,6 +2188,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WorkspacesWorkspaceIdSettingsProvisioningRouteImport
       parentRoute: typeof WorkspacesWorkspaceIdSettingsRouteRoute
     }
+    '/workspaces/$workspaceId/settings/reply-sources': {
+      id: '/workspaces/$workspaceId/settings/reply-sources'
+      path: '/reply-sources'
+      fullPath: '/workspaces/$workspaceId/settings/reply-sources'
+      preLoaderRoute: typeof WorkspacesWorkspaceIdSettingsReplySourcesRouteImport
+      parentRoute: typeof WorkspacesWorkspaceIdSettingsRouteRoute
+    }
     '/workspaces/$workspaceId/settings/roles': {
       id: '/workspaces/$workspaceId/settings/roles'
       path: '/roles'
@@ -2253,6 +2312,27 @@ declare module '@tanstack/react-router' {
       path: '/finance/debts/new'
       fullPath: '/workspaces/$workspaceId/finance/debts/new'
       preLoaderRoute: typeof WorkspacesWorkspaceIdFinanceDebtsNewRouteImport
+      parentRoute: typeof WorkspacesWorkspaceIdRouteRoute
+    }
+    '/workspaces/$workspaceId/finance/payables/': {
+      id: '/workspaces/$workspaceId/finance/payables/'
+      path: '/finance/payables'
+      fullPath: '/workspaces/$workspaceId/finance/payables/'
+      preLoaderRoute: typeof WorkspacesWorkspaceIdFinancePayablesIndexRouteImport
+      parentRoute: typeof WorkspacesWorkspaceIdRouteRoute
+    }
+    '/workspaces/$workspaceId/finance/payables/$payableId': {
+      id: '/workspaces/$workspaceId/finance/payables/$payableId'
+      path: '/finance/payables/$payableId'
+      fullPath: '/workspaces/$workspaceId/finance/payables/$payableId'
+      preLoaderRoute: typeof WorkspacesWorkspaceIdFinancePayablesPayableIdRouteImport
+      parentRoute: typeof WorkspacesWorkspaceIdRouteRoute
+    }
+    '/workspaces/$workspaceId/finance/payables/new': {
+      id: '/workspaces/$workspaceId/finance/payables/new'
+      path: '/finance/payables/new'
+      fullPath: '/workspaces/$workspaceId/finance/payables/new'
+      preLoaderRoute: typeof WorkspacesWorkspaceIdFinancePayablesNewRouteImport
       parentRoute: typeof WorkspacesWorkspaceIdRouteRoute
     }
     '/workspaces/$workspaceId/finance/receivables/': {
@@ -2692,6 +2772,7 @@ interface WorkspacesWorkspaceIdSettingsRouteRouteChildren {
   WorkspacesWorkspaceIdSettingsMembersRoute: typeof WorkspacesWorkspaceIdSettingsMembersRoute
   WorkspacesWorkspaceIdSettingsOwnershipRoute: typeof WorkspacesWorkspaceIdSettingsOwnershipRoute
   WorkspacesWorkspaceIdSettingsProvisioningRoute: typeof WorkspacesWorkspaceIdSettingsProvisioningRoute
+  WorkspacesWorkspaceIdSettingsReplySourcesRoute: typeof WorkspacesWorkspaceIdSettingsReplySourcesRoute
   WorkspacesWorkspaceIdSettingsRolesRoute: typeof WorkspacesWorkspaceIdSettingsRolesRouteWithChildren
   WorkspacesWorkspaceIdSettingsStripeRoute: typeof WorkspacesWorkspaceIdSettingsStripeRoute
   WorkspacesWorkspaceIdSettingsTokensRoute: typeof WorkspacesWorkspaceIdSettingsTokensRoute
@@ -2741,6 +2822,8 @@ const WorkspacesWorkspaceIdSettingsRouteRouteChildren: WorkspacesWorkspaceIdSett
       WorkspacesWorkspaceIdSettingsOwnershipRoute,
     WorkspacesWorkspaceIdSettingsProvisioningRoute:
       WorkspacesWorkspaceIdSettingsProvisioningRoute,
+    WorkspacesWorkspaceIdSettingsReplySourcesRoute:
+      WorkspacesWorkspaceIdSettingsReplySourcesRoute,
     WorkspacesWorkspaceIdSettingsRolesRoute:
       WorkspacesWorkspaceIdSettingsRolesRouteWithChildren,
     WorkspacesWorkspaceIdSettingsStripeRoute:
@@ -2795,6 +2878,8 @@ interface WorkspacesWorkspaceIdRouteRouteChildren {
   WorkspacesWorkspaceIdFinanceDebtsDebtIdRoute: typeof WorkspacesWorkspaceIdFinanceDebtsDebtIdRoute
   WorkspacesWorkspaceIdFinanceDebtsMovementRoute: typeof WorkspacesWorkspaceIdFinanceDebtsMovementRoute
   WorkspacesWorkspaceIdFinanceDebtsNewRoute: typeof WorkspacesWorkspaceIdFinanceDebtsNewRoute
+  WorkspacesWorkspaceIdFinancePayablesPayableIdRoute: typeof WorkspacesWorkspaceIdFinancePayablesPayableIdRoute
+  WorkspacesWorkspaceIdFinancePayablesNewRoute: typeof WorkspacesWorkspaceIdFinancePayablesNewRoute
   WorkspacesWorkspaceIdFinanceReceivablesReceivableIdRoute: typeof WorkspacesWorkspaceIdFinanceReceivablesReceivableIdRoute
   WorkspacesWorkspaceIdFinanceReceivablesNewRoute: typeof WorkspacesWorkspaceIdFinanceReceivablesNewRoute
   WorkspacesWorkspaceIdFinanceSuppliersSupplierIdRoute: typeof WorkspacesWorkspaceIdFinanceSuppliersSupplierIdRoute
@@ -2802,6 +2887,7 @@ interface WorkspacesWorkspaceIdRouteRouteChildren {
   WorkspacesWorkspaceIdFilesFileIdIndexRoute: typeof WorkspacesWorkspaceIdFilesFileIdIndexRoute
   WorkspacesWorkspaceIdFinanceAccountsIndexRoute: typeof WorkspacesWorkspaceIdFinanceAccountsIndexRoute
   WorkspacesWorkspaceIdFinanceDebtsIndexRoute: typeof WorkspacesWorkspaceIdFinanceDebtsIndexRoute
+  WorkspacesWorkspaceIdFinancePayablesIndexRoute: typeof WorkspacesWorkspaceIdFinancePayablesIndexRoute
   WorkspacesWorkspaceIdFinanceReceivablesIndexRoute: typeof WorkspacesWorkspaceIdFinanceReceivablesIndexRoute
   WorkspacesWorkspaceIdFinanceSuppliersIndexRoute: typeof WorkspacesWorkspaceIdFinanceSuppliersIndexRoute
   WorkspacesWorkspaceIdFilesFileIdVersionsVersionFileIdDownloadRoute: typeof WorkspacesWorkspaceIdFilesFileIdVersionsVersionFileIdDownloadRoute
@@ -2849,6 +2935,10 @@ const WorkspacesWorkspaceIdRouteRouteChildren: WorkspacesWorkspaceIdRouteRouteCh
       WorkspacesWorkspaceIdFinanceDebtsMovementRoute,
     WorkspacesWorkspaceIdFinanceDebtsNewRoute:
       WorkspacesWorkspaceIdFinanceDebtsNewRoute,
+    WorkspacesWorkspaceIdFinancePayablesPayableIdRoute:
+      WorkspacesWorkspaceIdFinancePayablesPayableIdRoute,
+    WorkspacesWorkspaceIdFinancePayablesNewRoute:
+      WorkspacesWorkspaceIdFinancePayablesNewRoute,
     WorkspacesWorkspaceIdFinanceReceivablesReceivableIdRoute:
       WorkspacesWorkspaceIdFinanceReceivablesReceivableIdRoute,
     WorkspacesWorkspaceIdFinanceReceivablesNewRoute:
@@ -2863,6 +2953,8 @@ const WorkspacesWorkspaceIdRouteRouteChildren: WorkspacesWorkspaceIdRouteRouteCh
       WorkspacesWorkspaceIdFinanceAccountsIndexRoute,
     WorkspacesWorkspaceIdFinanceDebtsIndexRoute:
       WorkspacesWorkspaceIdFinanceDebtsIndexRoute,
+    WorkspacesWorkspaceIdFinancePayablesIndexRoute:
+      WorkspacesWorkspaceIdFinancePayablesIndexRoute,
     WorkspacesWorkspaceIdFinanceReceivablesIndexRoute:
       WorkspacesWorkspaceIdFinanceReceivablesIndexRoute,
     WorkspacesWorkspaceIdFinanceSuppliersIndexRoute:
@@ -2916,3 +3008,13 @@ const rootRouteChildren: RootRouteChildren = {
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
+
+import type { getRouter } from './router.tsx'
+import type { startInstance } from './start.ts'
+declare module '@tanstack/react-start' {
+  interface Register {
+    ssr: true
+    router: Awaited<ReturnType<typeof getRouter>>
+    config: Awaited<ReturnType<typeof startInstance.getOptions>>
+  }
+}

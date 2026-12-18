@@ -9,6 +9,7 @@ import (
 	appcatalog "example.com/dynamis-code/apps-template/internal/catalog"
 	httpcatalog "example.com/dynamis-code/apps-template/internal/httpapi/catalog"
 	"example.com/dynamis-code/apps-template/internal/identity"
+	"example.com/dynamis-code/apps-template/internal/inventory"
 	"example.com/dynamis-code/apps-template/internal/portability"
 	schedulingcatalog "example.com/dynamis-code/apps-template/internal/scheduling/catalog"
 )
@@ -30,7 +31,11 @@ func Compose(shared *base.Services) (*Services, error) {
 		workspace identity.WorkspaceID,
 		entry appcatalog.EntryID,
 	) (bool, error) {
-		return schedulingcatalog.EntryInUse(ctx, tx, workspace, int64(entry))
+		used, err := schedulingcatalog.EntryInUse(ctx, tx, workspace, int64(entry))
+		if err != nil || used {
+			return used, err
+		}
+		return inventory.InUse(ctx, tx, workspace, entry)
 	})
 	services := &Services{Catalog: catalogService, Scheduling: schedulingService}
 	return services, nil
