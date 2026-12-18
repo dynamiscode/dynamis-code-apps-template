@@ -98,8 +98,35 @@ func testOpeningDebt(t *testing.T, db *sql.DB, driver config.DatabaseDriver) {
 	if _, err := service.CreateDebt(ctx, otherActor, other, linked); !errors.Is(err, ErrInvalidInput) {
 		t.Fatalf("foreign client: %v", err)
 	}
-	if _, err := service.CreateDebt(ctx, actor, owner.WorkspaceID, linked); err != nil {
+	clientDebt, err := service.CreateDebt(ctx, actor, owner.WorkspaceID, linked)
+	if err != nil || clientDebt.CounterpartyName != "Client" {
+		t.Fatalf("client debt: %+v %v", clientDebt, err)
+	}
+	var supplier SupplierID
+	if err := db.QueryRowContext(ctx, `INSERT INTO suppliers(workspace_id,name) VALUES($1,'Supplier') RETURNING id`, owner.WorkspaceID).Scan(&supplier); err != nil {
 		t.Fatal(err)
+	}
+	linked.ClientID = nil
+	linked.SupplierID = &supplier
+	linked.OperationKey = "supplier-debt"
+	supplierDebt, err := service.CreateDebt(ctx, actor, owner.WorkspaceID, linked)
+	if err != nil || supplierDebt.CounterpartyName != "Supplier" {
+		t.Fatalf("supplier debt: %+v %v", supplierDebt, err)
+	}
+	list, err := service.ListDebts(ctx, actor, owner.WorkspaceID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := map[int64]string{}
+	for _, item := range list {
+		names[item.ID] = item.CounterpartyName
+	}
+	if names[debt.ID] != "Lender" || names[clientDebt.ID] != "Client" || names[supplierDebt.ID] != "Supplier" {
+		t.Fatalf("counterparty names: %+v", names)
+	}
+	got, _, err = service.GetDebt(ctx, actor, owner.WorkspaceID, supplierDebt.ID)
+	if err != nil || got.CounterpartyName != "Supplier" {
+		t.Fatalf("supplier detail: %+v %v", got, err)
 	}
 	if _, err := db.ExecContext(ctx, `DELETE FROM clients WHERE workspace_id=$1 AND id=$2`, owner.WorkspaceID, client); err == nil {
 		t.Fatal("deleted client with debt")

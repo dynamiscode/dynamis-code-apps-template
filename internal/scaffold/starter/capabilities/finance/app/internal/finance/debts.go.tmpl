@@ -17,6 +17,7 @@ import (
 type Debt struct {
 	ID               int64           `json:"id"`
 	Counterparty     string          `json:"counterparty"`
+	CounterpartyName string          `json:"counterpartyName"`
 	ClientID         *int64          `json:"clientId,omitempty"`
 	SupplierID       *SupplierID     `json:"supplierId,omitempty"`
 	Direction        string          `json:"direction"`
@@ -113,6 +114,16 @@ func (s *Service) debtVisible(ctx context.Context, tx *sql.Tx, actor identity.Pr
 	}
 	return true, nil
 }
+func debtCounterpartyName(ctx context.Context, tx *sql.Tx, workspace identity.WorkspaceID, d *Debt) error {
+	d.CounterpartyName = d.Counterparty
+	if d.ClientID != nil {
+		return tx.QueryRowContext(ctx, `SELECT display_name FROM clients WHERE workspace_id=$1 AND id=$2`, workspace, *d.ClientID).Scan(&d.CounterpartyName)
+	}
+	if d.SupplierID != nil {
+		return tx.QueryRowContext(ctx, `SELECT name FROM suppliers WHERE workspace_id=$1 AND id=$2`, workspace, *d.SupplierID).Scan(&d.CounterpartyName)
+	}
+	return nil
+}
 func (s *Service) authorizeMovementDebts(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspace identity.WorkspaceID, movement MovementID) error {
 	rows, err := tx.QueryContext(ctx, `SELECT `+debtFields+` FROM finance_debts d WHERE d.workspace_id=$1 AND (d.loan_movement_id=$2 OR EXISTS (SELECT 1 FROM finance_debt_repayments r WHERE r.workspace_id=d.workspace_id AND r.debt_id=d.id AND r.movement_id=$2))`, workspace, movement)
 	if err != nil {
@@ -156,6 +167,9 @@ func (s *Service) loadDebt(ctx context.Context, tx *sql.Tx, actor identity.Princ
 	}
 	if !visible {
 		return Debt{}, identity.ErrNotFound
+	}
+	if err := debtCounterpartyName(ctx, tx, workspace, &d); err != nil {
+		return Debt{}, err
 	}
 	return d, nil
 }
@@ -381,6 +395,9 @@ func (s *Service) ListDebts(ctx context.Context, actor identity.Principal, works
 			return nil, err
 		}
 		if err := debtOutstanding(ctx, tx, workspace, &d); err != nil {
+			return nil, err
+		}
+		if err := debtCounterpartyName(ctx, tx, workspace, &d); err != nil {
 			return nil, err
 		}
 		result = append(result, d)
