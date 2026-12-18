@@ -347,6 +347,22 @@ function ClientDetailPage() {
       ) : null}
       {!context.canUpdate ? <p className="status-line">{labels.readOnly}</p> : null}
 
+      {data.status === 'ok' && data.preferencesUnavailable ? <p role="status">{locale === 'es' ? 'No se pudieron cargar las preferencias de comunicación.' : 'Communication preferences are unavailable.'}</p> : null}
+      {data.status === 'ok' && data.preferences ? (
+        <section aria-labelledby="communication-preferences-heading" className="flex flex-col gap-3 rounded-lg border border-border bg-card p-6">
+          <h2 id="communication-preferences-heading" className={headingSectionClass}>{locale === 'es' ? 'Preferencias de comunicación' : 'Communication preferences'}</h2>
+          <p>{locale === 'es' ? 'Registro del personal; no verifica la dirección de correo.' : 'Staff attestation; this does not verify the email address.'}</p>
+          {(['operational', 'promotional'] as const).map((purpose) => {
+            const item = data.preferences?.current[purpose]
+            const title = purpose === 'operational' ? (locale === 'es' ? 'Correo operativo' : 'Operational email') : (locale === 'es' ? 'Correo promocional' : 'Promotional email')
+            const state = !item ? (locale === 'es' ? 'Sin registrar' : 'Not recorded') : item.decision === 'granted' ? (locale === 'es' ? 'Permiso registrado' : 'Permission recorded') : (locale === 'es' ? 'Retirado' : 'Withdrawn')
+            const path = `${native.actionPath}/communication-preferences`
+            return <div key={purpose} className="border-t pt-3"><h3 className="font-semibold">{title}</h3><p>{state}{item ? ` — ${item.createdAt} — ${item.source}${item.actorId ? ` — ${locale === 'es' ? 'Registrado por' : 'Recorded by'} ${item.actorId}` : ''}` : ''}</p>{data.preferences?.canRecord ? <p className="mt-2 flex flex-wrap gap-4"><a className="underline" href={`${path}?purpose=${purpose}&decision=granted`}>{locale === 'es' ? 'Registrar permiso' : 'Record permission'}</a><a className="underline" href={`${path}?purpose=${purpose}&decision=withdrawn`}>{locale === 'es' ? 'Registrar retirada' : 'Record withdrawal'}</a></p> : null}</div>
+          })}
+          <p><a className="underline" href={`${native.actionPath}/communication-preferences?view=history`}>{locale === 'es' ? 'Ver historial' : 'View preference history'}</a></p>
+        </section>
+      ) : null}
+
       <section aria-labelledby="client-heading" className="flex flex-col rounded-lg border border-border bg-card p-6 shadow-card">
         <h2 id="client-heading" className="sr-only">{context.client.displayName}</h2>
         <dl className="grid grid-cols-1 gap-y-1">

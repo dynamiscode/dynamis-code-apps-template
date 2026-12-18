@@ -13,9 +13,10 @@ import type {
 } from './private-ui-types'
 import { privateUIFetch, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
+import { fetchCommunicationPreferences, type CommunicationPreferences } from './communication-preferences'
 
 export type ClientDetailLoadResult =
-  | { status: 'ok'; context: ClientDetailContext; csrf: string | null; messageRequestKey: string }
+  | { status: 'ok'; context: ClientDetailContext; csrf: string | null; preferences: CommunicationPreferences | null; preferencesUnavailable: boolean; messageRequestKey: string }
   | { status: 'signed-out' }
   | { status: 'denied' }
 
@@ -43,10 +44,13 @@ export const loadClientDetail = createServerFn({ method: 'GET' })
       const problem = await readProblem(response)
       throw new Error(problem?.detail ?? 'Unable to load client detail')
     }
+    const preferences = await fetchCommunicationPreferences({ session: cookies[sessionCookieName], origin: getRequestHeader('origin'), requestId: getRequestHeader('x-request-id') }, data).catch(() => ({ status: 'unavailable' as const }))
     return {
       status: 'ok',
       context: (await response.json()) as ClientDetailContext,
       csrf: cookies[csrfCookieName] ?? null,
+      preferences: preferences.status === 'ok' ? preferences.preferences : null,
+      preferencesUnavailable: preferences.status === 'unavailable',
       messageRequestKey: crypto.randomUUID(),
     }
   })
