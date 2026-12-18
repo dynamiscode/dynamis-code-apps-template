@@ -185,8 +185,9 @@ export const handleClientDetailNative = createServerOnlyFn(async (request: Reque
     const response = await fetchAuthed(authContext, { path: `/_internal/ui/v1/workspaces/${workspaceId}/clients/${encodeURIComponent(clientId)}/email-verification/${action}`, method: 'POST', csrf, body: { evidence: text('evidence') } }).catch(() => undefined)
     if (clearSessionOn401(response, clearSessionCookies)) return login()
     if (response?.ok && action === 'attest') return new Response(null, { status: 303, headers: { ...headers, Location: page } })
-    const message = response?.ok ? (spanish ? 'Se envió un código de verificación.' : 'A verification code was sent.') : (spanish ? 'No se pudo completar la verificación. Inténtalo de nuevo.' : 'Verification could not be completed. Try again.')
-    return new Response(`<!doctype html><html lang="${spanish ? 'es' : 'en'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${labels.title}</title></head><body><main><h1>${labels.title}</h1><p role="status">${message}</p><a href="${escapeHTML(page)}">${labels.back}</a></main></body></html>`, { status: response?.ok ? 200 : 422, headers: { ...headers, 'Content-Type': 'text/html; charset=utf-8' } })
+    const denied = response?.status === 403 || response?.status === 404
+    const message = response?.ok ? (spanish ? 'Se envió un código de verificación.' : 'A verification code was sent.') : denied ? labels.forbidden : (spanish ? 'No se pudo completar la verificación. Inténtalo de nuevo.' : 'Verification could not be completed. Try again.')
+    return new Response(`<!doctype html><html lang="${spanish ? 'es' : 'en'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${labels.title}</title></head><body><main><h1>${labels.title}</h1><p role="${response?.ok ? 'status' : 'alert'}">${message}</p><a href="${escapeHTML(page)}">${labels.back}</a></main></body></html>`, { status: response?.ok ? 200 : denied ? 403 : 422, headers: { ...headers, 'Content-Type': 'text/html; charset=utf-8' } })
   }
   const base = detailPath(workspaceId, clientId)
   const version = Number(text('version'))
