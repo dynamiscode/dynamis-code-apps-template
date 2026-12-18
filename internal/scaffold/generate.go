@@ -36,6 +36,7 @@ type templateData struct {
 	Transactions   bool
 	Onboarding     bool
 	Finance        bool
+	Inventory      bool
 	AI             bool
 }
 
@@ -144,6 +145,8 @@ func materialize(ctx context.Context, destination string, input Input, selected 
 			data.Onboarding = true
 		case CapabilityFinance:
 			data.Finance = true
+		case CapabilityInventory:
+			data.Inventory = true
 		case CapabilityAI:
 			data.AI = true
 		}

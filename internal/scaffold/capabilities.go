@@ -13,6 +13,7 @@ const (
 	CapabilityTransactions   CapabilityID = "Transactions"
 	CapabilityOnboarding     CapabilityID = "Onboarding"
 	CapabilityFinance        CapabilityID = "Finance"
+	CapabilityInventory      CapabilityID = "Inventory"
 	CapabilityAI             CapabilityID = "AI"
 )
 
@@ -39,6 +40,7 @@ var capabilityCatalog = []capabilityDefinition{
 	{id: CapabilityTransactions, requires: []CapabilityID{CapabilityIdentity, CapabilityClients}, assetTree: "starter/capabilities/transactions/app"},
 	{id: CapabilityOnboarding, requires: []CapabilityID{CapabilityClients}, assetTree: "starter/capabilities/onboarding/app"},
 	{id: CapabilityFinance, requires: []CapabilityID{CapabilityTransactions}, assetTree: "starter/capabilities/finance/app"},
+	{id: CapabilityInventory, requires: []CapabilityID{CapabilityCatalog, CapabilityFinance}, assetTree: "starter/capabilities/inventory/app"},
 	{id: CapabilityAI, requires: []CapabilityID{CapabilityIdentity}, assetTree: "starter/capabilities/ai/app"},
 }
 
