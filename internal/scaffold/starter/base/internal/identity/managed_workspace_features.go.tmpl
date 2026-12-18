@@ -13,6 +13,7 @@ var managedFeatureMigrationIDs = map[string]string{
 	"catalog":      database.MigrationCatalogID,
 	"transactions": database.MigrationTransactionsID,
 	"finance":      database.MigrationFinanceID,
+	"inventory":    database.MigrationInventoryID,
 	"files":        database.MigrationFilesID,
 }
 
@@ -256,6 +257,8 @@ func featureForPermission(permission Permission) string {
 		return "transactions"
 	case "finance_accounts:read", "finance_accounts:create", "finance_accounts:update":
 		return "finance"
+	case "inventory:read", "inventory:create", "inventory:update":
+		return "inventory"
 	case "files:read", "files:create":
 		return "files"
 	default:
@@ -266,7 +269,7 @@ func featureForPermission(permission Permission) string {
 // InstalledManagedFeatures reports profiles whose migrations are present.
 func (s *Service) InstalledManagedFeatures(ctx context.Context) ([]string, error) {
 	var features []string
-	for _, feature := range []string{"clients", "catalog", "transactions", "finance", "files"} {
+	for _, feature := range []string{"clients", "catalog", "transactions", "finance", "inventory", "files"} {
 		var count int
 		if err := s.queryRow(ctx, s.db, `SELECT COUNT(*) FROM schema_migrations_streamed WHERE stream = 'template' AND migration_id = ?`, managedFeatureMigrationIDs[feature]).Scan(&count); err != nil {
 			return nil, err
