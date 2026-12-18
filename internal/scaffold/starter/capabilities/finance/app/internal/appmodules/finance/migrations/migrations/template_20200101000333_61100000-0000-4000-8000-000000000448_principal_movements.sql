@@ -1,0 +1,20 @@
+CREATE TABLE finance_principal_movements (
+    id {{integer_pk}},
+    workspace_id BIGINT NOT NULL,
+    account_id BIGINT NOT NULL,
+    movement_id BIGINT REFERENCES finance_account_movements(id) ON DELETE CASCADE,
+    amount_minor BIGINT NOT NULL CHECK (amount_minor <> 0),
+    currency TEXT NOT NULL,
+    effective_on TEXT NOT NULL,
+    operation_key TEXT NOT NULL,
+    request_hash TEXT NOT NULL,
+    reference TEXT NOT NULL,
+    correction_of BIGINT REFERENCES finance_principal_movements(id) ON DELETE CASCADE,
+    reason TEXT NOT NULL,
+    created_by BIGINT NOT NULL,
+    created_at TEXT NOT NULL,
+    FOREIGN KEY (workspace_id, account_id) REFERENCES finance_accounts(workspace_id, id) ON DELETE CASCADE,
+    UNIQUE (workspace_id, operation_key),
+    UNIQUE (workspace_id, movement_id),
+    UNIQUE (workspace_id, correction_of)
+);
