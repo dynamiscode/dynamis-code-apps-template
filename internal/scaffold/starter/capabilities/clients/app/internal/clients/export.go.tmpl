@@ -67,6 +67,19 @@ func (s *Service) ExportClients(
 	if err != nil {
 		return portability.ClientExport{}, err
 	}
+	preferences, prefErr := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, "communication_preferences:read")
+	if errors.Is(prefErr, identity.ErrForbidden) {
+		preferences, prefErr = s.auth.PlanOwnerRecoveryAccessInTx(ctx, tx, actor, workspaceID, "communication_preferences:read")
+	}
+	if prefErr != nil && !errors.Is(prefErr, identity.ErrForbidden) {
+		return portability.ClientExport{}, prefErr
+	}
+	if prefErr == nil {
+		result.CommunicationPreferences, err = s.exportCommunicationPreferences(ctx, tx, actor, workspaceID, limit, plan, preferences, readMembers)
+		if err != nil {
+			return portability.ClientExport{}, err
+		}
+	}
 	for _, grant := range plan.Grants {
 		if len(grant) == 0 {
 			readAll = true
@@ -82,6 +95,40 @@ func (s *Service) ExportClients(
 		}
 	}
 	return result, nil
+}
+
+func (s *Service) exportCommunicationPreferences(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspaceID identity.WorkspaceID, limit int, clientsPlan, preferencesPlan identity.ResourceAccessPlan, readMembers bool) ([]portability.CommunicationPreference, error) {
+	clientFilter, clientArgs := clientPredicate(clientsPlan)
+	preferenceFilter, preferenceArgs := clientPredicate(preferencesPlan)
+	args := []any{workspaceID}
+	args = append(args, clientArgs...)
+	args = append(args, preferenceArgs...)
+	args = append(args, limit)
+	rows, err := tx.QueryContext(ctx, database.Rebind(s.driver, `SELECT e.id, e.client_id, e.actor_id, e.purpose, e.channel, e.decision, e.source, e.policy_version, e.wording, e.address, e.created_at FROM client_communication_preference_events e JOIN clients c ON c.id = e.client_id AND c.workspace_id = e.workspace_id WHERE e.workspace_id = ? AND `+clientFilter+` AND `+preferenceFilter+` ORDER BY e.id LIMIT ?`), args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	result := make([]portability.CommunicationPreference, 0)
+	for rows.Next() {
+		var event portability.CommunicationPreference
+		var clientID ClientID
+		var actorID sql.NullInt64
+		var created string
+		if err := rows.Scan(&event.Version, &clientID, &actorID, &event.Purpose, &event.Channel, &event.Decision, &event.Source, &event.PolicyVersion, &event.Wording, &event.Address, &created); err != nil {
+			return nil, err
+		}
+		event.ClientID = clientID.String()
+		if actorID.Valid && (readMembers || identity.UserID(actorID.Int64) == actor.UserID) {
+			id := identity.UserID(actorID.Int64)
+			event.ActorID = &id
+		}
+		if event.CreatedAt, err = parseTime(created); err != nil {
+			return nil, err
+		}
+		result = append(result, event)
+	}
+	return result, rows.Err()
 }
 
 // exportFields returns every field and a map from each slot key to its field

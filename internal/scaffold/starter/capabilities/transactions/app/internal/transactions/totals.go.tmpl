@@ -90,7 +90,8 @@ func (s *Service) Totals(ctx context.Context, actor identity.Principal, workspac
 	if !access.currency {
 		predicate = "(" + predicate + ") AND 1 = 0"
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT e.currency, e.direction, e.amount_minor, e.payment_method, m.display_name, e.category_id, COALESCE(c.name, ''), COALESCE(c.archived, FALSE) FROM transactions_entries e JOIN transactions_payment_methods m ON m.workspace_id = e.workspace_id AND m.name = e.payment_method LEFT JOIN transactions_expense_categories c ON c.workspace_id = e.workspace_id AND c.id = e.category_id WHERE e.workspace_id = $1 AND e.occurred_on >= $2 AND e.occurred_on <= $3 AND e.voided_at IS NULL AND `+predicate+` ORDER BY e.currency, e.payment_method, e.category_id, e.id`, args...)
+	rows, err := s.db.QueryContext(ctx, `SELECT e.currency, e.direction, e.amount_minor, e.payment_method, m.display_name, e.category_id, COALESCE(c.name, ''), COALESCE(c.archived, FALSE) FROM transactions_entries e JOIN transactions_payment_methods m ON m.workspace_id = e.workspace_id AND m.name = e.payment_method LEFT JOIN transactions_expense_categories c ON c.workspace_id = e.workspace_id AND c.id = e.category_id WHERE e.workspace_id = $1 AND e.occurred_on >= $2 AND e.occurred_on <= $3 AND e.voided_at IS NULL AND `+predicate+`
+		UNION ALL SELECT e.currency, e.direction, -e.amount_minor, e.payment_method, m.display_name, e.category_id, COALESCE(c.name, ''), COALESCE(c.archived, FALSE) FROM transactions_entries e JOIN transactions_entry_corrections x ON x.workspace_id = e.workspace_id AND x.entry_id = e.id JOIN transactions_payment_methods m ON m.workspace_id = e.workspace_id AND m.name = e.payment_method LEFT JOIN transactions_expense_categories c ON c.workspace_id = e.workspace_id AND c.id = e.category_id WHERE e.workspace_id = $1 AND x.effective_on >= $2 AND x.effective_on <= $3 AND e.voided_at IS NULL AND `+predicate, args...)
 	if err != nil {
 		return Totals{}, err
 	}

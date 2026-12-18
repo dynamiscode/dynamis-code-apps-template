@@ -19,8 +19,9 @@ import type { PrivateUIContext } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 import { SECURITY_HEADERS, jsonOrNull, localeFromForm } from './native-form'
+import { fetchCommunicationPreferences, type CommunicationPreferences } from './communication-preferences'
 
-export type ClientDetailLoadResult = PostSelectView<{ context: ClientDetailContext; csrf: string | null; messageRequestKey: string }>
+export type ClientDetailLoadResult = PostSelectView<{ context: ClientDetailContext; csrf: string | null; preferences: CommunicationPreferences | null; preferencesUnavailable: boolean; messageRequestKey: string }>
 
 const detailPath = (workspaceId: number, clientId: string) =>
   `/_internal/ui/v1/workspaces/${workspaceId}/clients/${encodeURIComponent(clientId)}/detail`
@@ -39,10 +40,13 @@ export const loadClientDetail = createServerFn({ method: 'GET' }).middleware([se
       { onUnauthorized: () => clearSessionCookies() },
     )
     if (result.status !== 'ok') return result
+    const preferences = await fetchCommunicationPreferences(context, data).catch(() => ({ status: 'unavailable' as const }))
     return {
       status: 'ok',
       context: result.data,
       csrf: context.csrfCookie,
+      preferences: preferences.status === 'ok' ? preferences.preferences : null,
+      preferencesUnavailable: preferences.status === 'unavailable',
       messageRequestKey: crypto.randomUUID(),
     }
   })
