@@ -332,7 +332,9 @@ Verify in the deployed environment:
 
 No ADR 0030 action exception is enabled; destructive operations keep mandatory
 human approval and require independent security and recovery approval before
-any exception.
+any exception. Record any proposed exception with the
+[standards exception template](decisions/exceptions/README.md); an unsigned or
+expired record authorizes nothing.
 
 ### 7. Disposable synthetic browser smoke
 

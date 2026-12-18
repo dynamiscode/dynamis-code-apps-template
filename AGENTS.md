@@ -44,6 +44,8 @@ maintainable, and evidenced.
   [test and CI practices](docs/development.md#test-and-ci-practices).
 - Before opening a PR, run `make pre-pr` on a clean committed tree. Watch PR checks
   with `node scripts/watch-pr-checks.mjs` (see [development](docs/development.md#pull-requests-and-merge-guidance)).
+  For a failed check, run `node scripts/diagnose-pr-checks.mjs --json` and follow
+  its reported action ([diagnose CI failures](docs/development.md#diagnose-ci-failures)).
 - Changes to `frontend/src/server` with a starter counterpart must sync `internal/scaffold/starter/base/frontend/` in the same commit (grep the twin for changed literals).
 - After editing `internal/scaffold/**/*.tmpl`, run `make scaffold-smoke`; its generated
   frontend build catches template syntax errors. `make lint` also runs the fast

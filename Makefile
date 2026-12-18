@@ -25,6 +25,9 @@ doc-links:
 	node scripts/check-formal-verification.mjs
 
 test-unit: frontend-test
+	node scripts/check-generated-parity.mjs
+	node --test scripts/check-generated-parity.test.mjs
+	node --test scripts/pre-push-gate.test.mjs
 	node --test scripts/change-check.test.mjs
 	node --test scripts/pr-security-inventory.test.mjs
 	node --test scripts/webmcp-smoke.test.mjs
