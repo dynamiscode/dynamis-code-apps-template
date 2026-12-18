@@ -9,8 +9,11 @@ import (
 	"{{.Module}}/internal/platform/database"
 )
 
+// ReviewCasesExportSource contributes review cases independently of other client records.
+type ReviewCasesExportSource struct{ *Service }
+
 // ExportSection adds cases and their referenced timeline entries to the bounded export.
-func (s *Service) ExportSection(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspaceID identity.WorkspaceID, limit int) (map[string]any, int, error) {
+func (s ReviewCasesExportSource) ExportSection(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspaceID identity.WorkspaceID, limit int) (map[string]any, int, error) {
 	casesPlan, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, "review_cases:read")
 	if err != nil {
 		return nil, 0, err

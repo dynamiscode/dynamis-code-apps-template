@@ -45,7 +45,7 @@ func TestReviewCaseExportHonorsCurrentRecordAccess(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sections, count, err := f.service.ExportSection(f.ctx, tx, actor, f.workspaceID, 100)
+	sections, count, err := (ReviewCasesExportSource{f.service}).ExportSection(f.ctx, tx, actor, f.workspaceID, 100)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,7 +67,7 @@ func TestReviewCaseExportHonorsCurrentRecordAccess(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer tx.Rollback()
-	if values, _, err := f.service.ExportSection(f.ctx, tx, actor, f.workspaceID, 100); !errors.Is(err, identity.ErrForbidden) || values != nil {
+	if values, _, err := (ReviewCasesExportSource{f.service}).ExportSection(f.ctx, tx, actor, f.workspaceID, 100); !errors.Is(err, identity.ErrForbidden) || values != nil {
 		t.Fatalf("revoked export = %v, %v", values, err)
 	}
 }
