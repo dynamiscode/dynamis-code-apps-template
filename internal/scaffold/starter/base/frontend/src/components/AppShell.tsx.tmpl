@@ -41,7 +41,9 @@ const LABELS = createLabels({
     members: 'Members & invitations', settings: 'Settings', audit: 'Audit history', export: 'Export',
     notifications: 'Notifications', language: 'Language settings', security: 'Security', sessions: 'Sessions',
     switchWorkspace: 'Switch workspace', signOut: 'Sign out', breadcrumb: 'Breadcrumb', busy: 'Working…',
-    catalog: 'Catalog', clients: 'Clients', engagements: 'Engagements', actionQueue: 'Action queue', reviewCases: 'Review cases', files: 'Files',
+    catalog: 'Catalog', clients: 'Clients', engagements: 'Engagements', actionQueue: 'Action queue', files: 'Files',
+{{if .Clients}}    reviewCases: 'Review cases',
+{{end}}
     scheduling: 'Scheduling', transactions: 'Transactions', financeAccounts: 'Accounts', suppliers: 'Suppliers', webhooks: 'Webhooks', tokens: 'API tokens',
     provisioning: 'Provisioning (SCIM)', invitations: 'Invitations', roles: 'Roles', role: 'Role', newRole: 'New role', new: 'New', general: 'General',
     email: 'Email', currencies: 'Currencies', intake: 'Intake', managed: 'Managed workspaces',
@@ -53,7 +55,9 @@ const LABELS = createLabels({
     members: 'Miembros e invitaciones', settings: 'Configuración', audit: 'Historial de auditoría', export: 'Exportar',
     notifications: 'Notificaciones', language: 'Configuración de idioma', security: 'Seguridad', sessions: 'Sesiones',
     switchWorkspace: 'Cambiar espacio de trabajo', signOut: 'Cerrar sesión', breadcrumb: 'Ruta de navegación', busy: 'Trabajando…',
-    catalog: 'Catálogo', clients: 'Clientes', engagements: 'Compromisos', actionQueue: 'Cola de acciones', reviewCases: 'Casos de revisión', files: 'Archivos',
+    catalog: 'Catálogo', clients: 'Clientes', engagements: 'Compromisos', actionQueue: 'Cola de acciones', files: 'Archivos',
+{{if .Clients}}    reviewCases: 'Casos de revisión',
+{{end}}
     scheduling: 'Programación', transactions: 'Transacciones', financeAccounts: 'Cuentas', suppliers: 'Proveedores', webhooks: 'Webhooks', tokens: 'Tokens de API',
     provisioning: 'Aprovisionamiento (SCIM)', invitations: 'Invitaciones', roles: 'Roles', role: 'Rol', newRole: 'Nuevo rol', new: 'Nuevo', general: 'General',
     email: 'Correo electrónico', currencies: 'Monedas', intake: 'Admisión', managed: 'Espacios gestionados',
@@ -65,7 +69,8 @@ const LABELS = createLabels({
 const SEGMENT_LABEL: Record<string, string> = {
   ...Object.fromEntries(Object.keys(LABELS.en).filter((key) => /^[a-z]+$/.test(key)).map((key) => [key, key])),
   'managed-workspaces': 'managed',
-  'review-cases': 'reviewCases',
+{{if .Clients}}  'review-cases': 'reviewCases',
+{{end}}
 }
 
 function initials(name: string): string {
