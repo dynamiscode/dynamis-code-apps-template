@@ -6,7 +6,7 @@ import { loadSupplierDetail } from '../../../../../server/finance-suppliers'
 import { throwSignedOut } from '../../../../../lib/auth-redirects'
 
 export const Route = createFileRoute('/workspaces/$workspaceId/finance/payables/$payableId')({
-  validateSearch: z.object({ saved: z.string().optional() }),
+  validateSearch: z.object({ saved: z.union([z.string(), z.number()]).transform(String).optional().catch(undefined) }),
   server: { handlers: { POST: ({ request, params }) => handlePayableForm(request, params.workspaceId, params.payableId) } },
   loader: async ({ params }) => {
     const workspaceId = Number(params.workspaceId)
