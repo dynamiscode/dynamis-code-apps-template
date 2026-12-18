@@ -356,3 +356,41 @@ func TestPrivateUIComposition(t *testing.T) {
 	download := request("GET", exportPath+"/"+file.ID+"/download", "", credential, "session="+session.SessionSecret, "")
 	if download.Code != http.StatusOK || download.Body.String() != "hello export" || download.Header().Get("Cache-Control") != "private, no-store" { t.Fatalf("export download: %d %s", download.Code, download.Body.String()) }
 {{end}}}
+
+{{if .Clients}}func TestPrivateUIDisabledClientDetailExposure(t *testing.T) {
+	t.Setenv("USECASE_EXPOSURE_JSON", `{"disabledUseCases":["clients_get_v1"]}`)
+	dir := t.TempDir()
+	environment := map[string]string{
+		"SQLITE_PATH": filepath.Join(dir, "app.db"),
+		"STORAGE_LOCAL_PATH": filepath.Join(dir, "files"),
+		"APP_PUBLIC_URL": "http://localhost:8080",
+		"HTTP_SECURE": "false",
+	}
+	lookup := func(key string) (string, bool) { value, ok := environment[key]; return value, ok }
+	cfg, err := config.LoadSharedFrom(lookup)
+	if err != nil { t.Fatal(err) }
+	cfg.PrivateUIServiceCredential = "test-service-credential"
+{{if .Agent}}	agentConfig, err := config.LoadAgentFrom(lookup, cfg.PublicURL)
+	if err != nil { t.Fatal(err) }
+{{end}}{{if .Files}}	filesConfig, err := config.LoadFilesFrom(lookup)
+	if err != nil { t.Fatal(err) }
+{{end}}	clientsConfig, err := config.LoadClientsFrom(lookup)
+	if err != nil { t.Fatal(err) }
+{{if .AI}}	aiConfig, err := config.LoadAIFrom(lookup)
+	if err != nil { t.Fatal(err) }
+{{end}}	app, err := bootstrap.New(context.Background(), cfg, Plan({{if .Agent}}agentConfig{{end}}{{if .Files}}{{if .Agent}}, {{end}}filesConfig{{end}}{{if or .Agent .Files}}, {{end}}clientsConfig{{if .AI}}, aiConfig{{end}}))
+	if err != nil { t.Fatal(err) }
+	t.Cleanup(func() { if err := app.Close(context.Background()); err != nil { t.Error(err) } })
+	for _, test := range []struct{ path string; want int }{
+		{"/_internal/ui/v1/workspaces/1/clients/hdsy/detail", http.StatusNotFound},
+		{"/_internal/ui/v1/workspaces/1/clients", http.StatusUnauthorized},
+	} {
+		req := httptest.NewRequest(http.MethodGet, "http://localhost:8080"+test.path, nil)
+		req.RemoteAddr = "127.0.0.1:1234"
+		req.Header.Set("Authorization", "Bearer test-service-credential")
+		response := httptest.NewRecorder()
+		app.Handler.ServeHTTP(response, req)
+		if response.Code != test.want { t.Fatalf("%s: %d %s", test.path, response.Code, response.Body.String()) }
+	}
+}
+{{end}}
