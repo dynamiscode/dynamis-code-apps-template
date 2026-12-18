@@ -57,7 +57,7 @@ maintainable, and evidenced.
 - For browser work, exercise the TanStack frontend against the Go service using
   `node scripts/table-browser-fixture.mjs` and its printed origin. Keep synthetic
   fixtures out of production. Stage editor or engagement settings changes must run
-  `make browser-regression`; `TestSSRRemainingNativeFormsNoJavaScript` covers the
+  `make browser-regression`; `frontend/ssr-regression.test.mjs` covers the
   stage editor.
 
 - When working in parallel agent worktrees or swarms, do not edit CHANGELOG.md
