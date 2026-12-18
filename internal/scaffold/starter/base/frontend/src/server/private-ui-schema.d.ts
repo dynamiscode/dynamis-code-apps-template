@@ -6163,8 +6163,10 @@ export interface components {
             id: string;
             type: string;
             channel: string;
+            direction: string;
             text: string;
             correctsId?: string | null;
+            correctsPage?: number;
             authorEmail: string;
             createdAt: string;
         };
@@ -6223,6 +6225,8 @@ export interface components {
         AddClientTimelineRequest: {
             type?: string;
             channel?: string;
+            direction?: string;
+            requestKey?: string;
             text?: string;
             correctsId?: string | null;
         };

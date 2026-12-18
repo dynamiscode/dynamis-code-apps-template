@@ -427,6 +427,20 @@ describe('client detail native', () => {
     expect(JSON.parse(calls.at(-1).body)).toEqual({ type: 'call', channel: '', text: 'Called', correctsId: null })
   })
 
+  test('record message preserves rejected draft and retries the same request', async () => {
+    const draft = { operation: 'timeline', type: 'message', direction: 'incoming', channel: '', text: 'A private draft', requestKey: 'request-1' }
+    const invalid = await handleClientDetailNative(request('/x', draft), '1', 'c1')
+    expect(invalid.status).toBe(422)
+    const html = await invalid.text()
+    expect(html).toContain('Choose a channel.')
+    expect(html).toContain('A private draft')
+    expect(html).toContain('value="request-1"')
+    state.timelineStatus = 201
+    const saved = await handleClientDetailNative(request('/x', { ...draft, channel: 'email' }), '1', 'c1')
+    expect(saved.status).toBe(303)
+    expect(JSON.parse(calls.at(-1).body)).toMatchObject({ type: 'message', direction: 'incoming', channel: 'email', text: 'A private draft', requestKey: 'request-1' })
+  })
+
   test('archive requires confirmation; unarchive saves without version', async () => {
     const unconfirmed = await handleClientDetailNative(request('/x', { operation: 'archive' }), '1', 'c1')
     expect(unconfirmed.status).toBe(422)

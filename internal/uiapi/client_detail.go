@@ -36,6 +36,7 @@ type clientDetailService interface {
 	ListValues(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, clientID appclients.ClientID) ([]appclients.FieldValue, error)
 	ListOptions(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, fieldID appclients.FieldID) ([]appclients.Option, error)
 	ListTimelineEntriesNewestPage(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, clientID appclients.ClientID, limit, page int) ([]appclients.TimelineEntry, error)
+	TimelineEntryNewestPage(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, clientID appclients.ClientID, entryID appclients.TimelineEntryID, limit int) (int, error)
 	AddTimelineEntry(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, clientID appclients.ClientID, input appclients.TimelineInput, audit identity.AuditContext) (appclients.TimelineEntry, error)
 	Archive(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, clientID appclients.ClientID, audit identity.AuditContext) (appclients.Client, error)
 	Unarchive(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, clientID appclients.ClientID, audit identity.AuditContext) (appclients.Client, error)
@@ -76,13 +77,15 @@ type clientDetailValueJSON struct {
 }
 
 type clientDetailTimelineJSON struct {
-	ID          string  `json:"id"`
-	Type        string  `json:"type"`
-	Channel     string  `json:"channel"`
-	Text        string  `json:"text"`
-	CorrectsID  *string `json:"correctsId"`
-	AuthorEmail string  `json:"authorEmail"`
-	CreatedAt   string  `json:"createdAt"`
+	ID           string  `json:"id"`
+	Type         string  `json:"type"`
+	Channel      string  `json:"channel"`
+	Direction    string  `json:"direction"`
+	Text         string  `json:"text"`
+	CorrectsID   *string `json:"correctsId"`
+	CorrectsPage int     `json:"correctsPage,omitempty"`
+	AuthorEmail  string  `json:"authorEmail"`
+	CreatedAt    string  `json:"createdAt"`
 }
 
 type clientDetailEngagementJSON struct {
@@ -144,6 +147,8 @@ type clearClientValueInput struct {
 type addTimelineInput struct {
 	Type       string  `json:"type"`
 	Channel    string  `json:"channel"`
+	Direction  string  `json:"direction"`
+	RequestKey string  `json:"requestKey"`
 	Text       string  `json:"text"`
 	CorrectsID *string `json:"correctsId"`
 }
@@ -330,9 +335,13 @@ func (h *Handler) buildClientDetail(w http.ResponseWriter, r *http.Request, sess
 		return result, false
 	}
 	result.TimelineHasMore = len(entries) == 50 && page < 1000000
+	present := make(map[appclients.TimelineEntryID]bool, len(entries))
+	for _, entry := range entries {
+		present[entry.ID] = true
+	}
 	for _, entry := range entries {
 		row := clientDetailTimelineJSON{
-			ID: entry.ID.String(), Type: entry.Type, Channel: entry.Channel, Text: entry.Text,
+			ID: entry.ID.String(), Type: entry.Type, Channel: entry.Channel, Direction: entry.Direction, Text: entry.Text,
 			CreatedAt: entry.CreatedAt.Format(time.RFC3339),
 		}
 		if entry.AuthorID != nil {
@@ -341,6 +350,15 @@ func (h *Handler) buildClientDetail(w http.ResponseWriter, r *http.Request, sess
 		if entry.CorrectsID != nil {
 			corrects := entry.CorrectsID.String()
 			row.CorrectsID = &corrects
+			row.CorrectsPage = page
+			if !present[*entry.CorrectsID] {
+				var err error
+				row.CorrectsPage, err = h.clientDetail.TimelineEntryNewestPage(ctx, principal, workspaceID, client.ID, *entry.CorrectsID, 50)
+				if err != nil {
+					writeProblem(w, http.StatusInternalServerError, "client-detail-failed", "Unable to load the client.", requestID(r))
+					return result, false
+				}
+			}
 		}
 		result.Timeline = append(result.Timeline, row)
 	}
@@ -561,7 +579,7 @@ func (h *Handler) addClientTimelineEntryDetail(w http.ResponseWriter, r *http.Re
 	if !h.decodeInvitationBody(w, r, &input) {
 		return
 	}
-	timeline := appclients.TimelineInput{Type: input.Type, Channel: input.Channel, Text: input.Text}
+	timeline := appclients.TimelineInput{Type: input.Type, Channel: input.Channel, Direction: input.Direction, RequestKey: input.RequestKey, Text: input.Text}
 	if input.CorrectsID != nil && strings.TrimSpace(*input.CorrectsID) != "" {
 		id, err := appclients.ParseTimelineEntryID(strings.TrimSpace(*input.CorrectsID))
 		if err != nil {
@@ -576,7 +594,7 @@ func (h *Handler) addClientTimelineEntryDetail(w http.ResponseWriter, r *http.Re
 		return
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{"timelineEntry": clientDetailTimelineJSON{
-		ID: entry.ID.String(), Type: entry.Type, Channel: entry.Channel, Text: entry.Text,
+		ID: entry.ID.String(), Type: entry.Type, Channel: entry.Channel, Direction: entry.Direction, Text: entry.Text,
 		CreatedAt: entry.CreatedAt.Format(time.RFC3339),
 	}})
 }

@@ -51,6 +51,10 @@ func (s *Service) ExportClients(
 		return portability.ClientExport{}, err
 	}
 	readMembers, readAll := s.clientOutputAccess(ctx, tx, actor, workspaceID)
+	result.ClientTimeline, err = s.exportTimeline(ctx, tx, actor, workspaceID, limit, plan, readMembers)
+	if err != nil {
+		return portability.ClientExport{}, err
+	}
 	for _, grant := range plan.Grants {
 		if len(grant) == 0 {
 			readAll = true
@@ -203,6 +207,43 @@ func (s *Service) exportClientRecords(
 			return nil, err
 		}
 		result = append(result, value)
+	}
+	return result, rows.Err()
+}
+
+func (s *Service) exportTimeline(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspaceID identity.WorkspaceID, limit int, plan identity.ResourceAccessPlan, readMembers bool) ([]portability.ClientTimelineEntry, error) {
+	predicate, args := clientPredicate(plan)
+	args = append([]any{workspaceID, workspaceID}, args...)
+	args = append(args, limit)
+	rows, err := tx.QueryContext(ctx, database.Rebind(s.driver, `SELECT id, client_id, author_id, entry_type, channel, direction, text, corrects_id, created_at FROM client_timeline_entries WHERE workspace_id = ? AND client_id IN (SELECT id FROM clients WHERE workspace_id = ? AND `+predicate+`) ORDER BY created_at, id LIMIT ?`), args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	result := make([]portability.ClientTimelineEntry, 0)
+	for rows.Next() {
+		var entry portability.ClientTimelineEntry
+		var id TimelineEntryID
+		var clientID ClientID
+		var author, corrects sql.NullInt64
+		var created string
+		if err := rows.Scan(&id, &clientID, &author, &entry.Type, &entry.Channel, &entry.Direction, &entry.Text, &corrects, &created); err != nil {
+			return nil, err
+		}
+		entry.ID, entry.ClientID = id.String(), clientID.String()
+		if author.Valid && (readMembers || identity.UserID(author.Int64) == actor.UserID) {
+			value := identity.UserID(author.Int64)
+			entry.AuthorID = &value
+		}
+		if corrects.Valid {
+			value := TimelineEntryID(corrects.Int64).String()
+			entry.CorrectsID = &value
+		}
+		entry.CreatedAt, err = parseTime(created)
+		if err != nil {
+			return nil, err
+		}
+		result = append(result, entry)
 	}
 	return result, rows.Err()
 }

@@ -27909,6 +27909,7 @@
           "id",
           "type",
           "channel",
+          "direction",
           "text",
           "authorEmail",
           "createdAt"
@@ -27923,6 +27924,9 @@
           "channel": {
             "type": "string"
           },
+          "direction": {
+            "type": "string"
+          },
           "text": {
             "type": "string"
           },
@@ -27931,6 +27935,9 @@
               "string",
               "null"
             ]
+          },
+          "correctsPage": {
+            "type": "integer"
           },
           "authorEmail": {
             "type": "string"
@@ -28154,6 +28161,12 @@
             "type": "string"
           },
           "channel": {
+            "type": "string"
+          },
+          "direction": {
+            "type": "string"
+          },
+          "requestKey": {
             "type": "string"
           },
           "text": {

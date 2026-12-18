@@ -41,6 +41,8 @@ type clientTimelineUseCaseInput struct {
 	ClientID   string  `json:"clientId"`
 	Type       string  `json:"type"`
 	Channel    string  `json:"channel,omitempty"`
+	Direction  string  `json:"direction,omitempty"`
+	RequestKey string  `json:"requestKey,omitempty"`
 	Text       string  `json:"text"`
 	CorrectsID *string `json:"correctsId,omitempty"`
 }
@@ -263,7 +265,7 @@ func (s *Service) AssistantUseCases() ([]*usecases.Descriptor, error) {
 			correctsID = &parsed
 		}
 		entry, err := s.AddTimelineEntry(ctx, ex.Actor, ex.WorkspaceID, clientID, TimelineInput{
-			Type: input.Type, Channel: input.Channel, Text: input.Text, CorrectsID: correctsID,
+			Type: input.Type, Channel: input.Channel, Direction: input.Direction, RequestKey: input.RequestKey, Text: input.Text, CorrectsID: correctsID,
 		}, identity.AuditContext{RequestID: ex.RequestID})
 		if err != nil {
 			if ex.Surface == usecases.SurfaceAPI {

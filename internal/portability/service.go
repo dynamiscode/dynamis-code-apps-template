@@ -48,6 +48,7 @@ type Source interface {
 // Its keys are documented in docs/data-lifecycle.md.
 type ClientExport struct {
 	Clients                 []ClientRecord            `json:"clients"`
+	ClientTimeline          []ClientTimelineEntry     `json:"clientTimeline"`
 	ClientFields            []ClientField             `json:"clientFields"`
 	ClientFieldOptions      []ClientFieldOption       `json:"clientFieldOptions"`
 	Engagements             []EngagementRecord        `json:"engagements"`
@@ -60,6 +61,18 @@ type ClientExport struct {
 // this package does not import internal/clients. The generator prunes that
 // package from apps without the Clients profile, and the export ships in every
 // app. IDs are short IDs.
+
+type ClientTimelineEntry struct {
+	ID         string           `json:"id"`
+	ClientID   string           `json:"clientId"`
+	AuthorID   *identity.UserID `json:"authorId"`
+	Type       string           `json:"type"`
+	Channel    string           `json:"channel"`
+	Direction  string           `json:"direction,omitempty"`
+	Text       string           `json:"text"`
+	CorrectsID *string          `json:"correctsId"`
+	CreatedAt  time.Time        `json:"createdAt"`
+}
 
 // ClientRecord is one client. CustomValues is keyed by field short ID.
 type ClientRecord struct {
@@ -204,13 +217,16 @@ func (s *Service) Export(
 		Excluded: []string{
 			"credentials", "sessions", "apiTokens", "externalIdentities",
 			"invitations", "oidcTransactions", "idempotencyRecords", "realtimeReplay",
-			"notifications", "notificationPreferences", "clientTimelineEntries",
+			"notifications", "notificationPreferences",
 			"webhooks", "webhookDeliveries", "backgroundJobs",
 			"privateAssistantConversations", "assistantConversationContent",
 			"assistantRunEvents", "assistantApprovals", "assistantToolActivity",
 			"assistantDelegations", "assistantProviderCredentials",
 			"assistantDeletionTombstones", "fileBytes",
 		},
+	}
+	if s.clients == nil {
+		result.Excluded = append(result.Excluded, "clientTimelineEntries")
 	}
 	var createdAt string
 	var workspaceKey identity.WorkspaceID
@@ -316,7 +332,7 @@ func (s *Service) Export(
 	}
 	records := 1 + len(result.Members) + len(result.AuditEvents) + len(result.EngagementStages)
 	if result.ClientExport != nil {
-		records += len(result.Clients) + len(result.ClientFields) + len(result.ClientFieldOptions) + len(result.Engagements) + len(result.EngagementNextActions) + len(result.EngagementActionHistory) + len(result.EngagementStageHistory)
+		records += len(result.Clients) + len(result.ClientTimeline) + len(result.ClientFields) + len(result.ClientFieldOptions) + len(result.Engagements) + len(result.EngagementNextActions) + len(result.EngagementActionHistory) + len(result.EngagementStageHistory)
 	}
 	base, encodeErr := json.Marshal(result)
 	if encodeErr != nil {
