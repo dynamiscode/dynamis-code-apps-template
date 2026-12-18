@@ -155,7 +155,7 @@ mock.module('./private-ui', () => {
       if (path.endsWith('/archive') || path.endsWith('/unarchive')) return state.archiveStatus === 200 ? Response.json({}, { status: 200 }) : problem(state.archiveStatus, 'client-failure')
       return state.clientStatus === 200 ? Response.json({}, { status: 200 }) : problem(state.clientStatus, state.clientCode, { fields: state.clientFields })
     }
-    if (path === '/_internal/ui/v1/intake/check') return Response.json({ available: true, consentText: 'I agree' })
+    if (path === '/_internal/ui/v1/intake/check') return Response.json({ available: true, consentText: 'I agree', offerings: state.intakeOfferings ?? [] })
     if (path === '/_internal/ui/v1/intake/submit') {
       return state.intakeSubmitStatus === 200 ? Response.json({}, { status: 200 }) : Response.json({ detail: 'Check the fields', fields: { name: 'Name is required' } }, { status: 422 })
     }
@@ -216,6 +216,7 @@ beforeEach(() => {
   state.clientFields = undefined
   state.timelineStatus = 201
   state.intakeSubmitStatus = 200
+  state.intakeOfferings = []
   state.clientVersion = 3
   state.reorderMode = 'ok'
   state.archiveStatus = 200
@@ -476,6 +477,23 @@ describe('public intake native', () => {
 
     const crossOrigin = await handlePublicIntakeNative(intakeRequest({ name: 'Ada' }, 'https://evil.test'), 'tok123')
     expect(crossOrigin.status).toBe(403)
+  })
+
+  test('preserves selected offering and draft when the option is unavailable', async () => {
+    const response = await handlePublicIntakeNative(intakeRequest({ name: 'Ada', email: 'ada@example.test', notes: 'Draft notes', entryId: '1', priceId: '2', entryRevision: '1', priceRevision: '1', requestKey: '0123456789abcdef0123456789abcdef', offeringName: 'Consultation' }), 'tok123')
+    const html = await response.text()
+    expect(html).toContain('Consultation')
+    expect(html).toContain('Draft notes')
+    expect(html).toContain('no longer available')
+    expect(calls.some((call) => call.path === '/_internal/ui/v1/intake/submit')).toBe(false)
+  })
+
+  test('submits the reviewed offering and revisions', async () => {
+    state.intakeOfferings = [{ entryId: 1, priceId: 2, entryRevision: 3, priceRevision: 4, name: 'Consultation', mode: 'manual', amount: null, currency: 'USD', variant: 'Standard', eligibility: '' }]
+    const response = await handlePublicIntakeNative(intakeRequest({ name: 'Ada', email: 'ada@example.test', consent: 'on', entryId: '1', priceId: '2', entryRevision: '3', priceRevision: '4', requestKey: '0123456789abcdef0123456789abcdef' }), 'tok123')
+    expect(response.status).toBe(200)
+    const submitted = JSON.parse(calls.find((call) => call.path === '/_internal/ui/v1/intake/submit').body)
+    expect(submitted).toMatchObject({ entryId: 1, priceId: 2, entryRevision: 3, priceRevision: 4, requestKey: '0123456789abcdef0123456789abcdef' })
   })
 
   test('validation failure re-renders drafts and field errors', async () => {

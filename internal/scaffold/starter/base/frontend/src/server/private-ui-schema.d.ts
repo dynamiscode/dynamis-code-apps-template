@@ -2807,6 +2807,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspaceId}/settings/intake/offering": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["setPublicIntakeOffering"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/engagements/{engagementId}/intake-offering": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getIntakeOfferingRequest"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{workspaceId}/settings/intake/consent": {
         parameters: {
             query?: never;
@@ -4379,9 +4411,32 @@ export interface components {
         PublicIntakeCheckRequest: {
             token: string;
         };
+        IntakeOfferingRequest: {
+            name: string;
+            mode: string;
+            amount: string | null;
+            currency: string;
+            variant: string;
+            eligibility: string;
+            recordedAt: string;
+        };
+        IntakeOffering: {
+            entryId: number;
+            priceId: number;
+            entryRevision: number;
+            priceRevision: number;
+            name: string;
+            mode: string;
+            amount: string | null;
+            currency: string;
+            variant: string;
+            eligibility: string;
+            published?: boolean;
+        };
         PublicIntakeStatus: {
             available: boolean;
             consentText?: string;
+            offerings?: components["schemas"]["IntakeOffering"][];
         };
         PublicIntakeSubmitRequest: {
             token: string;
@@ -4391,6 +4446,11 @@ export interface components {
             notes?: string;
             consent: boolean;
             website?: string;
+            entryId?: number;
+            priceId?: number;
+            entryRevision?: number;
+            priceRevision?: number;
+            requestKey?: string;
         };
         PublicIntakeSubmitResponse: {
             submitted: boolean;
@@ -6041,10 +6101,14 @@ export interface components {
             publicLink: string;
             /** @enum {string} */
             linkState: "none" | "available" | "unavailable" | "key-unavailable";
+            offerings?: components["schemas"]["IntakeOffering"][];
         };
         IntakeSettingsRequest: {
             consentText?: string;
             confirmed?: boolean;
+            entryId?: number;
+            priceId?: number;
+            published?: boolean;
         };
         ClientItem: {
             id: string;
@@ -13389,6 +13453,60 @@ export interface operations {
             422: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
             503: components["responses"]["Problem"];
+        };
+    };
+    setPublicIntakeOffering: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IntakeSettingsRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated settings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntakeSettingsContext"];
+                };
+            };
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
+    getIntakeOfferingRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                engagementId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Authorized informational offering snapshot */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntakeOfferingRequest"];
+                };
+            };
+            404: components["responses"]["Problem"];
         };
     };
     saveWorkspaceIntakeConsent: {

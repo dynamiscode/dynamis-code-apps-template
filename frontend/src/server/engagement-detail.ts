@@ -18,6 +18,9 @@ import { clearSessionOn401, fetchAuthed, loadAuthedGet, mutateAuthed, publicOrig
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 import { applyWorkspaceTerms } from '../lib/workspace-terms'
+import type { components } from './private-ui-schema'
+
+export type IntakeOfferingRequest = components['schemas']['IntakeOfferingRequest']
 
 type Context = EngagementDetailContext
 type Problem = EngagementDetailValidationProblem
@@ -36,7 +39,7 @@ const path = (workspaceId: number, engagementId: string) =>
 
 export const loadEngagementDetail = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; engagementId: string; activityPage: number; agreementPage: number }) => input)
-  .handler(async ({ data, context }): Promise<{ status: 'ok'; context: Context; csrf: string | null } | { status: 'signed-out' } | { status: 'denied' }> => {
+  .handler(async ({ data, context }): Promise<{ status: 'ok'; context: Context; csrf: string | null; offering: IntakeOfferingRequest | null } | { status: 'signed-out' } | { status: 'denied' }> => {
     const result = await loadAuthedGet<Context>(
       context,
       {
@@ -47,7 +50,14 @@ export const loadEngagementDetail = createServerFn({ method: 'GET' }).middleware
       { onUnauthorized: () => clearSessionCookies() },
     )
     if (result.status !== 'ok') return result
-    return { status: 'ok', context: result.data, csrf: context.csrfCookie }
+    const offeringResponse = await fetchAuthed(context, {
+      path: `/_internal/ui/v1/workspaces/${data.workspaceId}/engagements/${encodeURIComponent(data.engagementId)}/intake-offering`,
+      method: 'GET',
+    })
+    if (clearSessionOn401(offeringResponse, clearSessionCookies)) return { status: 'signed-out' }
+    if (!offeringResponse.ok && offeringResponse.status !== 404 && offeringResponse.status !== 403) throw new Error('Unable to load the offering request')
+    const offering = offeringResponse.ok ? (await offeringResponse.json()) as IntakeOfferingRequest : null
+    return { status: 'ok', context: result.data, csrf: context.csrfCookie, offering }
   })
 
 export type EngagementDetailQuery = {
@@ -63,7 +73,7 @@ export type EngagementDetailQuery = {
 // signed-out/denied stay bare discriminants: no EngagementDetailContext
 // exists for them, so none is fabricated (the loader maps them to
 // redirect/notFound before this component renders).
-export type EngagementDetailView = PostSelectView<{ context: Context; csrf: string | null }>
+export type EngagementDetailView = PostSelectView<{ context: Context; csrf: string | null; offering: IntakeOfferingRequest | null }>
 
 // QUERY-07/14: shared key+fn for loader prefetch and component suspense
 // read. Key carries workspaceId + engagementId + validated page identity only; the
@@ -85,7 +95,7 @@ export function engagementDetailOptions(query: EngagementDetailQuery) {
     queryFn: () => loadEngagementDetail({ data: query }),
     select: (result): EngagementDetailView =>
       result.status === 'ok'
-        ? { status: 'ok', context: result.context, csrf: result.csrf }
+        ? { status: 'ok', context: result.context, csrf: result.csrf, offering: result.offering }
         : result,
   })
 }
