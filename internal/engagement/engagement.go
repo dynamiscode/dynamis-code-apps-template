@@ -495,7 +495,7 @@ func (s *Service) ClientDetailHome(ctx context.Context, actor identity.Principal
 		out.LabelSingular = labels.Singular
 		out.LabelPlural = labels.Plural
 	}
-	if !actor.Permissions["engagements:read"] {
+	if _, err := s.auth.PlanResourceAccess(ctx, actor, workspaceID, "engagements:read"); err != nil {
 		return out, nil
 	}
 	out.Enabled = true
