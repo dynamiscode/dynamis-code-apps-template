@@ -38,7 +38,7 @@ func startSSRWorkspaceApp(t *testing.T, app, caFile string) (string, int64) {
 	return origin, workspace
 }
 
-func startSSRWorkspaceAppWithDB(t *testing.T, app, caFile string) (string, int64, string) {
+func startSSRWorkspaceAppWithDB(t *testing.T, app, caFile string, extraOverlay ...func(string) map[string]string) (string, int64, string) {
 	t.Helper()
 	dir := t.TempDir()
 	appDir := repoRoot
@@ -64,7 +64,13 @@ func startSSRWorkspaceAppWithDB(t *testing.T, app, caFile string) (string, int64
 	if err := os.WriteFile(rootsFile, []byte("package main\nimport (\"crypto/x509\"; \"os\")\nfunc init() { pem, err := os.ReadFile(os.Getenv(\"BROWSER_TEST_CA\")); if err != nil { panic(err) }; roots := x509.NewCertPool(); if !roots.AppendCertsFromPEM(pem) { panic(\"invalid test CA\") }; x509.SetFallbackRoots(roots) }\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	overlay, err := json.Marshal(map[string]any{"Replace": map[string]string{filepath.Join(appDir, "cmd/server/browserfixture_roots.go"): rootsFile}})
+	replacements := map[string]string{filepath.Join(appDir, "cmd/server/browserfixture_roots.go"): rootsFile}
+	for _, prepare := range extraOverlay {
+		for source, replacement := range prepare(appDir) {
+			replacements[source] = replacement
+		}
+	}
+	overlay, err := json.Marshal(map[string]any{"Replace": replacements})
 	if err != nil {
 		t.Fatal(err)
 	}
