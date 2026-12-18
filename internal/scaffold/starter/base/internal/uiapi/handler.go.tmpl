@@ -592,6 +592,9 @@ func newHandler(auth *identity.Service,{{if .Clients}} eng *engagement.Service,{
 	if h.schedulingResources != nil {
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/scheduling", h.schedulingContext)
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/scheduling/context", h.schedulingContext)
+{{if .Clients}}
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/scheduling/clients/{clientId}/bookings", h.clientBookings)
+{{end}}
 		if h.exposure == nil {
 			mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/scheduling", h.createSchedulingResource)
 			mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/scheduling/time-zone", h.updateSchedulingTimeZone)
@@ -600,7 +603,6 @@ func newHandler(auth *identity.Service,{{if .Clients}} eng *engagement.Service,{
 		}
 {{if .Clients}}
 		if h.exposure == nil {
-			mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/scheduling/clients/{clientId}/bookings", h.clientBookings)
 {{end}}
 			mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/scheduling/next-booking", h.schedulingNextBooking)
 			mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/scheduling/{resourceId}/bookings", h.bookScheduling)
