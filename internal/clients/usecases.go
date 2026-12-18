@@ -277,6 +277,7 @@ func (s *Service) remainingUseCases() ([]*usecases.Descriptor, error) {
 			Path: clientsPrivateUIPrefix + "/clients", SuccessStatus: http.StatusOK,
 			DecodeRequest: decodeClientListPrivateUIRoute,
 		}),
+		usecases.WithRecordScopedPermissions(),
 	)
 	if err != nil {
 		return nil, err
@@ -329,6 +330,7 @@ func (s *Service) remainingUseCases() ([]*usecases.Descriptor, error) {
 			Path: clientsPrivateUIPrefix + "/clients/{clientId}/detail", SuccessStatus: http.StatusOK,
 			DecodeRequest: decodeClientGetPrivateUIRoute,
 		}),
+		usecases.WithRecordScopedPermissions(),
 	)
 	if err != nil {
 		return nil, err
@@ -449,6 +451,7 @@ func (s *Service) remainingUseCases() ([]*usecases.Descriptor, error) {
 			Path: clientsPrivateUIPrefix + "/clients/{clientId}/detail/field", SuccessStatus: http.StatusOK,
 			DecodeRequest: decodeClientDetailFieldPrivateUIRoute,
 		}),
+		usecases.WithRecordScopedPermissions(),
 	)
 	if err != nil {
 		return nil, err

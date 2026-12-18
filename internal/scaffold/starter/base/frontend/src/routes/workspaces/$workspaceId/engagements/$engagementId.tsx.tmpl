@@ -33,6 +33,8 @@ export const Route = createFileRoute('/workspaces/$workspaceId/engagements/$enga
 function EngagementDetailPage() {
   const data = Route.useLoaderData()
   const params = Route.useParams()
+  const shell = Route.useRouteContext().shell
+  const financeEnabled = shell?.workspaces.some((workspace) => String(workspace.id) === params.workspaceId && workspace.features?.includes('finance') && workspace.permissions?.includes('finance_accounts:read')) ?? false
   const router = useRouter()
   const [error, setError] = useState('')
   const [saved, setSaved] = useState(false)
@@ -40,6 +42,7 @@ function EngagementDetailPage() {
   if (data.status !== 'ok') return <section><h1>Engagement unavailable</h1><p>You cannot access this engagement.</p></section>
   const { context, csrf } = data
   const item = context.engagement
+  const offering = data.offering
   const es = context.locale === 'es'
   const t = (en: string, spanish: string) => es ? spanish : en
   const member = (id: number) => context.members.find((m) => m.id === id)?.email ?? t('Unassigned or unavailable', 'Sin asignar o no disponible')
@@ -61,10 +64,13 @@ function EngagementDetailPage() {
   const text = (f: FormData, name: string) => String(f.get(name) ?? '')
   const memberItems = [{ value: '0', label: t('Unassigned', 'Sin asignar') }, ...context.members.map((m) => ({ value: String(m.id), label: m.email }))]
   const button = (label: string) => <button className={buttonVariants({ variant: 'outline' })} disabled={busy} type="submit" name="_context" value={JSON.stringify({ csrf, revision: item.notesRevision, version: item.actionVersion, stage: item.stageId, locale: context.locale })}>{label}</button>
+  const offeringSection = offering ? <section><h2>{t('Offering request', 'Solicitud sobre una oferta')}</h2><p>{offering.name} — {offering.variant}</p><p>{offering.mode === 'manual' ? t('Price on request', 'Precio a consultar') : offering.amount === null ? t('Price unavailable', 'Precio no disponible') : `${offering.amount} ${offering.currency}`}</p>{offering.eligibility ? <p>{offering.eligibility}</p> : null}<p>{offering.recordedAt}</p><p>{t('Informational snapshot; not a purchase or binding price.', 'Información registrada; no es una compra ni un precio vinculante.')}</p></section> : null
   return <div className="space-y-4 min-w-0">
     <a className="underline underline-offset-4" href={`/workspaces/${params.workspaceId}/engagements`}>{t('Back to engagements', 'Volver a gestiones')}</a>
     <p><a className="underline underline-offset-4" href={`/workspaces/${params.workspaceId}/clients/${item.clientId}`}>{item.clientName}</a></p>
+    {financeEnabled && <p><a href={`/workspaces/${encodeURIComponent(params.workspaceId)}/finance/receivables?clientId=${encodeURIComponent(String(item.clientId))}&engagementId=${encodeURIComponent(params.engagementId)}`}>{t('Receivables for this engagement', 'Cuentas por cobrar de esta gestión')}</a></p>}
     <h1>{item.name}</h1>
+    {offeringSection}
     {saved && <p role="status">{t('Engagement saved.', 'Gestión guardada.')}</p>}
     {error && <div role="alert"><p>{error}</p><button className={buttonVariants({ variant: 'outline' })} type="button" onClick={() => router.invalidate()}>{t('Reload current values', 'Recargar valores actuales')}</button></div>}
     {context.canUpdate && <Collapsible trigger={t('Edit name', 'Editar nombre')} triggerClassName="min-h-11 w-auto cursor-pointer justify-start px-0 py-2 font-medium hover:bg-transparent [&>svg:last-child]:hidden" panelClassName="mt-2"><form method="post" onSubmit={(e) => save(e, (f) => ({ kind: 'name', body: { name: text(f, 'name') } }))}><label>{t('Name', 'Nombre')} <ShadcnInput  name="name" defaultValue={item.name} maxLength={200} required /></label>{button(t('Save', 'Guardar'))}</form></Collapsible>}

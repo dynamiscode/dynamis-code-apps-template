@@ -11,15 +11,16 @@ import { loadTokenPeek, privateUIFetch, publicOrigin, readProblem } from './priv
 // the body, and checking never disables the link.
 export const loadPublicIntake = createServerFn({ method: 'POST' })
   .validator((input: { token: string }) => input)
-  .handler(async ({ data }): Promise<PublicIntakeStatus> => {
+  .handler(async ({ data }): Promise<PublicIntakeStatus & { requestKey: string }> => {
     setResponseHeader('Cache-Control', 'private, no-store')
-    return loadTokenPeek<PublicIntakeStatus>({
+    const status = await loadTokenPeek<PublicIntakeStatus>({
       path: '/_internal/ui/v1/intake/check',
       token: data.token,
       origin: getRequestHeader('origin'),
       requestId: getRequestHeader('x-request-id'),
       errorMessage: 'Unable to load the form',
     })
+    return { ...status, requestKey: crypto.randomUUID() }
   })
 
 // QUERY-07/14: shared key+fn for loader prefetch and component useQuery.
@@ -73,6 +74,11 @@ export const submitPublicIntake = createServerFn({ method: 'POST' })
         notes: data.notes ?? '',
         consent: data.consent,
         website: data.website ?? '',
+        entryId: data.entryId,
+        priceId: data.priceId,
+        entryRevision: data.entryRevision,
+        priceRevision: data.priceRevision,
+        requestKey: data.requestKey,
       }),
     })
     if (response.ok) {
@@ -112,7 +118,6 @@ const escapeHTML = (value: string) => value.replace(/[&<>"']/g, (character) => (
 export const handlePublicIntakeNative = createServerOnlyFn(async (request: Request, token: string): Promise<Response> => {
   const headers = { 'Cache-Control': 'private, no-store' }
   const page = (body: string, status: number) => new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Contact us</title></head><body><main>${body}</main></body></html>`, { status, headers: { ...headers, 'Content-Type': 'text/html; charset=utf-8' } })
-  const unavailable = () => page(`<h1>Form unavailable</h1><p>This form is unavailable. It may have been turned off or expired.</p>`, 200)
   const requestOrigin = request.headers.get('origin')
   if (!publicOrigin || (requestOrigin !== null && requestOrigin !== publicOrigin)) return new Response('Forbidden', { status: 403, headers })
   let form: FormData
@@ -122,15 +127,16 @@ export const handlePublicIntakeNative = createServerOnlyFn(async (request: Reque
   const requestId = request.headers.get('x-request-id') ?? undefined
   // Direct privateUIFetch (not fetchAuthed): unauthenticated peek carries no session/CSRF pair.
   const check = await privateUIFetch({ path: '/_internal/ui/v1/intake/check', method: 'POST', unauthenticated: true, origin, requestId, body: JSON.stringify({ token }) }).catch(() => undefined)
-  if (!check?.ok) return unavailable()
-  const status = (await check.json().catch(() => null)) as PublicIntakeStatus | null
-  if (!status?.available) return unavailable()
+  const status = (check?.ok ? await check.json().catch(() => null) : null) as PublicIntakeStatus | null
   const values = { name: text('name'), phone: text('phone'), email: text('email'), notes: text('notes'), website: text('website'), consent: text('consent') === 'on' }
+  const entryId = Number(text('entryId')), priceId = Number(text('priceId')), entryRevision = Number(text('entryRevision')), priceRevision = Number(text('priceRevision')), requestKey = text('requestKey')
+  const selected = status?.offerings?.find((offering) => offering.entryId === entryId && offering.priceId === priceId)
+  const hasSelection = text('entryId') !== '' || text('priceId') !== ''
   // Direct privateUIFetch (not fetchAuthed): unauthenticated submit carries no session/CSRF pair.
-  const response = await privateUIFetch({
+  const response = status?.available && (!hasSelection || selected) ? await privateUIFetch({
     path: '/_internal/ui/v1/intake/submit', method: 'POST', unauthenticated: true, origin, requestId,
-    body: JSON.stringify({ token, name: values.name, phone: values.phone, email: values.email, notes: values.notes, consent: values.consent, website: values.website }),
-  }).catch(() => undefined)
+    body: JSON.stringify({ token, name: values.name, phone: values.phone, email: values.email, notes: values.notes, consent: values.consent, website: values.website, ...(hasSelection ? { entryId, priceId, entryRevision, priceRevision, requestKey } : {}) }),
+  }).catch(() => undefined) : undefined
   if (response?.ok) return page(`<h1>Thank you. Your message has been received.</h1>`, 200)
   let fields: IntakeFieldErrors = {}
   let detail = 'Unable to send your message. Please try again.'
@@ -145,10 +151,13 @@ export const handlePublicIntakeNative = createServerOnlyFn(async (request: Reque
     else if (problem?.code === 'intake-capacity' || problem?.code === 'intake-invalid') detail = problem.detail
     else if (problem?.detail) detail = problem.detail
   }
-  if (unavailableForm) return unavailable()
+  if (unavailableForm || !status?.available || (hasSelection && !selected)) detail = 'This offering or form is no longer available. Copy your draft and contact the organization.'
   const fieldError = (name: keyof IntakeFieldErrors) => fields[name] ? `<span>${escapeHTML(fields[name] ?? '')}</span>` : ''
   const input = (name: string, label: string, value: string, extra = '') => `<p><label>${label} <input name="${name}" value="${escapeHTML(value)}" ${extra}></label>${fieldError(name as keyof IntakeFieldErrors)}</p>`
   const action = `/intake/${encodeURIComponent(token)}`
-  const body = `<h1>Contact us</h1><p role="alert">${escapeHTML(detail)}</p><form method="post" action="${escapeHTML(action)}"><input type="text" name="website" tabindex="-1" aria-hidden="true" autocomplete="off" hidden>${input('name', 'Name', values.name, 'required maxlength="200"')}<p>Enter a phone number or email address.</p>${input('phone', 'Phone', values.phone, 'type="tel" maxlength="50"')}${fieldError('phone')}${input('email', 'Email', values.email, 'type="email" maxlength="254"')}${fieldError('email')}<p><label>Notes (optional) <textarea name="notes" maxlength="2000">${escapeHTML(values.notes)}</textarea></label>${fieldError('notes')}</p><p><label><input type="checkbox" name="consent"${values.consent ? ' checked' : ''} required> ${escapeHTML(status.consentText ?? '')}</label>${fieldError('consent')}</p><p><button type="submit">Send</button></p></form>`
+  const selectedDescription = selected ? `<p>${escapeHTML(selected.name)} — ${escapeHTML(selected.variant)}: ${escapeHTML(selected.mode === 'manual' ? 'Price on request' : `${selected.amount ?? 'Unavailable'} ${selected.currency}`)} ${escapeHTML(selected.eligibility)}</p><p>This request is not a purchase.</p>` : hasSelection ? `<p>Selected offering: ${escapeHTML(text('offeringName'))}</p>` : ''
+  const hiddenSelection = hasSelection ? `<input type="hidden" name="entryId" value="${escapeHTML(text('entryId'))}"><input type="hidden" name="priceId" value="${escapeHTML(text('priceId'))}"><input type="hidden" name="entryRevision" value="${escapeHTML(text('entryRevision'))}"><input type="hidden" name="priceRevision" value="${escapeHTML(text('priceRevision'))}"><input type="hidden" name="requestKey" value="${escapeHTML(requestKey)}"><input type="hidden" name="offeringName" value="${escapeHTML(text('offeringName'))}">` : ''
+  const canSend = status?.available && (!hasSelection || selected) && !unavailableForm
+  const body = `<h1>Contact us</h1>${selectedDescription}<p role="alert">${escapeHTML(detail)}</p><form method="post" action="${escapeHTML(action)}">${hiddenSelection}<input type="text" name="website" tabindex="-1" aria-hidden="true" autocomplete="off" hidden>${input('name', 'Name', values.name, 'required maxlength="200"')}<p>Enter a phone number or email address.</p>${input('phone', 'Phone', values.phone, 'type="tel" maxlength="50"')}${fieldError('phone')}${input('email', 'Email', values.email, 'type="email" maxlength="254"')}${fieldError('email')}<p><label>Notes (optional) <textarea name="notes" maxlength="2000">${escapeHTML(values.notes)}</textarea></label>${fieldError('notes')}</p><p><label><input type="checkbox" name="consent"${values.consent ? ' checked' : ''} required> ${escapeHTML(status?.consentText ?? '')}</label>${fieldError('consent')}</p>${canSend ? '<p><button type="submit">Send</button></p>' : ''}</form>`
   return page(body, response?.status === 422 ? 422 : 200)
 })

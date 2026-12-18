@@ -25,7 +25,7 @@ export const handleSchedulingCreate = createServerOnlyFn(async (request: Request
   const requestId = request.headers.get('x-request-id') ?? undefined
   let context: WorkspaceSchedulingContext
   try {
-    const response = await privateUIFetch({ path, method: 'GET', session, requestId })
+    const response = await privateUIFetch({ path: `${path}/context`, method: 'GET', session, requestId })
     if (response.status === 401) { clearSessionCookies(); return redirect(`/login?return_to=${encodeURIComponent(base)}`) }
     if (!response.ok) return fail(response.status, 'Scheduling is unavailable.')
     context = await response.json() as WorkspaceSchedulingContext
@@ -45,7 +45,7 @@ export const handleSchedulingCreate = createServerOnlyFn(async (request: Request
     let body: Record<string, unknown>
     switch (intent) {
       case 'zone':
-        if (!context.schedulingEnabled || !context.canUpdateHours) return fail(403, 'Request denied.')
+        if (!context.schedulingEnabled || !context.canUpdateTimeZone) return fail(403, 'Request denied.')
         target = `${path}/time-zone`
         body = { timeZone: value('time_zone') }
         break
@@ -76,12 +76,12 @@ export const handleSchedulingCreate = createServerOnlyFn(async (request: Request
         body = { capacity: Number(value('capacity')) }
         break
       case 'move':
-        if (!context.schedulingEnabled || !context.canUpdateBooking) return fail(403, 'Request denied.')
+        if (!context.schedulingEnabled || !context.canMoveBooking) return fail(403, 'Request denied.')
         target = `${path}/${resource}/bookings/${booking}/move`
         body = { start: value('start') }
         break
       case 'status':
-        if (!context.schedulingEnabled || !context.canUpdateBooking) return fail(403, 'Request denied.')
+        if (!context.schedulingEnabled || !context.canSetBookingStatus) return fail(403, 'Request denied.')
         target = `${path}/${resource}/bookings/${booking}/status`
         body = { status: value('status') }
         break

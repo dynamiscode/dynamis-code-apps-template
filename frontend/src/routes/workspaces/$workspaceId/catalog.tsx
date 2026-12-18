@@ -68,7 +68,7 @@ const catalogTableFeatures = tableFeatures({
 })
 type CatalogTableFeatures = typeof catalogTableFeatures
 import type {
-  ArchiveCatalogEntryRequest,
+  CatalogArchiveSelection,
   CatalogCurrency,
   CatalogEntry,
   CatalogPrice,
@@ -857,7 +857,7 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
     onSettled: onCatalogSettled,
   })
   const archiveMutation = useMutation({
-    mutationFn: (data: { workspaceId: number; entryId: string; csrf: string; body: ArchiveCatalogEntryRequest }) =>
+    mutationFn: (data: { workspaceId: number; entryId: string; csrf: string; body: CatalogArchiveSelection }) =>
       archiveEntryFn({ data }),
     onSuccess: (outcome) => settleCatalogOutcome(outcome, outcome.status === 200, () => {}),
     onError: onCatalogMutationError,
@@ -1077,14 +1077,14 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
             </td>
           ))}
         <td>
-          <RecordActionsMenu
+          {!hydrated ? <a className={buttonVariants({ variant: 'secondary', size: 'sm', className: 'min-h-11' })} href={detailHref(entry)} aria-label={`${labels.open}: ${entry.name}`}>{labels.open}</a> : <RecordActionsMenu
             label={entry.name}
             items={[
               entityAction('catalog', 'open', { label: labels.open, href: detailHref(entry) }),
-              ...(hydrated && !entry.archived && canArchive ? [entityAction('catalog', 'archive', { label: labels.archive, disabled: busy !== null, onSelect: () => void onArchive(entry, true) })] : []),
-              ...(hydrated && entry.archived && canRestore ? [entityAction('catalog', 'restore', { label: labels.restore, disabled: busy !== null, onSelect: () => void onArchive(entry, false) })] : []),
+              ...(!entry.archived && canArchive ? [entityAction('catalog', 'archive', { label: labels.archive, disabled: busy !== null, onSelect: () => void onArchive(entry, true) })] : []),
+              ...(entry.archived && canRestore ? [entityAction('catalog', 'restore', { label: labels.restore, disabled: busy !== null, onSelect: () => void onArchive(entry, false) })] : []),
             ]}
-          />
+          />}
         </td>
       </tr>
     )
@@ -1162,10 +1162,28 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
 
       {canCreate && !search.entry ? (
         <>
+          <noscript>
+            <details open={search.create === 'true' || !context?.canRead}>
+              <summary className={buttonVariants({ className: 'min-h-11 w-fit cursor-pointer' })}>{labels.create}</summary>
+              <form method="post" action={basePath} className="mt-4 flex flex-col gap-4">
+                <input type="hidden" name="csrf" value={csrf} />
+                <input type="hidden" name="locale" value={locale} />
+                <label className={formLabelClass}>{labels.name}<input className={FIELD_CLASS} name="name" required /></label>
+                <label className={formLabelClass}>{labels.duration}<input className={FIELD_CLASS} name="duration_minutes" type="number" min="1" step="1" /></label>
+                <label className={formLabelClass}>{labels.createAmount}<input className={FIELD_CLASS} name="amount" inputMode="decimal" /></label>
+                <label className={formLabelClass}>{labels.currency}
+                  <select className={FIELD_CLASS} name="currency" defaultValue={defaultCurrency(currencies)} required>
+                    {currencies.map((currency) => <option key={currency.code} value={currency.code}>{currency.code} — {currency.decimals}</option>)}
+                  </select>
+                </label>
+                <button className={buttonVariants({ className: 'min-h-11 w-fit' })} type="submit">{labels.createAction}</button>
+              </form>
+            </details>
+          </noscript>
           <button type="button" className={buttonVariants({ className: "min-h-11 w-fit" })} onClick={() => { setError(null); setCreateOpen(true) }}>
             <Plus size={16} aria-hidden /> {labels.create}
           </button>
-          <Dialog open={createOpen} onClose={() => { setError(null); setCreateOpen(false) }} title={labels.newItem} closeLabel={labels.close} size="sm" preventClose={busy !== null}>
+          <Dialog open={hydrated && createOpen} onClose={() => { setError(null); setCreateOpen(false) }} title={labels.newItem} closeLabel={labels.close} size="sm" preventClose={busy !== null}>
             {error ? (
               <div ref={errorRef} tabIndex={-1} role="alert" className={alertVariants({ variant: 'destructive', className: 'outline-none' })}>
                 <span>{error}</span>
@@ -1296,14 +1314,14 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
                     }}
                   />
                   <span className="min-w-0 flex-1 font-semibold">{entry.name}{entry.archived ? <span className={badgeVariants({ className: 'ml-2' })}>{labels.archived}</span> : null}</span>
-                  <RecordActionsMenu
+                  {!hydrated ? <a className={buttonVariants({ variant: 'secondary', size: 'sm', className: 'min-h-11' })} href={detailHref(entry)} aria-label={`${labels.open}: ${entry.name}`}>{labels.open}</a> : <RecordActionsMenu
                     label={entry.name}
                     items={[
                       entityAction('catalog', 'open', { label: labels.open, href: detailHref(entry) }),
-                      ...(hydrated && !entry.archived && canArchive ? [entityAction('catalog', 'archive', { label: labels.archive, disabled: busy !== null, onSelect: () => void onArchive(entry, true) })] : []),
-                      ...(hydrated && entry.archived && canRestore ? [entityAction('catalog', 'restore', { label: labels.restore, disabled: busy !== null, onSelect: () => void onArchive(entry, false) })] : []),
+                      ...(!entry.archived && canArchive ? [entityAction('catalog', 'archive', { label: labels.archive, disabled: busy !== null, onSelect: () => void onArchive(entry, true) })] : []),
+                      ...(entry.archived && canRestore ? [entityAction('catalog', 'restore', { label: labels.restore, disabled: busy !== null, onSelect: () => void onArchive(entry, false) })] : []),
                     ]}
-                  />
+                  />}
                 </div>
                 <dl className="flex flex-col gap-1">
                   <dt className="text-sm text-muted-foreground">{labels.name}</dt>
@@ -1355,6 +1373,20 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
               onSave={(value) => onEditEntry(detailEntry, value)}
             />
           ) : null}
+
+          {canUpdate ? <noscript><details>
+            <summary className={buttonVariants({ variant: 'secondary', size: 'sm', className: 'min-h-11 w-fit cursor-pointer' })}>{labels.editEntry}</summary>
+            <form method="post" action={basePath} className="mt-4 flex flex-col gap-4">
+              <input type="hidden" name="csrf" value={csrf} />
+              <input type="hidden" name="locale" value={locale} />
+              <input type="hidden" name="action" value="edit-entry" />
+              <input type="hidden" name="entry" value={detailEntry.id} />
+              <input type="hidden" name="revision" value={detailEntry.revision} />
+              <label className={formLabelClass}>{labels.name}<input className={FIELD_CLASS} name="name" defaultValue={detailEntry.name} required /></label>
+              <label className={formLabelClass}>{labels.duration}<input className={FIELD_CLASS} name="duration_minutes" type="number" min="1" step="1" defaultValue={detailEntry.durationMinutes ?? ''} /></label>
+              <button className={buttonVariants({ className: 'min-h-11 w-fit' })} type="submit">{labels.save}</button>
+            </form>
+          </details></noscript> : null}
 
           <h3 className={`mt-6 ${headingSectionClass}`}>{labels.prices}</h3>
           {canPriceCreate && !detailEntry.archived && !addingPrice ? (

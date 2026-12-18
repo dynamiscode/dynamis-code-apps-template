@@ -285,6 +285,8 @@ function EngagementDetailPage() {
     defaultValues: { status: String(item.quote.status), amount: item.quote.amount ?? '', dateSent: item.quote.dateSent ?? '' },
     onSubmit: async ({ value }) => { await submitMutation({ kind: 'quote', body: { status: value.status, amount: value.amount, dateSent: value.dateSent } }) },
   })
+  const shell = Route.useRouteContext().shell
+  const financeEnabled = shell?.workspaces.some((workspace) => String(workspace.id) === params.workspaceId && workspace.features?.includes('finance') && workspace.permissions?.includes('finance_accounts:read')) ?? false
   const memberItems = [{ value: '0', label: labels.unassigned }, ...context.members.map((m) => ({ value: String(m.id), label: m.email }))]
   const button = (label: string) => <Button variant="secondary" disabled={busy} type="submit" name="_context" value={JSON.stringify({ csrf, revision: item.notesRevision, version: item.actionVersion, stage: item.stageId, locale: context.locale })}>{label}</Button>
   return <div className="space-y-4 min-w-0">
@@ -304,6 +306,15 @@ function EngagementDetailPage() {
         {error && <div role="alert"><p>{error}</p><Button variant="secondary" type="button" onClick={() => void queryClient.invalidateQueries({ queryKey: ['engagement-detail', { workspaceId: Number(params.workspaceId), engagementId: params.engagementId }] })}>{labels.reload_current_values}</Button></div>}
       </div>
     </section>
+    {financeEnabled && <p><a href={`/workspaces/${encodeURIComponent(params.workspaceId)}/finance/receivables?clientId=${encodeURIComponent(String(item.clientId))}&engagementId=${encodeURIComponent(params.engagementId)}`}>{es ? 'Cuentas por cobrar de esta gestión' : 'Receivables for this engagement'}</a></p>}
+    {data.offering ? <section className="flex flex-col gap-3 rounded-lg border border-border bg-card p-5 shadow-card">
+      <h2>{es ? 'Solicitud sobre una oferta' : 'Offering request'}</h2>
+      <p>{data.offering.name} — {data.offering.variant}</p>
+      <p>{data.offering.mode === 'manual' ? (es ? 'Precio a consultar' : 'Price on request') : data.offering.amount === null ? (es ? 'Precio no disponible' : 'Price unavailable') : `${data.offering.amount} ${data.offering.currency}`}</p>
+      {data.offering.eligibility ? <p>{data.offering.eligibility}</p> : null}
+      <p>{data.offering.recordedAt}</p>
+      <p>{es ? 'Información registrada; no es una compra ni un precio vinculante.' : 'Informational snapshot; not a purchase or binding price.'}</p>
+    </section> : null}
     <section className="flex flex-col gap-3 rounded-lg border border-border bg-card p-5 shadow-card"><h2>{labels.next_action}</h2><p className="break-words">{item.nextAction.text || labels.no_next_action} {item.nextAction.dueDate}</p>{item.nextAction.text && <p>{labels.owner}: {member(item.nextAction.ownerId)}</p>}
       {context.canUpdate && <Collapsible trigger={labels.edit_next_action} triggerClassName="min-h-11 w-auto cursor-pointer justify-start px-0 py-2 font-medium hover:bg-transparent [&>svg:last-child]:hidden" panelClassName="mt-2"><form method="post" onSubmit={(event) => { event.preventDefault(); void nextActionForm.handleSubmit() }}><nextActionForm.AppField name="text">{(field) => <field.TextField label={labels.action} maxLength={5000} />}</nextActionForm.AppField><nextActionForm.AppField name="dueDate">{() => <DateField label={labels.due_date} />}</nextActionForm.AppField><nextActionForm.AppField name="ownerId">{(field) => <ComboboxField label={labels.owner} items={memberItems} />}</nextActionForm.AppField>{button(labels.save_action)}</form></Collapsible>}
       {context.canUpdate && item.nextAction.text && <form method="post" onSubmit={(event) => { event.preventDefault(); void submitMutation({ kind: 'next-action', body: { text: '', dueDate: '', ownerId: 0, version: item.actionVersion, clear: true } }) }}>{button(labels.clear_next_action)}</form>}

@@ -1,0 +1,10 @@
+package finance
+
+import (
+	"{{.Module}}/internal/appmodules/base"
+	appfinance "{{.Module}}/internal/finance"
+)
+
+func Compose(shared *base.Services) *appfinance.Service {
+	return appfinance.NewService(shared.DB, shared.Identity)
+}

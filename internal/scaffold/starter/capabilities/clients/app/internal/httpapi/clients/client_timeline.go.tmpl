@@ -63,6 +63,8 @@ func (h *handler) addClientTimelineEntry(writer http.ResponseWriter, request *ht
 	var input struct {
 		Type       string  `json:"type"`
 		Channel    string  `json:"channel"`
+		Direction  string  `json:"direction"`
+		RequestKey string  `json:"requestKey"`
 		Text       string  `json:"text"`
 		CorrectsID *string `json:"correctsId"`
 	}
@@ -79,7 +81,7 @@ func (h *handler) addClientTimelineEntry(writer http.ResponseWriter, request *ht
 		}
 		correctsID = &parsed
 	}
-	entry, err := h.clients.AddTimelineEntry(request.Context(), principal, workspaceID, clientID, clients.TimelineInput{Type: input.Type, Channel: input.Channel, Text: input.Text, CorrectsID: correctsID}, h.AuditContext(request))
+	entry, err := h.clients.AddTimelineEntry(request.Context(), principal, workspaceID, clientID, clients.TimelineInput{Type: input.Type, Channel: input.Channel, Direction: input.Direction, RequestKey: input.RequestKey, Text: input.Text, CorrectsID: correctsID}, h.AuditContext(request))
 	if err != nil {
 		h.clientMutationError(writer, request, principal, err)
 		return

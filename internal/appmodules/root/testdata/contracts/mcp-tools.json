@@ -840,6 +840,12 @@
               "string"
             ]
           },
+          "direction": {
+            "type": "string"
+          },
+          "requestKey": {
+            "type": "string"
+          },
           "text": {
             "type": "string"
           },
