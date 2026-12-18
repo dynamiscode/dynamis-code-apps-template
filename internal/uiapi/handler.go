@@ -26,6 +26,7 @@ import (
 const prefix = "/_internal/ui/v1"
 
 type Handler struct {
+	exposure                func(string) bool
 	identity                *identity.Service
 	notificationEvents      http.HandlerFunc
 	clientEvents            http.HandlerFunc
@@ -66,6 +67,7 @@ type Handler struct {
 	transactionSettings     transactionSettingsService
 	financeAccounts         financeAccountService
 	receivables             receivableService
+	suppliers               supplierService
 	expenseCategories       expenseCategoryService
 	currencySettings        currencySettingsService
 	schedulingResources     schedulingResourcesService
@@ -89,6 +91,14 @@ type Handler struct {
 
 // Option configures optional Handler dependencies.
 type Option func(*Handler)
+
+func WithUseCaseExposure(allows func(string) bool) Option {
+	return func(h *Handler) { h.exposure = allows }
+}
+
+func (h *Handler) useCaseExposed(id string) bool {
+	return h.exposure == nil || h.exposure(id)
+}
 
 func WithRealtime(notifications, clients http.HandlerFunc) Option {
 	return func(h *Handler) {
@@ -315,15 +325,24 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/finance/accounts/{accountId}", h.financeAccountDetail)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/finance/accounts/{accountId}", h.updateFinanceAccount)
 	}
+	if h.suppliers != nil {
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/finance/suppliers", h.suppliersContext)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/finance/suppliers", h.createSupplier)
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/finance/suppliers/{supplierId}", h.supplierDetail)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/finance/suppliers/{supplierId}", h.updateSupplier)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/finance/suppliers/{supplierId}/clients", h.linkSupplierClient)
+	}
 	if h.catalog != nil {
-		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/catalog", h.workspaceCatalog)
-		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/catalog", h.createCatalogEntry)
-		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/catalog/{entryId}/edit", h.updateCatalogEntry)
-		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/catalog/{entryId}/archive", h.archiveCatalogEntry)
-		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/catalog/{entryId}/delete", h.deleteCatalogEntry)
-		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/catalog/{entryId}/prices", h.addCatalogPrice)
-		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/catalog/{entryId}/prices/{priceId}/edit", h.updateCatalogPrice)
-		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/catalog/{entryId}/prices/{priceId}/delete", h.deleteCatalogPrice)
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/catalog/context", h.workspaceCatalog)
+		if h.exposure == nil {
+			mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/catalog", h.createCatalogEntry)
+			mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/catalog/{entryId}/edit", h.updateCatalogEntry)
+			mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/catalog/{entryId}/archive", h.archiveCatalogEntry)
+			mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/catalog/{entryId}/delete", h.deleteCatalogEntry)
+			mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/catalog/{entryId}/prices", h.addCatalogPrice)
+			mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/catalog/{entryId}/prices/{priceId}/edit", h.updateCatalogPrice)
+			mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/catalog/{entryId}/prices/{priceId}/delete", h.deleteCatalogPrice)
+		}
 	}
 	if h.newClient != nil {
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/clients/new", h.newClientContext)
@@ -439,16 +458,18 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/transactions/{entryId}/update-field", h.updateTransactionField)
 	}
 	if h.schedulingResources != nil {
-		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/scheduling", h.schedulingContext)
-		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/scheduling/next-booking", h.schedulingNextBooking)
-		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/scheduling", h.createSchedulingResource)
-		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/scheduling/time-zone", h.updateSchedulingTimeZone)
-		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/scheduling/{resourceId}/edit", h.updateSchedulingResource)
-		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/scheduling/{resourceId}/working-hours", h.updateSchedulingHours)
-		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/scheduling/{resourceId}/bookings", h.bookScheduling)
-		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/scheduling/{resourceId}/bookings/{bookingId}/move", h.moveSchedulingBooking)
-		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/scheduling/{resourceId}/bookings/{bookingId}/status", h.setSchedulingBookingStatus)
-		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/scheduling/bookings/{bookingId}/engagement", h.setSchedulingBookingEngagement)
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/scheduling/context", h.schedulingContext)
+		if h.exposure == nil {
+			mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/scheduling/next-booking", h.schedulingNextBooking)
+			mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/scheduling", h.createSchedulingResource)
+			mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/scheduling/time-zone", h.updateSchedulingTimeZone)
+			mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/scheduling/{resourceId}/edit", h.updateSchedulingResource)
+			mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/scheduling/{resourceId}/working-hours", h.updateSchedulingHours)
+			mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/scheduling/{resourceId}/bookings", h.bookScheduling)
+			mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/scheduling/{resourceId}/bookings/{bookingId}/move", h.moveSchedulingBooking)
+			mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/scheduling/{resourceId}/bookings/{bookingId}/status", h.setSchedulingBookingStatus)
+			mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/scheduling/bookings/{bookingId}/engagement", h.setSchedulingBookingEngagement)
+		}
 	}
 	if h.clientsList != nil {
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/clients", h.clientsListContext)
@@ -468,6 +489,10 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/engagements/{engagementId}/detail/assignee", h.setEngagementDetailAssignee)
 	}
 	if h.clientDetail != nil {
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/review-cases", h.reviewCasesList)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/review-cases", h.reviewCaseCreate)
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/review-cases/{caseId}", h.reviewCaseGet)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/review-cases/{caseId}/resolve", h.reviewCaseResolve)
 		mux.HandleFunc("POST "+prefix+"/public/client-email-verification/{workspaceId}", h.completeClientEmailVerification)
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/clients/{clientId}/email-verification", h.clientEmailVerificationStatus)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/clients/{clientId}/email-verification/{action}", h.clientEmailVerificationAction)
@@ -479,6 +504,7 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/clients/{clientId}/detail/values/{fieldId}", h.setClientValueDetail)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/clients/{clientId}/detail/values/{fieldId}/clear", h.clearClientValueDetail)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/clients/{clientId}/detail/timeline", h.addClientTimelineEntryDetail)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/clients/{clientId}/detail/onboarding", h.addClientOnboarding)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/clients/{clientId}/detail/archive", h.archiveClientDetail)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/clients/{clientId}/detail/unarchive", h.unarchiveClientDetail)
 	}

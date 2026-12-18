@@ -18,6 +18,7 @@ import {
   updateClientField,
 } from '../../../../server/client-detail'
 import type { ClientDetailOutcome } from '../../../../server/client-detail'
+import { reviewQueueOptions } from '../../../../server/review-cases'
 import type { ClientDetailValue } from '../../../../server/private-ui-types'
 import { createLabels, withCommonLabels, useLocale, type Locale, useLabels } from '../../../../lib/locale'
 import { applyWorkspaceTerms } from '../../../../lib/workspace-terms'
@@ -27,6 +28,7 @@ import { throwSignedOut } from '../../../../lib/auth-redirects'
 import { headingPageClass, headingSectionClass } from '../../../../lib/table-classes'
 import { UndoToast } from '../../../../components/UndoToast'
 import { AskAIButton } from '../../../../components/AskAIButton'
+import { ClientOnboardingChecklist } from '../../../../components/ClientOnboardingChecklist'
 import { Checkbox } from '../../../../components/ui/checkbox'
 import { Timeline, TimelineConnector, TimelineDescription, TimelineItem, TimelineMarker, TimelineTime, TimelineTitle } from '../../../../components/ui/timeline'
 
@@ -118,7 +120,10 @@ export const Route = createFileRoute('/workspaces/$workspaceId/clients/$clientId
     }
     // loadClientDetail collapses 403/404 to 'denied'; both surface as not-found.
     if (result.status === 'denied') throw notFound()
-    if (result.status === 'ok') return { ...result, headTitle: result.context.client.displayName }
+    if (result.status === 'ok') {
+      await context.queryClient.query(reviewQueueOptions({ workspaceId: Number(params.workspaceId), status: 'open', assigneeId: '', clientId: params.clientId, page: 1 }))
+      return { ...result, headTitle: result.context.client.displayName }
+    }
     return result
   },
   head: ({ loaderData }) => ({
@@ -187,6 +192,7 @@ function ClientDetailPage() {
     clientDetailOptions({ workspaceId: Number(params.workspaceId), clientId: params.clientId, timelinePage: search.timeline_page }),
   )
   const data = queryData.status === 'ok' ? queryData : loaderData
+  const { data: cases } = useSuspenseQuery(reviewQueueOptions({ workspaceId: Number(params.workspaceId), status: 'open', assigneeId: '', clientId: params.clientId, page: 1 }))
   const locale = useLocale()
   const baseLabels = LABELS[locale]
   const queryClient = useQueryClient()
@@ -485,6 +491,14 @@ function ClientDetailPage() {
         </section>
       ) : null}
 
+      {cases.status === 'ok' && <section aria-labelledby="review-cases-heading" className="flex flex-col rounded-lg border border-border bg-card p-6">
+        <h2 id="review-cases-heading" className="text-xl font-bold">{locale === 'es' ? 'Casos abiertos' : 'Open cases'}</h2>
+        {cases.queue.cases.length === 0 ? <p>{locale === 'es' ? 'No hay casos abiertos.' : 'No open cases.'}</p> : <ul>{cases.queue.cases.map((item) => <li key={item.id}><a className="underline" href={`${base}/review-cases/${encodeURIComponent(item.id)}?clientId=${encodeURIComponent(clientId)}`}>{item.reason}</a> — {item.nextAction} — {cases.queue.members.find((member) => member.id === item.assigneeId)?.email ?? (item.assigneeId === cases.queue.currentUserId ? (locale === 'es' ? 'Tú' : 'You') : (locale === 'es' ? 'No disponible' : 'Unavailable'))}</li>)}</ul>}
+        <a className="underline" href={`${base}/review-cases?clientId=${encodeURIComponent(clientId)}`}>{locale === 'es' ? 'Ver historial de casos' : 'View case history'}</a>
+        {cases.queue.canCreate && cases.queue.eligibleAssignees.length > 0 && <a className="underline" href={`${base}/review-cases/new?clientId=${encodeURIComponent(clientId)}`}>{locale === 'es' ? 'Crear caso' : 'Create case'}</a>}
+      </section>}
+      {context.onboarding ? <ClientOnboardingChecklist state={context.onboarding} canUpdate={Boolean(context.canUpdateOnboarding) && !archived} transactions={Boolean(context.onboardingTransactions)} actionPath={native.actionPath} workspacePath={base} csrf={csrf} locale={locale} engagements={context.engagements} /> : null}
+
       <section aria-labelledby="client-timeline-heading" className="flex flex-col rounded-lg border border-border bg-card p-6 shadow-card">
         <h2 id="client-timeline-heading" className="text-xl font-bold">{labels.timeline}</h2>
         {context.timeline.length === 0 ? (
@@ -502,6 +516,7 @@ function ClientDetailPage() {
                 </TimelineTitle>
                 <TimelineTime dateTime={entry.createdAt}>{entry.type === 'message' ? (locale === 'es' ? 'Registrado: ' : 'Recorded: ') : ''}{entry.createdAt.replace('T', ' ').replace(/Z$/, ' UTC')}</TimelineTime>
                 <TimelineDescription className="whitespace-pre-wrap break-words text-foreground">{entry.text}</TimelineDescription>
+                {cases.status === 'ok' && cases.queue.canCreate && cases.queue.eligibleAssignees.length > 0 && <a className="underline" href={`${base}/review-cases/new?clientId=${encodeURIComponent(clientId)}&sourceId=${encodeURIComponent(entry.id)}`}>{locale === 'es' ? 'Crear caso desde esta entrada' : 'Create case from this entry'}</a>}
                 {entry.correctsId ? (
                   <TimelineDescription>
                     {labels.timelineCorrects}:{' '}
