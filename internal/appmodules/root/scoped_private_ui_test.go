@@ -13,7 +13,22 @@ import (
 	"example.com/dynamis-code/apps-template/internal/engagement"
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
+	"example.com/dynamis-code/apps-template/internal/platform/database"
 )
+
+func TestScopedPrivateUIDisabledExposure(t *testing.T) {
+	t.Setenv("USECASE_EXPOSURE_JSON", `{"disabledUseCases":["clients_get_v1"]}`)
+	f := newClientAuthorizationFixture(t, identity.Owner, false)
+	path := fmt.Sprintf("/_internal/ui/v1/workspaces/%d/clients/%s/detail", f.a.id, f.a.client.String())
+	response := serveMatrixWeb(f.app.Handler, f.actor, matrixRequest{method: http.MethodGet, path: path})
+	if response.Code != http.StatusNotFound {
+		t.Fatalf("disabled client detail = %d %s", response.Code, response.Body.String())
+	}
+	list := serveMatrixWeb(f.app.Handler, f.actor, matrixRequest{method: http.MethodGet, path: fmt.Sprintf("/_internal/ui/v1/workspaces/%d/clients", f.a.id)})
+	if list.Code != http.StatusOK || !strings.Contains(list.Body.String(), "Acme") {
+		t.Fatalf("enabled client list = %d %s", list.Code, list.Body.String())
+	}
+}
 
 func TestPrivateUIWorkspaceRequiresMFA(t *testing.T) {
 	ctx := context.Background()
@@ -195,12 +210,31 @@ func TestScopedPrivateUIRoutes(t *testing.T) {
 			request(http.MethodPost, base+"/clients/"+owned.ID.String()+"/detail/timeline", `{"type":"note","text":"Scoped note"}`, http.StatusCreated)
 			request(http.MethodPost, base+"/clients/"+foreign.ID.String()+"/detail/timeline", `{"type":"note","text":"Forbidden note"}`, http.StatusForbidden)
 			request(http.MethodPost, base+"/clients/bulk-archive", fmt.Sprintf(`{"items":[{"clientId":%q}]}`, owned.ID.String()), http.StatusForbidden)
+			request(http.MethodPost, base+"/clients/new", `{"displayName":"No create grant"}`, http.StatusForbidden)
 			noCSRF := actor
 			noCSRF.csrf = ""
 			response := serveMatrixWeb(app.Handler, noCSRF, matrixRequest{method: http.MethodPost, path: base + "/clients/" + owned.ID.String() + "/detail/timeline", body: `{"type":"note","text":"No CSRF"}`})
 			if response.Code != http.StatusForbidden || !strings.Contains(response.Body.String(), "csrf-invalid") {
 				t.Fatalf("missing CSRF: %d %s", response.Code, response.Body.String())
 			}
+			manager, err := auth.Authorize(ctx, boot.UserID, otherWorkspace, identity.WorkspaceUpdate)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = app.DB.ExecContext(ctx, database.Rebind(driver, `INSERT INTO managed_workspace_relationships (workspace_id, managing_workspace_id, created_at, grants) VALUES (?, ?, ?, ?)`), boot.WorkspaceID, otherWorkspace, time.Now().UTC().Format(time.RFC3339Nano), `{"features":{"exercise":true}}`)
+			if err != nil {
+				t.Fatal(err)
+			}
+			auth.SetWorkspaceMode(config.WorkspaceModeSingle)
+			if err := auth.SetManagedFeatureRestriction(ctx, manager, boot.WorkspaceID, "clients", true, audit); err != nil {
+				t.Fatal(err)
+			}
+			request(http.MethodGet, base+"/clients/"+owned.ID.String()+"/detail", "", http.StatusForbidden)
+			request(http.MethodPost, base+"/clients/"+owned.ID.String()+"/detail/timeline", `{"type":"note","text":"Feature restricted"}`, http.StatusForbidden)
+			if err := auth.SetManagedFeatureRestriction(ctx, manager, boot.WorkspaceID, "clients", false, audit); err != nil {
+				t.Fatal(err)
+			}
+			request(http.MethodGet, base+"/clients/"+owned.ID.String()+"/detail", "", http.StatusOK)
 			if err := auth.SetMemberWorkspaceRoles(ctx, owner, memberID, nil, audit); err != nil {
 				t.Fatal(err)
 			}

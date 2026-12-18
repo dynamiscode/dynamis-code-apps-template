@@ -84,9 +84,6 @@ func mountUseCasePrivateUIRoutes(shared *base.Services, cfg config.RootConfig, r
 		return fmt.Errorf("register private UI use-case routes: %w", err)
 	}
 	for _, descriptor := range registry.ForSurface(usecases.SurfacePrivateUI) {
-		if !exposure.Allows(registry, descriptor, usecases.SurfacePrivateUI) {
-			continue
-		}
 		for _, binding := range descriptor.Routes() {
 			if binding.Surface != usecases.SurfacePrivateUI {
 				continue
@@ -94,6 +91,10 @@ func mountUseCasePrivateUIRoutes(shared *base.Services, cfg config.RootConfig, r
 			descriptor := descriptor
 			binding := binding
 			pattern := binding.Method + " " + binding.Path
+			if !exposure.Allows(registry, descriptor, usecases.SurfacePrivateUI) {
+				mux.Handle(pattern, http.NotFoundHandler())
+				continue
+			}
 			handler := http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 				requestID := privateUIRequestID(request)
 				writer.Header().Set("X-Request-ID", requestID)
