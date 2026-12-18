@@ -10,7 +10,6 @@ import (
 
 	"{{.Module}}/internal/identity"
 	"{{.Module}}/internal/platform/database"
-	appmail "{{.Module}}/internal/platform/mail"
 )
 
 // CommunicationPreference is an immutable staff attestation, not customer proof
@@ -51,6 +50,48 @@ func (s *Service) preferenceClient(ctx context.Context, tx *sql.Tx, actor identi
 	return client, nil
 }
 
+// CurrentCommunicationPreferences reads both current decisions in one snapshot.
+func (s *Service) CurrentCommunicationPreferences(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, clientID ClientID) (map[string]CommunicationPreference, bool, error) {
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable, ReadOnly: true})
+	if err != nil {
+		return nil, false, err
+	}
+	defer tx.Rollback()
+	client, err := s.preferenceClient(ctx, tx, actor, workspaceID, clientID, "communication_preferences:read")
+	if err != nil {
+		return nil, false, err
+	}
+	plan, planErr := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, "communication_preferences:create")
+	canRecord := planErr == nil && plan.Allows(clientAttributes(client))
+	readMembers, _ := s.clientOutputAccess(ctx, tx, actor, workspaceID)
+	result := make(map[string]CommunicationPreference)
+	for _, purpose := range []string{"operational", "promotional"} {
+		var event CommunicationPreference
+		var author sql.NullInt64
+		var created string
+		err := s.queryRow(ctx, tx, `SELECT id, actor_id, purpose, channel, decision, source, policy_version, wording, address, created_at FROM client_communication_preference_events WHERE workspace_id = ? AND client_id = ? AND purpose = ? AND channel = 'email' ORDER BY id DESC LIMIT 1`, workspaceID, clientID, purpose).Scan(&event.Version, &author, &event.Purpose, &event.Channel, &event.Decision, &event.Source, &event.PolicyVersion, &event.Wording, &event.Address, &created)
+		if errors.Is(err, sql.ErrNoRows) {
+			continue
+		}
+		if err != nil {
+			return nil, false, err
+		}
+		event.ClientID = clientID
+		if author.Valid && (readMembers || identity.UserID(author.Int64) == actor.UserID) {
+			id := identity.UserID(author.Int64)
+			event.ActorID = &id
+		}
+		if event.CreatedAt, err = parseTime(created); err != nil {
+			return nil, false, err
+		}
+		result[purpose] = event
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, false, err
+	}
+	return result, canRecord, nil
+}
+
 // RecordCommunicationPreference appends a version-checked attestation.
 func (s *Service) RecordCommunicationPreference(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, clientID ClientID, input CommunicationPreferenceInput, audit identity.AuditContext) (event CommunicationPreference, err error) {
 	input.Source = strings.TrimSpace(input.Source)
@@ -82,7 +123,7 @@ func (s *Service) RecordCommunicationPreference(ctx context.Context, actor ident
 	if err != nil {
 		return event, err
 	}
-	// The client row is the shared serialization point for changes and future dispatch.
+	// Serialize changes for the same client before checking the expected version.
 	if _, err = s.exec(ctx, tx, `UPDATE clients SET version = version WHERE workspace_id = ? AND id = ?`, workspaceID, clientID); err != nil {
 		return event, err
 	}
@@ -105,56 +146,6 @@ func (s *Service) RecordCommunicationPreference(ctx context.Context, actor ident
 		return CommunicationPreference{}, err
 	}
 	return event, nil
-}
-
-// DispatchPromotionalEmail serializes a provider submission with preference changes.
-// The caller must first authorize the message, verify the address, and supply a
-// stable idempotency key. Provider acceptance is not delivery.
-func (s *Service) DispatchPromotionalEmail(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, clientID ClientID, sender appmail.Sender, subject, body, key string) error {
-	if sender == nil || strings.TrimSpace(subject) == "" || strings.TrimSpace(body) == "" || strings.TrimSpace(key) == "" {
-		return ErrInvalidInput
-	}
-	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	client, err := s.preferenceClient(ctx, tx, actor, workspaceID, clientID, "communication_preferences:read")
-	if err != nil {
-		return err
-	}
-	if _, err = s.exec(ctx, tx, `UPDATE clients SET version = version WHERE workspace_id = ? AND id = ?`, workspaceID, clientID); err != nil {
-		return err
-	}
-	var decision, address string
-	err = s.queryRow(ctx, tx, `SELECT decision, address FROM client_communication_preference_events WHERE workspace_id = ? AND client_id = ? AND purpose = 'promotional' AND channel = 'email' ORDER BY id DESC LIMIT 1`, workspaceID, clientID).Scan(&decision, &address)
-	if errors.Is(err, sql.ErrNoRows) {
-		return identity.ErrForbidden
-	}
-	if err != nil {
-		return err
-	}
-	if decision != "granted" || address == "" || address != client.Email {
-		return identity.ErrForbidden
-	}
-	if resolver, ok := sender.(interface {
-		SenderFor(context.Context, string) (appmail.Sender, error)
-	}); ok {
-		sender, err = resolver.SenderFor(ctx, workspaceID.String())
-		if err != nil {
-			return err
-		}
-	}
-	keyed, ok := sender.(interface {
-		SendIdempotent(context.Context, string, string, string, string) error
-	})
-	if !ok {
-		return appmail.ErrNotConfigured
-	}
-	if err = keyed.SendIdempotent(ctx, address, subject, body, key); err != nil {
-		return err
-	}
-	return tx.Commit()
 }
 
 // ListCommunicationPreferences returns a bounded page of newest attestations.
