@@ -632,7 +632,7 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
                   <ul className={cn('w-full list-none p-0', navListClass)}>
                     <NavList links={group.links} onSelect={closeSidebar} />
                     {group.group === 2 && current && features.has('finance') && (can('finance_accounts:read') || can('finance_accounts:create')) && <NavLink href={`/workspaces/${current.id}/finance/accounts`} onClick={closeSidebar} active={pathname.startsWith(`/workspaces/${current.id}/finance/accounts`)} icon={ArrowLeftRight}>{labels.financeAccounts}</NavLink>}
-                    {group.group === 2 && current && features.has('finance') && (can('finance_accounts:read') || can('finance_accounts:create')) && <NavLink href={`/workspaces/${current.id}/finance/receivables`} onClick={closeSidebar} active={pathname.startsWith(`/workspaces/${current.id}/finance/receivables`)} icon={ArrowLeftRight}>{labels.receivables}</NavLink>}
+                    {group.group === 2 && current && features.has('finance') && can('finance_accounts:read') && <NavLink href={`/workspaces/${current.id}/finance/receivables`} onClick={closeSidebar} active={pathname.startsWith(`/workspaces/${current.id}/finance/receivables`)} icon={ArrowLeftRight}>{labels.receivables}</NavLink>}
                     {group.group === 2 && current && features.has('finance') && (can('suppliers:read') || can('suppliers:create')) && <NavLink href={`/workspaces/${current.id}/finance/suppliers`} onClick={closeSidebar} active={pathname.startsWith(`/workspaces/${current.id}/finance/suppliers`)} icon={Users}>{labels.suppliers}</NavLink>}
                   </ul>
                 </div>

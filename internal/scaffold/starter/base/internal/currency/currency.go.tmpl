@@ -308,29 +308,13 @@ func (s *Service) setCurrencies(ctx context.Context, actor identity.Principal, w
 			if err != nil || !plan.Allows(identity.ResourceAttributes{}) {
 				return identity.ErrForbidden
 			}
-			query := `SELECT currency FROM finance_accounts WHERE workspace_id = $1`
+			query := `SELECT currency, FALSE FROM finance_accounts WHERE workspace_id = $1`
 			var hasReceivables bool
 			if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM schema_migrations_streamed WHERE stream = 'template' AND migration_id = $1)`, "61100000-0000-4000-8000-000000000445").Scan(&hasReceivables); err != nil {
 				return err
 			}
 			if hasReceivables {
-				for _, permission := range []identity.Permission{"clients:read", "engagements:read"} {
-					access, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, permission)
-					if err != nil {
-						return identity.ErrForbidden
-					}
-					unrestricted := false
-					for _, grant := range access.Grants {
-						if len(grant) == 0 {
-							unrestricted = true
-							break
-						}
-					}
-					if !unrestricted {
-						return identity.ErrForbidden
-					}
-				}
-				query += ` UNION SELECT currency FROM finance_receivables WHERE workspace_id = $1 UNION SELECT currency FROM finance_receivable_revisions WHERE workspace_id = $1`
+				query += ` UNION SELECT currency, TRUE FROM finance_receivables WHERE workspace_id = $1 UNION SELECT currency, TRUE FROM finance_receivable_revisions WHERE workspace_id = $1`
 			}
 			rows, err := tx.QueryContext(ctx, query, workspaceID)
 			if err != nil {
@@ -338,12 +322,31 @@ func (s *Service) setCurrencies(ctx context.Context, actor identity.Principal, w
 			}
 			for rows.Next() {
 				var code string
-				if err := rows.Scan(&code); err != nil {
+				var receivable bool
+				if err := rows.Scan(&code, &receivable); err != nil {
 					rows.Close()
 					return err
 				}
 				if !seen[code] {
 					rows.Close()
+					if receivable {
+						for _, permission := range []identity.Permission{"clients:read", "engagements:read"} {
+							access, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, permission)
+							if err != nil {
+								return ErrInvalidInput
+							}
+							unrestricted := false
+							for _, grant := range access.Grants {
+								if len(grant) == 0 {
+									unrestricted = true
+									break
+								}
+							}
+							if !unrestricted {
+								return ErrInvalidInput
+							}
+						}
+					}
 					return ErrInUse
 				}
 			}

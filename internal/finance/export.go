@@ -127,7 +127,11 @@ func (s *Service) exportAccounts(ctx context.Context, tx *sql.Tx, actor identity
 		if err := s.receivableAccess(ctx, tx, actor, workspace, "finance_accounts:read"); err != nil {
 			return nil, 0, err
 		}
-		rows, err = tx.QueryContext(ctx, `SELECT `+receivableFields+` FROM finance_receivables WHERE workspace_id = $1 ORDER BY id LIMIT $2`, workspace, limit-total)
+		scope, err := s.receivableScope(ctx, tx, actor, workspace)
+		if err != nil {
+			return nil, 0, err
+		}
+		rows, err = tx.QueryContext(ctx, `SELECT `+receivableFields+` FROM finance_receivables r WHERE r.workspace_id = $1 AND `+receivableVisible+` ORDER BY id LIMIT $7`, append(scope, limit-total)...)
 		if err != nil {
 			return nil, 0, err
 		}
@@ -150,7 +154,7 @@ func (s *Service) exportAccounts(ctx context.Context, tx *sql.Tx, actor identity
 		if total >= limit {
 			return nil, total, nil
 		}
-		rows, err = tx.QueryContext(ctx, `SELECT receivable_id, revision, amount_minor, currency, issue_on, due_on, reason, canceled, created_by, created_at FROM finance_receivable_revisions WHERE workspace_id = $1 ORDER BY receivable_id, revision LIMIT $2`, workspace, limit-total)
+		rows, err = tx.QueryContext(ctx, `SELECT receivable_id, revision, amount_minor, currency, issue_on, due_on, reason, canceled, created_by, created_at FROM finance_receivable_revisions h WHERE h.workspace_id = $1 AND EXISTS (SELECT 1 FROM finance_receivables r WHERE r.workspace_id=h.workspace_id AND r.id=h.receivable_id AND `+receivableVisible+`) ORDER BY receivable_id, revision LIMIT $7`, append(scope, limit-total)...)
 		if err != nil {
 			return nil, 0, err
 		}
@@ -173,7 +177,7 @@ func (s *Service) exportAccounts(ctx context.Context, tx *sql.Tx, actor identity
 		if total >= limit {
 			return nil, total, nil
 		}
-		rows, err = tx.QueryContext(ctx, `SELECT receivable_id, revision, line, amount_minor, currency FROM finance_receivable_adjustments WHERE workspace_id = $1 ORDER BY receivable_id, revision, line LIMIT $2`, workspace, limit-total)
+		rows, err = tx.QueryContext(ctx, `SELECT receivable_id, revision, line, amount_minor, currency FROM finance_receivable_adjustments a WHERE a.workspace_id = $1 AND EXISTS (SELECT 1 FROM finance_receivables r WHERE r.workspace_id=a.workspace_id AND r.id=a.receivable_id AND `+receivableVisible+`) ORDER BY receivable_id, revision, line LIMIT $7`, append(scope, limit-total)...)
 		if err != nil {
 			return nil, 0, err
 		}

@@ -34,7 +34,7 @@ function EngagementDetailPage() {
   const data = Route.useLoaderData()
   const params = Route.useParams()
   const shell = Route.useRouteContext().shell
-  const financeEnabled = shell?.workspaces.some((workspace) => String(workspace.id) === params.workspaceId && workspace.features?.includes('finance')) ?? false
+  const financeEnabled = shell?.workspaces.some((workspace) => String(workspace.id) === params.workspaceId && workspace.features?.includes('finance') && workspace.permissions?.includes('finance_accounts:read')) ?? false
   const router = useRouter()
   const [error, setError] = useState('')
   const [saved, setSaved] = useState(false)

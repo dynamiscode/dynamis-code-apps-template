@@ -38,7 +38,7 @@ func startSSRWorkspaceApp(t *testing.T, app, caFile string) (string, int64) {
 	return origin, workspace
 }
 
-func startSSRWorkspaceAppWithDB(t *testing.T, app, caFile string) (string, int64, string) {
+func startSSRWorkspaceAppWithDB(t *testing.T, app, caFile string, wrapBackend ...func(string) string) (string, int64, string) {
 	t.Helper()
 	dir := t.TempDir()
 	appDir := repoRoot
@@ -118,6 +118,9 @@ func startSSRWorkspaceAppWithDB(t *testing.T, app, caFile string) (string, int64
 	db.Close()
 	frontend := exec.Command(filepath.Join(appDir, "frontend", "node_modules", ".bin", "vite"), "--host", "127.0.0.1", "--port", fmt.Sprint(frontendPort), "--strictPort", "--bypass-lock")
 	frontend.Dir = filepath.Join(appDir, "frontend")
+	if len(wrapBackend) > 0 {
+		backend = wrapBackend[0](backend)
+	}
 	frontend.Env = append(os.Environ(), "PRIVATE_UI_API_URL="+backend, "PRIVATE_UI_SERVICE_CREDENTIAL="+credential, "GO_UI_API_URL="+backend, "GO_UI_SERVICE_TOKEN="+credential, "PUBLIC_ORIGIN="+origin)
 	startSSRProcess(t, frontend, origin+"/login")
 	return origin, workspace, dbPath

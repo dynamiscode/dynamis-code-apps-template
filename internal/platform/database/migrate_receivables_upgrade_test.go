@@ -45,7 +45,7 @@ func testReceivablesUpgrade(t *testing.T, db *sql.DB, driver config.DatabaseDriv
 		t.Fatal(err)
 	}
 	for _, name := range names {
-		if name >= "migrations/template_20200101000400" {
+		if name >= "migrations/template_20200101000259" {
 			continue
 		}
 		data, err := fs.ReadFile(migrationFiles, name)

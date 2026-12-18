@@ -208,7 +208,7 @@ function ClientDetailPage() {
 
 
   const shell = Route.useRouteContext().shell
-  const financeEnabled = shell?.workspaces.some((workspace) => String(workspace.id) === params.workspaceId && workspace.features?.includes('finance')) ?? false
+  const financeEnabled = shell?.workspaces.some((workspace) => String(workspace.id) === params.workspaceId && workspace.features?.includes('finance') && workspace.permissions?.includes('finance_accounts:read')) ?? false
   const context = data.status === 'ok' ? data.context : null
   const labels = applyWorkspaceTerms(baseLabels, locale, context?.workItemLabelSingular, context?.workItemLabelPlural)
   if (!context) return null

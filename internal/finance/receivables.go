@@ -80,13 +80,41 @@ func (s *Service) receivableAccess(ctx context.Context, tx *sql.Tx, actor identi
 	if err := s.authorize(ctx, tx, actor, workspace, permission); err != nil {
 		return err
 	}
-	for _, p := range []identity.Permission{"clients:read", "engagements:read", "currencies:read"} {
-		plan, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspace, p)
-		if err != nil || !plan.Allows(identity.ResourceAttributes{}) {
-			return identity.ErrForbidden
-		}
+	plan, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspace, "currencies:read")
+	if err != nil {
+		return err
+	}
+	if !plan.Allows(identity.ResourceAttributes{}) {
+		return identity.ErrForbidden
 	}
 	return nil
+}
+
+// receivableScope binds workspace, actor and the applicable related-resource grants.
+func (s *Service) receivableScope(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspace identity.WorkspaceID) ([]any, error) {
+	plans := make([]identity.ResourceAccessPlan, 2)
+	for i, permission := range []identity.Permission{"clients:read", "engagements:read"} {
+		plan, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspace, permission)
+		if err != nil && !errors.Is(err, identity.ErrForbidden) {
+			return nil, err
+		}
+		plans[i] = plan
+	}
+	return []any{workspace, actor.UserID,
+		plans[0].Allows(identity.ResourceAttributes{}),
+		plans[0].Allows(identity.ResourceAttributes{CreatedBy: actor.UserID}),
+		plans[1].Allows(identity.ResourceAttributes{}),
+		plans[1].Allows(identity.ResourceAttributes{AssignedTo: actor.UserID})}, nil
+}
+
+const receivableVisible = `EXISTS (SELECT 1 FROM clients c WHERE c.workspace_id=r.workspace_id AND c.id=r.client_id AND ($3 OR ($4 AND c.created_by_user_id=$2)))
+	AND (r.engagement_id IS NULL OR EXISTS (SELECT 1 FROM engagements e WHERE e.workspace_id=r.workspace_id AND e.id=r.engagement_id AND e.client_id=r.client_id AND ($5 OR ($6 AND e.assignee_id=$2))))`
+
+func receivableRelatedVisible(ctx context.Context, tx *sql.Tx, scope []any, client int64, engagement *int64) (bool, error) {
+	args := append(scope, client, engagement)
+	var visible bool
+	err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM (SELECT CAST($1 AS BIGINT) AS workspace_id, CAST($7 AS BIGINT) AS client_id, CAST($8 AS BIGINT) AS engagement_id) r WHERE `+receivableVisible+`)`, args...).Scan(&visible)
+	return visible, err
 }
 func (s *Service) receivableCorrectionAccess(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspace identity.WorkspaceID) error {
 	for _, p := range []identity.Permission{"finance_accounts:read", "finance_accounts:update"} {
@@ -221,6 +249,17 @@ func (s *Service) createReceivable(ctx context.Context, actor identity.Principal
 	if err := s.receivableAccess(ctx, tx, actor, workspace, "finance_accounts:read"); err != nil {
 		return Receivable{}, err
 	}
+	scope, err := s.receivableScope(ctx, tx, actor, workspace)
+	if err != nil {
+		return Receivable{}, err
+	}
+	visible, err := receivableRelatedVisible(ctx, tx, scope, input.ClientID, input.EngagementID)
+	if err != nil {
+		return Receivable{}, err
+	}
+	if !visible {
+		return Receivable{}, ErrInvalidInput
+	}
 	today, err := workspaceToday(ctx, tx, workspace)
 	if err != nil {
 		return Receivable{}, err
@@ -235,6 +274,13 @@ func (s *Service) createReceivable(ctx context.Context, actor identity.Principal
 		r, err := receivableScan(tx.QueryRowContext(ctx, `SELECT `+receivableFields+` FROM finance_receivables WHERE workspace_id=$1 AND id=$2`, workspace, existingID), today)
 		if err != nil {
 			return Receivable{}, err
+		}
+		visible, err := receivableRelatedVisible(ctx, tx, scope, r.ClientID, r.EngagementID)
+		if err != nil {
+			return Receivable{}, err
+		}
+		if !visible {
+			return Receivable{}, identity.ErrNotFound
 		}
 		if rev != 1 || by != actor.UserID || r.ClientID != input.ClientID || !sameNullable(r.EngagementID, input.EngagementID) || oldAmount != amount || oldCurrency != input.Currency || oldIssue != input.IssueOn || oldDue != input.DueOn || oldReason != input.Reason {
 			return Receivable{}, ErrConflict
@@ -252,21 +298,6 @@ func (s *Service) createReceivable(ctx context.Context, actor identity.Principal
 	}
 	if err := enabledReceivableCurrency(ctx, tx, workspace, input.Currency); err != nil {
 		return Receivable{}, err
-	}
-	var exists bool
-	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM clients WHERE workspace_id=$1 AND id=$2)`, workspace, input.ClientID).Scan(&exists); err != nil {
-		return Receivable{}, err
-	}
-	if !exists {
-		return Receivable{}, ErrInvalidInput
-	}
-	if input.EngagementID != nil {
-		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM engagements WHERE workspace_id=$1 AND id=$2 AND client_id=$3)`, workspace, *input.EngagementID, input.ClientID).Scan(&exists); err != nil {
-			return Receivable{}, err
-		}
-		if !exists {
-			return Receivable{}, ErrInvalidInput
-		}
 	}
 	now := time.Now().UTC()
 	created := now.Format(time.RFC3339Nano)
@@ -310,7 +341,12 @@ func (s *Service) ListReceivablesFiltered(ctx context.Context, actor identity.Pr
 	if err != nil {
 		return nil, err
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT `+receivableFields+` FROM finance_receivables WHERE workspace_id=$1 AND ($2=0 OR client_id=$2) AND ($3=0 OR engagement_id=$3) AND ($4='' OR ($4='canceled' AND canceled=TRUE) OR ($4='open' AND canceled=FALSE AND (due_on='' OR due_on>$5)) OR ($4='due' AND canceled=FALSE AND due_on=$5) OR ($4='overdue' AND canceled=FALSE AND due_on<>'' AND due_on<$5)) ORDER BY id DESC LIMIT 51 OFFSET $6`, workspace, clientID, engagementID, status, asOf, (page-1)*50)
+	scope, err := s.receivableScope(ctx, tx, actor, workspace)
+	if err != nil {
+		return nil, err
+	}
+	args := append(scope, clientID, engagementID, status, asOf, (page-1)*50)
+	rows, err := tx.QueryContext(ctx, `SELECT `+receivableFields+` FROM finance_receivables r WHERE r.workspace_id=$1 AND `+receivableVisible+` AND ($7=0 OR client_id=$7) AND ($8=0 OR engagement_id=$8) AND ($9='' OR ($9='canceled' AND canceled=TRUE) OR ($9='open' AND canceled=FALSE AND (due_on='' OR due_on>$10)) OR ($9='due' AND canceled=FALSE AND due_on=$10) OR ($9='overdue' AND canceled=FALSE AND due_on<>'' AND due_on<$10)) ORDER BY id DESC LIMIT 51 OFFSET $11`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -350,6 +386,17 @@ func (s *Service) GetReceivable(ctx context.Context, actor identity.Principal, w
 	r, err := receivableScan(tx.QueryRowContext(ctx, `SELECT `+receivableFields+` FROM finance_receivables WHERE workspace_id=$1 AND id=$2`, workspace, id), asOf)
 	if err != nil {
 		return Receivable{}, nil, err
+	}
+	scope, err := s.receivableScope(ctx, tx, actor, workspace)
+	if err != nil {
+		return Receivable{}, nil, err
+	}
+	visible, err := receivableRelatedVisible(ctx, tx, scope, r.ClientID, r.EngagementID)
+	if err != nil {
+		return Receivable{}, nil, err
+	}
+	if !visible {
+		return Receivable{}, nil, identity.ErrNotFound
 	}
 	rows, err := tx.QueryContext(ctx, `SELECT revision,amount_minor,currency,issue_on,due_on,reason,canceled,created_by,created_at FROM finance_receivable_revisions WHERE workspace_id=$1 AND receivable_id=$2 ORDER BY revision`, workspace, id)
 	if err != nil {
@@ -401,6 +448,17 @@ func (s *Service) correctReceivable(ctx context.Context, actor identity.Principa
 	r, err := receivableScan(tx.QueryRowContext(ctx, `SELECT `+receivableFields+` FROM finance_receivables WHERE workspace_id=$1 AND id=$2`, workspace, id), today)
 	if err != nil {
 		return Receivable{}, err
+	}
+	scope, err := s.receivableScope(ctx, tx, actor, workspace)
+	if err != nil {
+		return Receivable{}, err
+	}
+	visible, err := receivableRelatedVisible(ctx, tx, scope, r.ClientID, r.EngagementID)
+	if err != nil {
+		return Receivable{}, err
+	}
+	if !visible {
+		return Receivable{}, identity.ErrNotFound
 	}
 	var prevID ReceivableID
 	var rev, prevAmount int64

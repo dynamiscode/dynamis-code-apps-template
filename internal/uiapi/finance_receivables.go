@@ -103,7 +103,7 @@ func (h *Handler) receivablesList(w http.ResponseWriter, r *http.Request) {
 			items = append(items, receivableJSON(v, locale))
 		}
 	}
-	writeJSON(w, 200, map[string]any{"receivables": items, "canRead": re == nil, "canCreate": ce == nil, "locale": locale, "page": page, "hasNext": next})
+	writeJSON(w, 200, map[string]any{"receivables": items, "canRead": re == nil, "canCreate": re == nil && ce == nil, "locale": locale, "page": page, "hasNext": next})
 }
 func (h *Handler) receivableDetail(w http.ResponseWriter, r *http.Request) {
 	workspace, ok := txnWorkspaceID(w, r)
@@ -129,7 +129,15 @@ func (h *Handler) receivableDetail(w http.ResponseWriter, r *http.Request) {
 		h.receivableError(w, r, err)
 		return
 	}
-	writeJSON(w, 200, map[string]any{"receivable": receivableJSON(v, txnLocale(h, r, session, workspace)), "history": history, "canUpdate": canUpdate, "locale": txnLocale(h, r, session, workspace)})
+	type revisionView struct {
+		finance.ReceivableRevision
+		AmountMinor string `json:"amountMinor"`
+	}
+	revisions := make([]revisionView, 0, len(history))
+	for _, revision := range history {
+		revisions = append(revisions, revisionView{ReceivableRevision: revision, AmountMinor: strconv.FormatInt(revision.AmountMinor, 10)})
+	}
+	writeJSON(w, 200, map[string]any{"receivable": receivableJSON(v, txnLocale(h, r, session, workspace)), "history": revisions, "canUpdate": canUpdate, "locale": txnLocale(h, r, session, workspace)})
 }
 
 type receivableRequest struct {

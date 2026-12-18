@@ -185,7 +185,7 @@ function ClientDetailPage() {
     )
   }
 
-  const financeEnabled = rootData?.shell?.workspaces.some((workspace) => String(workspace.id) === params.workspaceId && workspace.features?.includes('finance')) ?? false
+  const financeEnabled = rootData?.shell?.workspaces.some((workspace) => String(workspace.id) === params.workspaceId && workspace.features?.includes('finance') && workspace.permissions?.includes('finance_accounts:read')) ?? false
   const context = data.status === 'ok' ? data.context : null
   const cases = data.status === 'ok' ? data.cases : null
   if (!context) return null
