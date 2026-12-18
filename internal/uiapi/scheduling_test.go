@@ -152,6 +152,28 @@ func (f schedulingFixture) context(t *testing.T, secret string, workspaceID ...i
 	return body
 }
 
+func TestSchedulingMissingUseCasesCannotFallThrough(t *testing.T) {
+	f := newSchedulingFixture(t)
+	f.handler = New(f.auth, "service-secret", "https://app.example",
+		WithScheduling(scheduling.NewService(f.db, f.auth), catalogscheduling.NewService(f.db, f.auth), nil, catalog.NewService(f.db, f.auth, nil)),
+		WithUseCaseExposure(func(string) bool { return false }))
+	for _, test := range []struct{ method, path, body string }{
+		{http.MethodGet, "/next-booking", ""},
+		{http.MethodPost, "", `{"name":"Room"}`},
+		{http.MethodPost, "/time-zone", `{"timeZone":"UTC"}`},
+		{http.MethodPost, "/abcd/edit", `{"name":"Room"}`},
+		{http.MethodPost, "/abcd/working-hours", `{"hours":[]}`},
+		{http.MethodPost, "/abcd/bookings", `{}`},
+		{http.MethodPost, "/abcd/bookings/efgh/move", `{}`},
+		{http.MethodPost, "/abcd/bookings/efgh/status", `{}`},
+		{http.MethodPost, "/bookings/efgh/engagement", `{}`},
+	} {
+		if rec := f.request(test.method, f.path(test.path), test.body, f.secret, f.csrf); rec.Code != http.StatusNotFound {
+			t.Errorf("missing use case %s %s = %d, want 404", test.method, test.path, rec.Code)
+		}
+	}
+}
+
 func TestSchedulingNextBooking(t *testing.T) {
 	f := newSchedulingFixture(t)
 	ctx := context.Background()
