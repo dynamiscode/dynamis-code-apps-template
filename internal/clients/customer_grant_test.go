@@ -73,6 +73,9 @@ func testCustomerGrant(t *testing.T, f fixture) {
 	if !f.service.CustomerCanAccessClient(f.ctx, user, f.workspaceID, client.ID) {
 		t.Fatal("accepted customer cannot access own client")
 	}
+	if _, err := f.auth.Authorize(f.ctx, user, f.workspaceID, identity.ResourcesWrite); err == nil {
+		t.Fatal("customer grant granted workspace staff access")
+	}
 	if f.service.CustomerCanAccessClient(f.ctx, f.owner.UserID, f.workspaceID, client.ID) || f.service.CustomerCanAccessClient(f.ctx, user, f.workspaceID+1, client.ID) || f.service.CustomerCanAccessClient(f.ctx, user, f.workspaceID, client.ID+1) {
 		t.Fatal("grant leaked to another user or workspace")
 	}
