@@ -103,7 +103,7 @@ func TestSSRReceivableNativeJourney(t *testing.T) {
 			if eval[string](t, tab, `location.pathname`) != detailPath {
 				t.Fatal("retry returned a different receivable")
 			}
-			if eval[bool](t, tab, `(document.body.textContent.match(/Large correction/g) || []).length !== 1`) {
+			if eval[bool](t, tab, `Array.from(document.querySelectorAll('section ul li')).filter(item => item.textContent.includes('Large correction')).length !== 1`) {
 				t.Fatal("correction retry created duplicate history")
 			}
 			navigate(t, tab, fmt.Sprintf("%s/workspaces/%d/finance/receivables?asOf=2026-01-03&clientId=%d", origin, workspace, client))

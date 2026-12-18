@@ -2,6 +2,7 @@ package finance
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"testing"
@@ -9,6 +10,7 @@ import (
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
 	"example.com/dynamis-code/apps-template/internal/platform/database"
+	"example.com/dynamis-code/apps-template/internal/platform/testdb"
 )
 
 func TestReceivableScopedAccess(t *testing.T) {
@@ -21,7 +23,17 @@ func TestReceivableScopedAccess(t *testing.T) {
 	if err := database.Migrate(ctx, db, config.SQLite); err != nil {
 		t.Fatal(err)
 	}
-	auth, err := identity.NewService(db, config.SQLite)
+	testReceivableScopedAccess(t, db, config.SQLite)
+}
+
+func TestPostgresReceivableScopedAccess(t *testing.T) {
+	testReceivableScopedAccess(t, testdb.Postgres(t), config.Postgres)
+}
+
+func testReceivableScopedAccess(t *testing.T, db *sql.DB, driver config.DatabaseDriver) {
+	t.Helper()
+	ctx := context.Background()
+	auth, err := identity.NewService(db, driver)
 	if err != nil {
 		t.Fatal(err)
 	}
