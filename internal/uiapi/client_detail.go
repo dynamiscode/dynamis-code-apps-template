@@ -29,6 +29,10 @@ import (
 // The BFF carries no permission rule.
 
 type clientDetailService interface {
+	ListReviewCases(context.Context, identity.Principal, identity.WorkspaceID, appclients.ClientID, identity.UserID, bool, int, int) ([]appclients.ReviewCase, error)
+	GetReviewCase(context.Context, identity.Principal, identity.WorkspaceID, appclients.ReviewCaseID) (appclients.ReviewCase, error)
+	CreateReviewCase(context.Context, identity.Principal, identity.WorkspaceID, appclients.ReviewCaseInput, identity.AuditContext) (appclients.ReviewCase, error)
+	ResolveReviewCase(context.Context, identity.Principal, identity.WorkspaceID, appclients.ReviewCaseID, string, string, identity.AuditContext) (appclients.ReviewCase, error)
 	Get(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, clientID appclients.ClientID) (appclients.Client, error)
 	Update(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, clientID appclients.ClientID, version int64, input appclients.UpdateInput, audit identity.AuditContext) (appclients.Client, error)
 	SetValue(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, clientID appclients.ClientID, version int64, fieldID appclients.FieldID, value string, audit identity.AuditContext) (appclients.Client, error)

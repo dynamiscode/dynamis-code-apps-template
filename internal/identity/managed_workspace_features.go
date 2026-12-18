@@ -241,6 +241,7 @@ func featureForPermission(permission Permission) string {
 	case "clients:read", "clients:create", "clients:update", "clients:archive", "clients:restore", "clients:delete",
 		"communication_preferences:read", "communication_preferences:create",
 		"client_fields:read", "client_fields:create", "client_fields:archive", "client_fields:restore", "client_fields:delete", "client_email_verification:manage", "customer_grants:manage",
+		"review_cases:read", "review_cases:create", "review_cases:resolve",
 		"engagements:read", "engagements:create", "engagements:update", "engagements:delete",
 		"engagement_stages:read", "engagement_stages:create", "engagement_stages:update", "engagement_stages:archive",
 		"public_intake:manage":
