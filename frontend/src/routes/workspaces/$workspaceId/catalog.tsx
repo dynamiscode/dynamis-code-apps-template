@@ -1163,7 +1163,7 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
       {canCreate && !search.entry ? (
         <>
           <noscript>
-            <details>
+            <details open={search.create === 'true' || !context?.canRead}>
               <summary className={buttonVariants({ className: 'min-h-11 w-fit cursor-pointer' })}>{labels.create}</summary>
               <form method="post" action={basePath} className="mt-4 flex flex-col gap-4">
                 <input type="hidden" name="csrf" value={csrf} />
@@ -1183,7 +1183,7 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
           <button type="button" className={buttonVariants({ className: "min-h-11 w-fit" })} onClick={() => { setError(null); setCreateOpen(true) }}>
             <Plus size={16} aria-hidden /> {labels.create}
           </button>
-          <Dialog open={createOpen} onClose={() => { setError(null); setCreateOpen(false) }} title={labels.newItem} closeLabel={labels.close} size="sm" preventClose={busy !== null}>
+          <Dialog open={hydrated && createOpen} onClose={() => { setError(null); setCreateOpen(false) }} title={labels.newItem} closeLabel={labels.close} size="sm" preventClose={busy !== null}>
             {error ? (
               <div ref={errorRef} tabIndex={-1} role="alert" className={alertVariants({ variant: 'destructive', className: 'outline-none' })}>
                 <span>{error}</span>
