@@ -96,28 +96,30 @@ type clientDetailEngagementJSON struct {
 }
 
 type clientDetailContextJSON struct {
-	WorkspaceID            int64                        `json:"workspaceId"`
-	Locale                 string                       `json:"locale"`
-	Client                 clientDetailClientJSON       `json:"client"`
-	CanUpdate              bool                         `json:"canUpdate"`
-	CanArchive             bool                         `json:"canArchive"`
-	CanRestore             bool                         `json:"canRestore"`
-	CanManageFields        bool                         `json:"canManageFields"`
-	CustomValuesVisible    bool                         `json:"customValuesVisible"`
-	CustomValues           []clientDetailValueJSON      `json:"customValues"`
-	Timeline               []clientDetailTimelineJSON   `json:"timeline"`
-	TimelinePage           int                          `json:"timelinePage"`
-	TimelineHasMore        bool                         `json:"timelineHasMore"`
-	EngagementsEnabled     bool                         `json:"engagementsEnabled"`
-	Engagements            []clientDetailEngagementJSON `json:"engagements"`
-	HasOpenStage           bool                         `json:"hasOpenStage"`
-	CanCreateEngagement    bool                         `json:"canCreateEngagement"`
-	CanReadStages          bool                         `json:"canReadStages"`
-	WorkItemLabelSingular  string                       `json:"workItemLabelSingular,omitempty"`
-	WorkItemLabelPlural    string                       `json:"workItemLabelPlural,omitempty"`
-	Onboarding             *appclients.OnboardingState  `json:"onboarding,omitempty"`
-	CanUpdateOnboarding    bool                         `json:"canUpdateOnboarding"`
-	OnboardingTransactions bool                         `json:"onboardingTransactions"`
+	WorkspaceID            int64                               `json:"workspaceId"`
+	Locale                 string                              `json:"locale"`
+	Client                 clientDetailClientJSON              `json:"client"`
+	CanUpdate              bool                                `json:"canUpdate"`
+	EmailVerification      *appclients.EmailVerificationStatus `json:"emailVerification"`
+	CanVerifyEmail         bool                                `json:"canVerifyEmail"`
+	CanArchive             bool                                `json:"canArchive"`
+	CanRestore             bool                                `json:"canRestore"`
+	CanManageFields        bool                                `json:"canManageFields"`
+	CustomValuesVisible    bool                                `json:"customValuesVisible"`
+	CustomValues           []clientDetailValueJSON             `json:"customValues"`
+	Timeline               []clientDetailTimelineJSON          `json:"timeline"`
+	TimelinePage           int                                 `json:"timelinePage"`
+	TimelineHasMore        bool                                `json:"timelineHasMore"`
+	EngagementsEnabled     bool                                `json:"engagementsEnabled"`
+	Engagements            []clientDetailEngagementJSON        `json:"engagements"`
+	HasOpenStage           bool                                `json:"hasOpenStage"`
+	CanCreateEngagement    bool                                `json:"canCreateEngagement"`
+	CanReadStages          bool                                `json:"canReadStages"`
+	WorkItemLabelSingular  string                              `json:"workItemLabelSingular,omitempty"`
+	WorkItemLabelPlural    string                              `json:"workItemLabelPlural,omitempty"`
+	Onboarding             *appclients.OnboardingState         `json:"onboarding,omitempty"`
+	CanUpdateOnboarding    bool                                `json:"canUpdateOnboarding"`
+	OnboardingTransactions bool                                `json:"onboardingTransactions"`
 }
 
 type clientDetailResultJSON struct {
@@ -286,6 +288,17 @@ func (h *Handler) buildClientDetail(w http.ResponseWriter, r *http.Request, sess
 		} else if !errors.Is(stateErr, identity.ErrForbidden) && !errors.Is(stateErr, appclients.ErrNotFound) {
 			writeProblem(w, http.StatusInternalServerError, "onboarding-failed", "Unable to load onboarding.", requestID(r))
 			return result, false
+		}
+	}
+	if verification, ok := h.clientDetail.(clientEmailVerificationService); ok {
+		status, err := verification.EmailVerification(ctx, principal, workspaceID, client.ID)
+		if err != nil {
+			writeProblem(w, http.StatusInternalServerError, "client-detail-failed", "Unable to load the client.", requestID(r))
+			return result, false
+		}
+		result.EmailVerification = &status
+		if plan, err := h.identity.PlanResourceAccess(ctx, principal, workspaceID, "client_email_verification:manage"); err == nil && plan.Allows(attributes) {
+			result.CanVerifyEmail = true
 		}
 	}
 	for permission, set := range map[identity.Permission]func(*clientDetailContextJSON){

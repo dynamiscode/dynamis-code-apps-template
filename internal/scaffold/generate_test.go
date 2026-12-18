@@ -31,6 +31,7 @@ func TestGeneratedCatalogRegistrationSelectsOneScheduleListAdapter(t *testing.T)
 			Catalog:      hasCatalog,
 			Transactions: slices.Contains(selected, CapabilityTransactions),
 			Onboarding:   slices.Contains(selected, CapabilityOnboarding),
+			Finance:      slices.Contains(selected, CapabilityFinance),
 		}
 
 		data.AI = slices.Contains(selected, CapabilityAI)
@@ -248,7 +249,7 @@ func TestGenerateComposesOnlySelectedBackendModules(t *testing.T) {
 			t.Errorf("%s includes root-only configuration aggregate: %v", selected, err)
 		}
 		for _, id := range []CapabilityID{
-			CapabilityAgent, CapabilityFiles, CapabilityClients, CapabilityCatalog, CapabilityTransactions,
+			CapabilityAgent, CapabilityFiles, CapabilityClients, CapabilityCatalog, CapabilityTransactions, CapabilityFinance,
 		} {
 			modulePath := "appmodules/" + strings.ToLower(string(id))
 			included := strings.Contains(string(composition), modulePath)
@@ -403,6 +404,10 @@ func TestGenerateComposesOnlySelectedBackendModules(t *testing.T) {
 			{CapabilityCatalog, "internal/appmodules/catalog", false},
 			{CapabilityCatalog, "internal/scheduling/catalog", false},
 			{CapabilityTransactions, "internal/appmodules/transactions", false},
+			{CapabilityFinance, "internal/appmodules/finance", false},
+			{CapabilityFinance, "internal/finance", false},
+			{CapabilityFinance, "internal/uiapi/finance_accounts.go", false},
+			{CapabilityFinance, "frontend/src/routes/workspaces/$workspaceId/finance/accounts/index.tsx", false},
 			{CapabilityAgent, "internal/mcpserver", false},
 			{CapabilityFiles, "internal/files", false},
 			{CapabilityClients, "internal/clients", false},
@@ -466,6 +471,10 @@ func TestGenerateOmitsOptionalCapabilityFilesAndReferences(t *testing.T) {
 		"internal/appmodules/clients",
 		"internal/appmodules/catalog",
 		"internal/appmodules/transactions",
+		"internal/appmodules/finance",
+		"internal/finance",
+		"internal/uiapi/finance_accounts.go",
+		"frontend/src/routes/workspaces/$workspaceId/finance/accounts",
 		"internal/appmodules/ai",
 		"internal/workspaceai",
 		"internal/mcpserver",

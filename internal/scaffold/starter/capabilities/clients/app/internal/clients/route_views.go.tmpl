@@ -68,6 +68,8 @@ type clientDetailContextView struct {
 	Locale                string                          `json:"locale"`
 	Client                clientDetailClientView          `json:"client"`
 	CanUpdate             bool                            `json:"canUpdate"`
+	EmailVerification     EmailVerificationStatus         `json:"emailVerification"`
+	CanVerifyEmail        bool                            `json:"canVerifyEmail"`
 	CanArchive            bool                            `json:"canArchive"`
 	CanRestore            bool                            `json:"canRestore"`
 	CanManageFields       bool                            `json:"canManageFields"`
@@ -470,10 +472,17 @@ func (s *Service) privateUIClientDetailContext(ctx context.Context, ex usecases.
 	} else if !errors.Is(onboardingErr, identity.ErrForbidden) && !errors.Is(onboardingErr, ErrNotFound) {
 		return clientDetailContextView{}, onboardingErr
 	}
-{{end}}	for _, fact := range []struct {
+{{end}}
+	verification, err := s.EmailVerification(ctx, ex.Actor, ex.WorkspaceID, client.ID)
+	if err != nil {
+		return clientDetailContextView{}, err
+	}
+	result.EmailVerification = verification
+	for _, fact := range []struct {
 		permission identity.Permission
 		field      *bool
 	}{
+		{clientEmailVerify, &result.CanVerifyEmail},
 		{identity.Permission("clients:update"), &result.CanUpdate},
 		{identity.Permission("clients:archive"), &result.CanArchive},
 		{identity.Permission("clients:restore"), &result.CanRestore},

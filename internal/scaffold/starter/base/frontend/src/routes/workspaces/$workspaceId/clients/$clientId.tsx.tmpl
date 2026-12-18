@@ -8,7 +8,7 @@ import { Input as ShadcnInput } from '../../../../components/ui/input'
 import { DateInput } from '../../../../components/ui/date-input'
 import { NumberInput } from '../../../../components/ui/number-input'
 import { Textarea } from '../../../../components/ui/textarea'
-import { buttonVariants } from '../../../../components/ui/button'
+import { Button, buttonVariants } from '../../../../components/ui/button'
 import { Checkbox } from '../../../../components/ui/checkbox'
 {{if .Onboarding}}import { ClientOnboardingChecklist } from '../../../../components/ClientOnboardingChecklist'
 {{end}}
@@ -316,6 +316,40 @@ function ClientDetailPage() {
             onSave={(value) => run(() => updateClientField({ data: { workspaceId, clientId, csrf, body: { field: 'phone', value, version } } }), 'field')}
           />
         </dl>
+        {context.emailVerification ? (
+          <div className="mt-4">
+            <p role="status">
+              {context.emailVerification.verified
+                ? context.emailVerification.method === 'attestation'
+                  ? (locale === 'es' ? 'Correo verificado por declaración del personal.' : 'Email verified by staff attestation.')
+                  : (locale === 'es' ? 'Correo verificado mediante código.' : 'Email verified by code.')
+                : context.emailVerification.challengeState === 'expired'
+                  ? (locale === 'es' ? 'Correo sin verificar. El código venció.' : 'Email unverified. The code expired.')
+                  : context.emailVerification.challengeState === 'pending'
+                    ? (locale === 'es' ? 'Correo sin verificar. Código pendiente.' : 'Email unverified. Code pending.')
+                    : (locale === 'es' ? 'Correo sin verificar.' : 'Email unverified.')}
+            </p>
+            {context.canVerifyEmail && context.client.email && !archived ? (
+              <div className="mt-3 space-y-3">
+                <form method="post" action={native.actionPath}>
+                  <input type="hidden" name="csrf" value={csrf} />
+                  <input type="hidden" name="locale" value={locale} />
+                  <input type="hidden" name="operation" value="verify-send" />
+                  <Button type="submit" variant="secondary">{locale === 'es' ? 'Enviar código de verificación' : 'Send verification code'}</Button>
+                </form>
+                <form method="post" action={native.actionPath} className="space-y-2">
+                  <input type="hidden" name="csrf" value={csrf} />
+                  <input type="hidden" name="locale" value={locale} />
+                  <input type="hidden" name="operation" value="verify-attest" />
+                  <label htmlFor="email-attestation-evidence" className="block">{locale === 'es' ? 'Referencia de la evidencia' : 'Evidence reference'}</label>
+                  <input id="email-attestation-evidence" name="evidence" required maxLength={1000} className="min-h-11 w-full rounded-md border border-input bg-background px-3" />
+                  <p>{locale === 'es' ? 'La declaración del personal no es una prueba independiente de identidad.' : 'Staff attestation is not independent proof of identity.'}</p>
+                  <Button type="submit" variant="secondary">{locale === 'es' ? 'Registrar declaración' : 'Record staff attestation'}</Button>
+                </form>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
         <div className="mt-6">
           <h3 className="text-sm font-semibold">{labels.notes}</h3>
           <NotesField
