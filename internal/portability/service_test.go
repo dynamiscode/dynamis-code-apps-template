@@ -474,19 +474,32 @@ func TestEngagementExportRequiresVisibleValidStages(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	data, err := exporter.Export(ctx, scoped, owner.WorkspaceID, identity.AuditContext{})
+	if _, err := exporter.Export(ctx, scoped, owner.WorkspaceID, identity.AuditContext{}); !errors.Is(err, identity.ErrForbidden) {
+		t.Fatalf("hidden foreign agreement file: %v", err)
+	}
+	localFile := insert(`INSERT INTO files (workspace_id, owner_user_id, object_key, original_name, size, status, created_at, updated_at) VALUES (?, ?, 'local-file', 'document.txt', 1, 'ready', ?, ?) RETURNING id`, owner.WorkspaceID, owner.UserID, now, now)
+	if _, err := db.ExecContext(ctx, `UPDATE engagements SET agreement_file_id = ? WHERE id = ?`, localFile, engagement); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := exporter.Export(ctx, scoped, owner.WorkspaceID, identity.AuditContext{}); !errors.Is(err, identity.ErrForbidden) {
+		t.Fatalf("hidden agreement file: %v", err)
+	}
+	data, err := exporter.Export(ctx, actor, owner.WorkspaceID, identity.AuditContext{})
 	if err != nil {
-		t.Fatalf("redacted agreement file: %v", err)
+		t.Fatalf("visible agreement file: %v", err)
 	}
 	var result Export
 	if err := json.Unmarshal(data, &result); err != nil {
 		t.Fatal(err)
 	}
-	if len(result.Engagements) != 1 || result.Engagements[0].AgreementFileID != nil {
-		t.Fatalf("agreement file not redacted: %+v", result.Engagements)
+	if len(result.Engagements) != 1 || result.Engagements[0].AgreementFileID == nil || *result.Engagements[0].AgreementFileID != id.EncodeKey(id.TypeFile, localFile) {
+		t.Fatalf("visible agreement file: %+v", result.Engagements)
 	}
 	if _, err := db.ExecContext(ctx, `UPDATE engagements SET agreement_file_id = NULL WHERE id = ?`, engagement); err != nil {
 		t.Fatal(err)
+	}
+	if _, err := exporter.Export(ctx, scoped, owner.WorkspaceID, identity.AuditContext{}); err != nil {
+		t.Fatalf("absent agreement file: %v", err)
 	}
 	// Simulate legacy rows written without the composite workspace foreign keys.
 	if _, err := db.ExecContext(ctx, `PRAGMA foreign_keys = OFF`); err != nil {

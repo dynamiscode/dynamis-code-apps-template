@@ -316,9 +316,10 @@ func (s *Service) Export(
 			if !membersRead && e.AssigneeID != nil && *e.AssigneeID != actor.UserID {
 				e.AssigneeID = nil
 			}
-			if !fileRead {
-				e.AgreementFileID = nil
-			} else if e.AgreementFileID != nil {
+			if e.AgreementFileID != nil {
+				if !fileRead {
+					return nil, identity.ErrForbidden
+				}
 				key, err := id.DecodeKey(id.TypeFile, *e.AgreementFileID)
 				if err != nil {
 					return nil, identity.ErrForbidden

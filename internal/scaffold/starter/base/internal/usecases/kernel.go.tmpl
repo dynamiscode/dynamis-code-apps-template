@@ -337,13 +337,16 @@ func (k *Kernel) authorize(ctx context.Context, descriptor *Descriptor, request 
 		}
 		for _, permission := range descriptor.Permissions {
 			plan, err := k.authorizer.PlanResourceAccess(ctx, request.Actor, request.WorkspaceID, permission)
-			if err != nil {
+			if errors.Is(err, identity.ErrForbidden) {
 				if recovery, ok := k.authorizer.(OwnerRecoveryAuthorizer); ok {
 					plan, err = recovery.PlanOwnerRecoveryAccess(ctx, request.Actor, request.WorkspaceID, permission)
 				}
 			}
-			if err != nil {
+			if errors.Is(err, identity.ErrForbidden) {
 				return Execution{}, fmt.Errorf("%w: %v", ErrForbidden, err)
+			}
+			if err != nil {
+				return Execution{}, err
 			}
 			execution.Plans[permission] = plan
 		}
