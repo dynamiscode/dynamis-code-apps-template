@@ -28,12 +28,13 @@ type Input struct {
 
 type templateData struct {
 	Input
-	Agent        bool
-	Files        bool
-	Clients      bool
-	Catalog      bool
-	Transactions bool
-	AI           bool
+	Agent         bool
+	Files         bool
+	Clients       bool
+	Catalog       bool
+	GroupSessions bool
+	Transactions  bool
+	AI            bool
 }
 
 type templateLock struct {
@@ -133,6 +134,8 @@ func materialize(ctx context.Context, destination string, input Input, selected 
 			data.Clients = true
 		case CapabilityCatalog:
 			data.Catalog = true
+		case CapabilityGroupSessions:
+			data.GroupSessions = true
 		case CapabilityTransactions:
 			data.Transactions = true
 		case CapabilityAI:

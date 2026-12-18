@@ -36,6 +36,8 @@ import type {
   WorkspaceSchedulingContext,
 } from '../../../server/private-ui-types'
 import { handleSchedulingCreate } from '../../../server/scheduling-form'
+import { loadGroupRoster } from '../../../server/group-scheduling'
+import { GroupSessionCreate, GroupSessionDetail } from '../../../components/GroupSessionViews'
 import { withCommonLabels, useLabels } from '../../../lib/locale'
 import { RoutePending, RouteError, InvalidIdScreen } from '../../../lib/route-boundaries'
 import { goToLogin, throwSignedOut } from '../../../lib/auth-redirects'
@@ -79,7 +81,7 @@ const LABELS = withCommonLabels({
   notFound: 'That resource or booking could not be found. The schedule has been refreshed.',
   forbidden: 'You do not have permission to make this change.',
   failure: 'The scheduling request could not be completed. Review the current schedule and try again.',
-  resourceId: 'Resource ID',
+  resourceId: 'Resource ID', groupCreate: 'Create session', groupDetails: 'Session details', groupFull: 'Full', groupRemaining: 'Remaining', groupConfirmed: 'Confirmed', groupCapacity: 'Capacity',
 }, {
   title: 'Recursos reservables',
   signedOut: 'Inicia sesión para ver la agenda.',
@@ -113,7 +115,7 @@ const LABELS = withCommonLabels({
   notFound: 'No se encontró ese recurso o reserva. La agenda se ha actualizado.',
   forbidden: 'No tienes permiso para hacer este cambio.',
   failure: 'La solicitud de agenda no se pudo completar. Revisa la agenda actual e inténtalo de nuevo.',
-  resourceId: 'ID del recurso',
+  resourceId: 'ID del recurso', groupCreate: 'Crear sesión', groupDetails: 'Detalles de la sesión', groupFull: 'Completa', groupRemaining: 'Disponibles', groupConfirmed: 'Confirmadas', groupCapacity: 'Capacidad',
 })
 
 
@@ -121,9 +123,10 @@ const LABELS = withCommonLabels({
 
 export const Route = createFileRoute('/workspaces/$workspaceId/scheduling')({
   server: { handlers: { POST: ({ request, params }) => handleSchedulingCreate(request, params.workspaceId) } },
-  validateSearch: z.object({ saved: z.literal('1').optional().catch(undefined).prefault(undefined) }),
+  validateSearch: z.object({ saved: z.literal('1').optional().catch(undefined).prefault(undefined), groupResource: z.string().optional(), groupSession: z.string().optional() }),
+  loaderDeps: ({ search }) => ({ groupSession: search.groupSession }),
   head: () => ({ meta: [{ title: 'Bookable resources' }] }),
-  loader: async ({ params, context }) => {
+  loader: async ({ params, context, deps }) => {
     const workspaceId = parseRouteId(params.workspaceId)
     const returnTo = `/workspaces/${encodeURIComponent(params.workspaceId)}/scheduling`
     if (workspaceId === null) return { status: 'denied' as const }
@@ -133,7 +136,9 @@ export const Route = createFileRoute('/workspaces/$workspaceId/scheduling')({
     if (result.status === 'signed-out') {
       throwSignedOut({ returnTo })
     }
-    return result
+    const visible = result.status === 'ok' && result.context.resources.some((resource) => resource.bookings.some((booking) => booking.id === deps.groupSession && booking.status === 'group'))
+    const roster = visible && deps.groupSession ? await loadGroupRoster({ data: { workspaceId, bookingId: deps.groupSession } }) : null
+    return { ...result, roster }
   },
   pendingComponent: RoutePending,
   errorComponent: ({ error, reset }) => <RouteError title="Something went wrong" message={error instanceof Error && error.message ? error.message : 'Unable to load this page. Please try again.'} onReset={reset} />,
@@ -177,6 +182,7 @@ function SchedulingStatusView({ data }: { data: WorkspaceSchedulingView }) {
 function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
   const params = Route.useParams()
   const search = Route.useSearch()
+  const loaderData = Route.useLoaderData()
   // QUERY-10: useSuspenseQuery over the same options the loader prefetched
   // via queryClient.query (mandatory, awaited). Hydration-safe by
   // construction: on SSR the loader await fills the dehydrated entry before
@@ -377,8 +383,20 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
   const engagements = context?.engagements ?? []
   const resources = context?.resources ?? []
   const zone = context?.timeZone ?? ''
+  const base = `/workspaces/${encodeURIComponent(params.workspaceId)}/scheduling`
+  const selectedResource = resources.find((resource) => resource.id === search.groupResource)
+  const selectedSessionResource = resources.find((resource) => resource.bookings.some((booking) => booking.id === search.groupSession && booking.status === 'group'))
+  const selectedSession = selectedSessionResource?.bookings.find((booking) => booking.id === search.groupSession)
 
-  
+  if (search.groupResource) {
+    if (!context?.canCreateGroup || !selectedResource) return <InvalidIdScreen title={labels.denied} body={labels.deniedBody} />
+    return <GroupSessionCreate base={base} csrf={csrf} zone={zone} resource={selectedResource} entries={entries} />
+  }
+  if (search.groupSession) {
+    if (!selectedSessionResource || !selectedSession || !('roster' in loaderData) || !loaderData.roster) return <InvalidIdScreen title={labels.denied} body={labels.deniedBody} />
+    return <GroupSessionDetail base={base} csrf={csrf} zone={zone} resource={selectedSessionResource} booking={selectedSession} roster={loaderData.roster} canUpdate={Boolean(context?.canUpdateBooking)} />
+  }
+
   const memberOptions: ListData = [
     { value: '', label: labels.noUser },
     ...members.map((member) => ({ value: member.id, label: member.email })),
@@ -560,8 +578,9 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
                           {resource.bookings.map((booking) => (
                             <li key={booking.id} className="flex flex-col gap-2">
                               <p className="break-words">
-                                {booking.startLabel}–{booking.endLabel}: {booking.entryName} ({booking.status})
+                                {booking.startLabel}–{booking.endLabel}: {booking.entryName} {booking.status === 'group' ? `(${labels.groupConfirmed}: ${booking.confirmed ?? 0}; ${labels.groupCapacity}: ${booking.capacity ?? 0}; ${(booking.confirmed ?? 0) >= (booking.capacity ?? 0) ? labels.groupFull : labels.groupRemaining + ': ' + ((booking.capacity ?? 0) - (booking.confirmed ?? 0))}; ${zone})` : `(${booking.status})`}
                               </p>
+                              {booking.status === 'group' ? <a className="text-primary underline" href={`${base}?groupSession=${encodeURIComponent(booking.id)}`}>{labels.groupDetails}</a> : null}
                               {booking.history.length > 0 ? (
                                 <Collapsible
                                   trigger={labels.history}
@@ -602,7 +621,7 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
                                   onMove={moveMutation.mutate}
                                 />
                               ) : null}
-                              {context.canUpdateBooking && context.canChangeEngagement && engagements.length > 0 && enabled ? (
+                              {booking.status !== 'group' && context.canUpdateBooking && context.canChangeEngagement && engagements.length > 0 && enabled ? (
                                 <LinkBookingForm
                                   action={`/workspaces/${encodeURIComponent(params.workspaceId)}/scheduling`}
                                   workspaceId={workspaceId}
@@ -636,6 +655,8 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
                       )}
                     </section>
                   ) : null}
+
+                  {context.canCreateGroup && enabled ? <a href={`${base}?groupResource=${encodeURIComponent(resource.id)}`} className={buttonVariants({ variant: 'secondary', className: 'min-h-11 w-fit' })}>{labels.groupCreate}</a> : null}
 
                   {canCreateBooking ? (
                     <>

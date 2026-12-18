@@ -183,6 +183,8 @@ type schedulingBookingJSON struct {
 	History         []schedulingMoveJSON `json:"history"`
 	CanMove         bool                 `json:"canMove"`
 	CanStatus       bool                 `json:"canStatus"`
+	Capacity        *int                 `json:"capacity,omitempty"`
+	Confirmed       *int                 `json:"confirmed,omitempty"`
 }
 
 type schedulingResourceJSON struct {
@@ -221,6 +223,7 @@ type schedulingContextJSON struct {
 	CanReadHours        bool                             `json:"canReadHours"`
 	CanReadBookings     bool                             `json:"canReadBookings"`
 	CanCreateBooking    bool                             `json:"canCreateBooking"`
+	CanCreateGroup      bool                             `json:"canCreateGroup"`
 	CanUpdateBooking    bool                             `json:"canUpdateBooking"`
 	CanChangeEngagement bool                             `json:"canChangeEngagement"`
 	CanReadMembers      bool                             `json:"canReadMembers"`
@@ -443,7 +446,23 @@ func (h *Handler) schedulingContext(w http.ResponseWriter, r *http.Request) {
 				resourcesJSON = append(resourcesJSON, row)
 				break
 			}
+			groupSessions := map[catalogscheduling.BookingID]catalogscheduling.GroupSession{}
+			if h.groupScheduling != nil {
+				sessions, _, err := h.groupScheduling.GroupSchedule(ctx, principal, workspaceID, resource.ID)
+				if err != nil && !errors.Is(err, identity.ErrForbidden) {
+					h.schedulingProblem(w, r, err)
+					return
+				}
+				for _, session := range sessions {
+					groupSessions[session.ID] = session
+				}
+			}
 			for _, booking := range bookings {
+				if booking.Status == "group" {
+					if _, ok := groupSessions[booking.ID]; !ok {
+						continue
+					}
+				}
 				item := schedulingBookingJSON{
 					ID:         booking.ID.String(),
 					StartLabel: booking.Start.Format("2006-01-02 15:04"),
@@ -452,8 +471,11 @@ func (h *Handler) schedulingContext(w http.ResponseWriter, r *http.Request) {
 					EntryName:  booking.EntryName,
 					Status:     string(booking.Status),
 					History:    []schedulingMoveJSON{},
-					CanMove:    facts[permissionBookingsUpdate] && facts[permissionWorkingHoursRead] && booking.Status != catalogscheduling.BookingCancelled && booking.Status != catalogscheduling.BookingNoShow,
+					CanMove:    facts[permissionBookingsUpdate] && facts[permissionWorkingHoursRead] && booking.Status != catalogscheduling.BookingCancelled && booking.Status != catalogscheduling.BookingNoShow && booking.Status != "group",
 					CanStatus:  facts[permissionBookingsUpdate] && booking.Status == catalogscheduling.BookingBooked,
+				}
+				if group, ok := groupSessions[booking.ID]; ok {
+					item.Capacity, item.Confirmed = &group.Capacity, &group.Confirmed
 				}
 				if booking.EngagementID != nil {
 					item.EngagementID = booking.EngagementID.String()
@@ -497,6 +519,8 @@ func (h *Handler) schedulingContext(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	canCreateBooking := facts[permissionBookingsCreate] && facts[permissionBookingsRead] && facts[permissionWorkingHoursRead] && len(entries) > 0
+	clientsEnabled, clientsErr := h.identity.FeatureAvailable(ctx, workspaceID, "clients")
+	canCreateGroup := h.groupScheduling != nil && clientsErr == nil && clientsEnabled && canCreateBooking && facts[permissionSchedulingRead]
 	canUpdateResource := facts[permissionSchedulingUpdate] && facts[identity.MembersRead]
 	readOnly := !facts[permissionSchedulingCreate] && !canUpdateResource && !facts[permissionWorkingHoursUpdate] && !canCreateBooking && !facts[permissionBookingsUpdate]
 	writeJSON(w, http.StatusOK, schedulingContextJSON{
@@ -504,7 +528,7 @@ func (h *Handler) schedulingContext(w http.ResponseWriter, r *http.Request) {
 		CanReadResources: facts[permissionSchedulingRead], CanCreateResource: facts[permissionSchedulingCreate],
 		CanUpdateResource: canUpdateResource, CanUpdateHours: facts[permissionWorkingHoursUpdate],
 		CanReadHours: facts[permissionWorkingHoursRead], CanReadBookings: facts[permissionBookingsRead],
-		CanCreateBooking: canCreateBooking, CanUpdateBooking: facts[permissionBookingsUpdate],
+		CanCreateBooking: canCreateBooking, CanCreateGroup: canCreateGroup, CanUpdateBooking: facts[permissionBookingsUpdate],
 		CanChangeEngagement: canChangeEngagement, CanReadMembers: facts[identity.MembersRead],
 		ReadOnly: readOnly, Resources: resourcesJSON, Members: membersJSON,
 		Entries: entries, Engagements: engagementsJSON,

@@ -119,6 +119,8 @@ type Handler struct {
 {{end}}
 	schedulingCatalog     schedulingCatalogService
 {{end}}
+{{if .GroupSessions}}	groupScheduling       groupSchedulingService
+{{end}}
 {{if .Clients}}
 	newClient             clientCreateService
 	clientsList           clientsListService
@@ -521,6 +523,13 @@ func newHandler(auth *identity.Service,{{if .Clients}} eng *engagement.Service,{
 {{if .Clients}}
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/scheduling/bookings/{bookingId}/engagement", h.setSchedulingBookingEngagement)
 {{end}}
+	}
+{{end}}
+{{if .GroupSessions}}	if h.groupScheduling != nil {
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/scheduling/{resourceId}/group-sessions", h.groupSchedule)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/scheduling/{resourceId}/group-sessions", h.createGroupSession)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/scheduling/group-sessions/{bookingId}/capacity", h.setGroupCapacity)
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/scheduling/group-sessions/{bookingId}/roster", h.groupRoster)
 	}
 {{end}}
 {{if .Clients}}
