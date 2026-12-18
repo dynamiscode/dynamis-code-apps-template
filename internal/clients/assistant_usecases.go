@@ -309,6 +309,7 @@ func (s *Service) AssistantUseCases() ([]*usecases.Descriptor, error) {
 			Path: clientsPrivateUIPrefix + "/clients/{clientId}/detail/timeline", SuccessStatus: http.StatusCreated,
 			DecodeRequest: decodeClientTimelineAddPrivateUIRoute,
 		}),
+		usecases.WithRecordScopedPermissions(),
 	)
 	if err != nil {
 		return nil, err

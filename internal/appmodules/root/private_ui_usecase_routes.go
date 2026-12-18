@@ -84,9 +84,6 @@ func mountUseCasePrivateUIRoutes(shared *base.Services, cfg config.RootConfig, r
 		return fmt.Errorf("register private UI use-case routes: %w", err)
 	}
 	for _, descriptor := range registry.ForSurface(usecases.SurfacePrivateUI) {
-		if !exposure.Allows(registry, descriptor, usecases.SurfacePrivateUI) {
-			continue
-		}
 		for _, binding := range descriptor.Routes() {
 			if binding.Surface != usecases.SurfacePrivateUI {
 				continue
@@ -94,6 +91,10 @@ func mountUseCasePrivateUIRoutes(shared *base.Services, cfg config.RootConfig, r
 			descriptor := descriptor
 			binding := binding
 			pattern := binding.Method + " " + binding.Path
+			if !exposure.Allows(registry, descriptor, usecases.SurfacePrivateUI) {
+				mux.Handle(pattern, http.NotFoundHandler())
+				continue
+			}
 			handler := http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 				requestID := privateUIRequestID(request)
 				writer.Header().Set("X-Request-ID", requestID)
@@ -347,14 +348,32 @@ func authorizePrivateUIPermissions(shared *base.Services, writer http.ResponseWr
 		writePrivateUIPermissionProblem(shared, writer, request, requestID, descriptor, session, workspaceID)
 		return identity.Principal{}, false
 	}
-	var principal identity.Principal
+	secret, _ := privateUISessionSecret(request)
+	principal, err := shared.Identity.AuthenticateSessionForWorkspace(request.Context(), secret, workspaceID, "")
+	if err != nil {
+		if errors.Is(err, identity.ErrMFARequired) {
+			writePrivateUIProblem(writer, requestID, http.StatusForbidden, "mfa-required", "Multi-factor authentication is required.")
+			return identity.Principal{}, false
+		}
+		writePrivateUIPermissionProblem(shared, writer, request, requestID, descriptor, session, workspaceID)
+		return identity.Principal{}, false
+	}
 	for _, permission := range permissions {
-		current, err := shared.Identity.Authorize(request.Context(), session.UserID, workspaceID, permission)
+		if descriptor.Scope == usecases.ScopeWorkspace && descriptor.RecordScopedPermissions() {
+			_, err = shared.Identity.PlanResourceAccess(request.Context(), principal, workspaceID, permission)
+		} else {
+			_, err = shared.Identity.Authorize(request.Context(), session.UserID, workspaceID, permission)
+		}
+		if err != nil && descriptor.Scope == usecases.ScopeWorkspace && descriptor.AllowsOwnerRecovery(permission) {
+			plan, recoveryErr := shared.Identity.PlanOwnerRecoveryAccess(request.Context(), principal, workspaceID, permission)
+			if recoveryErr == nil && plan.Allows(identity.ResourceAttributes{}) {
+				err = nil
+			}
+		}
 		if err != nil {
 			writePrivateUIPermissionProblem(shared, writer, request, requestID, descriptor, session, workspaceID)
 			return identity.Principal{}, false
 		}
-		principal = current
 	}
 	return principal, true
 }
