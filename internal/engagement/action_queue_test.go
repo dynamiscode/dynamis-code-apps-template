@@ -65,6 +65,16 @@ func TestActionQueue(t *testing.T) {
 			}
 		}
 	}
+	home, err := svc.ClientDetailHome(ctx, owner, boot.WorkspaceID, client.ID)
+	if err != nil || len(home.Engagements) != 5 {
+		t.Fatalf("client engagement context = %+v, %v", home, err)
+	}
+	if home.Engagements[0].ID != ids[1].String() || home.Engagements[1].ID != ids[0].String() || !home.Engagements[0].Open || home.Engagements[2].Open {
+		t.Fatalf("client engagement order = %+v", home.Engagements)
+	}
+	if got := home.Engagements[0]; got.NextActionText != "Action" || got.NextActionDueDate != dates[1] || got.NextActionOwner != "owner@example.com" {
+		t.Fatalf("client action context = %+v", got)
+	}
 	if err := svc.ArchiveStage(ctx, owner, boot.WorkspaceID, open.ID, identity.AuditContext{}); err != nil {
 		t.Fatal(err)
 	}

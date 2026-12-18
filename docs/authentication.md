@@ -3,6 +3,10 @@
 Identity is global. Workspace authority comes only from an active membership;
 instance administration never grants workspace access.
 
+[Decision 0033](decisions/0033-customer-public-access.md) approves a separate,
+planned customer-to-client grant. It is not workspace membership and does not
+grant ordinary workspace authority.
+
 ## First owner
 
 Bootstrap runs once and creates the first user, workspace, and owner membership
@@ -175,6 +179,14 @@ outside the current webhook-focused background-job slice.
 OIDC sessions retain only the provider identifier. Revocation returns that
 identifier so the web layer can also use the provider's discovered logout
 endpoint when available.
+
+## Client email verification limits
+
+Client email verification is separate from account email verification. A workspace
+can issue at most three verification challenges for one client per hour. It can
+process at most 20 code redemption attempts per UTC minute across all clients.
+A single source can use that shared limit and temporarily block other clients.
+The limit does not distinguish sources or prevent distributed abuse.
 
 ## Workspace permissions
 

@@ -7,4 +7,6 @@ const (
 	MigrationCatalogID           = "90700a5c-1541-42b5-b18d-7be054e90bb7"
 	MigrationCatalogCurrenciesID = "ded896e0-c942-47e7-86aa-8bf25cf8dce0"
 	MigrationTransactionsID      = "cb3f0c0c-154c-45a7-8e85-ba634ef71ba9"
+	MigrationFinanceID           = "38348a35-2142-4377-9a7e-82ed0288a950"
+	MigrationInventoryID         = "7d15de45-0427-4449-8000-000000000310"
 )

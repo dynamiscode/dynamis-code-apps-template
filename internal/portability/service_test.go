@@ -15,6 +15,12 @@ import (
 	"example.com/dynamis-code/apps-template/internal/platform/id"
 )
 
+type sourceFunc func(context.Context, *sql.Tx, identity.Principal, identity.WorkspaceID, int) (map[string]any, int, error)
+
+func (source sourceFunc) ExportSection(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspace identity.WorkspaceID, limit int) (map[string]any, int, error) {
+	return source(ctx, tx, actor, workspace, limit)
+}
+
 type clientSourceFunc func(context.Context, *sql.Tx, identity.Principal, identity.WorkspaceID, int) (ClientExport, error)
 
 func (source clientSourceFunc) ExportClients(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspace identity.WorkspaceID, limit int) (ClientExport, error) {
@@ -65,6 +71,47 @@ func TestClientSourceCanBeAttachedAfterCoreComposition(t *testing.T) {
 	}
 	if result.ClientExport == nil || len(result.Clients) != 1 || result.Clients[0].DisplayName != "Ada" {
 		t.Fatalf("export client section = %+v", result.ClientExport)
+	}
+
+	// Reset the synthetic audit history so each boundary sees the same snapshot.
+	clearAudit := func() {
+		t.Helper()
+		if _, err := db.ExecContext(ctx, `DELETE FROM audit_events WHERE event_type = 'workspace.exported'`); err != nil {
+			t.Fatal(err)
+		}
+	}
+	clearAudit()
+	service.now = func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) }
+	service.maxRecords = 1000
+	service.maxBytes = 4 << 20
+	payload := ""
+	sourceCount := 997 // workspace, member and client occupy three records.
+	service.AddSource(sourceFunc(func(_ context.Context, _ *sql.Tx, _ identity.Principal, _ identity.WorkspaceID, limit int) (map[string]any, int, error) {
+		if limit < sourceCount {
+			return nil, sourceCount, nil
+		}
+		return map[string]any{"futureRecords": payload}, sourceCount, nil
+	}))
+	baseline, err := service.Export(ctx, actor, workspaceID, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	clearAudit()
+	payload = strings.Repeat("x", (4<<20)-len(baseline))
+	exact, err := service.Export(ctx, actor, workspaceID, identity.AuditContext{})
+	if err != nil || len(exact) != 4<<20 {
+		t.Fatalf("exact 1000-record, 4 MiB export: bytes=%d err=%v", len(exact), err)
+	}
+	clearAudit()
+	payload += "x"
+	if partial, err := service.Export(ctx, actor, workspaceID, identity.AuditContext{}); !errors.Is(err, ErrLimit) || partial != nil {
+		t.Fatalf("one byte over limit: bytes=%d err=%v", len(partial), err)
+	}
+	clearAudit()
+	payload = ""
+	sourceCount++
+	if partial, err := service.Export(ctx, actor, workspaceID, identity.AuditContext{}); !errors.Is(err, ErrLimit) || partial != nil {
+		t.Fatalf("1001 records: bytes=%d err=%v", len(partial), err)
 	}
 }
 
@@ -182,7 +229,7 @@ func runExportContract(t *testing.T, db *sql.DB, driver config.DatabaseDriver) {
 	if err := json.Unmarshal(encoded, &keys); err != nil {
 		t.Fatal(err)
 	}
-	for _, key := range []string{"clients", "clientFields", "clientFieldOptions", "engagements", "engagementNextActions", "engagementActionHistory", "engagementStageHistory"} {
+	for _, key := range []string{"clients", "clientTimeline", "clientFields", "clientFieldOptions", "engagements", "engagementNextActions", "engagementActionHistory", "engagementStageHistory"} {
 		if _, ok := keys[key]; ok {
 			t.Fatalf("export without a client source has key %q", key)
 		}
@@ -356,6 +403,120 @@ func TestScopedExportRequiresOnlyExportAndRedactsAudit(t *testing.T) {
 	}
 	if _, err := exporter.Export(ctx, actor, owner.WorkspaceID, identity.AuditContext{}); !errors.Is(err, identity.ErrForbidden) {
 		t.Fatalf("export after membership removal: %v", err)
+	}
+}
+
+func TestEngagementExportRequiresVisibleValidStages(t *testing.T) {
+	ctx := context.Background()
+	db, err := database.Open(ctx, config.Database{Driver: config.SQLite, SQLitePath: ":memory:", MaxOpenConns: 1, MaxIdleConns: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	if err := database.Migrate(ctx, db, config.SQLite); err != nil {
+		t.Fatal(err)
+	}
+	auth, err := identity.NewService(db, config.SQLite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner, err := auth.BootstrapFirstOwner(ctx, identity.BootstrapInput{Email: "stages-export@example.com", Password: "long-enough-password", WorkspaceName: "Test"}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	actor, err := auth.Authorize(ctx, owner.UserID, owner.WorkspaceID, identity.WorkspaceRead)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	insert := func(query string, args ...any) int64 {
+		t.Helper()
+		var key int64
+		if err := db.QueryRowContext(ctx, query, args...).Scan(&key); err != nil {
+			t.Fatal(err)
+		}
+		return key
+	}
+	stage := insert(`INSERT INTO engagement_stages (workspace_id, name, kind, position) VALUES (?, 'Open', 'open', 1) RETURNING id`, owner.WorkspaceID)
+	client := insert(`INSERT INTO clients (workspace_id, created_by_user_id, display_name, version, created_at, updated_at) VALUES (?, ?, 'Client', 1, ?, ?) RETURNING id`, owner.WorkspaceID, owner.UserID, now, now)
+	engagement := insert(`INSERT INTO engagements (workspace_id, client_id, stage_id) VALUES (?, ?, ?) RETURNING id`, owner.WorkspaceID, client, stage)
+	otherWorkspace := insert(`INSERT INTO workspaces (name, locale, created_at) VALUES ('Other', 'en', ?) RETURNING id`, now)
+	otherStage := insert(`INSERT INTO engagement_stages (workspace_id, name, kind, position) VALUES (?, 'Other', 'open', 1) RETURNING id`, otherWorkspace)
+	source := clientSourceFunc(func(context.Context, *sql.Tx, identity.Principal, identity.WorkspaceID, int) (ClientExport, error) {
+		return ClientExport{}, nil
+	})
+	exporter := NewService(db, config.SQLite, auth, 100, 1<<20, source)
+	if _, err := exporter.Export(ctx, actor, owner.WorkspaceID, identity.AuditContext{}); err != nil {
+		t.Fatalf("valid stage: %v", err)
+	}
+	token, err := auth.CreateAPIToken(ctx, actor, "no stages", []identity.Permission{"exports:create", "clients:read", "engagements:read"}, nil, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	scoped, err := auth.AuthenticateAPIToken(ctx, token.Secret, "exports:create", identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := exporter.Export(ctx, scoped, owner.WorkspaceID, identity.AuditContext{}); !errors.Is(err, identity.ErrForbidden) {
+		t.Fatalf("hidden stage: %v", err)
+	}
+	foreignFile := insert(`INSERT INTO files (workspace_id, owner_user_id, object_key, original_name, size, status, created_at, updated_at) VALUES (?, ?, 'foreign-file', 'document.txt', 1, 'ready', ?, ?) RETURNING id`, otherWorkspace, owner.UserID, now, now)
+	if _, err := db.ExecContext(ctx, `UPDATE engagements SET agreement_file_id = ? WHERE id = ?`, foreignFile, engagement); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := exporter.Export(ctx, actor, owner.WorkspaceID, identity.AuditContext{}); !errors.Is(err, identity.ErrForbidden) {
+		t.Fatalf("foreign agreement file: %v", err)
+	}
+	if err := auth.UpdateAPITokenScopes(ctx, actor, token.ID, []identity.Permission{"exports:create", "clients:read", "engagements:read", "engagement_stages:read"}, identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	scoped, err = auth.AuthenticateAPIToken(ctx, token.Secret, "exports:create", identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := exporter.Export(ctx, scoped, owner.WorkspaceID, identity.AuditContext{}); !errors.Is(err, identity.ErrForbidden) {
+		t.Fatalf("hidden foreign agreement file: %v", err)
+	}
+	localFile := insert(`INSERT INTO files (workspace_id, owner_user_id, object_key, original_name, size, status, created_at, updated_at) VALUES (?, ?, 'local-file', 'document.txt', 1, 'ready', ?, ?) RETURNING id`, owner.WorkspaceID, owner.UserID, now, now)
+	if _, err := db.ExecContext(ctx, `UPDATE engagements SET agreement_file_id = ? WHERE id = ?`, localFile, engagement); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := exporter.Export(ctx, scoped, owner.WorkspaceID, identity.AuditContext{}); !errors.Is(err, identity.ErrForbidden) {
+		t.Fatalf("hidden agreement file: %v", err)
+	}
+	data, err := exporter.Export(ctx, actor, owner.WorkspaceID, identity.AuditContext{})
+	if err != nil {
+		t.Fatalf("visible agreement file: %v", err)
+	}
+	var result Export
+	if err := json.Unmarshal(data, &result); err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Engagements) != 1 || result.Engagements[0].AgreementFileID == nil || *result.Engagements[0].AgreementFileID != id.EncodeKey(id.TypeFile, localFile) {
+		t.Fatalf("visible agreement file: %+v", result.Engagements)
+	}
+	if _, err := db.ExecContext(ctx, `UPDATE engagements SET agreement_file_id = NULL WHERE id = ?`, engagement); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := exporter.Export(ctx, scoped, owner.WorkspaceID, identity.AuditContext{}); err != nil {
+		t.Fatalf("absent agreement file: %v", err)
+	}
+	// Simulate legacy rows written without the composite workspace foreign keys.
+	if _, err := db.ExecContext(ctx, `PRAGMA foreign_keys = OFF`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx, `UPDATE engagements SET stage_id = ? WHERE id = ?`, otherStage, engagement); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := exporter.Export(ctx, actor, owner.WorkspaceID, identity.AuditContext{}); !errors.Is(err, identity.ErrForbidden) {
+		t.Fatalf("foreign stage: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `UPDATE engagements SET stage_id = ? WHERE id = ?`, stage, engagement); err != nil {
+		t.Fatal(err)
+	}
+	insert(`INSERT INTO engagement_stage_history (workspace_id, engagement_id, actor_user_id, from_stage_id, to_stage_id, created_at) VALUES (?, ?, ?, ?, ?, ?) RETURNING id`, owner.WorkspaceID, engagement, owner.UserID, otherStage, stage, now)
+	if _, err := exporter.Export(ctx, actor, owner.WorkspaceID, identity.AuditContext{}); !errors.Is(err, identity.ErrForbidden) {
+		t.Fatalf("foreign history stage: %v", err)
 	}
 }
 

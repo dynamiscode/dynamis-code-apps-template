@@ -64,6 +64,7 @@ type transactionEntryJSON struct {
 	Description       string `json:"description"`
 	Direction         string `json:"direction"`
 	AmountMinor       int64  `json:"amountMinor"`
+	AmountMinorExact  string `json:"amountMinorExact"`
 	AmountFormatted   string `json:"amountFormatted"`
 	Currency          string `json:"currency"`
 	PaymentMethod     string `json:"paymentMethod"`
@@ -114,10 +115,11 @@ type transactionClientOptionJSON struct {
 }
 
 type transactionSummaryJSON struct {
-	Currency    string `json:"currency"`
-	Direction   string `json:"direction"`
-	Count       int64  `json:"count"`
-	AmountMinor int64  `json:"amountMinor"`
+	Currency        string `json:"currency"`
+	Direction       string `json:"direction"`
+	Count           int64  `json:"count"`
+	AmountMinor     int64  `json:"amountMinor"`
+	AmountFormatted string `json:"amountFormatted"`
 }
 
 type transactionsContextJSON struct {
@@ -205,7 +207,7 @@ func txnLocale(h *Handler, r *http.Request, session identity.Session, workspaceI
 func (h *Handler) txnEntryJSON(r *http.Request, principal identity.Principal, workspaceID identity.WorkspaceID, entry transactions.Entry, locale string, clientNames map[clients.ClientID]string, memberNames map[identity.UserID]string, refundCounts map[transactions.EntryID]int, updatePlan, voidPlan identity.ResourceAccessPlan, hasUpdate, hasVoid bool, detailOnly bool) transactionEntryJSON {
 	out := transactionEntryJSON{
 		ID: entry.ID.String(), Revision: entry.Revision, Description: entry.Description,
-		Direction: entry.Direction, AmountMinor: entry.AmountMinor,
+		Direction: entry.Direction, AmountMinor: entry.AmountMinor, AmountMinorExact: strconv.FormatInt(entry.AmountMinor, 10),
 		AmountFormatted: transactions.FormatAmount(entry.AmountMinor, entry.Currency, locale),
 		Currency:        entry.Currency, PaymentMethod: entry.PaymentMethod, PaymentMethodName: entry.PaymentMethodName,
 		OccurredOn: entry.OccurredOn, CategoryName: entry.CategoryName, Note: entry.Note,
@@ -396,7 +398,7 @@ func (h *Handler) transactionsListContext(w http.ResponseWriter, r *http.Request
 		return
 	}
 	for _, row := range summary {
-		result.Summary = append(result.Summary, transactionSummaryJSON{row.Currency, row.Direction, row.Count, row.AmountMinor})
+		result.Summary = append(result.Summary, transactionSummaryJSON{row.Currency, row.Direction, row.Count, row.AmountMinor, transactions.FormatAmount(row.AmountMinor, row.Currency, locale)})
 	}
 	facets, err := h.transactions.Facets(ctx, principal, workspaceID, q.filter)
 	if err != nil {

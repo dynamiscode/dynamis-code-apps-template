@@ -19,8 +19,13 @@ type TypeCode string
 const (
 	TypeCatalogEntry         TypeCode = "catalog_entry"
 	TypeCatalogPrice         TypeCode = "catalog_price"
+	TypeReplySource          TypeCode = "reply_source"
+	TypeReplySourceApproval  TypeCode = "reply_source_approval"
 	TypeTransactionsEntry    TypeCode = "transactions_entry"
 	TypeTransactionsCategory TypeCode = "transactions_category"
+	TypeFinanceAccount       TypeCode = "finance_account"
+	TypeFinanceMovement      TypeCode = "finance_movement"
+	TypeSupplier             TypeCode = "supplier"
 	TypeSchedulingResource   TypeCode = "scheduling_resource"
 	TypeSchedulingBooking    TypeCode = "scheduling_booking"
 	TypeItem                 TypeCode = "item"
@@ -47,6 +52,7 @@ const (
 	TypeClientFieldOption    TypeCode = "client_field_option"
 	TypeClientEvent          TypeCode = "client_event"
 	TypeClientTimelineEntry  TypeCode = "client_timeline_entry"
+	TypeReviewCase           TypeCode = "review_case"
 	TypeEngagementStage      TypeCode = "engagement_stage"
 	TypeEngagement           TypeCode = "engagement"
 )
@@ -62,12 +68,12 @@ const TypeManagementPreset TypeCode = "management_preset"
 // TypeCodes returns every registered type code.
 func TypeCodes() []TypeCode {
 	return []TypeCode{
-		TypeCatalogEntry, TypeCatalogPrice, TypeTransactionsEntry, TypeTransactionsCategory, TypeSchedulingResource, TypeSchedulingBooking, TypeItem, TypeWorkspace, TypeFile, TypeWebhook, TypeWebhookDelivery,
+		TypeCatalogEntry, TypeCatalogPrice, TypeReplySource, TypeReplySourceApproval, TypeTransactionsEntry, TypeTransactionsCategory, TypeSchedulingResource, TypeSchedulingBooking, TypeItem, TypeWorkspace, TypeFile, TypeWebhook, TypeWebhookDelivery,
 		TypeWebhookEvent, TypeJob, TypeInvitation, TypeManagedWorkspaceInvitation, TypeManagedGrantProposal, TypeManagementPreset, TypeMember, TypeToken,
 		TypePublicLink, TypeSCIMToken, TypeOAuthClient, TypeOAuthGrant, TypeItemEvent,
 		TypeNotification, TypeMFAPasskey, TypeAuditEvent, TypeUser,
-		TypeClient, TypeClientField, TypeClientFieldOption, TypeClientEvent, TypeClientTimelineEntry, TypeEngagementStage, TypeEngagement,
-		TypeAIConversation, TypeAIMessage, TypeAIRun, TypeAIApproval,
+		TypeClient, TypeClientField, TypeClientFieldOption, TypeClientEvent, TypeClientTimelineEntry, TypeReviewCase, TypeEngagementStage, TypeEngagement,
+		TypeAIConversation, TypeAIMessage, TypeAIRun, TypeAIApproval, TypeFinanceAccount, TypeFinanceMovement, TypeSupplier,
 	}
 }
 

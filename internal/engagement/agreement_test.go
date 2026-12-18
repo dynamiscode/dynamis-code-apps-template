@@ -96,6 +96,37 @@ func TestAgreementCanBeRecordedAndCleared(t *testing.T) {
 	if err != nil || !got.Agreement.Recorded || got.Agreement.FileID != shortID {
 		t.Fatalf("recorded agreement = %+v, %v", got.Agreement, err)
 	}
+	clientService := clients.NewService(db, config.SQLite, auth, 50)
+	for _, input := range []clients.OnboardingInput{
+		{Action: "agreement", EvidenceType: "engagement", EngagementID: e.ID.String()},
+		{Action: "payment", EvidenceType: "external", EvidenceReference: "receipt 1"},
+		{Action: "activate"},
+	} {
+		if err := clientService.ChangeOnboarding(ctx, actor, boot.WorkspaceID, client.ID, input, identity.AuditContext{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := db.ExecContext(ctx, `UPDATE workspace_roles SET grants = '[{"Permission":"clients:read"},{"Permission":"onboarding:read"}]' WHERE workspace_id = ? AND id = 'agreement-updater'`, boot.WorkspaceID); err != nil {
+		t.Fatal(err)
+	}
+	limited, err := clientService.Onboarding(ctx, member, boot.WorkspaceID, client.ID)
+	if err != nil || limited.Status != "needs_review" || len(limited.History) == 0 || limited.History[0].EngagementID != "" {
+		t.Fatalf("inaccessible source exposed: %+v, %v", limited, err)
+	}
+	if err := svc.SetAgreement(ctx, actor, boot.WorkspaceID, e.ID, Agreement{Recorded: false, FileID: shortID}, identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	checklist, err := clientService.Onboarding(ctx, actor, boot.WorkspaceID, client.ID)
+	if err != nil || checklist.Status != "needs_review" {
+		t.Fatalf("revoked agreement: %+v, %v", checklist, err)
+	}
+	if err := svc.SetAgreement(ctx, actor, boot.WorkspaceID, e.ID, Agreement{Recorded: true, FileID: shortID}, identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	checklist, err = clientService.Onboarding(ctx, actor, boot.WorkspaceID, client.ID)
+	if err != nil || checklist.Status != "needs_review" {
+		t.Fatalf("restored agreement requires attestation: %+v, %v", checklist, err)
+	}
 	won, err := svc.CreateStage(ctx, actor, boot.WorkspaceID, StageInput{Name: "Won", Kind: "won"}, identity.AuditContext{})
 	if err != nil {
 		t.Fatal(err)

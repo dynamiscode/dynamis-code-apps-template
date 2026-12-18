@@ -15,14 +15,15 @@ import (
 )
 
 var (
-	ErrUnknownUseCase         = errors.New("use case is not registered")
-	ErrNotExposed             = errors.New("use case is not exposed on this surface")
-	ErrPrincipalNotAllowed    = errors.New("principal kind is not allowed for this use case")
-	ErrInvalidInput           = errors.New("use case input is invalid")
-	ErrIdempotencyKeyRequired = errors.New("use case requires an idempotency key")
-	ErrIdempotencyConflict    = errors.New("idempotency key was already used with different input")
-	ErrInvalidAuthorization   = errors.New("use case authorization is invalid")
-	ErrForbidden              = fmt.Errorf("use case forbidden: %w", identity.ErrForbidden)
+	ErrUnknownUseCase           = errors.New("use case is not registered")
+	ErrNotExposed               = errors.New("use case is not exposed on this surface")
+	ErrPrincipalNotAllowed      = errors.New("principal kind is not allowed for this use case")
+	ErrInvalidInput             = errors.New("use case input is invalid")
+	ErrIdempotencyKeyRequired   = errors.New("use case requires an idempotency key")
+	ErrIdempotencyConflict      = errors.New("idempotency key was already used with different input")
+	ErrInvalidAuthorization     = errors.New("use case authorization is invalid")
+	ErrAuthorizationUnavailable = errors.New("use case authorization unavailable")
+	ErrForbidden                = fmt.Errorf("use case forbidden: %w", identity.ErrForbidden)
 )
 
 // Authorizer resolves live role, membership, token-scope, and feature access
@@ -337,13 +338,16 @@ func (k *Kernel) authorize(ctx context.Context, descriptor *Descriptor, request 
 		}
 		for _, permission := range descriptor.Permissions {
 			plan, err := k.authorizer.PlanResourceAccess(ctx, request.Actor, request.WorkspaceID, permission)
-			if err != nil {
+			if errors.Is(err, identity.ErrForbidden) {
 				if recovery, ok := k.authorizer.(OwnerRecoveryAuthorizer); ok {
 					plan, err = recovery.PlanOwnerRecoveryAccess(ctx, request.Actor, request.WorkspaceID, permission)
 				}
 			}
-			if err != nil {
+			if errors.Is(err, identity.ErrForbidden) {
 				return Execution{}, fmt.Errorf("%w: %v", ErrForbidden, err)
+			}
+			if err != nil {
+				return Execution{}, fmt.Errorf("%w: %w", ErrAuthorizationUnavailable, err)
 			}
 			execution.Plans[permission] = plan
 		}

@@ -472,6 +472,19 @@ func TestClientDetailMutations(t *testing.T) {
 	if added.Code != http.StatusCreated {
 		t.Fatalf("add timeline = %d: %s", added.Code, added.Body.String())
 	}
+	message := `{"type":"message","direction":"incoming","channel":"email","text":"Manual message","requestKey":"request-1","correctsId":null}`
+	added = f.request(http.MethodPost, f.path()+"/timeline", message, f.secret, f.csrf)
+	if added.Code != http.StatusCreated {
+		t.Fatalf("record message = %d: %s", added.Code, added.Body.String())
+	}
+	retry := f.request(http.MethodPost, f.path()+"/timeline", message, f.secret, f.csrf)
+	if retry.Code != http.StatusCreated || retry.Body.String() != added.Body.String() {
+		t.Fatalf("retry = %d %s, first = %s", retry.Code, retry.Body.String(), added.Body.String())
+	}
+	denied := f.request(http.MethodPost, f.path()+"/timeline", message, f.reader, f.readerCSRF)
+	if denied.Code != http.StatusForbidden {
+		t.Fatalf("reader record message = %d: %s", denied.Code, denied.Body.String())
+	}
 
 	archived := f.request(http.MethodPost, f.path()+"/archive", `{}`, f.secret, f.csrf)
 	if archived.Code != http.StatusOK {

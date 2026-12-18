@@ -39,22 +39,55 @@ type ClientSource interface {
 	ExportClients(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspaceID identity.WorkspaceID, limit int) (ClientExport, error)
 }
 
+// Source contributes authorized, additive sections within the export transaction.
+type Source interface {
+	ExportSection(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspaceID identity.WorkspaceID, limit int) (map[string]any, int, error)
+}
+
 // ClientExport is the additive client section of dynamis-code.workspace/v1.
 // Its keys are documented in docs/data-lifecycle.md.
 type ClientExport struct {
-	Clients                 []ClientRecord            `json:"clients"`
-	ClientFields            []ClientField             `json:"clientFields"`
-	ClientFieldOptions      []ClientFieldOption       `json:"clientFieldOptions"`
-	Engagements             []EngagementRecord        `json:"engagements"`
-	EngagementNextActions   []EngagementNextAction    `json:"engagementNextActions"`
-	EngagementActionHistory []EngagementActionHistory `json:"engagementActionHistory"`
-	EngagementStageHistory  []EngagementStageHistory  `json:"engagementStageHistory"`
+	Clients                  []ClientRecord            `json:"clients"`
+	ClientTimeline           []ClientTimelineEntry     `json:"clientTimeline"`
+	CommunicationPreferences []CommunicationPreference `json:"communicationPreferences"`
+	ClientFields             []ClientField             `json:"clientFields"`
+	ClientFieldOptions       []ClientFieldOption       `json:"clientFieldOptions"`
+	Engagements              []EngagementRecord        `json:"engagements"`
+	EngagementNextActions    []EngagementNextAction    `json:"engagementNextActions"`
+	EngagementActionHistory  []EngagementActionHistory `json:"engagementActionHistory"`
+	EngagementStageHistory   []EngagementStageHistory  `json:"engagementStageHistory"`
 }
 
 // The client record types are declared here, not in the Clients package, so
 // this package does not import internal/clients. The generator prunes that
 // package from apps without the Clients profile, and the export ships in every
 // app. IDs are short IDs.
+
+type CommunicationPreference struct {
+	Version       int64            `json:"version"`
+	ClientID      string           `json:"clientId"`
+	ActorID       *identity.UserID `json:"actorId"`
+	Purpose       string           `json:"purpose"`
+	Channel       string           `json:"channel"`
+	Decision      string           `json:"decision"`
+	Source        string           `json:"source"`
+	PolicyVersion string           `json:"policyVersion"`
+	Wording       string           `json:"wording"`
+	Address       string           `json:"address"`
+	CreatedAt     time.Time        `json:"createdAt"`
+}
+
+type ClientTimelineEntry struct {
+	ID         string           `json:"id"`
+	ClientID   string           `json:"clientId"`
+	AuthorID   *identity.UserID `json:"authorId"`
+	Type       string           `json:"type"`
+	Channel    string           `json:"channel"`
+	Direction  string           `json:"direction,omitempty"`
+	Text       string           `json:"text"`
+	CorrectsID *string          `json:"correctsId"`
+	CreatedAt  time.Time        `json:"createdAt"`
+}
 
 // ClientRecord is one client. CustomValues is keyed by field short ID.
 type ClientRecord struct {
@@ -128,6 +161,7 @@ type Service struct {
 	driver     config.DatabaseDriver
 	identity   *identity.Service
 	clients    ClientSource
+	sources    []Source
 	maxRecords int
 	maxBytes   int
 	now        func() time.Time
@@ -154,6 +188,10 @@ func (s *Service) SetClientSource(source ClientSource) {
 	s.clients = source
 }
 
+func (s *Service) AddSource(source Source) {
+	s.sources = append(s.sources, source)
+}
+
 func (s *Service) Export(
 	ctx context.Context,
 	actor identity.Principal,
@@ -161,32 +199,56 @@ func (s *Service) Export(
 	audit identity.AuditContext,
 ) ([]byte, error) {
 	catalog, catalogErr := s.identity.ListWorkspaceRoleCatalog(ctx, actor)
+	if catalogErr != nil && !errors.Is(catalogErr, identity.ErrForbidden) {
+		return nil, catalogErr
+	}
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil {
 		return nil, err
 	}
 	defer tx.Rollback()
 	exportPlan, err := s.identity.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, "exports:create")
-	if err != nil || !exportPlan.Allows(identity.ResourceAttributes{}) {
+	if err != nil {
+		return nil, err
+	}
+	if !exportPlan.Allows(identity.ResourceAttributes{}) {
 		return nil, identity.ErrForbidden
 	}
-	access := func(permission identity.Permission) identity.ResourceAccessPlan {
+	plans := make(map[identity.Permission]identity.ResourceAccessPlan)
+	access := func(permission identity.Permission) error {
 		plan, err := s.identity.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, permission)
-		if err != nil {
-			plan, _ = s.identity.PlanOwnerRecoveryAccessInTx(ctx, tx, actor, workspaceID, permission)
+		if errors.Is(err, identity.ErrForbidden) {
+			plan, err = s.identity.PlanOwnerRecoveryAccessInTx(ctx, tx, actor, workspaceID, permission)
 		}
-		return plan
+		if err != nil && !errors.Is(err, identity.ErrForbidden) {
+			return err
+		}
+		plans[permission] = plan
+		return nil
 	}
-	membersRead := access("members:read").Allows(identity.ResourceAttributes{})
-	stagesRead := access("engagement_stages:read").Allows(identity.ResourceAttributes{})
-	auditRead := access("audit:read").Allows(identity.ResourceAttributes{})
-	workspaceRead := access("workspace:read").Allows(identity.ResourceAttributes{})
-	clientPlan := access("clients:read")
-	engagementPlan := access("engagements:read")
-	fileRead := access("files:read").Allows(identity.ResourceAttributes{})
+	for _, permission := range []identity.Permission{"members:read", "engagement_stages:read", "audit:read", "workspace:read", "clients:read", "engagements:read", "files:read"} {
+		if err := access(permission); err != nil {
+			return nil, err
+		}
+	}
+	membersRead := plans["members:read"].Allows(identity.ResourceAttributes{})
+	stagesRead := plans["engagement_stages:read"].Allows(identity.ResourceAttributes{})
+	auditRead := plans["audit:read"].Allows(identity.ResourceAttributes{})
+	workspaceRead := plans["workspace:read"].Allows(identity.ResourceAttributes{})
+	clientPlan := plans["clients:read"]
+	engagementPlan := plans["engagements:read"]
+	fileRead := plans["files:read"].Allows(identity.ResourceAttributes{})
 	safeAudit := catalogErr == nil && len(catalog) > 0
 	for _, entry := range catalog {
-		safeAudit = safeAudit && access(entry.Permission).Allows(identity.ResourceAttributes{})
+		if !safeAudit {
+			break
+		}
+		if _, ok := plans[entry.Permission]; !ok {
+			if err := access(entry.Permission); err != nil {
+				return nil, err
+			}
+		}
+		safeAudit = plans[entry.Permission].Allows(identity.ResourceAttributes{})
 	}
 	result := Export{
 		FormatVersion: FormatVersion, ExportedAt: s.now().UTC(),
@@ -194,13 +256,16 @@ func (s *Service) Export(
 		Excluded: []string{
 			"credentials", "sessions", "apiTokens", "externalIdentities",
 			"invitations", "oidcTransactions", "idempotencyRecords", "realtimeReplay",
-			"notifications", "notificationPreferences", "clientTimelineEntries",
+			"notifications", "notificationPreferences",
 			"webhooks", "webhookDeliveries", "backgroundJobs",
 			"privateAssistantConversations", "assistantConversationContent",
 			"assistantRunEvents", "assistantApprovals", "assistantToolActivity",
 			"assistantDelegations", "assistantProviderCredentials",
-			"assistantDeletionTombstones",
+			"assistantDeletionTombstones", "fileBytes",
 		},
+	}
+	if s.clients == nil {
+		result.Excluded = append(result.Excluded, "clientTimelineEntries")
 	}
 	var createdAt string
 	var workspaceKey identity.WorkspaceID
@@ -251,16 +316,37 @@ func (s *Service) Export(
 		if err != nil {
 			return nil, err
 		}
+		stageIDs := make(map[string]bool, len(result.EngagementStages))
+		for _, stage := range result.EngagementStages {
+			stageIDs[stage.ID] = true
+		}
+		validStage := func(stageID string) bool {
+			return stagesRead && (stageIDs[stageID] || len(result.EngagementStages) > s.maxRecords)
+		}
 		for i := range section.Engagements {
 			e := &section.Engagements[i]
-			if !stagesRead {
-				e.StageID = ""
+			if !validStage(e.StageID) {
+				return nil, identity.ErrForbidden
 			}
 			if !membersRead && e.AssigneeID != nil && *e.AssigneeID != actor.UserID {
 				e.AssigneeID = nil
 			}
-			if !fileRead {
-				e.AgreementFileID = nil
+			if e.AgreementFileID != nil {
+				if !fileRead {
+					return nil, identity.ErrForbidden
+				}
+				key, err := id.DecodeKey(id.TypeFile, *e.AgreementFileID)
+				if err != nil {
+					return nil, identity.ErrForbidden
+				}
+				var found int
+				err = s.queryRow(ctx, tx, `SELECT 1 FROM files WHERE workspace_id = ? AND id = ? AND status = 'ready'`, workspaceID, key).Scan(&found)
+				if errors.Is(err, sql.ErrNoRows) {
+					return nil, identity.ErrForbidden
+				}
+				if err != nil {
+					return nil, err
+				}
 			}
 		}
 		for i := range section.EngagementNextActions {
@@ -283,8 +369,8 @@ func (s *Service) Export(
 			if !membersRead && h.ActorUserID != actor.UserID {
 				h.ActorUserID = 0
 			}
-			if !stagesRead {
-				h.FromStageID, h.ToStageID = "", ""
+			if !validStage(h.FromStageID) || !validStage(h.ToStageID) {
+				return nil, identity.ErrForbidden
 			}
 		}
 		result.ClientExport = &section
@@ -306,10 +392,46 @@ func (s *Service) Export(
 	}
 	records := 1 + len(result.Members) + len(result.AuditEvents) + len(result.EngagementStages)
 	if result.ClientExport != nil {
-		records += len(result.Clients) + len(result.ClientFields) + len(result.ClientFieldOptions) + len(result.Engagements) + len(result.EngagementNextActions) + len(result.EngagementActionHistory) + len(result.EngagementStageHistory)
+		records += len(result.Clients) + len(result.ClientTimeline) + len(result.CommunicationPreferences) + len(result.ClientFields) + len(result.ClientFieldOptions) + len(result.Engagements) + len(result.EngagementNextActions) + len(result.EngagementActionHistory) + len(result.EngagementStageHistory)
 	}
-	encoded, encodeErr := json.Marshal(result)
-	if records > s.maxRecords || (encodeErr == nil && len(encoded) > s.maxBytes) {
+	base, encodeErr := json.Marshal(result)
+	if encodeErr != nil {
+		return nil, encodeErr
+	}
+	var sections map[string]json.RawMessage
+	if err := json.Unmarshal(base, &sections); err != nil {
+		return nil, err
+	}
+	overLimit := records > s.maxRecords
+	for _, source := range s.sources {
+		if overLimit {
+			break
+		}
+		values, count, err := source.ExportSection(ctx, tx, actor, workspaceID, s.maxRecords-records+1)
+		if errors.Is(err, ErrLimit) {
+			overLimit = true
+			break
+		}
+		if err != nil {
+			return nil, err
+		}
+		records += count
+		if records > s.maxRecords {
+			overLimit = true
+			break
+		}
+		for key, value := range values {
+			if _, exists := sections[key]; exists {
+				return nil, fmt.Errorf("duplicate workspace export section %q", key)
+			}
+			sections[key], err = json.Marshal(value)
+			if err != nil {
+				return nil, err
+			}
+		}
+	}
+	encoded, encodeErr := json.Marshal(sections)
+	if overLimit || (encodeErr == nil && len(encoded) > s.maxBytes) {
 		if err := s.recordAudit(ctx, tx, actor, workspaceID, "failure", audit, result.ExportedAt); err != nil {
 			return nil, err
 		}

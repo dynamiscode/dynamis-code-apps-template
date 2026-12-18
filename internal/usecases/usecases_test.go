@@ -49,6 +49,26 @@ func testMeta(id string) usecases.Meta {
 	}
 }
 
+var errOutputSchema = errors.New("output schema unavailable")
+
+type invalidSchemaOutput struct{}
+
+func (invalidSchemaOutput) OutputJSONSchema() (json.RawMessage, error) {
+	return nil, errOutputSchema
+}
+
+func TestDefinePropagatesCustomOutputSchemaError(t *testing.T) {
+	_, err := usecases.Define[struct{}, invalidSchemaOutput](
+		testMeta("invalid_output_schema_v1"),
+		func(context.Context, usecases.Execution, struct{}) (usecases.Reply[invalidSchemaOutput], error) {
+			return usecases.Reply[invalidSchemaOutput]{}, nil
+		},
+	)
+	if !errors.Is(err, errOutputSchema) {
+		t.Fatalf("Define error = %v, want %v", err, errOutputSchema)
+	}
+}
+
 func TestDefineAndDefineRawCloneCallerPermissions(t *testing.T) {
 	type input struct {
 		Name string `json:"name"`

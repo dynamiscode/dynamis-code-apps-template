@@ -202,15 +202,19 @@ func (h *Handler) workspaceCatalog(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	canRead := facts["catalog_entries:read"]
-	canCreate := facts[permissionCatalogCreate] && facts[permissionCatalogPriceCreate] && facts[permissionCurrenciesRead]
+	facts[permissionCurrenciesRead] = facts[permissionCurrenciesRead] && h.useCaseExposed("currency_settings_get_v1")
+	canRead := facts["catalog_entries:read"] && h.useCaseExposed("catalog_list_v1")
+	canCreate := facts[permissionCatalogCreate] && facts[permissionCatalogPriceCreate] && facts[permissionCurrenciesRead] && h.useCaseExposed("catalog_create_v1")
 	if !canRead && !canCreate {
 		writeProblem(w, http.StatusForbidden, "workspace-forbidden", "The requested workspace is not available.", requestID(r))
 		return
 	}
 	_ = havePrincipal
 	catalogEnabled, featureErr := h.identity.FeatureAvailable(ctx, workspaceID, "catalog")
-	catalogEnabled = catalogEnabled && featureErr == nil
+	if featureErr != nil {
+		h.catalogProblem(w, r, featureErr, "catalog-changed")
+		return
+	}
 	entries := []catalogEntryJSON{}
 	if canRead && catalogEnabled {
 		listed, err := h.catalog.List(ctx, principal, workspaceID, true)
@@ -225,7 +229,7 @@ func (h *Handler) workspaceCatalog(w http.ResponseWriter, r *http.Request) {
 	currencies := []catalogCurrencyJSON{}
 	if facts[permissionCurrenciesRead] && h.catalogCurrencies != nil {
 		stored, err := h.catalogCurrencies.ListCurrencies(ctx, principal, workspaceID)
-		if err != nil && !errors.Is(err, identity.ErrForbidden) {
+		if err != nil {
 			h.catalogProblem(w, r, err, "catalog-changed")
 			return
 		}
@@ -238,11 +242,11 @@ func (h *Handler) workspaceCatalog(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, workspaceCatalogContextJSON{
 		WorkspaceID: int64(workspaceID), CatalogEnabled: catalogEnabled,
 		CanRead: canRead, CanCreate: canCreate,
-		CanUpdate: facts[permissionCatalogUpdate], CanArchive: facts[permissionCatalogArchive],
-		CanRestore: facts[permissionCatalogRestore], CanDelete: facts[permissionCatalogDelete],
-		CanPriceCreate: facts[permissionCatalogPriceCreate] && facts[permissionCurrenciesRead],
-		CanPriceUpdate: facts[permissionCatalogPriceUpdate] && facts[permissionCurrenciesRead],
-		CanPriceDelete: facts[permissionCatalogPriceDelete] && facts[permissionCurrenciesRead],
+		CanUpdate: facts[permissionCatalogUpdate] && h.useCaseExposed("catalog_update_v1"), CanArchive: facts[permissionCatalogArchive] && h.useCaseExposed("catalog_archive_v1"),
+		CanRestore: facts[permissionCatalogRestore] && h.useCaseExposed("catalog_unarchive_v1"), CanDelete: facts[permissionCatalogDelete] && h.useCaseExposed("catalog_delete_v1"),
+		CanPriceCreate: facts[permissionCatalogPriceCreate] && facts[permissionCurrenciesRead] && h.useCaseExposed("catalog_price_add_v1"),
+		CanPriceUpdate: facts[permissionCatalogPriceUpdate] && facts[permissionCurrenciesRead] && h.useCaseExposed("catalog_price_update_v1"),
+		CanPriceDelete: facts[permissionCatalogPriceDelete] && facts[permissionCurrenciesRead] && h.useCaseExposed("catalog_price_delete_v1"),
 		Entries:        entries, Currencies: currencies,
 	})
 }

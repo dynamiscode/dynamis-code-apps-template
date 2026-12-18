@@ -7,6 +7,7 @@ import (
 	"strconv"
 
 	"example.com/dynamis-code/apps-template/internal/identity"
+	"example.com/dynamis-code/apps-template/internal/portability"
 )
 
 // workspaceExportPermission is the legacy export gate: the same string the
@@ -113,7 +114,9 @@ func (h *Handler) workspaceExportDownload(w http.ResponseWriter, r *http.Request
 	encoded, err := h.workspaceExport.Export(r.Context(), principal, workspaceID, audit)
 	if err != nil {
 		status, code := http.StatusInternalServerError, "workspace-export-failed"
-		if errors.Is(err, identity.ErrForbidden) || errors.Is(err, identity.ErrInvalidToken) {
+		if errors.Is(err, portability.ErrLimit) {
+			status, code = http.StatusConflict, "export-limit"
+		} else if errors.Is(err, identity.ErrForbidden) || errors.Is(err, identity.ErrInvalidToken) {
 			status, code = http.StatusNotFound, "export-not-found"
 			if plan, readErr := h.identity.PlanResourceAccess(r.Context(), principal, workspaceID, identity.WorkspaceRead); readErr == nil && plan.Allows(identity.ResourceAttributes{}) {
 				status, code = http.StatusForbidden, "workspace-export-denied"

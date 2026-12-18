@@ -801,7 +801,7 @@ function WorkspaceClientsPage() {
                       {desktopColumns.map((column) => (
                         <td key={column.key}>
                           {column.key === 'displayName' ? (
-                            <a className="font-semibold text-foreground underline decoration-border underline-offset-4 hover:text-primary hover:decoration-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" href={`${base}/clients/${client.id}`}>
+                            <a className="font-semibold text-foreground underline decoration-border underline-offset-4 hover:text-primary hover:decoration-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" href={`${base}/clients/${client.id}?${new URLSearchParams({ list: buildParams(search, {}).toString() })}`}>
                               {column.render(client)}
                             </a>
                           ) : (

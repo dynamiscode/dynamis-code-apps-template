@@ -13,6 +13,7 @@ import (
 	"example.com/dynamis-code/apps-template/internal/scheduling"
 	bookingcatalog "example.com/dynamis-code/apps-template/internal/scheduling/catalog"
 	"example.com/dynamis-code/apps-template/internal/usecases"
+	"example.com/dynamis-code/apps-template/internal/usecases/httpadapter"
 )
 
 func TestBookingRouteBindings(t *testing.T) {
@@ -132,5 +133,70 @@ func TestBookingRouteDecoders(t *testing.T) {
 	invalid.SetPathValue("resourceId", f.resourceID.String())
 	if _, err := f.service.bookingStartUIRoute(invalid, "resourceId"); err == nil {
 		t.Fatal("malformed UI start unexpectedly decoded")
+	}
+}
+
+func TestBookingHTTPUsesWorkspaceTimeZone(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		zone       string
+		failQuery  bool
+		wantStatus int
+	}{
+		{"daylight saving", "America/New_York", false, http.StatusCreated},
+		{"invalid zone", "Invalid/Zone", false, http.StatusInternalServerError},
+		{"query failure", "UTC", true, http.StatusInternalServerError},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newBookingKernelFixture(t)
+			if _, err := f.service.db.Exec(`UPDATE workspaces SET time_zone = ? WHERE id = ?`, tc.zone, f.workspace); err != nil {
+				t.Fatal(err)
+			}
+			if tc.failQuery {
+				if _, err := f.service.db.Exec(`ALTER TABLE workspaces RENAME COLUMN time_zone TO inaccessible_time_zone`); err != nil {
+					t.Fatal(err)
+				}
+			}
+			descriptors, err := f.service.UseCases()
+			if err != nil {
+				t.Fatal(err)
+			}
+			registry := usecases.NewRegistry()
+			for _, descriptor := range descriptors {
+				if err := registry.Register(descriptor); err != nil {
+					t.Fatal(err)
+				}
+			}
+			adapter, err := httpadapter.New(registry, f.kernel, usecases.SurfacePrivateUI, usecases.Exposure{}, func(*http.Request) (httpadapter.Authentication, error) {
+				return httpadapter.Authentication{Actor: f.actor, WorkspaceID: f.workspace, PrincipalKind: usecases.PrincipalUser}, nil
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			mux := http.NewServeMux()
+			if err := adapter.Register(mux); err != nil {
+				t.Fatal(err)
+			}
+			path := "/_internal/ui/v1/workspaces/" + strconv.FormatInt(int64(f.workspace), 10) + "/scheduling/" + f.resourceID.String() + "/bookings"
+			body := `{"entryId":"` + f.entryID.String() + `","start":"2026-07-13T10:00"}`
+			response := httptest.NewRecorder()
+			mux.ServeHTTP(response, httptest.NewRequest(http.MethodPost, path, strings.NewReader(body)))
+			if response.Code != tc.wantStatus {
+				t.Fatalf("booking = %d %s, want %d", response.Code, response.Body.String(), tc.wantStatus)
+			}
+			if tc.failQuery && strings.Contains(response.Body.String(), "time_zone") {
+				t.Fatalf("booking leaked storage details: %s", response.Body.String())
+			}
+			if tc.wantStatus == http.StatusCreated {
+				var result struct {
+					Data struct {
+						Start time.Time `json:"start"`
+					} `json:"data"`
+				}
+				if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil || !result.Data.Start.Equal(time.Date(2026, 7, 13, 14, 0, 0, 0, time.UTC)) {
+					t.Fatalf("booking start = %s, %v", response.Body.String(), err)
+				}
+			}
+		})
 	}
 }

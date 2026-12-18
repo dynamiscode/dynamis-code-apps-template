@@ -7,7 +7,7 @@ import (
 
 func TestResolveAllCapabilityCombinations(t *testing.T) {
 	optional := []CapabilityID{
-		CapabilityAgent, CapabilityFiles, CapabilityClients, CapabilityCatalog, CapabilityTransactions,
+		CapabilityAgent, CapabilityFiles, CapabilityClients, CapabilityCatalog, CapabilityTransactions, CapabilityFinance, CapabilityInventory,
 	}
 	validCount := 0
 	for mask := range 1 << len(optional) {
@@ -20,7 +20,9 @@ func TestResolveAllCapabilityCombinations(t *testing.T) {
 			}
 		}
 		wantValid := (!selected[CapabilityClients] || selected[CapabilityAgent]) &&
-			(!selected[CapabilityTransactions] || selected[CapabilityClients])
+			(!selected[CapabilityTransactions] || selected[CapabilityClients]) &&
+			(!selected[CapabilityFinance] || selected[CapabilityTransactions]) &&
+			(!selected[CapabilityInventory] || (selected[CapabilityCatalog] && selected[CapabilityFinance]))
 		got, err := resolve(requested)
 		if !wantValid {
 			if err == nil {
@@ -37,8 +39,8 @@ func TestResolveAllCapabilityCombinations(t *testing.T) {
 			t.Errorf("resolve(%v) = %v, want canonical selection %v", requested, got, requested)
 		}
 	}
-	if validCount != 16 {
-		t.Fatalf("supported selection count = %d, want 16", validCount)
+	if validCount != 22 {
+		t.Fatalf("supported selection count = %d, want 22", validCount)
 	}
 }
 
@@ -47,6 +49,9 @@ func TestResolveRejectsInvalidOrNonSelectableCapabilities(t *testing.T) {
 		{CapabilityIdentity},
 		{CapabilityCore, CapabilityIdentity, CapabilityClients},
 		{CapabilityCore, CapabilityIdentity, CapabilityTransactions},
+		{CapabilityCore, CapabilityIdentity, CapabilityOnboarding},
+		{CapabilityCore, CapabilityIdentity, CapabilityFinance},
+		{CapabilityCore, CapabilityIdentity, CapabilityInventory},
 		{CapabilityCore, CapabilityIdentity, "CompanySite"},
 		{CapabilityCore, CapabilityIdentity, "Integrations"},
 		{CapabilityCore, CapabilityCore, CapabilityIdentity},
@@ -54,6 +59,13 @@ func TestResolveRejectsInvalidOrNonSelectableCapabilities(t *testing.T) {
 		if _, err := resolve(selected); err == nil {
 			t.Errorf("resolve(%v) accepted invalid selection", selected)
 		}
+	}
+}
+
+func TestOnboardingIsOptionalAndRequiresClients(t *testing.T) {
+	selected, err := resolve([]CapabilityID{CapabilityCore, CapabilityIdentity, CapabilityAgent, CapabilityClients, CapabilityOnboarding})
+	if err != nil || !reflect.DeepEqual(selected, selection{CapabilityCore, CapabilityIdentity, CapabilityAgent, CapabilityClients, CapabilityOnboarding}) {
+		t.Fatalf("onboarding selection = %v, %v", selected, err)
 	}
 }
 

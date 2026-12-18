@@ -1,0 +1,200 @@
+import assert from 'node:assert/strict'
+import { spawn, spawnSync } from 'node:child_process'
+import { createCipheriv, createHash, createHmac, randomBytes } from 'node:crypto'
+import { readFileSync, realpathSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import { after, before, test } from 'node:test'
+import { appFixture, contextPage, nativeMode, owner, setupHarness, signIn, teardownHarness } from './ssr-regression-harness.mjs'
+
+before(setupHarness)
+after(teardownHarness)
+
+const stripeEvent = `{"id":"evt_synthetic","object":"event","type":"refund.updated","account":null,"livemode":false,"created":1700000000,"api_version":"2026-10-28.endive","data":{"object":{"id":"re_synthetic","object":"refund","status":"pending","amount":123,"currency":"usd","payment_intent":"pi_synthetic","charge":"ch_synthetic"}}}`
+
+const seal = (plain, version = 2, key = Buffer.alloc(32)) => {
+  const nonce = randomBytes(12)
+  const cipher = createCipheriv('aes-256-gcm', key, nonce)
+  const sealed = Buffer.concat([cipher.update(plain, 'utf8'), cipher.final(), cipher.getAuthTag()])
+  return [Buffer.concat([nonce, sealed]).toString('base64').replace(/=+$/, ''), version]
+}
+
+const startProvider = () => new Promise((resolve, reject) => {
+  const server = createServer((request, response) => {
+    const expectedAuthorization = `Basic ${Buffer.from('rk_test_synthetic:').toString('base64')}`
+    if (request.headers.authorization !== expectedAuthorization || request.method !== 'GET' || request.headers['stripe-version'] !== '2026-10-28.endive') {
+      response.writeHead(400, { 'Content-Type': 'text/plain' })
+      response.end('invalid synthetic request')
+      return
+    }
+    if (request.url === '/v1/account') {
+      response.writeHead(200, { 'Content-Type': 'application/json' })
+      response.end('{"id":"acct_synthetic","object":"account"}')
+      return
+    }
+    if (request.url === '/v1/events/evt_synthetic') {
+      response.writeHead(200, { 'Content-Type': 'application/json' })
+      response.end(stripeEvent)
+      return
+    }
+    response.writeHead(503, { 'Content-Type': 'text/plain' })
+    response.end('synthetic outage')
+  })
+  server.once('error', reject)
+  server.listen(0, '127.0.0.1', () => {
+    const address = server.address()
+    resolve({ server, url: `http://127.0.0.1:${address.port}` })
+  })
+})
+
+// stripeFixtureGuard replaces only the generated fixture's provider transport.
+const stripeFixtureGuard = providerURL => {
+  let checkGuard
+  return {
+    overlay: appDir => {
+      const canonical = realpathSync(appDir)
+      const providerPath = join(canonical, 'internal/finance/stripe_provider.go')
+      let source = readFileSync(providerPath, 'utf8')
+      for (const [from, to] of [
+        ['"net/http"', '"net/http"\n\t"net"'],
+        ['https://api.stripe.com', providerURL],
+        ['&http.Client{Timeout: 10 * time.Second}', '&http.Client{Timeout: 10 * time.Second, Transport: fixtureTransport{}, CheckRedirect: fixtureNoRedirect}'],
+      ]) {
+        assert.equal(source.split(from).length - 1, 1, 'unexpected generated Stripe provider layout')
+        source = source.replace(from, to)
+      }
+      const address = providerURL.replace(/^http:\/\//, '')
+      source += `
+var fixtureTCP = &http.Transport{Proxy:nil, DialContext:func(ctx context.Context, network, address string)(net.Conn,error){if network!="tcp" || address!=${JSON.stringify(address)} {return nil,errors.New("fixture blocked external dial")}; return (&net.Dialer{}).DialContext(ctx,"tcp",address)}}
+type fixtureTransport struct{}
+func (fixtureTransport) RoundTrip(r *http.Request)(*http.Response,error){if r.URL.Scheme!="http" || r.URL.Host!=${JSON.stringify(address)} {return nil,errors.New("fixture blocked external URL")}; return fixtureTCP.RoundTrip(r)}
+func fixtureNoRedirect(*http.Request,[]*http.Request)error{return http.ErrUseLastResponse}
+func FixtureStripeGuard(){r,e:=http.NewRequest("GET","https://api.stripe.com/v1/account",nil);if e!=nil{panic(e)};if _,e=(fixtureTransport{}).RoundTrip(r);e==nil{panic("fixture egress guard failed")}}
+`
+      const overlay = join(canonical, 'fixture-stripe-provider.go')
+      writeFileSync(overlay, source, { mode: 0o600 })
+      writeFileSync(join(canonical, 'cmd/server/fixture_stripe_guard.go'), `package main
+import "example.com/browser/fixture/internal/finance"
+func init(){finance.FixtureStripeGuard()}
+`, { mode: 0o600 })
+      const unguarded = spawnSync('go', ['build', '-o', join(canonical, '.fixture-unguarded'), './cmd/server'], { cwd: canonical, encoding: 'utf8' })
+      const unguardedOutput = `${unguarded.stdout || ''}${unguarded.stderr || ''}`
+      if (unguarded.error || unguarded.status === 0 || !unguardedOutput.includes('undefined: finance.FixtureStripeGuard')) {
+        throw new Error(`unguarded fixture build did not fail closed: ${unguarded.error || unguarded.status}\n${unguardedOutput}`)
+      }
+      const guardTest = `package finance
+import("context";"net/http";"testing")
+func TestFixtureTransportGuard(t *testing.T){FixtureStripeGuard();if fixtureTCP.Proxy!=nil{t.Fatal("proxy enabled")};if _,e:=fixtureTCP.DialContext(context.Background(),"tcp","api.stripe.com:443");e==nil{t.Fatal("external dial allowed")};if fixtureNoRedirect(nil,nil)!=http.ErrUseLastResponse{t.Fatal("redirect allowed")};r,e:=http.NewRequest("GET",${JSON.stringify(providerURL)}+"/v1/account",nil);if e!=nil{t.Fatal(e)};r.SetBasicAuth("rk_test_synthetic","");r.Header.Set("Stripe-Version",stripeAPIVersion);p,e:=(fixtureTransport{}).RoundTrip(r);if e!=nil{t.Fatal(e)};defer p.Body.Close();if p.StatusCode!=200{t.Fatal(p.StatusCode)}}
+`
+      writeFileSync(join(canonical, 'internal/finance/fixture_transport_guard_test.go'), guardTest, { mode: 0o600 })
+      const overlayFile = join(canonical, 'fixture-overlay.json')
+      writeFileSync(overlayFile, JSON.stringify({ Replace: { [providerPath]: overlay } }), { mode: 0o600 })
+      checkGuard = async () => {
+        const check = await new Promise(resolve => {
+          const child = spawn('go', ['test', `-overlay=${overlayFile}`, './internal/finance', '-run', '^TestFixtureTransportGuard$', '-count=1'], { cwd: canonical, stdio: ['ignore', 'pipe', 'pipe'] })
+          let output = ''
+          child.stdout.on('data', chunk => { output += chunk })
+          child.stderr.on('data', chunk => { output += chunk })
+          child.once('error', error => resolve({ error, status: null, output }))
+          child.once('close', status => resolve({ status, output }))
+        })
+        if (check.error || check.status !== 0) {
+          throw new Error(`fixture guard: ${check.error || check.status}\n${check.output}`)
+        }
+      }
+      return { [providerPath]: overlay, [join(appDir, 'internal/finance/stripe_provider.go')]: overlay }
+    },
+    verify: () => checkGuard(),
+  }
+}
+
+test('SSR generated Stripe webhook ingress', { timeout: 900_000 }, async t => {
+  const provider = await startProvider()
+  try {
+    for (const enabled of [false, true]) {
+      await t.test(`enabled=${enabled}`, async () => {
+        const stripeGuard = stripeFixtureGuard(provider.url)
+        await appFixture('generated-finance', false, async (origin, dbPath) => {
+          await stripeGuard.verify()
+          const db = new DatabaseSync(dbPath)
+          try {
+            const workspace = Number(db.prepare('SELECT wm.workspace_id AS id FROM workspace_members wm JOIN users u ON u.id=wm.user_id WHERE u.email = ?').get(owner).id)
+            const token = 'a'.repeat(43)
+            const tokenHash = createHash('sha256').update(token).digest('hex')
+            const [api, apiVersion] = seal('rk_test_synthetic')
+            const [secret, secretVersion] = seal('whsec_synthetic')
+            db.prepare(`INSERT INTO finance_stripe_connections (workspace_id,stripe_account_id,environment,active,endpoint_token_hash,encrypted_api_key,api_key_version,encrypted_webhook_secret,webhook_secret_key_version,created_at,updated_at) VALUES (?,'acct_synthetic','test',TRUE,?,?,?,?,?,'2026-01-01','2026-01-01')`).run(workspace, tokenHash, api, apiVersion, secret, secretVersion)
+            const stamp = Math.floor(Date.now() / 1000)
+            const signature = createHmac('sha256', 'whsec_synthetic').update(`${stamp}.${stripeEvent}`).digest('hex')
+            const valid = `t=${stamp},v1=${signature}`
+            const bad = `t=${stamp},v1=${'0'.repeat(64)}`
+            const wantInvalid = enabled ? 400 : 404
+            const wantValid = enabled ? 204 : 404
+            for (const [name, body, header, want] of [
+              ['invalid signature', stripeEvent, bad, wantInvalid],
+              ['verified event', stripeEvent, valid, wantValid],
+              ['replay', stripeEvent, valid, wantValid],
+              ['oversized body', 'x'.repeat((1 << 20) + 1), bad, 413],
+            ]) {
+              const response = await fetch(`${origin}/webhooks/stripe/${token}`, { method: 'POST', headers: { 'Stripe-Signature': header }, body })
+              await response.arrayBuffer()
+              assert.equal(response.status, want, `${name} status`)
+            }
+            const { count } = db.prepare('SELECT COUNT(*) AS count FROM finance_stripe_object_reviews WHERE workspace_id = ?').get(workspace)
+            assert.equal(Number(count), enabled ? 1 : 0, 'reviews')
+          } finally {
+            db.close()
+          }
+        }, true, {
+          env: { STRIPE_INTAKE_ENABLED: enabled ? '1' : '0' },
+          overlay: stripeGuard.overlay,
+        })
+      })
+    }
+  } finally {
+    await new Promise(resolve => provider.server.close(resolve))
+  }
+})
+
+test('SSR workspace export limit no JavaScript', { timeout: 900_000 }, async () => {
+  await appFixture('root', false, async (origin, dbPath) => {
+    const db = new DatabaseSync(dbPath)
+    let workspace
+    try {
+      workspace = Number(db.prepare('SELECT wm.workspace_id AS id FROM workspace_members wm JOIN users u ON u.id=wm.user_id WHERE u.email = ?').get(owner).id)
+      db.prepare(`WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM n WHERE x<1001)
+        INSERT INTO audit_events (event_type, auth_method, workspace_id, target_type, action, outcome, metadata, created_at)
+        SELECT 'fixture.limit', 'test', ?, 'workspace', 'fixture', 'success', '{}', '2026-01-01T00:00:00Z' FROM n`).run(workspace)
+    } finally {
+      db.close()
+    }
+    const path = `/workspaces/${workspace}/settings/export`
+    const [context, page] = await contextPage(375, 812)
+    try {
+      await nativeMode(context, page, 'no-javascript', origin)
+      await signIn(page, origin)
+      await page.goto(`${origin}${path}`)
+      await page.locator('a[data-webmcp-tool="workspace-export-v1"]').click()
+      const alert = page.locator('[role="alert"]').first()
+      await alert.waitFor({ state: 'visible', timeout: 15000 })
+      const message = await alert.textContent()
+      assert.ok(message.includes('exceeds the export limit'), `export recovery message = ${JSON.stringify(message)}`)
+      assert.ok(message.includes('Contact your administrator for a separate backup'), `export recovery message = ${JSON.stringify(message)}`)
+      assert.ok(page.url().startsWith(`${origin}${path}?`), `export recovery URL = ${page.url()}`)
+      await page.locator('a[data-webmcp-tool="workspace-export-v1"]').waitFor({ state: 'visible', timeout: 15000 })
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)
+      assert.equal(overflow, false, 'export recovery overflows the narrow viewport')
+      const session = (await context.cookies()).find(cookie => cookie.name === 'session')
+      assert.ok(session, 'missing session cookie')
+      const response = await fetch(`${origin}${path}/download`, { method: 'GET', headers: { Cookie: `session=${session.value}` }, redirect: 'manual' })
+      const problem = await response.json()
+      assert.equal(response.status, 409, `programmatic export = ${response.status} ${JSON.stringify(problem)}`)
+      assert.equal(problem.code, 'export-limit', `programmatic export = ${response.status} ${JSON.stringify(problem)}`)
+      assert.equal(problem.transactions, undefined, `programmatic export = ${response.status} ${JSON.stringify(problem)}`)
+      assert.equal(problem.workspace, undefined, `programmatic export = ${response.status} ${JSON.stringify(problem)}`)
+    } finally {
+      await context.close()
+    }
+  }, true)
+})

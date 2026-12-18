@@ -3,7 +3,7 @@ import type { WorkspaceSettingsLanding } from '../../../../server/private-ui-typ
 import { loadWorkspaceSettings } from '../../../../server/workspace-settings'
 
 type Locale = 'en' | 'es'
-type Feature = 'clients' | 'transactions' | 'files' | 'ai'
+type Feature = 'clients' | 'transactions' | 'files' | 'ai' | 'finance'
 
 interface Section {
   key: string
@@ -25,6 +25,7 @@ const GROUPS: { key: string; sections: Section[] }[] = [
       { key: 'engagementStages', suffix: '/settings/engagement-stages', permissions: ['engagement_stages:read'] },
       { key: 'clientFields', suffix: '/settings/client-fields', permissions: ['client_fields:read', 'client_fields:create'], feature: 'clients' },
       { key: 'intake', suffix: '/settings/intake', permissions: ['public_intake:manage'], feature: 'clients' },
+      { key: 'replySources', suffix: '/settings/reply-sources', permissions: ['workspace:update'], roles: ['owner', 'admin'], feature: 'clients' },
     ],
   },
   {
@@ -43,6 +44,8 @@ const GROUPS: { key: string; sections: Section[] }[] = [
       { key: 'intakeEmailAuthority', suffix: '/settings/authorities/intake-email', permissions: ['workspace_email:update'] },
       { key: 'reminderAuthority', suffix: '/settings/authorities/reminders', permissions: ['workspace:update'] },
       { key: 'webhooks', suffix: '/settings/webhooks', permissions: ['webhooks:read', 'webhooks:create', 'webhooks:delete', 'webhooks:rotate'] },
+{{if .Finance}}      { key: 'stripe', suffix: '/settings/stripe', permissions: ['finance_accounts:read', 'webhooks:manage'], feature: 'finance' },
+{{end}}
       { key: 'provisioning', suffix: '/settings/provisioning', permissions: ['provisioning:manage'] },
       { key: 'tokens', suffix: '/settings/tokens', always: true },
       { key: 'memberTokens', suffix: '/settings/member-tokens', permissions: ['member_tokens:manage_others'] },
@@ -81,9 +84,9 @@ const LABELS: Record<Locale, Record<string, string>> = {
     denied: 'Workspace not available', deniedBody: 'This workspace is not available with your current permissions.',
     empty: 'No settings sections are available with your current permissions.',
     workspace: 'Workspace', people: 'People', integrations: 'Integrations', transactions: 'Transactions', data: 'Data', advanced: 'Advanced',
-    general: 'General', currencies: 'Currencies', engagementStages: 'Engagement stages', clientFields: 'Client fields', intake: 'Intake',
+    general: 'General', currencies: 'Currencies', engagementStages: 'Engagement stages', clientFields: 'Client fields', intake: 'Intake', replySources: 'Reply sources',
     members: 'Members', invitations: 'Invitations', roles: 'Roles',
-    email: 'Email', ai: 'AI assistant', intakeEmailAuthority: 'Intake email', reminderAuthority: 'Reminders', webhooks: 'Webhooks', provisioning: 'Provisioning', tokens: 'API tokens', memberTokens: 'Member tokens',
+    email: 'Email', ai: 'AI assistant', intakeEmailAuthority: 'Intake email', reminderAuthority: 'Reminders', webhooks: 'Webhooks', stripe: 'Stripe', provisioning: 'Provisioning', tokens: 'API tokens', memberTokens: 'Member tokens',
     transactionSettings: 'Transaction settings', expenseCategories: 'Expense categories', paymentMethods: 'Payment methods',
     export: 'Workspace export', filesExport: 'Files export', audit: 'Audit history',
     ownership: 'Ownership transfer', managedWorkspaces: 'Managed workspaces', deletion: 'Delete workspace',
@@ -95,9 +98,9 @@ const LABELS: Record<Locale, Record<string, string>> = {
     denied: 'Espacio de trabajo no disponible', deniedBody: 'Este espacio de trabajo no está disponible con tus permisos actuales.',
     empty: 'No hay secciones de configuración disponibles con tus permisos actuales.',
     workspace: 'Espacio de trabajo', people: 'Personas', integrations: 'Integraciones', transactions: 'Transacciones', data: 'Datos', advanced: 'Avanzado',
-    general: 'General', currencies: 'Monedas', engagementStages: 'Etapas de compromiso', clientFields: 'Campos de cliente', intake: 'Admisión',
+    general: 'General', currencies: 'Monedas', engagementStages: 'Etapas de compromiso', clientFields: 'Campos de cliente', intake: 'Admisión', replySources: 'Fuentes de respuesta',
     members: 'Miembros', invitations: 'Invitaciones', roles: 'Roles',
-    email: 'Correo electrónico', ai: 'Asistente de IA', intakeEmailAuthority: 'Correo de admisión', reminderAuthority: 'Recordatorios', webhooks: 'Webhooks', provisioning: 'Aprovisionamiento', tokens: 'Tokens de API', memberTokens: 'Tokens de miembros',
+    email: 'Correo electrónico', ai: 'Asistente de IA', intakeEmailAuthority: 'Correo de admisión', reminderAuthority: 'Recordatorios', webhooks: 'Webhooks', stripe: 'Stripe', provisioning: 'Aprovisionamiento', tokens: 'Tokens de API', memberTokens: 'Tokens de miembros',
     transactionSettings: 'Configuración de transacciones', expenseCategories: 'Categorías de gastos', paymentMethods: 'Métodos de pago',
     export: 'Exportación del espacio', filesExport: 'Exportación de archivos', audit: 'Historial de auditoría',
     ownership: 'Transferencia de propiedad', managedWorkspaces: 'Espacios administrados', deletion: 'Eliminar espacio de trabajo',
@@ -147,7 +150,8 @@ function WorkspaceSettingsPage() {
   const base = `/workspaces/${landing.workspaceId}`
   const visible = (section: Section): boolean => {
     if (section.always) return true
-    if (section.feature && !landing.features[section.feature]) return false
+    if (section.feature === 'finance' && (!('finance' in landing.features) || landing.features.finance !== true)) return false
+    if (section.feature && section.feature !== 'finance' && !landing.features[section.feature]) return false
     if (section.roles && !section.roles.includes(landing.role)) return false
     return section.permissions?.some((permission) => permissions.has(permission)) ?? true
   }

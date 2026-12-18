@@ -8,7 +8,7 @@ import { clearSessionCookies } from './session'
 
 export type IntakeSettingsLoadResult = PostSelectView<{ context: IntakeSettingsContext; csrf: string | null }, 'unavailable'>
 
-export type IntakeSettingsAction = 'create' | 'rotate' | 'disable' | 'consent'
+export type IntakeSettingsAction = 'create' | 'rotate' | 'disable' | 'consent' | 'offering'
 
 const settingsPath = (workspaceId: number) =>
   `/_internal/ui/v1/workspaces/${workspaceId}/settings/intake`

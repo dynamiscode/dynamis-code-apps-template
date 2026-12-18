@@ -21,6 +21,7 @@ const pageParam = z.coerce.number().int().positive().max(1000000).catch(1).prefa
 const engagementDetailSearchSchema = z.object({
   activity_page: pageParam,
   agreement_page: pageParam,
+  list: z.string().optional().catch(undefined),
 })
 
 const NOTES_LABELS = createLabels({
@@ -285,13 +286,15 @@ function EngagementDetailPage() {
     defaultValues: { status: String(item.quote.status), amount: item.quote.amount ?? '', dateSent: item.quote.dateSent ?? '' },
     onSubmit: async ({ value }) => { await submitMutation({ kind: 'quote', body: { status: value.status, amount: value.amount, dateSent: value.dateSent } }) },
   })
+  const shell = Route.useRouteContext().shell
+  const financeEnabled = shell?.workspaces.some((workspace) => String(workspace.id) === params.workspaceId && workspace.features?.includes('finance') && workspace.permissions?.includes('finance_accounts:read')) ?? false
   const memberItems = [{ value: '0', label: labels.unassigned }, ...context.members.map((m) => ({ value: String(m.id), label: m.email }))]
   const button = (label: string) => <Button variant="secondary" disabled={busy} type="submit" name="_context" value={JSON.stringify({ csrf, revision: item.notesRevision, version: item.actionVersion, stage: item.stageId, locale: context.locale })}>{label}</Button>
   return <div className="space-y-4 min-w-0">
     <section className="relative overflow-hidden rounded-2xl bg-hero-bg p-6 text-hero-text sm:p-8">
       <div aria-hidden className="absolute -right-20 -top-24 size-80 rounded-full bg-hero-glow" />
       <div className="relative flex flex-col gap-2">
-        <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-hero-accent"><Link className="underline underline-offset-2" to="/workspaces/$workspaceId/engagements" params={{ workspaceId: params.workspaceId }}>{labels.back_to_engagements}</Link><span aria-hidden>·</span><Link className="underline underline-offset-2" to="/workspaces/$workspaceId/clients/$clientId" params={{ workspaceId: params.workspaceId, clientId: String(item.clientId) }}>{item.clientName}</Link></p>
+        <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-hero-accent"><Link className="underline underline-offset-2" to="/workspaces/$workspaceId/engagements" params={{ workspaceId: params.workspaceId }}>{labels.back_to_engagements}</Link><span aria-hidden>·</span><a className="underline underline-offset-2" href={`/workspaces/${encodeURIComponent(params.workspaceId)}/clients/${encodeURIComponent(String(item.clientId))}${search.list ? `?${new URLSearchParams({ list: search.list })}` : ''}`}>{item.clientName}</a></p>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex min-w-0 flex-col gap-2">
             <h1 className="break-words text-3xl font-semibold tracking-tight sm:text-4xl">{item.name}</h1>
@@ -304,6 +307,15 @@ function EngagementDetailPage() {
         {error && <div role="alert"><p>{error}</p><Button variant="secondary" type="button" onClick={() => void queryClient.invalidateQueries({ queryKey: ['engagement-detail', { workspaceId: Number(params.workspaceId), engagementId: params.engagementId }] })}>{labels.reload_current_values}</Button></div>}
       </div>
     </section>
+    {financeEnabled && <p><a href={`/workspaces/${encodeURIComponent(params.workspaceId)}/finance/receivables?clientId=${encodeURIComponent(String(item.clientId))}&engagementId=${encodeURIComponent(params.engagementId)}`}>{es ? 'Cuentas por cobrar de esta gestión' : 'Receivables for this engagement'}</a></p>}
+    {data.offering ? <section className="flex flex-col gap-3 rounded-lg border border-border bg-card p-5 shadow-card">
+      <h2>{es ? 'Solicitud sobre una oferta' : 'Offering request'}</h2>
+      <p>{data.offering.name} — {data.offering.variant}</p>
+      <p>{data.offering.mode === 'manual' ? (es ? 'Precio a consultar' : 'Price on request') : data.offering.amount === null ? (es ? 'Precio no disponible' : 'Price unavailable') : `${data.offering.amount} ${data.offering.currency}`}</p>
+      {data.offering.eligibility ? <p>{data.offering.eligibility}</p> : null}
+      <p>{data.offering.recordedAt}</p>
+      <p>{es ? 'Información registrada; no es una compra ni un precio vinculante.' : 'Informational snapshot; not a purchase or binding price.'}</p>
+    </section> : null}
     <section className="flex flex-col gap-3 rounded-lg border border-border bg-card p-5 shadow-card"><h2>{labels.next_action}</h2><p className="break-words">{item.nextAction.text || labels.no_next_action} {item.nextAction.dueDate}</p>{item.nextAction.text && <p>{labels.owner}: {member(item.nextAction.ownerId)}</p>}
       {context.canUpdate && <Collapsible trigger={labels.edit_next_action} triggerClassName="min-h-11 w-auto cursor-pointer justify-start px-0 py-2 font-medium hover:bg-transparent [&>svg:last-child]:hidden" panelClassName="mt-2"><form method="post" onSubmit={(event) => { event.preventDefault(); void nextActionForm.handleSubmit() }}><nextActionForm.AppField name="text">{(field) => <field.TextField label={labels.action} maxLength={5000} />}</nextActionForm.AppField><nextActionForm.AppField name="dueDate">{() => <DateField label={labels.due_date} />}</nextActionForm.AppField><nextActionForm.AppField name="ownerId">{(field) => <ComboboxField label={labels.owner} items={memberItems} />}</nextActionForm.AppField>{button(labels.save_action)}</form></Collapsible>}
       {context.canUpdate && item.nextAction.text && <form method="post" onSubmit={(event) => { event.preventDefault(); void submitMutation({ kind: 'next-action', body: { text: '', dueDate: '', ownerId: 0, version: item.actionVersion, clear: true } }) }}>{button(labels.clear_next_action)}</form>}

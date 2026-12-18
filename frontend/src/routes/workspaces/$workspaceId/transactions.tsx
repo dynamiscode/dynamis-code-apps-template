@@ -23,7 +23,7 @@ import { ListViewSwitcher } from '../../../components/ListViewSwitcher'
 import { FilterPanel } from '../../../components/FilterPanel'
 import { FilterActions, FilterAddCondition, FilterConditionEditor } from '../../../components/FilterCondition'
 import { withCommonLabels, useLocale } from '../../../lib/locale'
-import { formatDate, formatDateTime, formatMoney, formatNumber } from '../../../lib/format'
+import { formatDate, formatDateTime, formatNumber } from '../../../lib/format'
 import { RoutePending, TableRouteError, InvalidIdScreen } from '../../../lib/route-boundaries'
 import { sortingFromSearch, pageCount as pageCountFor, pageRecoveryHref, usePageRecovery } from '../../../lib/table-helpers'
 import { goToLogin } from '../../../lib/auth-redirects'
@@ -820,9 +820,6 @@ function WorkspaceTransactionsPage() {
   // views own them via ListViewSwitcher onColumns), so every column handed
   // to the table is visible — same pre-filter as the hand-built table.
   // Go `q` searches description/note/method/category/client names.
-  const decimalsByCurrency = new Map(
-    (data.status === 'ok' ? data.context.currencies : []).map((c) => [c.code, c.decimals] as const),
-  )
   const tableColumns: ColumnDef<TransactionsTableFeatures, TransactionEntry>[] = columns.map((column) => ({
     id: column.key,
     header: column.label,
@@ -871,7 +868,7 @@ function WorkspaceTransactionsPage() {
         : column.key === 'date'
           ? formatDate(String(getValue() ?? ''), locale)
           : column.key === 'amount'
-            ? formatMoney(row.original.amountMinor, row.original.currency, locale, decimalsByCurrency.get(row.original.currency))
+            ? row.original.amountFormatted
             : column.key === 'status'
               ? getValue()
                 ? <span className={badgeVariants({ variant: 'outline' })}>{labels.statusVoided}</span>
@@ -1009,13 +1006,6 @@ function WorkspaceTransactionsPage() {
     return facets ? `${label} (${facet?.count ?? 0})` : label
   }
   const summaryRows = txns.summary ?? []
-  const formatSummaryAmount = (currency: string, amountMinor: number) => {
-    const scale = txns.currencies.find((c) => c.code === currency)?.decimals
-    if (scale === undefined) {
-      return `${currency} ${amountMinor} ${locale === 'es' ? 'unidades menores' : 'minor units'}`
-    }
-    return formatMoney(amountMinor, currency, locale, scale)
-  }
   const createOnly = txns.mode === 'create-only'
   const detail = txns.detail ?? null
   const hasFilters = Boolean(
@@ -1197,7 +1187,7 @@ function WorkspaceTransactionsPage() {
     createForm.reset({
       description: entry.description,
       direction: entry.direction,
-      amount: String(entry.amountMinor),
+      amount: entry.amountMinorExact ?? '',
       amountMode: 'minor',
       currency: entry.currency,
       paymentMethod: entry.paymentMethod,
@@ -1252,7 +1242,7 @@ function WorkspaceTransactionsPage() {
                   key={`${row.currency}-${row.direction}`}
                   className="min-w-0"
                   label={`${row.currency} · ${row.direction === 'in' ? labels.moneyIn : row.direction === 'out' ? labels.moneyOut : row.direction}`}
-                  value={formatSummaryAmount(row.currency, row.amountMinor)}
+                  value={row.amountFormatted ?? '—'}
                   detail={`${formatNumber(row.count, locale)} ${labels.entries}`}
                   icon={Wallet}
                   tone={row.direction === 'in' ? 'success' : row.direction === 'out' ? 'warning' : 'muted'}
@@ -1576,7 +1566,7 @@ function WorkspaceTransactionsPage() {
               </div>
               <div>
                 <dt className="text-sm font-medium">{labels.amount}</dt>
-                <dd>{formatMoney(detail.amountMinor, detail.currency, locale, txns.currencies.find((c) => c.code === detail.currency)?.decimals)}</dd>
+                <dd>{detail.amountFormatted}</dd>
               </div>
               <div>
                 <dt className="text-sm font-medium">{labels.method}</dt>
@@ -1638,7 +1628,7 @@ function WorkspaceTransactionsPage() {
                 >
                   {txns.detailSource.description || txns.detailSource.id}
                 </Link>{' '}
-                ({formatMoney(txns.detailSource.amountMinor, txns.detailSource.currency, locale, txns.currencies.find((c) => c.code === txns.detailSource?.currency)?.decimals)})
+                ({txns.detailSource.amountFormatted})
               </p>
             ) : null}
 

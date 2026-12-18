@@ -8,17 +8,18 @@ set -a; . ./.env; set +a
 go run ./cmd/server
 ```
 
-Running `make setup` configures `.githooks` and installs dependencies. Refresh only the hook path with `make setup-hooks`. The hooks check Go formatting and conflict markers on commit, reject AI attribution trailers in commit messages, and run the scaffold preflight before push except for known documentation-only updates. `make lint` tests the commit-message hook.
+Running `make setup` configures `.githooks` and installs dependencies. Refresh only the hook path with `make setup-hooks`. The hooks check Go formatting and conflict markers on commit, reject AI attribution trailers in commit messages, and run the migration-history, generate, and scaffold preflight checks before push except for known documentation-only updates. `make lint` tests the commit-message hook.
 
-Run `make ci-local` optionally to check locally before pushing. It runs the CI checks that work without Docker, Postgres, or browser smoke (`lint`, `test-unit`, `race`, `deps-check`, `generate-check`, `build`, `frontend-build`, `secret-check`). CI-only targets are listed in the Makefile comment above `ci-local`.
+Run `make ci-local` optionally to check locally before pushing. It runs the CI checks that work without Docker, Postgres, or browser smoke (`lint` — which includes `doc-links`, the numeric migration-history guard, scaffold preflight, and `frontend-check` — plus `test-unit`, `race`, `deps-check`, `generate-check`, `build`, `secret-check`, `migration-history-check` against `origin/main`, and `scaffold-generate-smoke`, which generates the minimal app and proves it builds, vets, and installs with `npm ci`). CI-only targets are listed in the Makefile comment above `ci-local`; notably `browser-regression` needs the Playwright Chromium install below, so it stays in CI.
 
 Before opening a PR, run `make pre-pr` on a clean committed tree. It runs local verification targets independently, reports every failed target and excluded CI check, and invalidates results if HEAD or the working tree changes. It does not replace hosted CI or rendered UX review.
 `make setup` also enables git rerere for this repo (`rerere.enabled`), which records conflict resolutions and replays them when the same conflict recurs, such as when rebasing stacked branches.
 
 Use Go 1.26 or newer; the module records the development toolchain. Run
 `make test-postgres` for identity, files, and scheduling tests against fresh
-databases in a disposable container using CI's pinned PostgreSQL image. Docker
-is required. The container binds only to localhost and is removed on exit.
+databases in a disposable container using CI's pinned PostgreSQL 18 image. Docker
+is required. The container binds only to localhost, stores data in temporary
+memory, and is removed on exit.
 
 For affected packages, pass whitespace-separated local Go package paths:
 
@@ -118,12 +119,18 @@ New browser journeys and meaningful interaction or visual changes require
 [rendered UX review](ux-review.md). Report missing browser evidence as blocked;
 a passing automated check does not substitute for the review.
 
-The pre-push hook runs `make scaffold-preflight-quick`, except when every pushed update is known to change only `docs/`. New branches, unknown revisions, and other changes run the check. It covers the generator and capability resolver. Run `make scaffold-smoke` to build and start the generated Go and frontend services independently.
+The pre-push hook runs `make migration-history-check migration-history-guard generate-check scaffold-preflight-quick`, except when every pushed update is known to change only `docs/`. New branches, unknown revisions, and other changes run the checks. Run `make scaffold-smoke` to build and start the generated Go and frontend services independently.
 
 ```sh
 make scaffold-preflight-quick
+make scaffold-frontend-check
 make scaffold-smoke
 ```
+
+`make scaffold-frontend-check` renders the full generated starter and parses its
+TypeScript/TSX with the frontend TypeScript compiler, catching malformed template
+braces without a full generated-app build. `make lint` runs it after installing
+frontend dependencies.
 
 Run `make verify` before release or merge. The scaffold smoke check also
 verifies that the core-only selection omits optional capability files.

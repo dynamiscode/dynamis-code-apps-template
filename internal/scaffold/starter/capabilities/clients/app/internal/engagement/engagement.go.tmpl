@@ -495,11 +495,12 @@ func (s *Service) ClientDetailHome(ctx context.Context, actor identity.Principal
 		out.LabelSingular = labels.Singular
 		out.LabelPlural = labels.Plural
 	}
-	if !actor.Permissions["engagements:read"] {
+	if _, err := s.auth.PlanResourceAccess(ctx, actor, workspaceID, "engagements:read"); err != nil {
 		return out, nil
 	}
 	out.Enabled = true
 	stageNames := map[string]string{}
+	openStages := map[string]bool{}
 	if actor.Permissions["engagement_stages:read"] {
 		stages, stageErr := s.ListStages(ctx, actor, workspaceID)
 		if stageErr != nil && !errors.Is(stageErr, identity.ErrForbidden) {
@@ -509,6 +510,7 @@ func (s *Service) ClientDetailHome(ctx context.Context, actor identity.Principal
 			out.CanReadStages = true
 			for _, stage := range stages {
 				stageNames[stage.ID.String()] = stage.Name
+				openStages[stage.ID.String()] = stage.Kind == "open"
 				if stage.Kind == "open" && !stage.Archived {
 					out.HasOpenStage = true
 				}
@@ -519,11 +521,35 @@ func (s *Service) ClientDetailHome(ctx context.Context, actor identity.Principal
 	if err != nil {
 		return clients.ClientDetailHomeContext{}, err
 	}
-	for _, item := range engagements {
-		stageID := item.StageID.String()
-		out.Engagements = append(out.Engagements, clients.DetailEngagement{
-			ID: item.ID.String(), Name: item.Name, StageID: stageID, StageName: stageNames[stageID],
-		})
+	owners := map[identity.UserID]string{}
+	for _, open := range []bool{true, false} {
+		for _, item := range engagements {
+			stageID := item.StageID.String()
+			if openStages[stageID] != open {
+				continue
+			}
+			owner := ""
+			if open && item.NextAction.OwnerID != 0 {
+				var found bool
+				owner, found = owners[item.NextAction.OwnerID]
+				if !found {
+					err := s.db.QueryRowContext(ctx, database.Rebind(s.driver, `SELECT email FROM users WHERE id = ?`), item.NextAction.OwnerID).Scan(&owner)
+					if err != nil && !errors.Is(err, sql.ErrNoRows) {
+						return clients.ClientDetailHomeContext{}, err
+					}
+					owners[item.NextAction.OwnerID] = owner
+				}
+			}
+			view := clients.DetailEngagement{
+				ID: item.ID.String(), Name: item.Name, StageID: stageID, StageName: stageNames[stageID], Open: open,
+			}
+			if open {
+				view.NextActionText = item.NextAction.Text
+				view.NextActionDueDate = item.NextAction.DueDate
+				view.NextActionOwner = owner
+			}
+			out.Engagements = append(out.Engagements, view)
+		}
 	}
 	return out, nil
 }

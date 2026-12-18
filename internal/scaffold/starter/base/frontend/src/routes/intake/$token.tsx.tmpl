@@ -7,6 +7,7 @@ import { buttonVariants } from '../../components/ui/button'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
 import { handlePublicIntakeNative, loadPublicIntake, submitPublicIntake, type IntakeFieldErrors } from '../../server/intake'
+import type { PublicIntakeStatus } from '../../server/private-ui-types'
 
 type FieldName = 'name' | 'phone' | 'email' | 'notes' | 'consent'
 
@@ -15,6 +16,7 @@ const genericErrorMessage = 'Unable to send your message. Please try again.'
 const fieldOrder: FieldName[] = ['name', 'phone', 'email', 'notes', 'consent']
 
 export const Route = createFileRoute('/intake/$token')({
+  validateSearch: (search: Record<string, unknown>) => ({ entry: typeof search.entry === 'string' || typeof search.entry === 'number' ? String(search.entry) : '', price: typeof search.price === 'string' || typeof search.price === 'number' ? String(search.price) : '' }),
   loader: ({ params }) => loadPublicIntake({ data: { token: params.token } }),
   head: () => ({ meta: [{ title: 'Contact us' }] }),
   server: { handlers: { POST: ({ request, params }) => handlePublicIntakeNative(request, params.token) } },
@@ -22,11 +24,20 @@ export const Route = createFileRoute('/intake/$token')({
 })
 
 function PublicIntakePage() {
-  const { available, consentText } = Route.useLoaderData()
+  const { available, consentText, offerings, requestKey } = Route.useLoaderData()
+  const { token } = Route.useParams()
+  const search = Route.useSearch()
   if (!available) {
     return <Unavailable />
   }
-  return <IntakeForm consentText={consentText ?? ''} />
+  const selected = offerings?.find((item) => String(item.entryId) === search.entry && String(item.priceId) === search.price)
+  if ((search.entry || search.price) && search.entry !== 'general' && !selected) return <Unavailable />
+  if (offerings?.length && !selected && search.entry !== 'general') return <main className="mx-auto w-full max-w-xl px-4 py-6">
+    <h1>Ask about an offering</h1><p>Select an offering to ask about. Your request is not a purchase.</p>
+    <ul>{offerings.map((item) => <li key={`${item.entryId}-${item.priceId}`} className="mt-6"><h2>{item.name}</h2><p>{item.variant}: {item.mode === 'manual' ? 'Price on request' : item.amount === null ? 'Price unavailable' : `${item.amount} ${item.currency}`}</p>{item.eligibility ? <p>{item.eligibility}</p> : null}<a className="underline" href={`/intake/${encodeURIComponent(token)}?entry=${item.entryId}&price=${item.priceId}`}>Ask about this</a></li>)}</ul>
+    <p><a className="underline" href={`/intake/${encodeURIComponent(token)}?entry=general`}>Contact us without selecting an offering</a></p>
+  </main>
+  return <IntakeForm consentText={consentText ?? ''} selected={selected} requestKey={requestKey} />
 }
 
 function Unavailable() {
@@ -44,8 +55,10 @@ function Unavailable() {
   )
 }
 
-function IntakeForm({ consentText }: { consentText: string }) {
+function IntakeForm({ consentText, selected: initialSelected, requestKey }: { consentText: string; selected?: NonNullable<PublicIntakeStatus['offerings']>[number]; requestKey: string }) {
   const { token } = Route.useParams()
+  const [selected] = useState(initialSelected)
+  const [stableRequestKey] = useState(requestKey)
   const [formError, setFormError] = useState<string | null>(null)
   const [fieldErrors, setFieldErrors] = useState<IntakeFieldErrors>({})
   const [unavailable, setUnavailable] = useState(false)
@@ -88,7 +101,7 @@ function IntakeForm({ consentText }: { consentText: string }) {
     submittingRef.current = true
     setSubmitting(true)
     try {
-      const result = await submitPublicIntake({ data: { token, name, phone, email, notes, consent, website } })
+      const result = await submitPublicIntake({ data: { token, name, phone, email, notes, consent, website, ...(selected ? { entryId: selected.entryId, priceId: selected.priceId, entryRevision: selected.entryRevision, priceRevision: selected.priceRevision, requestKey: stableRequestKey } : {}) } })
       switch (result.outcome) {
         case 'submitted':
           setSubmitted(true)
@@ -113,10 +126,6 @@ function IntakeForm({ consentText }: { consentText: string }) {
       submittingRef.current = false
       setSubmitting(false)
     }
-  }
-
-  if (unavailable) {
-    return <Unavailable />
   }
 
   if (submitted) {
@@ -158,6 +167,8 @@ function IntakeForm({ consentText }: { consentText: string }) {
           <h1 id="intake-heading" className="text-2xl font-bold">
             Contact us
           </h1>
+          {selected ? <div><h2>{selected.name}</h2><p>{selected.variant}: {selected.mode === 'manual' ? 'Price on request' : selected.amount === null ? 'Price unavailable' : `${selected.amount} ${selected.currency}`}</p>{selected.eligibility ? <p>{selected.eligibility}</p> : null}<p>This request is not a purchase.</p></div> : null}
+          {unavailable ? <p role="alert">This offering or form is no longer available. Copy your draft and contact the organization.</p> : null}
           <p id="intake-contact-help" className="mt-1">
             Enter a phone number or email address.
           </p>
@@ -169,6 +180,7 @@ function IntakeForm({ consentText }: { consentText: string }) {
           ) : null}
 
           <form className="mt-4" method="post" action={`/intake/${encodeURIComponent(token)}`} onSubmit={onSubmit} aria-busy={submitting} noValidate>
+            {selected ? <><input type="hidden" name="entryId" value={selected.entryId} /><input type="hidden" name="priceId" value={selected.priceId} /><input type="hidden" name="entryRevision" value={selected.entryRevision} /><input type="hidden" name="priceRevision" value={selected.priceRevision} /><input type="hidden" name="requestKey" value={stableRequestKey} /><input type="hidden" name="offeringName" value={selected.name} /></> : null}
             <input type="text" name="website" tabIndex={-1} aria-hidden="true" autoComplete="off" className="hidden" />
 
             <label className="flex flex-col mt-4 w-full" htmlFor="name">
@@ -281,7 +293,7 @@ function IntakeForm({ consentText }: { consentText: string }) {
               ) : null}
             </div>
 
-            <button type="submit" disabled={submitting} className={buttonVariants({ variant: 'default', className: 'mt-6 min-h-11 w-full' })}>
+            <button type="submit" disabled={submitting || unavailable} className={buttonVariants({ variant: 'default', className: 'mt-6 min-h-11 w-full' })}>
               {submitting ? 'Sending…' : 'Send'}
             </button>
           </form>

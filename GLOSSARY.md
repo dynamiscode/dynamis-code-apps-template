@@ -44,6 +44,8 @@ the source that owns the behavior; when they disagree, the source wins.
 | Token | A bearer credential for REST, MCP, or CLI access. Shown once; intersected with the user's current role on every use. | [Authentication](docs/authentication.md#workspace-permissions) |
 | Clients profile | Optional profile for workspace clients and their custom fields. Requires Identity and Agent. | [Clients decision](docs/decisions/0013-clients-profile.md) |
 | Client | A workspace-scoped record of a party the workspace manages, such as a customer. Holds common fields and custom values. | [Clients decision](docs/decisions/0013-clients-profile.md) |
+| Customer-to-client grant | Planned revocable permission for an authenticated customer to use one linked client's customer journey, distinct from workspace membership. | [Customer access decision](docs/decisions/0033-customer-public-access.md) |
+| Promotional permission | A person's permission for promotional communication for a specific channel and purpose, separate from operational communication. | [Customer access decision](docs/decisions/0033-customer-public-access.md) |
 | Common field | A fixed client field every workspace has: display name, email, phone, notes, and archived-at. Defined by the template. | [Clients decision](docs/decisions/0013-clients-profile.md) |
 | Custom field | A client field a workspace defines, typed as text, number, date, yes/no, or single choice. | [Clients decision](docs/decisions/0013-clients-profile.md) |
 | Choice option | A selectable value of a single-choice custom field. | [Clients decision](docs/decisions/0013-clients-profile.md) |
@@ -70,6 +72,23 @@ the source that owns the behavior; when they disagree, the source wins.
 | Deferred trigger | The concrete condition that must be accepted before a deferred capability is added. | [Capabilities](docs/capabilities.md) |
 | Exception | An approved, time-limited deviation from a normative standard. Security exceptions need security-owner approval. Expired exceptions are non-conforming. | [Exceptions](docs/decisions/exceptions/README.md) |
 | Decision record | A durable architecture choice in `docs/decisions/NNNN-title.md`. Status: proposed, accepted, or superseded. | [Decisions](docs/decisions/README.md) |
+
+## Planned finance and inventory terms
+
+These terms describe the approved model, not implemented capabilities.
+
+| Term | Meaning | Source |
+|---|---|---|
+| Account | A cash or bank location whose balance represents available funds, not a general-ledger account. | [Finance and inventory decision](docs/decisions/0034-finance-inventory-boundaries.md) |
+| Receivable | An amount owed to the workspace, distinct from a receipt of money. | [Finance and inventory decision](docs/decisions/0034-finance-inventory-boundaries.md) |
+| Payable | An obligation the workspace owes, such as a supplier bill, distinct from its payment. | [Finance and inventory decision](docs/decisions/0034-finance-inventory-boundaries.md) |
+| Supplier | A distinct workspace party supplying goods or services; a client link is explicit. | [Finance and inventory decision](docs/decisions/0034-finance-inventory-boundaries.md) |
+| Debt | Principal owed by or to the workspace, distinct from interest and fees. | [Finance and inventory decision](docs/decisions/0034-finance-inventory-boundaries.md) |
+| Collection in transit | An identified collection not yet settled into a bank account. | [Finance and inventory decision](docs/decisions/0034-finance-inventory-boundaries.md) |
+| Deposit | An evidenced bank receipt settling identified collections and their reconciled fees and adjustments. | [Finance and inventory decision](docs/decisions/0034-finance-inventory-boundaries.md) |
+| Card liability | An amount owed on a card, not bank cash. | [Finance and inventory decision](docs/decisions/0034-finance-inventory-boundaries.md) |
+| Stock movement | A recorded change in a product's physical quantity, including receipt, sale, consumption, return or correction. | [Finance and inventory decision](docs/decisions/0034-finance-inventory-boundaries.md) |
+| FIFO cost lot | A purchase quantity with its exact unit cost, consumed in first-in, first-out order. | [Finance and inventory decision](docs/decisions/0034-finance-inventory-boundaries.md) |
 
 ## Target application terms
 

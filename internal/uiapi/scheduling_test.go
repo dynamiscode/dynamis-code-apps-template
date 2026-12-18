@@ -31,6 +31,11 @@ type schedulingFixture struct {
 func newSchedulingFixture(t *testing.T) schedulingFixture {
 	t.Helper()
 	service, db := testIdentity(t)
+	return newSchedulingFixtureFor(t, service, db)
+}
+
+func newSchedulingFixtureFor(t *testing.T, service *identity.Service, db *sql.DB) schedulingFixture {
+	t.Helper()
 	ctx := context.Background()
 	owner, err := service.BootstrapFirstOwner(ctx, identity.BootstrapInput{
 		Email: "owner@example.com", Password: "owner-long-password", WorkspaceName: "Alpha",
@@ -45,11 +50,11 @@ func newSchedulingFixture(t *testing.T) schedulingFixture {
 	handler := New(service, "service-secret", "https://app.example",
 		WithScheduling(scheduling.NewService(db, service), catalogscheduling.NewService(db, service), nil, catalog.NewService(db, service, nil)))
 
-	if _, err := db.ExecContext(ctx, `INSERT INTO workspace_roles (workspace_id, id, version, name, parents, grants) VALUES (?, 'schedule-reader', 1, 'Schedule reader', '[]', '[{"Permission":"scheduling_resources:read"},{"Permission":"bookings:read"},{"Permission":"working_hours:read"}]')`, owner.WorkspaceID); err != nil {
+	if _, err := db.ExecContext(ctx, `INSERT INTO workspace_roles (workspace_id, id, version, name, parents, grants) VALUES ($1, 'schedule-reader', 1, 'Schedule reader', '[]', '[{"Permission":"scheduling_resources:read"},{"Permission":"bookings:read"},{"Permission":"working_hours:read"}]')`, owner.WorkspaceID); err != nil {
 		t.Fatalf("viewer-role-seed: %v", err)
 	}
 	var viewerID identity.UserID
-	if err := db.QueryRowContext(ctx, `INSERT INTO users (email, created_at) VALUES (?, '2026-01-01T00:00:00Z') RETURNING id`, "viewer@example.com").Scan(&viewerID); err != nil {
+	if err := db.QueryRowContext(ctx, `INSERT INTO users (email, created_at) VALUES ($1, '2026-01-01T00:00:00Z') RETURNING id`, "viewer@example.com").Scan(&viewerID); err != nil {
 		t.Fatalf("viewer-user-row: %v", err)
 	}
 	ownerActor, err := service.Authorize(ctx, owner.UserID, owner.WorkspaceID, identity.InvitationsManage)
@@ -141,7 +146,7 @@ type schedulingContextBody struct {
 
 func (f schedulingFixture) context(t *testing.T, secret string, workspaceID ...identity.WorkspaceID) schedulingContextBody {
 	t.Helper()
-	rec := f.request(http.MethodGet, f.path("", workspaceID...), "", secret, "")
+	rec := f.request(http.MethodGet, f.path("/context", workspaceID...), "", secret, "")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET scheduling = %d (%s)", rec.Code, rec.Body.String())
 	}
@@ -150,6 +155,28 @@ func (f schedulingFixture) context(t *testing.T, secret string, workspaceID ...i
 		t.Fatal(err)
 	}
 	return body
+}
+
+func TestSchedulingMissingUseCasesCannotFallThrough(t *testing.T) {
+	f := newSchedulingFixture(t)
+	f.handler = New(f.auth, "service-secret", "https://app.example",
+		WithScheduling(scheduling.NewService(f.db, f.auth), catalogscheduling.NewService(f.db, f.auth), nil, catalog.NewService(f.db, f.auth, nil)),
+		WithUseCaseExposure(func(string) bool { return false }))
+	for _, test := range []struct{ method, path, body string }{
+		{http.MethodGet, "/next-booking", ""},
+		{http.MethodPost, "", `{"name":"Room"}`},
+		{http.MethodPost, "/time-zone", `{"timeZone":"UTC"}`},
+		{http.MethodPost, "/abcd/edit", `{"name":"Room"}`},
+		{http.MethodPost, "/abcd/working-hours", `{"hours":[]}`},
+		{http.MethodPost, "/abcd/bookings", `{}`},
+		{http.MethodPost, "/abcd/bookings/efgh/move", `{}`},
+		{http.MethodPost, "/abcd/bookings/efgh/status", `{}`},
+		{http.MethodPost, "/bookings/efgh/engagement", `{}`},
+	} {
+		if rec := f.request(test.method, f.path(test.path), test.body, f.secret, f.csrf); rec.Code != http.StatusNotFound {
+			t.Errorf("missing use case %s %s = %d, want 404", test.method, test.path, rec.Code)
+		}
+	}
 }
 
 func TestSchedulingNextBooking(t *testing.T) {
@@ -235,7 +262,7 @@ func TestSchedulingNextBooking(t *testing.T) {
 func TestSchedulingContextBookingRulesAndReadOnly(t *testing.T) {
 	f := newSchedulingFixture(t)
 
-	if rec := f.request(http.MethodGet, f.path(""), "", "", ""); rec.Code != http.StatusUnauthorized {
+	if rec := f.request(http.MethodGet, f.path("/context"), "", "", ""); rec.Code != http.StatusUnauthorized {
 		t.Fatalf("signed-out GET = %d, want 401", rec.Code)
 	}
 	// Unavailable without the operation wired in.
