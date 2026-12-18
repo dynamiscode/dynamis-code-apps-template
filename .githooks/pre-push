@@ -18,7 +18,7 @@ while read -r local_ref local_sha remote_ref remote_sha; do
 done
 
 if [ "$seen" = false ] || [ "$run" = true ]; then
-  make scaffold-preflight-quick </dev/null
+  make migration-history-check migration-history-guard generate-check scaffold-preflight-quick </dev/null
 else
-  echo "Skipping scaffold preflight: pushed changes only affect docs."
+  echo "Skipping pre-push checks: pushed changes only affect docs."
 fi

@@ -8,9 +8,9 @@ set -a; . ./.env; set +a
 go run ./cmd/server
 ```
 
-Running `make setup` configures `.githooks` and installs dependencies. Refresh only the hook path with `make setup-hooks`. The hooks check Go formatting and conflict markers on commit, reject AI attribution trailers in commit messages, and run the scaffold preflight before push except for known documentation-only updates. `make lint` tests the commit-message hook.
+Running `make setup` configures `.githooks` and installs dependencies. Refresh only the hook path with `make setup-hooks`. The hooks check Go formatting and conflict markers on commit, reject AI attribution trailers in commit messages, and run the migration-history, generate, and scaffold preflight checks before push except for known documentation-only updates. `make lint` tests the commit-message hook.
 
-Run `make ci-local` optionally to check locally before pushing. It runs the CI checks that work without Docker, Postgres, or browser smoke (`lint`, `test-unit`, `race`, `deps-check`, `generate-check`, `build`, `frontend-build`, `secret-check`). CI-only targets are listed in the Makefile comment above `ci-local`.
+Run `make ci-local` optionally to check locally before pushing. It runs the CI checks that work without Docker, Postgres, or browser smoke (`lint` — which includes `doc-links`, the numeric migration-history guard, scaffold preflight, and `frontend-check` — plus `test-unit`, `race`, `deps-check`, `generate-check`, `build`, `secret-check`, `migration-history-check` against `origin/main`, and `scaffold-generate-smoke`, which generates the minimal app and proves it builds, vets, and installs with `npm ci`). CI-only targets are listed in the Makefile comment above `ci-local`; notably `browser-regression` needs the Playwright Chromium install below, so it stays in CI.
 
 Before opening a PR, run `make pre-pr` on a clean committed tree. It runs local verification targets independently, reports every failed target and excluded CI check, and invalidates results if HEAD or the working tree changes. It does not replace hosted CI or rendered UX review.
 `make setup` also enables git rerere for this repo (`rerere.enabled`), which records conflict resolutions and replays them when the same conflict recurs, such as when rebasing stacked branches.
@@ -124,7 +124,7 @@ New browser journeys and meaningful interaction or visual changes require
 [rendered UX review](ux-review.md). Report missing browser evidence as blocked;
 a passing automated check does not substitute for the review.
 
-The pre-push hook runs `make scaffold-preflight-quick`, except when every pushed update is known to change only `docs/`. New branches, unknown revisions, and other changes run the check. It covers the generator and capability resolver. Run `make scaffold-smoke` to build and start the generated Go and frontend services independently.
+The pre-push hook runs `make migration-history-check migration-history-guard generate-check scaffold-preflight-quick`, except when every pushed update is known to change only `docs/`. New branches, unknown revisions, and other changes run the checks. Run `make scaffold-smoke` to build and start the generated Go and frontend services independently.
 
 ```sh
 make scaffold-preflight-quick
