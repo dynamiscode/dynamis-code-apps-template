@@ -11,11 +11,11 @@ const contextSchema = z.object({ client: z.object({ id: z.string(), displayName:
 export type CommunicationPreferences = z.infer<typeof contextSchema>
 
 const apiPath = (workspaceId: number, clientId: string) => `/_internal/ui/v1/workspaces/${workspaceId}/clients/${encodeURIComponent(clientId)}/communication-preferences`
-export async function fetchCommunicationPreferences(context: PrivateUIContext, data: { workspaceId: number; clientId: string; page?: number }) {
+export const fetchCommunicationPreferences = createServerOnlyFn(async (context: PrivateUIContext, data: { workspaceId: number; clientId: string; page?: number }) => {
   const result = await loadAuthedGet<unknown>(context, { path: `${apiPath(data.workspaceId, data.clientId)}?page=${data.page ?? 1}`, deniedStatuses: [403, 404], errorMessage: 'Unable to load communication preferences' }, { onUnauthorized: () => clearSessionCookies() })
   if (result.status !== 'ok') return result
   return { status: 'ok' as const, preferences: contextSchema.parse(result.data) }
-}
+})
 export const loadCommunicationPreferences = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((data: { workspaceId: number; clientId: string; page?: number }) => data)
   .handler(async ({ data, context }) => {
