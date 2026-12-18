@@ -112,6 +112,7 @@ type Handler struct {
 	expenseCategories     expenseCategoryService
 {{end}}
 {{if .Finance}}	financeAccounts       financeAccountService
+	suppliers             supplierService
 {{end}}
 	currencySettings      currencySettingsService
 {{if .Catalog}}
@@ -526,6 +527,13 @@ func newHandler(auth *identity.Service,{{if .Clients}} eng *engagement.Service,{
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/finance/accounts", h.createFinanceAccount)
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/finance/accounts/{accountId}", h.financeAccountDetail)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/finance/accounts/{accountId}", h.updateFinanceAccount)
+	}
+	if h.suppliers != nil {
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/finance/suppliers", h.suppliersContext)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/finance/suppliers", h.createSupplier)
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/finance/suppliers/{supplierId}", h.supplierDetail)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/finance/suppliers/{supplierId}", h.updateSupplier)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/finance/suppliers/{supplierId}/clients", h.linkSupplierClient)
 	}
 {{end}}
 {{end}}
