@@ -161,11 +161,17 @@ func bookingUseCaseError(surface usecases.Surface, err error) error {
 		if surface == usecases.SurfaceAPI {
 			return bookingHTTPProblem{status: http.StatusConflict, code: "overlap", detail: "Booking overlaps another booking.", cause: cause}
 		}
+		if surface == usecases.SurfacePrivateUI {
+			return bookingHTTPProblem{status: http.StatusUnprocessableEntity, code: "booking-overlap", detail: "The booking overlaps another booking.", cause: cause}
+		}
 		return cause
 	case errors.Is(err, bookingcatalog.ErrInvalidTransition):
 		cause := fmt.Errorf("%w: %w", usecases.ErrInvalidInput, err)
 		if surface == usecases.SurfaceAPI {
 			return bookingHTTPProblem{status: http.StatusConflict, code: "invalid-transition", detail: "Booking outcome cannot be changed.", cause: cause}
+		}
+		if surface == usecases.SurfacePrivateUI {
+			return bookingHTTPProblem{status: http.StatusConflict, code: "booking-invalid-transition", detail: "This booking can no longer be changed that way.", cause: cause}
 		}
 		return cause
 	case errors.Is(err, bookingcatalog.ErrNoDuration):
@@ -173,17 +179,26 @@ func bookingUseCaseError(surface usecases.Surface, err error) error {
 		if surface == usecases.SurfaceAPI {
 			return bookingHTTPProblem{status: http.StatusUnprocessableEntity, code: "no-duration", detail: "Catalog entry has no duration.", cause: cause}
 		}
+		if surface == usecases.SurfacePrivateUI {
+			return bookingHTTPProblem{status: http.StatusUnprocessableEntity, code: "booking-no-duration", detail: "This catalog entry has no duration.", cause: cause}
+		}
 		return cause
 	case errors.Is(err, bookingcatalog.ErrOutsideHours):
 		cause := fmt.Errorf("%w: %w", usecases.ErrInvalidInput, err)
 		if surface == usecases.SurfaceAPI {
 			return bookingHTTPProblem{status: http.StatusUnprocessableEntity, code: "outside-hours", detail: "Booking is outside working hours.", cause: cause}
 		}
+		if surface == usecases.SurfacePrivateUI {
+			return bookingHTTPProblem{status: http.StatusUnprocessableEntity, code: "booking-outside-hours", detail: "The booking is outside working hours.", cause: cause}
+		}
 		return cause
 	case errors.Is(err, bookingcatalog.ErrInvalidInput):
 		cause := fmt.Errorf("%w: %w", usecases.ErrInvalidInput, err)
 		if surface == usecases.SurfaceAPI {
 			return bookingHTTPProblem{status: http.StatusUnprocessableEntity, code: "invalid-input", detail: "Scheduling input is invalid.", cause: cause}
+		}
+		if surface == usecases.SurfacePrivateUI {
+			return bookingHTTPProblem{status: http.StatusUnprocessableEntity, code: "scheduling-invalid", detail: "Check the entered values, then try again.", cause: cause}
 		}
 		return cause
 	default:
@@ -237,18 +252,20 @@ func bookingPathRoute(r *http.Request, pathParams ...string) (json.RawMessage, e
 }
 
 func (s *Service) localBookingStart(r *http.Request, raw string) (time.Time, error) {
-	zone := "UTC"
-	if s != nil && s.db != nil {
-		if workspaceID, err := strconv.ParseInt(r.PathValue("workspaceId"), 10, 64); err == nil && workspaceID > 0 {
-			var stored string
-			if err := s.db.QueryRowContext(r.Context(), `SELECT time_zone FROM workspaces WHERE id = $1`, workspaceID).Scan(&stored); err == nil && stored != "" {
-				zone = stored
-			}
-		}
+	workspaceID, err := strconv.ParseInt(r.PathValue("workspaceId"), 10, 64)
+	if err != nil || workspaceID <= 0 {
+		return time.Time{}, fmt.Errorf("%w: workspace is invalid", usecases.ErrInvalidInput)
+	}
+	var zone string
+	if err := s.db.QueryRowContext(r.Context(), `SELECT time_zone FROM workspaces WHERE id = $1`, workspaceID).Scan(&zone); err != nil {
+		return time.Time{}, bookingHTTPProblem{status: http.StatusInternalServerError, code: "scheduling-failed", detail: "Unable to complete the scheduling request.", cause: err}
+	}
+	if zone == "" {
+		return time.Time{}, bookingHTTPProblem{status: http.StatusInternalServerError, code: "scheduling-failed", detail: "Unable to complete the scheduling request."}
 	}
 	location, err := time.LoadLocation(zone)
 	if err != nil {
-		return time.Time{}, fmt.Errorf("workspace time zone is invalid")
+		return time.Time{}, bookingHTTPProblem{status: http.StatusInternalServerError, code: "scheduling-failed", detail: "Unable to complete the scheduling request.", cause: err}
 	}
 	start, err := time.ParseInLocation("2006-01-02T15:04", raw, location)
 	if err != nil || start.Format("2006-01-02T15:04") != raw {

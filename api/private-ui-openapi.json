@@ -9188,49 +9188,6 @@
       }
     },
     "/workspaces/{workspaceId}/catalog": {
-      "get": {
-        "operationId": "getWorkspaceCatalog",
-        "security": [
-          {
-            "ServiceCredential": [],
-            "SessionCookie": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "workspaceId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Workspace catalog facts from Go",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WorkspaceCatalogContext"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/Problem"
-          },
-          "401": {
-            "$ref": "#/components/responses/Problem"
-          },
-          "403": {
-            "$ref": "#/components/responses/Problem"
-          },
-          "500": {
-            "$ref": "#/components/responses/Problem"
-          }
-        }
-      },
       "post": {
         "operationId": "createWorkspaceCatalogEntry",
         "security": [
@@ -9281,7 +9238,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CatalogEntryResult"
+                  "$ref": "#/components/schemas/CatalogEntry"
                 }
               }
             }
@@ -9299,6 +9256,52 @@
             "$ref": "#/components/responses/Problem"
           },
           "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "get": {
+        "operationId": "listWorkspaceCatalogEntries",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Workspace catalog facts from Go",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CatalogEntry"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
             "$ref": "#/components/responses/Problem"
           },
           "500": {
@@ -9366,7 +9369,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/UpdateCatalogEntryResult"
+                  "$ref": "#/components/schemas/CatalogEntryActionResult"
                 }
               }
             }
@@ -9451,7 +9454,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ArchiveCatalogEntryResult"
+                  "$ref": "#/components/schemas/CatalogEntryActionResult"
                 }
               }
             }
@@ -9536,7 +9539,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DeleteCatalogEntryResult"
+                  "$ref": "#/components/schemas/CatalogEntryActionResult"
                 }
               }
             }
@@ -9621,7 +9624,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CatalogPriceResult"
+                  "$ref": "#/components/schemas/CatalogPrice"
                 }
               }
             }
@@ -9714,7 +9717,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/UpdateCatalogPriceResult"
+                  "$ref": "#/components/schemas/CatalogPriceActionResult"
                 }
               }
             }
@@ -9807,7 +9810,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DeleteCatalogPriceResult"
+                  "$ref": "#/components/schemas/CatalogPriceActionResult"
                 }
               }
             }
@@ -11157,52 +11160,6 @@
       }
     },
     "/workspaces/{workspaceId}/scheduling": {
-      "get": {
-        "operationId": "getWorkspaceScheduling",
-        "security": [
-          {
-            "ServiceCredential": [],
-            "SessionCookie": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "workspaceId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Workspace scheduling facts from Go (time zone, resources, bookings; schedulingEnabled is the catalog feature fact)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WorkspaceSchedulingContext"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/Problem"
-          },
-          "401": {
-            "$ref": "#/components/responses/Problem"
-          },
-          "403": {
-            "$ref": "#/components/responses/Problem"
-          },
-          "404": {
-            "$ref": "#/components/responses/Problem"
-          },
-          "500": {
-            "$ref": "#/components/responses/Problem"
-          }
-        }
-      },
       "post": {
         "operationId": "createSchedulingResource",
         "security": [
@@ -11253,7 +11210,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SchedulingResourceResult"
+                  "$ref": "#/components/schemas/SchedulingResourceUseCase"
                 }
               }
             }
@@ -11271,6 +11228,67 @@
             "$ref": "#/components/responses/Problem"
           },
           "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "get": {
+        "operationId": "listWorkspaceSchedulingResources",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Workspace scheduling facts from Go (time zone, resources, bookings; schedulingEnabled is the catalog feature fact)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "resources": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/SchedulingResourceUseCase"
+                      }
+                    },
+                    "timeZone": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "resources",
+                    "timeZone"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
             "$ref": "#/components/responses/Problem"
           },
           "500": {
@@ -11330,7 +11348,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SchedulingOkResult"
+                  "$ref": "#/components/schemas/SchedulingTimeZoneActionResult"
                 }
               }
             }
@@ -11415,7 +11433,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SchedulingOkResult"
+                  "$ref": "#/components/schemas/SchedulingResourceActionResult"
                 }
               }
             }
@@ -11500,7 +11518,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SchedulingOkResult"
+                  "$ref": "#/components/schemas/SchedulingResourceActionResult"
                 }
               }
             }
@@ -11585,7 +11603,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SchedulingBookingResult"
+                  "$ref": "#/components/schemas/SchedulingBookingUseCase"
                 }
               }
             }
@@ -11678,7 +11696,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SchedulingOkResult"
+                  "$ref": "#/components/schemas/SchedulingBookingActionResult"
                 }
               }
             }
@@ -11774,7 +11792,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SchedulingOkResult"
+                  "$ref": "#/components/schemas/SchedulingBookingActionResult"
                 }
               }
             }
@@ -11862,7 +11880,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SchedulingOkResult"
+                  "$ref": "#/components/schemas/SchedulingBookingActionResult"
                 }
               }
             }
@@ -12911,30 +12929,101 @@
     "/workspaces/{workspaceId}/settings/intake/offering": {
       "post": {
         "operationId": "setPublicIntakeOffering",
-        "security": [{"ServiceCredential": [], "SessionCookie": []}],
-        "parameters": [
-          {"name": "workspaceId", "in": "path", "required": true, "schema": {"type": "integer"}},
-          {"name": "X-CSRF-Token", "in": "header", "required": true, "schema": {"type": "string"}}
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
         ],
-        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/IntakeSettingsRequest"}}}},
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IntakeSettingsRequest"
+              }
+            }
+          }
+        },
         "responses": {
-          "200": {"description": "Updated settings", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/IntakeSettingsContext"}}}},
-          "403": {"$ref": "#/components/responses/Problem"},
-          "409": {"$ref": "#/components/responses/Problem"}
+          "200": {
+            "description": "Updated settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntakeSettingsContext"
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          }
         }
       }
     },
     "/workspaces/{workspaceId}/engagements/{engagementId}/intake-offering": {
       "get": {
         "operationId": "getIntakeOfferingRequest",
-        "security": [{"ServiceCredential": [], "SessionCookie": []}],
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
         "parameters": [
-          {"name": "workspaceId", "in": "path", "required": true, "schema": {"type": "integer"}},
-          {"name": "engagementId", "in": "path", "required": true, "schema": {"type": "string"}}
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "engagementId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
         ],
         "responses": {
-          "200": {"description": "Authorized informational offering snapshot", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/IntakeOfferingRequest"}}}},
-          "404": {"$ref": "#/components/responses/Problem"}
+          "200": {
+            "description": "Authorized informational offering snapshot",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntakeOfferingRequest"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          }
         }
       }
     },
@@ -13820,6 +13909,47 @@
           "500": {
             "$ref": "#/components/responses/Problem"
           }
+        }
+      }
+    },
+    "/workspaces/{workspaceId}/clients/{clientId}/detail/onboarding": {
+      "post": {
+        "operationId": "changeClientOnboarding",
+        "security": [{ "ServiceCredential": [], "SessionCookie": [] }],
+        "parameters": [
+          { "name": "workspaceId", "in": "path", "required": true, "schema": { "type": "integer" } },
+          { "name": "clientId", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "Origin", "in": "header", "required": true, "schema": { "type": "string" } },
+          { "name": "X-CSRF-Token", "in": "header", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["action"],
+                "properties": {
+                  "action": { "type": "string", "enum": ["agreement", "payment", "revoke_agreement", "revoke_payment", "activate", "orientation", "welcome"] },
+                  "evidenceType": { "type": "string" },
+                  "evidenceReference": { "type": "string" },
+                  "engagementId": { "type": "string" },
+                  "confirm": { "type": "boolean" }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Action recorded" },
+          "400": { "$ref": "#/components/responses/Problem" },
+          "401": { "$ref": "#/components/responses/Problem" },
+          "403": { "$ref": "#/components/responses/Problem" },
+          "404": { "$ref": "#/components/responses/Problem" },
+          "409": { "$ref": "#/components/responses/Problem" },
+          "422": { "$ref": "#/components/responses/Problem" },
+          "500": { "$ref": "#/components/responses/Problem" }
         }
       }
     },
@@ -18559,6 +18689,174 @@
           }
         }
       }
+    },
+    "/workspaces/{workspaceId}/catalog/context": {
+      "get": {
+        "operationId": "getWorkspaceCatalog",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Workspace catalog facts from Go",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceCatalogContext"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/workspaces/{workspaceId}/scheduling/context": {
+      "get": {
+        "operationId": "getWorkspaceScheduling",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Workspace scheduling facts from Go (time zone, resources, bookings; schedulingEnabled is the catalog feature fact)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceSchedulingContext"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/workspaces/{workspaceId}/catalog/{entryId}/unarchive": {
+      "post": {
+        "operationId": "restoreWorkspaceCatalogEntry",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "entryId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Catalog entry archive state updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogEntryActionResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -20887,33 +21185,94 @@
       },
       "IntakeOfferingRequest": {
         "type": "object",
-        "required": ["name", "mode", "amount", "currency", "variant", "eligibility", "recordedAt"],
+        "required": [
+          "name",
+          "mode",
+          "amount",
+          "currency",
+          "variant",
+          "eligibility",
+          "recordedAt"
+        ],
         "additionalProperties": false,
         "properties": {
-          "name": {"type": "string"},
-          "mode": {"type": "string"},
-          "amount": {"type": ["string", "null"]},
-          "currency": {"type": "string"},
-          "variant": {"type": "string"},
-          "eligibility": {"type": "string"},
-          "recordedAt": {"type": "string"}
+          "name": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "amount": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "currency": {
+            "type": "string"
+          },
+          "variant": {
+            "type": "string"
+          },
+          "eligibility": {
+            "type": "string"
+          },
+          "recordedAt": {
+            "type": "string"
+          }
         }
       },
       "IntakeOffering": {
         "type": "object",
-        "required": ["entryId", "priceId", "entryRevision", "priceRevision", "name", "mode", "amount", "currency", "variant", "eligibility"],
+        "required": [
+          "entryId",
+          "priceId",
+          "entryRevision",
+          "priceRevision",
+          "name",
+          "mode",
+          "amount",
+          "currency",
+          "variant",
+          "eligibility"
+        ],
         "properties": {
-          "entryId": {"type": "integer"},
-          "priceId": {"type": "integer"},
-          "entryRevision": {"type": "integer"},
-          "priceRevision": {"type": "integer"},
-          "name": {"type": "string"},
-          "mode": {"type": "string"},
-          "amount": {"type": ["string", "null"]},
-          "currency": {"type": "string"},
-          "variant": {"type": "string"},
-          "eligibility": {"type": "string"},
-          "published": {"type": "boolean"}
+          "entryId": {
+            "type": "integer"
+          },
+          "priceId": {
+            "type": "integer"
+          },
+          "entryRevision": {
+            "type": "integer"
+          },
+          "priceRevision": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "amount": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "currency": {
+            "type": "string"
+          },
+          "variant": {
+            "type": "string"
+          },
+          "eligibility": {
+            "type": "string"
+          },
+          "published": {
+            "type": "boolean"
+          }
         },
         "additionalProperties": false
       },
@@ -20929,7 +21288,12 @@
           "consentText": {
             "type": "string"
           },
-          "offerings": {"type": "array", "items": {"$ref": "#/components/schemas/IntakeOffering"}}
+          "offerings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IntakeOffering"
+            }
+          }
         },
         "additionalProperties": false
       },
@@ -20962,11 +21326,21 @@
           "website": {
             "type": "string"
           },
-          "entryId": {"type": "integer"},
-          "priceId": {"type": "integer"},
-          "entryRevision": {"type": "integer"},
-          "priceRevision": {"type": "integer"},
-          "requestKey": {"type": "string"}
+          "entryId": {
+            "type": "integer"
+          },
+          "priceId": {
+            "type": "integer"
+          },
+          "entryRevision": {
+            "type": "integer"
+          },
+          "priceRevision": {
+            "type": "integer"
+          },
+          "requestKey": {
+            "type": "string"
+          }
         },
         "additionalProperties": false
       },
@@ -25368,7 +25742,7 @@
         ],
         "properties": {
           "archived": {
-            "type": "boolean"
+            "const": true
           }
         }
       },
@@ -26979,6 +27353,15 @@
             "items": {
               "$ref": "#/components/schemas/SchedulingEngagementOption"
             }
+          },
+          "canUpdateTimeZone": {
+            "type": "boolean"
+          },
+          "canMoveBooking": {
+            "type": "boolean"
+          },
+          "canSetBookingStatus": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -26999,7 +27382,10 @@
           "resources",
           "members",
           "entries",
-          "engagements"
+          "engagements",
+          "canUpdateTimeZone",
+          "canMoveBooking",
+          "canSetBookingStatus"
         ]
       },
       "CreateSchedulingResourceRequest": {
@@ -27698,7 +28084,12 @@
               "key-unavailable"
             ]
           },
-          "offerings": {"type": "array", "items": {"$ref": "#/components/schemas/IntakeOffering"}}
+          "offerings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IntakeOffering"
+            }
+          }
         }
       },
       "IntakeSettingsRequest": {
@@ -27711,9 +28102,15 @@
           "confirmed": {
             "type": "boolean"
           },
-          "entryId": {"type": "integer"},
-          "priceId": {"type": "integer"},
-          "published": {"type": "boolean"}
+          "entryId": {
+            "type": "integer"
+          },
+          "priceId": {
+            "type": "integer"
+          },
+          "published": {
+            "type": "boolean"
+          }
         }
       },
       "ClientItem": {
@@ -28352,6 +28749,36 @@
           },
           "canReadStages": {
             "type": "boolean"
+          },
+          "canUpdateOnboarding": { "type": "boolean" },
+          "onboardingTransactions": { "type": "boolean" },
+          "onboarding": {
+            "type": "object",
+            "required": ["status", "agreement", "payment", "activated", "orientation", "welcome", "history"],
+            "properties": {
+              "status": { "type": "string" },
+              "agreement": { "type": "boolean" },
+              "payment": { "type": "boolean" },
+              "activated": { "type": "boolean" },
+              "orientation": { "type": "boolean" },
+              "welcome": { "type": "boolean" },
+              "history": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["type", "actorId", "createdAt"],
+                  "properties": {
+                    "type": { "type": "string" },
+                    "actorId": { "type": ["string", "null"] },
+                    "actorName": { "type": "string" },
+                    "createdAt": { "type": "string", "format": "date-time" },
+                    "evidenceType": { "type": "string" },
+                    "evidenceReference": { "type": "string" },
+                    "engagementId": { "type": "string" }
+                  }
+                }
+              }
+            }
           },
           "workItemLabelSingular": {
             "type": "string"
@@ -31861,6 +32288,136 @@
             "type": "boolean"
           }
         }
+      },
+      "CatalogEntryActionResult": {
+        "type": "object",
+        "properties": {
+          "entryId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "entryId"
+        ]
+      },
+      "CatalogPriceActionResult": {
+        "type": "object",
+        "properties": {
+          "entryId": {
+            "type": "string"
+          },
+          "priceId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "entryId",
+          "priceId"
+        ]
+      },
+      "SchedulingResourceActionResult": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "resourceId"
+        ]
+      },
+      "SchedulingBookingActionResult": {
+        "type": "object",
+        "properties": {
+          "bookingId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "bookingId"
+        ]
+      },
+      "SchedulingTimeZoneActionResult": {
+        "type": "object",
+        "properties": {
+          "timeZone": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "timeZone"
+        ]
+      },
+      "SchedulingResourceUseCase": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "userId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "workingHours": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SchedulingWorkingHours"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "userId",
+          "workingHours"
+        ]
+      },
+      "SchedulingBookingUseCase": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "resourceId": {
+            "type": "string"
+          },
+          "entryId": {
+            "type": "string"
+          },
+          "entryName": {
+            "type": "string"
+          },
+          "start": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "end": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "type": "string"
+          },
+          "engagementId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "resourceId",
+          "start",
+          "end",
+          "status",
+          "engagementId"
+        ]
       }
     },
     "responses": {

@@ -118,6 +118,7 @@ type Service struct {
 	emailVerificationDelivery EmailVerificationDelivery
 	emailVerificationURL      string
 	home                      ClientDetailHomeProvider
+	onboardingPayments        OnboardingPaymentSource
 }
 
 // DetailEngagement is one related engagement shown on the client detail page.

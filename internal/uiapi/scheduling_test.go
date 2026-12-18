@@ -141,7 +141,7 @@ type schedulingContextBody struct {
 
 func (f schedulingFixture) context(t *testing.T, secret string, workspaceID ...identity.WorkspaceID) schedulingContextBody {
 	t.Helper()
-	rec := f.request(http.MethodGet, f.path("", workspaceID...), "", secret, "")
+	rec := f.request(http.MethodGet, f.path("/context", workspaceID...), "", secret, "")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET scheduling = %d (%s)", rec.Code, rec.Body.String())
 	}
@@ -235,7 +235,7 @@ func TestSchedulingNextBooking(t *testing.T) {
 func TestSchedulingContextBookingRulesAndReadOnly(t *testing.T) {
 	f := newSchedulingFixture(t)
 
-	if rec := f.request(http.MethodGet, f.path(""), "", "", ""); rec.Code != http.StatusUnauthorized {
+	if rec := f.request(http.MethodGet, f.path("/context"), "", "", ""); rec.Code != http.StatusUnauthorized {
 		t.Fatalf("signed-out GET = %d, want 401", rec.Code)
 	}
 	// Unavailable without the operation wired in.
