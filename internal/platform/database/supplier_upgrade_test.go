@@ -45,7 +45,7 @@ func testSupplierUpgrade(t *testing.T, db *sql.DB, driver config.DatabaseDriver)
 		t.Fatal(err)
 	}
 	for _, entry := range entries {
-		if entry.Name() >= "template_20200101000408" {
+		if entry.Name() >= "template_20200101000256" {
 			continue
 		}
 		path := "migrations/" + entry.Name()
