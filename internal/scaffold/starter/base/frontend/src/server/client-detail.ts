@@ -160,10 +160,18 @@ export const handleClientDetailNative = createServerOnlyFn(async (request: Reque
     ? { archiveClient: 'Archivar', archiveConfirm: '¿Archivar este cliente? Se ocultará de la lista activa y podrá restaurarse.', unarchive: 'Desarchivar' }
     : { archiveClient: 'Archive', archiveConfirm: 'Archive this client? It will be hidden from the active list and can be restored.', unarchive: 'Unarchive' }
   const operation = text('operation')
-  if (!['field', 'value', 'clear-value', 'timeline', 'archive', 'unarchive'].includes(operation)) return new Response('Invalid form', { status: 400, headers })
+  if (!['field', 'value', 'clear-value', 'timeline', 'archive', 'unarchive', 'verify-send', 'verify-attest'].includes(operation)) return new Response('Invalid form', { status: 400, headers })
   const session = cookies[sessionCookieName]
   const origin = request.headers.get('origin') ?? undefined
   const requestId = request.headers.get('x-request-id') ?? undefined
+  if (operation === 'verify-send' || operation === 'verify-attest') {
+    const action = operation === 'verify-send' ? 'send' : 'attest'
+    const response = await privateUIFetch({ path: `/_internal/ui/v1/workspaces/${workspaceId}/clients/${encodeURIComponent(clientId)}/email-verification/${action}`, method: 'POST', session, csrf, origin, requestId, body: JSON.stringify({ evidence: text('evidence') }) }).catch(() => undefined)
+    if (response?.status === 401) { clearSessionCookies(); return login() }
+    if (response?.ok && action === 'attest') return new Response(null, { status: 303, headers: { ...headers, Location: page } })
+    const message = response?.ok ? (spanish ? 'Se envió un código de verificación.' : 'A verification code was sent.') : (spanish ? 'No se pudo completar la verificación. Inténtalo de nuevo.' : 'Verification could not be completed. Try again.')
+    return new Response(`<!doctype html><html lang="${spanish ? 'es' : 'en'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${labels.title}</title></head><body><main><h1>${labels.title}</h1><p role="status">${message}</p><a href="${escapeHTML(page)}">${labels.back}</a></main></body></html>`, { status: response?.ok ? 200 : 422, headers: { ...headers, 'Content-Type': 'text/html; charset=utf-8' } })
+  }
   const base = detailPath(workspaceId, clientId)
   const version = Number(text('version'))
   const field = text('field')

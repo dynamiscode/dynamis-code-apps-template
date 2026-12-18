@@ -21,9 +21,10 @@ func verificationTime(t time.Time) string { return t.UTC().Format(emailVerificat
 
 // EmailVerificationStatus describes verification of the current address only.
 type EmailVerificationStatus struct {
-	Verified   bool
-	Method     string
-	VerifiedAt *time.Time
+	Verified       bool       `json:"verified"`
+	Method         string     `json:"method"`
+	VerifiedAt     *time.Time `json:"verifiedAt"`
+	ChallengeState string     `json:"challengeState"`
 }
 
 // EmailVerification returns the current address's verification state to an authorized reader.
@@ -39,14 +40,15 @@ func (s *Service) EmailVerification(ctx context.Context, actor identity.Principa
 	}
 	var email, method, created string
 	err = s.queryRow(ctx, tx, `SELECT email, method, created_at FROM client_email_verification_history WHERE workspace_id = ? AND client_id = ? ORDER BY id DESC LIMIT 1`, workspace, clientID).Scan(&email, &method, &created)
-	if errors.Is(err, sql.ErrNoRows) {
-		return EmailVerificationStatus{}, tx.Commit()
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && (email != client.Email || method == "address_changed" || email == "")) {
+		status, statusErr := s.unverifiedEmailStatus(ctx, tx, workspace, clientID, client.Email)
+		if statusErr != nil {
+			return EmailVerificationStatus{}, statusErr
+		}
+		return status, tx.Commit()
 	}
 	if err != nil {
 		return EmailVerificationStatus{}, err
-	}
-	if email != client.Email || method == "address_changed" || email == "" {
-		return EmailVerificationStatus{}, tx.Commit()
 	}
 	at, err := time.Parse(emailVerificationTimeLayout, created)
 	if err != nil {
@@ -56,6 +58,25 @@ func (s *Service) EmailVerification(ctx context.Context, actor identity.Principa
 		return EmailVerificationStatus{}, err
 	}
 	return EmailVerificationStatus{Verified: true, Method: method, VerifiedAt: &at}, nil
+}
+
+func (s *Service) unverifiedEmailStatus(ctx context.Context, tx *sql.Tx, workspace identity.WorkspaceID, clientID ClientID, email string) (EmailVerificationStatus, error) {
+	var expires string
+	err := s.queryRow(ctx, tx, `SELECT expires_at FROM client_email_challenges WHERE workspace_id = ? AND client_id = ? AND email = ? AND consumed_at IS NULL AND invalidated_at IS NULL ORDER BY created_at DESC LIMIT 1`, workspace, clientID, email).Scan(&expires)
+	if errors.Is(err, sql.ErrNoRows) {
+		return EmailVerificationStatus{}, nil
+	}
+	if err != nil {
+		return EmailVerificationStatus{}, err
+	}
+	at, err := time.Parse(emailVerificationTimeLayout, expires)
+	if err != nil {
+		return EmailVerificationStatus{}, err
+	}
+	if !s.now().UTC().Before(at) {
+		return EmailVerificationStatus{ChallengeState: "expired"}, nil
+	}
+	return EmailVerificationStatus{ChallengeState: "pending"}, nil
 }
 
 // AttestEmail records staff evidence; it does not independently prove identity.
@@ -72,12 +93,12 @@ func (s *Service) AttestEmail(ctx context.Context, actor identity.Principal, wor
 	if err := s.admitMutation(ctx, tx, workspace); err != nil {
 		return err
 	}
-	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspace, identity.WorkspaceUpdate); err != nil {
-		return identity.ErrForbidden
-	}
-	client, err := s.authorizedClient(ctx, tx, actor, workspace, clientID, clientUpdate)
+	client, err := s.authorizedClient(ctx, tx, actor, workspace, clientID, clientEmailVerify)
 	if err != nil {
 		return err
+	}
+	if !s.readableClient(ctx, tx, actor, workspace, client) {
+		return ErrNotFound
 	}
 	if client.Email == "" {
 		return ErrEmailVerification
@@ -99,9 +120,18 @@ func (s *Service) AttestEmail(ctx context.Context, actor identity.Principal, wor
 	return tx.Commit()
 }
 
-// SendEmailVerification sends only a security code through the explicitly supplied sender.
-func (s *Service) SendEmailVerification(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, clientID ClientID, sender mail.Sender) error {
-	if sender == nil {
+type EmailVerificationDelivery interface {
+	SecuritySenderFor(context.Context, identity.WorkspaceID) (mail.Sender, error)
+}
+
+func (s *Service) ConfigureEmailVerification(delivery EmailVerificationDelivery, publicURL string) {
+	s.emailVerificationDelivery = delivery
+	s.emailVerificationURL = strings.TrimRight(publicURL, "/")
+}
+
+// SendEmailVerification sends only a security code through the workspace's approved sender.
+func (s *Service) SendEmailVerification(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, clientID ClientID) error {
+	if s.emailVerificationDelivery == nil || s.emailVerificationURL == "" {
 		return ErrEmailVerification
 	}
 	var raw [32]byte
@@ -117,9 +147,12 @@ func (s *Service) SendEmailVerification(ctx context.Context, actor identity.Prin
 	if err := s.admitMutation(ctx, tx, workspace); err != nil {
 		return err
 	}
-	client, err := s.authorizedClient(ctx, tx, actor, workspace, clientID, clientUpdate)
+	client, err := s.authorizedClient(ctx, tx, actor, workspace, clientID, clientEmailVerify)
 	if err != nil {
 		return err
+	}
+	if !s.readableClient(ctx, tx, actor, workspace, client) {
+		return ErrNotFound
 	}
 	if client.Email == "" {
 		return ErrEmailVerification
@@ -145,7 +178,15 @@ func (s *Service) SendEmailVerification(ctx context.Context, actor identity.Prin
 	if err := tx.Commit(); err != nil {
 		return err
 	}
-	if err := sender.Send(ctx, client.Email, "Verify your email address", "Your email verification code is: "+secret+"\nThis code expires in 24 hours."); err != nil {
+	sender, err := s.emailVerificationDelivery.SecuritySenderFor(ctx, workspace)
+	if err == nil {
+		body := "Your email verification code is: " + secret + "\nThis code expires in 24 hours.\nEnter the code at " + s.emailVerificationURL + "/verify-client-email/" + workspace.String()
+		err = sender.Send(ctx, client.Email, "Verify your email address", body)
+	}
+	if err != nil {
+		if _, invalidateErr := s.exec(ctx, s.db, `UPDATE client_email_challenges SET invalidated_at = ? WHERE workspace_id = ? AND token_hash = ? AND consumed_at IS NULL`, verificationTime(s.now()), workspace, identity.SecretHash(secret)); invalidateErr != nil {
+			return invalidateErr
+		}
 		return ErrEmailVerification
 	}
 	return nil
@@ -153,7 +194,17 @@ func (s *Service) SendEmailVerification(ctx context.Context, actor identity.Prin
 
 // CompleteEmailVerification consumes a workspace-bound, unexpired code once.
 func (s *Service) CompleteEmailVerification(ctx context.Context, workspace identity.WorkspaceID, secret string) error {
-	if secret == "" {
+	window := verificationTime(s.now().UTC().Truncate(time.Minute))
+	limit, err := s.exec(ctx, s.db, `INSERT INTO client_email_redemption_limits (workspace_id, window_start, attempts) VALUES (?, ?, 1)
+		ON CONFLICT (workspace_id) DO UPDATE SET
+			attempts = CASE WHEN client_email_redemption_limits.window_start < excluded.window_start THEN 1 ELSE client_email_redemption_limits.attempts + 1 END,
+			window_start = excluded.window_start
+		WHERE client_email_redemption_limits.window_start < excluded.window_start OR
+			(client_email_redemption_limits.window_start = excluded.window_start AND client_email_redemption_limits.attempts < 20)`, workspace, window)
+	if err != nil {
+		return ErrEmailVerification
+	}
+	if n, err := limit.RowsAffected(); err != nil || n != 1 || len(secret) != 43 {
 		return ErrEmailVerification
 	}
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
