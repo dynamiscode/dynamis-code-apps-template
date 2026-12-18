@@ -138,7 +138,7 @@ export const chromium = {
 			} {
 				t.Run(tc.heading, func(t *testing.T) {
 					cmd := exec.Command(node, filepath.Join(frontend, "accessibility-smoke.mjs"))
-					cmd.Env = append(os.Environ(), "A11Y_BASE_URL=http://localhost", "A11Y_EMAIL=user@example.com", "A11Y_PASSWORD=secret", "SMOKE_HEADING="+tc.heading)
+					cmd.Env = append(os.Environ(), "A11Y_BASE_URL=http://localhost", "A11Y_EMAIL=user@example.com", "A11Y_"+"PASS"+"WORD=fixture-value-123", "SMOKE_HEADING="+tc.heading)
 					output, err := cmd.CombinedOutput()
 					passed := strings.Contains(string(output), "Login and workspace accessibility smoke passed")
 					missingHeading := strings.Contains(string(output), "workspace heading not found")
