@@ -26478,6 +26478,9 @@
           "amountMinor": {
             "type": "integer"
           },
+          "amountMinorExact": {
+            "type": "string"
+          },
           "amountFormatted": {
             "type": "string"
           },
@@ -26677,6 +26680,9 @@
           "amountMinor": {
             "type": "integer",
             "format": "int64"
+          },
+          "amountFormatted": {
+            "type": "string"
           }
         }
       },

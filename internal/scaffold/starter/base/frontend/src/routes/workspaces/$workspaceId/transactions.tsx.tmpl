@@ -709,7 +709,7 @@ function WorkspaceTransactionsPage() {
     setDraft({
       description: entry.description,
       direction: entry.direction,
-      amount: String(entry.amountMinor),
+      amount: entry.amountMinorExact ?? '',
       amountMode: 'minor',
       currency: entry.currency,
       paymentMethod: entry.paymentMethod,

@@ -153,6 +153,43 @@ type txnCtxJSON struct {
 	} `json:"currencies"`
 }
 
+func TestTransactionsContextExactLargeAmounts(t *testing.T) {
+	f := newTxnListFixture(t)
+	ctx := context.Background()
+	actor, err := f.service.Authorize(ctx, f.owner.UserID, f.owner.WorkspaceID, identity.ResourcesWrite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry, err := f.txns.Create(ctx, actor, f.owner.WorkspaceID, transactions.Input{Description: "Large receipt", Direction: "in", AmountMinor: 9007199254740993, Currency: "USD", PaymentMethod: "cash"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	response := f.request("GET", f.path("?details="+entry.ID.String()), "", f.secret, "")
+	if response.Code != http.StatusOK {
+		t.Fatalf("context: %d %s", response.Code, response.Body.String())
+	}
+	var data struct {
+		Entries []struct {
+			AmountMinorExact string `json:"amountMinorExact"`
+			AmountFormatted  string `json:"amountFormatted"`
+		} `json:"entries"`
+		Detail *struct {
+			AmountMinorExact string `json:"amountMinorExact"`
+			AmountFormatted  string `json:"amountFormatted"`
+		} `json:"detail"`
+		Summary []struct {
+			AmountFormatted string `json:"amountFormatted"`
+		} `json:"summary"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &data); err != nil {
+		t.Fatal(err)
+	}
+	want := transactions.FormatAmount(9007199254740993, "USD", "en")
+	if len(data.Entries) != 1 || data.Entries[0].AmountMinorExact != "9007199254740993" || data.Entries[0].AmountFormatted != want || data.Detail == nil || data.Detail.AmountMinorExact != "9007199254740993" || data.Detail.AmountFormatted != want || len(data.Summary) != 1 || data.Summary[0].AmountFormatted != want {
+		t.Fatalf("large amount context: %+v", data)
+	}
+}
+
 func TestTransactionsListScopedControls(t *testing.T) {
 	f := newClientsListFixture(t)
 	ctx := context.Background()

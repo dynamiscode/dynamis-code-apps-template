@@ -368,6 +368,39 @@ func (s *Service) requireKnownSources(ctx context.Context, tx *sql.Tx, actor ide
 	if unknown {
 		return identity.ErrForbidden
 	}
+	scope, err := s.receivableScope(ctx, tx, actor, workspace)
+	if err != nil {
+		return err
+	}
+	args := append(scope, accountID)
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (
+		SELECT 1 FROM finance_account_movements m
+		JOIN finance_direct_movements d ON d.workspace_id=m.workspace_id AND d.movement_id=m.id
+		JOIN transactions_entries e ON e.workspace_id=d.workspace_id AND e.id=d.transaction_id
+		WHERE m.workspace_id=$1 AND ($7=0 OR m.account_id=$7)
+		AND EXISTS (SELECT 1 FROM finance_receipt_allocations linked WHERE linked.direct_id=d.id OR linked.direct_id=d.correction_of)
+		AND NOT EXISTS (
+			SELECT 1 FROM finance_receipt_allocations receipt
+			JOIN finance_receivables r ON r.workspace_id=receipt.workspace_id AND r.id=receipt.receivable_id
+			WHERE receipt.workspace_id=d.workspace_id AND receipt.direct_id=d.id
+			AND NOT EXISTS (SELECT 1 FROM finance_receipt_allocations other WHERE other.direct_id=d.id AND other.workspace_id<>d.workspace_id)
+			AND receipt.amount_minor=m.amount_minor AND receipt.effective_on=m.effective_on
+			AND e.direction='in' AND e.client_id=r.client_id AND e.currency=r.currency
+			AND `+receivableVisible+`
+			AND ((d.correction_of IS NULL AND receipt.correction_of IS NULL AND receipt.amount_minor>0)
+				OR (d.correction_of IS NOT NULL AND receipt.amount_minor<0 AND EXISTS (
+					SELECT 1 FROM finance_receipt_allocations original
+					WHERE original.workspace_id=receipt.workspace_id AND original.id=receipt.correction_of
+					AND original.direct_id=d.correction_of AND original.receivable_id=receipt.receivable_id
+					AND original.correction_of IS NULL AND original.amount_minor=-receipt.amount_minor
+				)))
+		)
+	)`, args...).Scan(&unknown); err != nil {
+		return err
+	}
+	if unknown {
+		return identity.ErrForbidden
+	}
 	rows, err := tx.QueryContext(ctx, `SELECT e.created_by, e.category_id FROM finance_account_movements m JOIN finance_direct_movements d ON d.workspace_id = m.workspace_id AND d.movement_id = m.id JOIN transactions_entries e ON e.workspace_id = d.workspace_id AND e.id = d.transaction_id WHERE m.workspace_id = $1 AND ($2 = 0 OR m.account_id = $2) AND m.source_type IN ('direct','direct_correction')`, workspace, accountID)
 	if err != nil {
 		return err

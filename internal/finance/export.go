@@ -134,7 +134,7 @@ func (s *Service) exportAccounts(ctx context.Context, tx *sql.Tx, actor identity
 		ReceivableID ReceivableID `json:"receivableId"`
 		Revision     int64        `json:"revision"`
 		Line         int          `json:"line"`
-		AmountMinor  int64        `json:"amountMinor"`
+		AmountMinor  int64        `json:"amountMinor,string"`
 		Currency     string       `json:"currency"`
 	}
 	adjustments := []receivableAdjustment{}
@@ -164,6 +164,11 @@ func (s *Service) exportAccounts(ctx context.Context, tx *sql.Tx, actor identity
 		}
 		if err := rows.Close(); err != nil {
 			return nil, 0, err
+		}
+		for i := range receivables {
+			if err := s.receivableApplyBalance(ctx, tx, actor, workspace, &receivables[i]); err != nil {
+				return nil, 0, err
+			}
 		}
 		total += len(receivables)
 		if total >= limit {
@@ -240,5 +245,33 @@ func (s *Service) exportAccounts(ctx context.Context, tx *sql.Tx, actor identity
 	if err := rows.Close(); err != nil {
 		return nil, 0, err
 	}
-	return map[string]any{"financeAccounts": accounts, "financeAccountMovements": movements, "financeAccountRevisions": revisions, "financeReceivables": receivables, "financeReceivableRevisions": history, "financeReceivableAdjustments": adjustments, "financeDirectMovements": direct}, total + len(direct), nil
+	total += len(direct)
+	if total >= limit {
+		return nil, total, nil
+	}
+	receipts := []Receipt{}
+	scope, err := s.receivableScope(ctx, tx, actor, workspace)
+	if err != nil {
+		return nil, 0, err
+	}
+	rows, err = tx.QueryContext(ctx, `SELECT `+receiptFields+receiptJoins+` JOIN finance_receivables r ON r.workspace_id=a.workspace_id AND r.id=a.receivable_id WHERE a.workspace_id=$1 AND `+receivableVisible+` ORDER BY a.id LIMIT $7`, append(scope, limit-total)...)
+	if err != nil {
+		return nil, 0, err
+	}
+	for rows.Next() {
+		receipt, err := scanReceipt(rows)
+		if err != nil {
+			rows.Close()
+			return nil, 0, err
+		}
+		receipts = append(receipts, receipt)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return nil, 0, err
+	}
+	if err := rows.Close(); err != nil {
+		return nil, 0, err
+	}
+	return map[string]any{"financeAccounts": accounts, "financeAccountMovements": movements, "financeAccountRevisions": revisions, "financeReceivables": receivables, "financeReceivableRevisions": history, "financeReceivableAdjustments": adjustments, "financeDirectMovements": direct, "financeReceiptAllocations": receipts}, total + len(receipts), nil
 }

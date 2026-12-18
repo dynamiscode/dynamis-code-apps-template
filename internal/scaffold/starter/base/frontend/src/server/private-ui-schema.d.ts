@@ -5971,6 +5971,7 @@ export interface components {
             /** @enum {string} */
             direction: "in" | "out";
             amountMinor: number;
+            amountMinorExact?: string;
             amountFormatted: string;
             currency: string;
             paymentMethod: string;
@@ -6029,6 +6030,7 @@ export interface components {
             count: number;
             /** Format: int64 */
             amountMinor: number;
+            amountFormatted?: string;
         };
         CreateClientFieldBatchRequest: {
             label: string;
