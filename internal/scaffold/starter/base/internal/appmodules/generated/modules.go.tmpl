@@ -52,6 +52,8 @@ import (
 {{end}}{{if .Transactions}}	"{{.Module}}/internal/appmodules/transactions"
 	transactionmigrations "{{.Module}}/internal/appmodules/transactions/migrations"
 	domaintransactions "{{.Module}}/internal/transactions"
+{{end}}{{if .Finance}}	"{{.Module}}/internal/appmodules/finance"
+	financemigrations "{{.Module}}/internal/appmodules/finance/migrations"
 {{end}})
 
 func Compose(baseServices *base.Services{{if .Agent}}, agentConfig config.AgentConfig{{end}}{{if .Files}}, filesConfig config.FilesConfig{{end}}{{if .Clients}}, clientsConfig config.ClientsConfig{{end}}{{if .AI}}, aiConfig config.AIConfig{{end}}) error {
@@ -99,6 +101,8 @@ func Compose(baseServices *base.Services{{if .Agent}}, agentConfig config.AgentC
 		return err
 	}
 	coreServices.Portability.AddSource(transactionServices.Transactions)
+{{end}}{{if .Finance}}	financeService := finance.Compose(baseServices)
+	coreServices.Portability.AddSource(financeService)
 {{end}}
 	useCaseRegistry := usecases.NewRegistry()
 	for _, declaration := range identity.PermissionDeclarations() {
@@ -304,6 +308,7 @@ func Compose(baseServices *base.Services{{if .Agent}}, agentConfig config.AgentC
 		uiapi.WithTransactionSettings(transactionServices.Transactions),
 		uiapi.WithExpenseCategories(transactionServices.Transactions),
 		uiapi.WithTransactions(transactionServices.Transactions, clientServices.Clients),
+{{end}}{{if .Finance}}		uiapi.WithFinanceAccounts(financeService),
 {{end}}{{if and .Clients .Catalog}}		uiapi.WithReminderAuthority(clientCatalogScheduling),
 {{end}}{{if .Catalog}}		uiapi.WithScheduling(coreServices.Scheduling, catalogServices.Scheduling, {{if .Clients}}clientCatalogScheduling{{else}}nil{{end}}, catalogServices.Catalog),
 {{end}}	}
@@ -333,6 +338,7 @@ func Migrations() []database.MigrationSource {
 {{end}}{{if .Clients}}		clientsmigrations.Migrations(),
 {{end}}{{if and .Clients .Catalog}}		catalogclientmigrations.Migrations(),
 {{end}}{{if .Transactions}}		transactionmigrations.Migrations(),
+{{end}}{{if .Finance}}		financemigrations.Migrations(),
 {{end}}	}
 }
 

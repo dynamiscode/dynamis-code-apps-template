@@ -65,6 +65,7 @@ type Handler struct {
 	transactions            transactionService
 	txnClients              transactionClients
 	transactionSettings     transactionSettingsService
+	financeAccounts         financeAccountService
 	expenseCategories       expenseCategoryService
 	currencySettings        currencySettingsService
 	schedulingResources     schedulingResourcesService
@@ -310,6 +311,12 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/files/{fileId}/operation/cancel", h.fileVersionCancelUpload)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/files/{fileId}/operation/acknowledge", h.fileVersionAcknowledgeUpload)
 	}
+	if h.financeAccounts != nil {
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/finance/accounts", h.financeAccountsContext)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/finance/accounts", h.createFinanceAccount)
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/finance/accounts/{accountId}", h.financeAccountDetail)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/finance/accounts/{accountId}", h.updateFinanceAccount)
+	}
 	if h.catalog != nil {
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/catalog/context", h.workspaceCatalog)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/catalog", h.createCatalogEntry)
@@ -463,6 +470,9 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/engagements/{engagementId}/detail/assignee", h.setEngagementDetailAssignee)
 	}
 	if h.clientDetail != nil {
+		mux.HandleFunc("POST "+prefix+"/public/client-email-verification/{workspaceId}", h.completeClientEmailVerification)
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/clients/{clientId}/email-verification", h.clientEmailVerificationStatus)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/clients/{clientId}/email-verification/{action}", h.clientEmailVerificationAction)
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/clients/{clientId}/detail", h.clientDetailContext)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/clients/{clientId}/detail", h.updateClientDetail)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/clients/{clientId}/detail/field", h.updateClientField)

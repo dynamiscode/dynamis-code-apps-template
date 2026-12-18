@@ -7,7 +7,7 @@ import (
 
 func TestResolveAllCapabilityCombinations(t *testing.T) {
 	optional := []CapabilityID{
-		CapabilityAgent, CapabilityFiles, CapabilityClients, CapabilityCatalog, CapabilityTransactions,
+		CapabilityAgent, CapabilityFiles, CapabilityClients, CapabilityCatalog, CapabilityTransactions, CapabilityFinance,
 	}
 	validCount := 0
 	for mask := range 1 << len(optional) {
@@ -20,7 +20,8 @@ func TestResolveAllCapabilityCombinations(t *testing.T) {
 			}
 		}
 		wantValid := (!selected[CapabilityClients] || selected[CapabilityAgent]) &&
-			(!selected[CapabilityTransactions] || selected[CapabilityClients])
+			(!selected[CapabilityTransactions] || selected[CapabilityClients]) &&
+			(!selected[CapabilityFinance] || selected[CapabilityTransactions])
 		got, err := resolve(requested)
 		if !wantValid {
 			if err == nil {
@@ -37,8 +38,8 @@ func TestResolveAllCapabilityCombinations(t *testing.T) {
 			t.Errorf("resolve(%v) = %v, want canonical selection %v", requested, got, requested)
 		}
 	}
-	if validCount != 16 {
-		t.Fatalf("supported selection count = %d, want 16", validCount)
+	if validCount != 20 {
+		t.Fatalf("supported selection count = %d, want 20", validCount)
 	}
 }
 
@@ -47,6 +48,7 @@ func TestResolveRejectsInvalidOrNonSelectableCapabilities(t *testing.T) {
 		{CapabilityIdentity},
 		{CapabilityCore, CapabilityIdentity, CapabilityClients},
 		{CapabilityCore, CapabilityIdentity, CapabilityTransactions},
+		{CapabilityCore, CapabilityIdentity, CapabilityFinance},
 		{CapabilityCore, CapabilityIdentity, "CompanySite"},
 		{CapabilityCore, CapabilityIdentity, "Integrations"},
 		{CapabilityCore, CapabilityCore, CapabilityIdentity},

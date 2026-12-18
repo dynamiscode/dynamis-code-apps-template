@@ -9,13 +9,14 @@ import (
 )
 
 const (
-	clientRead       identity.Permission = "clients:read"
-	clientCreate     identity.Permission = "clients:create"
-	clientUpdate     identity.Permission = "clients:update"
-	clientArchive    identity.Permission = "clients:archive"
-	clientRestore    identity.Permission = "clients:restore"
-	clientDelete     identity.Permission = "clients:delete"
-	clientFieldsRead identity.Permission = "client_fields:read"
+	clientRead        identity.Permission = "clients:read"
+	clientCreate      identity.Permission = "clients:create"
+	clientUpdate      identity.Permission = "clients:update"
+	clientArchive     identity.Permission = "clients:archive"
+	clientRestore     identity.Permission = "clients:restore"
+	clientDelete      identity.Permission = "clients:delete"
+	clientFieldsRead  identity.Permission = "client_fields:read"
+	clientEmailVerify identity.Permission = "client_email_verification:manage"
 )
 
 func clientAttributes(client Client) identity.ResourceAttributes {
