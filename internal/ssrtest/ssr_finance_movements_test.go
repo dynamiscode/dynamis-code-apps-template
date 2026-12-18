@@ -13,9 +13,15 @@ import (
 )
 
 func TestSSRReceiptWithoutExpenseCategoryAccess(t *testing.T) {
+	for _, app := range []string{"root", "generated-finance"} {
+		t.Run(app, func(t *testing.T) { receiptWithoutExpenseCategoryAccess(t, app) })
+	}
+}
+
+func receiptWithoutExpenseCategoryAccess(t *testing.T, app string) {
 	fixture := newFixture(t, fixtureNone)
 	_, caFile := workspaceSMTP(t)
-	origin, workspace, dbPath := startSSRWorkspaceAppWithDB(t, "root", caFile)
+	origin, workspace, dbPath := startSSRWorkspaceAppWithDB(t, app, caFile)
 	db, err := database.Open(context.Background(), config.Database{Driver: config.SQLite, SQLitePath: dbPath, MaxOpenConns: 1, MaxIdleConns: 1})
 	if err != nil {
 		t.Fatal(err)
@@ -67,9 +73,15 @@ func TestSSRReceiptWithoutExpenseCategoryAccess(t *testing.T) {
 }
 
 func TestSSRFinanceMovementNativeJourney(t *testing.T) {
+	for _, app := range []string{"root", "generated-finance"} {
+		t.Run(app, func(t *testing.T) { financeMovementNativeJourney(t, app) })
+	}
+}
+
+func financeMovementNativeJourney(t *testing.T, app string) {
 	fixture := newFixture(t, fixtureNone)
 	_, caFile := workspaceSMTP(t)
-	origin, workspace, dbPath := startSSRWorkspaceAppWithDB(t, "root", caFile)
+	origin, workspace, dbPath := startSSRWorkspaceAppWithDB(t, app, caFile)
 	db, err := database.Open(context.Background(), config.Database{Driver: config.SQLite, SQLitePath: dbPath, MaxOpenConns: 1, MaxIdleConns: 1})
 	if err != nil {
 		t.Fatal(err)
