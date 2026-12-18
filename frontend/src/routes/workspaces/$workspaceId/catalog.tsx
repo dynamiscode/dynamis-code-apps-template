@@ -1,3 +1,5 @@
+import { CatalogStock } from '../../../components/CatalogStock'
+import { loadStock } from '../../../server/stock'
 import { FilterPanel } from '../../../components/FilterPanel'
 import { FilterActions, FilterCondition } from '../../../components/FilterCondition'
 import { Collapsible } from '../../../components/ui/collapsible'
@@ -68,7 +70,7 @@ const catalogTableFeatures = tableFeatures({
 })
 type CatalogTableFeatures = typeof catalogTableFeatures
 import type {
-  ArchiveCatalogEntryRequest,
+  CatalogArchiveSelection,
   CatalogCurrency,
   CatalogEntry,
   CatalogPrice,
@@ -100,6 +102,7 @@ const catalogSearchSchema = z.object({
   sort: catalogTextParam,
   direction: catalogTextParam,
   created: catalogTextParam,
+  stockSaved: catalogTextParam,
 })
 
 type CatalogSearch = z.infer<typeof catalogSearchSchema>
@@ -196,13 +199,14 @@ export const Route = createFileRoute('/workspaces/$workspaceId/catalog')({
   // Reference data (entries/currencies/prices): bounded 30s freshness; mutations invalidate
   // the catalog query, so catalog edits never wait out the window. Once stale, reload blocks.
   staleTime: 30_000,
+  loaderDeps: ({ search }) => ({ entry: search.entry }),
   loader: {
     staleReloadMode: 'blocking',
-    handler: async ({ params, context }: { params: { workspaceId: string }; context: { queryClient: QueryClient } }) => {
+    handler: async ({ params, context, deps }: { params: { workspaceId: string }; context: { queryClient: QueryClient }; deps: { entry?: string } }) => {
       const workspaceId = parseRouteId(params.workspaceId)
       const returnTo = `/workspaces/${encodeURIComponent(params.workspaceId)}/catalog`
       if (workspaceId === null) {
-        return { status: 'denied' as const, context: null, csrf: '' }
+        return { status: 'denied' as const, context: null, csrf: '', stock: null }
       }
       // QUERY-17 + QUERY-10: catalog is critical page data, so the loader
       // prefetch is mandatory and awaited (no .catch noop); a failed load
@@ -216,7 +220,10 @@ export const Route = createFileRoute('/workspaces/$workspaceId/catalog')({
       if (result.status === 'ok' && import.meta.env.DEV && entryCount > 500) {
         console.warn(`[R210] /workspaces/$workspaceId/catalog loader returned ${entryCount} rows (>500)`)
       }
-      return result
+      const stock = result.status === 'ok' && deps.entry && result.context?.entries.some((entry) => entry.id === deps.entry)
+        ? await loadStock({ data: { workspaceId, entryId: deps.entry } })
+        : null
+      return { ...result, stock }
     },
   },
   pendingComponent: RoutePending,
@@ -646,6 +653,7 @@ function CatalogPage() {
 function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
   const params = Route.useParams()
   const search = Route.useSearch()
+  const { stock } = Route.useLoaderData()
   // QUERY-10: useSuspenseQuery over the same options the loader prefetched
   // via queryClient.query (mandatory, awaited). `?entry=`/`includeArchived`
   // stay render/filter state seeded from search below (TABLE client-mode),
@@ -857,7 +865,7 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
     onSettled: onCatalogSettled,
   })
   const archiveMutation = useMutation({
-    mutationFn: (data: { workspaceId: number; entryId: string; csrf: string; body: ArchiveCatalogEntryRequest }) =>
+    mutationFn: (data: { workspaceId: number; entryId: string; csrf: string; body: CatalogArchiveSelection }) =>
       archiveEntryFn({ data }),
     onSuccess: (outcome) => settleCatalogOutcome(outcome, outcome.status === 200, () => {}),
     onError: onCatalogMutationError,
@@ -1077,14 +1085,14 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
             </td>
           ))}
         <td>
-          <RecordActionsMenu
+          {!hydrated ? <a className={buttonVariants({ variant: 'secondary', size: 'sm', className: 'min-h-11' })} href={detailHref(entry)} aria-label={`${labels.open}: ${entry.name}`}>{labels.open}</a> : <RecordActionsMenu
             label={entry.name}
             items={[
               entityAction('catalog', 'open', { label: labels.open, href: detailHref(entry) }),
-              ...(hydrated && !entry.archived && canArchive ? [entityAction('catalog', 'archive', { label: labels.archive, disabled: busy !== null, onSelect: () => void onArchive(entry, true) })] : []),
-              ...(hydrated && entry.archived && canRestore ? [entityAction('catalog', 'restore', { label: labels.restore, disabled: busy !== null, onSelect: () => void onArchive(entry, false) })] : []),
+              ...(!entry.archived && canArchive ? [entityAction('catalog', 'archive', { label: labels.archive, disabled: busy !== null, onSelect: () => void onArchive(entry, true) })] : []),
+              ...(entry.archived && canRestore ? [entityAction('catalog', 'restore', { label: labels.restore, disabled: busy !== null, onSelect: () => void onArchive(entry, false) })] : []),
             ]}
-          />
+          />}
         </td>
       </tr>
     )
@@ -1162,10 +1170,28 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
 
       {canCreate && !search.entry ? (
         <>
+          <noscript>
+            <details open={search.create === 'true' || !context?.canRead}>
+              <summary className={buttonVariants({ className: 'min-h-11 w-fit cursor-pointer' })}>{labels.create}</summary>
+              <form method="post" action={basePath} className="mt-4 flex flex-col gap-4">
+                <input type="hidden" name="csrf" value={csrf} />
+                <input type="hidden" name="locale" value={locale} />
+                <label className={formLabelClass}>{labels.name}<input className={FIELD_CLASS} name="name" required /></label>
+                <label className={formLabelClass}>{labels.duration}<input className={FIELD_CLASS} name="duration_minutes" type="number" min="1" step="1" /></label>
+                <label className={formLabelClass}>{labels.createAmount}<input className={FIELD_CLASS} name="amount" inputMode="decimal" /></label>
+                <label className={formLabelClass}>{labels.currency}
+                  <select className={FIELD_CLASS} name="currency" defaultValue={defaultCurrency(currencies)} required>
+                    {currencies.map((currency) => <option key={currency.code} value={currency.code}>{currency.code} — {currency.decimals}</option>)}
+                  </select>
+                </label>
+                <button className={buttonVariants({ className: 'min-h-11 w-fit' })} type="submit">{labels.createAction}</button>
+              </form>
+            </details>
+          </noscript>
           <button type="button" className={buttonVariants({ className: "min-h-11 w-fit" })} onClick={() => { setError(null); setCreateOpen(true) }}>
             <Plus size={16} aria-hidden /> {labels.create}
           </button>
-          <Dialog open={createOpen} onClose={() => { setError(null); setCreateOpen(false) }} title={labels.newItem} closeLabel={labels.close} size="sm" preventClose={busy !== null}>
+          <Dialog open={hydrated && createOpen} onClose={() => { setError(null); setCreateOpen(false) }} title={labels.newItem} closeLabel={labels.close} size="sm" preventClose={busy !== null}>
             {error ? (
               <div ref={errorRef} tabIndex={-1} role="alert" className={alertVariants({ variant: 'destructive', className: 'outline-none' })}>
                 <span>{error}</span>
@@ -1296,14 +1322,14 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
                     }}
                   />
                   <span className="min-w-0 flex-1 font-semibold">{entry.name}{entry.archived ? <span className={badgeVariants({ className: 'ml-2' })}>{labels.archived}</span> : null}</span>
-                  <RecordActionsMenu
+                  {!hydrated ? <a className={buttonVariants({ variant: 'secondary', size: 'sm', className: 'min-h-11' })} href={detailHref(entry)} aria-label={`${labels.open}: ${entry.name}`}>{labels.open}</a> : <RecordActionsMenu
                     label={entry.name}
                     items={[
                       entityAction('catalog', 'open', { label: labels.open, href: detailHref(entry) }),
-                      ...(hydrated && !entry.archived && canArchive ? [entityAction('catalog', 'archive', { label: labels.archive, disabled: busy !== null, onSelect: () => void onArchive(entry, true) })] : []),
-                      ...(hydrated && entry.archived && canRestore ? [entityAction('catalog', 'restore', { label: labels.restore, disabled: busy !== null, onSelect: () => void onArchive(entry, false) })] : []),
+                      ...(!entry.archived && canArchive ? [entityAction('catalog', 'archive', { label: labels.archive, disabled: busy !== null, onSelect: () => void onArchive(entry, true) })] : []),
+                      ...(entry.archived && canRestore ? [entityAction('catalog', 'restore', { label: labels.restore, disabled: busy !== null, onSelect: () => void onArchive(entry, false) })] : []),
                     ]}
-                  />
+                  />}
                 </div>
                 <dl className="flex flex-col gap-1">
                   <dt className="text-sm text-muted-foreground">{labels.name}</dt>
@@ -1355,6 +1381,22 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
               onSave={(value) => onEditEntry(detailEntry, value)}
             />
           ) : null}
+
+          {canUpdate ? <noscript><details>
+            <summary className={buttonVariants({ variant: 'secondary', size: 'sm', className: 'min-h-11 w-fit cursor-pointer' })}>{labels.editEntry}</summary>
+            <form method="post" action={basePath} className="mt-4 flex flex-col gap-4">
+              <input type="hidden" name="csrf" value={csrf} />
+              <input type="hidden" name="locale" value={locale} />
+              <input type="hidden" name="action" value="edit-entry" />
+              <input type="hidden" name="entry" value={detailEntry.id} />
+              <input type="hidden" name="revision" value={detailEntry.revision} />
+              <label className={formLabelClass}>{labels.name}<input className={FIELD_CLASS} name="name" defaultValue={detailEntry.name} required /></label>
+              <label className={formLabelClass}>{labels.duration}<input className={FIELD_CLASS} name="duration_minutes" type="number" min="1" step="1" defaultValue={detailEntry.durationMinutes ?? ''} /></label>
+              <button className={buttonVariants({ className: 'min-h-11 w-fit' })} type="submit">{labels.save}</button>
+            </form>
+          </details></noscript> : null}
+
+          <CatalogStock view={stock} entryId={detailEntry.id} archived={detailEntry.archived} csrf={csrf} locale={locale} basePath={buildHref(basePath, search, {}, (merged, query) => { if (merged.includeArchived) query.set('includeArchived', merged.includeArchived); if (merged.sort) query.set('sort', merged.sort); if (merged.direction) query.set('direction', merged.direction) })} saved={search.stockSaved === '1'} />
 
           <h3 className={`mt-6 ${headingSectionClass}`}>{labels.prices}</h3>
           {canPriceCreate && !detailEntry.archived && !addingPrice ? (

@@ -9,6 +9,8 @@ import (
 	appcatalog "{{.Module}}/internal/catalog"
 	httpcatalog "{{.Module}}/internal/httpapi/catalog"
 	"{{.Module}}/internal/identity"
+{{if .Inventory}}	"{{.Module}}/internal/inventory"
+{{end}}	"{{.Module}}/internal/portability"
 	schedulingcatalog "{{.Module}}/internal/scheduling/catalog"
 )
 
@@ -29,10 +31,20 @@ func Compose(shared *base.Services) (*Services, error) {
 		workspace identity.WorkspaceID,
 		entry appcatalog.EntryID,
 	) (bool, error) {
-		return schedulingcatalog.EntryInUse(ctx, tx, workspace, int64(entry))
+{{if .Inventory}}		used, err := schedulingcatalog.EntryInUse(ctx, tx, workspace, int64(entry))
+		if err != nil || used {
+			return used, err
+		}
+		return inventory.InUse(ctx, tx, workspace, entry)
+{{else}}		return schedulingcatalog.EntryInUse(ctx, tx, workspace, int64(entry))
+{{end}}
 	})
 	services := &Services{Catalog: catalogService, Scheduling: schedulingService}
 	return services, nil
+}
+
+func AttachPortability(services *Services, exporter *portability.Service) {
+	exporter.AddSource(services.Catalog)
 }
 
 func Register(shared *base.Services, services *Services, scheduleList httpcatalog.ScheduleList) error {

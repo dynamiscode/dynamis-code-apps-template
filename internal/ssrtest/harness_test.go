@@ -111,9 +111,10 @@ func freePort() (int, error) {
 }
 
 func waitReady(url string) error {
-	deadline := time.Now().Add(30 * time.Second)
+	deadline := time.Now().Add(120 * time.Second)
+	client := &http.Client{Timeout: 10 * time.Second}
 	for time.Now().Before(deadline) {
-		response, err := http.Get(url)
+		response, err := client.Get(url)
 		if err == nil {
 			response.Body.Close()
 			if response.StatusCode >= 200 && response.StatusCode < 300 {

@@ -68,35 +68,42 @@ type clientDetailEngagementView struct {
 }
 
 type clientDetailContextView struct {
-	WorkspaceID           int64                           `json:"workspaceId"`
-	Locale                string                          `json:"locale"`
-	Client                clientDetailClientView          `json:"client"`
-	CanUpdate             bool                            `json:"canUpdate"`
-	CanArchive            bool                            `json:"canArchive"`
-	CanRestore            bool                            `json:"canRestore"`
-	CanManageFields       bool                            `json:"canManageFields"`
-	CustomValuesVisible   bool                            `json:"customValuesVisible"`
-	CustomValues          []clientDetailValueView         `json:"customValues"`
-	Timeline              []clientDetailTimelineEntryView `json:"timeline"`
-	TimelinePage          int                             `json:"timelinePage"`
-	TimelineHasMore       bool                            `json:"timelineHasMore"`
-	EngagementsEnabled    bool                            `json:"engagementsEnabled"`
-	Engagements           []clientDetailEngagementView    `json:"engagements"`
-	HasOpenStage          bool                            `json:"hasOpenStage"`
-	CanCreateEngagement   bool                            `json:"canCreateEngagement"`
-	CanReadStages         bool                            `json:"canReadStages"`
-	WorkItemLabelSingular string                          `json:"workItemLabelSingular,omitempty"`
-	WorkItemLabelPlural   string                          `json:"workItemLabelPlural,omitempty"`
+	WorkspaceID            int64                           `json:"workspaceId"`
+	Locale                 string                          `json:"locale"`
+	Client                 clientDetailClientView          `json:"client"`
+	CanUpdate              bool                            `json:"canUpdate"`
+	EmailVerification      EmailVerificationStatus         `json:"emailVerification"`
+	CanVerifyEmail         bool                            `json:"canVerifyEmail"`
+	CanArchive             bool                            `json:"canArchive"`
+	CanRestore             bool                            `json:"canRestore"`
+	CanManageFields        bool                            `json:"canManageFields"`
+	CustomValuesVisible    bool                            `json:"customValuesVisible"`
+	CustomValues           []clientDetailValueView         `json:"customValues"`
+	Timeline               []clientDetailTimelineEntryView `json:"timeline"`
+	TimelinePage           int                             `json:"timelinePage"`
+	TimelineHasMore        bool                            `json:"timelineHasMore"`
+	EngagementsEnabled     bool                            `json:"engagementsEnabled"`
+	Engagements            []clientDetailEngagementView    `json:"engagements"`
+	HasOpenStage           bool                            `json:"hasOpenStage"`
+	CanCreateEngagement    bool                            `json:"canCreateEngagement"`
+	CanReadStages          bool                            `json:"canReadStages"`
+	WorkItemLabelSingular  string                          `json:"workItemLabelSingular,omitempty"`
+	WorkItemLabelPlural    string                          `json:"workItemLabelPlural,omitempty"`
+	Onboarding             *OnboardingState                `json:"onboarding,omitempty"`
+	CanUpdateOnboarding    bool                            `json:"canUpdateOnboarding"`
+	OnboardingTransactions bool                            `json:"onboardingTransactions"`
 }
 
 type clientDetailTimelineEntryView struct {
-	ID          string  `json:"id"`
-	Type        string  `json:"type"`
-	Channel     string  `json:"channel"`
-	Text        string  `json:"text"`
-	CorrectsID  *string `json:"correctsId"`
-	AuthorEmail string  `json:"authorEmail"`
-	CreatedAt   string  `json:"createdAt"`
+	ID           string  `json:"id"`
+	Type         string  `json:"type"`
+	Channel      string  `json:"channel"`
+	Direction    string  `json:"direction"`
+	Text         string  `json:"text"`
+	CorrectsID   *string `json:"correctsId"`
+	CorrectsPage int     `json:"correctsPage,omitempty"`
+	AuthorEmail  string  `json:"authorEmail"`
+	CreatedAt    string  `json:"createdAt"`
 }
 
 type clientTimelineResultView struct {
@@ -459,10 +466,26 @@ func (s *Service) privateUIClientDetailContext(ctx context.Context, ex usecases.
 	if client.CreatedByUserID != nil {
 		attributes.CreatedBy = *client.CreatedByUserID
 	}
+	onboarding, onboardingErr := s.Onboarding(ctx, ex.Actor, ex.WorkspaceID, client.ID)
+	if onboardingErr == nil {
+		result.Onboarding = &onboarding
+		result.OnboardingTransactions = s.OnboardingTransactionsAvailable()
+		if plan, err := s.auth.PlanResourceAccess(ctx, ex.Actor, ex.WorkspaceID, "onboarding:update"); err == nil && plan.Allows(attributes) {
+			result.CanUpdateOnboarding = true
+		}
+	} else if !errors.Is(onboardingErr, identity.ErrForbidden) && !errors.Is(onboardingErr, ErrNotFound) {
+		return clientDetailContextView{}, onboardingErr
+	}
+	verification, err := s.EmailVerification(ctx, ex.Actor, ex.WorkspaceID, client.ID)
+	if err != nil {
+		return clientDetailContextView{}, err
+	}
+	result.EmailVerification = verification
 	for _, fact := range []struct {
 		permission identity.Permission
 		field      *bool
 	}{
+		{clientEmailVerify, &result.CanVerifyEmail},
 		{identity.Permission("clients:update"), &result.CanUpdate},
 		{identity.Permission("clients:archive"), &result.CanArchive},
 		{identity.Permission("clients:restore"), &result.CanRestore},
@@ -522,10 +545,22 @@ func (s *Service) privateUIClientDetailContext(ctx context.Context, ex usecases.
 	for _, member := range members {
 		authors[member.UserID] = member.Email
 	}
+	if result.Onboarding != nil {
+		for i := range result.Onboarding.History {
+			event := &result.Onboarding.History[i]
+			if event.ActorID != nil {
+				event.ActorName = authors[*event.ActorID]
+			}
+		}
+	}
 	result.TimelineHasMore = len(entries) == 50 && page < 1000000
+	present := make(map[TimelineEntryID]bool, len(entries))
+	for _, entry := range entries {
+		present[entry.ID] = true
+	}
 	for _, entry := range entries {
 		row := clientDetailTimelineEntryView{
-			ID: entry.ID.String(), Type: entry.Type, Channel: entry.Channel, Text: entry.Text,
+			ID: entry.ID.String(), Type: entry.Type, Channel: entry.Channel, Direction: entry.Direction, Text: entry.Text,
 			CreatedAt: entry.CreatedAt.Format(time.RFC3339),
 		}
 		if entry.AuthorID != nil {
@@ -534,6 +569,13 @@ func (s *Service) privateUIClientDetailContext(ctx context.Context, ex usecases.
 		if entry.CorrectsID != nil {
 			corrects := entry.CorrectsID.String()
 			row.CorrectsID = &corrects
+			row.CorrectsPage = page
+			if !present[*entry.CorrectsID] {
+				row.CorrectsPage, err = s.TimelineEntryNewestPage(ctx, ex.Actor, ex.WorkspaceID, client.ID, *entry.CorrectsID, 50)
+				if err != nil {
+					return clientDetailContextView{}, err
+				}
+			}
 		}
 		result.Timeline = append(result.Timeline, row)
 	}
@@ -564,7 +606,7 @@ func (s *Service) privateUIClientDetailContext(ctx context.Context, ex usecases.
 
 func (s *Service) privateUITimelineEntryView(ctx context.Context, actor identity.Principal, entry TimelineEntry) clientDetailTimelineEntryView {
 	view := clientDetailTimelineEntryView{
-		ID: entry.ID.String(), Type: entry.Type, Channel: entry.Channel, Text: entry.Text,
+		ID: entry.ID.String(), Type: entry.Type, Channel: entry.Channel, Direction: entry.Direction, Text: entry.Text,
 		CreatedAt: entry.CreatedAt.Format(time.RFC3339),
 	}
 	if entry.CorrectsID != nil {

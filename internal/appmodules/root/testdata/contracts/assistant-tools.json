@@ -2180,6 +2180,12 @@
               "string"
             ]
           },
+          "direction": {
+            "type": "string"
+          },
+          "requestKey": {
+            "type": "string"
+          },
           "text": {
             "type": "string"
           },
@@ -2233,6 +2239,12 @@
                     "null",
                     "string"
                   ]
+                },
+                "direction": {
+                  "type": "string"
+                },
+                "requestKey": {
+                  "type": "string"
                 },
                 "text": {
                   "type": "string"
@@ -10757,6 +10769,9 @@
               "files": {
                 "type": "boolean"
               },
+              "finance": {
+                "type": "boolean"
+              },
               "transactions": {
                 "type": "boolean"
               }
@@ -10764,7 +10779,8 @@
             "required": [
               "clients",
               "transactions",
-              "files"
+              "files",
+              "finance"
             ],
             "type": "object"
           },

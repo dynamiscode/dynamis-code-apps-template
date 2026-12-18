@@ -212,7 +212,7 @@ func (s *Service) BookLinked(ctx context.Context, actor identity.Principal, work
 	}
 
 	for attempt := 0; ; attempt++ {
-		booking, err := s.book(ctx, actor, workspace, resource, entry, start, link, validateLink)
+		booking, err := s.book(ctx, actor, workspace, resource, entry, start, link, validateLink, 0, "")
 		var state interface{ SQLState() string }
 		if !errors.As(err, &state) || state.SQLState() != "40001" || attempt == 2 {
 			return booking, err
@@ -223,8 +223,11 @@ func (s *Service) BookLinked(ctx context.Context, actor identity.Principal, work
 	}
 }
 
-func (s *Service) book(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, resource ResourceID, entry catalogmodel.EntryID, start time.Time, link int64, validateLink func(context.Context, *sql.Tx, identity.Principal, identity.WorkspaceID, int64) error) (Booking, error) {
+func (s *Service) book(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, resource ResourceID, entry catalogmodel.EntryID, start time.Time, link int64, validateLink func(context.Context, *sql.Tx, identity.Principal, identity.WorkspaceID, int64) error, capacity int, expectedZone string) (Booking, error) {
 	b := Booking{ResourceID: resource, EntryID: entry, Start: start.UTC(), Status: BookingBooked}
+	if capacity > 0 {
+		b.Status = "group"
+	}
 	if start.IsZero() {
 		return Booking{}, ErrInvalidInput
 	}
@@ -235,6 +238,11 @@ func (s *Service) book(ctx context.Context, actor identity.Principal, workspace 
 	defer tx.Rollback()
 	if err := s.requireFeatureInTx(ctx, tx, workspace, "catalog"); err != nil {
 		return Booking{}, err
+	}
+	if capacity > 0 {
+		if err := s.requireFeatureInTx(ctx, tx, workspace, "clients"); err != nil {
+			return Booking{}, err
+		}
 	}
 	for _, permission := range []identity.Permission{"bookings:create", "bookings:read", "working_hours:read", "scheduling_resources:read", "catalog_entries:read"} {
 		if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspace, permission); err != nil {
@@ -277,6 +285,9 @@ func (s *Service) book(ctx context.Context, actor identity.Principal, workspace 
 	if err := tx.QueryRowContext(ctx, `SELECT time_zone FROM workspaces WHERE id = $1`, workspace).Scan(&zone); err != nil {
 		return Booking{}, err
 	}
+	if expectedZone != "" && expectedZone != zone {
+		return Booking{}, ErrInvalidInput
+	}
 	location, err := time.LoadLocation(zone)
 	if err != nil {
 		return Booking{}, err
@@ -293,17 +304,21 @@ func (s *Service) book(ctx context.Context, actor identity.Principal, workspace 
 		return Booking{}, ErrOutsideHours
 	}
 	var overlap bool
-	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM scheduling_bookings WHERE workspace_id = $1 AND resource_id = $2 AND status IN ('booked', 'done') AND starts_at < $3 AND ends_at > $4)`, workspace, resource, b.End.Format(bookingTimeLayout), b.Start.Format(bookingTimeLayout)).Scan(&overlap); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM scheduling_bookings WHERE workspace_id = $1 AND resource_id = $2 AND status IN ('booked', 'done', 'group') AND starts_at < $3 AND ends_at > $4)`, workspace, resource, b.End.Format(bookingTimeLayout), b.Start.Format(bookingTimeLayout)).Scan(&overlap); err != nil {
 		return Booking{}, err
 	}
 	if overlap {
 		return Booking{}, ErrOverlap
 	}
-	if err := tx.QueryRowContext(ctx, `INSERT INTO scheduling_bookings (workspace_id, resource_id, entry_id, starts_at, ends_at, status, engagement_id) VALUES ($1, $2, $3, $4, $5, $6, NULLIF($7, 0)) RETURNING id`, workspace, resource, entry, b.Start.Format(bookingTimeLayout), b.End.Format(bookingTimeLayout), b.Status, link).Scan(&b.ID); err != nil {
+	if err := tx.QueryRowContext(ctx, `INSERT INTO scheduling_bookings (workspace_id, resource_id, entry_id, starts_at, ends_at, status{{if .Clients}}, engagement_id{{end}}) VALUES ($1, $2, $3, $4, $5, $6{{if .Clients}}, NULLIF($7, 0){{end}}) RETURNING id`, workspace, resource, entry, b.Start.Format(bookingTimeLayout), b.End.Format(bookingTimeLayout), b.Status{{if .Clients}}, link{{end}}).Scan(&b.ID); err != nil {
 		return Booking{}, err
 	}
 
-	if err := s.refresh(ctx, tx, workspace, b.ID, false); err != nil {
+	if capacity > 0 {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO scheduling_group_sessions (booking_id, workspace_id, capacity) VALUES ($1, $2, $3)`, b.ID, workspace, capacity); err != nil {
+			return Booking{}, err
+		}
+	} else if err := s.refresh(ctx, tx, workspace, b.ID, false); err != nil {
 		return Booking{}, err
 	}
 	if err := tx.Commit(); err != nil {

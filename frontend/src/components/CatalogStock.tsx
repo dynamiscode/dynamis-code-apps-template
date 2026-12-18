@@ -1,0 +1,55 @@
+import { buttonVariants } from './ui/button'
+import { FIELD_CLASS } from '../lib/app-form'
+import { formLabelClass, headingSectionClass } from '../lib/table-classes'
+import type { StockView } from '../server/stock'
+
+export function CatalogStock({ view, entryId, archived, csrf, locale, basePath, saved }: {
+  view: StockView | null; entryId: string; archived: boolean; csrf: string; locale: string; basePath: string; saved: boolean
+}) {
+  if (!view) return null
+  const es = locale === 'es'
+  const stock = view.stock
+  const labels = es ? {
+    title: 'Existencias', untracked: 'Sin seguimiento', quantity: 'Cantidad disponible', zero: 'Sin existencias', low: 'Existencias bajas',
+    enable: 'Activar seguimiento', unit: 'Unidad', opening: 'Cantidad inicial', threshold: 'Umbral de existencias bajas (opcional)',
+    date: 'Fecha', adjust: 'Ajustar existencias', change: 'Cambio en unidades (positivo o negativo)', reason: 'Motivo', review: 'Revisar ajuste',
+    history: 'Historial de movimientos', empty: 'Aún no hay movimientos.', saved: 'Existencias guardadas.',
+  } : {
+    title: 'Stock', untracked: 'Not tracked', quantity: 'Available quantity', zero: 'Out of stock', low: 'Low stock',
+    enable: 'Enable tracking', unit: 'Unit', opening: 'Opening quantity', threshold: 'Low-stock threshold (optional)',
+    date: 'Date', adjust: 'Adjust stock', change: 'Change in units (positive or negative)', reason: 'Reason', review: 'Review adjustment',
+    history: 'Movement history', empty: 'No movements yet.', saved: 'Stock saved.',
+  }
+  const fields = <><input type="hidden" name="csrf" value={csrf} /><input type="hidden" name="locale" value={locale} /><input type="hidden" name="entry" value={entryId} /></>
+  return <section className="mt-6" aria-labelledby="catalog-stock-title">
+    <h3 id="catalog-stock-title" className={headingSectionClass}>{labels.title}</h3>
+    {saved ? <p role="status">{labels.saved}</p> : null}
+    {!stock ? <p>{labels.untracked}</p> : <>
+      <p>{labels.quantity}: <strong>{stock.quantity} {stock.unit}</strong></p>
+      {stock.quantity === 0 ? <p>{labels.zero}</p> : null}
+      {stock.threshold !== null && stock.quantity <= stock.threshold ? <p>{labels.low}</p> : null}
+    </>}
+    {!stock && view.canEnable && !archived ? <details className="mt-3">
+      <summary className={buttonVariants({ variant: 'secondary', className: 'min-h-11 w-fit cursor-pointer' })}>{labels.enable}</summary>
+      <form method="post" action={basePath} className="mt-3 flex max-w-md flex-col gap-3">
+        {fields}<input type="hidden" name="action" value="stock-enable" />
+        <label className={formLabelClass}>{labels.unit}<input className={FIELD_CLASS} name="unit" required maxLength={50} /></label>
+        <label className={formLabelClass}>{labels.opening}<input className={FIELD_CLASS} name="quantity" type="number" min="0" step="1" required /></label>
+        <label className={formLabelClass}>{labels.threshold}<input className={FIELD_CLASS} name="threshold" type="number" min="0" step="1" /></label>
+        <label className={formLabelClass}>{labels.date}<input className={FIELD_CLASS} name="effectiveOn" type="date" required /></label>
+        <button type="submit" className={buttonVariants({ className: 'min-h-11 w-fit' })}>{labels.enable}</button>
+      </form>
+    </details> : null}
+    {stock && view.canAdjust && !archived ? <details className="mt-3">
+      <summary className={buttonVariants({ variant: 'secondary', className: 'min-h-11 w-fit cursor-pointer' })}>{labels.adjust}</summary>
+      <form method="post" action={basePath} className="mt-3 flex max-w-md flex-col gap-3">
+        {fields}<input type="hidden" name="action" value="stock-review" />
+        <label className={formLabelClass}>{labels.change}<input className={FIELD_CLASS} name="quantity" type="number" step="1" required /></label>
+        <label className={formLabelClass}>{labels.date}<input className={FIELD_CLASS} name="effectiveOn" type="date" required /></label>
+        <label className={formLabelClass}>{labels.reason}<textarea className={FIELD_CLASS} name="reason" required maxLength={1000} /></label>
+        <button type="submit" className={buttonVariants({ className: 'min-h-11 w-fit' })}>{labels.review}</button>
+      </form>
+    </details> : null}
+    {stock ? <><h4 className="mt-4 font-semibold">{labels.history}</h4>{view.movements.length ? <ul className="mt-2 space-y-2">{view.movements.map((movement) => <li key={movement.id}><time dateTime={movement.effectiveOn}>{movement.effectiveOn}</time> — {movement.quantity > 0 ? '+' : ''}{movement.quantity} {stock.unit}{movement.reason ? ` — ${movement.reason}` : ''}</li>)}</ul> : <p>{labels.empty}</p>}</> : null}
+  </section>
+}

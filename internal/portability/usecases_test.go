@@ -2,9 +2,12 @@ package portability
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"net/http"
 	"testing"
+
+	"github.com/google/jsonschema-go/jsonschema"
 
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
@@ -39,6 +42,36 @@ func TestWorkspaceExportPrivateUIRouteMetadata(t *testing.T) {
 	}
 }
 
+func TestWorkspaceExportDownloadContractDescribesObject(t *testing.T) {
+	service := &Service{identity: &identity.Service{}}
+	descriptors, err := service.UseCases()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, descriptor := range descriptors {
+		if descriptor.ID != "workspace_export_download_v1" {
+			continue
+		}
+		var schema struct {
+			Type       string                     `json:"type"`
+			Properties map[string]json.RawMessage `json:"properties"`
+		}
+		if err := json.Unmarshal(descriptor.OutputSchema(), &schema); err != nil {
+			t.Fatal(err)
+		}
+		if schema.Type != "object" {
+			t.Fatalf("export output schema type = %q, want object", schema.Type)
+		}
+		for _, field := range []string{"formatVersion", "workspace", "members", "auditEvents", "excluded"} {
+			if _, ok := schema.Properties[field]; !ok {
+				t.Errorf("export output schema omits %q", field)
+			}
+		}
+		return
+	}
+	t.Fatal("workspace export download contract is missing")
+}
+
 func TestWorkspaceExportUseCasesThroughKernel(t *testing.T) {
 	ctx := context.Background()
 	db, err := database.Open(ctx, config.Database{Driver: config.SQLite, SQLitePath: ":memory:", MaxOpenConns: 1, MaxIdleConns: 1})
@@ -64,6 +97,9 @@ func TestWorkspaceExportUseCasesThroughKernel(t *testing.T) {
 		t.Fatal(err)
 	}
 	service := NewService(db, config.SQLite, auth, 1000, 1<<20, nil)
+	service.AddSource(sourceFunc(func(context.Context, *sql.Tx, identity.Principal, identity.WorkspaceID, int) (map[string]any, int, error) {
+		return map[string]any{"futureRecords": []string{"preserved"}}, 1, nil
+	}))
 	descriptors, err := service.UseCases()
 	if err != nil {
 		t.Fatal(err)
@@ -107,9 +143,55 @@ func TestWorkspaceExportUseCasesThroughKernel(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	document, ok := download.Data.(Export)
-	if !ok || document.FormatVersion != FormatVersion || document.Workspace.Name != "Portable" {
+	raw, err := json.Marshal(download.Data)
+	var document Export
+	var extra struct {
+		FutureRecords []string `json:"futureRecords"`
+	}
+	if err != nil || json.Unmarshal(raw, &document) != nil || json.Unmarshal(raw, &extra) != nil ||
+		document.FormatVersion != FormatVersion || document.Workspace.Name != "Portable" ||
+		len(extra.FutureRecords) != 1 || extra.FutureRecords[0] != "preserved" {
 		t.Fatalf("export document = %#v", download.Data)
+	}
+	descriptor, ok := registry.Get("workspace_export_download_v1")
+	if !ok {
+		t.Fatal("workspace export download contract is missing")
+	}
+	var schema jsonschema.Schema
+	if err := json.Unmarshal(descriptor.OutputSchema(), &schema); err != nil {
+		t.Fatal(err)
+	}
+	resolved, err := schema.Resolve(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var instance any
+	if err := json.Unmarshal(raw, &instance); err != nil {
+		t.Fatal(err)
+	}
+	if err := resolved.Validate(instance); err != nil {
+		t.Fatalf("export does not match its output schema: %v", err)
+	}
+	rich := Export{
+		Members: []Member{{UserID: bootstrap.UserID}},
+		AuditEvents: []AuditEvent{{
+			WorkspaceID: bootstrap.WorkspaceID,
+			Metadata:    json.RawMessage(`{"record":true}`),
+		}},
+		ClientExport: &ClientExport{Clients: []ClientRecord{
+			{WorkspaceID: bootstrap.WorkspaceID, CreatedByUserID: &bootstrap.UserID, CustomValues: map[string]string{}},
+			{WorkspaceID: bootstrap.WorkspaceID, CustomValues: map[string]string{}},
+		}},
+	}
+	raw, err = json.Marshal(rich)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(raw, &instance); err != nil {
+		t.Fatal(err)
+	}
+	if err := resolved.Validate(instance); err != nil {
+		t.Fatalf("populated export does not match its output schema: %v", err)
 	}
 	foundExclusion := false
 	for _, excluded := range document.Excluded {

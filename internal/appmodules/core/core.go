@@ -67,6 +67,7 @@ func Compose(shared *base.Services) (*Services, error) {
 		ListPreferences: listprefs.NewService(shared.DB, shared.Config.Database.Driver, shared.Identity),
 		ListViews:       listviews.NewService(shared.DB, shared.Config.Database.Driver, shared.Identity),
 	}
+	services.Portability.AddSource(services.Currency)
 	// Routes invitations through each workspace's SMTP and account email through the instance sender.
 	if err := httpapicore.Register(shared.Router, shared.Identity, webhookService, services.Scheduling, services.Portability, services.Mailer); err != nil {
 		return nil, fmt.Errorf("register Core HTTP routes: %w", err)

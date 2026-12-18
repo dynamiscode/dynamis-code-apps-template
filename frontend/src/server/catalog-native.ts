@@ -1,4 +1,5 @@
 import { getCookies } from '@tanstack/react-start/server'
+import { handleStockMutation } from './stock-native'
 import { fetchAuthed, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import { SECURITY_HEADERS, checkOrigin, escapeHTML, fetchRetryContext, hiddenField, localeFromForm, parseWorkspaceParam, requireSessionRedirect, retryPage } from './native-form'
 import type { WorkspaceCatalogContext } from './private-ui-types'
@@ -38,7 +39,7 @@ export async function handleCatalogCreate(request: Request, rawWorkspaceId: stri
   const problem = response ? await readProblem(response).catch(() => undefined) : undefined
   const context = await fetchRetryContext<WorkspaceCatalogContext>(fetchAuthed(
     { session: cookies[sessionCookieName], origin: undefined, requestId: request.headers.get('x-request-id') ?? undefined },
-    { path: `/_internal/ui/v1/workspaces/${workspaceId}/catalog`, method: 'GET' },
+    { path: `/_internal/ui/v1/workspaces/${workspaceId}/catalog/context`, method: 'GET' },
   ))
   const currencies = context?.catalogEnabled && context.canCreate ? context.currencies : []
   const options = currencies.map((item) =>
@@ -62,6 +63,7 @@ export async function handleCatalogMutation(request: Request, rawWorkspaceId: st
   try { form = await request.clone().formData() } catch { return new Response('Invalid form', { status: 400, headers }) }
   const text = (key: string) => { const value = form.get(key); return typeof value === 'string' ? value : '' }
   const action = text('action')
+  if (action.startsWith('stock-')) return handleStockMutation(request, rawWorkspaceId, form)
   if (!action) return handleCatalogCreate(request, rawWorkspaceId)
   const cookies = getCookies()
   const signedOut = requireSessionRedirect({ session: cookies[sessionCookieName], returnTo: page, headers })
@@ -84,12 +86,12 @@ export async function handleCatalogMutation(request: Request, rawWorkspaceId: st
   const price = { mode: text('mode'), amount: text('mode') === 'manual' || !text('amount').trim() ? null : text('amount').trim(), currency: text('currency'), variant: text('variant'), eligibility: text('eligibility') }
   const base = `/_internal/ui/v1/workspaces/${workspaceId}/catalog/${encodeURIComponent(entryId)}`
   const path = action === 'edit-entry' ? `${base}/edit`
-    : action === 'archive' || action === 'restore' ? `${base}/archive`
+    : action === 'archive' || action === 'restore' ? `${base}/${action === 'archive' ? 'archive' : 'unarchive'}`
       : action === 'delete-entry' ? `${base}/delete`
         : action === 'add-price' ? `${base}/prices`
           : `${base}/prices/${encodeURIComponent(priceId)}/${action === 'edit-price' ? 'edit' : 'delete'}`
   const body = action === 'edit-entry' ? { name: text('name'), durationMinutes: duration, revision }
-    : action === 'archive' || action === 'restore' ? { archived: action === 'archive' }
+    : action === 'archive' ? { archived: true }
       : action === 'delete-entry' ? { confirm: confirmed }
         : action === 'add-price' ? price
           : action === 'edit-price' ? { ...price, revision } : {}
@@ -110,7 +112,7 @@ export async function handleCatalogMutation(request: Request, rawWorkspaceId: st
   const problem = response ? await readProblem(response).catch(() => undefined) : undefined
   const contextResponse = await fetchAuthed(
     { session: cookies[sessionCookieName], origin: undefined, requestId: request.headers.get('x-request-id') ?? undefined },
-    { path: `/_internal/ui/v1/workspaces/${workspaceId}/catalog`, method: 'GET' },
+    { path: `/_internal/ui/v1/workspaces/${workspaceId}/catalog/context`, method: 'GET' },
   ).catch(() => undefined)
   const context: WorkspaceCatalogContext | null = contextResponse?.ok ? await contextResponse.json().catch(() => null) : null
   const entry = context?.entries.find((item) => item.id === entryId)

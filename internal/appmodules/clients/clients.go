@@ -11,12 +11,14 @@ import (
 	"example.com/dynamis-code/apps-template/internal/intake"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
 	"example.com/dynamis-code/apps-template/internal/platform/secretbox"
+	"example.com/dynamis-code/apps-template/internal/replysources"
 )
 
 type Services struct {
-	Clients    *appclients.Service
-	Engagement *engagement.Service
-	Intake     *intake.Service
+	Clients      *appclients.Service
+	Engagement   *engagement.Service
+	Intake       *intake.Service
+	ReplySources *replysources.Service
 }
 
 func Compose(shared *base.Services, coreServices *core.Services, cfg config.ClientsConfig) (*Services, error) {
@@ -32,6 +34,10 @@ func Compose(shared *base.Services, coreServices *core.Services, cfg config.Clie
 		cfg.ClientFieldsMaxPerWorkspace, coreServices.Webhooks,
 	)
 	coreServices.Portability.SetClientSource(clientService)
+	coreServices.Portability.AddSource(clientService)
+	coreServices.Portability.AddSource(appclients.ReviewCasesExportSource{Service: clientService})
+	coreServices.Portability.AddSource(appclients.OnboardingExportSource{Service: clientService})
+	clientService.ConfigureEmailVerification(coreServices.Mailer, shared.Config.PublicURL)
 
 	engagementService := engagement.NewService(shared.DB, shared.Config.Database.Driver, shared.Identity)
 	clientService.SetClientDetailHome(engagementService)
@@ -39,7 +45,9 @@ func Compose(shared *base.Services, coreServices *core.Services, cfg config.Clie
 	intakeService.ConfigureEncryption(secretbox.New(shared.Config.Encryption.Keys, shared.Config.Encryption.Primary))
 	intakeService.ConfigureNotifications(shared.Jobs, shared.Config.PublicURL)
 
-	services := &Services{Clients: clientService, Engagement: engagementService, Intake: intakeService}
+	replySources := replysources.NewService(shared.DB, shared.Identity)
+	coreServices.Portability.AddSource(replysources.ReplySourceExport{Service: replySources})
+	services := &Services{Clients: clientService, Engagement: engagementService, Intake: intakeService, ReplySources: replySources}
 	if err := httpapiclients.Register(shared.Router, httpapiclients.Services{
 		Clients: clientService, Engagement: engagementService, Intake: intakeService,
 	}); err != nil {

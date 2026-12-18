@@ -1,0 +1,22 @@
+CREATE TABLE finance_transfers (
+    id {{integer_pk}},
+    workspace_id BIGINT NOT NULL,
+    source_account_id BIGINT NOT NULL,
+    destination_account_id BIGINT NOT NULL,
+    source_movement_id BIGINT,
+    destination_movement_id BIGINT,
+    amount_minor BIGINT NOT NULL CHECK (amount_minor > 0),
+    effective_on TEXT NOT NULL,
+    operation_key TEXT NOT NULL,
+    request_hash TEXT NOT NULL,
+    correction_of BIGINT,
+    reason TEXT NOT NULL,
+    created_by BIGINT NOT NULL,
+    created_at TEXT NOT NULL,
+    FOREIGN KEY (workspace_id, source_account_id) REFERENCES finance_accounts(workspace_id, id),
+    FOREIGN KEY (workspace_id, destination_account_id) REFERENCES finance_accounts(workspace_id, id),
+    UNIQUE (workspace_id, id),
+    UNIQUE (workspace_id, operation_key),
+    UNIQUE (workspace_id, correction_of),
+    CHECK (source_account_id <> destination_account_id)
+);

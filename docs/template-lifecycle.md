@@ -18,7 +18,8 @@ go run ./cmd/scaffold \
 The generator validates metadata and selected capabilities before creating
 output. `Core` and `Identity` are required. `Agent`, `Files`, and `Catalog`
 require `Identity`. `Clients` requires `Identity` and `Agent`. `Transactions`
-requires `Identity` and `Clients`. `CompanySite` and `Integrations` are not
+requires `Identity` and `Clients`. `Finance` requires `Transactions`.
+`CompanySite` and `Integrations` are not
 selectable. The resolver rejects missing dependencies instead of adding them.
 
 Generated applications include selected Go services, REST or agent adapters,
@@ -27,15 +28,16 @@ services, REST routes, and REST-only CLI commands. Files adds file storage.
 With Clients, Files also adds file-backed Engagement agreements. Catalog adds
 catalog services and scheduling bookings. Clients with Catalog adds Engagement
 links to bookings. Transactions adds audited money-in and money-out behavior.
+Finance adds cash and bank accounts with dated opening balances.
 Core retains resource and hours scheduling plus currency defaults when Catalog
 or Transactions is absent.
 
 ### Approved future composition
 
-[ADR 0034](decisions/0034-finance-inventory-boundaries.md) specifies planned
-optional finance, inventory and related capability dependencies. They are not
-currently selectable generator profiles. Implementations must preserve the
-existing graph above and omit unavailable routes and dependencies cleanly.
+[ADR 0034](decisions/0034-finance-inventory-boundaries.md) specifies the
+optional Finance and planned Inventory dependencies. Inventory is not yet
+selectable. Generated profiles omit routes and dependencies for capabilities
+that are not selected.
 
 The generated repository keeps the Go module at its root and the TanStack Start
 service in `frontend/`. Build and start the Go service with `go build ./cmd/...`

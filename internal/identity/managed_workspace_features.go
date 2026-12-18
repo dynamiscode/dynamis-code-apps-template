@@ -12,6 +12,8 @@ var managedFeatureMigrationIDs = map[string]string{
 	"clients":      database.MigrationClientsID,
 	"catalog":      database.MigrationCatalogID,
 	"transactions": database.MigrationTransactionsID,
+	"finance":      database.MigrationFinanceID,
+	"inventory":    database.MigrationInventoryID,
 	"files":        database.MigrationFilesID,
 }
 
@@ -238,7 +240,9 @@ func (s *Service) setManagedFeatureRestrictionAuthorizedInTx(ctx context.Context
 func featureForPermission(permission Permission) string {
 	switch permission {
 	case "clients:read", "clients:create", "clients:update", "clients:archive", "clients:restore", "clients:delete",
-		"client_fields:read", "client_fields:create", "client_fields:archive", "client_fields:restore", "client_fields:delete",
+		"communication_preferences:read", "communication_preferences:create",
+		"client_fields:read", "client_fields:create", "client_fields:archive", "client_fields:restore", "client_fields:delete", "client_email_verification:manage", "customer_grants:manage",
+		"review_cases:read", "review_cases:create", "review_cases:resolve",
 		"engagements:read", "engagements:create", "engagements:update", "engagements:delete",
 		"engagement_stages:read", "engagement_stages:create", "engagement_stages:update", "engagement_stages:archive",
 		"public_intake:manage":
@@ -251,6 +255,10 @@ func featureForPermission(permission Permission) string {
 		"payment_methods:read", "payment_methods:create", "payment_methods:update",
 		"expense_categories:read", "expense_categories:create", "expense_categories:update", "expense_categories:archive":
 		return "transactions"
+	case "finance_accounts:read", "finance_accounts:create", "finance_accounts:update", "payables:read", "payables:create", "payables:update":
+		return "finance"
+	case "inventory:read", "inventory:create", "inventory:update":
+		return "inventory"
 	case "files:read", "files:create":
 		return "files"
 	default:
@@ -261,7 +269,7 @@ func featureForPermission(permission Permission) string {
 // InstalledManagedFeatures reports profiles whose migrations are present.
 func (s *Service) InstalledManagedFeatures(ctx context.Context) ([]string, error) {
 	var features []string
-	for _, feature := range []string{"clients", "catalog", "transactions", "files"} {
+	for _, feature := range []string{"clients", "catalog", "transactions", "finance", "inventory", "files"} {
 		var count int
 		if err := s.queryRow(ctx, s.db, `SELECT COUNT(*) FROM schema_migrations_streamed WHERE stream = 'template' AND migration_id = ?`, managedFeatureMigrationIDs[feature]).Scan(&count); err != nil {
 			return nil, err
