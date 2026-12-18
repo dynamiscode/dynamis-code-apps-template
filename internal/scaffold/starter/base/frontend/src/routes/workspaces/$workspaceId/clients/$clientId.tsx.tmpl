@@ -1,4 +1,6 @@
 import { cardClass } from '../../../../components/ui/card'
+{{if .CustomerGrants}}import { CustomerGrantSection } from '../../../../components/CustomerGrantSection'
+{{end}}
 import { alertVariants } from '../../../../components/ui/alert'
 import { badgeVariants } from '../../../../components/ui/badge'
 import { Combobox } from '../../../../components/ui/combobox'
@@ -26,7 +28,8 @@ import {
   updateClientField,
 } from '../../../../server/client-detail'
 import type { ClientDetailOutcome } from '../../../../server/client-detail'
-import { loadReviewQueue } from '../../../../server/review-cases'
+{{if .Clients}}import { loadReviewQueue } from '../../../../server/review-cases'
+{{end}}
 import type { ClientDetailValue } from '../../../../server/private-ui-types'
 
 type Locale = 'en' | 'es'
@@ -120,8 +123,10 @@ export const Route = createFileRoute('/workspaces/$workspaceId/clients/$clientId
         throw redirect({ href: `/login?return_to=${encodeURIComponent(returnTo)}` })
       }
       if (result.status === 'ok') {
-        const cases = await loadReviewQueue({ data: { workspaceId, status: 'open', assigneeId: '', clientId: params.clientId, page: 1 } })
+{{if .Clients}}        const cases = await loadReviewQueue({ data: { workspaceId, status: 'open', assigneeId: '', clientId: params.clientId, page: 1 } })
         return { ...result, cases, headTitle: result.context.client.displayName }
+{{else}}        return { ...result, headTitle: result.context.client.displayName }
+{{end}}
       }
       return result
     })
@@ -187,7 +192,8 @@ function ClientDetailPage() {
 
   const financeEnabled = rootData?.shell?.workspaces.some((workspace) => String(workspace.id) === params.workspaceId && workspace.features?.includes('finance') && workspace.permissions?.includes('finance_accounts:read')) ?? false
   const context = data.status === 'ok' ? data.context : null
-  const cases = data.status === 'ok' ? data.cases : null
+{{if .Clients}}  const cases = data.status === 'ok' ? data.cases : null
+{{end}}
   if (!context) return null
   const workspaceId = context.workspaceId
   const clientId = context.client.id || params.clientId
@@ -303,6 +309,7 @@ function ClientDetailPage() {
       ) : null}
       {!context.canUpdate ? <p className="status-line">{labels.readOnly}</p> : null}
 
+      {{if .CustomerGrants}}<CustomerGrantSection grant={data.customerGrant} action={native.actionPath} csrf={csrf} locale={locale} />{{end}}
       {data.status === 'ok' && data.preferencesUnavailable ? <p role="status">{locale === 'es' ? 'No se pudieron cargar las preferencias de comunicación.' : 'Communication preferences are unavailable.'}</p> : null}
       {data.status === 'ok' && data.preferences ? (
         <section aria-labelledby="communication-preferences-heading" className="flex flex-col gap-3 rounded-lg border border-border bg-card p-6">
@@ -439,13 +446,13 @@ function ClientDetailPage() {
         </section>
       ) : null}
 
-      {cases?.status === 'ok' && <section aria-labelledby="review-cases-heading" className={`${cardClass} p-6`}>
+{{if .Clients}}      {cases?.status === 'ok' && <section aria-labelledby="review-cases-heading" className={`${cardClass} p-6`}>
         <h2 id="review-cases-heading" className="text-xl font-bold">{locale === 'es' ? 'Casos abiertos' : 'Open cases'}</h2>
         {cases.queue.cases.length === 0 ? <p>{locale === 'es' ? 'No hay casos abiertos.' : 'No open cases.'}</p> : <ul>{cases.queue.cases.map((item) => <li key={item.id}><a className="underline" href={`${base}/review-cases/${encodeURIComponent(item.id)}?clientId=${encodeURIComponent(clientId)}`}>{item.reason}</a> — {item.nextAction} — {cases.queue.members.find((member) => member.id === item.assigneeId)?.email ?? (item.assigneeId === cases.queue.currentUserId ? (locale === 'es' ? 'Tú' : 'You') : (locale === 'es' ? 'No disponible' : 'Unavailable'))}</li>)}</ul>}
         <a className="underline" href={`${base}/review-cases?clientId=${encodeURIComponent(clientId)}`}>{locale === 'es' ? 'Ver historial de casos' : 'View case history'}</a>
         {cases.queue.canCreate && cases.queue.eligibleAssignees.length > 0 && <a className="underline" href={`${base}/review-cases/new?clientId=${encodeURIComponent(clientId)}`}>{locale === 'es' ? 'Crear caso' : 'Create case'}</a>}
       </section>}
-
+{{end}}
 {{if .Onboarding}}      {context.onboarding ? <ClientOnboardingChecklist state={context.onboarding} canUpdate={Boolean(context.canUpdateOnboarding) && !archived} transactions={Boolean(context.onboardingTransactions)} actionPath={native.actionPath} workspacePath={base} csrf={csrf} locale={locale} engagements={context.engagements} /> : null}
 {{end}}
       <section aria-labelledby="client-timeline-heading" className={`${cardClass} p-6`}>
@@ -465,7 +472,8 @@ function ClientDetailPage() {
                 </TimelineTitle>
                 <TimelineTime dateTime={entry.createdAt}>{entry.type === 'message' ? (locale === 'es' ? 'Registrado: ' : 'Recorded: ') : ''}{entry.createdAt.replace('T', ' ').replace(/Z$/, ' UTC')}</TimelineTime>
                 <TimelineDescription className="whitespace-pre-wrap break-words text-foreground">{entry.text}</TimelineDescription>
-                {cases?.status === 'ok' && cases.queue.canCreate && cases.queue.eligibleAssignees.length > 0 && <a className="underline" href={`${base}/review-cases/new?clientId=${encodeURIComponent(clientId)}&sourceId=${encodeURIComponent(entry.id)}`}>{locale === 'es' ? 'Crear caso desde esta entrada' : 'Create case from this entry'}</a>}
+{{if .Clients}}                {cases?.status === 'ok' && cases.queue.canCreate && cases.queue.eligibleAssignees.length > 0 && <a className="underline" href={`${base}/review-cases/new?clientId=${encodeURIComponent(clientId)}&sourceId=${encodeURIComponent(entry.id)}`}>{locale === 'es' ? 'Crear caso desde esta entrada' : 'Create case from this entry'}</a>}
+{{end}}
                 {entry.correctsId ? (
                   <TimelineDescription>
                     {labels.timelineCorrects}:{' '}
