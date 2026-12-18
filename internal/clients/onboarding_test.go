@@ -52,6 +52,7 @@ func exerciseOnboardingRestrictedExport(t *testing.T, f fixture) {
 	}
 	exporter := portability.NewService(f.db, f.service.driver, f.auth, 1000, 4<<20, f.service)
 	exporter.AddSource(f.service)
+	exporter.AddSource(OnboardingExportSource{Service: f.service})
 	payload, err := exporter.Export(f.ctx, f.viewer, f.workspaceID, audit)
 	if err != nil {
 		t.Fatal(err)
@@ -71,6 +72,7 @@ func exerciseOnboardingRestrictedExport(t *testing.T, f fixture) {
 	}
 	bounded := portability.NewService(f.db, f.service.driver, f.auth, 2, 4<<20, f.service)
 	bounded.AddSource(f.service)
+	bounded.AddSource(OnboardingExportSource{Service: f.service})
 	if partial, err := bounded.Export(f.ctx, f.viewer, f.workspaceID, audit); !errors.Is(err, portability.ErrLimit) || len(partial) != 0 {
 		t.Fatalf("bounded export returned %d bytes, %v", len(partial), err)
 	}
@@ -208,6 +210,7 @@ func exerciseOnboarding(t *testing.T, f fixture) {
 	state("completed")
 	exporter := portability.NewService(f.db, f.service.driver, f.auth, 1000, 4<<20, f.service)
 	exporter.AddSource(f.service)
+	exporter.AddSource(OnboardingExportSource{Service: f.service})
 	payload, err := exporter.Export(f.ctx, f.owner, f.workspaceID, audit)
 	if err != nil {
 		t.Fatal(err)

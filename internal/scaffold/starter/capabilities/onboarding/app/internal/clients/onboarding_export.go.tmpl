@@ -16,8 +16,10 @@ type onboardingExportEvent struct {
 	OnboardingEvent
 }
 
+type OnboardingExportSource struct{ *Service }
+
 // ExportSection contributes only onboarding history visible under both client and onboarding grants.
-func (s *Service) ExportSection(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspaceID identity.WorkspaceID, limit int) (map[string]any, int, error) {
+func (s OnboardingExportSource) ExportSection(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspaceID identity.WorkspaceID, limit int) (map[string]any, int, error) {
 	clientPlan, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, clientRead)
 	if err != nil {
 		return nil, 0, nil

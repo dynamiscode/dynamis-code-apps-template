@@ -33,6 +33,7 @@ func Compose(shared *base.Services, coreServices *core.Services, cfg config.Clie
 	)
 	coreServices.Portability.SetClientSource(clientService)
 	coreServices.Portability.AddSource(clientService)
+	coreServices.Portability.AddSource(appclients.OnboardingExportSource{Service: clientService})
 	clientService.ConfigureEmailVerification(coreServices.Mailer, shared.Config.PublicURL)
 
 	engagementService := engagement.NewService(shared.DB, shared.Config.Database.Driver, shared.Identity)
