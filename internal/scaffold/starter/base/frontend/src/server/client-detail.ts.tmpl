@@ -171,7 +171,7 @@ export const handleClientDetailNative = createServerOnlyFn(async (request: Reque
     ? { archiveClient: 'Archivar', archiveConfirm: '¿Archivar este cliente? Se ocultará de la lista activa y podrá restaurarse.', unarchive: 'Desarchivar' }
     : { archiveClient: 'Archive', archiveConfirm: 'Archive this client? It will be hidden from the active list and can be restored.', unarchive: 'Unarchive' }
   const operation = text('operation')
-  if (!['field', 'value', 'clear-value', 'timeline', 'archive', 'unarchive', 'verify-send', 'verify-attest'].includes(operation)) return new Response('Invalid form', { status: 400, headers })
+  if (!['field', 'value', 'clear-value', 'timeline', 'archive', 'unarchive', 'onboarding', 'verify-send', 'verify-attest'].includes(operation)) return new Response('Invalid form', { status: 400, headers })
   const session = cookies[sessionCookieName]
   const origin = request.headers.get('origin') ?? undefined
   const requestId = request.headers.get('x-request-id') ?? undefined
@@ -195,16 +195,22 @@ export const handleClientDetailNative = createServerOnlyFn(async (request: Reque
   const direction = text('direction')
   const requestKey = text('requestKey')
   const correctsId = text('correctsId')
+  const step = text('step')
+  const evidenceType = text('evidenceType')
+  const evidenceReference = text('evidenceReference')
+  const engagementId = text('engagementId')
   const validVersion = Number.isSafeInteger(version) && version > 0
-  const valid = operation === 'timeline'
+  const valid = operation === 'onboarding'
+    ? ['agreement', 'payment', 'revoke_agreement', 'revoke_payment', 'activate', 'orientation', 'welcome'].includes(step) && (step !== 'activate' || text('confirm') === 'yes')
+    : operation === 'timeline'
     ? timelineText.trim() !== '' && timelineText.length <= 2000 && TIMELINE_TYPES.includes(timelineType) && TIMELINE_CHANNELS.includes(timelineChannel) && (timelineType !== 'message' || (timelineChannel !== '' && ['incoming', 'outgoing'].includes(direction) && requestKey.length > 0 && requestKey.length <= 128))
     : operation === 'unarchive' ? true
     : operation === 'archive' ? text('confirm') === 'yes'
     : validVersion && (operation !== 'field' || ['display_name', 'email', 'phone', 'notes'].includes(field)) && (operation === 'clear-value' || operation === 'field' || fieldId !== '')
   let response: Response | undefined
   if (valid) {
-    const suffix = operation === 'field' ? '/field' : operation === 'value' ? `/values/${encodeURIComponent(fieldId)}` : operation === 'clear-value' ? `/values/${encodeURIComponent(fieldId)}/clear` : operation === 'archive' ? '/archive' : operation === 'unarchive' ? '/unarchive' : '/timeline'
-    const body = operation === 'field' ? { field, value, version } : operation === 'value' ? { value, version } : operation === 'clear-value' ? { version } : operation === 'archive' || operation === 'unarchive' ? {} : { type: timelineType, channel: timelineChannel, ...(timelineType === 'message' ? { direction, requestKey } : {}), text: timelineText, correctsId: correctsId || null }
+    const suffix = operation === 'onboarding' ? '/onboarding' : operation === 'field' ? '/field' : operation === 'value' ? `/values/${encodeURIComponent(fieldId)}` : operation === 'clear-value' ? `/values/${encodeURIComponent(fieldId)}/clear` : operation === 'archive' ? '/archive' : operation === 'unarchive' ? '/unarchive' : '/timeline'
+    const body = operation === 'onboarding' ? { action: step, evidenceType, evidenceReference, engagementId, confirm: text('confirm') === 'yes' } : operation === 'field' ? { field, value, version } : operation === 'value' ? { value, version } : operation === 'clear-value' ? { version } : operation === 'archive' || operation === 'unarchive' ? {} : { type: timelineType, channel: timelineChannel, ...(timelineType === 'message' ? { direction, requestKey } : {}), text: timelineText, correctsId: correctsId || null }
     response = await privateUIFetch({ path: `${base}${suffix}`, method: 'POST', session, csrf, origin, requestId, body: JSON.stringify(body) }).catch(() => undefined)
     if (response?.status === 401) { clearSessionCookies(); return login() }
     if (response?.ok) return new Response(null, { status: 303, headers: { ...headers, Location: operation === 'timeline' ? `${page}#client-timeline-heading` : page } })
@@ -221,11 +227,20 @@ export const handleClientDetailNative = createServerOnlyFn(async (request: Reque
   const contextResponse = await privateUIFetch({ path: base, method: 'GET', session, requestId }).catch(() => undefined)
   if (contextResponse?.status === 403 || contextResponse?.status === 404) return shell(`<p role="alert">${labels.forbidden}</p>`, 403)
   const context = contextResponse?.ok ? (await contextResponse.json().catch(() => null)) as ClientDetailContext | null : null
-  const permitted = operation === 'archive' ? context?.canArchive : operation === 'unarchive' ? context?.canRestore : context?.canUpdate
+  const permitted = operation === 'onboarding' ? context?.canUpdateOnboarding : operation === 'archive' ? context?.canArchive : operation === 'unarchive' ? context?.canRestore : context?.canUpdate
   if (!context || !permitted) return shell(`<p role="alert">${labels.forbidden}</p>`, 403)
   const hidden = (name: string, val: string) => `<input type="hidden" name="${name}" value="${escapeHTML(val)}">`
   const head = hidden('csrf', csrf) + hidden('locale', spanish ? 'es' : 'en') + hidden('operation', operation) + hidden('version', String(context.client.version))
   const alert = `<p role="alert">${escapeHTML(message)}</p>`
+  if (operation === 'onboarding') {
+    const description = spanish ? 'No se pudo guardar. Revisa los requisitos y la evidencia e inténtalo de nuevo.' : 'Could not save. Review the prerequisites and evidence, then try again.'
+    const referenceLabel = spanish ? 'Referencia de evidencia' : 'Evidence reference'
+    const confirmLabel = spanish ? 'Confirmo la activación.' : 'I confirm activation.'
+    const draft = hidden('step', step) + hidden('evidenceType', evidenceType) + hidden('engagementId', engagementId)
+    const reference = evidenceType === 'external' || evidenceType === 'transaction' ? `<label>${referenceLabel} <input name="evidenceReference" value="${escapeHTML(evidenceReference)}" required maxlength="500"></label>` : hidden('evidenceReference', evidenceReference)
+    const confirmation = step === 'activate' ? `<label><input type="checkbox" name="confirm" value="yes" required> ${confirmLabel}</label>` : ''
+    return shell(`<p role="alert">${escapeHTML(description)}</p><form method="post" action="${escapeHTML(page)}">${head}${draft}${reference}${confirmation}<button type="submit">${escapeHTML(labels.save)}</button></form>`, status)
+  }
   if (operation === 'archive' || operation === 'unarchive') {
     const archiveAlert = `<p role="alert">${escapeHTML(conflict ? labels.changed : labels.failure)}</p>`
     if (operation === 'archive') {

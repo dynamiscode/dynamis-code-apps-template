@@ -11,6 +11,7 @@ const (
 	CapabilityCustomerGrants CapabilityID = "CustomerGrants"
 	CapabilityCatalog        CapabilityID = "Catalog"
 	CapabilityTransactions   CapabilityID = "Transactions"
+	CapabilityOnboarding     CapabilityID = "Onboarding"
 	CapabilityFinance        CapabilityID = "Finance"
 	CapabilityAI             CapabilityID = "AI"
 )
@@ -36,11 +37,16 @@ var capabilityCatalog = []capabilityDefinition{
 	{id: CapabilityCustomerGrants, requires: []CapabilityID{CapabilityClients}, assetTree: "starter/capabilities/customer-grants/app"},
 	{id: CapabilityCatalog, requires: []CapabilityID{CapabilityIdentity}, assetTree: "starter/capabilities/catalog/app"},
 	{id: CapabilityTransactions, requires: []CapabilityID{CapabilityIdentity, CapabilityClients}, assetTree: "starter/capabilities/transactions/app"},
+	{id: CapabilityOnboarding, requires: []CapabilityID{CapabilityClients}, assetTree: "starter/capabilities/onboarding/app"},
 	{id: CapabilityFinance, requires: []CapabilityID{CapabilityTransactions}, assetTree: "starter/capabilities/finance/app"},
 	{id: CapabilityAI, requires: []CapabilityID{CapabilityIdentity}, assetTree: "starter/capabilities/ai/app"},
 }
 
 var capabilityCompositions = []capabilityComposition{
+	{
+		requires:  []CapabilityID{CapabilityOnboarding, CapabilityTransactions},
+		assetTree: "starter/compositions/onboarding-transactions/app",
+	},
 	{
 		requires:  []CapabilityID{CapabilityClients, CapabilityFiles},
 		assetTree: "starter/compositions/clients-files/app",
