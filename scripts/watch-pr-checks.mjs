@@ -2,9 +2,10 @@
 import { execFileSync } from "node:child_process";
 
 const args = process.argv.slice(2);
-const usage = "Usage: node scripts/watch-pr-checks.mjs [--interval SECONDS] [--timeout SECONDS] (default timeout 2700 seconds)";
+const DEFAULT_TIMEOUT_SECONDS = 2700;
+const usage = `Usage: node scripts/watch-pr-checks.mjs [--interval SECONDS] [--timeout SECONDS] (default timeout ${DEFAULT_TIMEOUT_SECONDS} seconds)`;
 let interval = 15;
-let timeout = 2700;
+let timeout = DEFAULT_TIMEOUT_SECONDS;
 for (let i = 0; i < args.length; i += 2) {
   const value = Number(args[i + 1]);
   if (!["--interval", "--timeout"].includes(args[i]) || !Number.isFinite(value) || value <= 0) {

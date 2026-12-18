@@ -3,8 +3,10 @@ package database_test
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -24,6 +26,7 @@ import (
 	"example.com/dynamis-code/apps-template/internal/platform/config"
 	"example.com/dynamis-code/apps-template/internal/platform/database"
 	"example.com/dynamis-code/apps-template/internal/platform/testdb"
+	"example.com/dynamis-code/apps-template/internal/scaffold"
 )
 
 func TestCapabilityMigrationSourcesOwnOnlySelectedAssets(t *testing.T) {
@@ -159,37 +162,70 @@ func TestRootPlanIncludesEveryCapabilityMigrationSource(t *testing.T) {
 }
 
 func TestScaffoldGeneratedMigrationsIncludeEveryCapabilitySource(t *testing.T) {
-	path := filepath.Join("..", "..", "..", "internal", "scaffold", "starter", "base", "internal", "appmodules", "generated", "modules.go.tmpl")
-	data, err := os.ReadFile(path)
+	const module = "example.com/acme/ledger"
+	destination := filepath.Join(t.TempDir(), "app")
+	if err := scaffold.Generate(context.Background(), scaffold.Input{
+		Destination:   destination,
+		Name:          "Ledger",
+		Module:        module,
+		RepositoryURL: "https://github.com/acme/ledger",
+		SecurityURL:   "https://github.com/acme/ledger/security/advisories/new",
+		Maintainer:    "@acme/platform",
+		SourceURL:     "https://github.com/dynamiscode/dynamis-code-apps-template",
+		Version:       "0.1.0",
+		Commit:        strings.Repeat("a", 40),
+		Capabilities: []scaffold.CapabilityID{
+			scaffold.CapabilityCore, scaffold.CapabilityIdentity, scaffold.CapabilityAgent,
+			scaffold.CapabilityFiles, scaffold.CapabilityClients, scaffold.CapabilityCustomerGrants,
+			scaffold.CapabilityCatalog, scaffold.CapabilityGroupSessions, scaffold.CapabilityTransactions,
+			scaffold.CapabilityOnboarding, scaffold.CapabilityFinance, scaffold.CapabilityInventory,
+			scaffold.CapabilityAI,
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	markers := append([]struct {
+		name string
+		file string
+	}{{"clients-catalog", "template_20200101000049_81721c80-1b3b-4ad3-82cf-48e987085853_scheduling_engagement.sql"}}, capabilityMigrationMarkers...)
+	var table strings.Builder
+	for _, marker := range markers {
+		fmt.Fprintf(&table, "\t\t{%q, %q},\n", marker.name, marker.file)
+	}
+	testSource := fmt.Sprintf(`package generated
+
+import (
+	"io/fs"
+	"testing"
+
+	%q
+)
+
+func TestScaffoldGeneratedMigrationsIncludeEveryCapabilitySource(t *testing.T) {
+	source, err := database.CombineMigrationSources(Migrations()...)
 	if err != nil {
 		t.Fatal(err)
 	}
-	lines := strings.Split(string(data), "\n")
-	for _, source := range []struct {
-		capability string
-		condition  string
-		call       string
+	for _, marker := range []struct {
+		name, file string
 	}{
-		{"ai", "{{if .AI}}", "aimigrations.Migrations(),"},
-		{"catalog", "{{if .Catalog}}", "catalogmigrations.Migrations(),"},
-		{"clients", "{{if .Clients}}", "clientsmigrations.Migrations(),"},
-		{"clients-catalog", "{{if and .Clients .Catalog}}", "catalogclientmigrations.Migrations(),"},
-		{"files", "{{if .Files}}", "filesmigrations.Migrations(),"},
-		{"finance", "{{if .Finance}}", "financemigrations.Migrations(),"},
-		{"group-sessions", "{{if .GroupSessions}}", "groupsessionmigrations.Migrations(),"},
-		{"inventory", "{{if .Inventory}}", "inventorymigrations.Migrations(),"},
-		{"transactions", "{{if .Transactions}}", "transactionmigrations.Migrations(),"},
-	} {
-		found := false
-		for _, line := range lines {
-			if strings.Contains(line, source.condition) && strings.Contains(line, source.call) {
-				found = true
-				break
+%s	} {
+		t.Run(marker.name, func(t *testing.T) {
+			if _, err := fs.Stat(source.FS, "migrations/"+marker.file); err != nil {
+				t.Fatalf("scaffold generated migrations omit %%s: %%v", marker.file, err)
 			}
-		}
-		if !found {
-			t.Errorf("scaffold generated migrations omit %s (%s under %s)", source.call, source.capability, source.condition)
-		}
+		})
+	}
+}
+`, module+"/internal/platform/database", table.String())
+	if err := os.WriteFile(filepath.Join(destination, "internal", "appmodules", "generated", "migration_sources_test.go"), []byte(testSource), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	command := exec.Command("go", "test", "./internal/appmodules/generated", "-run", "^TestScaffoldGeneratedMigrationsIncludeEveryCapabilitySource$")
+	command.Dir = destination
+	if output, err := command.CombinedOutput(); err != nil {
+		t.Fatalf("run generated migrations test: %v\n%s", err, output)
 	}
 }
 
