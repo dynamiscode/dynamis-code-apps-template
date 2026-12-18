@@ -58,7 +58,9 @@ func TestSSRReceivableReceiptJourney(t *testing.T) {
 				t.Helper()
 				must(t, tab.Locator(`a:has-text("Record receipt")`).Focus())
 				must(t, tab.Keyboard().Press("Enter"))
+				eventually(t, tab, `document.body.textContent.includes('Select a cash account')`, "account selection did not load")
 				click(t, tab, `a:has-text("Receipt till")`)
+				eventually(t, tab, `location.search.includes('receipt=record') && !!document.querySelector('input[name="amount"]')`, "receipt form did not load")
 				fill(t, tab, `input[name="amount"]`, amount)
 				fill(t, tab, `input[name="effectiveOn"]`, "2021-01-01")
 				fill(t, tab, `input[name="reference"]`, reference)
@@ -80,6 +82,7 @@ func TestSSRReceivableReceiptJourney(t *testing.T) {
 			eventually(t, tab, `document.body.textContent.includes('Review receipt correction')`, "correction review missing")
 			click(t, tab, `button:has-text("Confirm correction")`)
 			eventually(t, tab, `document.body.textContent.includes('Receipt corrected.') && document.body.textContent.includes('40.00')`, "correction did not reopen")
+			eventually(t, tab, `document.readyState === 'complete'`, "receipt styles not ready")
 			if eval[bool](t, tab, `document.documentElement.scrollWidth > innerWidth`) {
 				t.Fatal("receipt journey overflows at 320px")
 			}
