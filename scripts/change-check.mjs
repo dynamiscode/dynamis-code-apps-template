@@ -45,6 +45,7 @@ try {
       broad = true;
     } else if (path.startsWith("docs/") && path.endsWith(".md")) {
       targets.add("doc-links");
+      targets.add("repo-reference-check");
     } else if (path.startsWith("internal/scaffold/") || path.startsWith("cmd/scaffold/")) {
       targets.add("scaffold-preflight-quick");
       targets.add("scaffold-smoke");
@@ -54,6 +55,7 @@ try {
       targets.add("browser-regression");
       targets.add("accessibility-smoke");
       targets.add("webmcp-smoke");
+      targets.add("test-wiring-check");
       if (path.startsWith("frontend/src/server/")) targets.add("scaffold-smoke");
     } else if (/^(internal|cmd|api)\/.+\.go$/.test(path)) {
       const dir = dirname(path);
