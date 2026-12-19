@@ -104,6 +104,7 @@ export function retryPage(options: {
   backLink?: { href: string; label: string }
   backLinkPosition?: 'before-title' | 'after-content'
   backLinkWrapped?: boolean
+  focusTitle?: boolean
   viewport?: string | null
   status: number
   headers: Record<string, string>
@@ -116,6 +117,6 @@ export function retryPage(options: {
   const backAfter = options.backLink && options.backLinkPosition !== 'before-title'
     ? (options.backLinkWrapped === false ? back : `<p>${back}</p>`)
     : ''
-  const html = `<!doctype html><html lang="${options.lang}"><head>${head}</head><body><main>${backBefore}<h1>${options.title}</h1>${alert}${options.content ?? ''}${backAfter}</main></body></html>`
+  const html = `<!doctype html><html lang="${options.lang}"><head>${head}</head><body><main>${backBefore}<h1${options.focusTitle ? ' tabindex="-1" autofocus' : ''}>${options.title}</h1>${alert}${options.content ?? ''}${backAfter}</main></body></html>`
   return new Response(html, { status: options.status, headers: options.headers })
 }

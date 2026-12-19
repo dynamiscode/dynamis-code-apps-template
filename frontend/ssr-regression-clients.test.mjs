@@ -121,6 +121,54 @@ test('SSR client context journey', { timeout: 900_000 }, async () => {
   }, true)
 })
 
+test('staff reservation review focuses its heading and supports keyboard confirmation without JavaScript', { timeout: 900_000 }, async () => {
+  await appFixture('root', false, async (origin, dbPath) => {
+    const { workspace, booking } = withDb(dbPath, db => {
+      const workspace = db.prepare(`SELECT wm.workspace_id AS id FROM workspace_members wm JOIN users u ON u.id = wm.user_id WHERE u.email = ?`).get(owner).id
+      const ownerID = db.prepare(`SELECT id FROM users WHERE email = ?`).get(owner).id
+      const resource = insertId(db, `INSERT INTO scheduling_resources (workspace_id, name) VALUES (?, 'Focus Room') RETURNING id`, workspace)
+      const entry = insertId(db, `INSERT INTO catalog_entries (workspace_id, name, duration_minutes) VALUES (?, 'Focus Session', 60) RETURNING id`, workspace)
+      const now = new Date()
+      const start = new Date(now.getTime() + 7 * 86_400_000)
+      const end = new Date(start.getTime() + 3_600_000)
+      const booking = insertId(db, `INSERT INTO scheduling_bookings (workspace_id, resource_id, entry_id, starts_at, ends_at, status) VALUES (?, ?, ?, ?, ?, 'group') RETURNING id`, workspace, resource, entry, timestampWithNanoseconds(start), timestampWithNanoseconds(end))
+      runSql(db, `INSERT INTO scheduling_group_sessions (booking_id, workspace_id, capacity) VALUES (?, ?, 2)`, booking, workspace)
+      const at = timestampWithNanoseconds(now)
+      insertId(db, `INSERT INTO clients (workspace_id, created_by_user_id, display_name, version, created_at, updated_at) VALUES (?, ?, 'Focus Client', 1, ?, ?) RETURNING id`, workspace, ownerID, at, at)
+      return { workspace, booking }
+    })
+    const [context, page] = await openTab(origin, owner, { width: 390, height: 844 })
+    try {
+      await page.goto(`${origin}/workspaces/${workspace}/scheduling?groupSession=${encodeKey('scheduling_booking', booking)}`)
+      await waitVisible(page, '#group-client-search')
+      for (let i = 0; i < 80 && !(await page.locator('#group-client-search').evaluate(el => el === document.activeElement)); i++) await page.keyboard.press('Tab')
+      assert.equal(await page.locator('#group-client-search').evaluate(el => el === document.activeElement), true, 'keyboard did not reach client search')
+      await page.keyboard.type('Focus Client')
+      await page.keyboard.press('Enter')
+      await waitVisible(page, 'select[name="client_id"]')
+      for (let i = 0; i < 80 && !(await page.locator('select[name="client_id"]').evaluate(el => el === document.activeElement)); i++) await page.keyboard.press('Tab')
+      assert.equal(await page.locator('select[name="client_id"]').evaluate(el => el === document.activeElement), true, 'keyboard did not reach client selector')
+      await page.locator('select[name="client_id"]').selectOption({ label: 'Focus Client' })
+      await page.keyboard.press('Tab')
+      await page.keyboard.press('Tab')
+      assert.equal(await page.getByRole('button', { name: 'Review reservation' }).evaluate(el => el === document.activeElement), true, 'keyboard did not reach review')
+      await page.keyboard.press('Enter')
+      await wait(page, `document.title === 'Review reservation'`, 'review page did not open')
+      await wait(page, `document.activeElement?.tagName === 'H1' && document.activeElement.textContent === 'Review reservation'`, 'review heading did not receive focus')
+      await page.keyboard.press('Tab')
+      assert.equal(await page.getByRole('link', { name: 'Focus Client' }).evaluate(el => el === document.activeElement), true, 'client link was not next')
+      await page.keyboard.press('Tab')
+      assert.equal(await page.getByRole('link', { name: 'Focus Session' }).evaluate(el => el === document.activeElement), true, 'session link was not next')
+      await page.keyboard.press('Tab')
+      assert.equal(await page.getByRole('button', { name: 'Confirm' }).evaluate(el => el === document.activeElement), true, 'confirmation was not next')
+      await page.keyboard.press('Enter')
+      await wait(page, `document.body.innerText.includes('Focus Client') && document.body.innerText.includes('confirmed')`, 'reservation was not confirmed')
+    } finally {
+      await context.close()
+    }
+  }, true)
+})
+
 test('SSR group courtesy journey', { timeout: 900_000 }, async () => {
   await appFixture('root', false, async (origin, dbPath) => {
     const { workspace, clientID, bookingA, bookingB, customerEmail } = withDb(dbPath, db => {
