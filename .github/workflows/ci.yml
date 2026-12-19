@@ -146,6 +146,7 @@ jobs:
           remaining=$(make -n lint test-unit deps-check workflow-check generate-check build; make -n scaffold-smoke)
           diff -u <(printf '%s\n' "$verify" | sed '/^go test -race -timeout 30m \.\/\.\.\.$/d') <(printf '%s\n' "$remaining")
       - run: make deps-check workflow-check generate-check
+      - run: go test ./scripts/shard-go-web
 
   scaffold-changes:
     runs-on: ubuntu-24.04
@@ -275,15 +276,28 @@ jobs:
 
   go-web:
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
           cache: true
-      # Record top-level case durations before choosing a race shard layout.
-      - run: go test -race -timeout 30m -json ./internal/uiapi ./internal/realtime ./internal/oidcflow ./internal/transfer
+      - name: Run UI API race shard
+        shell: bash
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: |
+          set -euo pipefail
+          filter=$(go test -race -timeout 30m -list '^Test' ./internal/uiapi | go run ./scripts/shard-go-web "$SHARD")
+          go test -race -timeout 30m -json -run "$filter" ./internal/uiapi
+      - run: go test -race -timeout 30m -json ./internal/realtime ./internal/oidcflow ./internal/transfer
+        if: matrix.shard == 0
       - run: go test -race -tags oidcfixture -run '^Test(ExtractedOIDC|OIDCBegin|OIDCCallback)' ./internal/uiapi
+        if: matrix.shard == 0
 
   go-scaffold:
     runs-on: ubuntu-24.04
