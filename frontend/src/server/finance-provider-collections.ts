@@ -1,7 +1,7 @@
 import { createServerOnlyFn } from '@tanstack/react-start'
 import { getCookies } from '@tanstack/react-start/server'
 import { csrfCookieName, fetchAuthed, sessionCookieName } from './private-ui'
-import { SECURITY_HEADERS, checkOrigin, escapeHTML, hiddenField, parseWorkspaceParam, requireSessionRedirect, retryPage } from './native-form'
+import { SECURITY_HEADERS, checkOrigin, escapeHTML, getShellOrNull, hiddenField, parseWorkspaceParam, requireSessionRedirect } from './native-form'
 
 export type ProviderCollection = { id: string; receivableId: string; amount: string; amountMinor: string; currency: string; collectedOn: string; provider: string; providerReference: string; providerAccount: string; providerEnvironment: string; providerObjectType: string; reason: string; settlementId: string | null; createdAt: string }
 export type ProviderCollections = { collections: ProviderCollection[]; canIdentify: boolean; canSettle: boolean; nextCursor: string }
@@ -34,22 +34,54 @@ export const handleProviderCollectionForm = createServerOnlyFn(async (request: R
  const keys = action === 'identify' ? ['amount','currency','collectedOn','provider','providerReference','providerAccount','providerEnvironment','providerObjectType','reason'] : ['accountId','settledOn','lines','amount','currency','reference','reason']
  const labels: Record<string,string> = {amount:t('Amount','Importe'),currency:t('Currency','Moneda'),collectedOn:t('Collection date','Fecha de cobro'),provider:t('Source','Origen'),providerReference:t('Source reference','Referencia de origen'),providerAccount:t('Provider account','Cuenta del proveedor'),providerEnvironment:t('Provider environment','Entorno del proveedor'),providerObjectType:t('Provider object type','Tipo de objeto del proveedor'),accountId:t('Bank account ID','ID de cuenta bancaria'),settledOn:t('Settlement date','Fecha de liquidación'),lines:t('Fee and adjustment lines','Líneas de comisiones y ajustes'),reference:t('Bank reference','Referencia bancaria'),reason:t('Reason for past date','Motivo de fecha pasada')}
  const common = ['csrf','locale','operationKey','providerAction','expectedRevision'].map(k=>hiddenField(k,value(k))).join('') + ids.map(v=>hiddenField('collectionIds',v)).join('')
- const details = keys.map(k=>`<dt>${escapeHTML(labels[k])}</dt><dd>${escapeHTML(value(k) || '—')}</dd>`).join('')
- const retry = (status:number,message:string,uncertain=false) => {
-  const fields = uncertain ? keys.map(k=>hiddenField(k,value(k))).join('') + `<dl>${details}</dl>` : keys.map(k=>k==='lines' ? `<label>${escapeHTML(labels[k])} <textarea name="lines">${escapeHTML(value(k))}</textarea></label><p>${t('One line per item: kind | amount | category or category ID | classification | reference. Use fixed or variable for fees; leave classification empty for adjustments.','Una línea por concepto: tipo | importe | categoría o ID de categoría | clasificación | referencia. Usa fixed o variable para comisiones; deja vacía la clasificación para ajustes.')}</p>` : `<label>${escapeHTML(labels[k])} <input name="${k}" value="${escapeHTML(value(k))}" ${k.endsWith('On') ? 'type="date"' : ''}></label>`).join('')
-  return retryPage({lang:es?'es':'en',title:uncertain?t('Result unknown','Resultado desconocido'):t('Collection not saved','Cobro no guardado'),content:`<p role="alert">${escapeHTML(message)}</p><form method="post" action="${escapeHTML(path)}">${common}${fields}${uncertain?'':hiddenField('providerReview','1')}<button type="submit">${uncertain?t('Retry same confirmation','Reintentar la misma confirmación'):t('Review again','Revisar de nuevo')}</button></form>`,backLink:{href:path,label:t('Return to receivable','Volver a la cuenta por cobrar')},status,headers})
- }
+ const details = keys.filter(k=>k!=='accountId').map(k=>`<dt class="font-medium">${escapeHTML(labels[k])}</dt><dd class="mb-3 whitespace-pre-wrap break-words">${escapeHTML(value(k) || '—')}</dd>`).join('')
  const auth = {session,origin:request.headers.get('origin') ?? undefined,requestId:request.headers.get('x-request-id') ?? undefined}
+ const page = async (title:string, content:string, status:number, backLabel:string) => {
+  const shell = await getShellOrNull(auth, workspaceId)
+  const theme = shell?.user.theme === 'light' ? 'brand-light' : shell?.user.theme === 'dark' ? 'brand-dark' : 'brand'
+  const stylesheet = `/workspaces/${workspaceId}/engagements/actions/recovery-style`
+  const html = `<!doctype html><html lang="${es?'es':'en'}" data-theme="${theme}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHTML(title)}</title><link rel="stylesheet" href="${stylesheet}"></head><body class="min-h-screen bg-background text-foreground"><main class="mx-auto flex w-full max-w-2xl flex-col gap-6 p-4"><h1 class="text-2xl font-semibold">${escapeHTML(title)}</h1>${content}<p><a class="text-primary underline underline-offset-4" href="${escapeHTML(path)}">${escapeHTML(backLabel)}</a></p></main></body></html>`
+  return new Response(html,{status,headers:{...headers,'Content-Security-Policy':"default-src 'none'; style-src 'self'; font-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"}})
+ }
+ const selectedRows = async () => {
+  if (!ids.length) return []
+  try {
+   const query = new URLSearchParams(); for (const collectionId of ids) query.append('id',collectionId)
+   const response = await fetchAuthed(auth,{path:`${providerPath(workspaceId)}?${query}`,method:'GET'})
+   if (!response.ok) return []
+   const data:ProviderCollections = await response.json()
+   return data.collections.filter(c=>ids.includes(c.id))
+  } catch { return [] }
+ }
+ const accountName = async () => {
+  if (action !== 'settle' || !value('accountId')) return ''
+  try {
+   const response = await fetchAuthed(auth,{path:`/_internal/ui/v1/workspaces/${workspaceId}/finance/accounts/${encodeURIComponent(value('accountId'))}`,method:'GET'})
+   if (!response.ok) return ''
+   const data:{account:{name:string}} = await response.json()
+   return data.account.name
+  } catch { return '' }
+ }
+ const collectionText = (c:ProviderCollection) => `${escapeHTML(c.amount)} · ${escapeHTML(c.collectedOn)} · ${escapeHTML(c.provider)} · ${escapeHTML(c.providerReference)} · ${t('Receivable','Cuenta por cobrar')} ${escapeHTML(c.receivableId)}`
+ const accountSummary = (name:string) => `<p>${t('Bank account','Cuenta bancaria')}: ${escapeHTML(name || t('Unavailable','No disponible'))}</p>`
+ const editFields = () => keys.map(k=>k==='accountId'?hiddenField(k,value(k)):k==='lines' ? `<label class="block space-y-1">${escapeHTML(labels[k])}<textarea class="min-h-24 w-full rounded border border-input bg-background p-2" name="lines">${escapeHTML(value(k))}</textarea></label><p>${t('One line per item: kind | amount | category or category ID | classification | reference. Use fixed or variable for fees; leave classification empty for adjustments.','Una línea por concepto: tipo | importe | categoría o ID de categoría | clasificación | referencia. Usa fixed o variable para comisiones; deja vacía la clasificación para ajustes.')}</p>` : `<label class="block space-y-1">${escapeHTML(labels[k])}<input class="min-h-10 w-full rounded border border-input bg-background p-2" name="${k}" value="${escapeHTML(value(k))}" ${k.endsWith('On') ? 'type="date"' : ''}></label>`).join('')
+ const retry = async (status:number,message:string,uncertain=false) => {
+  const [rows,name]: [ProviderCollection[], string] = action === 'settle' ? await Promise.all([selectedRows(),accountName()]) : [[], '']
+  const selection = action === 'settle' ? `<h2 class="text-lg font-semibold">${t('Selected collections','Cobros seleccionados')}</h2>${rows.length ? `<ul class="list-disc space-y-2 pl-5">${rows.map(c=>`<li class="break-words">${collectionText(c)}</li>`).join('')}</ul>` : ''}${rows.length !== ids.length ? `<p>${t('Some selected collections are unavailable. Return to select them again.','Algunos cobros seleccionados no están disponibles. Vuelve a seleccionarlos.')}</p>` : ''}${accountSummary(name)}` : ''
+  const fields = uncertain ? keys.map(k=>hiddenField(k,value(k))).join('') + `<dl>${details}</dl>` : editFields()
+  return page(uncertain?t('Result unknown','Resultado desconocido'):action==='settle'?t('Settlement not saved','Liquidación no guardada'):t('Collection not saved','Cobro no guardado'),`<p role="alert">${escapeHTML(message)}</p>${selection}<form class="space-y-4" method="post" action="${escapeHTML(path)}">${common}${fields}${uncertain?'':hiddenField('providerReview','1')}<button class="min-h-10 rounded bg-primary px-4 py-2 text-primary-foreground" type="submit">${uncertain?t('Retry same confirmation','Reintentar la misma confirmación'):t('Review again','Revisar de nuevo')}</button></form>`,status,t('Return to receivable','Volver a la cuenta por cobrar'))
+ }
  if (action === 'settle' && value('providerPage')) {
   try {
    const response=await fetchAuthed(auth,{path:`${providerPath(workspaceId)}?${new URLSearchParams({after:value('providerPage')})}`,method:'GET'})
    if(!response.ok)return retry(response.status,t('Could not load the next collections.','No se pudieron cargar los siguientes cobros.'))
    const data:ProviderCollections=await response.json()
-   const selected=ids.map(v=>`<label><input type="checkbox" name="collectionIds" value="${escapeHTML(v)}" checked> ${escapeHTML(v)}</label>`).join('')
-   const rows=data.collections.filter(c=>c.currency===value('currency')&&!ids.includes(c.id)).map(c=>`<label><input type="checkbox" name="collectionIds" value="${escapeHTML(c.id)}"> ${escapeHTML(c.amount)} ${escapeHTML(c.currency)} · ${escapeHTML(c.collectedOn)} · ${escapeHTML(c.provider)} · ${escapeHTML(c.providerReference)} · ${escapeHTML(c.receivableId)}</label>`).join('')
-   const fields=keys.map(k=>k==='accountId'?hiddenField(k,value(k)):k==='lines'?`<label>${escapeHTML(labels[k])}<textarea name="lines">${escapeHTML(value(k))}</textarea></label><p>${t('One line per item: kind | amount | category or category ID | classification | reference.','Un concepto por línea: tipo | importe | categoría o ID de categoría | clasificación | referencia.')}</p>`:`<label>${escapeHTML(labels[k])}<input name="${k}" value="${escapeHTML(value(k))}" ${k==='settledOn'?'type="date"':''}></label>`).join('')
+   if (!data.canSettle) return retry(403,t('You cannot settle these collections.','No tienes permiso para liquidar estos cobros.'))
+   const [selectedData,name] = await Promise.all([selectedRows(),accountName()])
+   const selected=ids.map(v=>{ const c=selectedData.find(row=>row.id===v); return `<label class="block break-words"><input type="checkbox" name="collectionIds" value="${escapeHTML(v)}" checked> ${c?collectionText(c):t('Unavailable collection (uncheck to remove)','Cobro no disponible (desmarca para quitar)')}</label>` }).join('')
+   const rows=data.collections.filter(c=>c.currency===value('currency')&&c.settlementId===null&&!ids.includes(c.id)).map(c=>`<label class="block break-words"><input type="checkbox" name="collectionIds" value="${escapeHTML(c.id)}"> ${collectionText(c)}</label>`).join('')
    const controls=['csrf','locale','operationKey','providerAction'].map(k=>hiddenField(k,value(k))).join('')
-   return retryPage({lang:es?'es':'en',title:t('Select collections','Seleccionar cobros'),content:`<form method="post" action="${escapeHTML(path)}">${controls}<fieldset><legend>${t('Selected collections','Cobros seleccionados')}</legend>${selected}</fieldset><fieldset><legend>${t('More collections','Más cobros')}</legend>${rows}</fieldset>${fields}${data.nextCursor?`<button type="submit" name="providerPage" value="${escapeHTML(data.nextCursor)}">${t('More collections','Más cobros')}</button>`:''}<button type="submit" name="providerReview" value="1">${t('Review settlement','Revisar liquidación')}</button></form>`,backLink:{href:path,label:t('Cancel','Cancelar')},status:200,headers})
+   return page(t('Select collections','Seleccionar cobros'),`<form class="space-y-4" method="post" action="${escapeHTML(path)}">${controls}${accountSummary(name)}<fieldset class="space-y-2"><legend class="font-semibold">${t('Selected collections','Cobros seleccionados')}</legend>${selected || `<p>${t('No collections selected.','No hay cobros seleccionados.')}</p>`}</fieldset><fieldset class="space-y-2"><legend class="font-semibold">${t('More collections','Más cobros')}</legend>${rows || `<p>${t('No eligible collections on this page.','No hay cobros elegibles en esta página.')}</p>`}</fieldset>${editFields()}${data.nextCursor?`<button class="min-h-10 rounded border border-input px-4 py-2" type="submit" name="providerPage" value="${escapeHTML(data.nextCursor)}">${t('More collections','Más cobros')}</button>`:''}<button class="min-h-10 rounded bg-primary px-4 py-2 text-primary-foreground" type="submit" name="providerReview" value="1">${t('Review settlement','Revisar liquidación')}</button></form>`,200,t('Cancel','Cancelar'))
   } catch { return retry(502,t('Could not load the next collections.','No se pudieron cargar los siguientes cobros.')) }
  }
  if (value('providerReview') === '1') {
@@ -61,14 +93,14 @@ export const handleProviderCollectionForm = createServerOnlyFn(async (request: R
    if (!response.ok) return retry(response.status,t('Could not load current collections.','No se pudieron cargar los cobros actuales.'))
    const data:ProviderCollections = await response.json(); const rows = data.collections.filter(c=>ids.includes(c.id))
    if (!data.canSettle || !ids.length || rows.length !== ids.length || rows.some(c=>c.settlementId !== null || c.currency !== value('currency'))) return retry(409,t('The selected collections changed or are unavailable. Return and select them again.','Los cobros seleccionados cambiaron o no están disponibles. Vuelve a seleccionarlos.'))
-   selected = `<h2>${t('Collections','Cobros')}</h2><ul>${rows.map(c=>`<li>${escapeHTML(c.receivableId)} · ${escapeHTML(c.amount)} ${escapeHTML(c.currency)} · ${escapeHTML(c.provider)} · ${escapeHTML(c.providerReference)} · ${escapeHTML(c.collectedOn)}</li>`).join('')}</ul>`
+   selected = `<h2 class="text-lg font-semibold">${t('Collections','Cobros')}</h2><ul class="list-disc space-y-2 pl-5">${rows.map(c=>`<li class="break-words">${collectionText(c)}</li>`).join('')}</ul>`
    const lines=value('lines').split(/\r?\n/).filter(line=>line.trim()).map(line=>line.split('|').map(part=>part.trim()))
    if(lines.some(parts=>parts.length!==5 || !parts[0] || !parts[1] || !parts[2] || !parts[4] || (parts[0]==='fee' && !parts[3]))) return retry(422,t('Check each fee or adjustment line and its category, classification and reference.','Revisa la categoría, clasificación y referencia de cada línea de comisión o ajuste.'))
    let preview:Response
    try { preview=await fetchAuthed(auth,{path:`/_internal/ui/v1/workspaces/${workspaceId}/finance/provider-settlements/preview`,method:'POST',csrf,body:JSON.stringify({collectionIds:ids,amount:value('amount'),currency:value('currency'),lines:lines.map(([kind,amount,category,classification,reference])=>({kind,amount,category:kind==='adjustment'?category:'',categoryId:kind==='fee'?category:'',classification,reference}))})}) } catch { return retry(502,t('Could not calculate the settlement. Try again.','No se pudo calcular la liquidación. Inténtalo de nuevo.')) }
    if(!preview.ok)return retry(preview.status,preview.status===422?t('The deposit must equal collections minus fees plus adjustments. Check the amounts and try again.','El depósito debe ser igual a los cobros menos las comisiones más los ajustes. Revisa los importes e inténtalo de nuevo.'):t('The settlement could not be reviewed. Check your selection and permissions.','No se pudo revisar la liquidación. Revisa la selección y tus permisos.'))
    const totals:{gross:string;fee:string;adjustment:string;net:string;currency:string}=await preview.json()
-   reconciliation=`<h2>${t('Reconciled settlement','Liquidación conciliada')}</h2><dl><dt>${t('Gross collections','Cobros brutos')}</dt><dd>${escapeHTML(totals.gross)} ${escapeHTML(totals.currency)}</dd><dt>${t('Fees','Comisiones')}</dt><dd>${escapeHTML(totals.fee)} ${escapeHTML(totals.currency)}</dd><dt>${t('Adjustments','Ajustes')}</dt><dd>${escapeHTML(totals.adjustment)} ${escapeHTML(totals.currency)}</dd><dt>${t('Net bank deposit','Depósito bancario neto')}</dt><dd>${escapeHTML(totals.net)} ${escapeHTML(totals.currency)}</dd></dl>`
+   reconciliation=`<h2 class="text-lg font-semibold">${t('Reconciled settlement','Liquidación conciliada')}</h2><dl><dt>${t('Gross collections','Cobros brutos')}</dt><dd>${escapeHTML(totals.gross)}</dd><dt>${t('Fees','Comisiones')}</dt><dd>${escapeHTML(totals.fee)}</dd><dt>${t('Adjustments','Ajustes')}</dt><dd>${escapeHTML(totals.adjustment)}</dd><dt>${t('Net bank deposit','Depósito bancario neto')}</dt><dd>${escapeHTML(totals.net)}</dd></dl>`
   }
   let expectedRevision = ''
   let accountDetail = ''
@@ -79,10 +111,10 @@ export const handleProviderCollectionForm = createServerOnlyFn(async (request: R
    const data:{account:{name:string;currency:string;balance:string;movementVersion:string;archived:boolean}}=await response.json()
    if(data.account.archived||data.account.currency!==value('currency'))return retry(409,t('Choose an active account in the same currency.','Elige una cuenta activa en la misma moneda.'))
    expectedRevision=data.account.movementVersion
-   accountDetail=`<dt>${t('Account','Cuenta')}</dt><dd>${escapeHTML(data.account.name)}</dd><dt>${t('Current balance','Saldo actual')}</dt><dd>${escapeHTML(data.account.balance)} ${escapeHTML(data.account.currency)}</dd>`
+   accountDetail=`<dt>${t('Account','Cuenta')}</dt><dd>${escapeHTML(data.account.name)}</dd><dt>${t('Current balance','Saldo actual')}</dt><dd>${escapeHTML(data.account.balance)}</dd>`
   }
   const hidden = ['csrf','locale','operationKey','providerAction'].map(k=>hiddenField(k,value(k))).join('') + ids.map(v=>hiddenField('collectionIds',v)).join('') + keys.map(k=>hiddenField(k,value(k))).join('') + hiddenField('expectedRevision',expectedRevision)
-  return retryPage({lang:es?'es':'en',title:action==='identify'?t('Review collection','Revisar cobro'):t('Review bank settlement','Revisar liquidación bancaria'),content:`<dl>${details}${accountDetail}</dl>${selected}${reconciliation}<p>${action==='identify'?t('This identifies a collection; it does not initiate a charge or create a bank movement.','Esto identifica un cobro; no inicia un cargo ni crea un movimiento bancario.'):t('This records one bank movement for the selected collections.','Esto registra un movimiento bancario para los cobros seleccionados.')}</p><form method="post" action="${escapeHTML(path)}">${hidden}<button type="submit">${t('Confirm','Confirmar')}</button></form>`,backLink:{href:path,label:t('Cancel','Cancelar')},status:200,headers})
+  return page(action==='identify'?t('Review collection','Revisar cobro'):t('Review bank settlement','Revisar liquidación bancaria'),`<dl>${details}${accountDetail}</dl>${selected}${reconciliation}<p>${action==='identify'?t('This identifies a collection; it does not initiate a charge or create a bank movement.','Esto identifica un cobro; no inicia un cargo ni crea un movimiento bancario.'):t('This records one bank movement for the selected collections.','Esto registra un movimiento bancario para los cobros seleccionados.')}</p><form method="post" action="${escapeHTML(path)}">${hidden}<button class="min-h-10 rounded bg-primary px-4 py-2 text-primary-foreground" type="submit">${t('Confirm','Confirmar')}</button></form>`,200,t('Cancel','Cancelar'))
  }
  const body = Object.fromEntries(keys.map(k=>[k,value(k)])); body.operationKey = value('operationKey'); if(action==='settle')body.expectedRevision=value('expectedRevision')
  const lines = value('lines').split(/\r?\n/).filter(line=>line.trim()).map(line=>line.split('|').map(part=>part.trim()))

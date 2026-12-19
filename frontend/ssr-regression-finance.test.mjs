@@ -140,6 +140,89 @@ function receivableProxy(proxyPort, dropCorrection, denySupplier = { value: fals
 }
 
 for (const app of ['root', 'generated-finance']) {
+  test(`SSR settlement recovery and detail ${app}`, { timeout: 900_000 }, async () => {
+    await appFixture(app, false, async (origin, db) => {
+      const workspace = workspaceId(db)
+      const now = new Date().toISOString()
+      const client = get(db, `INSERT INTO clients (workspace_id, display_name, version, created_at, updated_at) VALUES (?, 'Settlement client', 1, ?, ?) RETURNING id`, workspace, now, now).id
+      const [context, page] = await openPage(390, 844)
+      try {
+        await signIn(page, origin)
+        await nativeMode(context, page, 'no-javascript', origin)
+        const base = `${origin}/workspaces/${workspace}/finance`
+        await createAccount(page, origin, workspace, { name: 'Settlement bank', amount: '100.00', date: '2020-01-01' })
+        await go(page, `${base}/receivables/new?clientId=${client}`)
+        await page.locator('#amount').fill('100.00')
+        await page.locator('#currency').fill('USD')
+        await page.locator('#issue').fill('2020-01-01')
+        await page.locator('#reason').fill('Historical')
+        await page.locator('form:has(input[name="clientId"]) button[type="submit"]').click()
+        await wait(page, `document.body.textContent.includes('Receivable saved.')`, 'receivable creation failed')
+        assert.equal(await page.locator('body').innerText().then(text => text.includes('USD 100.00 USD')), false)
+        for (const [amount, reference] of [['40.00', 'SYN-A'], ['30.00', 'SYN-B']]) {
+          await page.getByRole('link', { name: 'Identify a collection' }).click()
+          await page.locator('input[name="amount"]').fill(amount)
+          await page.locator('input[name="collectedOn"]').fill('2020-01-03')
+          await page.locator('input[name="reason"]').fill('Historical collection')
+          await page.locator('input[name="providerReference"]').fill(reference)
+          await page.getByRole('button', { name: 'Review collection' }).click()
+          await page.getByRole('button', { name: 'Confirm', exact: true }).click()
+          await wait(page, `document.body.textContent.includes('Collection identified.')`, 'collection was not identified')
+        }
+        await page.getByRole('link', { name: 'Settle collections' }).click()
+        await page.getByRole('link', { name: 'Settlement bank (USD)' }).click()
+        await assertNoOverflow(page, 'settlement form overflows at 390px')
+        const choices = await page.locator('body').innerText()
+        assert.match(choices, /USD 40\.00/)
+        assert.match(choices, /USD 30\.00/)
+        assert.doesNotMatch(choices, /USD (40|30)\.00 USD/)
+        for (const scheme of ['light', 'dark']) {
+          run(db, 'UPDATE users SET theme = ? WHERE email = ?', scheme, owner)
+          await page.reload()
+          assert.equal(await page.locator('html').getAttribute('data-theme'), `brand-${scheme}`)
+          assert.equal(await page.locator('input[name="amount"]').evaluate(el => getComputedStyle(el).borderStyle !== 'none'), true, `${scheme} amount control has no border`)
+        }
+        const controls = page.locator('input[name="collectionIds"]')
+        await controls.nth(0).focus()
+        await page.keyboard.press('Tab')
+        assert.equal(await page.evaluate(() => document.activeElement?.tagName), 'A', 'keyboard did not reach collection link')
+        await controls.nth(0).check()
+        await controls.nth(1).check()
+        await page.locator('input[name="settledOn"]').fill('2020-01-04')
+        await page.locator('input[name="reason"]').fill('Historical deposit')
+        await page.locator('input[name="amount"]').fill('69.00')
+        await page.locator('input[name="reference"]').fill('SYN-DEPOSIT')
+        await page.getByRole('button', { name: 'Review settlement' }).click()
+        await wait(page, `document.body.textContent.includes('deposit must equal')`, 'unreconciled settlement was not rejected')
+        await assertNoOverflow(page, 'settlement recovery overflows at 390px')
+        assert.equal(await page.locator('html').getAttribute('data-theme'), 'brand-dark')
+        assert.equal(await page.locator('input[name="amount"]').evaluate(el => getComputedStyle(el).borderStyle !== 'none'), true, 'recovery amount control has no border')
+        const recovery = await page.locator('body').innerText()
+        assert.match(recovery, /Settlement bank/)
+        assert.match(recovery, /SYN-A/)
+        assert.match(recovery, /SYN-B/)
+        assert.equal(await page.locator('input[name="amount"]').inputValue(), '69.00')
+        assert.equal(await page.locator('input[name="accountId"]').getAttribute('type'), 'hidden')
+        await page.locator('input[name="amount"]').fill('70.00')
+        await page.getByRole('button', { name: 'Review again' }).click()
+        await wait(page, `document.body.textContent.includes('Reconciled settlement')`, 'corrected settlement was not reviewed')
+        assert.equal(await page.locator('body').innerText().then(text => text.includes('USD 70.00 USD')), false)
+        await page.getByRole('button', { name: 'Confirm', exact: true }).click()
+        await wait(page, `document.body.textContent.includes('Bank settlement recorded.')`, 'settlement was not recorded')
+        await page.getByRole('link', { name: 'Settlement 1' }).first().click()
+        await wait(page, `document.body.textContent.includes('Bank settlement 1')`, 'settlement detail missing')
+        assert.ok(await page.getByRole('link', { name: 'Settlement bank' }).isVisible())
+        assert.ok(await page.getByRole('link', { name: /View (settlement movement|account movements)/ }).isVisible())
+        assert.equal(await page.locator('body').innerText().then(text => text.includes('USD 70.00 USD')), false)
+        await assertNoOverflow(page, 'settlement detail overflows at 390px')
+        await page.setViewportSize({ width: 1280, height: 800 })
+        await assertNoOverflow(page, 'settlement detail overflows at 1280px')
+      } finally {
+        await context.close()
+      }
+    }, true)
+  })
+
   test(`SSR debt native journey ${app}`, { timeout: 900_000 }, async () => {
     await appFixture(app, false, async (origin, db) => {
       const workspace = workspaceId(db)
