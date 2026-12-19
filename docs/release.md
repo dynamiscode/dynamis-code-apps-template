@@ -10,8 +10,10 @@ patch bump, a `feat:` earns a minor bump, and a breaking change earns a major
 bump. The highest bump since the last stable release wins. A docs-only push
 does not create a release PR or change the proposed version.
 
-Review the version and changelog. Approve the final bot update, then merge the
-release PR. The publisher checks the exact merge commit before building the
+On a bot-created or updated release PR, select **Approve workflows to run** if
+GitHub is waiting for CI approval. That action starts checks. It does not approve
+the release. Review the version and changelog, approve the final bot update,
+then merge the release PR. The publisher checks the exact merge commit before building the
 images. An ordinary merge or a version-tag push does not publish. If a merged
 release has not been published, the bot does not open the next release PR.
 
@@ -30,10 +32,15 @@ separate explicit authorization.
 
 Before enabling a repository:
 
-- Restrict `release/next` and `release/prepare` to the installed release
-  GitHub App. Give the app repository contents and pull request write access. Set
-  `RELEASE_APP_CLIENT_ID`, `RELEASE_BOT_LOGIN`, and the secret
-  `RELEASE_APP_PRIVATE_KEY`. Use the full bot login, including `[bot]`.
+- In **Settings → Actions → General → Workflow permissions**, enable
+  **Allow GitHub Actions to create and approve pull requests**. Keep the
+  repository-wide token default read-only. The proposal job requests only
+  `contents: write` and `pull-requests: write` and uses the built-in
+  `GITHUB_TOKEN`. No custom GitHub App, private key, or PAT is required.
+- Reserve `release/next` and `release/prepare` for the proposal job. GitHub
+  Actions jobs share a bot identity, so limit write permissions in other
+  workflows. The publisher accepts only a signed `github-actions[bot]` head
+  and a fresh approval from the designated human reviewer.
 - Set `RELEASE_APPROVER_ID` to the designated human reviewer's GitHub user ID.
   Require PRs, code-owner review, stale-review dismissal, and CI on `main`.
   Block branch deletion, force pushes, and routine bypasses. Protect the

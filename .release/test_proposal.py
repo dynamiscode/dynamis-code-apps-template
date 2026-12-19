@@ -10,7 +10,6 @@ from proposal import Commit, GitHub, Proposal, latest_stable, plan_release, reco
 BOOTSTRAP = "0.1.0\n"
 CHANGELOG = "# Changelog\n\n## Unreleased\n\n- Existing pending note.\n\n## 0.1.0 - 2026-08-25\n\n- Seeded note.\n"
 DAY = "2026-08-28"
-BOT = "release-test[bot]"
 
 
 def change(message, oid="a", day=DAY):
@@ -76,7 +75,7 @@ class VersionTests(unittest.TestCase):
 
 class LocalRemote:
     repo = "example/project"
-    actor = {"login": BOT, "type": "Bot"}
+    actor = {"login": "github-actions[bot]", "id": 41898282, "type": "Bot"}
 
     def __init__(self, git):
         self.git = git
@@ -165,14 +164,14 @@ class ReconciliationTests(unittest.TestCase):
 
     def test_refresh_reparents_same_pr_on_docs_push_and_retry_keeps_reviewable_head(self):
         source = self.merge("feat: add native inventory")
-        reconcile(self.remote, source, BOT)
+        reconcile(self.remote, source)
         first_head = self.remote.head["oid"]
         first_plan = self.remote.writes[1][2]
-        reconcile(self.remote, source, BOT)
+        reconcile(self.remote, source)
         self.assertEqual([op[0] for op in self.remote.writes], ["stage", "commit", "install", "open"])
 
         docs = self.merge("docs: explain native inventory")
-        reconcile(self.remote, docs, BOT)
+        reconcile(self.remote, docs)
         self.assertEqual(self.remote.writes[4:], [
             ("stage", docs), ("commit", docs, first_plan), ("install", first_head, self.remote.head["oid"]),
         ])
@@ -180,13 +179,13 @@ class ReconciliationTests(unittest.TestCase):
         self.assertEqual(self.remote.pulls[0]["number"], 42)
 
         corrected = self.merge("chore: correct the release version\n\nRelease-As: 0.1.1")
-        reconcile(self.remote, corrected, BOT)
+        reconcile(self.remote, corrected)
         self.assertEqual(self.remote.writes[-1], ("title", 42, "chore(release): v0.1.1"))
         self.assertEqual(len(self.remote.pulls), 1)
 
     def test_first_merged_release_blocks_new_proposal_until_complete(self):
         feature = self.merge("feat: add inventory")
-        reconcile(self.remote, feature, BOT)
+        reconcile(self.remote, feature)
         plan = self.remote.writes[1][2]
         (self.root / "CHANGELOG.md").write_text(plan.files["CHANGELOG.md"], encoding="utf-8")
         self.git("add", "CHANGELOG.md")
@@ -196,12 +195,12 @@ class ReconciliationTests(unittest.TestCase):
         fix = self.merge("fix: correct inventory count")
         self.remote.published = [release("v0.1.0", draft=True)]
         self.remote.writes.clear()
-        self.assertIn("waiting for complete publication", reconcile(self.remote, fix, BOT))
+        self.assertIn("waiting for complete publication", reconcile(self.remote, fix))
         self.assertEqual(self.remote.writes, [])
 
         self.remote.published = [release("v0.1.0")]
         self.remote.head = None  # GitHub automatic deletion after merge.
-        self.assertIn("v0.1.1", reconcile(self.remote, fix, BOT))
+        self.assertIn("v0.1.1", reconcile(self.remote, fix))
         released_changelog = self.remote.writes[1][2].files["CHANGELOG.md"]
         self.assertIn("correct inventory count", released_changelog)
         self.assertEqual(released_changelog.count("add inventory"), 1)
@@ -210,12 +209,12 @@ class ReconciliationTests(unittest.TestCase):
         (self.root / "VERSION").write_text("0.2.0\n", encoding="utf-8")
         self.git("add", "VERSION")
         source = self.merge("fix: any ordinary change after release merge")
-        self.assertIn("waiting for complete publication", reconcile(self.remote, source, BOT))
+        self.assertIn("waiting for complete publication", reconcile(self.remote, source))
         self.assertEqual(self.remote.writes, [])
 
     def test_nonrelease_push_leaves_branch_and_pr_absent(self):
         docs = self.merge("docs: explain setup")
-        self.assertEqual(reconcile(self.remote, docs, BOT), "No releasable changes.")
+        self.assertEqual(reconcile(self.remote, docs), "No releasable changes.")
         self.assertEqual(self.remote.writes, [])
 
     def test_unowned_branch_is_not_overwritten(self):
@@ -224,7 +223,7 @@ class ReconciliationTests(unittest.TestCase):
                            "-m", "human commit on release branch").strip()
         self.remote.head = {"oid": foreign}
         with self.assertRaisesRegex(ValueError, "not owned by the release bot"):
-            reconcile(self.remote, source, BOT)
+            reconcile(self.remote, source)
         self.assertEqual(self.remote.writes, [])
 
     def test_changed_refs_fail_before_bot_branch_mutation(self):
@@ -232,7 +231,7 @@ class ReconciliationTests(unittest.TestCase):
         current = self.merge("docs: explain inventory")
         with patch.object(self.remote, "refs", side_effect=[(stale, None), (current, None)]):
             with self.assertRaisesRegex(ValueError, "moved during proposal"):
-                reconcile(self.remote, stale, BOT)
+                reconcile(self.remote, stale)
         self.assertEqual(self.remote.writes, [])
 
 

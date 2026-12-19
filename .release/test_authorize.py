@@ -9,20 +9,20 @@ class ReleaseAuthorizationTests(unittest.TestCase):
         self.repo = "acme/example"
         self.sha = "a" * 40
         self.head = "b" * 40
-        self.bot = "release-bot[bot]"
+        actor = {"type": "Bot", "login": "github-actions[bot]", "id": 41898282}
         self.pull = {
             "merged": True, "merge_commit_sha": self.sha, "merged_at": "2026-01-02T01:00:00Z",
             "base": {"ref": "main", "repo": {"full_name": self.repo}},
             "head": {"sha": self.head, "ref": "release/next", "repo": {"full_name": self.repo}},
-            "user": {"type": "Bot", "login": self.bot},
+            "user": actor.copy(),
         }
-        self.commit = {"sha": self.head, "author": {"login": self.bot}, "commit": {"verification": {"verified": True}}}
+        self.commit = {"sha": self.head, "author": actor.copy(), "commit": {"verification": {"verified": True}}}
         self.review = {"id": 1, "user": {"id": 12, "type": "User"}, "commit_id": self.head,
                        "state": "APPROVED", "submitted_at": "2026-01-02T00:00:00Z"}
 
     def check(self, reviews=None, head_version="1.5.0"):
         authorize(self.pull, self.commit, [self.review] if reviews is None else reviews,
-                  self.repo, self.sha, self.bot, 12, "1.5.0", head_version)
+                  self.repo, self.sha, 12, "1.5.0", head_version)
 
     def test_approves_only_exact_pr_merge_and_version(self):
         self.check()
@@ -45,6 +45,14 @@ class ReleaseAuthorizationTests(unittest.TestCase):
         self.review["user"]["id"] = 13
         with self.assertRaises(ValueError):
             self.check()
+
+    def test_requires_builtin_actions_account_for_both_pr_and_signed_head(self):
+        for actor in (self.pull["user"], self.commit["author"]):
+            with self.subTest(actor=actor):
+                actor["id"] = 99
+                with self.assertRaisesRegex(ValueError, "signed bot head is not authorized"):
+                    self.check()
+                actor["id"] = 41898282
 
     def test_rejects_missing_stale_late_or_dismissed_approval(self):
         cases = [[], [dict(self.review, commit_id="c" * 40)],

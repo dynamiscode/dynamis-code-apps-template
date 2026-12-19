@@ -9,6 +9,8 @@ import subprocess
 import sys
 from urllib.parse import urlencode
 
+from authorize import is_release_bot
+
 
 BRANCH = "release/next"
 REF = f"refs/heads/{BRANCH}"
@@ -22,7 +24,6 @@ VERSION_HEADING = re.compile(rf"## {SEMVER}(?: - [0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}
 HEADING = re.compile(r"^## [^\n]+\n?", re.MULTILINE)
 CONVENTIONAL = re.compile(r"^([a-z]+)(?:\([^()\n]+\))?(!)?: (\S.*)$")
 FOOTER = re.compile(r"^(?:BREAKING CHANGE|[A-Za-z0-9-]+)(?::(?:[ \t]|$)| #)")
-BOT_LOGIN = re.compile(r"[a-zA-Z0-9-]+\[bot\]")
 REPOSITORY = re.compile(r"[a-zA-Z0-9-]+/[a-zA-Z0-9_.-]+")
 REFS_QUERY = """
 query($owner: String!, $name: String!) {
@@ -220,10 +221,6 @@ def github_signed(commit):
     return signature.get("isValid") is True and signature.get("wasSignedByGitHub") is True
 
 
-def bot_actor(user, bot):
-    return user is not None and user["type"] == "Bot" and user["login"] == bot
-
-
 class GitHub:
     def __init__(self, repo):
         self.repo = repo
@@ -317,18 +314,18 @@ def require_refs(remote, source, expected):
         raise ValueError("main or the release branch moved during proposal reconciliation")
 
 
-def synchronize(remote, source, bot, head, pull, plan):
+def synchronize(remote, source, head, pull, plan):
     previous = head["oid"] if head else None
     if head and not OID.fullmatch(previous):
         raise ValueError("invalid release head SHA")
     info = None
     if head and github_signed(head) and RELEASE_TITLE.fullmatch(head["messageHeadline"]):
         info = remote.commit_info(previous)
-    owned = info and bot_actor(info["author"], bot)
+    owned = info and is_release_bot(info["author"])
     if previous and not owned and not ancestor(previous, source):
         raise ValueError("release branch contains a commit not owned by the release bot")
-    if pull and (not bot_actor(pull["user"], bot) or not head or pull["head"]["sha"] != previous):
-        raise ValueError("open release PR is not synchronized with the configured bot branch")
+    if pull and (not is_release_bot(pull["user"]) or not head or pull["head"]["sha"] != previous):
+        raise ValueError("open release PR is not synchronized with the bot branch")
 
     reusable = owned and head["parents"]["nodes"] == [{"oid": source}] and head["messageHeadline"] == plan.title
     if reusable:
@@ -342,7 +339,7 @@ def synchronize(remote, source, bot, head, pull, plan):
         remote.stage(source)
         commit = remote.commit(source, plan)
         signed = commit["oid"]
-        if not OID.fullmatch(signed) or not github_signed(commit) or not bot_actor(remote.commit_info(signed)["author"], bot):
+        if not OID.fullmatch(signed) or not github_signed(commit) or not is_release_bot(remote.commit_info(signed)["author"]):
             raise ValueError("GitHub did not return a verified release-bot commit")
         require_refs(remote, source, previous)
         remote.install(previous, signed)
@@ -350,13 +347,13 @@ def synchronize(remote, source, bot, head, pull, plan):
     require_refs(remote, source, previous)
     if not pull:
         created = remote.open_pull(plan)
-        if not bot_actor(created["user"], bot) or created["head"]["sha"] != previous:
+        if not is_release_bot(created["user"]) or created["head"]["sha"] != previous:
             raise ValueError("GitHub did not return the expected bot-authored release PR")
     elif pull["title"] != plan.title:
         remote.retitle_pull(pull["number"], plan)
 
 
-def reconcile(remote, source, bot):
+def reconcile(remote, source):
     main, head = remote.refs()
     if main != source:
         return "Main advanced after checkout; skipping the superseded run."
@@ -386,19 +383,18 @@ def reconcile(remote, source, bot):
         return "No releasable changes."
     if not plan.files:
         raise ValueError("release proposal has no changes")
-    synchronize(remote, source, bot, head, open_pulls[0] if open_pulls else None, plan)
+    synchronize(remote, source, head, open_pulls[0] if open_pulls else None, plan)
     return f"Release proposal v{plan.version} is current."
 
 
 def main():
     repo = os.environ.get("GITHUB_REPOSITORY", "")
-    bot = os.environ.get("RELEASE_BOT_LOGIN", "")
-    if not REPOSITORY.fullmatch(repo) or not BOT_LOGIN.fullmatch(bot) or not os.environ.get("GH_TOKEN"):
-        raise ValueError("GITHUB_REPOSITORY, RELEASE_BOT_LOGIN, and a GitHub App GH_TOKEN are required")
+    if not REPOSITORY.fullmatch(repo) or not os.environ.get("GH_TOKEN"):
+        raise ValueError("GITHUB_REPOSITORY and the workflow's GITHUB_TOKEN as GH_TOKEN are required")
     source = git("rev-parse", "HEAD").strip()
     if not OID.fullmatch(source) or git("rev-parse", "--is-shallow-repository").strip() != "false":
         raise ValueError("expected a full checkout of main")
-    print(reconcile(GitHub(repo), source, bot))
+    print(reconcile(GitHub(repo), source))
 
 
 if __name__ == "__main__":
