@@ -8,8 +8,10 @@ const labels = {
   es: { title: 'Mis reservas', workspace: 'Espacio de trabajo', choose: 'Elige un espacio de trabajo', empty: 'No hay espacios de trabajo vinculados.', unavailable: 'Las reservas no están disponibles. Inténtalo de nuevo o contacta al personal.', signedOut: 'Inicia sesión para ver tus reservas.', signIn: 'Iniciar sesión', courtesy: 'Sesión de cortesía', available: 'Disponible', reserved: 'Reservada', used: 'Utilizada', sessions: 'Sesiones', none: 'No hay sesiones disponibles.', remaining: 'plazas disponibles', reserve: 'Reservar una plaza', useCourtesy: 'Usar mi sesión de cortesía', cancel: 'Cancelar reserva', move: 'Cambiar de sesión', target: 'Elige otra sesión', review: 'Revisar cambio', confirm: 'Confirmar', back: 'Volver a las sesiones', saved: 'Tu reserva se actualizó.', error: 'No se pudo completar la solicitud. Comprueba tu selección e inténtalo de nuevo o contacta al personal.', full: 'Esa sesión está completa. Elige otra sesión.', stale: 'Esta reserva o sesión ha cambiado. Comprueba tus reservas y elige de nuevo.', unknown: 'No se pudo confirmar el resultado. Comprueba tus reservas antes de volver a intentarlo.', status: 'Estado', attendance: 'Asistencia', source: 'Ver sesión de origen', manage: 'Acceso de cliente', utc: 'Las horas se muestran en la zona horaria del espacio de trabajo.', resource: 'Recurso', original: 'Sesión actual', destination: 'Nueva sesión', reviewReserve: 'Revisar reserva', reviewCancel: 'Revisar cancelación', reviewMove: 'Revisar cambio de sesión', noTargets: 'No hay otras sesiones disponibles.', unavailableSelection: 'Esta selección ya no está disponible. Comprueba tus reservas y elige de nuevo.', complimentary: 'Sesión de cortesía seleccionada', fullLabel: 'Completa' },
 }
 
+const searchId = z.union([z.string(), z.number().int().positive()]).transform(String).optional().catch(undefined)
+
 export const Route = createFileRoute('/my-bookings')({
-  validateSearch: z.object({ workspace: z.string().optional().catch(undefined), saved: z.string().optional().catch(undefined), error: z.string().optional().catch(undefined), operation: z.enum(['reserve', 'cancel', 'move']).optional().catch(undefined), booking: z.string().optional().catch(undefined), reservation: z.string().optional().catch(undefined), targetBookingId: z.string().optional().catch(undefined), courtesy: z.string().optional().catch(undefined), idempotencyKey: z.string().optional().catch(undefined) }),
+  validateSearch: z.object({ workspace: searchId, saved: z.string().optional().catch(undefined), error: z.string().optional().catch(undefined), operation: z.enum(['reserve', 'cancel', 'move']).optional().catch(undefined), booking: searchId, reservation: searchId, targetBookingId: searchId, courtesy: z.string().optional().catch(undefined), idempotencyKey: searchId }),
   loaderDeps: ({ search }) => ({ workspace: search.workspace ?? '' }),
   loader: ({ deps }) => loadCustomerBookings({ data: deps }),
   head: () => ({ meta: [{ title: 'My bookings' }] }),
@@ -22,8 +24,8 @@ function CustomerBookingsPage() {
   const search = Route.useSearch()
   const t = useLabels(labels)
   const locale = useLocale()
-  if (data.status === 'signed-out') return <main className="mx-auto w-full max-w-3xl px-4 py-8"><h1 className="text-2xl font-bold">{t.title}</h1><p className="mt-6">{t.signedOut} <a className="underline" href="/login?return_to=%2Fmy-bookings">{t.signIn}</a></p></main>
-  if (data.status === 'unavailable') return <main className="mx-auto w-full max-w-3xl px-4 py-8"><h1 className="text-2xl font-bold">{t.title}</h1><p role="alert" className="mt-6">{t.unavailable}</p></main>
+  if (data.status === 'signed-out') return <div className="mx-auto w-full max-w-3xl px-4 py-8"><h1 className="text-2xl font-bold">{t.title}</h1><p className="mt-6">{t.signedOut} <a className="underline" href="/login?return_to=%2Fmy-bookings">{t.signIn}</a></p></div>
+  if (data.status === 'unavailable') return <div className="mx-auto w-full max-w-3xl px-4 py-8"><h1 className="text-2xl font-bold">{t.title}</h1><p role="alert" className="mt-6">{t.unavailable}</p></div>
   const bookings = data.bookings
   const workspace = data.workspace
   const sessions = bookings?.sessions ?? []
@@ -37,8 +39,8 @@ function CustomerBookingsPage() {
   const reservation = original && activeReservation(original.id)
   const validReview = original && search.operation && (search.operation === 'reserve' ? !reservation : reservation?.id === search.reservation) && (search.operation !== 'move' || (target && target.id !== original.id))
   const error = search.error === 'group-session-full' ? t.full : search.error === 'unknown' ? t.unknown : search.error === 'group-session-started' || search.error === 'group-already-reserved' || search.error === 'cancel-too-late' ? t.stale : t.error
-  const details = (session: (typeof sessions)[number]) => <><strong>{session.entryName || t.sessions}</strong><p><time dateTime={session.start}>{formatDateTimeMedium(locale, session.start, bookings?.timeZone)}</time> – <time dateTime={session.end}>{formatDateTimeMedium(locale, session.end, bookings?.timeZone)}</time></p><p>{t.resource}: {session.resourceName}</p></>
-  return <main className="mx-auto w-full max-w-3xl px-4 py-8">
+  const details = (session: (typeof sessions)[number]) => <><strong>{session.entryName || t.sessions}</strong><p><time dateTime={session.start}>{formatDateTimeMedium(locale, session.start, bookings?.timeZone)}</time> – <time dateTime={session.end}>{formatDateTimeMedium(locale, session.end, bookings?.timeZone)}</time></p><p>{t.resource}: {session.resourceName}</p><p>{Math.max(0, session.capacity - session.confirmed)} {t.remaining}</p></>
+  return <div className="mx-auto w-full max-w-3xl px-4 py-8">
     <h1 className="text-2xl font-bold">{t.title}</h1>
     <p className="mt-2"><a className="underline" href="/customer-grants">{t.manage}</a></p>
     {data.workspaces.length === 0 ? <p className="mt-6">{t.empty}</p> : <nav aria-label={t.choose} className="mt-6"><h2 className="font-semibold">{t.workspace}</h2><ul className="mt-2 flex flex-wrap gap-4">{data.workspaces.map((item) => <li key={item.id}><a className="underline" aria-current={workspace?.id === item.id ? 'page' : undefined} href={`/my-bookings?workspace=${encodeURIComponent(item.id)}`}>{item.name}</a></li>)}</ul></nav>}
@@ -59,7 +61,7 @@ function CustomerBookingsPage() {
         {sessions.length === 0 ? <p>{t.none}</p> : <ul className="mt-4 space-y-6">{sessions.filter((session) => activeReservation(session.id) || new Date(session.start).getTime() > data.now!).map((session) => {
           const own = activeReservation(session.id)
           const targets = sessions.filter((item) => item.id !== session.id && eligible(item))
-          return <li key={session.id} id={`session-${encodeURIComponent(session.id)}`} className="border-b border-border pb-6">{details(session)}<p>{Math.max(0, session.capacity - session.confirmed)} {t.remaining}</p>
+          return <li key={session.id} id={`session-${encodeURIComponent(session.id)}`} className="border-b border-border pb-6">{details(session)}
             {own ? <><p>{t.status}: {own.status}{own.attendance && <> · {t.attendance}: {own.attendance}</>}</p>
               <form method="get" action="/my-bookings" className="mt-3"><input type="hidden" name="workspace" value={workspace.id} /><input type="hidden" name="booking" value={session.id} /><input type="hidden" name="reservation" value={own.id} /><input type="hidden" name="operation" value="cancel" /><button className="min-h-11 rounded-md border border-input px-4" type="submit">{t.cancel}</button></form>
               {new Date(session.start).getTime() > data.now! && (targets.length > 0 ? <form method="get" action="/my-bookings" className="mt-3 flex flex-col items-start gap-2"><input type="hidden" name="workspace" value={workspace.id} /><input type="hidden" name="booking" value={session.id} /><input type="hidden" name="reservation" value={own.id} /><input type="hidden" name="operation" value="move" /><label htmlFor={`target-${own.id}`}>{t.target}</label><select className="min-h-11 max-w-full rounded-md border border-input px-2" id={`target-${own.id}`} name="targetBookingId" defaultValue={search.reservation === own.id ? search.targetBookingId : undefined} required>{targets.map((item) => <option key={item.id} value={item.id}>{item.entryName} · {formatDateTimeMedium(locale, item.start, bookings.timeZone)} · {t.resource}: {item.resourceName}</option>)}</select><button className="min-h-11 rounded-md border border-input px-4" type="submit">{t.review} · {t.move}</button></form> : <p className="mt-3">{t.noTargets}</p>)}
@@ -68,5 +70,5 @@ function CustomerBookingsPage() {
         })}</ul>}
       </section>
     </>}
-  </main>
+  </div>
 }
