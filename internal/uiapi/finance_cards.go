@@ -1,0 +1,165 @@
+package uiapi
+
+import (
+	"context"
+	"net/http"
+	"strconv"
+
+	"example.com/dynamis-code/apps-template/internal/finance"
+	"example.com/dynamis-code/apps-template/internal/identity"
+	"example.com/dynamis-code/apps-template/internal/transactions"
+)
+
+type financeCardService interface {
+	ListCards(context.Context, identity.Principal, identity.WorkspaceID) ([]finance.Card, error)
+	GetCard(context.Context, identity.Principal, identity.WorkspaceID, int64) (finance.Card, []finance.CardCorrection, error)
+	CreateCard(context.Context, identity.Principal, identity.WorkspaceID, finance.CardCreateInput) (finance.Card, error)
+	CorrectCard(context.Context, identity.Principal, identity.WorkspaceID, int64, finance.CardCorrectionInput) error
+}
+
+type financeCardView struct {
+	ID                string `json:"id"`
+	Name              string `json:"name"`
+	Currency          string `json:"currency"`
+	OpeningOn         string `json:"openingOn"`
+	OpeningAmount     string `json:"openingAmount"`
+	OpeningReference  string `json:"openingReference"`
+	OpeningReason     string `json:"openingReason"`
+	EvidenceAvailable *bool  `json:"evidenceAvailable,omitempty"`
+	CreatedAt         string `json:"createdAt"`
+	Revision          int64  `json:"revision"`
+}
+
+func cardView(card finance.Card, locale string) financeCardView {
+	return financeCardView{ID: strconv.FormatInt(card.ID, 10), Name: card.Name, Currency: card.Currency, OpeningOn: card.OpeningOn, OpeningAmount: transactions.FormatAmount(card.OpeningAmountMinor, card.Currency, locale), OpeningReference: card.OpeningReference, OpeningReason: card.OpeningReason, EvidenceAvailable: card.EvidenceAvailable, CreatedAt: card.CreatedAt, Revision: card.Revision}
+}
+
+func (h *Handler) financeCardsContext(w http.ResponseWriter, r *http.Request) {
+	workspace, ok := txnWorkspaceID(w, r)
+	if !ok {
+		return
+	}
+	session, actor, ok := h.txnActor(w, r, workspace, "finance_accounts:read")
+	if !ok {
+		return
+	}
+	cards, err := h.financeCards.ListCards(r.Context(), actor, workspace)
+	if err != nil {
+		h.financeError(w, r, err)
+		return
+	}
+	locale := txnLocale(h, r, session, workspace)
+	views := make([]financeCardView, 0, len(cards))
+	for _, card := range cards {
+		views = append(views, cardView(card, locale))
+	}
+	_, createErr := h.identity.Authorize(r.Context(), session.UserID, workspace, "finance_accounts:create")
+	_, currencyErr := h.identity.Authorize(r.Context(), session.UserID, workspace, "currencies:read")
+	canCreate := createErr == nil && currencyErr == nil && (actor.Role == identity.Owner || actor.Role == identity.Admin)
+	writeJSON(w, http.StatusOK, map[string]any{"cards": views, "canCreate": canCreate, "locale": locale})
+}
+
+func (h *Handler) financeCardDetail(w http.ResponseWriter, r *http.Request) {
+	workspace, ok := txnWorkspaceID(w, r)
+	if !ok {
+		return
+	}
+	session, actor, ok := h.txnActor(w, r, workspace, "finance_accounts:read")
+	if !ok {
+		return
+	}
+	id, err := strconv.ParseInt(r.PathValue("cardId"), 10, 64)
+	if err != nil || id <= 0 {
+		h.financeError(w, r, identity.ErrNotFound)
+		return
+	}
+	card, corrections, err := h.financeCards.GetCard(r.Context(), actor, workspace, id)
+	if err != nil {
+		h.financeError(w, r, err)
+		return
+	}
+	locale := txnLocale(h, r, session, workspace)
+	type correctionView struct {
+		ID          string `json:"id"`
+		Amount      string `json:"amount"`
+		EffectiveOn string `json:"effectiveOn"`
+		Reason      string `json:"reason"`
+		CreatedAt   string `json:"createdAt"`
+	}
+	views := make([]correctionView, 0, len(corrections))
+	for _, correction := range corrections {
+		views = append(views, correctionView{ID: strconv.FormatInt(correction.ID, 10), Amount: transactions.FormatAmount(correction.AmountMinor, card.Currency, locale), EffectiveOn: correction.EffectiveOn, Reason: correction.Reason, CreatedAt: correction.CreatedAt})
+	}
+	_, updateErr := h.identity.Authorize(r.Context(), session.UserID, workspace, "finance_accounts:update")
+	canCorrect := updateErr == nil && (actor.Role == identity.Owner || actor.Role == identity.Admin)
+	writeJSON(w, http.StatusOK, map[string]any{"card": cardView(card, locale), "corrections": views, "canCorrect": canCorrect, "locale": locale})
+}
+
+type financeCardCreateRequest struct {
+	Name           string `json:"name"`
+	Currency       string `json:"currency"`
+	Amount         string `json:"amount"`
+	Locale         string `json:"locale"`
+	OpeningOn      string `json:"openingOn"`
+	Reference      string `json:"reference"`
+	Reason         string `json:"reason"`
+	Attested       bool   `json:"attested"`
+	EvidenceFileID string `json:"evidenceFileId"`
+	OperationKey   string `json:"operationKey"`
+}
+
+func (h *Handler) createFinanceCard(w http.ResponseWriter, r *http.Request) {
+	_, actor, workspace, ok := h.txnMutationActor(w, r, "finance_accounts:create")
+	if !ok {
+		return
+	}
+	var body financeCardCreateRequest
+	if !decodeTxnBody(w, r, &body) {
+		return
+	}
+	var evidenceID int64
+	if body.EvidenceFileID != "" {
+		var err error
+		evidenceID, err = strconv.ParseInt(body.EvidenceFileID, 10, 64)
+		if err != nil || evidenceID <= 0 {
+			h.financeError(w, r, finance.ErrInvalidInput)
+			return
+		}
+	}
+	card, err := h.financeCards.CreateCard(r.Context(), actor, workspace, finance.CardCreateInput{Name: body.Name, Currency: body.Currency, Amount: body.Amount, Locale: body.Locale, OpeningOn: body.OpeningOn, Reference: body.Reference, Reason: body.Reason, Attested: body.Attested, EvidenceFileID: evidenceID, OperationKey: body.OperationKey})
+	if err != nil {
+		h.financeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"ok": true, "id": strconv.FormatInt(card.ID, 10)})
+}
+
+type financeCardCorrectionRequest struct {
+	Amount       string `json:"amount"`
+	Locale       string `json:"locale"`
+	EffectiveOn  string `json:"effectiveOn"`
+	Reason       string `json:"reason"`
+	OperationKey string `json:"operationKey"`
+	Revision     int64  `json:"revision"`
+}
+
+func (h *Handler) correctFinanceCard(w http.ResponseWriter, r *http.Request) {
+	_, actor, workspace, ok := h.txnMutationActor(w, r, "finance_accounts:update")
+	if !ok {
+		return
+	}
+	id, err := strconv.ParseInt(r.PathValue("cardId"), 10, 64)
+	if err != nil || id <= 0 {
+		h.financeError(w, r, identity.ErrNotFound)
+		return
+	}
+	var body financeCardCorrectionRequest
+	if !decodeTxnBody(w, r, &body) {
+		return
+	}
+	if err := h.financeCards.CorrectCard(r.Context(), actor, workspace, id, finance.CardCorrectionInput{Amount: body.Amount, Locale: body.Locale, EffectiveOn: body.EffectiveOn, Reason: body.Reason, OperationKey: body.OperationKey, Revision: body.Revision}); err != nil {
+		h.financeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}

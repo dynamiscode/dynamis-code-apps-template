@@ -13,6 +13,33 @@
       }
     },
     "schemas": {
+      "FinanceCard": {
+        "type": "object",
+        "required": ["id", "name", "currency", "openingOn", "openingAmount", "openingReference", "openingReason", "createdAt", "revision"],
+        "properties": {
+          "id": {"type": "string"},
+          "name": {"type": "string"},
+          "currency": {"type": "string"},
+          "openingOn": {"type": "string", "format": "date"},
+          "openingAmount": {"type": "string"},
+          "openingReference": {"type": "string"},
+          "openingReason": {"type": "string"},
+          "evidenceAvailable": {"type": "boolean"},
+          "createdAt": {"type": "string"},
+          "revision": {"type": "integer", "format": "int64"}
+        }
+      },
+      "FinanceCardCorrection": {
+        "type": "object",
+        "required": ["id", "amount", "effectiveOn", "reason", "createdAt"],
+        "properties": {
+          "id": {"type": "string"},
+          "amount": {"type": "string"},
+          "effectiveOn": {"type": "string", "format": "date"},
+          "reason": {"type": "string"},
+          "createdAt": {"type": "string"}
+        }
+      },
       "ProviderCollections":{"type":"object","required":["collections","canIdentify","canSettle","nextCursor"],"properties":{"canIdentify":{"type":"boolean"},"canSettle":{"type":"boolean"},"nextCursor":{"type":"string"},"collections":{"type":"array","items":{"type":"object","required":["id","receivableId","amount","amountMinor","currency","collectedOn","provider","providerReference","providerAccount","providerEnvironment","providerObjectType","reason","settlementId","createdAt"],"properties":{"id":{"type":"string"},"receivableId":{"type":"string"},"amount":{"type":"string"},"amountMinor":{"type":"string"},"currency":{"type":"string"},"collectedOn":{"type":"string"},"provider":{"type":"string"},"providerReference":{"type":"string"},"providerAccount":{"type":"string"},"providerEnvironment":{"type":"string"},"providerObjectType":{"type":"string"},"reason":{"type":"string"},"settlementId":{"type":["string","null"]},"createdAt":{"type":"string"}}}}}},
       "AccountContext": {
         "additionalProperties": false,
@@ -14430,6 +14457,78 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/workspaces/{workspaceId}/finance/cards": {
+      "get": {
+        "operationId": "listFinanceCards",
+        "parameters": [{"in": "path", "name": "workspaceId", "required": true, "schema": {"type": "integer"}}],
+        "responses": {
+          "200": {"description": "Cards", "content": {"application/json": {"schema": {"type": "object", "required": ["cards", "canCreate", "locale"], "properties": {"cards": {"type": "array", "items": {"$ref": "#/components/schemas/FinanceCard"}}, "canCreate": {"type": "boolean"}, "locale": {"type": "string"}}}}}},
+          "401": {"$ref": "#/components/responses/Problem"},
+          "403": {"$ref": "#/components/responses/Problem"},
+          "500": {"$ref": "#/components/responses/Problem"}
+        },
+        "security": [{"ServiceCredential": [], "SessionCookie": []}]
+      },
+      "post": {
+        "operationId": "createFinanceCard",
+        "parameters": [
+          {"in": "path", "name": "workspaceId", "required": true, "schema": {"type": "integer"}},
+          {"in": "header", "name": "Origin", "required": true, "schema": {"type": "string"}},
+          {"in": "header", "name": "X-CSRF-Token", "required": true, "schema": {"type": "string"}}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["name", "currency", "amount", "locale", "openingOn", "reference", "reason", "attested", "operationKey"], "properties": {"name": {"type": "string"}, "currency": {"type": "string"}, "amount": {"type": "string"}, "locale": {"type": "string"}, "openingOn": {"type": "string", "format": "date"}, "reference": {"type": "string"}, "reason": {"type": "string"}, "attested": {"type": "boolean"}, "evidenceFileId": {"type": "string"}, "operationKey": {"type": "string"}}}}}},
+        "responses": {
+          "201": {"description": "Card created", "content": {"application/json": {"schema": {"type": "object", "required": ["ok", "id"], "properties": {"ok": {"type": "boolean"}, "id": {"type": "string"}}}}}},
+          "400": {"$ref": "#/components/responses/Problem"},
+          "401": {"$ref": "#/components/responses/Problem"},
+          "403": {"$ref": "#/components/responses/Problem"},
+          "409": {"$ref": "#/components/responses/Problem"},
+          "422": {"$ref": "#/components/responses/Problem"},
+          "500": {"$ref": "#/components/responses/Problem"}
+        },
+        "security": [{"ServiceCredential": [], "SessionCookie": []}]
+      }
+    },
+    "/workspaces/{workspaceId}/finance/cards/{cardId}": {
+      "get": {
+        "operationId": "getFinanceCard",
+        "parameters": [
+          {"in": "path", "name": "workspaceId", "required": true, "schema": {"type": "integer"}},
+          {"in": "path", "name": "cardId", "required": true, "schema": {"type": "string"}}
+        ],
+        "responses": {
+          "200": {"description": "Card and corrections", "content": {"application/json": {"schema": {"type": "object", "required": ["card", "corrections", "canCorrect", "locale"], "properties": {"card": {"$ref": "#/components/schemas/FinanceCard"}, "corrections": {"type": "array", "items": {"$ref": "#/components/schemas/FinanceCardCorrection"}}, "canCorrect": {"type": "boolean"}, "locale": {"type": "string"}}}}}},
+          "401": {"$ref": "#/components/responses/Problem"},
+          "403": {"$ref": "#/components/responses/Problem"},
+          "404": {"$ref": "#/components/responses/Problem"},
+          "500": {"$ref": "#/components/responses/Problem"}
+        },
+        "security": [{"ServiceCredential": [], "SessionCookie": []}]
+      }
+    },
+    "/workspaces/{workspaceId}/finance/cards/{cardId}/corrections": {
+      "post": {
+        "operationId": "correctFinanceCard",
+        "parameters": [
+          {"in": "path", "name": "workspaceId", "required": true, "schema": {"type": "integer"}},
+          {"in": "path", "name": "cardId", "required": true, "schema": {"type": "string"}},
+          {"in": "header", "name": "Origin", "required": true, "schema": {"type": "string"}},
+          {"in": "header", "name": "X-CSRF-Token", "required": true, "schema": {"type": "string"}}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["amount", "locale", "effectiveOn", "reason", "operationKey", "revision"], "properties": {"amount": {"type": "string"}, "locale": {"type": "string"}, "effectiveOn": {"type": "string", "format": "date"}, "reason": {"type": "string"}, "operationKey": {"type": "string"}, "revision": {"type": "integer", "format": "int64"}}}}}},
+        "responses": {
+          "200": {"description": "Card corrected", "content": {"application/json": {"schema": {"type": "object", "required": ["ok"], "properties": {"ok": {"type": "boolean"}}}}}},
+          "400": {"$ref": "#/components/responses/Problem"},
+          "401": {"$ref": "#/components/responses/Problem"},
+          "403": {"$ref": "#/components/responses/Problem"},
+          "404": {"$ref": "#/components/responses/Problem"},
+          "409": {"$ref": "#/components/responses/Problem"},
+          "422": {"$ref": "#/components/responses/Problem"},
+          "500": {"$ref": "#/components/responses/Problem"}
+        },
+        "security": [{"ServiceCredential": [], "SessionCookie": []}]
+      }
+    },
     "/account": {
       "get": {
         "operationId": "getAccount",

@@ -68,6 +68,7 @@ type Handler struct {
 	txnClients              transactionClients
 	transactionSettings     transactionSettingsService
 	financeAccounts         financeAccountService
+	financeCards            financeCardService
 	financePosition         financePositionService
 	receivables             receivableService
 	debts                   debtService
@@ -370,6 +371,12 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 	}
 	if h.financePosition != nil {
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/finance/position", h.financePositionReport)
+	}
+	if h.financeCards != nil {
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/finance/cards", h.financeCardsContext)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/finance/cards", h.createFinanceCard)
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/finance/cards/{cardId}", h.financeCardDetail)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/finance/cards/{cardId}/corrections", h.correctFinanceCard)
 	}
 	if h.financeAccounts != nil {
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/finance/accounts", h.financeAccountsContext)

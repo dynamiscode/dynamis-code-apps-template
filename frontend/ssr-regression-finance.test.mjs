@@ -140,6 +140,92 @@ function receivableProxy(proxyPort, dropCorrection, denySupplier = { value: fals
 }
 
 for (const app of ['root', 'generated-finance']) {
+  test(`SSR cards native journey and authorization ${app}`, { timeout: 900_000 }, async () => {
+    await appFixture(app, false, async (origin, db) => {
+      const workspace = workspaceId(db)
+      setGrants(db, workspace, [
+        { Permission: 'workspace:read' },
+        { Permission: 'finance_accounts:read' },
+        { Permission: 'finance_accounts:create' },
+        { Permission: 'currencies:read' },
+      ])
+      const [context, page] = await openPage(320, 800)
+      const [memberContext, memberPage] = await openPage(320, 800)
+      try {
+        await signIn(page, origin)
+        await nativeMode(context, page, 'no-javascript', origin)
+        const base = `${origin}/workspaces/${workspace}/finance/cards`
+        await go(page, base)
+        await wait(page, `document.body.textContent.includes('No cards yet.')`, 'card empty state unavailable')
+        await page.getByRole('link', { name: 'Create card', exact: true }).click()
+        await page.locator('#card-name').fill('Travel card')
+        await page.locator('#card-currency').fill('USD')
+        await page.locator('#card-amount').fill('25.00')
+        await page.locator('#card-date').fill('2024-01-01')
+        await page.locator('#card-reference').fill('Opening record')
+        await page.locator('#card-reason').fill('Historical opening')
+        await page.locator('input[name="attested"]').check()
+        await assertNoOverflow(page)
+        const csrf = await page.locator('input[name="csrf"]').inputValue()
+        const denied = await context.request.post(`${base}/new`, { headers: { Origin: 'https://invalid.example' }, form: { csrf, cardAction: 'review' } })
+        assert.equal(denied.status(), 403, 'cross-origin card submission was accepted')
+        const noCsrf = await context.request.post(`${base}/new`, { headers: { Origin: origin }, form: { cardAction: 'review' } })
+        assert.equal(noCsrf.status(), 403, 'card submission without CSRF was accepted')
+        await page.locator('button[value="review"]').click()
+        await wait(page, `document.body.textContent.includes('Review card') && document.body.textContent.includes('Travel card')`, 'card review unavailable')
+        await page.locator('button[value="edit"]').click()
+        assert.equal(await page.locator('input[name="name"]').inputValue(), 'Travel card', 'editing lost the draft')
+        await page.locator('button[value="review"]').click()
+        await page.locator('button[value="confirm"]').click()
+        await wait(page, `document.body.textContent.includes('Card saved.') && document.body.textContent.includes('Travel card')`, 'card was not created')
+        const detail = page.url()
+        await page.locator('#correction-amount').fill('30.00')
+        await page.locator('#correction-date').fill('2024-01-02')
+        await page.locator('#correction-reason').fill('Correct opening record')
+        await page.locator('button[value="review"]').click()
+        await wait(page, `document.body.textContent.includes('Review correction') && document.body.textContent.includes('30.00')`, 'correction review unavailable')
+        await page.locator('button[value="confirm"]').click()
+        await wait(page, `document.body.textContent.includes('Correct opening record') && document.body.textContent.includes('Adjustment')`, 'correction was not recorded')
+        await page.locator('#correction-amount').fill('35.00')
+        await page.locator('#correction-date').fill('2024-01-05')
+        await page.locator('#correction-reason').fill('Retained draft')
+        await page.locator('button[value="review"]').click()
+        const other = await context.newPage()
+        try {
+          await go(other, detail)
+          await other.locator('#correction-amount').fill('40.00')
+          await other.locator('#correction-date').fill('2024-01-04')
+          await other.locator('#correction-reason').fill('Concurrent correction')
+          await other.locator('button[value="review"]').click()
+          await other.locator('button[value="confirm"]').click()
+          await wait(other, `document.body.textContent.includes('Concurrent correction')`, 'concurrent correction was not recorded')
+          await page.locator('button[value="confirm"]').click()
+          await wait(page, `document.body.textContent.includes('The card changed')`, 'stale correction was not rejected')
+          assert.equal(await page.locator('input[name="amount"]').inputValue(), '35.00', 'stale correction lost its draft')
+          await page.locator('button[value="review"]').click()
+          await wait(page, `document.body.textContent.includes('Previous adjustments')`, 'current adjustments missing from review')
+          await page.locator('button[value="confirm"]').click()
+          await wait(page, `document.body.textContent.includes('Retained draft')`, 'recovered correction was not recorded')
+        } finally {
+          await other.close()
+        }
+        await go(page, base)
+        await wait(page, `document.body.textContent.includes('Travel card')`, 'card missing from list')
+
+        await signIn(memberPage, origin, member)
+        await nativeMode(memberContext, memberPage, 'no-javascript', origin)
+        for (const path of [base, `${base}/new`, detail]) {
+          await go(memberPage, path)
+          assert.equal((await memberPage.locator('body').innerText()).includes('Travel card'), false, 'member saw restricted card')
+          assert.equal(await memberPage.locator('form:has(input[name="operationKey"])').count(), 0, 'member saw card mutation form')
+        }
+      } finally {
+        await memberContext.close()
+        await context.close()
+      }
+    }, true)
+  })
+
   test(`SSR position recognizable sources ${app}`, { timeout: 900_000 }, async () => {
     await appFixture(app, false, async (origin, db) => {
       const workspace = workspaceId(db)

@@ -24,7 +24,10 @@ type financeAccountService interface {
 }
 
 func WithFinanceAccounts(service financeAccountService) Option {
-	return func(h *Handler) { h.financeAccounts = service }
+	return func(h *Handler) {
+		h.financeAccounts = service
+		h.financeCards, _ = service.(financeCardService)
+	}
 }
 
 type financeAccountView struct {
