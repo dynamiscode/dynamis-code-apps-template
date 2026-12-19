@@ -140,6 +140,104 @@ function receivableProxy(proxyPort, dropCorrection, denySupplier = { value: fals
 }
 
 for (const app of ['root', 'generated-finance']) {
+  test(`SSR position recognizable sources ${app}`, { timeout: 900_000 }, async () => {
+    await appFixture(app, false, async (origin, db) => {
+      const workspace = workspaceId(db)
+      const now = new Date().toISOString()
+      const client = get(db, `INSERT INTO clients (workspace_id, display_name, version, created_at, updated_at) VALUES (?, 'Position client', 1, ?, ?) RETURNING id`, workspace, now, now).id
+      run(db, `INSERT INTO transactions_expense_categories(workspace_id,name) VALUES (?,'Position materials')`, workspace)
+      setGrants(db, workspace, [
+        { Permission: 'workspace:read' },
+        { Permission: 'finance_accounts:read' },
+        { Permission: 'transactions:read' },
+        { Permission: 'currencies:read' },
+      ])
+      const [context, page] = await openPage(375, 812)
+      const [readerContext, reader] = await openPage(375, 812)
+      try {
+        await signIn(page, origin)
+        await nativeMode(context, page, 'no-javascript', origin)
+        const base = `${origin}/workspaces/${workspace}/finance`
+
+        await createAccount(page, origin, workspace, { name: 'Position cash', amount: '100.00', date: '2024-01-01' })
+        const accountPath = new URL(page.url()).pathname
+
+        await go(page, `${base}/suppliers/new`)
+        await page.locator('#supplier-name').fill('Position supplier')
+        await page.locator('form:has(#supplier-name) button[type="submit"]').click()
+        await wait(page, `document.body.textContent.includes('Supplier saved.')`, 'supplier creation failed')
+        const supplierID = new URL(page.url()).pathname.split('/').pop()
+
+        await go(page, `${base}/receivables/new?clientId=${client}`)
+        await page.locator('#amount').fill('12.34')
+        await page.locator('#currency').fill('USD')
+        await page.locator('#issue').fill('2024-01-02')
+        await page.locator('#due').fill('2024-01-31')
+        await page.locator('#reason').fill('Historical agreement')
+        await page.locator('form:has(input[name="clientId"]) button[type="submit"]').click()
+        await wait(page, `document.body.textContent.includes('Receivable saved.')`, 'receivable creation failed')
+        const receivablePath = new URL(page.url()).pathname
+
+        await go(page, `${base}/payables/new`)
+        await page.locator('select[name="supplierId"]').selectOption({ label: 'Position supplier' })
+        await page.locator('input[name="amount"]').fill('23.45')
+        await page.locator('select[name="currency"]').selectOption('USD')
+        await page.locator('select[name="categoryId"]').selectOption({ label: 'Position materials' })
+        await page.locator('input[name="effectiveOn"]').fill('2024-01-03')
+        await page.locator('input[name="dueOn"]').fill('2024-01-31')
+        await page.locator('input[name="reason"]').fill('Historical bill')
+        await page.locator('form:has(select[name="supplierId"]) button[type="submit"]').click()
+        await wait(page, `document.body.textContent.includes('Saved.') && document.body.textContent.includes('Supplier bill')`, 'payable creation failed')
+        const payablePath = new URL(page.url()).pathname
+
+        await go(page, `${base}/debts/new`)
+        await page.locator('#supplierId').fill(supplierID)
+        await page.locator('#principal').fill('34.56')
+        await page.locator('#currency').fill('USD')
+        await page.locator('#startOn').fill('2024-01-04')
+        await page.locator('#reason').fill('Historical loan')
+        await page.locator('form:has(input[name="principal"]) button[type="submit"]').click()
+        await wait(page, `document.body.textContent.includes('Debt saved.')`, 'debt creation failed')
+        const debtPath = new URL(page.url()).pathname
+
+        const asOf = '2024-02-01'
+        const positionURL = `${base}/position?asOf=${asOf}`
+        const sources = [
+          { heading: 'Account balances', name: 'Position cash', path: accountPath },
+          { heading: 'Open receivables', name: 'Position client', detail: '2024-01-02', path: receivablePath },
+          { heading: 'Open payables', name: 'Position supplier', detail: '2024-01-03', path: payablePath },
+          { heading: 'Principal outstanding', name: 'Position supplier', detail: '2024-01-04', path: debtPath },
+        ]
+        for (const source of sources) {
+          await go(page, positionURL)
+          const section = page.locator('section').filter({ has: page.getByRole('heading', { name: source.heading, exact: true }) })
+          const link = section.getByRole('link', { name: new RegExp(source.name) })
+          await link.waitFor({ state: 'visible', timeout: 15000 })
+          if (source.detail) assert.ok((await link.innerText()).includes(source.detail), `${source.heading} link lacks source detail`)
+          const href = new URL(await link.getAttribute('href'), origin)
+          assert.equal(href.pathname, source.path, `${source.heading} links to the wrong record`)
+          assert.equal(href.searchParams.get('positionAsOf'), asOf)
+          await link.click()
+          await page.getByRole('link', { name: 'Back to financial position', exact: true }).click()
+          assert.equal(new URL(page.url()).searchParams.get('asOf'), asOf, `${source.heading} return lost the report date`)
+          assert.equal(await page.locator('input[name="asOf"]').inputValue(), asOf)
+        }
+
+        await signIn(reader, origin, member)
+        await nativeMode(readerContext, reader, 'no-javascript', origin)
+        await go(reader, positionURL)
+        await wait(reader, `document.body.textContent.includes('complete access to its source records cannot be confirmed')`, 'restricted report was not denied')
+        const deniedText = await reader.locator('body').innerText()
+        for (const name of ['Position cash', 'Position client', 'Position supplier']) {
+          assert.ok(!deniedText.includes(name), `restricted report exposed ${name}`)
+        }
+      } finally {
+        await readerContext.close()
+        await context.close()
+      }
+    }, true)
+  })
+
   test(`SSR settlement recovery and detail ${app}`, { timeout: 900_000 }, async () => {
     await appFixture(app, false, async (origin, db) => {
       const workspace = workspaceId(db)
@@ -672,7 +770,9 @@ for (const app of ['root', 'generated-finance']) {
         await go(page, `${base}/position?asOf=2020-02-01`)
         await wait(page, `document.body.textContent.includes('Fixed expenses') && document.body.textContent.includes('55.00') && document.body.textContent.includes('INV-1')`, 'classified expense totals missing')
         await assertNoOverflow(page, 'expense position overflowed at 375px')
-        await page.getByRole('link', { name: 'INV-1' }).click()
+        const expenseLink = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Recognized expenses', exact: true }) }).getByRole('link', { name: 'INV-1' })
+        assert.ok((await expenseLink.innerText()).includes('Forecast supplier'), 'recognized expense link lacks supplier name')
+        await expenseLink.click()
         await wait(page, `document.body.textContent.includes('55.00 USD') && document.body.textContent.includes('Back to financial position')`, 'expense bill drill-down missing')
       } finally {
         await context.close()

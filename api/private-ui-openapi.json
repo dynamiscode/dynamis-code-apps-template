@@ -5047,9 +5047,12 @@
                         "type": "array",
                         "items": {
                           "type": "object",
-                          "required": ["id", "documentNumber", "registeredMinor", "paidMinor", "outstandingMinor"],
+                          "required": ["id", "name", "documentNumber", "registeredMinor", "paidMinor", "outstandingMinor"],
                           "properties": {
                             "id": { "type": "string" },
+                            "name": { "type": "string" },
+                            "sourceType": { "type": "string" },
+                            "settlementId": { "type": "string" },
                             "documentNumber": { "type": "string" },
                             "registeredMinor": { "type": "string", "pattern": "^-?[0-9]+$", "description": "Exact decimal integer minor units." },
                             "paidMinor": { "type": "string", "pattern": "^-?[0-9]+$", "description": "Exact decimal integer minor units." },
@@ -5074,9 +5077,12 @@
             "type": "array",
             "items": {
               "type": "object",
-              "required": ["id", "amount"],
+              "required": ["id", "name", "amount"],
               "properties": {
                 "id": { "type": "string" },
+                "name": { "type": "string" },
+                "date": { "type": "string", "format": "date" },
+                "documentNumber": { "type": "string" },
                 "amount": { "type": "string" },
                 "direction": { "type": "string", "enum": ["owe", "owed"] }
               }

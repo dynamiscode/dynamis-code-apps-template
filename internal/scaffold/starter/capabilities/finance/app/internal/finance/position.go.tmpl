@@ -17,6 +17,8 @@ var ErrPositionUnresolved = errors.New("financial position requires resolution")
 
 type PositionSource struct {
 	ID             string `json:"id"`
+	Name           string `json:"name"`
+	Date           string `json:"date,omitempty"`
 	AmountMinor    int64  `json:"amountMinor,string"`
 	Direction      string `json:"direction,omitempty"`
 	DocumentNumber string `json:"documentNumber,omitempty"`
@@ -30,6 +32,7 @@ type PositionRow struct {
 
 type PositionExpenseSource struct {
 	ID               string `json:"id"`
+	Name             string `json:"name"`
 	SourceType       string `json:"sourceType,omitempty"`
 	SettlementID     string `json:"settlementId,omitempty"`
 	DocumentNumber   string `json:"documentNumber"`
@@ -242,25 +245,26 @@ func (s *Service) Report(ctx context.Context, actor identity.Principal, workspac
 		return nil
 	}
 	// Only individually authorized and verified movements are read; never sum unchecked SQL rows.
-	rows, err := tx.QueryContext(ctx, `SELECT a.id,a.currency,m.amount_minor FROM finance_accounts a JOIN finance_account_movements m ON m.workspace_id=a.workspace_id AND m.account_id=a.id WHERE a.workspace_id=$1 AND a.opening_on<=$2 AND m.effective_on<=$2 ORDER BY a.id,m.id`, workspace, asOf)
+	rows, err := tx.QueryContext(ctx, `SELECT a.id,a.currency,a.name,m.amount_minor FROM finance_accounts a JOIN finance_account_movements m ON m.workspace_id=a.workspace_id AND m.account_id=a.id WHERE a.workspace_id=$1 AND a.opening_on<=$2 AND m.effective_on<=$2 ORDER BY a.id,m.id`, workspace, asOf)
 	if err != nil {
 		return report, err
 	}
 	type account struct {
 		id     int64
 		code   string
+		name   string
 		amount int64
 	}
 	var accounts []account
 	for rows.Next() {
 		var id, amount int64
-		var code string
-		if err = rows.Scan(&id, &code, &amount); err != nil {
+		var code, name string
+		if err = rows.Scan(&id, &code, &name, &amount); err != nil {
 			rows.Close()
 			return report, err
 		}
 		if len(accounts) == 0 || accounts[len(accounts)-1].id != id {
-			accounts = append(accounts, account{id: id, code: code})
+			accounts = append(accounts, account{id: id, code: code, name: name})
 		}
 		a := &accounts[len(accounts)-1]
 		a.amount, err = positionAdd(a.amount, amount)
@@ -277,14 +281,14 @@ func (s *Service) Report(ctx context.Context, actor identity.Principal, workspac
 		return report, err
 	}
 	for _, a := range accounts {
-		if err = add(a.code, "account", PositionSource{ID: AccountID(a.id).String(), AmountMinor: a.amount}); err != nil {
+		if err = add(a.code, "account", PositionSource{ID: AccountID(a.id).String(), Name: a.name, AmountMinor: a.amount}); err != nil {
 			return PositionReport{}, err
 		}
 	}
 
 	for _, q := range []struct{ kind, query string }{
-		{"receivable", `SELECT r.id,v.currency,v.amount_minor,v.issue_on,v.canceled,'','' FROM finance_receivables r JOIN finance_receivable_revisions v ON v.workspace_id=r.workspace_id AND v.receivable_id=r.id AND v.revision=(SELECT x.revision FROM finance_receivable_revisions x WHERE x.workspace_id=r.workspace_id AND x.receivable_id=r.id AND (x.revision=1 OR x.correction_on<=$2) ORDER BY CASE WHEN x.revision=1 THEN '' ELSE x.correction_on END DESC,x.revision DESC LIMIT 1) WHERE r.workspace_id=$1 ORDER BY r.id`},
-		{"payable", `SELECT p.id,v.currency,v.amount_minor,v.effective_on,v.canceled,p.document_number,p.classification FROM finance_payables p JOIN finance_payable_revisions v ON v.workspace_id=p.workspace_id AND v.payable_id=p.id AND v.revision=(SELECT x.revision FROM finance_payable_revisions x WHERE x.workspace_id=p.workspace_id AND x.payable_id=p.id AND (x.revision=1 OR x.correction_on<=$2) ORDER BY CASE WHEN x.revision=1 THEN '' ELSE x.correction_on END DESC,x.revision DESC LIMIT 1) WHERE p.workspace_id=$1 ORDER BY p.id`},
+		{"receivable", `SELECT r.id,v.currency,v.amount_minor,v.issue_on,v.canceled,'','',(SELECT c.display_name FROM clients c WHERE c.workspace_id=r.workspace_id AND c.id=r.client_id) FROM finance_receivables r JOIN finance_receivable_revisions v ON v.workspace_id=r.workspace_id AND v.receivable_id=r.id AND v.revision=(SELECT x.revision FROM finance_receivable_revisions x WHERE x.workspace_id=r.workspace_id AND x.receivable_id=r.id AND (x.revision=1 OR x.correction_on<=$2) ORDER BY CASE WHEN x.revision=1 THEN '' ELSE x.correction_on END DESC,x.revision DESC LIMIT 1) WHERE r.workspace_id=$1 ORDER BY r.id`},
+		{"payable", `SELECT p.id,v.currency,v.amount_minor,v.effective_on,v.canceled,p.document_number,p.classification,(SELECT s.name FROM suppliers s WHERE s.workspace_id=p.workspace_id AND s.id=p.supplier_id) FROM finance_payables p JOIN finance_payable_revisions v ON v.workspace_id=p.workspace_id AND v.payable_id=p.id AND v.revision=(SELECT x.revision FROM finance_payable_revisions x WHERE x.workspace_id=p.workspace_id AND x.payable_id=p.id AND (x.revision=1 OR x.correction_on<=$2) ORDER BY CASE WHEN x.revision=1 THEN '' ELSE x.correction_on END DESC,x.revision DESC LIMIT 1) WHERE p.workspace_id=$1 ORDER BY p.id`},
 	} {
 		rows, err = tx.QueryContext(ctx, q.query, workspace, asOf)
 		if err != nil {
@@ -292,14 +296,14 @@ func (s *Service) Report(ctx context.Context, actor identity.Principal, workspac
 		}
 		type obligation struct {
 			id, amount                     int64
-			code, date                     string
+			code, date, name               string
 			canceled                       bool
 			documentNumber, classification string
 		}
 		var obligations []obligation
 		for rows.Next() {
 			var o obligation
-			if err = rows.Scan(&o.id, &o.code, &o.amount, &o.date, &o.canceled, &o.documentNumber, &o.classification); err != nil {
+			if err = rows.Scan(&o.id, &o.code, &o.amount, &o.date, &o.canceled, &o.documentNumber, &o.classification, &o.name); err != nil {
 				rows.Close()
 				return PositionReport{}, err
 			}
@@ -390,10 +394,10 @@ func (s *Service) Report(ctx context.Context, actor identity.Principal, workspac
 				if expense.OutstandingMinor, err = positionAdd(expense.OutstandingMinor, o.amount); err != nil {
 					return PositionReport{}, err
 				}
-				expense.Sources = append(expense.Sources, PositionExpenseSource{ID: strconv.FormatInt(o.id, 10), DocumentNumber: o.documentNumber, RegisteredMinor: registered, PaidMinor: paid, OutstandingMinor: o.amount})
+				expense.Sources = append(expense.Sources, PositionExpenseSource{ID: strconv.FormatInt(o.id, 10), Name: o.name, DocumentNumber: o.documentNumber, RegisteredMinor: registered, PaidMinor: paid, OutstandingMinor: o.amount})
 			}
 			if o.amount > 0 {
-				if err = add(o.code, q.kind, PositionSource{ID: strconv.FormatInt(o.id, 10), AmountMinor: o.amount, DocumentNumber: o.documentNumber, Classification: o.classification}); err != nil {
+				if err = add(o.code, q.kind, PositionSource{ID: strconv.FormatInt(o.id, 10), Name: o.name, Date: o.date, AmountMinor: o.amount, DocumentNumber: o.documentNumber, Classification: o.classification}); err != nil {
 					return PositionReport{}, err
 				}
 			}
@@ -435,7 +439,7 @@ func (s *Service) Report(ctx context.Context, actor identity.Principal, workspac
 			rows.Close()
 			return PositionReport{}, err
 		}
-		expense.Sources = append(expense.Sources, PositionExpenseSource{ID: strconv.FormatInt(lineID, 10), SourceType: "provider_settlement", SettlementID: strconv.FormatInt(settlementID, 10), DocumentNumber: reference, RegisteredMinor: amount, PaidMinor: amount})
+		expense.Sources = append(expense.Sources, PositionExpenseSource{ID: strconv.FormatInt(lineID, 10), Name: reference, SourceType: "provider_settlement", SettlementID: strconv.FormatInt(settlementID, 10), DocumentNumber: reference, RegisteredMinor: amount, PaidMinor: amount})
 	}
 	if err = rows.Err(); err != nil {
 		rows.Close()
@@ -481,7 +485,10 @@ func (s *Service) Report(ctx context.Context, actor identity.Principal, workspac
 		if d.Direction == "owe" {
 			amount = -amount
 		}
-		if err = add(d.Currency, "debt", PositionSource{ID: strconv.FormatInt(d.ID, 10), AmountMinor: amount, Direction: d.Direction}); err != nil {
+		if err = debtCounterpartyName(ctx, tx, workspace, &d); err != nil {
+			return PositionReport{}, err
+		}
+		if err = add(d.Currency, "debt", PositionSource{ID: strconv.FormatInt(d.ID, 10), Name: d.CounterpartyName, Date: d.StartOn, AmountMinor: amount, Direction: d.Direction}); err != nil {
 			return PositionReport{}, err
 		}
 	}

@@ -78,13 +78,23 @@ func TestFinancePositionREST(t *testing.T) {
 			} `json:"expenses"`
 			Accounts struct {
 				Sources []struct {
+					Name   string `json:"name"`
 					Amount string `json:"amount"`
 				} `json:"sources"`
 			} `json:"accounts"`
+			Payables struct {
+				Sources []struct {
+					Name           string `json:"name"`
+					DocumentNumber string `json:"documentNumber"`
+				} `json:"sources"`
+			} `json:"payables"`
 		} `json:"currencies"`
 	}
 	if err := json.Unmarshal(response.Body.Bytes(), &report); response.Code != http.StatusOK || err != nil || report.AsOf != "2020-01-02" || len(report.Currencies) != 1 || report.Currencies[0].Currency != "USD" || len(report.Currencies[0].Accounts.Sources) != 1 || report.Currencies[0].Accounts.Sources[0].Amount != "USD 123.45" {
 		t.Fatalf("position: %d %s %v", response.Code, response.Body.String(), err)
+	}
+	if report.Currencies[0].Accounts.Sources[0].Name != "Bank" || len(report.Currencies[0].Payables.Sources) != 1 || report.Currencies[0].Payables.Sources[0].Name != "Supplier" || report.Currencies[0].Payables.Sources[0].DocumentNumber != "INV-1" {
+		t.Fatalf("position source names: %s", response.Body.String())
 	}
 	if report.Currencies[0].Decimals != 2 || len(report.Currencies[0].Expenses) != 1 || report.Currencies[0].Expenses[0].Classification != "fixed" || report.Currencies[0].Expenses[0].RegisteredMinor != "2500" || len(report.Currencies[0].Expenses[0].Sources) != 1 || report.Currencies[0].Expenses[0].Sources[0].ID != fmt.Sprint(bill.ID) {
 		t.Fatalf("classified expense response: %d %s", response.Code, response.Body.String())

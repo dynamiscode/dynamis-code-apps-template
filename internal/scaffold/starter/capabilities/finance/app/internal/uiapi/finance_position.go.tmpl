@@ -38,9 +38,12 @@ func (h *Handler) financePositionReport(w http.ResponseWriter, r *http.Request) 
 	}
 	locale := txnLocale(h, r, session, workspace)
 	type source struct {
-		ID        string `json:"id"`
-		Amount    string `json:"amount"`
-		Direction string `json:"direction,omitempty"`
+		ID             string `json:"id"`
+		Name           string `json:"name"`
+		Date           string `json:"date,omitempty"`
+		DocumentNumber string `json:"documentNumber,omitempty"`
+		Amount         string `json:"amount"`
+		Direction      string `json:"direction,omitempty"`
 	}
 	type row struct {
 		Amount  string   `json:"amount"`
@@ -58,7 +61,7 @@ func (h *Handler) financePositionReport(w http.ResponseWriter, r *http.Request) 
 	format := func(value finance.PositionRow, code string) row {
 		result := row{Amount: transactions.FormatAmount(value.AmountMinor, code, locale), Sources: make([]source, 0, len(value.Sources))}
 		for _, item := range value.Sources {
-			result.Sources = append(result.Sources, source{ID: item.ID, Amount: transactions.FormatAmount(item.AmountMinor, code, locale), Direction: item.Direction})
+			result.Sources = append(result.Sources, source{ID: item.ID, Name: item.Name, Date: item.Date, DocumentNumber: item.DocumentNumber, Amount: transactions.FormatAmount(item.AmountMinor, code, locale), Direction: item.Direction})
 		}
 		return result
 	}

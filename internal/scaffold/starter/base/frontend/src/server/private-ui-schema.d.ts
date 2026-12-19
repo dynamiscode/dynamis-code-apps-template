@@ -5610,6 +5610,9 @@ export interface components {
                     outstandingMinor: string;
                     sources: {
                         id: string;
+                        name: string;
+                        sourceType?: string;
+                        settlementId?: string;
                         documentNumber: string;
                         /** @description Exact decimal integer minor units. */
                         registeredMinor: string;
@@ -5625,6 +5628,10 @@ export interface components {
             amount: string;
             sources: {
                 id: string;
+                name: string;
+                /** Format: date */
+                date?: string;
+                documentNumber?: string;
                 amount: string;
                 /** @enum {string} */
                 direction?: "owe" | "owed";

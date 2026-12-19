@@ -2,6 +2,8 @@ package finance
 
 import (
 	"context"
+	"database/sql"
+	"encoding/json"
 	"errors"
 	"reflect"
 	"strconv"
@@ -10,8 +12,209 @@ import (
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
 	"example.com/dynamis-code/apps-template/internal/platform/database"
+	"example.com/dynamis-code/apps-template/internal/platform/testdb"
 	"example.com/dynamis-code/apps-template/internal/transactions"
 )
+
+func TestPositionSourceNamesSQLite(t *testing.T) {
+	ctx := context.Background()
+	db, err := database.Open(ctx, config.Database{Driver: config.SQLite, SQLitePath: ":memory:", MaxOpenConns: 1, MaxIdleConns: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err = database.Migrate(ctx, db, config.SQLite); err != nil {
+		t.Fatal(err)
+	}
+	testPositionSourceNames(t, db, config.SQLite)
+}
+
+func TestPositionSourceNamesPostgres(t *testing.T) {
+	testPositionSourceNames(t, testdb.Postgres(t), config.Postgres)
+}
+
+func testPositionSourceNames(t *testing.T, db *sql.DB, driver config.DatabaseDriver) {
+	t.Helper()
+	ctx := context.Background()
+	auth, err := identity.NewService(db, driver)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner, err := auth.BootstrapFirstOwner(ctx, identity.BootstrapInput{Email: "position-names@example.com", Password: "long-enough-password", WorkspaceName: "Position"}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	admin, err := auth.Authorize(ctx, owner.UserID, owner.WorkspaceID, identity.RolesCreate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var user identity.UserID
+	var member identity.MemberID
+	if err = db.QueryRowContext(ctx, `INSERT INTO users(email,created_at) VALUES('position-names-member@example.com','2020') RETURNING id`).Scan(&user); err != nil {
+		t.Fatal(err)
+	}
+	if err = db.QueryRowContext(ctx, `INSERT INTO workspace_members(workspace_id,user_id,role,created_at) VALUES($1,$2,$3,'2020') RETURNING id`, owner.WorkspaceID, user, identity.Member).Scan(&member); err != nil {
+		t.Fatal(err)
+	}
+	grants := []identity.RoleGrant{
+		{Permission: "finance_accounts:read"}, {Permission: "currencies:read"},
+		{Permission: "payables:read"}, {Permission: "suppliers:read"}, {Permission: "expense_categories:read"},
+		{Permission: "clients:read", Conditions: []identity.RoleCondition{identity.RoleConditionCreatedByCurrentMember}},
+	}
+	change := identity.RoleChange{Kind: identity.RoleChangeCreate, Draft: identity.WorkspaceRoleDraft{Name: "position scoped", Grants: grants}}
+	preview, err := auth.PreviewWorkspaceRoleChange(ctx, admin, change, identity.RoleImpactQuery{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = auth.ApplyWorkspaceRoleChange(ctx, admin, change, preview.PreviewToken, identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	roles, err := auth.ListWorkspaceRoles(ctx, admin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var role identity.WorkspaceRoleID
+	for _, r := range roles {
+		if r.Name == change.Draft.Name {
+			role = r.ID
+		}
+	}
+	if err = auth.SetMemberWorkspaceRoles(ctx, admin, member, []identity.WorkspaceRoleID{role}, identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	scoped := identity.Principal{UserID: user, WorkspaceID: owner.WorkspaceID, AuthMethod: "test"}
+	s := NewService(db, auth)
+	var clients [3]int64
+	for i := range clients {
+		if err = db.QueryRowContext(ctx, `INSERT INTO clients(workspace_id,created_by_user_id,display_name,version,created_at,updated_at) VALUES($1,$2,'Same client',1,'2020','2020') RETURNING id`, owner.WorkspaceID, user).Scan(&clients[i]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var receivables [2]Receivable
+	for i, client := range clients[:2] {
+		receivables[i], err = s.CreateReceivable(ctx, admin, owner.WorkspaceID, ReceivableInput{ClientID: client, Amount: "1.00", Currency: "USD", Locale: "en", IssueOn: "2020-01-02", Reason: "Agreement", OperationKey: "position-name-receivable-" + strconv.Itoa(i)})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	account, err := s.Create(ctx, admin, owner.WorkspaceID, CreateInput{Name: "Main bank", Currency: "USD", OpeningAmount: "10.00", Locale: "en", OpeningOn: "2020-01-01", OpeningReference: "Opening", OperationKey: "position-name-account"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	supplier, err := s.CreateSupplier(ctx, admin, owner.WorkspaceID, SupplierInput{Name: "Supplier name"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	category, err := transactions.NewService(db, auth).ChangeCategory(ctx, admin, owner.WorkspaceID, 0, "Expense", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bill, err := s.CreatePayable(ctx, admin, owner.WorkspaceID, PayableInput{SupplierID: supplier.ID, Amount: "2.00", Currency: "USD", Locale: "en", EffectiveOn: "2020-01-03", DueOn: "2020-01-31", Reason: "Bill", CategoryID: category.ID.String(), OperationKey: "position-name-bill"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.ExecContext(ctx, `UPDATE finance_payables SET document_number='INV-123' WHERE workspace_id=$1 AND id=$2`, owner.WorkspaceID, bill.ID); err != nil {
+		t.Fatal(err)
+	}
+	for _, input := range []DebtInput{
+		{Counterparty: "Entered lender", Direction: "owe", Principal: "1.00", Currency: "USD", Locale: "en", StartOn: "2020-01-04", Reason: "Existing debt", OperationKey: "position-name-debt-entered"},
+		{ClientID: &clients[2], Direction: "owed", Principal: "1.00", Currency: "USD", Locale: "en", StartOn: "2020-01-05", Reason: "Existing debt", OperationKey: "position-name-debt-client"},
+		{SupplierID: &supplier.ID, Direction: "owe", Principal: "1.00", Currency: "USD", Locale: "en", StartOn: "2020-01-06", Reason: "Existing debt", OperationKey: "position-name-debt-supplier"},
+	} {
+		if _, err = s.CreateDebt(ctx, admin, owner.WorkspaceID, input); err != nil {
+			t.Fatalf("create debt %s: %v", input.OperationKey, err)
+		}
+	}
+	report, err := s.Report(ctx, scoped, owner.WorkspaceID, "2020-02-01")
+	if err != nil || len(report.Currencies) != 1 {
+		t.Fatalf("report: %+v %v", report, err)
+	}
+	group := report.Currencies[0]
+	if len(group.Accounts.Sources) != 1 || group.Accounts.Sources[0].ID != account.ID.String() || group.Accounts.Sources[0].Name != "Main bank" {
+		t.Fatalf("account: %+v", group.Accounts.Sources)
+	}
+	if len(group.Receivables.Sources) != 2 || group.Receivables.Sources[0].ID == group.Receivables.Sources[1].ID {
+		t.Fatalf("same-label receivables: %+v", group.Receivables.Sources)
+	}
+	for _, source := range group.Receivables.Sources {
+		if source.Name != "Same client" || source.Date != "2020-01-02" {
+			t.Fatalf("receivable: %+v", source)
+		}
+	}
+	if len(group.Payables.Sources) != 1 || group.Payables.Sources[0].Name != "Supplier name" || group.Payables.Sources[0].Date != "2020-01-03" || group.Payables.Sources[0].DocumentNumber != "INV-123" {
+		t.Fatalf("payable: %+v", group.Payables.Sources)
+	}
+	if len(group.Debts.Sources) != 3 || group.Debts.Sources[0].Name != "Entered lender" || group.Debts.Sources[0].Date != "2020-01-04" || group.Debts.Sources[1].Name != "Same client" || group.Debts.Sources[1].Date != "2020-01-05" || group.Debts.Sources[2].Name != "Supplier name" || group.Debts.Sources[2].Date != "2020-01-06" {
+		t.Fatalf("debts: %+v", group.Debts.Sources)
+	}
+	body, err := json.Marshal(group.Receivables.Sources[0])
+	if err != nil || !json.Valid(body) {
+		t.Fatalf("source JSON: %s %v", body, err)
+	}
+	var encoded map[string]any
+	if err = json.Unmarshal(body, &encoded); err != nil || encoded["name"] != "Same client" || encoded["date"] != "2020-01-02" {
+		t.Fatalf("source JSON: %s %v", body, err)
+	}
+	if _, err = db.ExecContext(ctx, `UPDATE clients SET created_by_user_id=$1 WHERE workspace_id=$2 AND id=$3`, owner.UserID, owner.WorkspaceID, clients[2]); err != nil {
+		t.Fatal(err)
+	}
+	denied, err := s.Report(ctx, scoped, owner.WorkspaceID, "2020-02-01")
+	if !errors.Is(err, identity.ErrForbidden) || len(denied.Currencies) != 0 {
+		t.Fatalf("hidden debt counterparty exposed report: %+v %v", denied, err)
+	}
+	if _, err = db.ExecContext(ctx, `UPDATE clients SET created_by_user_id=$1 WHERE workspace_id=$2 AND id=$3`, user, owner.WorkspaceID, clients[2]); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.ExecContext(ctx, `UPDATE clients SET created_by_user_id=$1 WHERE workspace_id=$2 AND id=$3`, owner.UserID, owner.WorkspaceID, clients[1]); err != nil {
+		t.Fatal(err)
+	}
+	denied, err = s.Report(ctx, scoped, owner.WorkspaceID, "2020-02-01")
+	if !errors.Is(err, identity.ErrForbidden) || len(denied.Currencies) != 0 {
+		t.Fatalf("hidden client exposed report: %+v %v", denied, err)
+	}
+}
+
+func TestPositionProviderSourceNameSQLite(t *testing.T) {
+	ctx := context.Background()
+	db, err := database.Open(ctx, config.Database{Driver: config.SQLite, SQLitePath: ":memory:", MaxOpenConns: 1, MaxIdleConns: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err = database.Migrate(ctx, db, config.SQLite); err != nil {
+		t.Fatal(err)
+	}
+	testPositionProviderSourceName(t, newReceiptFixture(t, db, config.SQLite))
+}
+
+func TestPositionProviderSourceNamePostgres(t *testing.T) {
+	testPositionProviderSourceName(t, newReceiptFixture(t, testdb.Postgres(t), config.Postgres))
+}
+
+func testPositionProviderSourceName(t *testing.T, f receiptFixture) {
+	t.Helper()
+	ctx := context.Background()
+	collection, err := f.service.IdentifyProviderCollection(ctx, f.actor, f.workspace, ProviderCollectionInput{ReceivableID: f.receivable.ID, Amount: "40.00", Currency: "USD", Locale: "en", CollectedOn: "2021-01-01", Provider: "manual", ProviderReference: "position-collection", Reason: "Historical collection", OperationKey: "position-provider-collection"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var category transactions.CategoryID
+	if err = f.db.QueryRowContext(ctx, `INSERT INTO transactions_expense_categories(workspace_id,name) VALUES($1,'Processing') RETURNING id`, f.workspace).Scan(&category); err != nil {
+		t.Fatal(err)
+	}
+	_, err = f.service.SettleProviderCollections(ctx, f.actor, f.workspace, ProviderSettlementInput{AccountID: f.account.ID, ExpectedRevision: f.account.Revision, CollectionIDs: []int64{collection.ID}, SettledOn: "2021-01-03", Amount: "38.00", Currency: "USD", Locale: "en", Reference: "Bank deposit", Reason: "Historical deposit", OperationKey: "position-provider-settlement", Lines: []ProviderSettlementLineInput{{Kind: "fee", Amount: "2.00", CategoryID: category, Classification: "variable", Reference: "statement fee"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	report, err := f.service.Report(ctx, f.actor, f.workspace, "2021-01-03")
+	if err != nil || len(report.Currencies) != 1 || len(report.Currencies[0].Expenses) != 1 || len(report.Currencies[0].Expenses[0].Sources) != 1 {
+		t.Fatalf("provider expense: %+v %v", report, err)
+	}
+	source := report.Currencies[0].Expenses[0].Sources[0]
+	if source.Name != "Bank deposit" || source.DocumentNumber != "Bank deposit" || source.SourceType != "provider_settlement" {
+		t.Fatalf("provider source: %+v", source)
+	}
+}
 
 func TestPositionClassifiedExpenses(t *testing.T) {
 	ctx := context.Background()
@@ -128,7 +331,7 @@ func TestPositionClassifiedExpenses(t *testing.T) {
 	}
 
 	source := func(bill Payable, document string, registered, paid, outstanding int64) PositionExpenseSource {
-		return PositionExpenseSource{ID: strconv.FormatInt(bill.ID, 10), DocumentNumber: document, RegisteredMinor: registered, PaidMinor: paid, OutstandingMinor: outstanding}
+		return PositionExpenseSource{ID: strconv.FormatInt(bill.ID, 10), Name: "Supplier", DocumentNumber: document, RegisteredMinor: registered, PaidMinor: paid, OutstandingMinor: outstanding}
 	}
 	for _, tc := range []struct {
 		date     string
