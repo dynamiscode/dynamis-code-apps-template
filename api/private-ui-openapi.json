@@ -13,6 +13,7 @@
       }
     },
     "schemas": {
+      "ProviderCollections":{"type":"object","required":["collections","canIdentify","canSettle","nextCursor"],"properties":{"canIdentify":{"type":"boolean"},"canSettle":{"type":"boolean"},"nextCursor":{"type":"string"},"collections":{"type":"array","items":{"type":"object","required":["id","receivableId","amount","amountMinor","currency","collectedOn","provider","providerReference","providerAccount","providerEnvironment","providerObjectType","reason","settlementId","createdAt"],"properties":{"id":{"type":"string"},"receivableId":{"type":"string"},"amount":{"type":"string"},"amountMinor":{"type":"string"},"currency":{"type":"string"},"collectedOn":{"type":"string"},"provider":{"type":"string"},"providerReference":{"type":"string"},"providerAccount":{"type":"string"},"providerEnvironment":{"type":"string"},"providerObjectType":{"type":"string"},"reason":{"type":"string"},"settlementId":{"type":["string","null"]},"createdAt":{"type":"string"}}}}}},
       "AccountContext": {
         "additionalProperties": false,
         "properties": {
@@ -25110,6 +25111,42 @@
           }
         ]
       }
+    },
+    "/workspaces/{workspaceId}/finance/provider-collections/{collectionId}/review": {
+      "parameters":[{"in":"path","name":"workspaceId","required":true,"schema":{"type":"integer","minimum":1}},{"in":"path","name":"collectionId","required":true,"schema":{"type":"string"}}],
+      "get":{"operationId":"getProviderCollectionReview","responses":{"200":{"description":"Authorized provider review status or unmatched state","content":{"application/json":{"schema":{"type":"object","required":["status"],"properties":{"status":{"type":"string","enum":["matched","unmatched","not-applicable"]},"providerStatus":{"type":"string"},"reconciliationStatus":{"type":"string"}}}}}},"403":{"$ref":"#/components/responses/Problem"},"404":{"$ref":"#/components/responses/Problem"},"503":{"$ref":"#/components/responses/Problem"}},"security":[{"ServiceCredential":[],"SessionCookie":[]}]}
+    },
+    "/workspaces/{workspaceId}/finance/provider-collections": {
+      "parameters": [{"in":"path","name":"workspaceId","required":true,"schema":{"type":"integer","minimum":1}}],
+      "get": {
+        "operationId":"listPendingProviderCollections",
+        "description":"List visible unsettled collections in pages of up to 100, or look up selected unsettled IDs.",
+        "parameters":[{"in":"query","name":"after","schema":{"type":"string"}},{"in":"query","name":"id","schema":{"type":"array","items":{"type":"string"}}}],
+        "responses":{"200":{"description":"Visible collections","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ProviderCollections"}}}},"401":{"$ref":"#/components/responses/Problem"},"403":{"$ref":"#/components/responses/Problem"},"500":{"$ref":"#/components/responses/Problem"}},
+        "security":[{"ServiceCredential":[],"SessionCookie":[]}]
+      }
+    },
+    "/workspaces/{workspaceId}/finance/receivables/{receivableId}/provider-collections": {
+      "parameters":[{"in":"path","name":"workspaceId","required":true,"schema":{"type":"integer","minimum":1}},{"in":"path","name":"receivableId","required":true,"schema":{"type":"string"}}],
+      "get":{"operationId":"listReceivableProviderCollections","responses":{"200":{"description":"Collection history","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ProviderCollections"}}}},"403":{"$ref":"#/components/responses/Problem"},"404":{"$ref":"#/components/responses/Problem"}},"security":[{"ServiceCredential":[],"SessionCookie":[]}]},
+      "post":{"operationId":"identifyProviderCollection","parameters":[{"in":"header","name":"Origin","required":true,"schema":{"type":"string"}},{"in":"header","name":"X-CSRF-Token","required":true,"schema":{"type":"string"}}],"requestBody":{"required":true,"content":{"application/json":{"schema":{"type":"object","required":["amount","currency","collectedOn","provider","providerReference","operationKey"],"properties":{"amount":{"type":"string"},"currency":{"type":"string"},"collectedOn":{"type":"string","format":"date"},"provider":{"type":"string"},"providerReference":{"type":"string"},"providerAccount":{"type":"string"},"providerEnvironment":{"type":"string"},"providerObjectType":{"type":"string"},"reason":{"type":"string"},"operationKey":{"type":"string"}}}}}},"responses":{"201":{"description":"Collection identified","content":{"application/json":{"schema":{"type":"object","properties":{"id":{"type":"string"}}}}}},"403":{"$ref":"#/components/responses/Problem"},"409":{"$ref":"#/components/responses/Problem"},"422":{"$ref":"#/components/responses/Problem"}},"security":[{"ServiceCredential":[],"SessionCookie":[]}]}
+    },
+    "/workspaces/{workspaceId}/finance/provider-settlements/{settlementId}": {
+      "parameters":[{"in":"path","name":"workspaceId","required":true,"schema":{"type":"integer","minimum":1}},{"in":"path","name":"settlementId","required":true,"schema":{"type":"string"}}],
+      "get":{"operationId":"getProviderSettlement","responses":{"200":{"description":"Settlement and its authorized source collections","content":{"application/json":{"schema":{"type":"object","required":["id","accountId","movementId","gross","fee","adjustment","net","currency","settledOn","reference","createdAt","lines","collections"],"properties":{"id":{"type":"string"},"accountId":{"type":"string"},"movementId":{"type":"string"},"gross":{"type":"string"},"fee":{"type":"string"},"adjustment":{"type":"string"},"net":{"type":"string"},"currency":{"type":"string"},"settledOn":{"type":"string"},"reference":{"type":"string"},"createdAt":{"type":"string"},"lines":{"type":"array","items":{"type":"object","properties":{"kind":{"type":"string"},"amount":{"type":"string"},"category":{"type":"string"},"categoryId":{"type":"string"},"classification":{"type":"string"},"reference":{"type":"string"}}}},"collections":{"type":"array","items":{"type":"object"}}}}}}},"403":{"$ref":"#/components/responses/Problem"},"404":{"$ref":"#/components/responses/Problem"}},"security":[{"ServiceCredential":[],"SessionCookie":[]}]}
+    },
+    "/workspaces/{workspaceId}/finance/provider-settlements/preview": {
+      "parameters":[{"in":"path","name":"workspaceId","required":true,"schema":{"type":"integer","minimum":1}},{"in":"header","name":"Origin","required":true,"schema":{"type":"string"}},{"in":"header","name":"X-CSRF-Token","required":true,"schema":{"type":"string"}}],
+      "post":{
+        "operationId":"previewProviderSettlement",
+        "requestBody":{"required":true,"content":{"application/json":{"schema":{"type":"object","required":["collectionIds","amount","currency"],"properties":{"collectionIds":{"type":"array","items":{"type":"string"}},"amount":{"type":"string"},"currency":{"type":"string"},"lines":{"type":"array","items":{"type":"object","properties":{"kind":{"type":"string"},"amount":{"type":"string"},"category":{"type":"string"},"categoryId":{"type":"string"},"classification":{"type":"string"},"reference":{"type":"string"}}}}}}}}},
+        "responses":{"200":{"description":"Reconciled exact totals","content":{"application/json":{"schema":{"type":"object","required":["gross","fee","adjustment","net","currency"],"properties":{"gross":{"type":"string"},"fee":{"type":"string"},"adjustment":{"type":"string"},"net":{"type":"string"},"currency":{"type":"string"}}}}}},"403":{"$ref":"#/components/responses/Problem"},"409":{"$ref":"#/components/responses/Problem"},"422":{"$ref":"#/components/responses/Problem"}},
+        "security":[{"ServiceCredential":[],"SessionCookie":[]}]
+      }
+    },
+    "/workspaces/{workspaceId}/finance/provider-settlements": {
+      "parameters":[{"in":"path","name":"workspaceId","required":true,"schema":{"type":"integer","minimum":1}},{"in":"header","name":"Origin","required":true,"schema":{"type":"string"}},{"in":"header","name":"X-CSRF-Token","required":true,"schema":{"type":"string"}}],
+      "post":{"operationId":"settleProviderCollections","requestBody":{"required":true,"content":{"application/json":{"schema":{"type":"object","required":["accountId","collectionIds","settledOn","amount","currency","reference","expectedRevision","operationKey"],"properties":{"accountId":{"type":"string"},"collectionIds":{"type":"array","items":{"type":"string"}},"settledOn":{"type":"string","format":"date"},"lines":{"type":"array","items":{"type":"object","required":["kind","amount","reference"],"properties":{"kind":{"type":"string","enum":["fee","adjustment"]},"amount":{"type":"string"},"category":{"type":"string"},"categoryId":{"type":"string"},"classification":{"type":"string"},"reference":{"type":"string"}}}},"amount":{"type":"string"},"currency":{"type":"string"},"reference":{"type":"string"},"reason":{"type":"string"},"expectedRevision":{"type":"string"},"operationKey":{"type":"string"}}}}}},"responses":{"201":{"description":"Settlement recorded","content":{"application/json":{"schema":{"type":"object","properties":{"id":{"type":"string"},"movementId":{"type":"string"}}}}}},"403":{"$ref":"#/components/responses/Problem"},"409":{"$ref":"#/components/responses/Problem"},"422":{"$ref":"#/components/responses/Problem"}},"security":[{"ServiceCredential":[],"SessionCookie":[]}]}
     },
     "/workspaces/{workspaceId}/finance/receivables/{receivableId}/collection": {
       "parameters": [

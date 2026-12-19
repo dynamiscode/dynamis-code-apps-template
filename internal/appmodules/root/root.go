@@ -309,8 +309,9 @@ func compose(shared *base.Services, slot *handlerSlot, cfg config.RootConfig) er
 	}
 	mux := http.NewServeMux()
 	if os.Getenv("STRIPE_INTAKE_ENABLED") == "1" {
-		stripeUI := uiapi.NewWithEngagement(shared.Identity, clientServices.Engagement, cfg.PrivateUIServiceCredential, cfg.PublicURL, uiapi.WithStripe(stripeService))
+		stripeUI := uiapi.NewWithEngagement(shared.Identity, clientServices.Engagement, cfg.PrivateUIServiceCredential, cfg.PublicURL, uiapi.WithStripe(stripeService), uiapi.WithReceivables(financeService))
 		for _, pattern := range []string{
+			"GET /_internal/ui/v1/workspaces/{workspaceId}/finance/provider-collections/{collectionId}/review",
 			"GET /_internal/ui/v1/workspaces/{workspaceId}/stripe",
 			"POST /_internal/ui/v1/workspaces/{workspaceId}/stripe",
 			"POST /_internal/ui/v1/workspaces/{workspaceId}/stripe/disconnect",

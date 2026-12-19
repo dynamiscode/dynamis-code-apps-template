@@ -1257,6 +1257,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspaceId}/catalog/{entryId}/stock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Read tracked stock and purchase availability. canPurchase checks base credit-purchase permissions; the selected records and immediate-payment permissions are rechecked when submitting. */
+        get: operations["getInventoryStock"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/catalog/{entryId}/purchases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Record an inventory purchase atomically. A due date selects supplier credit; an account and payment method select immediate payment. Identical operation-key retries return the original result. */
+        post: operations["createInventoryPurchase"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{workspaceId}/catalog/{entryId}/prices": {
         parameters: {
             query?: never;
@@ -2210,6 +2244,124 @@ export interface paths {
         put?: never;
         /** @description Preview principal outstanding before and after repayment on the movement's effective date; no repayment is committed. */
         post: operations["reviewFinanceDebtRepayment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/finance/provider-collections/{collectionId}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                collectionId: string;
+            };
+            cookie?: never;
+        };
+        get: operations["getProviderCollectionReview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/finance/provider-collections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        /** @description List visible unsettled collections in pages of up to 100, or look up selected unsettled IDs. */
+        get: operations["listPendingProviderCollections"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/finance/receivables/{receivableId}/provider-collections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                receivableId: string;
+            };
+            cookie?: never;
+        };
+        get: operations["listReceivableProviderCollections"];
+        put?: never;
+        post: operations["identifyProviderCollection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/finance/provider-settlements/{settlementId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                settlementId: string;
+            };
+            cookie?: never;
+        };
+        get: operations["getProviderSettlement"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/finance/provider-settlements/preview": {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["previewProviderSettlement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/finance/provider-settlements": {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["settleProviderCollections"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4299,6 +4451,27 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        ProviderCollections: {
+            canIdentify: boolean;
+            canSettle: boolean;
+            nextCursor: string;
+            collections: {
+                id: string;
+                receivableId: string;
+                amount: string;
+                amountMinor: string;
+                currency: string;
+                collectedOn: string;
+                provider: string;
+                providerReference: string;
+                providerAccount: string;
+                providerEnvironment: string;
+                providerObjectType: string;
+                reason: string;
+                settlementId: string | null;
+                createdAt: string;
+            }[];
+        };
         AccountContext: {
             notificationPreferences: components["schemas"]["NotificationPreference"][];
             user: components["schemas"]["AccountUser"];
@@ -10696,6 +10869,152 @@ export interface operations {
             500: components["responses"]["Problem"];
         };
     };
+    getInventoryStock: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: string;
+                entryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Stock and available actions */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        enabled: boolean;
+                        canRead: boolean;
+                        canEnable: boolean;
+                        canAdjust: boolean;
+                        canPurchase: boolean;
+                        /** @description False when related financial records cannot all be read; purchase details are withheld. */
+                        canReadPurchases: boolean;
+                        purchases: {
+                            id: string;
+                            /** Format: int64 */
+                            quantity: number;
+                            /** @description Exact integer minor units. */
+                            unitCostMinor: string;
+                            currency: string;
+                            currencyDecimals: number;
+                            /** Format: date */
+                            effectiveOn: string;
+                            supplierId: string;
+                            supplierName: string;
+                            reference: string;
+                            payableId: string;
+                            accountId: string;
+                            accountMovementId: string;
+                        }[];
+                        stock: null | {
+                            unit: string;
+                            /** Format: int64 */
+                            quantity: number;
+                            /** Format: int64 */
+                            threshold: number | null;
+                            /** Format: int64 */
+                            revision: number;
+                        };
+                        movements: {
+                            /** Format: int64 */
+                            id: number;
+                            /** Format: int64 */
+                            quantity: number;
+                            /** Format: date */
+                            effectiveOn: string;
+                            reason: string;
+                            /** Format: date-time */
+                            createdAt: string;
+                        }[];
+                    };
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    createInventoryPurchase: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: string;
+                entryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    supplierId: string;
+                    /** Format: int64 */
+                    quantity: number;
+                    /** @description Positive canonical dot-decimal amount, with no more fractional digits than the currency permits. */
+                    unitCost: string;
+                    currency: string;
+                    /** Format: date */
+                    effectiveOn: string;
+                    /** @description Credit due date, not earlier than effectiveOn; empty for immediate payment. */
+                    dueOn?: string;
+                    reason?: string;
+                    reference: string;
+                    /** @description Debit account for immediate payment; empty for credit. */
+                    accountId?: string;
+                    categoryId: string;
+                    /** @description Existing payment method ID for immediate payment. */
+                    paymentMethod?: string;
+                    /** Format: int64 */
+                    expectedRevision: number;
+                    operationKey: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Purchase recorded or identical retry returned */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        purchaseId: string;
+                        /** @description Empty if no supplier bill was created. */
+                        payableId: string;
+                        /** @description Empty for credit. */
+                        accountMovementId: string;
+                        stock: {
+                            unit: string;
+                            /** Format: int64 */
+                            quantity: number;
+                            /** Format: int64 */
+                            threshold: number | null;
+                            /** Format: int64 */
+                            revision: number;
+                        };
+                    };
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
     addWorkspaceCatalogPrice: {
         parameters: {
             query?: never;
@@ -13006,6 +13325,288 @@ export interface operations {
             409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
+        };
+    };
+    getProviderCollectionReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                collectionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Authorized provider review status or unmatched state */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status: "matched" | "unmatched" | "not-applicable";
+                        providerStatus?: string;
+                        reconciliationStatus?: string;
+                    };
+                };
+            };
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    listPendingProviderCollections: {
+        parameters: {
+            query?: {
+                after?: string;
+                id?: string[];
+            };
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Visible collections */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProviderCollections"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    listReceivableProviderCollections: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                receivableId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Collection history */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProviderCollections"];
+                };
+            };
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
+    identifyProviderCollection: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                receivableId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    amount: string;
+                    currency: string;
+                    /** Format: date */
+                    collectedOn: string;
+                    provider: string;
+                    providerReference: string;
+                    providerAccount?: string;
+                    providerEnvironment?: string;
+                    providerObjectType?: string;
+                    reason?: string;
+                    operationKey: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Collection identified */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id?: string;
+                    };
+                };
+            };
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+        };
+    };
+    getProviderSettlement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                settlementId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Settlement and its authorized source collections */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        accountId: string;
+                        movementId: string;
+                        gross: string;
+                        fee: string;
+                        adjustment: string;
+                        net: string;
+                        currency: string;
+                        settledOn: string;
+                        reference: string;
+                        createdAt: string;
+                        lines: {
+                            kind?: string;
+                            amount?: string;
+                            category?: string;
+                            categoryId?: string;
+                            classification?: string;
+                            reference?: string;
+                        }[];
+                        collections: Record<string, never>[];
+                    };
+                };
+            };
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
+    previewProviderSettlement: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    collectionIds: string[];
+                    amount: string;
+                    currency: string;
+                    lines?: {
+                        kind?: string;
+                        amount?: string;
+                        category?: string;
+                        categoryId?: string;
+                        classification?: string;
+                        reference?: string;
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description Reconciled exact totals */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        gross: string;
+                        fee: string;
+                        adjustment: string;
+                        net: string;
+                        currency: string;
+                    };
+                };
+            };
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+        };
+    };
+    settleProviderCollections: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    accountId: string;
+                    collectionIds: string[];
+                    /** Format: date */
+                    settledOn: string;
+                    lines?: {
+                        /** @enum {string} */
+                        kind: "fee" | "adjustment";
+                        amount: string;
+                        category?: string;
+                        categoryId?: string;
+                        classification?: string;
+                        reference: string;
+                    }[];
+                    amount: string;
+                    currency: string;
+                    reference: string;
+                    reason?: string;
+                    expectedRevision: string;
+                    operationKey: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Settlement recorded */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id?: string;
+                        movementId?: string;
+                    };
+                };
+            };
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
         };
     };
     getReceivableCollectionSchedule: {

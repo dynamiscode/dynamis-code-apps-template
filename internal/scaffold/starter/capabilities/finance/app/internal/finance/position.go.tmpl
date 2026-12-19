@@ -30,6 +30,8 @@ type PositionRow struct {
 
 type PositionExpenseSource struct {
 	ID               string `json:"id"`
+	SourceType       string `json:"sourceType,omitempty"`
+	SettlementID     string `json:"settlementId,omitempty"`
 	DocumentNumber   string `json:"documentNumber"`
 	RegisteredMinor  int64  `json:"registeredMinor,string"`
 	PaidMinor        int64  `json:"paidMinor,string"`
@@ -106,7 +108,7 @@ func (s *Service) Report(ctx context.Context, actor identity.Principal, workspac
 	if err != nil {
 		return report, err
 	}
-	if err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM finance_receipt_allocations a LEFT JOIN finance_direct_movements d ON d.workspace_id=a.workspace_id AND d.id=a.direct_id LEFT JOIN transactions_entries e ON e.workspace_id=d.workspace_id AND e.id=d.transaction_id WHERE a.workspace_id=$1 AND (e.id IS NULL OR NOT ($2 OR ($3 AND e.created_by=$4))))`, workspace, all, own, actor.UserID).Scan(&hidden); err != nil {
+	if err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM finance_receipt_allocations a LEFT JOIN finance_direct_movements d ON d.workspace_id=a.workspace_id AND d.id=a.direct_id LEFT JOIN transactions_entries e ON e.workspace_id=d.workspace_id AND e.id=d.transaction_id WHERE a.workspace_id=$1 AND (e.id IS NULL OR NOT ($2 OR ($3 AND e.created_by=$4)))) OR EXISTS(SELECT 1 FROM finance_provider_collections c WHERE c.workspace_id=$1 AND NOT ($2 OR ($3 AND c.created_by=$4)))`, workspace, all, own, actor.UserID).Scan(&hidden); err != nil {
 		return report, err
 	}
 	if hidden {
@@ -396,6 +398,51 @@ func (s *Service) Report(ctx context.Context, actor identity.Principal, workspac
 				}
 			}
 		}
+	}
+	rows, err = tx.QueryContext(ctx, `SELECT s.id,l.id,s.currency,l.amount_minor,l.classification,s.reference FROM finance_provider_settlements s JOIN finance_provider_settlement_lines l ON l.workspace_id=s.workspace_id AND l.settlement_id=s.id WHERE s.workspace_id=$1 AND s.settled_on<=$2 AND l.kind='fee' ORDER BY s.id,l.id`, workspace, asOf)
+	if err != nil {
+		return PositionReport{}, err
+	}
+	for rows.Next() {
+		var settlementID, lineID, amount int64
+		var code, classification, reference string
+		if err = rows.Scan(&settlementID, &lineID, &code, &amount, &classification, &reference); err != nil {
+			rows.Close()
+			return PositionReport{}, err
+		}
+		g := groups[code]
+		if g == nil {
+			g = &PositionCurrency{Currency: code}
+			groups[code] = g
+		}
+		index := -1
+		for i := range g.Expenses {
+			if g.Expenses[i].Classification == classification {
+				index = i
+				break
+			}
+		}
+		if index == -1 {
+			g.Expenses = append(g.Expenses, PositionExpense{Classification: classification, Sources: []PositionExpenseSource{}})
+			index = len(g.Expenses) - 1
+		}
+		expense := &g.Expenses[index]
+		if expense.RegisteredMinor, err = positionAdd(expense.RegisteredMinor, amount); err != nil {
+			rows.Close()
+			return PositionReport{}, err
+		}
+		if expense.PaidMinor, err = positionAdd(expense.PaidMinor, amount); err != nil {
+			rows.Close()
+			return PositionReport{}, err
+		}
+		expense.Sources = append(expense.Sources, PositionExpenseSource{ID: strconv.FormatInt(lineID, 10), SourceType: "provider_settlement", SettlementID: strconv.FormatInt(settlementID, 10), DocumentNumber: reference, RegisteredMinor: amount, PaidMinor: amount})
+	}
+	if err = rows.Err(); err != nil {
+		rows.Close()
+		return PositionReport{}, err
+	}
+	if err = rows.Close(); err != nil {
+		return PositionReport{}, err
 	}
 	for _, d := range debts {
 		if d.StartOn > asOf {

@@ -64,6 +64,14 @@ func TestReceivableRESTMoneyAndCSRF(t *testing.T) {
 		t.Fatalf("precision: %d %s", response.Code, response.Body.String())
 	}
 	detail := path + "/" + result.ID
+	provider := detail + "/provider-collections"
+	identified := `{"amount":"1.00","currency":"USD","collectedOn":"2026-01-03","provider":"manual","providerReference":"bank-reference","operationKey":"provider-identify"}`
+	if response := send("POST", provider, identified, ""); response.Code != http.StatusForbidden {
+		t.Fatalf("provider collection missing CSRF: %d", response.Code)
+	}
+	if response := send("GET", provider, "", ""); response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"collections":[]`) {
+		t.Fatalf("provider collection history: %d %s", response.Code, response.Body.String())
+	}
 	collection := detail + "/collection"
 	schedule := `{"expectedOn":"2026-01-03","revision":0,"operationKey":"rest-schedule"}`
 	if response := send("POST", collection, schedule, ""); response.Code != http.StatusForbidden {

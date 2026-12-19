@@ -345,5 +345,21 @@ func (s *Service) exportAccounts(ctx context.Context, tx *sql.Tx, actor identity
 	if err := rows.Close(); err != nil {
 		return nil, 0, err
 	}
-	return map[string]any{"financeAccounts": accounts, "financeAccountMovements": movements, "financeAccountRevisions": revisions, "financeReceivables": receivables, "financeReceivableRevisions": history, "financeReceivableCollectionHistory": collections, "financeReceivableAdjustments": adjustments, "financeDirectMovements": direct, "financeReceiptAllocations": receipts, "financeTransfers": transfers}, total + len(transfers), nil
+	total += len(transfers)
+	if total >= limit {
+		return nil, total, nil
+	}
+	provider, count, err := s.exportProviderSettlements(ctx, tx, actor, workspace, limit-total)
+	if err != nil {
+		return nil, 0, err
+	}
+	total += count
+	if total >= limit {
+		return nil, total, nil
+	}
+	result := map[string]any{"financeAccounts": accounts, "financeAccountMovements": movements, "financeAccountRevisions": revisions, "financeReceivables": receivables, "financeReceivableRevisions": history, "financeReceivableCollectionHistory": collections, "financeReceivableAdjustments": adjustments, "financeDirectMovements": direct, "financeReceiptAllocations": receipts, "financeTransfers": transfers}
+	for key, value := range provider {
+		result[key] = value
+	}
+	return result, total, nil
 }

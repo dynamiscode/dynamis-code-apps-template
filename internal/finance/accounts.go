@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -69,6 +70,7 @@ type Movement struct {
 	Reason                string                   `json:"reason,omitempty"`
 	OriginalMovementID    MovementID               `json:"originalMovementId,omitempty"`
 	TransferID            MovementID               `json:"transferId,omitempty"`
+	SettlementID          *int64                   `json:"settlementId,string,omitempty"`
 	CounterpartAccountID  AccountID                `json:"counterpartAccountId,omitempty"`
 	CounterpartMovementID MovementID               `json:"counterpartMovementId,omitempty"`
 }
@@ -436,6 +438,19 @@ func (s *Service) requireAccountSources(ctx context.Context, tx *sql.Tx, actor i
 					AND original.account_id=p.account_id AND original.correction_of IS NULL
 					AND original.amount_minor=-p.amount_minor AND p.effective_on>=original.effective_on
 				)))
+		)) OR (m.source_type='provider_settlement' AND EXISTS (
+			SELECT 1 FROM finance_provider_settlements s
+			JOIN finance_accounts a ON a.workspace_id=s.workspace_id AND a.id=s.account_id
+			WHERE s.workspace_id=m.workspace_id AND s.account_id=m.account_id AND s.movement_id=m.id
+			AND CAST(s.id AS TEXT)=m.source_id AND s.net_minor=m.amount_minor AND s.net_minor>0
+			AND s.currency=a.currency AND s.settled_on=m.effective_on AND s.created_by=m.created_by AND s.created_at=m.created_at
+			AND s.net_minor=s.gross_minor-s.fee_minor+s.adjustment_minor
+			AND s.gross_minor=(SELECT COALESCE(SUM(c.amount_minor),0) FROM finance_provider_collections c WHERE c.workspace_id=s.workspace_id AND c.settlement_id=s.id)
+			AND EXISTS (SELECT 1 FROM finance_provider_collections c WHERE c.workspace_id=s.workspace_id AND c.settlement_id=s.id)
+			AND NOT EXISTS (SELECT 1 FROM finance_provider_collections c WHERE c.workspace_id=s.workspace_id AND c.settlement_id=s.id AND (c.currency<>s.currency OR c.collected_on>s.settled_on))
+			AND s.fee_minor=(SELECT COALESCE(SUM(l.amount_minor),0) FROM finance_provider_settlement_lines l WHERE l.workspace_id=s.workspace_id AND l.settlement_id=s.id AND l.kind='fee')
+			AND s.adjustment_minor=(SELECT COALESCE(SUM(l.amount_minor),0) FROM finance_provider_settlement_lines l WHERE l.workspace_id=s.workspace_id AND l.settlement_id=s.id AND l.kind='adjustment')
+			AND NOT EXISTS (SELECT 1 FROM finance_provider_settlement_lines l WHERE l.workspace_id=s.workspace_id AND l.settlement_id=s.id AND (l.kind NOT IN ('fee','adjustment') OR l.reference='' OR (l.kind='fee' AND (l.amount_minor<=0 OR l.category_id IS NULL OR l.classification NOT IN ('fixed','variable') OR NOT EXISTS (SELECT 1 FROM transactions_expense_categories ec WHERE ec.workspace_id=l.workspace_id AND ec.id=l.category_id))) OR (l.kind='adjustment' AND (l.amount_minor=0 OR l.category=''))))
 		)) OR (m.source_type IN ('direct', 'direct_correction') AND EXISTS (
 			SELECT 1 FROM finance_direct_movements d
 			JOIN transactions_entries e ON e.workspace_id = d.workspace_id AND e.id = d.transaction_id
@@ -519,8 +534,22 @@ func (s *Service) requireAccountSources(ctx context.Context, tx *sql.Tx, actor i
 	if unknown {
 		return identity.ErrForbidden
 	}
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (
+		SELECT 1 FROM finance_provider_settlements s
+		JOIN finance_provider_collections c ON c.workspace_id=s.workspace_id AND c.settlement_id=s.id
+		LEFT JOIN finance_receivables r ON r.workspace_id=c.workspace_id AND r.id=c.receivable_id
+		WHERE s.workspace_id=$1 AND ($7=0 OR s.account_id=$7)
+		AND (r.id IS NULL OR NOT (`+receivableVisible+`))
+	)`, args...).Scan(&unknown); err != nil {
+		return err
+	}
+	if unknown {
+		return identity.ErrForbidden
+	}
 	rows, err := tx.QueryContext(ctx, `SELECT e.created_by, e.category_id FROM finance_account_movements m JOIN finance_direct_movements d ON d.workspace_id = m.workspace_id AND d.movement_id = m.id JOIN transactions_entries e ON e.workspace_id = d.workspace_id AND e.id = d.transaction_id WHERE m.workspace_id = $1 AND ($2 = 0 OR m.account_id = $2) AND m.source_type IN ('direct','direct_correction')
-		UNION ALL SELECT e.created_by, e.category_id FROM finance_account_movements m JOIN finance_payable_payments p ON p.workspace_id=m.workspace_id AND p.movement_id=m.id JOIN transactions_entries e ON e.workspace_id=p.workspace_id AND e.id=p.transaction_id WHERE m.workspace_id=$1 AND ($2=0 OR m.account_id=$2) AND m.source_type IN ('payable_payment','payable_payment_correction')`, workspace, accountID)
+		UNION ALL SELECT e.created_by, e.category_id FROM finance_account_movements m JOIN finance_payable_payments p ON p.workspace_id=m.workspace_id AND p.movement_id=m.id JOIN transactions_entries e ON e.workspace_id=p.workspace_id AND e.id=p.transaction_id WHERE m.workspace_id=$1 AND ($2=0 OR m.account_id=$2) AND m.source_type IN ('payable_payment','payable_payment_correction')
+		UNION ALL SELECT c.created_by, NULL FROM finance_provider_collections c JOIN finance_provider_settlements s ON s.workspace_id=c.workspace_id AND s.id=c.settlement_id WHERE s.workspace_id=$1 AND ($2=0 OR s.account_id=$2)
+		UNION ALL SELECT s.created_by, NULL FROM finance_provider_settlements s WHERE s.workspace_id=$1 AND ($2=0 OR s.account_id=$2)`, workspace, accountID)
 	if err != nil {
 		return err
 	}
@@ -569,6 +598,11 @@ func (s *Service) requireAccountSources(ctx context.Context, tx *sql.Tx, actor i
 			}
 		}
 	}
+	var providerFee bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM finance_provider_settlement_lines l JOIN finance_provider_settlements s ON s.workspace_id=l.workspace_id AND s.id=l.settlement_id WHERE s.workspace_id=$1 AND ($2=0 OR s.account_id=$2) AND l.kind='fee')`, workspace, accountID).Scan(&providerFee); err != nil {
+		return err
+	}
+	category = category || providerFee
 	if category {
 		if err := s.authorize(ctx, tx, actor, workspace, "expense_categories:read"); err != nil {
 			return err
@@ -672,6 +706,13 @@ func (s *Service) Get(ctx context.Context, actor identity.Principal, workspace i
 	}
 	for i := range movements {
 		m := &movements[i]
+		if m.SourceType == "provider_settlement" {
+			settlementID, err := strconv.ParseInt(m.SourceID, 10, 64)
+			if err != nil {
+				return Account{}, nil, err
+			}
+			m.SettlementID = &settlementID
+		}
 		if m.SourceType != "transfer" && m.SourceType != "transfer_correction" {
 			continue
 		}
