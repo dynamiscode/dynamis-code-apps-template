@@ -237,7 +237,6 @@ func (s *batchSender) Send(_ context.Context, recipient, _, _ string) error {
 }
 
 func TestIntakeEmailRechecksCapabilityAndAuthority(t *testing.T) {
-	openDB := testdb.SQLiteTemplate(t)
 	for _, tc := range []struct {
 		name, before, change string
 		wantCalls            int
@@ -255,7 +254,7 @@ func TestIntakeEmailRechecksCapabilityAndAuthority(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := context.Background()
-			db := openDB(t)
+			db := testdb.SQLite(t)
 			auth, err := identity.NewService(db, config.SQLite)
 			if err != nil {
 				t.Fatal(err)

@@ -79,7 +79,6 @@ func TestStaleLeaseFinishCannotOverwriteReclaimedJob(t *testing.T) {
 }
 
 func TestClaimComparesVariablePrecisionTimestamps(t *testing.T) {
-	openDB := testdb.SQLiteTemplate(t)
 	for _, tc := range []struct {
 		name    string
 		now     time.Time
@@ -96,7 +95,7 @@ func TestClaimComparesVariablePrecisionTimestamps(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := context.Background()
-			db := openDB(t)
+			db := testdb.SQLite(t)
 			workspaceID := insertJobsWorkspace(t, db)
 			queue := NewQueue(db, config.SQLite, nil)
 			tx, err := db.BeginTx(ctx, nil)
