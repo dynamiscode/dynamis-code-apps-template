@@ -8,8 +8,11 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"example.com/dynamis-code/apps-template/internal/identity"
+	"example.com/dynamis-code/apps-template/internal/platform/config"
+	"example.com/dynamis-code/apps-template/internal/platform/testdb"
 	"example.com/dynamis-code/apps-template/internal/workspaceai"
 	"example.com/dynamis-code/apps-template/internal/workspacetools"
 )
@@ -663,5 +666,144 @@ func TestAutoConcurrentBeginExecutesAtMostOnce(t *testing.T) {
 		if result.Status != ToolStatusCompleted && !(result.Status == ToolStatusUnknown && result.ErrorCode == "outcome_unknown") {
 			t.Fatalf("concurrent begin %d result = %+v", i, result)
 		}
+	}
+}
+
+func TestAutoConcurrentBeginReportsUnknownWhileDispatching(t *testing.T) {
+	t.Run("SQLite", func(t *testing.T) {
+		testAutoConcurrentBeginReportsUnknownWhileDispatching(t, newFixture(t))
+	})
+	t.Run("PostgreSQL", func(t *testing.T) {
+		testAutoConcurrentBeginReportsUnknownWhileDispatching(t, newFixtureOnDB(t, testdb.Postgres(t), config.Postgres))
+	})
+}
+
+func testAutoConcurrentBeginReportsUnknownWhileDispatching(t *testing.T, f *fixture) {
+	t.Helper()
+	member, memberSession := grantMemberAutoRole(t, f)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	var wg sync.WaitGroup
+	defer func() {
+		cancel()
+		wg.Wait()
+	}()
+
+	state := "1"
+	var executes int32
+	tool := ordinaryTestWriteTool("records_update_v1", identity.WorkspaceRead, &state, &executes)
+
+	type gate struct {
+		entered chan struct{}
+		release chan struct{}
+	}
+	wait := func(ch chan struct{}, phase string) {
+		t.Helper()
+		select {
+		case <-ch:
+		case <-ctx.Done():
+			t.Fatalf("waiting for %s: %v", phase, ctx.Err())
+		}
+	}
+	pause := func(g gate) error {
+		close(g.entered)
+		select {
+		case <-g.release:
+			return nil
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+
+	first := gate{make(chan struct{}), make(chan struct{})}
+	duplicate := gate{make(chan struct{}), make(chan struct{})}
+	running := gate{make(chan struct{}), make(chan struct{})}
+	var proposals atomic.Int32
+	propose := tool.Propose
+	tool.Propose = func(callCtx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, args json.RawMessage) (workspacetools.Proposal, error) {
+		// Each start proposes before recording intent, then rechecks immediately before claiming execution.
+		switch proposals.Add(1) {
+		case 2:
+			if err := pause(first); err != nil {
+				return workspacetools.Proposal{}, err
+			}
+		case 4:
+			if err := pause(duplicate); err != nil {
+				return workspacetools.Proposal{}, err
+			}
+		}
+		return propose(callCtx, actor, workspaceID, args)
+	}
+	execute := tool.Execute
+	var started atomic.Bool
+	tool.Execute = func(callCtx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, args json.RawMessage) (workspacetools.Result, error) {
+		if started.CompareAndSwap(false, true) {
+			if err := pause(running); err != nil {
+				return workspacetools.Result{}, err
+			}
+		}
+		return execute(callCtx, actor, workspaceID, args)
+	}
+	f.service.RegisterTools(tool)
+	if _, err := f.service.SendMessage(ctx, member, memberSession, f.boot.WorkspaceID, 0, SendInput{Content: "Update", ClientRequestID: "auto-dispatch-race", Mode: ModeAuto}, identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	req := delegationRequest(f.dispatcher.last(), OperationRunTool)
+	begin := func() (ToolCallResult, error) {
+		return f.service.WorkerBeginTool(ctx, req, "call-1", tool.Name, json.RawMessage(`{"recordId":"r1","version":1,"value":"new"}`))
+	}
+	type reply struct {
+		result ToolCallResult
+		err    error
+	}
+	start := func() <-chan reply {
+		done := make(chan reply, 1)
+		wg.Go(func() {
+			result, err := begin()
+			done <- reply{result, err}
+		})
+		return done
+	}
+
+	winner := start()
+	wait(first.entered, "first dispatch recheck")
+	loser := start()
+	wait(duplicate.entered, "duplicate dispatch recheck")
+	close(first.release)
+	wait(running.entered, "tool execution")
+	close(duplicate.release)
+
+	checkInFlight := func(label string, result ToolCallResult, err error) {
+		t.Helper()
+		if err != nil || result.CallID != "call-1" || result.ToolName != tool.Name ||
+			result.Status != ToolStatusUnknown || result.ErrorCode != "outcome_unknown" {
+			t.Errorf("%s = %+v, %v; want unknown (outcome_unknown)", label, result, err)
+		}
+	}
+	select {
+	case response := <-loser:
+		checkInFlight("duplicate that already started dispatch", response.result, response.err)
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	result, err := begin()
+	checkInFlight("duplicate arriving during execution", result, err)
+	close(running.release)
+
+	select {
+	case response := <-winner:
+		if response.err != nil || response.result.Status != ToolStatusCompleted {
+			t.Fatalf("winning begin = %+v, %v", response.result, response.err)
+		}
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	replayed, err := begin()
+	var output map[string]string
+	if err != nil || replayed.Status != ToolStatusCompleted || json.Unmarshal(replayed.Output, &output) != nil ||
+		output["recordId"] != "r1" || output["value"] != "new" {
+		t.Fatalf("replay after dispatch = %+v, %v", replayed, err)
+	}
+	if got := atomic.LoadInt32(&executes); got != 1 || state != "2" {
+		t.Fatalf("automatic execution executes=%d state=%q", got, state)
 	}
 }

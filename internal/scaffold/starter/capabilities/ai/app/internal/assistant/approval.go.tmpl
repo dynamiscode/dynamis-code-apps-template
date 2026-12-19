@@ -1379,20 +1379,20 @@ func (s *Service) approvalAIEnabled(ctx context.Context, workspaceID identity.Wo
 	return status.Status == workspaceai.StatusEnabled && status.Enabled && status.ActivationGateOpen, nil
 }
 
-func (s *Service) loadToolCallByCallID(ctx context.Context, workspaceID identity.WorkspaceID, runID int64, callID string) (toolCallRow, error) {
-	var row toolCallRow
-	err := s.queryRow(ctx, s.db, `
-		SELECT id, call_id, tool_name, title, arguments, status, summary, detail, error_code,
-			created_at, updated_at, finished_at
-		FROM ai_tool_calls WHERE workspace_id = ? AND run_id = ? AND call_id = ?
-	`, workspaceID, runID, callID).Scan(
-		&row.ID, &row.CallID, &row.ToolName, &row.Title, &row.Arguments, &row.Status, &row.Summary,
-		&row.Detail, &row.ErrorCode, &row.CreatedAt, &row.UpdatedAt, &row.FinishedAt,
-	)
-	if errors.Is(err, sql.ErrNoRows) {
-		return toolCallRow{}, ErrToolCallNotFound
+func automaticToolResult(row toolCallRow) ToolCallResult {
+	if row.Status == ToolStatusPending {
+		// Only read tools return pending to ask the worker to execute.
+		return ToolCallResult{CallID: row.CallID, ToolName: row.ToolName, Status: ToolStatusUnknown, Summary: "The action did not report a result; its outcome is unknown.", ErrorCode: "outcome_unknown"}
 	}
-	return row, err
+	return toolResultFromRow(row)
+}
+
+func (s *Service) replayAutomaticToolResult(ctx context.Context, req DelegationRequest, callID string) (ToolCallResult, error) {
+	row, err := s.loadToolCall(ctx, s.db, req.WorkspaceID, req.RunID, callID)
+	if err != nil {
+		return ToolCallResult{}, err
+	}
+	return automaticToolResult(row), nil
 }
 
 func autoAuthorityReason(err error) string {
@@ -1425,11 +1425,7 @@ func (s *Service) failAutomaticBeforeExecution(ctx context.Context, req Delegati
 	}
 	if current.Status != ApprovalStatusApproved || current.Decision != ApprovalDecisionAuto {
 		tx.Rollback()
-		existing, loadErr := s.loadToolCallByCallID(ctx, req.WorkspaceID, req.RunID, row.CallID)
-		if loadErr != nil {
-			return ToolCallResult{}, loadErr
-		}
-		return toolResultFromRow(existing), nil
+		return s.replayAutomaticToolResult(ctx, req, row.CallID)
 	}
 	result, err := s.exec(ctx, tx, `
 		UPDATE ai_approvals SET status = ?, dispatch_state = ?, outcome = 'failed', outcome_state = ?,
@@ -1440,7 +1436,8 @@ func (s *Service) failAutomaticBeforeExecution(ctx context.Context, req Delegati
 		return ToolCallResult{}, err
 	}
 	if changed, _ := result.RowsAffected(); changed != 1 {
-		return ToolCallResult{}, nil
+		tx.Rollback()
+		return s.replayAutomaticToolResult(ctx, req, row.CallID)
 	}
 	if _, err := s.updateToolCallStatusFromTx(ctx, tx, row.ToolCallID, ToolStatusPending, ToolStatusFailed, summary, "", errorCode, now); err != nil {
 		return ToolCallResult{}, err
@@ -1479,11 +1476,7 @@ func (s *Service) cancelAutomaticBeforeExecution(ctx context.Context, req Delega
 	}
 	if current.Status != ApprovalStatusApproved || current.Decision != ApprovalDecisionAuto {
 		tx.Rollback()
-		existing, loadErr := s.loadToolCallByCallID(ctx, req.WorkspaceID, req.RunID, row.CallID)
-		if loadErr != nil {
-			return ToolCallResult{}, loadErr
-		}
-		return toolResultFromRow(existing), nil
+		return s.replayAutomaticToolResult(ctx, req, row.CallID)
 	}
 	result, err := s.exec(ctx, tx, `
 		UPDATE ai_approvals SET status = ?, dispatch_state = ?, outcome = '', outcome_state = ?,
@@ -1494,7 +1487,8 @@ func (s *Service) cancelAutomaticBeforeExecution(ctx context.Context, req Delega
 		return ToolCallResult{}, err
 	}
 	if changed, _ := result.RowsAffected(); changed != 1 {
-		return ToolCallResult{}, nil
+		tx.Rollback()
+		return s.replayAutomaticToolResult(ctx, req, row.CallID)
 	}
 	if _, err := s.updateToolCallStatusFromTx(ctx, tx, row.ToolCallID, ToolStatusPending, ToolStatusFailed, summary, "", reason, now); err != nil {
 		return ToolCallResult{}, err
@@ -1549,14 +1543,7 @@ func (s *Service) dispatchAutomaticApproval(ctx context.Context, req DelegationR
 		return ToolCallResult{}, err
 	}
 	if row.Decision != ApprovalDecisionAuto || row.Status != ApprovalStatusApproved {
-		if row.Status == ApprovalStatusDispatching {
-			return ToolCallResult{CallID: row.CallID, ToolName: row.ToolName, Status: ToolStatusUnknown, Summary: "The action did not report a result; its outcome is unknown.", ErrorCode: "outcome_unknown"}, nil
-		}
-		existing, err := s.loadToolCallByCallID(ctx, req.WorkspaceID, req.RunID, row.CallID)
-		if err != nil {
-			return ToolCallResult{}, err
-		}
-		return toolResultFromRow(existing), nil
+		return s.replayAutomaticToolResult(ctx, req, row.CallID)
 	}
 	tool, found := s.registeredTool(row.ToolName)
 	if !found || !tool.Writable() {
@@ -1673,11 +1660,7 @@ func (s *Service) dispatchAutomaticApproval(ctx context.Context, req DelegationR
 	}
 	if current.Status != ApprovalStatusApproved || current.Decision != ApprovalDecisionAuto || current.DispatchState != DispatchStatePrepared {
 		tx.Rollback()
-		existing, loadErr := s.loadToolCallByCallID(ctx, req.WorkspaceID, req.RunID, row.CallID)
-		if loadErr != nil {
-			return ToolCallResult{CallID: row.CallID, ToolName: row.ToolName, Status: ToolStatusUnknown, Summary: "The action did not report a result; its outcome is unknown.", ErrorCode: "outcome_unknown"}, nil
-		}
-		return toolResultFromRow(existing), nil
+		return s.replayAutomaticToolResult(ctx, req, row.CallID)
 	}
 	if current.Arguments != row.Arguments {
 		tx.Rollback()
@@ -1692,11 +1675,7 @@ func (s *Service) dispatchAutomaticApproval(ctx context.Context, req DelegationR
 	}
 	if changed, _ := result.RowsAffected(); changed != 1 {
 		tx.Rollback()
-		existing, loadErr := s.loadToolCallByCallID(ctx, req.WorkspaceID, req.RunID, row.CallID)
-		if loadErr == nil && existing.Status != ToolStatusPending {
-			return toolResultFromRow(existing), nil
-		}
-		return ToolCallResult{CallID: row.CallID, ToolName: row.ToolName, Status: ToolStatusUnknown, Summary: "The action did not report a result; its outcome is unknown.", ErrorCode: "outcome_unknown"}, nil
+		return s.replayAutomaticToolResult(ctx, req, row.CallID)
 	}
 	if err := tx.Commit(); err != nil {
 		return ToolCallResult{}, err

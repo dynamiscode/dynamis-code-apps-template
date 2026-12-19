@@ -94,7 +94,13 @@ func newFixtureWithOptions(t *testing.T, extra ...Option) *fixture {
 	if err := database.Migrate(ctx, db, config.SQLite); err != nil {
 		t.Fatal(err)
 	}
-	auth, err := identity.NewService(db, config.SQLite)
+	return newFixtureOnDB(t, db, config.SQLite, extra...)
+}
+
+func newFixtureOnDB(t *testing.T, db *sql.DB, driver config.DatabaseDriver, extra ...Option) *fixture {
+	t.Helper()
+	ctx := context.Background()
+	auth, err := identity.NewService(db, driver)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -109,7 +115,7 @@ func newFixtureWithOptions(t *testing.T, extra ...Option) *fixture {
 		t.Fatal(err)
 	}
 	secrets := secretbox.New(map[int][]byte{config.GeneralKeyVersion: testKey}, config.GeneralKeyVersion)
-	settings := workspaceai.NewService(db, config.SQLite, auth, secrets, true)
+	settings := workspaceai.NewService(db, driver, auth, secrets, true)
 	saved, err := settings.Save(ctx, owner, boot.WorkspaceID, workspaceai.SaveInput{
 		Provider: workspaceai.ProviderOpenAI, Model: "gpt-approved",
 		Models: []workspaceai.ModelInput{{
@@ -140,22 +146,23 @@ func newFixtureWithOptions(t *testing.T, extra ...Option) *fixture {
 	}
 	options := []Option{WithDispatcher(dispatcher), WithClock(func() time.Time { return f.now })}
 	options = append(options, extra...)
-	f.service = NewService(db, config.SQLite, auth, settings, options...)
+	f.service = NewService(db, driver, auth, settings, options...)
 	settings.SetPolicyEffects(f.service)
 	return f
 }
 
 func assignReaderRole(t *testing.T, f *fixture, userID int64) {
 	t.Helper()
+	ctx := context.Background()
 	var memberID int64
-	if err := f.db.QueryRow(`SELECT id FROM workspace_members WHERE workspace_id = ? AND user_id = ?`, f.boot.WorkspaceID, userID).Scan(&memberID); err != nil {
+	if err := f.service.queryRow(ctx, f.db, `SELECT id FROM workspace_members WHERE workspace_id = ? AND user_id = ?`, f.boot.WorkspaceID, userID).Scan(&memberID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.db.Exec(`INSERT INTO workspace_roles (workspace_id, id, version, name, parents, grants) VALUES (?, 'workspace-reader', 1, 'Workspace reader', '[]', ?)`,
+	if _, err := f.service.exec(ctx, f.db, `INSERT INTO workspace_roles (workspace_id, id, version, name, parents, grants) VALUES (?, 'workspace-reader', 1, 'Workspace reader', '[]', ?)`,
 		f.boot.WorkspaceID, `[{"Permission":"workspace:read"}]`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.db.Exec(`INSERT INTO workspace_role_assignments (workspace_id, member_id, role_id) VALUES (?, ?, 'workspace-reader')`, f.boot.WorkspaceID, memberID); err != nil {
+	if _, err := f.service.exec(ctx, f.db, `INSERT INTO workspace_role_assignments (workspace_id, member_id, role_id) VALUES (?, ?, 'workspace-reader')`, f.boot.WorkspaceID, memberID); err != nil {
 		t.Fatal(err)
 	}
 }
