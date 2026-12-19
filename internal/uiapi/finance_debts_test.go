@@ -2,6 +2,7 @@ package uiapi
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -12,11 +13,27 @@ import (
 
 	"example.com/dynamis-code/apps-template/internal/finance"
 	"example.com/dynamis-code/apps-template/internal/identity"
+	"example.com/dynamis-code/apps-template/internal/platform/config"
+	"example.com/dynamis-code/apps-template/internal/platform/testdb"
 )
 
 func TestDebtRESTExactRepayment(t *testing.T) {
-	ctx := context.Background()
 	auth, db := testIdentity(t)
+	testDebtRESTExactRepayment(t, auth, db)
+}
+
+func TestDebtRESTExactRepaymentPostgres(t *testing.T) {
+	db := testdb.Postgres(t)
+	auth, err := identity.NewService(db, config.Postgres)
+	if err != nil {
+		t.Fatal(err)
+	}
+	testDebtRESTExactRepayment(t, auth, db)
+}
+
+func testDebtRESTExactRepayment(t *testing.T, auth *identity.Service, db *sql.DB) {
+	t.Helper()
+	ctx := context.Background()
 	owner, err := auth.BootstrapFirstOwner(ctx, identity.BootstrapInput{Email: "debt-rest@example.com", Password: "long-enough-password", WorkspaceName: "Debt"}, identity.AuditContext{})
 	if err != nil {
 		t.Fatal(err)
@@ -69,7 +86,21 @@ func TestDebtRESTExactRepayment(t *testing.T) {
 	if r.Code != http.StatusOK || !strings.Contains(r.Body.String(), `"outstandingMinor":"9007199254740993"`) {
 		t.Fatalf("detail: %d %s", r.Code, r.Body.String())
 	}
-	payment := fmt.Sprintf(`{"movementId":%q,"amount":"90071992547409.93","revision":1,"operationKey":"payment"}`, movement.String())
+	installment := send("POST", detail+"/installments", `{"dueOn":"2024-02-01","principal":"10.00","revision":1,"operationKey":"installment"}`, session.CSRFSecret)
+	if installment.Code != http.StatusOK {
+		t.Fatalf("installment: %d %s", installment.Code, installment.Body.String())
+	}
+	var scheduled struct {
+		ID int64 `json:"id"`
+	}
+	if err := json.Unmarshal(installment.Body.Bytes(), &scheduled); err != nil || scheduled.ID == 0 {
+		t.Fatalf("installment response: %s %v", installment.Body.String(), err)
+	}
+	r = send("GET", detail, "", "")
+	if r.Code != http.StatusOK || !strings.Contains(r.Body.String(), `"principalMinor":"1000"`) || !strings.Contains(r.Body.String(), `"paidMinor":"0"`) {
+		t.Fatalf("scheduled: %d %s", r.Code, r.Body.String())
+	}
+	payment := fmt.Sprintf(`{"movementId":%q,"amount":"90071992547409.93","revision":2,"operationKey":"payment","allocations":[{"installmentId":%d,"amount":"5.00"}]}`, movement.String(), scheduled.ID)
 	review := send("POST", detail+"/review", payment, session.CSRFSecret)
 	if review.Code != http.StatusOK || !strings.Contains(review.Body.String(), "90,071,992,547,409.93") {
 		t.Fatalf("review: %d %s", review.Code, review.Body.String())
@@ -81,7 +112,7 @@ func TestDebtRESTExactRepayment(t *testing.T) {
 		}
 	}
 	r = send("GET", detail, "", "")
-	if r.Code != http.StatusOK || !strings.Contains(r.Body.String(), `"outstandingMinor":"0"`) || !strings.Contains(r.Body.String(), "90,071,992,547,409.93") {
+	if r.Code != http.StatusOK || !strings.Contains(r.Body.String(), `"outstandingMinor":"0"`) || !strings.Contains(r.Body.String(), `"paidMinor":"500"`) || !strings.Contains(r.Body.String(), "90,071,992,547,409.93") {
 		t.Fatalf("settled: %d %s", r.Code, r.Body.String())
 	}
 }

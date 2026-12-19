@@ -57,6 +57,10 @@ func (s *Service) PreviewDebtRepayment(ctx context.Context, actor identity.Princ
 	if err != nil || amount <= 0 {
 		return DebtRepaymentPreview{}, ErrInvalidInput
 	}
+	allocations, err := parseDebtAllocations(input.Allocations, debt.Currency, input.Locale, amount)
+	if err != nil {
+		return DebtRepaymentPreview{}, err
+	}
 	if err := s.checkDebtMovement(ctx, tx, actor, workspace, input.MovementID, debt.Currency, debt.StartOn, debt.Direction, false, amount); err != nil {
 		return DebtRepaymentPreview{}, err
 	}
@@ -72,6 +76,9 @@ func (s *Service) PreviewDebtRepayment(ctx context.Context, actor identity.Princ
 	}
 	var effective string
 	if err := tx.QueryRowContext(ctx, `SELECT effective_on FROM finance_account_movements WHERE workspace_id=$1 AND id=$2`, workspace, input.MovementID).Scan(&effective); err != nil {
+		return DebtRepaymentPreview{}, err
+	}
+	if err := validateDebtAllocations(ctx, tx, workspace, id, 0, effective, allocations); err != nil {
 		return DebtRepaymentPreview{}, err
 	}
 	preview, err := debtRepaymentProjection(ctx, tx, workspace, debt, effective, amount)

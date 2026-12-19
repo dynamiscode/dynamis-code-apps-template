@@ -5468,7 +5468,36 @@ export interface components {
             startOn: string;
             supplierId?: string;
         };
+        FinanceDebtInstallment: {
+            id: number;
+            debtId: number;
+            /** Format: date */
+            dueOn: string;
+            principalMinor: string;
+            paidMinor: string;
+            principal: string;
+            paid: string;
+            status: string;
+            revision: number;
+        };
+        FinanceDebtAllocation: {
+            installmentId: number;
+            amountMinor: string;
+            amount: string;
+        };
+        FinanceDebtAllocationChange: {
+            id: number;
+            reason: string;
+            createdBy: string;
+            createdAt: string;
+            allocations: components["schemas"]["FinanceDebtAllocation"][];
+        };
+        FinanceDebtAllocationInput: {
+            installmentId: number;
+            amount: string;
+        };
         FinanceDebtDetail: {
+            installments: components["schemas"]["FinanceDebtInstallment"][];
             canRepay: boolean;
             debt: components["schemas"]["FinanceDebt"];
             history: components["schemas"]["FinanceDebtRepayment"][];
@@ -5486,6 +5515,7 @@ export interface components {
             movements: components["schemas"]["FinancePrincipalMovement"][];
         };
         FinanceDebtRepayment: {
+            allocationHistory: components["schemas"]["FinanceDebtAllocationChange"][];
             /** @description Locale-formatted repayment amount. */
             amount: string;
             /** Format: date */
@@ -5509,6 +5539,7 @@ export interface components {
             remaining: string;
         };
         FinanceDebtRepaymentRequest: {
+            allocations?: components["schemas"]["FinanceDebtAllocationInput"][];
             amount: string;
             movementId: string;
             operationKey: string;
