@@ -83,6 +83,7 @@ class LocalRemote:
         self.head = None
         self.pulls = []
         self.published = []
+        self.retired = set()
         self.objects = {}
         self.writes = []
 
@@ -91,6 +92,9 @@ class LocalRemote:
 
     def releases(self):
         return self.published
+
+    def retired_tag(self, tag):
+        return tag in self.retired
 
     def pull_requests(self):
         return self.pulls
@@ -114,15 +118,16 @@ class LocalRemote:
     def install(self, previous, signed):
         self.writes.append(("install", previous, signed))
         self.head = self.staged
-        if self.pulls and self.pulls[0]["state"] == "open":
-            self.pulls[0]["head"]["sha"] = signed
+        for pull in self.pulls:
+            if pull["state"] == "open":
+                pull["head"]["sha"] = signed
 
     def commit_info(self, oid):
         return self.objects[oid]
 
     def open_pull(self, plan):
         self.writes.append(("open", plan.title))
-        pull = {"number": 42, "user": self.actor, "title": plan.title, "state": "open", "merged_at": None,
+        pull = {"number": 42 + len(self.pulls), "user": self.actor, "title": plan.title, "state": "open", "merged_at": None,
                 "base": {"ref": "main"}, "head": {"repo": {"full_name": self.repo},
                                                   "ref": "release/next", "sha": self.head["oid"]}}
         self.pulls.append(pull)
@@ -130,7 +135,7 @@ class LocalRemote:
 
     def retitle_pull(self, number, plan):
         self.writes.append(("title", number, plan.title))
-        self.pulls[0]["title"] = plan.title
+        next(pull for pull in self.pulls if pull["number"] == number)["title"] = plan.title
 
 
 class ReconciliationTests(unittest.TestCase):
@@ -205,6 +210,64 @@ class ReconciliationTests(unittest.TestCase):
         self.assertIn("correct inventory count", released_changelog)
         self.assertEqual(released_changelog.count("add inventory"), 1)
 
+    def merge_proposal(self, plan):
+        for name, contents in plan.files.items():
+            (self.root / name).write_text(contents, encoding="utf-8")
+        self.git("add", *plan.files)
+        source = self.merge(plan.title)
+        pull = next(pull for pull in self.remote.pulls if pull["state"] == "open")
+        pull.update(state="closed", merged_at=DAY, merge_commit_sha=source)
+
+    def test_retired_unpublished_release_opens_next_version_once(self):
+        feature = self.merge("feat: add inventory\n\nRelease-As: 0.1.0")
+        reconcile(self.remote, feature)
+        self.merge_proposal(self.remote.writes[1][2])
+        fix = self.merge("fix: correct inventory count")
+        self.remote.writes.clear()
+        self.assertIn("waiting for complete publication", reconcile(self.remote, fix))
+        self.assertEqual(self.remote.writes, [])
+
+        self.remote.retired.add("v0.1.0")
+        self.assertIn("v0.1.1", reconcile(self.remote, fix))
+        replacement = self.remote.writes[1][2]
+        self.assertIn("Supersedes unpublished v0.1.0.", replacement.files["CHANGELOG.md"])
+        self.assertIn("correct inventory count", replacement.files["CHANGELOG.md"])
+        self.assertEqual(self.remote.pulls[0]["state"], "closed")
+        self.assertEqual(self.remote.pulls[1]["title"], "chore(release): v0.1.1")
+        self.assertEqual(self.remote.pulls[1]["user"], self.remote.actor)
+        writes = list(self.remote.writes)
+        reconcile(self.remote, fix)
+        self.assertEqual(writes, self.remote.writes)
+
+        self.merge_proposal(replacement)
+        newer = self.merge("fix: handle empty inventory")
+        self.assertIn("waiting for complete publication", reconcile(self.remote, newer))
+        self.assertEqual(writes, self.remote.writes)
+
+    def test_retirement_refuses_to_propose_the_same_version_again(self):
+        source = self.merge("feat: add inventory")
+        reconcile(self.remote, source)
+        self.merge_proposal(self.remote.writes[1][2])
+        self.remote.retired.add("v0.1.0")
+        self.remote.writes.clear()
+        fix = self.merge("fix: correct inventory count\n\nRelease-As: 0.1.0")
+        with self.assertRaisesRegex(ValueError, "must exceed"):
+            reconcile(self.remote, fix)
+        self.assertEqual(self.remote.writes, [])
+
+    def test_retirement_refuses_an_existing_release_record(self):
+        source = self.merge("feat: add inventory")
+        reconcile(self.remote, source)
+        self.merge_proposal(self.remote.writes[1][2])
+        fix = self.merge("fix: correct inventory count")
+        self.remote.retired.add("v0.1.0")
+        self.remote.writes.clear()
+        for record in (release("v0.1.0", draft=True), release("v0.1.0", complete=False)):
+            with self.subTest(record=record):
+                self.remote.published = [record]
+                self.assertIn("waiting for complete publication", reconcile(self.remote, fix))
+                self.assertEqual(self.remote.writes, [])
+
     def test_version_stamp_blocks_release_when_pr_record_is_unavailable(self):
         (self.root / "VERSION").write_text("0.2.0\n", encoding="utf-8")
         self.git("add", "VERSION")
@@ -236,6 +299,26 @@ class ReconciliationTests(unittest.TestCase):
 
 
 class GitHubContractTests(unittest.TestCase):
+    def test_retired_tag_requires_an_exact_active_creation_block_and_absent_ref(self):
+        remote = GitHub("example/project")
+        tag = "v0.1.0"
+        ref = f"refs/tags/{tag}"
+        rule = {"id": 7, "name": f"Retire unpublished {tag}", "target": "tag", "enforcement": "active",
+                "current_user_can_bypass": "never", "conditions": {"ref_name": {"include": [ref], "exclude": []}},
+                "rules": [{"type": "creation"}]}
+        for detail, refs, expected in (
+            (rule, [], True),
+            (rule, [{"ref": ref + "-other"}], True),
+            (rule, [{"ref": ref}], False),
+            ({**rule, "enforcement": "evaluate"}, [], False),
+            ({**rule, "current_user_can_bypass": "always"}, [], False),
+            ({**rule, "bypass_actors": [{"actor_type": "Integration"}]}, [], False),
+            ({**rule, "conditions": {"ref_name": {"include": ["refs/tags/v*"], "exclude": []}}}, [], False),
+            ({**rule, "rules": [{"type": "deletion"}]}, [], False),
+        ):
+            with self.subTest(detail=detail, refs=refs), patch.object(remote, "api", side_effect=[[rule], detail, refs]):
+                self.assertEqual(remote.retired_tag(tag), expected)
+
     def test_install_is_leased_and_uses_the_verified_staging_commit(self):
         remote = GitHub("example/project")
         signed, previous = "a" * 40, "b" * 40
