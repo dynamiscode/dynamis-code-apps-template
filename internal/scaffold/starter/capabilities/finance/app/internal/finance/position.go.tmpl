@@ -317,7 +317,7 @@ func (s *Service) Report(ctx context.Context, actor identity.Principal, workspac
 				continue
 			}
 			registered := o.amount
-			query := `SELECT amount_minor,FALSE FROM finance_receipt_allocations WHERE workspace_id=$1 AND receivable_id=$2 AND effective_on<=$3 ORDER BY id`
+			query := `SELECT amount_minor,FALSE FROM finance_receipt_allocations WHERE workspace_id=$1 AND receivable_id=$2 AND effective_on<=$3 UNION ALL SELECT amount_minor,FALSE FROM finance_provider_collections WHERE workspace_id=$1 AND receivable_id=$2 AND collected_on<=$3`
 			if q.kind == "payable" {
 				query = `SELECT CASE WHEN correction_of IS NULL THEN amount_minor ELSE -amount_minor END,FALSE FROM finance_payable_payments WHERE workspace_id=$1 AND payable_id=$2 AND effective_on<=$3 UNION ALL SELECT CASE WHEN correction_of IS NULL THEN amount_minor ELSE -amount_minor END,TRUE FROM finance_payable_credits WHERE workspace_id=$1 AND payable_id=$2 AND status='applied' AND effective_on<=$3`
 			}
