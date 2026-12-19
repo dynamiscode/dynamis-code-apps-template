@@ -6,7 +6,7 @@ import (
 	"errors"
 	"strconv"
 
-	"example.com/dynamis-code/apps-template/internal/identity"
+	"{{.Module}}/internal/identity"
 )
 
 func (s *Service) exportDebts(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspace identity.WorkspaceID, sections map[string]any, count, limit int) (map[string]any, int, error) {
