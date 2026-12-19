@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, mock, test } from 'bun:test'
+import { afterAll, beforeEach, describe, expect, mock, test } from 'bun:test'
 
 const cookies = { '__Host-session': 'session', '__Host-csrf': 'token' }
 const calls = []
@@ -19,9 +19,12 @@ const state = {
   archiveStatus: 200,
 }
 
-const problem = (status, code, extra = {}) => Response.json({ code, detail: 'Problem', ...extra }, { status })
+const problem = (status, code, extra = {}) =>
+  Response.json({ code, detail: 'Problem', ...extra }, { status, headers: { 'content-type': 'application/problem+json' } })
 
 process.env.PUBLIC_ORIGIN = 'https://example.test'
+process.env.PRIVATE_UI_API_URL = 'https://private-ui.example.test'
+process.env.PRIVATE_UI_SERVICE_CREDENTIAL = 'service-credential'
 
 mock.module('@tanstack/react-start', () => ({
   createServerOnlyFn: (handler) => handler,
@@ -41,148 +44,73 @@ mock.module('@tanstack/react-start/server', () => ({
   setResponseHeader: () => undefined,
 }))
 mock.module('./session', () => ({ clearSessionCookies: () => undefined }))
-mock.module('./private-ui', () => {
-  const mocked = {
-  publicOrigin: 'https://example.test',
-  secureCookies: true,
-  sessionCookieName: '__Host-session',
-  csrfCookieName: '__Host-csrf',
-  setupCsrfCookieName: '__Host-setup-csrf',
-  mfaChallengeCookieName: '__Host-mfa-challenge',
-  mfaCsrfCookieName: '__Host-mfa-csrf',
-  invitationHandoffCookieName: '__Host-invitation-handoff',
-  invitationHandoffBindingCookieName: '__Host-invitation-handoff-binding',
-  managedInvitationHandoffCookieName: '__Host-managed_invitation_handoff',
-  managedInvitationBindingCookieName: '__Host-managed_invitation_binding',
-  oidcFlowCookieName: 'oidc_flow',
-  oidcBrowserCookieName: 'oidc_browser',
-  oidcStateCookieName: 'oidc_state',
-  oidcVerifierCookieName: 'oidc_verifier',
-  oidcNonceCookieName: 'oidc_nonce',
-  oidcReturnCookieName: 'oidc_return',
-  ownershipReauthCookieName: 'ownership_reauth',
-  oidcFlowCookieNames: ['oidc_flow', 'oidc_browser', 'oidc_state', 'oidc_verifier', 'oidc_nonce', 'oidc_return'],
-  readProblem: async (response) => response.clone().json().catch(() => undefined),
-  clearSessionOn401: (response, clear) => { if (response?.status !== 401) return false; clear(); return true },
-  loadPrivateGet: async (fetchResponse, options) => {
-    const response = await fetchResponse()
-    if (response.status === 401) {
-      options.onUnauthorized()
-      return { status: 'signed-out' }
-    }
-    if (options.deniedStatuses?.includes(response.status)) return { status: 'denied' }
-    if (options.mapNotFound && response.status === 404) return { status: 'not-found' }
-    if (!response.ok) {
-      const problem = response.headers.get('content-type')?.split(';', 1)[0] === 'application/problem+json' ? await response.clone().json().catch(() => undefined) : undefined
-      throw new Error(problem?.detail ?? options.errorMessage)
-    }
-    return { status: 'ok', data: await response.json() }
-  },
-  privateMutation: async (fetchResponse, options) => {
-    const response = await fetchResponse()
-    if (response.status === 401) options.onUnauthorized()
-    if (!response.ok) {
-      const problem = response.headers.get('content-type')?.split(';', 1)[0] === 'application/problem+json' ? await response.clone().json().catch(() => undefined) : undefined
-      return { status: response.status, result: null, problem: problem ?? null }
-    }
-    return { status: response.status, result: await response.json(), problem: null }
-  },
-  peekAvailable: async (fetchResponse, onUnauthorized) => {
-    try {
-      const response = await fetchResponse()
-      if (response.status === 401) onUnauthorized?.()
-      if (!response.ok) return { available: true }
-      const result = await response.json().catch(() => null)
-      return { available: result?.available !== false }
-    } catch {
-      return { available: true }
-    }
-  },
-  privateUIFetch: async (request) => {
-    calls.push(request)
-    const { path, method } = request
-    if (path === '/_internal/ui/v1/workspaces' && method === 'POST') {
-      return state.workspaceCreateStatus === 201 ? Response.json({ workspaceId: 42 }, { status: 201 }) : problem(state.workspaceCreateStatus, 'workspace-create-denied')
-    }
-    if (path.startsWith('/_internal/ui/v1/admin/workspace-allowances/attest')) {
-      return state.attestStatus === 201 ? Response.json({}, { status: 201 }) : problem(state.attestStatus, 'creator-evidence-invalid')
-    }
-    if (path.startsWith('/_internal/ui/v1/admin/workspace-allowances/') && method === 'PUT') {
-      if (state.allowanceReview) return Response.json({ status: 'review-required', account: { userId: 7, email: 'a@example.test', limit: 5, count: 9 }, incomplete: true }, { status: 200 })
-      return Response.json({ status: 'saved', account: { userId: 7, email: 'a@example.test', limit: 2, count: 1 }, incomplete: false }, { status: 200 })
-    }
-    if (path.includes('/settings/deletion/delete') || path.includes('/settings/deletion/schedule') || path.includes('/settings/deletion/cancel')) {
-      return state.deletionStatus === 200 ? Response.json({}, { status: 200 }) : problem(state.deletionStatus, state.deletionCode)
-    }
-    if (path.endsWith('/settings/deletion') && method === 'GET') {
-      return Response.json({ workspaceId: 1, workspaceName: 'Workspace One', managerId: 1, managerName: 'Manager', directChildren: [], recoveryDeadline: '2027-01-01T00:00:00Z', scheduledAt: null, consequenceToken: 'fresh-token', affectedControls: [], controlDetails: [] })
-    }
-     if (path.endsWith('/settings/engagement-stages/label')) {
-       return state.labelStatus === 200 ? Response.json({}, { status: 200 }) : problem(state.labelStatus, 'stage-label-invalid')
-     }
-     if (path.endsWith('/settings/general/terminology') && method === 'PATCH') {
-       if (state.terminologyStatus !== 200) return problem(state.terminologyStatus, 'work-item-label-invalid')
-       const body = JSON.parse(request.body ?? '{}')
-       return Response.json({ workspaceId: 1, workspaceName: 'Workspace One', role: 'owner', locale: 'en', canRead: true, canManage: true, catalogEnabled: false, notificationPreferences: [], workItemLabelsAvailable: true, workItemLabelSingular: body.singularLabel ?? '', workItemLabelPlural: body.pluralLabel ?? '' })
-     }
-     if (path.startsWith('/_internal/ui/v1/shell-context')) return Response.json({ user: { locale: 'en', theme: 'brand' }, currentWorkspace: { name: 'Workspace One' } })
-    if (path.endsWith('/settings/engagement-stages/reorder') && method === 'POST') {
-      if (state.reorderMode === 'confirm') return Response.json({ confirmationRequired: true, count: 3 }, { status: 200 })
-      if (state.reorderMode === 'stale') return problem(409, 'engagement-stages-stale')
-      return Response.json({}, { status: 200 })
-    }
-    if (path.includes('/settings/engagement-stages/') && path.endsWith('/archive') && method === 'POST') {
-      return state.archiveStatus === 200 ? Response.json({}, { status: 200 }) : problem(state.archiveStatus, 'archive-confirmation-required')
-    }
-    if (path.endsWith('/settings/engagement-stages') && method === 'POST') {
-      return state.stageStatus === 201 ? Response.json({}, { status: 201 }) : problem(state.stageStatus, state.stageCode)
-    }
-    if (path.endsWith('/settings/engagement-stages') && method === 'GET') {
-      return Response.json({ workspaceId: 1, label: '', canCreate: true, canUpdate: true, canArchive: true, canManageLabel: true, stages: [{ id: 's1', name: 'Discovery', kind: 'open', archived: false }, { id: 's2', name: 'Proposal', kind: 'open', archived: false }], snapshot: 'snap-fresh' })
-    }
-    if (path.includes('/clients/') && path.endsWith('/detail') && method === 'GET') {
-      return Response.json({
-        workspaceId: 1, locale: 'en',
-        client: { id: 'c1', displayName: 'Ada', email: 'ada@example.test', phone: '123', notes: 'note', possibleDuplicate: false, version: state.clientVersion, createdAt: '', updatedAt: '' },
-        canUpdate: true, canArchive: true, canRestore: true, canManageFields: false, customValuesVisible: true,
-        customValues: [{ fieldId: 'f1', label: 'Tier', type: 'single_choice', value: 'basic', displayValue: 'Basic', choices: [{ value: 'basic', label: 'Basic' }, { value: 'pro', label: 'Pro' }] }],
-        timeline: [{ id: 't1', type: 'note', channel: '', text: 'first', authorEmail: 'a@example.test', createdAt: '2026-01-01T00:00:00Z' }],
-        timelinePage: 1, timelineHasMore: false, engagementsEnabled: false, engagements: [], hasOpenStage: false, canCreateEngagement: false, canReadStages: false,
-      })
-    }
-    if (path.includes('/clients/') && method === 'POST') {
-      if (path.endsWith('/timeline')) return state.timelineStatus === 201 ? Response.json({}, { status: 201 }) : problem(state.timelineStatus, 'timeline-invalid', { fields: state.clientFields })
-      if (path.endsWith('/archive') || path.endsWith('/unarchive')) return state.archiveStatus === 200 ? Response.json({}, { status: 200 }) : problem(state.archiveStatus, 'client-failure')
-      return state.clientStatus === 200 ? Response.json({}, { status: 200 }) : problem(state.clientStatus, state.clientCode, { fields: state.clientFields })
-    }
-    if (path === '/_internal/ui/v1/intake/check') return Response.json({ available: true, consentText: 'I agree', offerings: state.intakeOfferings ?? [] })
-    if (path === '/_internal/ui/v1/intake/submit') {
-      return state.intakeSubmitStatus === 200 ? Response.json({}, { status: 200 }) : Response.json({ detail: 'Check the fields', fields: { name: 'Name is required' } }, { status: 422 })
-    }
-    return Response.json({}, { status: 404 })
-  },
+const originalFetch = globalThis.fetch
+globalThis.fetch = async (url, options = {}) => {
+  const parsed = new URL(url)
+  const request = { path: `${parsed.pathname}${parsed.search}`, method: options.method ?? 'GET', body: options.body }
+  calls.push(request)
+  const { path, method } = request
+  if (path === '/_internal/ui/v1/workspaces' && method === 'POST') {
+    return state.workspaceCreateStatus === 201 ? Response.json({ workspaceId: 42 }, { status: 201 }) : problem(state.workspaceCreateStatus, 'workspace-create-denied')
   }
-  mocked.loadTokenPeek = async (input) => {
-    const response = await mocked.privateUIFetch({
-      path: input.path,
-      method: 'POST',
-      unauthenticated: true,
-      optionalSession: input.optionalSession,
-      origin: input.origin ?? mocked.publicOrigin,
-      requestId: input.requestId,
-      body: JSON.stringify({ token: input.token }),
+  if (path.startsWith('/_internal/ui/v1/admin/workspace-allowances/attest')) {
+    return state.attestStatus === 201 ? Response.json({}, { status: 201 }) : problem(state.attestStatus, 'creator-evidence-invalid')
+  }
+  if (path.startsWith('/_internal/ui/v1/admin/workspace-allowances/') && method === 'PUT') {
+    if (state.allowanceReview) return Response.json({ status: 'review-required', account: { userId: 7, email: 'a@example.test', limit: 5, count: 9 }, incomplete: true }, { status: 200 })
+    return Response.json({ status: 'saved', account: { userId: 7, email: 'a@example.test', limit: 2, count: 1 }, incomplete: false }, { status: 200 })
+  }
+  if (path.includes('/settings/deletion/delete') || path.includes('/settings/deletion/schedule') || path.includes('/settings/deletion/cancel')) {
+    return state.deletionStatus === 200 ? Response.json({}, { status: 200 }) : problem(state.deletionStatus, state.deletionCode)
+  }
+  if (path.endsWith('/settings/deletion') && method === 'GET') {
+    return Response.json({ workspaceId: 1, workspaceName: 'Workspace One', managerId: 1, managerName: 'Manager', directChildren: [], recoveryDeadline: '2027-01-01T00:00:00Z', scheduledAt: null, consequenceToken: 'fresh-token', affectedControls: [], controlDetails: [] })
+  }
+  if (path.endsWith('/settings/engagement-stages/label')) {
+    return state.labelStatus === 200 ? Response.json({}, { status: 200 }) : problem(state.labelStatus, 'stage-label-invalid')
+  }
+  if (path.endsWith('/settings/general/terminology') && method === 'PATCH') {
+    if (state.terminologyStatus !== 200) return problem(state.terminologyStatus, 'work-item-label-invalid')
+    const body = JSON.parse(request.body ?? '{}')
+    return Response.json({ workspaceId: 1, workspaceName: 'Workspace One', role: 'owner', locale: 'en', canRead: true, canManage: true, catalogEnabled: false, notificationPreferences: [], workItemLabelsAvailable: true, workItemLabelSingular: body.singularLabel ?? '', workItemLabelPlural: body.pluralLabel ?? '' })
+  }
+  if (path.startsWith('/_internal/ui/v1/shell-context')) return Response.json({ user: { locale: 'en', theme: 'brand' }, currentWorkspace: { name: 'Workspace One' } })
+  if (path.endsWith('/settings/engagement-stages/reorder') && method === 'POST') {
+    if (state.reorderMode === 'confirm') return Response.json({ confirmationRequired: true, count: 3 }, { status: 200 })
+    if (state.reorderMode === 'stale') return problem(409, 'engagement-stages-stale')
+    return Response.json({}, { status: 200 })
+  }
+  if (path.includes('/settings/engagement-stages/') && path.endsWith('/archive') && method === 'POST') {
+    return state.archiveStatus === 200 ? Response.json({}, { status: 200 }) : problem(state.archiveStatus, 'archive-confirmation-required')
+  }
+  if (path.endsWith('/settings/engagement-stages') && method === 'POST') {
+    return state.stageStatus === 201 ? Response.json({}, { status: 201 }) : problem(state.stageStatus, state.stageCode)
+  }
+  if (path.endsWith('/settings/engagement-stages') && method === 'GET') {
+    return Response.json({ workspaceId: 1, label: '', canCreate: true, canUpdate: true, canArchive: true, canManageLabel: true, stages: [{ id: 's1', name: 'Discovery', kind: 'open', archived: false }, { id: 's2', name: 'Proposal', kind: 'open', archived: false }], snapshot: 'snap-fresh' })
+  }
+  if (path.includes('/clients/') && path.endsWith('/detail') && method === 'GET') {
+    return Response.json({
+      workspaceId: 1, locale: 'en',
+      client: { id: 'c1', displayName: 'Ada', email: 'ada@example.test', phone: '123', notes: 'note', possibleDuplicate: false, version: state.clientVersion, createdAt: '', updatedAt: '' },
+      canUpdate: true, canArchive: true, canRestore: true, canManageFields: false, customValuesVisible: true,
+      customValues: [{ fieldId: 'f1', label: 'Tier', type: 'single_choice', value: 'basic', displayValue: 'Basic', choices: [{ value: 'basic', label: 'Basic' }, { value: 'pro', label: 'Pro' }] }],
+      timeline: [{ id: 't1', type: 'note', channel: '', text: 'first', authorEmail: 'a@example.test', createdAt: '2026-01-01T00:00:00Z' }],
+      timelinePage: 1, timelineHasMore: false, engagementsEnabled: false, engagements: [], hasOpenStage: false, canCreateEngagement: false, canReadStages: false,
     })
-    if (!response.ok) {
-      const problem = await mocked.readProblem(response)
-      throw new Error(problem?.detail ?? input.errorMessage)
-    }
-    return response.json()
   }
-  mocked.fetchAuthed = (context, input) => mocked.privateUIFetch({ path: input.path, method: input.method, session: context?.session, origin: context?.origin, requestId: context?.requestId, csrf: input.csrf, signal: input.signal, body: input.body === undefined || typeof input.body === 'string' ? input.body : JSON.stringify(input.body) })
-  mocked.loadAuthedGet = (context, input, options) => mocked.loadPrivateGet(() => mocked.fetchAuthed(context, { path: input.path, method: 'GET' }), { onUnauthorized: options.onUnauthorized, deniedStatuses: input.deniedStatuses, mapNotFound: input.mapNotFound, errorMessage: input.errorMessage })
-  mocked.mutateAuthed = (context, input, options) => mocked.privateMutation(() => mocked.fetchAuthed(context, { path: input.path, method: input.method ?? 'POST', csrf: input.csrf, body: input.body }), options)
-  return mocked
-})
+  if (path.includes('/clients/') && method === 'POST') {
+    if (path.endsWith('/timeline')) return state.timelineStatus === 201 ? Response.json({}, { status: 201 }) : problem(state.timelineStatus, 'timeline-invalid', { fields: state.clientFields })
+    if (path.endsWith('/archive') || path.endsWith('/unarchive')) return state.archiveStatus === 200 ? Response.json({}, { status: 200 }) : problem(state.archiveStatus, 'client-failure')
+    return state.clientStatus === 200 ? Response.json({}, { status: 200 }) : problem(state.clientStatus, state.clientCode, { fields: state.clientFields })
+  }
+  if (path === '/_internal/ui/v1/intake/check') return Response.json({ available: true, consentText: 'I agree', offerings: state.intakeOfferings ?? [] })
+  if (path === '/_internal/ui/v1/intake/submit') {
+    return state.intakeSubmitStatus === 200 ? Response.json({}, { status: 200 }) : Response.json({ detail: 'Check the fields', fields: { name: 'Name is required' } }, { status: 422 })
+  }
+  return Response.json({}, { status: 404 })
+}
+afterAll(() => { globalThis.fetch = originalFetch })
 
 const { handleWorkspaceCreateNative } = await import('./workspace-selection')
 const { handleWorkspaceAllowanceNative } = await import('./workspace-allowances')

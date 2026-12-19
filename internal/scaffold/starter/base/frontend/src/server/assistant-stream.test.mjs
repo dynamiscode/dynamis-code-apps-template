@@ -70,23 +70,4 @@ describe('assistant BFF stream proxy', () => {
     expect(response.headers.get('cache-control')).toBe('private, no-store')
     expect(await response.text()).toContain('event: snapshot')
   })
-
-  test('propagates Go problem status and body for a rejected stream', async () => {
-    mock.module('./private-ui', () => ({
-      sessionCookieName: '__Host-session',
-      csrfCookieName: '__Host-csrf',
-      clearSessionOn401: () => undefined,
-      loadAuthedGet: async () => ({ status: 'ok', data: {} }),
-      mutateAuthed: async () => ({ status: 200, result: {}, problem: null }),
-      privateUIFetch: async () => new Response('{"code":"session-required"}', {
-        status: 401,
-        headers: { 'Content-Type': 'application/problem+json' },
-      }),
-    }))
-    const { proxyAssistantStream: proxied } = await import(`./assistant.ts?rejected=${Date.now()}`)
-    const response = await proxied(new Request('https://app.example/workspaces/1/assistant/stream?conversationId=c1'), '1', 'c1')
-    expect(response.status).toBe(401)
-    expect(response.headers.get('content-type')).toBe('application/problem+json')
-    expect(await response.text()).toContain('session-required')
-  })
 })

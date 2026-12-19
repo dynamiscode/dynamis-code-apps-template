@@ -2,9 +2,7 @@ package scaffold
 
 import (
 	"context"
-	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 )
 
@@ -15,26 +13,26 @@ func TestCustomerGrantCapabilityGeneration(t *testing.T) {
 			name = "with"
 		}
 		t.Run(name, func(t *testing.T) {
-			dir := filepath.Join(t.TempDir(), "app")
 			caps := []CapabilityID{CapabilityCore, CapabilityIdentity, CapabilityAgent, CapabilityClients}
 			if enabled {
 				caps = append(caps, CapabilityCustomerGrants)
 			}
-			err := Generate(context.Background(), Input{Destination: dir, Name: "Test", Module: "example.com/test", RepositoryURL: "https://example.com/repo", SecurityURL: "https://example.com/security", SourceURL: "https://example.com/source", Maintainer: "@test", Version: "0.1.0", Commit: strings.Repeat("a", 40), Capabilities: caps})
+			selected, err := resolve(caps)
 			if err != nil {
 				t.Fatal(err)
 			}
-			_, err = os.Stat(filepath.Join(dir, "internal/clients/customer_grant.go"))
-			if (err == nil) != enabled {
-				t.Fatalf("grant service present: %v", err == nil)
-			}
-			source, err := os.ReadFile(filepath.Join(dir, "internal/uiapi/handler.go"))
-			if err != nil {
+			dir := filepath.Join(t.TempDir(), "app")
+			input := validInput(dir)
+			input.Capabilities = selected
+			if err := Generate(context.Background(), input); err != nil {
 				t.Fatal(err)
 			}
-			if strings.Contains(string(source), "h.customerGrantStatus") != enabled {
-				t.Fatal("grant routes do not match capability")
+			if got := templateDataFor(Input{}, selected).CustomerGrants; got != enabled {
+				t.Fatalf("customer grants flag = %t, want %t", got, enabled)
 			}
+			assertPathPresence(t, dir, "internal/clients/customer_grant.go", enabled)
+			assertPathPresence(t, dir, "internal/uiapi/customer_grant.go", enabled)
+			assertPathPresence(t, dir, "internal/appmodules/clients/migrations/migrations/template_20200101000257_61100000-0000-4000-8000-000000000470_customer_grants.sql", enabled)
 		})
 	}
 }

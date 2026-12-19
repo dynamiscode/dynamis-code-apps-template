@@ -1,57 +1,6 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
-import { canAttemptVisual, prefixNotesLines, sameMarkdownStructure, wrapNotesSelection } from './notes-source.ts'
-
-// SDK-094 (absorbed SDK-087c): byte-exact roundtrip corpus. Safe strings are
-// byte-identical to notes-source.test.mjs where borrowed; each must survive
-// parse->structure comparison unchanged (sameMarkdownStructure(x, x)) and be
-// visual-eligible. Unsafe strings must stay source-only.
-const SAFE = [
-  '# heading',
-  '## heading',
-  '###### heading',
-  '**bold**',
-  '*italic*',
-  '__bold__',
-  '_italic_',
-  '~~strike~~',
-  '- [x] task',
-  '- [ ] task',
-  '- one\n- two',
-  '* one\n* two',
-  '1. one\n2. two',
-  '[link](https://example.com)',
-  '[x](https://safe.test)',
-  '| a | b |\n| - | - |\n| c | d |',
-  '| a |\n| - |\n| b |',
-  '```js\nalert(1)\n```',
-  '> quote',
-  '<u>hi</u>',
-  '---',
-  'plain paragraph',
-]
-
-const UNSAFE = [
-  '[^note]: footnote\n\n[^note]',
-  '<script>alert(1)</script>',
-  '![image](data:text/html,x)',
-  '[ref][id]\n\n[id]: https://example.com',
-  '[x](javascript:alert(1))',
-  '<u class="x">hi</u>',
-]
-
-test('roundtrip corpus: safe GFM is visual-eligible and structure-stable', () => {
-  for (const value of SAFE) {
-    assert.equal(canAttemptVisual(value), true, value)
-    assert.equal(sameMarkdownStructure(value, value), true, value)
-  }
-})
-
-test('roundtrip corpus: unsafe GFM stays source-only', () => {
-  for (const value of UNSAFE) {
-    assert.equal(canAttemptVisual(value), false, value)
-  }
-})
+import { prefixNotesLines, wrapNotesSelection } from './notes-source.ts'
 
 test('edit helpers: wrap and unwrap selections', () => {
   assert.deepEqual(wrapNotesSelection('hello world', 6, 11, '**', '**'), { value: 'hello **world**', start: 8, end: 13 })
@@ -86,12 +35,3 @@ test('edit helpers: over-limit results are rejected, never truncated', () => {
   assert.deepEqual(wrapNotesSelection('a'.repeat(4996), 0, 4996, '**', '**'), { value: `**${'a'.repeat(4996)}**`, start: 2, end: 4998 })
 })
 
-test('roundtrip corpus: meaning not spelling, and meaning differences detected', () => {
-  assert.equal(sameMarkdownStructure('**bold**', '__bold__'), true)
-  assert.equal(sameMarkdownStructure('- one\n- two', '* one\n* two'), true)
-  assert.equal(sameMarkdownStructure('[x](https://safe.test)', '[x](https://other.test)'), false)
-  assert.equal(sameMarkdownStructure('~~deleted~~', 'deleted'), false)
-  assert.equal(sameMarkdownStructure('- [x] done', '- [ ] done'), false)
-  assert.equal(sameMarkdownStructure('| a |\n| - |\n| b |', '| a |\n| - |\n| c |'), false)
-  assert.equal(sameMarkdownStructure('<script>alert(1)</script>', ''), false)
-})

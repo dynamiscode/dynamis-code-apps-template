@@ -34,8 +34,8 @@ func testManagedFeatureRevision(t *testing.T, s *Service, db *sql.DB) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(features) == 0 {
-		t.Skip("no managed features installed")
+	if len(features) < 2 {
+		t.Fatalf("fixture requires at least two managed features, got %v", features)
 	}
 	firstFeature := features[0]
 	concurrentFeature := firstFeature
@@ -105,9 +105,6 @@ func testManagedFeatureRevision(t *testing.T, s *Service, db *sql.DB) {
 		t.Fatalf("concurrent stale snapshot accepted: %v", err)
 	}
 	t.Run("feature key change", func(t *testing.T) {
-		if len(features) < 2 {
-			t.Skip("two managed features required")
-		}
 		otherFeature := features[1]
 		if otherFeature == concurrentFeature {
 			if err := s.SetManagedFeatureRestriction(ctx, actor, child, otherFeature, false, AuditContext{}); err != nil {

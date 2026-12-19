@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -232,44 +233,59 @@ func TestWorkflowActivityRecordsHeartbeatDuringProviderWait(t *testing.T) {
 }
 
 func TestHeartbeatLoopStopsOnCancelAndStop(t *testing.T) {
+	waitTimeout := func(msg string, wait func()) {
+		t.Helper()
+		finished := make(chan struct{})
+		go func() {
+			wait()
+			close(finished)
+		}()
+		select {
+		case <-finished:
+		case <-time.After(time.Second):
+			t.Fatal(msg)
+		}
+	}
+	waitBeat := func(beats <-chan struct{}, msg string) {
+		t.Helper()
+		select {
+		case <-beats:
+		case <-time.After(time.Second):
+			t.Fatal(msg)
+		}
+	}
+
 	ctx, cancel := context.WithCancel(context.Background())
 	beats := make(chan struct{}, 64)
-	stop := runHeartbeatLoop(ctx, 2*time.Millisecond, func() {
+	_, done := runHeartbeatLoop(ctx, 2*time.Millisecond, func() {
 		select {
 		case beats <- struct{}{}:
 		default:
 		}
 	})
-	select {
-	case <-beats:
-	case <-time.After(time.Second):
-		t.Fatal("initial heartbeat missing")
-	}
-	select {
-	case <-beats:
-	case <-time.After(time.Second):
-		t.Fatal("periodic heartbeat missing")
-	}
+	waitBeat(beats, "initial heartbeat missing")
+	waitBeat(beats, "periodic heartbeat missing")
 	cancel()
-	stop()
+	waitTimeout("heartbeat loop did not stop after cancel", func() { <-done })
 	for len(beats) > 0 {
 		<-beats
 	}
-	time.Sleep(10 * time.Millisecond)
-	if len(beats) != 0 {
-		t.Fatal("heartbeat loop kept recording after cancel/stop")
-	}
 
-	stopAgain := runHeartbeatLoop(context.Background(), time.Hour, func() {
-		select {
-		case beats <- struct{}{}:
-		default:
-		}
+	var stopCount atomic.Int64
+	stop, stopDone := runHeartbeatLoop(context.Background(), time.Hour, func() {
+		stopCount.Add(1)
 	})
-	stopAgain()
-	<-beats
-	time.Sleep(10 * time.Millisecond)
-	if len(beats) != 0 {
+	if stopCount.Load() != 1 {
+		t.Fatal("initial heartbeat missing")
+	}
+	waitTimeout("heartbeat loop did not stop after stop", stop)
+	select {
+	case <-stopDone:
+	default:
+		t.Fatal("heartbeat done signal not closed after stop")
+	}
+	stop()
+	if stopCount.Load() != 1 {
 		t.Fatal("heartbeat loop kept recording after stop")
 	}
 }

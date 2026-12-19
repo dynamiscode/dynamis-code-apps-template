@@ -478,7 +478,7 @@ func TestManagedLimitsOmittedCeilingsPreservedThroughKernel(t *testing.T) {
 		return view
 	}
 	if view := getLimits(); !view.ClientsEnabled || !view.FilesEnabled {
-		t.Skip("clients/files features not installed in this fixture")
+		t.Fatalf("fixture missing clients/files features: clientsEnabled=%v filesEnabled=%v", view.ClientsEnabled, view.FilesEnabled)
 	}
 	update := func(input map[string]any) {
 		t.Helper()

@@ -2,6 +2,7 @@ package workspaceai
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"sync"
 	"testing"
@@ -178,11 +179,13 @@ func TestBudgetPeriodUTCResetAndModelBounds(t *testing.T) {
 		t.Fatal(err)
 	}
 	cctx := context.Background()
-	tx, _ := f.db.BeginTx(cctx, nil)
-	defer tx.Rollback()
+	tx, err := f.db.BeginTx(cctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
 	_, err = f.service.ReserveBudgetTx(cctx, tx, f.boot.WorkspaceID, f.boot.UserID, 3, "run:3:request:1", "gpt-priced", 10, f.owner, identity.AuditContext{}, reset)
 	var budgetErr *BudgetError
-	tx.Rollback()
+	rollbackBudgetTx(t, tx)
 	if !errors.As(err, &budgetErr) || budgetErr.Code != "budget_input_limit_unknown" {
 		t.Fatalf("unpriced reserve error = %v", err)
 	}
@@ -190,11 +193,21 @@ func TestBudgetPeriodUTCResetAndModelBounds(t *testing.T) {
 	if _, err := f.db.Exec(`UPDATE ai_catalog_models SET context_limit = 100, input_price_micros_per_million = 100, output_price_micros_per_million = 100 WHERE provider = 'openai' AND model = 'gpt-priced'`); err != nil {
 		t.Fatal(err)
 	}
-	tx2, _ := f.db.BeginTx(cctx, nil)
+	tx2, err := f.db.BeginTx(cctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
 	_, err = f.service.ReserveBudgetTx(cctx, tx2, f.boot.WorkspaceID, f.boot.UserID, 4, "run:4:request:1", "gpt-priced", 101, f.owner, identity.AuditContext{}, reset)
-	tx2.Rollback()
+	rollbackBudgetTx(t, tx2)
 	if !errors.As(err, &budgetErr) || budgetErr.Code != "budget_context_exceeded" {
 		t.Fatalf("context over limit error = %v", err)
+	}
+}
+
+func rollbackBudgetTx(t *testing.T, tx *sql.Tx) {
+	t.Helper()
+	if err := tx.Rollback(); err != nil && !errors.Is(err, sql.ErrTxDone) {
+		t.Fatalf("rollback: %v", err)
 	}
 }
 

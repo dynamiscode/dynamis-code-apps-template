@@ -18,7 +18,11 @@ func TestManagedInvitationCleanupRunsAtExpiry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	t.Cleanup(func() {
+		if err := db.Close(); err != nil {
+			t.Errorf("close database: %v", err)
+		}
+	})
 	if err := database.Migrate(ctx, db, config.SQLite); err != nil {
 		t.Fatal(err)
 	}
@@ -34,28 +38,83 @@ func TestManagedInvitationCleanupRunsAtExpiry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	invitation, err := service.CreateManagedWorkspaceInvitation(ctx, actor, "recipient@example.com", identity.ManagementGrants{}, identity.AuditContext{})
+	expiredInvitation, err := service.CreateManagedWorkspaceInvitation(ctx, actor, "expired@example.com", identity.ManagementGrants{}, identity.AuditContext{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	expires := time.Now().UTC().Add(400 * time.Millisecond).Format("2006-01-02T15:04:05.000000000Z")
-	if _, err := db.Exec(`UPDATE managed_workspace_invitations SET expires_at = ? WHERE id = ?`, expires, invitation.ID); err != nil {
+	unexpiredInvitation, err := service.CreateManagedWorkspaceInvitation(ctx, actor, "unexpired@example.com", identity.ManagementGrants{}, identity.AuditContext{})
+	if err != nil {
 		t.Fatal(err)
 	}
-	stop := startManagedInvitationCleanup(ctx, service)
+	realNow := time.Now().UTC()
+	expiringAt := realNow.Add(2 * time.Hour)
+	unexpiredAt := realNow.Add(3 * time.Hour)
+	for _, invitation := range []struct {
+		id        int64
+		expiresAt time.Time
+	}{
+		{expiredInvitation.ID, expiringAt},
+		{unexpiredInvitation.ID, unexpiredAt},
+	} {
+		setInvitationExpiry(t, db, invitation.id, invitation.expiresAt)
+	}
+	cleanupNow := expiringAt.Add(-30 * time.Second)
+	delays := make(chan time.Duration, 2)
+	release := make(chan struct{})
+	stop := startManagedInvitationCleanup(ctx, service, managedInvitationCleanupOptions{
+		now: func() time.Time { return cleanupNow },
+		wait: func(ctx context.Context, delay time.Duration) bool {
+			delays <- delay
+			select {
+			case <-ctx.Done():
+				return false
+			case <-release:
+				return true
+			}
+		},
+	})
 	defer stop()
-	deadline := time.Now().Add(3 * time.Second)
-	for {
-		var secret sql.NullString
-		if err := db.QueryRow(`SELECT secret_hash FROM managed_workspace_invitations WHERE id = ?`, invitation.ID).Scan(&secret); err != nil {
-			t.Fatal(err)
+	receiveDelay := func() time.Duration {
+		t.Helper()
+		select {
+		case delay := <-delays:
+			return delay
+		case <-time.After(time.Second):
+			t.Fatal("cleanup did not sweep")
+			return 0
 		}
-		if !secret.Valid {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("expired invitation credential was not removed promptly")
-		}
-		time.Sleep(20 * time.Millisecond)
+	}
+	if delay := receiveDelay(); delay != 30*time.Second {
+		t.Fatalf("cleanup wait = %v, want 30s until next expiry", delay)
+	}
+	expectInvitationSecret(t, db, expiredInvitation.ID, true)
+	expectInvitationSecret(t, db, unexpiredInvitation.ID, true)
+
+	setInvitationExpiry(t, db, expiredInvitation.ID, realNow.Add(-time.Minute))
+	cleanupNow = expiringAt
+	release <- struct{}{}
+	if delay := receiveDelay(); delay != time.Minute {
+		t.Fatalf("cleanup wait after expiry = %v, want 1m cap", delay)
+	}
+	expectInvitationSecret(t, db, expiredInvitation.ID, false)
+	expectInvitationSecret(t, db, unexpiredInvitation.ID, true)
+}
+
+func setInvitationExpiry(t *testing.T, db *sql.DB, id int64, expiresAt time.Time) {
+	t.Helper()
+	expires := expiresAt.UTC().Format("2006-01-02T15:04:05.000000000Z")
+	if _, err := db.Exec(`UPDATE managed_workspace_invitations SET expires_at = ? WHERE id = ?`, expires, id); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func expectInvitationSecret(t *testing.T, db *sql.DB, id int64, present bool) {
+	t.Helper()
+	var secret sql.NullString
+	if err := db.QueryRow(`SELECT secret_hash FROM managed_workspace_invitations WHERE id = ?`, id).Scan(&secret); err != nil {
+		t.Fatal(err)
+	}
+	if secret.Valid != present {
+		t.Fatalf("invitation %d has secret credential = %t, want %t", id, secret.Valid, present)
 	}
 }
