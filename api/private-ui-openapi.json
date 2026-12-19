@@ -24675,6 +24675,73 @@
         ]
       }
     },
+    "/workspaces/{workspaceId}/finance/receivables/{receivableId}/collection": {
+      "parameters": [
+        {"in": "path", "name": "workspaceId", "required": true, "schema": {"type": "integer", "minimum": 1}},
+        {"in": "path", "name": "receivableId", "required": true, "schema": {"type": "string"}}
+      ],
+      "get": {
+        "operationId": "getReceivableCollectionSchedule",
+        "responses": {
+          "200": {
+            "description": "Authorized expected date and schedule history",
+            "content": {"application/json": {"schema": {
+              "type": "object",
+              "required": ["expectedOn", "revision", "history", "canUpdate"],
+              "properties": {
+                "expectedOn": {"type": "string", "description": "ISO date or empty when not scheduled"},
+                "revision": {"type": "integer", "minimum": 0},
+                "canUpdate": {"type": "boolean"},
+                "history": {"type": "array", "items": {
+                  "type": "object",
+                  "required": ["expectedOn", "revision", "createdAt"],
+                  "properties": {
+                    "expectedOn": {"type": "string", "format": "date"},
+                    "revision": {"type": "integer"},
+                    "createdAt": {"type": "string", "format": "date-time"}
+                  }
+                }}
+              }
+            }}}
+          },
+          "401": {"$ref": "#/components/responses/Problem"},
+          "403": {"$ref": "#/components/responses/Problem"},
+          "404": {"$ref": "#/components/responses/Problem"},
+          "500": {"$ref": "#/components/responses/Problem"}
+        },
+        "security": [{"ServiceCredential": [], "SessionCookie": []}]
+      },
+      "post": {
+        "operationId": "scheduleReceivableCollection",
+        "description": "Record an expectation without recording payment or changing reminders.",
+        "parameters": [
+          {"in": "header", "name": "Origin", "required": true, "schema": {"type": "string"}},
+          {"in": "header", "name": "X-CSRF-Token", "required": true, "schema": {"type": "string"}}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {
+          "type": "object",
+          "required": ["expectedOn", "revision", "operationKey"],
+          "properties": {
+            "expectedOn": {"type": "string", "format": "date"},
+            "revision": {"type": "integer", "minimum": 0},
+            "operationKey": {"type": "string", "maxLength": 200}
+          }
+        }}}},
+        "responses": {
+          "200": {"description": "Expected collection date recorded", "content": {"application/json": {"schema": {
+            "type": "object", "required": ["id"], "properties": {"id": {"type": "string"}}
+          }}}},
+          "400": {"$ref": "#/components/responses/Problem"},
+          "401": {"$ref": "#/components/responses/Problem"},
+          "403": {"$ref": "#/components/responses/Problem"},
+          "404": {"$ref": "#/components/responses/Problem"},
+          "409": {"$ref": "#/components/responses/Problem"},
+          "422": {"$ref": "#/components/responses/Problem"},
+          "500": {"$ref": "#/components/responses/Problem"}
+        },
+        "security": [{"ServiceCredential": [], "SessionCookie": []}]
+      }
+    },
     "/workspaces/{workspaceId}/home": {
       "get": {
         "operationId": "getWorkspaceHome",
