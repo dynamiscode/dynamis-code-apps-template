@@ -83,7 +83,7 @@ else
                    frontend:{image:.frontend,environment:{PUBLIC_ORIGIN:$origin, PRIVATE_UI_API_URL:"http://app:8080",PRIVATE_UI_SERVICE_CREDENTIAL:$credential},
                              ports:[$binding+":3000"], depends_on:{app:{condition:"service_healthy"}}}}}' "$candidates" > "$work/override.json"
     compose up --no-build --pull always --wait --wait-timeout 240
-    curl --silent --show-error --fail --max-time 5 "$PUBLIC_ORIGIN/" > "$work/home"
+    curl --silent --show-error --fail --location --max-redirs 5 --max-time 5 "$PUBLIC_ORIGIN/" > "$work/home"
     if grep -Fqe "$GO_UI_SERVICE_TOKEN" -e 'http://app:8080' "$work/home"; then
         printf '%s\n' 'The browser response contains private service configuration.' >&2
         exit 1
