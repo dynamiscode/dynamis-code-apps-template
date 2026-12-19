@@ -53,6 +53,43 @@ test("rejects incomplete, blocked, and ambiguous records", () => {
   assert.equal(check(reviewed.replace("abc1234", head)), null);
 });
 
+test("reports every detected record error in one pass", () => {
+  const error = check(reviewed
+    .replace("- Role: owner\n", "")
+    .replace("- Viewport: desktop and narrow\n", "")
+    .replace("https://github.com/example/repo/pull/1#issuecomment-1", "missing")
+    .replace("- State: error | not applicable | No error interaction in this journey\n", ""));
+  assert.match(error, /Missing UX review field: role/i);
+  assert.match(error, /Missing UX review field: viewport/i);
+  assert.match(error, /UX review evidence must include a valid HTTPS link/i);
+  assert.match(error, /Missing UX review state error/i);
+});
+
+test("CLI prints every failing line with local validation guidance", () => {
+  const dir = mkdtempSync(join(tmpdir(), "ux-cli-"));
+  try {
+    const event = join(dir, "event.json");
+    writeFileSync(event, JSON.stringify({
+      pull_request: {
+        body: "## Browser UX review\n- Status: reviewed\n- Revision: bad\n",
+        head: { sha: head },
+      },
+    }));
+    const script = fileURLToPath(new URL("./check-pr-ux-review.mjs", import.meta.url));
+    const result = spawnSync(process.execPath, [script, event], { cwd: dir, encoding: "utf8" });
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /UX review gate failed:/);
+    assert.match(result.stderr, /Missing UX review field: role/);
+    assert.match(result.stderr, /Missing UX review field: viewport/);
+    assert.match(result.stderr, /Missing UX review field: evidence/);
+    assert.match(result.stderr, /Missing UX review field: journey/);
+    assert.match(result.stderr, /UX review revision must identify the current PR head commit/);
+    assert.match(result.stderr, /node scripts\/check-current-pr-ux-review\.mjs --local --json/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("reports both resolved revisions when a review is stale", () => {
   const current = "def1234567890123456789012345678901234567";
   const error = check(reviewed, current);

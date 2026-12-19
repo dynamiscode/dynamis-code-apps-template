@@ -54,6 +54,18 @@ test("local preflight fails closed without exposing PR content or command errors
   expect("REVIEW_BLOCKED", { PR_JSON: JSON.stringify({ ...pr, body: "attacker-content" }) });
   const failure = (body) => JSON.parse(expect("REVIEW_BLOCKED", { PR_JSON: JSON.stringify({ ...pr, body }) }).stdout);
   assert.equal(failure("attacker-content").subcode, "INVALID_STATUS");
+  const multiple = failure(review(head).replace("- Role: owner\n", "").replace("- Viewport: desktop\n", ""));
+  assert.deepEqual(
+    (({ subcode, field }) => ({ subcode, field }))(multiple),
+    { subcode: "MISSING_FIELD", field: "role" },
+  );
+  assert.deepEqual(
+    multiple.issues.map(({ subcode, field }) => ({ subcode, field })),
+    [
+      { subcode: "MISSING_FIELD", field: "role" },
+      { subcode: "MISSING_FIELD", field: "viewport" },
+    ],
+  );
   assert.deepEqual(
     (({ subcode, field }) => ({ subcode, field }))(failure(exempt.replace("- Reason: Server-only change\n", ""))),
     { subcode: "MISSING_FIELD", field: "reason" },

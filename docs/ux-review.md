@@ -69,6 +69,9 @@ local HEAD:
 node scripts/check-current-pr-ux-review.mjs --local --body-file /tmp/pr-body.md
 ```
 
+The validator reports every detected record error in one run; fix all reported
+issues before rerunning.
+
  Add `--verify-artifacts` to check supported evidence with authenticated `gh`.
  This checks same-repository `github.com` blob links that name a full 40-digit
  commit SHA and a path. External evidence is inconclusive and causes a nonzero
@@ -96,9 +99,14 @@ After updating the PR, and before requesting review, check the live record:
 node scripts/check-current-pr-ux-review.mjs --local
 ```
 
+Run the live check after every push or PR body edit. It reports a stale revision
+instead of accepting the old record, without changing the record or attestation
+for you.
+
 Use `--json` for a structured result with `ok`, `code`, and `action`. A
 `REVIEW_BLOCKED` result includes a `subcode` identifying the record problem,
- and may include a `field` or `state`. Follow its case-specific action. The live
+ and may include a `field` or `state`; when several record problems are present,
+`issues` lists each structured issue. Follow its case-specific action. The live
  check reads the checked-out branch and HEAD and uses authenticated `gh pr view`.
 If it reports a stale head, reconcile the local commit with the intended PR head
 and repeat the check. If Git or PR metadata is unavailable or invalid, restore

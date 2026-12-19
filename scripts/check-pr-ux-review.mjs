@@ -81,6 +81,7 @@ export function checkReview(body, head, resolveRevision = (revision) => git(["re
   const fields = new Map();
   const journeys = [];
   let orphanState = false;
+  const errors = [];
   for (const match of section.matchAll(/^[ \t]*-[ \t]*(Status|Reason|Revision|Updated revision|Revision update reason|Revision update attestation|Journey|State|Role|Viewport|Actions and outcomes|Evidence|Unresolved gaps):[ \t]*(.*?)[ \t]*$/gim)) {
     const key = match[1].toLowerCase();
     const value = match[2].trim();
@@ -93,71 +94,123 @@ export function checkReview(body, head, resolveRevision = (revision) => git(["re
       else journeys[journeys.length - 1].states.push(value);
       continue;
     }
-    if (fields.has(key)) return `Duplicate UX review field: ${key}`;
+    if (fields.has(key)) {
+      errors.push(`Duplicate UX review field: ${key}`);
+      continue;
+    }
     fields.set(key, value);
   }
   const status = fields.get("status")?.toLowerCase();
-  if (status !== "reviewed" && status !== "exempt") return "UX review status must be reviewed or exempt; blocked reviews cannot pass";
-  const required = status === "exempt" ? ["reason"] : ["revision", "role", "viewport", "actions and outcomes", "evidence", "unresolved gaps"];
-  for (const key of required) {
-    if (missing(fields.get(key))) return `Missing UX review field: ${key}`;
+  if (status !== "reviewed" && status !== "exempt") {
+    errors.push("UX review status must be reviewed or exempt; blocked reviews cannot pass");
+    return errors.join("\n");
   }
-  if (status === "reviewed") {
-    const revision = fields.get("revision").toLowerCase();
-    if (!/^[0-9a-f]{7,40}$/.test(revision) || !/^[0-9a-f]{40}$/.test(head ?? "")) return "UX review revision must identify the current PR head commit";
-    let reviewed;
-    try {
-      reviewed = resolveRevision(revision);
-      if (!/^[0-9a-f]{40}$/.test(reviewed)) throw new Error("Invalid resolved revision");
-    } catch {
-      return "UX review revision is unknown or ambiguous";
-    }
-    const updatedRevision = fields.get("updated revision");
-    const updateReason = fields.get("revision update reason");
-    const attestation = fields.get("revision update attestation");
-    if (updatedRevision !== undefined || updateReason !== undefined || attestation !== undefined) {
-      if (missing(updatedRevision) || missing(updateReason)) return "A revision update requires an updated revision and a human reason";
-      if (attestation?.toLowerCase() !== "rendered and interactive behavior unchanged") return "A revision update requires an explicit rendered and interactive behavior attestation";
-      if (!/^[0-9a-f]{7,40}$/i.test(updatedRevision)) return "Updated UX review revision must identify the current PR head commit";
+  if (status === "exempt") {
+    if (missing(fields.get("reason"))) errors.push("Missing UX review field: reason");
+    return errors.length ? errors.join("\n") : null;
+  }
+  const required = ["revision", "role", "viewport", "actions and outcomes", "evidence", "unresolved gaps"];
+  for (const key of required) {
+    if (missing(fields.get(key))) errors.push(`Missing UX review field: ${key}`);
+  }
+  const revision = fields.get("revision")?.toLowerCase();
+  if (!missing(fields.get("revision"))) {
+    if (!/^[0-9a-f]{7,40}$/.test(revision) || !/^[0-9a-f]{40}$/.test(head ?? "")) {
+      errors.push("UX review revision must identify the current PR head commit");
+    } else {
+      let reviewed;
       try {
-        if (resolveRevision(updatedRevision.toLowerCase()) !== head) return "Updated UX review revision must identify the current PR head commit";
+        reviewed = resolveRevision(revision);
+        if (!/^[0-9a-f]{40}$/.test(reviewed)) throw new Error("Invalid resolved revision");
       } catch {
-        return "Updated UX review revision is unknown or ambiguous";
+        errors.push("UX review revision is unknown or ambiguous");
       }
-      if (reviewed === head || !nonvisualUpdate(reviewed, head)) return "UX review revision update requires verified ancestry and only eligible nonvisual changes";
-    } else if (reviewed !== head) {
-      return `UX review revision must identify the current PR head commit\nReviewed SHA: ${reviewed}\nCurrent SHA: ${head}${describeChanges(reviewed, head)}`;
-    }
-    if (!validLink(fields.get("evidence"))) return "UX review evidence must include a valid HTTPS link";
-    if (!journeys.length) return "Missing UX review field: journey";
-    if (orphanState) return "UX review state must follow a journey";
-    const journeyNames = new Set();
-    for (const journey of journeys) {
-      if (missing(journey.name)) return "Missing UX review field: journey";
-      if (journeyNames.has(journey.name.toLowerCase())) return `Duplicate UX review journey: ${journey.name}`;
-      journeyNames.add(journey.name.toLowerCase());
-      const states = new Set();
-      for (const state of journey.states) {
-        const parts = state.split("|").map((part) => part.trim());
-        const [name, classification, detail, artifact] = parts;
-        if (!stateNames.includes(name?.toLowerCase())) return `Invalid UX review state: ${name}`;
-        const normalizedName = name.toLowerCase();
-        if (states.has(normalizedName)) return `Duplicate UX review state: ${name}`;
-        states.add(normalizedName);
-        if (classification?.toLowerCase() === "blocked") return `Blocked UX review state: ${name}`;
-        if (!["exercised", "not applicable"].includes(classification?.toLowerCase()) || missing(detail)) return `Invalid UX review state classification or detail: ${name}`;
-        if (classification.toLowerCase() === "exercised") {
-          if (parts.length !== 4 || !validLink(artifact)) return `UX review state ${name} must include a valid HTTPS artifact link`;
-        } else if (parts.length !== 3) {
-          return `Invalid UX review state: ${name}`;
+      if (reviewed) {
+        const updatedRevision = fields.get("updated revision");
+        const updateReason = fields.get("revision update reason");
+        const attestation = fields.get("revision update attestation");
+        if (updatedRevision !== undefined || updateReason !== undefined || attestation !== undefined) {
+          const before = errors.length;
+          if (missing(updatedRevision) || missing(updateReason)) errors.push("A revision update requires an updated revision and a human reason");
+          if (attestation?.toLowerCase() !== "rendered and interactive behavior unchanged") errors.push("A revision update requires an explicit rendered and interactive behavior attestation");
+          if (!missing(updatedRevision)) {
+            if (!/^[0-9a-f]{7,40}$/i.test(updatedRevision)) {
+              errors.push("Updated UX review revision must identify the current PR head commit");
+            } else {
+              try {
+                if (resolveRevision(updatedRevision.toLowerCase()) !== head) errors.push("Updated UX review revision must identify the current PR head commit");
+              } catch {
+                errors.push("Updated UX review revision is unknown or ambiguous");
+              }
+            }
+          }
+          if (errors.length === before && reviewed !== head && !nonvisualUpdate(reviewed, head)) {
+            errors.push("UX review revision update requires verified ancestry and only eligible nonvisual changes");
+          }
+        } else if (reviewed !== head) {
+          errors.push(`UX review revision must identify the current PR head commit\nReviewed SHA: ${reviewed}\nCurrent SHA: ${head}${describeChanges(reviewed, head)}`);
         }
       }
-      for (const name of stateNames) {
-        if (!states.has(name)) return `Missing UX review state ${name} for journey: ${journey.name}`;
-      }
     }
   }
-  return null;
+  if (!missing(fields.get("evidence")) && !validLink(fields.get("evidence"))) {
+    errors.push("UX review evidence must include a valid HTTPS link");
+  }
+  if (!journeys.length) errors.push("Missing UX review field: journey");
+  if (orphanState) errors.push("UX review state must follow a journey");
+  const journeyNames = new Set();
+  for (const journey of journeys) {
+    if (missing(journey.name)) {
+      errors.push("Missing UX review field: journey");
+    } else if (journeyNames.has(journey.name.toLowerCase())) {
+      errors.push(`Duplicate UX review journey: ${journey.name}`);
+    } else {
+      journeyNames.add(journey.name.toLowerCase());
+    }
+    const states = new Set();
+    for (const state of journey.states) {
+      const parts = state.split("|").map((part) => part.trim());
+      const [name, classification, detail, artifact] = parts;
+      const normalizedName = name?.toLowerCase();
+      if (!stateNames.includes(normalizedName)) {
+        errors.push(`Invalid UX review state: ${name}`);
+        continue;
+      }
+      if (states.has(normalizedName)) {
+        errors.push(`Duplicate UX review state: ${name}`);
+        continue;
+      }
+      states.add(normalizedName);
+      if (classification?.toLowerCase() === "blocked") {
+        errors.push(`Blocked UX review state: ${name}`);
+        continue;
+      }
+      if (!["exercised", "not applicable"].includes(classification?.toLowerCase()) || missing(detail)) {
+        errors.push(`Invalid UX review state classification or detail: ${name}`);
+        continue;
+      }
+      if (classification.toLowerCase() === "exercised") {
+        if (parts.length !== 4 || !validLink(artifact)) errors.push(`UX review state ${name} must include a valid HTTPS artifact link`);
+      } else if (parts.length !== 3) {
+        errors.push(`Invalid UX review state: ${name}`);
+      }
+    }
+    for (const name of stateNames) {
+      if (!states.has(name)) errors.push(`Missing UX review state ${name} for journey: ${journey.name}`);
+    }
+  }
+  return errors.length ? errors.join("\n") : null;
+}
+
+export function formatReviewGateError(error) {
+  return [
+    "UX review gate failed:",
+    ...String(error?.message ?? error).split("\n"),
+    "",
+    "Review docs/ux-review.md and update the PR body's `## Browser UX review` section.",
+    "Validate locally: node scripts/check-current-pr-ux-review.mjs --local --json",
+    'Reproduce from a pull request event payload: node scripts/check-pr-ux-review.mjs "$GITHUB_EVENT_PATH"',
+  ].join("\n");
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
@@ -166,7 +219,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const error = checkReview(event.pull_request?.body, event.pull_request?.head?.sha);
     if (error) throw new Error(error);
   } catch (error) {
-    console.error(`UX review gate: ${error.message}\nReview the affected journeys and record evidence as described in docs/ux-review.md. To reproduce, run: node scripts/check-pr-ux-review.mjs "$GITHUB_EVENT_PATH" using the pull request event payload.`);
+    console.error(formatReviewGateError(error));
     process.exitCode = 1;
   }
 }

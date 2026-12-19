@@ -304,7 +304,10 @@ conformance test fails if the link changes.
     Complete the applicable verification and browser UX review fields, including
     a reason for any non-visual exemption.
     Include a clear summary, change list, and verification evidence.
-    Target `main`. Before pushing an updated review, follow the
+    Target `main`. Validate the completed record with
+    `node scripts/check-current-pr-ux-review.mjs --local --body-file /tmp/pr-body.md`,
+    and rerun `node scripts/check-current-pr-ux-review.mjs --local --json` after every
+    push or PR body edit. Before pushing an updated review, follow the
     [local UX record validation and update order](ux-review.md#validate-and-update-the-pr-record).
 2. Before requesting re-review or merging, reconcile every actionable review
    finding against the latest diff. Recheck fixes against the finding; add and
