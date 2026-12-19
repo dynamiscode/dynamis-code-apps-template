@@ -13,7 +13,8 @@ export const owner = 'playwright@example.com'
 export const password = 'playwright-password-123'
 export const credential = 'browser-fixture-service-secret'
 export const member = 'playwright-member@example.com'
-let temp, serverBinary, smtpBinary, releaseBrowserLock
+let temp, serverBinary, smtpBinary, releaseBrowserLock, rootViteCache
+let fixtureActive = false
 export let seedBinary
 export const state = { browser: undefined }
 const diagnosed = new WeakSet()
@@ -129,22 +130,38 @@ async function buildFixtureServer(appDir, binary, replacements, overlayFile) {
   return binary
 }
 
+async function prepareRootViteCache() {
+  const cache = await mkdtemp(join(root, 'frontend/node_modules/.vite-ssr-'))
+  try {
+    await writeFile(join(cache, 'vite.config.mjs'), `import config from '../../vite.config.ts'\nexport default { ...config, cacheDir: ${JSON.stringify(cache)} }\n`)
+    return cache
+  } catch (error) {
+    await rm(cache, { recursive: true, force: true })
+    throw error
+  }
+}
+
 export async function appFixture(app, setup, action, workspaceFixture = false, options = {}) {
   const capabilities = app === 'root' ? undefined : capabilitiesFor(app, workspaceFixture, options, setup)
-  const dir = await mkdtemp(join(temp, 'app-'))
   const processes = []
   const timings = {}
+  let dir, overlayViteCache
+  // A Vite process can replace committed optimizer output when it discovers new dependencies.
+  assert(!fixtureActive, 'SSR fixtures must run serially')
+  fixtureActive = true
   try {
+    dir = await mkdtemp(join(temp, 'app-'))
     const sourceOverlay = typeof options.overlay === 'function'
-    const appDir = app === 'root' ? root : join(dir, 'app')
     const shared = capabilities === undefined
       ? undefined
       : await reuse(generatedApps, capabilities, () => prepareGenerated(capabilities, timings))
-    if (shared) {
-      // Keep Vite's real paths and writable caches inside the fixture without copying file data when supported.
+    const appDir = !shared ? root : sourceOverlay ? join(dir, 'app') : join(shared.dir, 'fixture')
+    if (shared && (sourceOverlay || !shared.fixtureCopied)) {
+      // Keep one real Vite root per capability set, but copy overlays from the untouched scaffold.
       const flags = process.platform === 'darwin' ? ['-cRP'] : ['-RP']
       if (process.platform === 'linux') flags.push('--reflink=auto')
       await measure(timings, 'copy', () => run('cp', [...flags, shared.source, appDir]))
+      if (!sourceOverlay) shared.fixtureCopied = true
     }
 
     const caFile = workspaceFixture ? join(dir, 'ca.pem') : undefined
@@ -181,12 +198,23 @@ export async function appFixture(app, setup, action, workspaceFixture = false, o
     await measure(timings, 'backendReady', () => start(binary, [], { cwd: appDir, env: { ...backendEnv, DATABASE_DRIVER: 'sqlite', SQLITE_PATH: join(dir, 'app.db'), STORAGE_DRIVER: 'local', STORAGE_LOCAL_PATH: join(dir, 'files'), HTTP_ADDRESS: `127.0.0.1:${backendPort}`, HTTP_SECURE: 'false', HTTP_REQUESTS_PER_MINUTE: '10000', HTTP_AUTH_REQUESTS_PER_MINUTE: '1000', MULTI_WORKSPACE_ENABLED: 'true', APP_PUBLIC_URL: origin, BOOTSTRAP_SETUP_TOKEN: setup ? 'setup-test-token' : '', BOOTSTRAP_ADMIN_EMAIL: setup ? '' : owner, BOOTSTRAP_ADMIN_PASSWORD: setup ? '' : password, BOOTSTRAP_ADMIN_WORKSPACE: setup ? '' : 'Browser fixture', ...(workspaceFixture ? { BROWSER_TEST_CA: caFile, GODEBUG: 'x509usefallbackroots=1', ENCRYPTION_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=' } : {}), ...(options.env || {}) } }, `${backend}/health/ready`, processes))
     if (workspaceFixture) await measure(timings, 'seed', () => run(seedBinary, [join(dir, 'app.db'), 'member']))
     if (typeof options.wrapBackend === 'function') backend = options.wrapBackend(backend)
-    await measure(timings, 'frontendReady', () => start(join(appDir, 'frontend/node_modules/.bin/vite'), ['--host', '127.0.0.1', '--port', String(frontendPort), '--strictPort', '--bypass-lock'], { cwd: join(appDir, 'frontend'), env: { ...common, PRIVATE_UI_API_URL: backend, GO_UI_API_URL: backend, PUBLIC_ORIGIN: origin } }, `${origin}/${setup ? 'setup' : 'login'}`, processes))
+    const frontendDir = join(appDir, 'frontend')
+    const viteArgs = ['--host', '127.0.0.1', '--port', String(frontendPort), '--strictPort', '--bypass-lock']
+    if (!shared) {
+      // Use a private cache within Vite's normal filesystem boundary, not the checkout's dev cache.
+      const cache = sourceOverlay
+        ? overlayViteCache = await prepareRootViteCache()
+        : rootViteCache ??= await prepareRootViteCache()
+      viteArgs.push('--config', join(cache, 'vite.config.mjs'))
+    }
+    await measure(timings, 'frontendReady', () => start(join(frontendDir, 'node_modules/.bin/vite'), viteArgs, { cwd: frontendDir, env: { ...common, PRIVATE_UI_API_URL: backend, GO_UI_API_URL: backend, PUBLIC_ORIGIN: origin } }, `${origin}/${setup ? 'setup' : 'login'}`, processes))
     await measure(timings, 'journey', () => action(origin, join(dir, 'app.db'), smtpPort))
   } finally {
     console.log('SSR fixture phases (ms)', JSON.stringify({ app, capabilities, workspaceFixture, ...timings }))
     await stop(processes)
-    await rm(dir, { recursive: true, force: true })
+    if (overlayViteCache) await rm(overlayViteCache, { recursive: true, force: true })
+    if (dir) await rm(dir, { recursive: true, force: true })
+    fixtureActive = false
   }
 }
 
@@ -310,9 +338,9 @@ export async function teardownHarness() {
     state.browser = undefined
     generatedApps.clear()
     try {
-      if (temp) await rm(temp, { recursive: true, force: true })
+      await Promise.all([temp, rootViteCache].filter(Boolean).map(dir => rm(dir, { recursive: true, force: true })))
     } finally {
-      temp = undefined
+      temp = rootViteCache = undefined
       releaseBrowserLock?.()
       releaseBrowserLock = undefined
     }
