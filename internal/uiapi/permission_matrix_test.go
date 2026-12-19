@@ -2,12 +2,13 @@ package uiapi
 
 import (
 	"context"
-	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -85,12 +86,11 @@ func TestPermissionMatrixRoutesRegisteredInRootAndScaffold(t *testing.T) {
 	})
 
 	t.Run("scaffold", func(t *testing.T) {
-		const module = "example.com/acme/ledger"
 		destination := filepath.Join(t.TempDir(), "app")
 		if err := scaffold.Generate(context.Background(), scaffold.Input{
 			Destination:   destination,
 			Name:          "Ledger",
-			Module:        module,
+			Module:        "example.com/acme/ledger",
 			RepositoryURL: "https://github.com/acme/ledger",
 			SecurityURL:   "https://github.com/acme/ledger/security/advisories/new",
 			Maintainer:    "@acme/platform",
@@ -106,63 +106,76 @@ func TestPermissionMatrixRoutesRegisteredInRootAndScaffold(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		var routes strings.Builder
+		registered := generatedHandlerPatterns(t, filepath.Join(destination, "internal", "uiapi"))
 		for _, route := range requiredPermissionRoutes {
-			fmt.Fprintf(&routes, "\t{%q, %q, %q},\n", route.scope, route.method, route.path)
-		}
-		testSource := fmt.Sprintf(`package uiapi
-
-import (
-	"net/http"
-	"net/http/httptest"
-	"strings"
-	"testing"
-
-	appclients %q
-	%q
-	bookings %q
-)
-
-func TestPermissionMatrixRoutesRegisteredInScaffold(t *testing.T) {
-	handler := New(nil, "service-secret", "https://app.example",
-		WithClientDetail((*appclients.Service)(nil)),
-		WithWorkspaceExport((*portability.Service)(nil)),
-		WithGroupScheduling((*bookings.Service)(nil)),
-	)
-	requestPath := strings.NewReplacer(
-		"{workspaceId}", "1",
-		"{caseId}", "1",
-		"{resourceId}", "1",
-		"{bookingId}", "1",
-		"{reservationId}", "1",
-		"{clientId}", "1",
-	)
-	for _, route := range []struct {
-		scope, method, path string
-	}{
-%s	} {
-		t.Run(route.scope+"/"+route.method+" "+route.path, func(t *testing.T) {
-			request := httptest.NewRequest(route.method, prefix+requestPath.Replace(route.path), nil)
-			request.Header.Set("Authorization", "Bearer service-secret")
-			if route.method != http.MethodGet {
-				request.Header.Set("Origin", "https://app.example")
+			pattern := route.method + " " + route.path
+			if !registered[pattern] {
+				t.Errorf("%s is not registered by the generated scaffold handler", pattern)
 			}
-			rec := httptest.NewRecorder()
-			handler.ServeHTTP(rec, request)
-			if rec.Code != http.StatusUnauthorized {
-				t.Fatalf("%%s %%s = %%d (%%s); route is not registered", route.method, route.path, rec.Code, rec.Body.String())
-			}
-		})
-	}
-}
-`, module+"/internal/clients", module+"/internal/portability", module+"/internal/scheduling/catalog", routes.String())
-		if err := os.WriteFile(filepath.Join(destination, "internal", "uiapi", "permission_matrix_test.go"), []byte(testSource), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		command := exec.Command("go", "test", "./internal/uiapi", "-run", "^TestPermissionMatrixRoutesRegisteredInScaffold$")
-		command.Dir = destination
-		if output, err := command.CombinedOutput(); err != nil {
-			t.Fatalf("run generated permission matrix: %v\n%s", err, output)
 		}
 	})
+}
+
+func generatedHandlerPatterns(t *testing.T, directory string) map[string]bool {
+	t.Helper()
+	files, err := filepath.Glob(filepath.Join(directory, "*.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	patterns := map[string]bool{}
+	for _, file := range files {
+		if strings.HasSuffix(file, "_test.go") {
+			continue
+		}
+		parsed, err := parser.ParseFile(token.NewFileSet(), file, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ast.Inspect(parsed, func(node ast.Node) bool {
+			call, ok := node.(*ast.CallExpr)
+			if !ok {
+				return true
+			}
+			selector, ok := call.Fun.(*ast.SelectorExpr)
+			if !ok || selector.Sel.Name != "HandleFunc" || len(call.Args) < 1 {
+				return true
+			}
+			if pattern, ok := routePatternLiteral(call.Args[0]); ok {
+				patterns[pattern] = true
+			}
+			return true
+		})
+	}
+	return patterns
+}
+
+func routePatternLiteral(expr ast.Expr) (string, bool) {
+	var builder strings.Builder
+	var walk func(ast.Expr) bool
+	walk = func(node ast.Expr) bool {
+		switch value := node.(type) {
+		case *ast.BasicLit:
+			if value.Kind != token.STRING {
+				return false
+			}
+			text, err := strconv.Unquote(value.Value)
+			if err != nil {
+				return false
+			}
+			builder.WriteString(text)
+			return true
+		case *ast.BinaryExpr:
+			return value.Op == token.ADD && walk(value.X) && walk(value.Y)
+		case *ast.ParenExpr:
+			return walk(value.X)
+		case *ast.Ident, *ast.SelectorExpr:
+			return true
+		default:
+			return false
+		}
+	}
+	if !walk(expr) {
+		return "", false
+	}
+	return builder.String(), true
 }

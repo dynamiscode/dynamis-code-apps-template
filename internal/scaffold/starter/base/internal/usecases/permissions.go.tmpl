@@ -55,12 +55,15 @@ func (r *Registry) DeclarePermission(declaration identity.PermissionDeclaration)
 	}
 	if existing, ok := r.declared[declaration.Permission]; ok {
 		if samePermissionDeclaration(existing, declaration) {
-			return fmt.Errorf("duplicate permission declaration %q", declaration.Permission)
+			return newPermissionError(ErrDuplicatePermissionDeclaration, PermissionCodeDuplicateDeclaration,
+				fmt.Sprintf("duplicate permission declaration %q", declaration.Permission))
 		}
-		return fmt.Errorf("conflicting permission declaration %q: already declared with different metadata", declaration.Permission)
+		return newPermissionError(ErrConflictingPermissionDeclaration, PermissionCodeConflictDeclared,
+			fmt.Sprintf("conflicting permission declaration %q: already declared with different metadata", declaration.Permission))
 	}
 	if fallback, ok := identity.LookupPermission(declaration.Permission); ok && !samePermissionDeclaration(fallback, declaration) {
-		return fmt.Errorf("conflicting permission declaration %q: metadata differs from identity declaration", declaration.Permission)
+		return newPermissionError(ErrConflictingPermissionDeclaration, PermissionCodeConflictIdentity,
+			fmt.Sprintf("conflicting permission declaration %q: metadata differs from identity declaration", declaration.Permission))
 	}
 	declaration.SupportedConditions = append([]identity.RoleCondition(nil), declaration.SupportedConditions...)
 	r.declared[declaration.Permission] = declaration
@@ -70,27 +73,34 @@ func (r *Registry) DeclarePermission(declaration identity.PermissionDeclaration)
 
 func validatePermissionDeclaration(declaration identity.PermissionDeclaration) error {
 	if strings.TrimSpace(string(declaration.Permission)) == "" {
-		return fmt.Errorf("permission declaration requires a permission")
+		return newPermissionError(ErrInvalidPermissionDeclaration, PermissionCodePermissionRequired,
+			"permission declaration requires a permission")
 	}
 	if strings.TrimSpace(declaration.Group) == "" {
-		return fmt.Errorf("permission declaration %q requires a group", declaration.Permission)
+		return newPermissionError(ErrInvalidPermissionDeclaration, PermissionCodeGroupRequired,
+			fmt.Sprintf("permission declaration %q requires a group", declaration.Permission))
 	}
 	if strings.TrimSpace(declaration.Action) == "" {
-		return fmt.Errorf("permission declaration %q requires an action", declaration.Permission)
+		return newPermissionError(ErrInvalidPermissionDeclaration, PermissionCodeActionRequired,
+			fmt.Sprintf("permission declaration %q requires an action", declaration.Permission))
 	}
 	if want := identity.Permission(declaration.Group + ":" + declaration.Action); declaration.Permission != want {
-		return fmt.Errorf("permission declaration %q must equal group:action %q", declaration.Permission, want)
+		return newPermissionError(ErrInvalidPermissionDeclaration, PermissionCodeIdentityMismatch,
+			fmt.Sprintf("permission declaration %q must equal group:action %q", declaration.Permission, want))
 	}
 	seen := make(map[identity.RoleCondition]bool, len(declaration.SupportedConditions))
 	for _, condition := range declaration.SupportedConditions {
 		if strings.TrimSpace(string(condition)) == "" {
-			return fmt.Errorf("permission declaration %q has an empty supported condition", declaration.Permission)
+			return newPermissionError(ErrInvalidPermissionDeclaration, PermissionCodeConditionEmpty,
+				fmt.Sprintf("permission declaration %q has an empty supported condition", declaration.Permission))
 		}
 		if !identity.ValidRoleCondition(condition) {
-			return fmt.Errorf("permission declaration %q has unsupported condition %q", declaration.Permission, condition)
+			return newPermissionError(ErrInvalidPermissionDeclaration, PermissionCodeConditionUnsupported,
+				fmt.Sprintf("permission declaration %q has unsupported condition %q", declaration.Permission, condition))
 		}
 		if seen[condition] {
-			return fmt.Errorf("permission declaration %q duplicates supported condition %q", declaration.Permission, condition)
+			return newPermissionError(ErrInvalidPermissionDeclaration, PermissionCodeConditionDuplicate,
+				fmt.Sprintf("permission declaration %q duplicates supported condition %q", declaration.Permission, condition))
 		}
 		seen[condition] = true
 	}

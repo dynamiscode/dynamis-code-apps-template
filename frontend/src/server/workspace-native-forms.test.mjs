@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, mock, test } from 'bun:test'
+import { afterAll, beforeEach, describe, expect, mock, test } from 'bun:test'
 
 const cookies = { '__Host-session': 'session', '__Host-csrf': 'token' }
 const calls = []
@@ -7,44 +7,28 @@ let allowed = true
 let transactionRevision = 2
 let transactionNote = ''
 let concurrentUpdate = false
+process.env.PUBLIC_ORIGIN = 'https://example.test'
+process.env.PRIVATE_UI_API_URL = 'https://private-ui.example.test'
+process.env.PRIVATE_UI_SERVICE_CREDENTIAL = 'service-credential'
+const problem = (status, code) =>
+  Response.json({ code, detail: 'Invalid entry' }, { status, headers: { 'content-type': 'application/problem+json' } })
 mock.module('@tanstack/react-start', () => ({ createServerOnlyFn: (handler) => handler }))
 mock.module('@tanstack/react-start/server', () => ({ getCookies: () => cookies }))
 mock.module('./session', () => ({ clearSessionCookies: () => undefined }))
-mock.module('./private-ui', () => { const mocked = {
-  publicOrigin: 'https://example.test',
-  secureCookies: true,
-  sessionCookieName: '__Host-session',
-  csrfCookieName: '__Host-csrf',
-  setupCsrfCookieName: '__Host-setup-csrf',
-  mfaChallengeCookieName: '__Host-mfa-challenge',
-  mfaCsrfCookieName: '__Host-mfa-csrf',
-  invitationHandoffCookieName: '__Host-invitation-handoff',
-  invitationHandoffBindingCookieName: '__Host-invitation-handoff-binding',
-  managedInvitationHandoffCookieName: '__Host-managed_invitation_handoff',
-  managedInvitationBindingCookieName: '__Host-managed_invitation_binding',
-  oidcFlowCookieName: 'oidc_flow',
-  oidcBrowserCookieName: 'oidc_browser',
-  oidcStateCookieName: 'oidc_state',
-  oidcVerifierCookieName: 'oidc_verifier',
-  oidcNonceCookieName: 'oidc_nonce',
-  oidcReturnCookieName: 'oidc_return',
-  ownershipReauthCookieName: 'ownership_reauth',
-  oidcFlowCookieNames: ['oidc_flow', 'oidc_browser', 'oidc_state', 'oidc_verifier', 'oidc_nonce', 'oidc_return'],
-  readProblem: async (response) => response.json(),
-  clearSessionOn401: (response, clear) => { if (response?.status !== 401) return false; clear(); return true },
-  privateUIFetch: async (request) => {
-    calls.push(request)
-    if (request.method === 'POST') {
-      if (postStatus === 409 && concurrentUpdate) { transactionRevision += 1; transactionNote = `Concurrent update ${transactionRevision}` }
-      return postStatus === 201 ? Response.json({ ok: true }, { status: 201 }) : Response.json({ code: postStatus === 409 ? 'edit-conflict' : 'invalid', detail: 'Invalid entry' }, { status: postStatus })
-    }
-    if (request.path.endsWith('/catalog')) return Response.json({ catalogEnabled: true, canCreate: allowed, currencies: [{ code: 'USD', decimals: 2, default: true }] })
-    if (request.path.endsWith('/scheduling/context')) return Response.json({ schedulingEnabled: true, canCreateResource: allowed, members: [] })
-    return Response.json({ canCreate: allowed, locale: 'en', today: '2026-12-10', currencies: [{ code: 'USD', usable: true }], methods: [{ id: 'cash', name: 'Cash', enabled: true }], categories: [], clientOptions: [], clientPage: 1, clientTotal: 0, detail: { id: 'entry-1', revision: transactionRevision, direction: 'in', amountMinor: 1250, amountMinorExact: '1250', amountFormatted: '$12.50', currency: 'USD', paymentMethod: 'cash', description: 'Original', clientId: '', categoryId: '', note: transactionNote, occurredOn: '2026-12-10', refundOfEntryId: '', voidedAt: '', canUpdate: allowed, canVoid: allowed } })
-  },
+const originalFetch = globalThis.fetch
+globalThis.fetch = async (url, options = {}) => {
+  const parsed = new URL(url)
+  const request = { path: `${parsed.pathname}${parsed.search}`, method: options.method ?? 'GET', body: options.body }
+  calls.push(request)
+  if (request.method === 'POST') {
+    if (postStatus === 409 && concurrentUpdate) { transactionRevision += 1; transactionNote = `Concurrent update ${transactionRevision}` }
+    return postStatus === 201 ? Response.json({ ok: true }, { status: 201 }) : problem(postStatus, postStatus === 409 ? 'edit-conflict' : 'invalid')
   }
-  mocked.fetchAuthed = (context, input) => mocked.privateUIFetch({ path: input.path, method: input.method, session: context?.session, origin: context?.origin, requestId: context?.requestId, csrf: input.csrf, signal: input.signal, body: input.body === undefined || typeof input.body === 'string' ? input.body : JSON.stringify(input.body) })
-  return mocked })
+  if (request.path.endsWith('/catalog')) return Response.json({ catalogEnabled: true, canCreate: allowed, currencies: [{ code: 'USD', decimals: 2, default: true }] })
+  if (request.path.endsWith('/scheduling/context')) return Response.json({ schedulingEnabled: true, canCreateResource: allowed, members: [] })
+  return Response.json({ canCreate: allowed, locale: 'en', today: '2026-12-10', currencies: [{ code: 'USD', usable: true }], methods: [{ id: 'cash', name: 'Cash', enabled: true }], categories: [], clientOptions: [], clientPage: 1, clientTotal: 0, detail: { id: 'entry-1', revision: transactionRevision, direction: 'in', amountMinor: 1250, amountMinorExact: '1250', amountFormatted: '$12.50', currency: 'USD', paymentMethod: 'cash', description: 'Original', clientId: '', categoryId: '', note: transactionNote, occurredOn: '2026-12-10', refundOfEntryId: '', voidedAt: '', canUpdate: allowed, canVoid: allowed } })
+}
+afterAll(() => { globalThis.fetch = originalFetch })
 
 // Dynamic imports let the native handlers see the mocked request boundary.
 const { handleCatalogCreate } = await import('./catalog-native')

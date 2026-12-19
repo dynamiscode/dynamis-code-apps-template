@@ -9,23 +9,15 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
-
-	"golang.org/x/tools/go/packages"
 )
 
 // This review covers the replay mechanism, not the producer behind next.
 // Related route/consumer and dependency checks must still close that edge.
 func TestTransportReviewExistingTimeoutReplay(t *testing.T) {
-	packagesFound, err := packages.Load(&packages.Config{
-		Dir: "../../..", Mode: packages.NeedName | packages.NeedSyntax | packages.NeedTypes |
-			packages.NeedTypesInfo | packages.NeedCompiledGoFiles | packages.NeedModule,
-	}, "./internal/httpapi")
-	if err != nil || len(packagesFound) != 1 {
-		t.Fatalf("load HTTP API package: %v", err)
-	}
-	pkg := packagesFound[0]
-	if len(pkg.Errors) != 0 || pkg.Module == nil {
-		t.Fatalf("type check HTTP API package: %v", pkg.Errors)
+	fixture := loadProductionGoFixture(t)
+	pkg := fixture.packageByPath(t, fixture.module+"/internal/httpapi")
+	if pkg.Module == nil {
+		t.Fatal("load HTTP API package: package has no module")
 	}
 	want := map[string]string{
 		"bufferedResponse":             "a01ef61694d9e40a551d818eeceb91df27162ded0ba7521cc9e0f62192de9024",

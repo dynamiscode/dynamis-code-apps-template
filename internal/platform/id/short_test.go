@@ -28,7 +28,7 @@ func TestTypeRegistryCodesAreUniqueAndNonEmpty(t *testing.T) {
 func TestCodecRoundTripsEachTypeCode(t *testing.T) {
 	t.Parallel()
 
-	values := []uint64{0, 1, 42, 1 << 20, math.MaxUint64}
+	values := []uint64{0, 1, 42, 1 << 20, 1 << 40, math.MaxUint64}
 	for _, code := range TypeCodes() {
 		codec, err := NewCodec(code, "")
 		if err != nil {
@@ -151,7 +151,7 @@ func TestDecodeRejectsSubMinimumAndInvalidCharacters(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewCodec error = %v", err)
 	}
-	for _, input := range []string{"", "1", "22", "222", "0000", "iiii", "ABCD", "abc!"} {
+	for _, input := range []string{"", "1", "22", "222", "0000", "NOT-VALID", "iiii", "ABCD", "abc!"} {
 		if _, err := codec.Decode(input); !errors.Is(err, ErrInvalidID) {
 			t.Fatalf("Decode(%q) error = %v, want ErrInvalidID", input, err)
 		}
@@ -256,48 +256,28 @@ func TestSeededCodecRoundTripsAndRejectsNonCanonicalInput(t *testing.T) {
 	}
 }
 
-func TestRegistryNamesEveryWebhookAndJobType(t *testing.T) {
+func TestRegistryContainsRequiredTypeCodes(t *testing.T) {
 	t.Parallel()
 
-	registered := make(map[TypeCode]bool)
-	for _, code := range TypeCodes() {
-		registered[code] = true
-	}
-	for _, code := range []TypeCode{TypeWebhook, TypeWebhookDelivery, TypeWebhookEvent, TypeJob} {
-		if !registered[code] {
-			t.Fatalf("type code %q is not in the registry", code)
-		}
-	}
-}
-
-func TestRegistryNamesItemEvents(t *testing.T) {
-	t.Parallel()
-
-	if TypeItemEvent != "item_event" {
-		t.Fatalf("TypeItemEvent = %q", TypeItemEvent)
-	}
-	for _, code := range TypeCodes() {
-		if code == TypeItemEvent {
-			return
-		}
-	}
-	t.Fatal("item_event is not in the registry")
-}
-
-func TestRegistryNamesClientTypeCodes(t *testing.T) {
-	t.Parallel()
-
-	want := map[TypeCode]string{
-		TypeClient:            "client",
-		TypeClientField:       "client_field",
-		TypeClientFieldOption: "client_field_option",
-		TypeClientEvent:       "client_event",
+	required := map[TypeCode]string{
+		TypeWebhook:              "webhook",
+		TypeWebhookDelivery:      "webhook_delivery",
+		TypeWebhookEvent:         "webhook_event",
+		TypeJob:                  "job",
+		TypeItemEvent:            "item_event",
+		TypeClient:               "client",
+		TypeClientField:          "client_field",
+		TypeClientFieldOption:    "client_field_option",
+		TypeClientEvent:          "client_event",
+		TypeNotification:         "notification",
+		TypeTransactionsEntry:    "transactions_entry",
+		TypeTransactionsCategory: "transactions_category",
 	}
 	registered := make(map[TypeCode]bool)
 	for _, code := range TypeCodes() {
 		registered[code] = true
 	}
-	for constant, value := range want {
+	for constant, value := range required {
 		if string(constant) != value {
 			t.Fatalf("type code constant = %q, want %q", constant, value)
 		}

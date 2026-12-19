@@ -71,16 +71,37 @@ func TestOwnershipAcceptanceCompetesWithRemoval(t *testing.T) {
 		t.Fatal(err)
 	}
 	var wg sync.WaitGroup
+	results := make([]error, 2)
 	wg.Add(2)
 	go func() {
 		defer wg.Done()
-		_ = service.AcceptOwnershipTransfer(ctx, targetSession, bootstrap.WorkspaceID, OwnershipReauthentication{Password: "user-long-password"}, AuditContext{})
+		results[0] = service.AcceptOwnershipTransfer(ctx, targetSession, bootstrap.WorkspaceID, OwnershipReauthentication{Password: "user-long-password"}, AuditContext{})
 	}()
-	go func() { defer wg.Done(); _ = service.RemoveMember(ctx, owner, member, AuditContext{}) }()
+	go func() {
+		defer wg.Done()
+		results[1] = service.RemoveMember(ctx, owner, member, AuditContext{})
+	}()
 	wg.Wait()
+	if results[0] != nil && !errors.Is(results[0], ErrInvalidOwnershipTransfer) && !isConcurrentWriteConflict(results[0]) {
+		t.Fatalf("accept error = %v", results[0])
+	}
+	if results[1] != nil && !errors.Is(results[1], ErrLastOwner) && !isConcurrentWriteConflict(results[1]) {
+		t.Fatalf("remove error = %v", results[1])
+	}
+	if (results[0] == nil) == (results[1] == nil) {
+		t.Fatalf("expected exactly one side to win: accept=%v remove=%v", results[0], results[1])
+	}
 	var owners int
-	if err := db.QueryRow(`SELECT COUNT(*) FROM workspace_members WHERE workspace_id = ? AND role = 'owner'`, bootstrap.WorkspaceID).Scan(&owners); err != nil || owners != 1 {
+	var ownerID UserID
+	if err := db.QueryRow(`SELECT COUNT(*), COALESCE(MAX(user_id), 0) FROM workspace_members WHERE workspace_id = ? AND role = 'owner'`, bootstrap.WorkspaceID).Scan(&owners, &ownerID); err != nil || owners != 1 {
 		t.Fatalf("owners = %d, %v", owners, err)
+	}
+	expectedOwner := bootstrap.UserID
+	if results[0] == nil {
+		expectedOwner = target
+	}
+	if ownerID != expectedOwner {
+		t.Fatalf("owner = %d, want %d (accept=%v remove=%v)", ownerID, expectedOwner, results[0], results[1])
 	}
 }
 

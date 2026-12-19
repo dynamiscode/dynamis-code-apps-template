@@ -6,6 +6,7 @@ test('density remains usable when storage rejects writes and recovers when write
   const previousWindow = globalThis.window
   let stored = 'comfortable'
   let blocked = true
+  let writes = 0
   const events = []
   globalThis.window = {
     localStorage: {
@@ -13,6 +14,7 @@ test('density remains usable when storage rejects writes and recovers when write
       setItem: (_key, value) => {
         if (blocked) throw new Error('Storage denied')
         stored = value
+        writes += 1
       },
     },
     dispatchEvent: (event) => events.push(event.type),
@@ -22,9 +24,10 @@ test('density remains usable when storage rejects writes and recovers when write
     assert.equal(readStoredTableDensity(), 'compact')
     assert.equal(stored, 'comfortable')
     blocked = false
-    storeTableDensity('comfortable')
-    assert.equal(readStoredTableDensity(), 'comfortable')
-    assert.equal(stored, 'comfortable')
+    storeTableDensity('compact')
+    assert.equal(readStoredTableDensity(), 'compact')
+    assert.equal(stored, 'compact')
+    assert.equal(writes, 1)
     assert.deepEqual(events, ['dyco-density-change', 'dyco-density-change'])
   } finally {
     globalThis.window = previousWindow

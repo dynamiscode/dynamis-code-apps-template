@@ -12,6 +12,7 @@ const mocks = `
 const read = () => window.__fixture
 export const loadAssistantContext = async () => ({ status: 'ok', context: read().context, csrf: 'csrf' })
 export const loadAssistantConversation = async () => ({ status: 'ok', view: read().view, csrf: 'csrf' })
+export const listAssistantConversations = async () => ({ status: 'ok', conversations: [], total: 0, page: 1, limit: 20, csrf: 'csrf' })
 export const loadAssistantToolDetail = async () => ({ status: 'ok', detail: { callId: 'c', toolName: 't', title: 'T', status: 'completed', summary: '', arguments: {}, createdAt: 't', updatedAt: 't' } })
 export const resolveAssistantReferences = async () => ({ status: 'ok', references: [], csrf: 'csrf' })
 export const decideAssistantApproval = async () => ({ status: 200, view: read().view, conversation: null, problem: null })

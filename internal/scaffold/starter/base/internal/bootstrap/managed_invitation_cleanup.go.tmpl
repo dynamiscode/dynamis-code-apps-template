@@ -8,7 +8,32 @@ import (
 	"{{.Module}}/internal/identity"
 )
 
-func startManagedInvitationCleanup(parent context.Context, service *identity.Service) func() {
+type managedInvitationCleanupOptions struct {
+	now  func() time.Time
+	wait func(context.Context, time.Duration) bool
+}
+
+func waitForManagedInvitationCleanup(ctx context.Context, delay time.Duration) bool {
+	timer := time.NewTimer(delay)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return false
+	case <-timer.C:
+		return true
+	}
+}
+
+func startManagedInvitationCleanup(parent context.Context, service *identity.Service, options ...managedInvitationCleanupOptions) func() {
+	opts := managedInvitationCleanupOptions{now: time.Now, wait: waitForManagedInvitationCleanup}
+	if len(options) > 0 {
+		if options[0].now != nil {
+			opts.now = options[0].now
+		}
+		if options[0].wait != nil {
+			opts.wait = options[0].wait
+		}
+	}
 	ctx, cancel := context.WithCancel(parent)
 	done := make(chan struct{})
 	go func() {
@@ -23,15 +48,13 @@ func startManagedInvitationCleanup(parent context.Context, service *identity.Ser
 				if ctx.Err() == nil {
 					slog.ErrorContext(ctx, "find next managed invitation expiry", "error", err)
 				}
-			} else if !next.IsZero() && time.Until(next) < delay {
-				delay = max(0, time.Until(next))
+			} else if !next.IsZero() {
+				if remaining := next.Sub(opts.now()); remaining < delay {
+					delay = max(0, remaining)
+				}
 			}
-			timer := time.NewTimer(delay)
-			select {
-			case <-ctx.Done():
-				timer.Stop()
+			if !opts.wait(ctx, delay) {
 				return
-			case <-timer.C:
 			}
 		}
 	}()

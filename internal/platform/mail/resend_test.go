@@ -3,9 +3,11 @@ package mail
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -94,8 +96,11 @@ func TestResendRejectedKeyIsReportedWithoutEchoingBody(t *testing.T) {
 		t.Fatal(err)
 	}
 	err = sender.Send(context.Background(), "invitee@example.com", "s", "b")
-	if err == nil || err.Error() != "Resend rejected the message" {
-		t.Fatalf("Send() error = %v", err)
+	if !errors.Is(err, ErrResendRejected) {
+		t.Fatalf("Send() error = %v, want ErrResendRejected", err)
+	}
+	if strings.Contains(err.Error(), "re_secret") {
+		t.Fatalf("Send() error echoed body: %v", err)
 	}
 }
 

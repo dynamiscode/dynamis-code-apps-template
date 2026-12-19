@@ -31,6 +31,22 @@ func TestPriceRevisionPostgres(t *testing.T) {
 	testPriceRevision(t, testdb.Postgres(t), config.Postgres)
 }
 
+func rollbackCatalogTx(t *testing.T, tx *sql.Tx) {
+	t.Helper()
+	if err := tx.Rollback(); err != nil && !errors.Is(err, sql.ErrTxDone) {
+		t.Fatalf("rollback: %v", err)
+	}
+}
+
+func isCatalogConcurrentWriteConflict(err error) bool {
+	var state interface{ SQLState() string }
+	if errors.As(err, &state) && (state.SQLState() == "40001" || state.SQLState() == "40P01") {
+		return true
+	}
+	var sqliteError interface{ Code() int }
+	return errors.As(err, &sqliteError) && (sqliteError.Code()&255 == 5 || sqliteError.Code()&255 == 6)
+}
+
 func testPriceRevision(t *testing.T, db *sql.DB, driver config.DatabaseDriver) {
 	t.Helper()
 	ctx := context.Background()
@@ -97,7 +113,7 @@ func testPriceRevision(t *testing.T, db *sql.DB, driver config.DatabaseDriver) {
 	if staleErr == nil {
 		t.Fatal("stale snapshot update unexpectedly succeeded")
 	}
-	_ = tx.Rollback()
+	rollbackCatalogTx(t, tx)
 	if err := service.UpdatePriceAtRevision(ctx, actor, owner.WorkspaceID, entry.ID, price.ID, changed, snapshot); !errors.Is(err, ErrConflict) {
 		t.Fatalf("legacy update conflict: %v", err)
 	}
@@ -143,13 +159,17 @@ func testPriceRevision(t *testing.T, db *sql.DB, driver config.DatabaseDriver) {
 		t.Fatal(err)
 	}
 	result, deleteRaceErr := tx.ExecContext(ctx, `UPDATE catalog_prices SET variant = 'Stale' WHERE id = $1 AND EXISTS (SELECT 1 FROM catalog_price_revision_seeds WHERE price_id = $1 AND revision = $2)`, price.ID, snapshot)
-	if deleteRaceErr == nil {
+	if deleteRaceErr != nil {
+		if !isCatalogConcurrentWriteConflict(deleteRaceErr) {
+			t.Fatalf("stale update after delete: %v", deleteRaceErr)
+		}
+	} else {
 		affected, err := result.RowsAffected()
 		if err != nil || affected != 0 {
 			t.Fatalf("stale update after delete: rows=%d err=%v", affected, err)
 		}
 	}
-	_ = tx.Rollback()
+	rollbackCatalogTx(t, tx)
 	if err := service.UpdatePriceAtRevision(ctx, actor, owner.WorkspaceID, entry.ID, price.ID, changed, oldRevision); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("deleted price edit: %v", err)
 	}

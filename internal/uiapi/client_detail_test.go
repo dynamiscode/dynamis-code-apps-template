@@ -415,20 +415,24 @@ func TestClientDetailMutations(t *testing.T) {
 	if badEmail.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("bad email update = %d: %s", badEmail.Code, badEmail.Body.String())
 	}
-	_ = json.Unmarshal(badEmail.Body.Bytes(), &problem)
-	if problem.Fields["email"] == "" {
-		t.Fatalf("bad email problem = %+v", problem)
+	var badEmailProblem clientDetailProblem
+	if err := json.Unmarshal(badEmail.Body.Bytes(), &badEmailProblem); err != nil {
+		t.Fatalf("bad email body: %v %s", err, badEmail.Body.String())
+	}
+	if badEmailProblem.Fields["email"] == "" {
+		t.Fatalf("bad email problem = %+v", badEmailProblem)
 	}
 	updated := f.request(http.MethodPost, f.path(), fmt.Sprintf(`{"version":%d,"displayName":"Ada L.","email":"ada@example.com","phone":"9","notes":"edited"}`, version), f.secret, f.csrf)
 	if updated.Code != http.StatusOK {
 		t.Fatalf("update = %d: %s", updated.Code, updated.Body.String())
 	}
-	var updatedBody struct {
+	type clientDetailVersionBody struct {
 		Client struct {
 			DisplayName string `json:"displayName"`
 			Version     int64  `json:"version"`
 		} `json:"client"`
 	}
+	var updatedBody clientDetailVersionBody
 	if err := json.Unmarshal(updated.Body.Bytes(), &updatedBody); err != nil {
 		t.Fatal(err)
 	}
@@ -450,14 +454,20 @@ func TestClientDetailMutations(t *testing.T) {
 	if inline.Code != http.StatusOK {
 		t.Fatalf("inline field = %d: %s", inline.Code, inline.Body.String())
 	}
-	_ = json.Unmarshal(inline.Body.Bytes(), &updatedBody)
+	updatedBody = clientDetailVersionBody{}
+	if err := json.Unmarshal(inline.Body.Bytes(), &updatedBody); err != nil {
+		t.Fatalf("inline field body: %v %s", err, inline.Body.String())
+	}
 	version = updatedBody.Client.Version
 
 	setValue := f.request(http.MethodPost, fmt.Sprintf("%s/values/%s", f.path(), field.ID.String()), fmt.Sprintf(`{"value":"Referral","version":%d}`, version), f.secret, f.csrf)
 	if setValue.Code != http.StatusOK {
 		t.Fatalf("set value = %d: %s", setValue.Code, setValue.Body.String())
 	}
-	_ = json.Unmarshal(setValue.Body.Bytes(), &updatedBody)
+	updatedBody = clientDetailVersionBody{}
+	if err := json.Unmarshal(setValue.Body.Bytes(), &updatedBody); err != nil {
+		t.Fatalf("set value body: %v %s", err, setValue.Body.String())
+	}
 	version = updatedBody.Client.Version
 	clearValue := f.request(http.MethodPost, fmt.Sprintf("%s/values/%s/clear", f.path(), field.ID.String()), fmt.Sprintf(`{"version":%d}`, version), f.secret, f.csrf)
 	if clearValue.Code != http.StatusOK {

@@ -3,6 +3,7 @@ package webhooks
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -160,8 +161,9 @@ func TestWebhookDeliveryAuditsAndStopsAfterRevocation(t *testing.T) {
 	if _, err := db.Exec(`ALTER TABLE webhook_deliveries DROP COLUMN payload`); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.deliverOne(ctx, owner.WorkspaceID, pending, 1); err == nil || err.Error() != "authorization-unavailable" {
-		t.Fatalf("revoked delivery error = %v", err)
+	var failure jobs.Failure
+	if err := s.deliverOne(ctx, owner.WorkspaceID, pending, 1); !errors.As(err, &failure) || failure.Category != "authorization-unavailable" {
+		t.Fatalf("revoked delivery error = %v, want jobs.Failure authorization-unavailable", err)
 	}
 	if calls != 1 {
 		t.Fatalf("external calls = %d, want 1", calls)

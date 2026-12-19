@@ -20,20 +20,22 @@ func inventoryWriterCapabilities(root string, reviews map[string]map[string]stri
 	if err != nil {
 		return nil, err
 	}
-	config := &packages.Config{
-		Dir:  absolute,
-		Mode: packages.NeedName | packages.NeedCompiledGoFiles | packages.NeedSyntax | packages.NeedTypes | packages.NeedTypesInfo,
-	}
-	loaded, err := packages.Load(config, "./...", "net/http")
+	loaded, err := loadTestPackages(absolute, packages.LoadAllSyntax|packages.NeedModule, "./...", "net/http")
 	if err != nil {
 		return nil, err
 	}
 	var writer *types.Interface
 	for _, pkg := range loaded {
+		if pkg == nil {
+			return nil, fmt.Errorf("nil package loaded")
+		}
 		if len(pkg.Errors) != 0 {
 			return nil, fmt.Errorf("load %s: %s", pkg.PkgPath, pkg.Errors[0])
 		}
 		if pkg.PkgPath == "net/http" {
+			if pkg.Types == nil {
+				return nil, fmt.Errorf("net/http lacks type information")
+			}
 			writer, _ = pkg.Types.Scope().Lookup("ResponseWriter").Type().Underlying().(*types.Interface)
 		}
 	}
@@ -42,15 +44,32 @@ func inventoryWriterCapabilities(root string, reviews map[string]map[string]stri
 	}
 	var rejected []string
 	for _, pkg := range loaded {
-		for i, file := range pkg.Syntax {
-			path, err := filepath.Rel(absolute, pkg.CompiledGoFiles[i])
+		if pkg.PkgPath == "net/http" {
+			continue
+		}
+		if pkg.TypesInfo == nil || pkg.Fset == nil {
+			return nil, fmt.Errorf("load %s: typed syntax unavailable", pkg.PkgPath)
+		}
+		for _, file := range pkg.Syntax {
+			if file == nil {
+				return nil, fmt.Errorf("load %s: nil syntax file", pkg.PkgPath)
+			}
+			position := pkg.Fset.Position(file.Pos())
+			if !position.IsValid() || position.Filename == "" {
+				return nil, fmt.Errorf("load %s: source position unavailable", pkg.PkgPath)
+			}
+			filename := position.Filename
+			if !filepath.IsAbs(filename) {
+				filename = filepath.Join(absolute, filename)
+			}
+			path, err := filepath.Rel(absolute, filename)
 			if err != nil {
 				return nil, err
 			}
 			if path == ".." || strings.HasPrefix(path, ".."+string(filepath.Separator)) || strings.HasSuffix(path, "_templ.go") {
 				continue
 			}
-			source, err := os.ReadFile(filepath.Join(absolute, path))
+			source, err := os.ReadFile(filename)
 			if err != nil {
 				return nil, err
 			}

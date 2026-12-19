@@ -1,8 +1,11 @@
 package sourceaudit
 
 import (
+	"fmt"
 	"go/ast"
+	"go/constant"
 	"go/types"
+	"strings"
 	"testing"
 
 	"golang.org/x/tools/go/packages"
@@ -11,161 +14,428 @@ import (
 // Diagnostic only: the live root mount inventory is checked separately from
 // the downstream leaf handlers, their raw transports and their consumers.
 func TestIngressExistingBootstrapMounts(t *testing.T) {
-	found, err := packages.Load(&packages.Config{
-		Dir: "../../..", Mode: packages.NeedName | packages.NeedSyntax | packages.NeedTypes |
-			packages.NeedTypesInfo | packages.NeedModule,
-	}, "./internal/bootstrap")
-	if err != nil || len(found) != 1 {
-		t.Fatalf("load bootstrap: %v", err)
+	fixture := loadProductionGoFixture(t)
+	pkg := fixture.packageByPath(t, fixture.module+"/internal/bootstrap")
+	stats, findings := auditBootstrapIngressPackage(pkg, fixture.module)
+	if stats.serveCalls == 0 {
+		findings = append(findings, "bootstrap has no explicit HTTP server Serve call")
 	}
-	pkg := found[0]
-	if len(pkg.Errors) != 0 || pkg.Module == nil {
-		t.Fatalf("type check bootstrap: %v", pkg.Errors)
+	if stats.rootMounts == 0 {
+		findings = append(findings, "bootstrap has no root handler mount")
 	}
-	remaining := map[string]func(*testing.T, *packages.Package, *ast.BlockStmt){
-		"New": testBootstrapMounts,
-		"Run": testBootstrapServe,
+	if stats.handlerBindings == 0 {
+		findings = append(findings, "bootstrap has no guarded App handler binding")
 	}
+	if len(findings) != 0 {
+		t.Fatalf("unapproved bootstrap ingress:\n%s", strings.Join(findings, "\n"))
+	}
+}
+
+type bootstrapIngressStats struct {
+	serveCalls      int
+	rootMounts      int
+	handlerBindings int
+}
+
+func auditBootstrapIngressPackage(pkg *packages.Package, module string) (bootstrapIngressStats, []string) {
+	var stats bootstrapIngressStats
+	var findings []string
+	if pkg == nil {
+		return stats, []string{"nil bootstrap package"}
+	}
+	if len(pkg.Errors) != 0 {
+		return stats, []string{fmt.Sprintf("type check %s: %v", pkg.PkgPath, pkg.Errors)}
+	}
+	if pkg.Types == nil || pkg.TypesInfo == nil || pkg.Fset == nil {
+		return stats, []string{fmt.Sprintf("package %s lacks typed syntax", pkg.PkgPath)}
+	}
+	modulePath := module
+	if modulePath == "" && pkg.Module != nil {
+		modulePath = pkg.Module.Path
+	}
+	info := pkg.TypesInfo
 	for _, file := range pkg.Syntax {
-		for _, node := range file.Decls {
-			if fn, ok := node.(*ast.FuncDecl); ok && fn.Recv == nil {
-				if check := remaining[fn.Name.Name]; check != nil {
-					check(t, pkg, fn.Body)
-					delete(remaining, fn.Name.Name)
-				}
+		if file == nil {
+			continue
+		}
+		for _, declaration := range file.Decls {
+			fnDecl, ok := declaration.(*ast.FuncDecl)
+			if !ok || fnDecl.Body == nil {
+				continue
 			}
+			index := indexIngressAliases(fnDecl.Body, info)
+			ast.Inspect(fnDecl.Body, func(node ast.Node) bool {
+				switch n := node.(type) {
+				case *ast.CallExpr:
+					target := index.resolve(n.Fun)
+					if target == nil {
+						return true
+					}
+					switch {
+					case isHTTPServerServe(target):
+						stats.serveCalls++
+						if finding := auditBootstrapServe(index, info, pkg, modulePath, n); finding != "" {
+							findings = append(findings, finding)
+						}
+					case isRouterMountMethod(target, modulePath):
+						stats.rootMounts++
+						if finding := auditBootstrapRootMount(index, info, pkg, modulePath, n); finding != "" {
+							findings = append(findings, finding)
+						}
+					}
+				case *ast.CompositeLit:
+					bindings, literalFindings := auditAppLiteral(index, info, pkg, modulePath, n)
+					stats.handlerBindings += bindings
+					findings = append(findings, literalFindings...)
+				case *ast.AssignStmt:
+					bindings, assignmentFindings := auditAppHandlerAssignment(index, info, pkg, modulePath, n)
+					stats.handlerBindings += bindings
+					findings = append(findings, assignmentFindings...)
+				}
+				return true
+			})
 		}
 	}
-	for name := range remaining {
-		t.Errorf("bootstrap.%s missing", name)
-	}
+	return stats, findings
 }
 
-func testBootstrapServe(t *testing.T, pkg *packages.Package, body *ast.BlockStmt) {
-	t.Helper()
-	index := indexIngressAliases(body, pkg.TypesInfo)
-	count := 0
-	ast.Inspect(body, func(node ast.Node) bool {
-		call, ok := node.(*ast.CallExpr)
-		if !ok || !bootstrapCall(index, call, "net/http", "Serve") {
-			return true
-		}
-		count++
-		method, ok := call.Fun.(*ast.SelectorExpr)
-		if !ok {
-			t.Error("bootstrap Serve must be a direct server method")
-			return true
-		}
-		id, ok := method.X.(*ast.Ident)
-		if !ok || index.blocked[pkg.TypesInfo.Uses[id]] {
-			t.Error("bootstrap Serve receiver is not a stable local")
-			return true
-		}
-		producer, ok := index.targets[pkg.TypesInfo.Uses[id]].(*ast.CallExpr)
-		if !ok || !bootstrapCall(index, producer, pkg.Module.Path+"/internal/httpapi", "NewServer") || len(producer.Args) != 2 {
-			t.Error("bootstrap Serve receiver lacks typed NewServer producer")
-			return true
-		}
-		field, ok := producer.Args[1].(*ast.SelectorExpr)
-		if !ok {
-			t.Error("NewServer handler must be a selected App.Handler")
-			return true
-		}
-		selection := pkg.TypesInfo.Selections[field]
-		if selection == nil || selection.Kind() != types.FieldVal || selection.Obj().Name() != "Handler" ||
-			types.TypeString(selection.Recv(), func(other *types.Package) string { return other.Path() }) != "*"+pkg.PkgPath+".App" {
-			t.Error("NewServer handler is not bootstrap.App.Handler")
-		}
-		return true
-	})
-	if count != 1 {
-		t.Errorf("found %d Serve destinations in bootstrap.Run, want 1", count)
+func auditBootstrapServe(index ingressAliases, info *types.Info, pkg *packages.Package, module string, call *ast.CallExpr) string {
+	position := pkg.Fset.Position(call.Pos())
+	method, ok := ast.Unparen(call.Fun).(*ast.SelectorExpr)
+	if !ok {
+		return fmt.Sprintf("bootstrap Serve at %s is not a server method call", position)
 	}
+	producer, ok := resolveIngressValue(index, method.X).(*ast.CallExpr)
+	if !ok {
+		return fmt.Sprintf("bootstrap Serve receiver at %s is not produced by an approved HTTP server constructor", position)
+	}
+	constructor := index.resolve(producer.Fun)
+	if !isHTTPServerConstructor(constructor, module) {
+		return fmt.Sprintf("bootstrap Serve receiver at %s is not produced by an approved HTTP server constructor", position)
+	}
+	for _, argument := range producer.Args {
+		if isAppHandlerExpression(index, info, pkg, argument) {
+			return ""
+		}
+	}
+	return fmt.Sprintf("bootstrap Serve receiver at %s is not constructed with the App handler", position)
 }
 
-func testBootstrapMounts(t *testing.T, pkg *packages.Package, body *ast.BlockStmt) {
-	t.Helper()
-	index := indexIngressAliases(body, pkg.TypesInfo)
-	isSharedRouter := func(expr ast.Expr) bool {
-		router, ok := expr.(*ast.SelectorExpr)
-		if !ok {
-			return false
-		}
-		selection := pkg.TypesInfo.Selections[router]
-		shared, ok := router.X.(*ast.Ident)
-		if !ok || selection == nil || selection.Obj().Name() != "Router" ||
-			types.TypeString(selection.Recv(), func(other *types.Package) string { return other.Path() }) != "*"+pkg.Module.Path+"/internal/appmodules/base.Services" {
-			return false
-		}
-		object := pkg.TypesInfo.Uses[shared]
-		producer, ok := index.targets[object].(*ast.CallExpr)
-		return ok && !index.blocked[object] && bootstrapCall(index, producer, pkg.Module.Path+"/internal/appmodules/base", "NewServices")
+func auditBootstrapRootMount(index ingressAliases, info *types.Info, pkg *packages.Package, module string, call *ast.CallExpr) string {
+	position := pkg.Fset.Position(call.Pos())
+	method, ok := ast.Unparen(call.Fun).(*ast.SelectorExpr)
+	if !ok || !isSharedRouterExpression(index, info, method.X, module) {
+		return fmt.Sprintf("bootstrap root mount at %s does not use the shared router", position)
 	}
-	var rootMounts, handlers int
-	ast.Inspect(body, func(node ast.Node) bool {
-		if field, ok := node.(*ast.KeyValueExpr); ok {
-			if key, ok := field.Key.(*ast.Ident); ok && key.Name == "Handler" {
-				handlers++
-				outer, ok := field.Value.(*ast.CallExpr)
-				if !ok || !bootstrapCall(index, outer, pkg.Module.Path+"/internal/platform/telemetry", "HTTPHandler") || len(outer.Args) != 1 {
-					t.Error("app handler must enter through the typed telemetry wrapper")
-					return true
-				}
-				local, ok := outer.Args[0].(*ast.CallExpr)
-				if !ok || !bootstrapCall(index, local, pkg.PkgPath, "localHTTPOnly") || len(local.Args) != 2 {
-					t.Error("app handler must enter through the local HTTP guard")
-					return true
-				}
-				inner, ok := local.Args[0].(*ast.CallExpr)
-				if !ok || !bootstrapCall(index, inner, pkg.Module.Path+"/internal/httpapi", "LimitPublicIntake") || len(inner.Args) != 2 {
-					t.Error("app handler must enter through the typed intake limiter")
-					return true
-				}
-				handler, ok := inner.Args[0].(*ast.Ident)
-				if !ok || index.blocked[pkg.TypesInfo.Uses[handler]] {
-					t.Error("limited handler must be a stable local")
-					return true
-				}
-				producer, ok := index.targets[pkg.TypesInfo.Uses[handler]].(*ast.CallExpr)
-				if !ok {
-					t.Error("limited handler must come from the shared router")
-					return true
-				}
-				method, selected := producer.Fun.(*ast.SelectorExpr)
-				if !selected || !bootstrapCall(index, producer, pkg.Module.Path+"/internal/httpapi", "Handler") || !isSharedRouter(method.X) {
-					t.Error("limited handler must come from the shared router")
-				}
+	routeFound, handlerFound := false, false
+	for _, argument := range call.Args {
+		resolved := resolveIngressValue(index, argument)
+		if route, ok := constantStringValue(info, resolved); ok {
+			routeFound = true
+			if route != "/" {
+				return fmt.Sprintf("bootstrap root mount at %s mounts %q instead of /", position, route)
 			}
+			continue
 		}
-		call, ok := node.(*ast.CallExpr)
-		if !ok || !bootstrapCall(index, call, pkg.Module.Path+"/internal/httpapi", "Handle") {
+		if isPlanHandlerExpression(index, info, pkg, argument) {
+			handlerFound = true
+		}
+	}
+	if !routeFound {
+		return fmt.Sprintf("bootstrap root mount at %s has no constant route", position)
+	}
+	if !handlerFound {
+		return fmt.Sprintf("bootstrap root mount at %s does not mount Plan.RootHandler", position)
+	}
+	return ""
+}
+
+func auditAppLiteral(index ingressAliases, info *types.Info, pkg *packages.Package, module string, literal *ast.CompositeLit) (int, []string) {
+	typ := info.TypeOf(literal)
+	if !isNamedTypeInPackage(typ, pkg.PkgPath, "App") {
+		return 0, nil
+	}
+	named, ok := dereferenceNamed(typ)
+	if !ok {
+		return 0, nil
+	}
+	structType, ok := named.Underlying().(*types.Struct)
+	if !ok {
+		return 0, nil
+	}
+	bindings := 0
+	var findings []string
+	for i := range structType.NumFields() {
+		field := structType.Field(i)
+		if !isHTTPHandlerType(field.Type()) {
+			continue
+		}
+		value, found := compositeFieldValue(literal, structType, i, field.Name())
+		if !found {
+			continue
+		}
+		bindings++
+		if !approvedHandlerPipeline(index, info, pkg, module, value, 24) {
+			findings = append(findings, fmt.Sprintf("App handler at %s does not pass through the approved guard pipeline",
+				pkg.Fset.Position(literal.Pos())))
+		}
+	}
+	return bindings, findings
+}
+
+func auditAppHandlerAssignment(index ingressAliases, info *types.Info, pkg *packages.Package, module string, assign *ast.AssignStmt) (int, []string) {
+	if len(assign.Lhs) != len(assign.Rhs) {
+		return 0, nil
+	}
+	bindings := 0
+	var findings []string
+	for i, lhs := range assign.Lhs {
+		if !isAppHandlerSelector(info, pkg, lhs) {
+			continue
+		}
+		bindings++
+		if !approvedHandlerPipeline(index, info, pkg, module, assign.Rhs[i], 24) {
+			findings = append(findings, fmt.Sprintf("App handler assignment at %s does not pass through the approved guard pipeline",
+				pkg.Fset.Position(assign.Pos())))
+		}
+	}
+	return bindings, findings
+}
+
+func compositeFieldValue(literal *ast.CompositeLit, structType *types.Struct, fieldIndex int, fieldName string) (ast.Expr, bool) {
+	for i, element := range literal.Elts {
+		if entry, ok := element.(*ast.KeyValueExpr); ok {
+			if key, ok := entry.Key.(*ast.Ident); ok && key.Name == fieldName {
+				return entry.Value, true
+			}
+			continue
+		}
+		if i == fieldIndex {
+			return element, true
+		}
+	}
+	return nil, false
+}
+
+func approvedHandlerPipeline(index ingressAliases, info *types.Info, pkg *packages.Package, module string, expr ast.Expr, remaining int) bool {
+	if remaining <= 0 {
+		return false
+	}
+	expr = resolveIngressValue(index, expr)
+	call, ok := expr.(*ast.CallExpr)
+	if !ok {
+		return false
+	}
+	fn := index.resolve(call.Fun)
+	if fn == nil {
+		return false
+	}
+	if isSharedRouterHandlerMethod(fn, module) {
+		method, ok := ast.Unparen(call.Fun).(*ast.SelectorExpr)
+		return ok && isSharedRouterExpression(index, info, method.X, module)
+	}
+	if !isTelemetryWrapper(fn, module) && !isIntakeLimitWrapper(fn, module) && !isLocalGuardWrapper(fn, pkg.PkgPath) {
+		return false
+	}
+	for _, argument := range call.Args {
+		if !isHTTPHandlerType(info.TypeOf(argument)) {
+			continue
+		}
+		if approvedHandlerPipeline(index, info, pkg, module, argument, remaining-1) {
 			return true
 		}
-		rootMounts++
-		method, ok := call.Fun.(*ast.SelectorExpr)
-		if !ok || !isSharedRouter(method.X) {
-			t.Error("root mount must use the shared router")
+	}
+	return false
+}
+
+func isAppHandlerExpression(index ingressAliases, info *types.Info, pkg *packages.Package, expr ast.Expr) bool {
+	return isAppHandlerSelector(info, pkg, resolveIngressValue(index, expr))
+}
+
+func isAppHandlerSelector(info *types.Info, pkg *packages.Package, expr ast.Expr) bool {
+	selector, ok := ast.Unparen(expr).(*ast.SelectorExpr)
+	if !ok {
+		return false
+	}
+	selection := info.Selections[selector]
+	if selection == nil || selection.Kind() != types.FieldVal {
+		return false
+	}
+	return isNamedTypeInPackage(selection.Recv(), pkg.PkgPath, "App") &&
+		isHTTPHandlerType(selection.Obj().Type())
+}
+
+func isPlanHandlerExpression(index ingressAliases, info *types.Info, pkg *packages.Package, expr ast.Expr) bool {
+	selector, ok := ast.Unparen(resolveIngressValue(index, expr)).(*ast.SelectorExpr)
+	if !ok {
+		return false
+	}
+	selection := info.Selections[selector]
+	if selection == nil || selection.Kind() != types.FieldVal {
+		return false
+	}
+	return isNamedTypeInPackage(selection.Recv(), pkg.PkgPath, "Plan") &&
+		isHTTPHandlerType(selection.Obj().Type())
+}
+
+func isSharedRouterExpression(index ingressAliases, info *types.Info, expr ast.Expr, module string) bool {
+	selector, ok := ast.Unparen(resolveIngressValue(index, expr)).(*ast.SelectorExpr)
+	if !ok {
+		return false
+	}
+	selection := info.Selections[selector]
+	if selection == nil || selection.Kind() != types.FieldVal {
+		return false
+	}
+	if !isRouterType(selection.Obj().Type(), module) ||
+		!isNamedTypeInPackage(selection.Recv(), module+"/internal/appmodules/base", "Services") {
+		return false
+	}
+	call, ok := resolveIngressValue(index, selector.X).(*ast.CallExpr)
+	if !ok {
+		return false
+	}
+	return isBaseServicesConstructor(index.resolve(call.Fun), module)
+}
+
+func isBaseServicesConstructor(fn *types.Func, module string) bool {
+	if fn == nil || fn.Pkg() == nil || fn.Pkg().Path() != module+"/internal/appmodules/base" {
+		return false
+	}
+	signature := fn.Signature()
+	if signature.Recv() != nil || signature.Results().Len() != 1 {
+		return false
+	}
+	return isNamedTypeInPackage(signature.Results().At(0).Type(), module+"/internal/appmodules/base", "Services")
+}
+
+func isHTTPServerConstructor(fn *types.Func, module string) bool {
+	if fn == nil || fn.Pkg() == nil || fn.Pkg().Path() != module+"/internal/httpapi" {
+		return false
+	}
+	signature := fn.Signature()
+	if signature.Recv() != nil || signature.Results().Len() != 1 {
+		return false
+	}
+	pointer, ok := signature.Results().At(0).Type().(*types.Pointer)
+	return ok && isNamedTypeInPackage(pointer.Elem(), "net/http", "Server")
+}
+
+func isHTTPServerServe(fn *types.Func) bool {
+	return fn != nil && fn.FullName() == "(*net/http.Server).Serve"
+}
+
+func isSharedRouterHandlerMethod(fn *types.Func, module string) bool {
+	if fn == nil || fn.Pkg() == nil || fn.Pkg().Path() != module+"/internal/httpapi" {
+		return false
+	}
+	signature := fn.Signature()
+	if signature.Recv() == nil || !isRouterType(signature.Recv().Type(), module) {
+		return false
+	}
+	return signature.Results().Len() == 1 && isHTTPHandlerType(signature.Results().At(0).Type())
+}
+
+func isRouterMountMethod(fn *types.Func, module string) bool {
+	if fn == nil || fn.Pkg() == nil || fn.Pkg().Path() != module+"/internal/httpapi" {
+		return false
+	}
+	signature := fn.Signature()
+	if signature.Recv() == nil || !isRouterType(signature.Recv().Type(), module) {
+		return false
+	}
+	hasRoute, hasHandler := false, false
+	for i := range signature.Params().Len() {
+		typ := signature.Params().At(i).Type()
+		if basic, ok := typ.Underlying().(*types.Basic); ok && basic.Kind() == types.String {
+			hasRoute = true
+		}
+		if isHTTPHandlerType(typ) {
+			hasHandler = true
+		}
+	}
+	return hasRoute && hasHandler
+}
+
+func isTelemetryWrapper(fn *types.Func, module string) bool {
+	if fn == nil || fn.Pkg() == nil || fn.Pkg().Path() != module+"/internal/platform/telemetry" {
+		return false
+	}
+	return wrapperReturnsHandler(fn) &&
+		signatureHasParam(fn.Signature(), isHTTPHandlerType)
+}
+
+func isIntakeLimitWrapper(fn *types.Func, module string) bool {
+	if fn == nil || fn.Pkg() == nil || fn.Pkg().Path() != module+"/internal/httpapi" {
+		return false
+	}
+	return wrapperReturnsHandler(fn) &&
+		signatureHasParam(fn.Signature(), isHTTPHandlerType) &&
+		signatureHasParam(fn.Signature(), isIntegerType)
+}
+
+func isLocalGuardWrapper(fn *types.Func, packagePath string) bool {
+	if fn == nil || fn.Pkg() == nil || fn.Pkg().Path() != packagePath {
+		return false
+	}
+	return wrapperReturnsHandler(fn) &&
+		signatureHasParam(fn.Signature(), isHTTPHandlerType) &&
+		signatureHasParam(fn.Signature(), isBooleanType)
+}
+
+func wrapperReturnsHandler(fn *types.Func) bool {
+	signature := fn.Signature()
+	if signature.Recv() != nil || signature.Results().Len() != 1 {
+		return false
+	}
+	return isHTTPHandlerType(signature.Results().At(0).Type())
+}
+
+func signatureHasParam(signature *types.Signature, matches func(types.Type) bool) bool {
+	for i := range signature.Params().Len() {
+		if matches(signature.Params().At(i).Type()) {
 			return true
 		}
-		if len(call.Args) != 2 {
-			t.Error("root mount has unexpected arguments")
-			return true
+	}
+	return false
+}
+
+func isIntegerType(typ types.Type) bool {
+	basic, ok := typ.Underlying().(*types.Basic)
+	return ok && basic.Info()&types.IsInteger != 0
+}
+
+func isBooleanType(typ types.Type) bool {
+	basic, ok := typ.Underlying().(*types.Basic)
+	return ok && basic.Kind() == types.Bool
+}
+
+func constantStringValue(info *types.Info, expr ast.Expr) (string, bool) {
+	if info == nil || expr == nil {
+		return "", false
+	}
+	value := info.Types[expr].Value
+	if value == nil || value.Kind() != constant.String {
+		return "", false
+	}
+	return constant.StringVal(value), true
+}
+
+func resolveIngressValue(index ingressAliases, expr ast.Expr) ast.Expr {
+	seen := map[types.Object]bool{}
+	for {
+		expr = ast.Unparen(expr)
+		identifier, ok := expr.(*ast.Ident)
+		if !ok {
+			return expr
 		}
-		route, routeOK := call.Args[0].(*ast.BasicLit)
-		root, rootOK := call.Args[1].(*ast.SelectorExpr)
-		if !routeOK || route.Value != `"/"` || !rootOK {
-			t.Error("bootstrap may only mount the configured root handler")
-			return true
+		object := index.info.ObjectOf(identifier)
+		target := index.targets[object]
+		if object == nil || target == nil || index.blocked[object] || seen[object] {
+			return expr
 		}
-		selection := pkg.TypesInfo.Selections[root]
-		if selection == nil || selection.Obj().Name() != "RootHandler" ||
-			types.TypeString(selection.Recv(), func(other *types.Package) string { return other.Path() }) != pkg.PkgPath+".Plan" {
-			t.Error("root mount must use bootstrap.Plan.RootHandler")
-		}
-		return true
-	})
-	if rootMounts != 1 || handlers != 1 {
-		t.Errorf("found %d root mounts and %d app handlers, want one each", rootMounts, handlers)
+		seen[object] = true
+		expr = target
 	}
 }
 

@@ -2,6 +2,7 @@ package usecases_test
 
 import (
 	"context"
+	"errors"
 	"reflect"
 	"sort"
 	"strings"
@@ -31,8 +32,8 @@ func TestRegistryRejectsUnknownPermission(t *testing.T) {
 		t.Fatal(err)
 	}
 	err = registry.Register(descriptor)
-	if err == nil || !strings.Contains(err.Error(), "unknown permission") {
-		t.Fatalf("register unknown permission error = %v, want unknown permission", err)
+	if !errors.Is(err, usecases.ErrUnknownPermission) {
+		t.Fatalf("register unknown permission error = %v, want ErrUnknownPermission", err)
 	}
 	if !strings.Contains(err.Error(), `"records_unknown_v1"`) || !strings.Contains(err.Error(), `"records:read"`) {
 		t.Fatalf("register error = %v, want it to name use case and permission", err)
@@ -63,7 +64,9 @@ func TestRegistryValidateRejectsUndeclaredDescriptorPermission(t *testing.T) {
 	// synthesize an entry for the undeclared permission.
 	descriptor.Permissions = []identity.Permission{"ghost:read"}
 	err := registry.Validate()
-	if err == nil || !strings.Contains(err.Error(), "unknown permission") ||
+	var permissionErr *usecases.PermissionError
+	if !errors.Is(err, usecases.ErrUnknownPermission) || !errors.As(err, &permissionErr) ||
+		permissionErr.Code != usecases.PermissionCodeUnknownPermission ||
 		!strings.Contains(err.Error(), `"clients_read_v1"`) || !strings.Contains(err.Error(), `"ghost:read"`) {
 		t.Fatalf("validate error = %v, want unknown permission naming use case and permission", err)
 	}
@@ -245,22 +248,23 @@ func TestDeclarePermissionValidatesFailClosed(t *testing.T) {
 	cases := []struct {
 		name        string
 		declaration identity.PermissionDeclaration
-		want        string
+		wantCode    string
 	}{
-		{"empty permission", identity.PermissionDeclaration{Group: "widgets", Action: "read"}, "requires a permission"},
-		{"empty group", identity.PermissionDeclaration{Permission: "widgets:read", Action: "read"}, "requires a group"},
-		{"empty action", identity.PermissionDeclaration{Permission: "widgets:read", Group: "widgets"}, "requires an action"},
-		{"group action mismatch", identity.PermissionDeclaration{Permission: "widgets:read", Group: "gadgets", Action: "read"}, "must equal group:action"},
-		{"unknown condition", identity.PermissionDeclaration{Permission: "widgets:read", Group: "widgets", Action: "read", RoleGrantable: true, SupportedConditions: []identity.RoleCondition{"bogus_condition"}}, "unsupported condition"},
-		{"empty condition", identity.PermissionDeclaration{Permission: "widgets:read", Group: "widgets", Action: "read", SupportedConditions: []identity.RoleCondition{""}}, "empty supported condition"},
-		{"duplicate condition", identity.PermissionDeclaration{Permission: "widgets:read", Group: "widgets", Action: "read", SupportedConditions: []identity.RoleCondition{identity.RoleConditionCreatedByCurrentMember, identity.RoleConditionCreatedByCurrentMember}}, "duplicates supported condition"},
+		{"empty permission", identity.PermissionDeclaration{Group: "widgets", Action: "read"}, usecases.PermissionCodePermissionRequired},
+		{"empty group", identity.PermissionDeclaration{Permission: "widgets:read", Action: "read"}, usecases.PermissionCodeGroupRequired},
+		{"empty action", identity.PermissionDeclaration{Permission: "widgets:read", Group: "widgets"}, usecases.PermissionCodeActionRequired},
+		{"group action mismatch", identity.PermissionDeclaration{Permission: "widgets:read", Group: "gadgets", Action: "read"}, usecases.PermissionCodeIdentityMismatch},
+		{"unknown condition", identity.PermissionDeclaration{Permission: "widgets:read", Group: "widgets", Action: "read", RoleGrantable: true, SupportedConditions: []identity.RoleCondition{"bogus_condition"}}, usecases.PermissionCodeConditionUnsupported},
+		{"empty condition", identity.PermissionDeclaration{Permission: "widgets:read", Group: "widgets", Action: "read", SupportedConditions: []identity.RoleCondition{""}}, usecases.PermissionCodeConditionEmpty},
+		{"duplicate condition", identity.PermissionDeclaration{Permission: "widgets:read", Group: "widgets", Action: "read", SupportedConditions: []identity.RoleCondition{identity.RoleConditionCreatedByCurrentMember, identity.RoleConditionCreatedByCurrentMember}}, usecases.PermissionCodeConditionDuplicate},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			registry := usecases.NewRegistry()
 			err := registry.DeclarePermission(tc.declaration)
-			if err == nil || !strings.Contains(err.Error(), tc.want) {
-				t.Fatalf("DeclarePermission error = %v, want %q", err, tc.want)
+			var permissionErr *usecases.PermissionError
+			if !errors.Is(err, usecases.ErrInvalidPermissionDeclaration) || !errors.As(err, &permissionErr) || permissionErr.Code != tc.wantCode {
+				t.Fatalf("DeclarePermission error = %v, want invalid declaration code %q", err, tc.wantCode)
 			}
 			for _, definition := range registry.Permissions() {
 				if definition.Permission == tc.declaration.Permission && tc.declaration.Permission != "" {
@@ -277,13 +281,14 @@ func TestDeclarePermissionDuplicateAndConflictErrors(t *testing.T) {
 	if err := registry.DeclarePermission(decl); err != nil {
 		t.Fatal(err)
 	}
-	if err := registry.DeclarePermission(decl); err == nil || !strings.Contains(err.Error(), "duplicate permission declaration") {
-		t.Fatalf("identical redeclare error = %v, want duplicate", err)
+	var declaredErr *usecases.PermissionError
+	if err := registry.DeclarePermission(decl); !errors.Is(err, usecases.ErrDuplicatePermissionDeclaration) || !errors.As(err, &declaredErr) || declaredErr.Code != usecases.PermissionCodeDuplicateDeclaration {
+		t.Fatalf("identical redeclare error = %v, want duplicate declaration", err)
 	}
 	conflicting := decl
 	conflicting.RoleGrantable = true
-	if err := registry.DeclarePermission(conflicting); err == nil || !strings.Contains(err.Error(), "conflicting permission declaration") {
-		t.Fatalf("conflicting redeclare error = %v, want conflicting", err)
+	if err := registry.DeclarePermission(conflicting); !errors.Is(err, usecases.ErrConflictingPermissionDeclaration) || !errors.As(err, &declaredErr) || declaredErr.Code != usecases.PermissionCodeConflictDeclared {
+		t.Fatalf("conflicting redeclare error = %v, want conflicting declaration", err)
 	}
 	// Conflict against the identity fallback must also fail.
 	identityDecl, ok := identity.LookupPermission("clients:read")
@@ -291,8 +296,8 @@ func TestDeclarePermissionDuplicateAndConflictErrors(t *testing.T) {
 		t.Fatal("clients:read not declared by identity")
 	}
 	identityDecl.RoleGrantable = false
-	if err := registry.DeclarePermission(identityDecl); err == nil || !strings.Contains(err.Error(), "conflicting permission declaration") {
-		t.Fatalf("identity-conflicting declare error = %v, want conflicting", err)
+	if err := registry.DeclarePermission(identityDecl); !errors.Is(err, usecases.ErrConflictingPermissionDeclaration) || !errors.As(err, &declaredErr) || declaredErr.Code != usecases.PermissionCodeConflictIdentity {
+		t.Fatalf("identity-conflicting declare error = %v, want conflicting identity declaration", err)
 	}
 }
 
@@ -326,8 +331,8 @@ func TestDeclarePermissionDedupesIdenticalIdentityDeclaration(t *testing.T) {
 		t.Fatalf("clients:read use cases after declare-after-register = %#v", found.UseCases)
 	}
 	// Once explicitly declared, a second identical declaration is a duplicate.
-	if err := registry.DeclarePermission(decl); err == nil || !strings.Contains(err.Error(), "duplicate") {
-		t.Fatalf("second explicit declare error = %v, want duplicate", err)
+	if err := registry.DeclarePermission(decl); !errors.Is(err, usecases.ErrDuplicatePermissionDeclaration) {
+		t.Fatalf("second explicit declare error = %v, want duplicate declaration", err)
 	}
 }
 
@@ -335,7 +340,7 @@ func TestDeclarePermissionSyntheticGrantableOptInAndDescriptorUsage(t *testing.T
 	registry := usecases.NewRegistry()
 	// Ordering rule: a descriptor using an undeclared synthetic permission
 	// is rejected; declaring first makes it known.
-	if err := registry.Register(declareTestDescriptor(t, "widgets_read_v1", "widgets:read")); err == nil || !strings.Contains(err.Error(), "unknown permission") {
+	if err := registry.Register(declareTestDescriptor(t, "widgets_read_v1", "widgets:read")); !errors.Is(err, usecases.ErrUnknownPermission) {
 		t.Fatalf("register before declare error = %v, want unknown permission", err)
 	}
 	if err := registry.DeclarePermission(identity.PermissionDeclaration{

@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -25,14 +26,15 @@ import (
 // expiry, honors If-None-Match: *, and decodes aws-chunked uploads, so it checks
 // the wire behavior the adapter depends on without network access.
 func TestS3ConformanceInProcess(t *testing.T) {
+	clock := filestest.NewS3Clock()
 	store, err := newS3Store(context.Background(), config.Storage{
-		Driver: config.StorageS3, S3Endpoint: filestest.S3Endpoint(t), S3Region: "us-east-1",
+		Driver: config.StorageS3, S3Endpoint: filestest.S3EndpointWithClock(t, clock), S3Region: "us-east-1",
 		S3Bucket: "files", S3ForcePathStyle: true,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	runS3Conformance(t, store, "conformance-"+randomS3Suffix(t))
+	runS3Conformance(t, store, "conformance-"+randomS3Suffix(t), clock.Advance)
 }
 
 // TestS3ConformanceConfiguredEndpoint runs the same contract against a real
@@ -56,14 +58,16 @@ func TestS3ConformanceConfiguredEndpoint(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	runS3Conformance(t, store, "conformance-"+randomS3Suffix(t))
+	runS3Conformance(t, store, "conformance-"+randomS3Suffix(t), nil)
 }
 
 // runS3Conformance asserts the object behavior the file service relies on:
 // private objects, round trips, conditional create, not-found normalization,
 // presigned GET with the requested expiry, and expired URL refusal.
+// advance moves the endpoint clock when the endpoint supports it; a nil advance
+// waits for the requested one-second expiry on a real endpoint.
 // Every object it creates lives under prefix and is deleted at cleanup.
-func runS3Conformance(t *testing.T, store *s3Store, prefix string) {
+func runS3Conformance(t *testing.T, store *s3Store, prefix string, advance func(time.Duration)) {
 	t.Helper()
 	ctx := context.Background()
 	objectKey := prefix + "/object.txt"
@@ -125,9 +129,34 @@ func runS3Conformance(t *testing.T, store *s3Store, prefix string) {
 	if err != nil {
 		t.Fatalf("presign short get: %v", err)
 	}
-	time.Sleep(2100 * time.Millisecond)
+	if advance != nil {
+		advance(2 * time.Second)
+	} else {
+		waitForPresignedExpiry(t, shortURL)
+	}
 	if status, body := conformanceRequest(t, http.MethodGet, shortURL, nil, nil); status < 400 || body == "hello" {
 		t.Fatalf("expired presigned GET status = %d; expiry must be enforced", status)
+	}
+}
+
+// waitForPresignedExpiry sleeps until just past the URL's requested expiry. It
+// is used only for a real configured endpoint, where the clock cannot be moved.
+func waitForPresignedExpiry(t *testing.T, rawURL string) {
+	t.Helper()
+	parsed, err := url.Parse(rawURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	issued, err := time.Parse("20060102T150405Z", parsed.Query().Get("X-Amz-Date"))
+	if err != nil {
+		t.Fatalf("presigned X-Amz-Date: %v", err)
+	}
+	expires, err := strconv.Atoi(parsed.Query().Get("X-Amz-Expires"))
+	if err != nil {
+		t.Fatalf("presigned X-Amz-Expires: %v", err)
+	}
+	if wait := time.Until(issued.Add(time.Duration(expires) * time.Second).Add(100 * time.Millisecond)); wait > 0 {
+		time.Sleep(wait)
 	}
 }
 
