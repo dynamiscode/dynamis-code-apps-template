@@ -1,0 +1,8 @@
+*
+!go.mod
+!go.sum
+!cmd/
+!cmd/assistant-worker/
+!cmd/assistant-worker/**
+!internal/
+!internal/**
