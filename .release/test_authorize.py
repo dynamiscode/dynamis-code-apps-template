@@ -1,7 +1,10 @@
 import copy
+from pathlib import Path
+import subprocess
+import tempfile
 import unittest
 
-from authorize import authorize, require_checks
+from authorize import authorize, checkout_profile, release_services, require_checks
 
 
 class ReleaseAuthorizationTests(unittest.TestCase):
@@ -70,6 +73,58 @@ class ReleaseAuthorizationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             require_checks([], expected)
         require_checks([{"name": "container", "status": "completed", "conclusion": "success"}], expected)
+
+
+class ReleaseProfileTests(unittest.TestCase):
+    def test_services_follow_the_authorized_commit_not_the_working_tree(self):
+        backend = {"role": "backend", "file": "Dockerfile", "context": ".", "suffix": ""}
+        frontend = {"role": "frontend", "file": "frontend/Dockerfile", "context": "frontend", "suffix": "-frontend"}
+        worker = {"role": "assistant-worker", "file": "Dockerfile.assistant-worker",
+                  "context": ".", "suffix": "-assistant-worker"}
+        app_services = [
+            dict(backend, file="Dockerfile.backend"),
+            dict(frontend, file="Dockerfile.frontend", context="."),
+            {"role": "edge", "file": "Dockerfile.edge", "context": ".", "suffix": "-edge"},
+        ]
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+
+            def git(*args):
+                return subprocess.check_output([
+                    "git", "-C", temp, "-c", "user.name=Release Test", "-c", "user.email=release@example.test",
+                    "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", *args,
+                ], text=True).strip()
+
+            def commit():
+                git("commit", "--quiet", "--allow-empty", "-m", "Test release profile")
+                return git("rev-parse", "HEAD")
+
+            git("init", "--quiet")
+            template = commit()
+            marker = root / ".release/include-assistant-worker"
+            marker.parent.mkdir()
+            marker.touch()
+            self.assertEqual(release_services(*checkout_profile(root, template)), [backend, frontend])
+            git("add", ".release/include-assistant-worker")
+            template_worker = commit()
+
+            manifest = root / "capabilities/manifest.json"
+            manifest.parent.mkdir()
+            manifest.write_text('["Core", "Identity"]', encoding="utf-8")
+            git("add", "capabilities/manifest.json")
+            app = commit()
+            manifest.write_text('["Core", "Identity", "AI"]', encoding="utf-8")
+            git("add", "capabilities/manifest.json")
+            app_worker = commit()
+
+            for sha, expected in (
+                (template, [backend, frontend]),
+                (template_worker, [backend, frontend, worker]),
+                (app, app_services),
+                (app_worker, app_services + [worker]),
+            ):
+                with self.subTest(sha=sha):
+                    self.assertEqual(release_services(*checkout_profile(root, sha)), expected)
 
 
 if __name__ == "__main__":

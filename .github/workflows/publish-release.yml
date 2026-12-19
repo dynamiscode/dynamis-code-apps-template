@@ -137,11 +137,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           EXPECTED_CPU: ${{ matrix.cpu }}
+          EXPECTED_SERVICES: ${{ needs.authorize.outputs.services }}
         run: |
           test "$(uname -m)" = "$EXPECTED_CPU"
           printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           jq -s 'add' candidates/*/candidate.json > candidates.json
-          bash .release/smoke.sh candidates.json
+          bash .release/smoke.sh candidates.json "$EXPECTED_SERVICES"
 
   publish:
     needs: [authorize, candidate, smoke]

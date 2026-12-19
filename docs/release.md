@@ -18,9 +18,18 @@ images. An ordinary merge or a version-tag push does not publish. If a merged
 release has not been published, the bot does not open the next release PR.
 
 The template publishes the Go backend and TanStack frontend. A generated app
-also publishes its Caddy edge. The optional AI worker is not part of the
-default release. A published release contains a manifest with the source
-commit and exact digest of each compatible image.
+also publishes its Caddy edge. The default template release does not include
+an assistant worker. To opt in to the worker for the template, commit the
+marker `.release/include-assistant-worker` before approving the release.
+Generated apps include the worker when `capabilities/manifest.json` selects
+`AI`. Both choices are read from the approved source commit, so changing
+repository settings cannot change the image set on a retry.
+
+A published release contains a manifest with the source commit and exact
+digest of each compatible image. If included, the worker uses the same
+version and source commit as the backend and is tested with the optional AI
+Compose stack. Temporal Server and PostgreSQL are pinned deployment
+dependencies, not application images that we publish.
 
 ## Enable publication
 

@@ -119,8 +119,8 @@ class PromotionTests(unittest.TestCase):
         self.root = Path(self.temp.name)
         self.remote = Remote()
 
-    def prepare(self, version="1.2.3", source="a" * 40, *, app=False):
-        release = Release("owner/project", version, source, "7", "1", app=app, appctl=not app)
+    def prepare(self, version="1.2.3", source="a" * 40, *, app=False, worker=False):
+        release = Release("owner/project", version, source, "7", "1", app=app, appctl=not app, worker=worker)
         images = {role: f"{repo}@{sum256((source + role).encode())}" for role, repo in release.image_repos.items()}
         self.remote.candidates.update((ref, source) for ref in images.values())
         for repo in release.image_repos.values():
@@ -231,6 +231,30 @@ class PromotionTests(unittest.TestCase):
                 self.assertEqual(aliases["latest"], sum256(((latest * 40) + role).encode()))
                 self.assertEqual(aliases["v1"], sum256(((major_one * 40) + role).encode()))
 
+    def test_worker_aliases_stay_on_latest_worker_release_across_default_releases(self):
+        self.publish(*self.prepare("1.2.3", "a" * 40, app=True))
+        worker_release = self.prepare("1.2.4", "b" * 40, app=True, worker=True)
+        self.publish(*worker_release)
+
+        worker_repo = "ghcr.io/owner/project-assistant-worker"
+        worker_checksum = worker_release[2]["assistant-worker"].split("@", 1)[1]
+        self.assertEqual(self.remote.registry[worker_repo], {
+            "v1.2.4": worker_checksum, "latest": worker_checksum, "v1": worker_checksum,
+        })
+        del self.remote.registry[worker_repo]["v1"]
+
+        default_release, dist, images = self.prepare("1.2.5", "c" * 40, app=True)
+        self.publish(default_release, dist, images)
+        for role, repo in default_release.image_repos.items():
+            checksum = images[role].split("@", 1)[1]
+            self.assertEqual(self.remote.registry[repo]["latest"], checksum)
+            self.assertEqual(self.remote.registry[repo]["v1"], checksum)
+        self.assertEqual(self.remote.registry[worker_repo], {"v1.2.4": worker_checksum, "latest": worker_checksum})
+
+        self.remote.writes.clear()
+        self.publish(*worker_release)
+        self.assertEqual(self.remote.writes, [("image tag", f"{worker_repo}:v1", worker_checksum)])
+
     def test_alias_to_unpublished_candidate_blocks_before_writes(self):
         release, dist, images = self.prepare()
         backend = release.image_repos["backend"]
@@ -276,6 +300,27 @@ class PromotionTests(unittest.TestCase):
         with self.assertRaisesRegex(Conflict, "differs from smoke-tested candidates"):
             self.publish(release, dist, images)
         self.assertEqual(self.remote.writes, [])
+
+
+    def test_retry_rejects_candidate_and_archived_role_mismatches(self):
+        release, dist, images = self.prepare(app=True, worker=True)
+        self.remote.fail_image = (images["assistant-worker"], release.tag)
+        with self.assertRaisesRegex(Conflict, "interrupted image promotion"):
+            self.publish(release, dist, images)
+        before = dict(self.remote.files[release.tag])
+        self.remote.writes.clear()
+
+        missing_worker = {role: reference for role, reference in images.items() if role != "assistant-worker"}
+        for retry, candidates in (
+            (replace(release, attempt="2"), missing_worker),
+            (replace(release, attempt="2", worker=False), missing_worker),
+            (replace(release, attempt="2"), dict(images, unknown=images["assistant-worker"])),
+        ):
+            with self.subTest(worker=retry.worker, roles=candidates.keys()):
+                with self.assertRaisesRegex(Conflict, "expected image roles"):
+                    self.publish(retry, dist, candidates)
+                self.assertEqual(self.remote.writes, [])
+                self.assertEqual(self.remote.files[release.tag], before)
 
 
 if __name__ == "__main__":

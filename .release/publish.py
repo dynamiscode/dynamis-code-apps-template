@@ -14,6 +14,8 @@ import sys
 import tarfile
 import tempfile
 
+from authorize import ASSISTANT_WORKER, checkout_profile, release_services
+
 
 STABLE = re.compile(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)")
 SHA = re.compile(r"[0-9a-f]{40}")
@@ -68,6 +70,7 @@ class Release:
     attempt: str
     app: bool
     appctl: bool
+    worker: bool
 
     def __post_init__(self):
         require(REPOSITORY.fullmatch(self.repo) and not self.repo.endswith(("/.", "/..")),
@@ -83,11 +86,11 @@ class Release:
 
     @property
     def image_repos(self):
+        return self.image_repos_for(self.worker)
+
+    def image_repos_for(self, worker):
         base = f"ghcr.io/{self.repo.lower()}"
-        repos = {"backend": base, "frontend": f"{base}-frontend"}
-        if self.app:
-            repos["edge"] = f"{base}-edge"
-        return repos
+        return {service["role"]: base + service["suffix"] for service in release_services(self.app, worker)}
 
     @property
     def assets(self):
@@ -112,10 +115,10 @@ class Release:
         return re.fullmatch(re.escape(f"{MARKER}{self.source} ") + r"[1-9][0-9]* [1-9][0-9]* -->",
                             (body or "").split("\n", 1)[0]) is not None
 
-    def validate_images(self, images):
-        repos = self.image_repos
-        require(isinstance(images, dict) and images.keys() == repos.keys(),
-                f"expected image roles: {', '.join(repos)}")
+    def validate_images(self, images, *, historical=False):
+        require(isinstance(images, dict), "release images must be an object")
+        repos = self.image_repos_for(ASSISTANT_WORKER in images if historical else self.worker)
+        require(images.keys() == repos.keys(), f"expected image roles: {', '.join(repos)}")
         for role, repo in repos.items():
             ref = images[role]
             require(isinstance(ref, str) and ref.startswith(repo + "@") and
@@ -123,7 +126,7 @@ class Release:
         return images
 
 
-def verify_assets(directory, release, tag, source, remote, provenance, *, fetch_bundles=False):
+def verify_assets(directory, release, tag, source, remote, provenance, *, fetch_bundles=False, historical=False):
     entries = {entry.name: entry for entry in directory.iterdir()}
     require(entries.keys() == release.asset_names, "release asset set differs from expected binaries and metadata")
     require(all(entry.is_file() and not entry.is_symlink() for entry in entries.values()),
@@ -132,7 +135,7 @@ def verify_assets(directory, release, tag, source, remote, provenance, *, fetch_
     require(isinstance(manifest, dict) and manifest.keys() == {"version", "source_sha", "images"}
             and manifest["version"] == tag[1:] and manifest["source_sha"] == source,
             f"release manifest does not match {tag} at {source}")
-    images = release.validate_images(manifest["images"])
+    images = release.validate_images(manifest["images"], historical=historical)
     hashes = {name: digest(path) for name, path in entries.items()}
     expected = release.assets - {CHECKSUMS}
     recorded = set()
@@ -289,7 +292,7 @@ def check_registered(assets, hashes, *, complete):
                 f"uploaded release asset conflicts with staged data: {name}")
 
 
-def recover(remote, release, record, assets, source, directory):
+def recover(remote, release, record, assets, source, directory, *, historical=False):
     path = directory / ARCHIVE
     archive = assets[ARCHIVE]
     require(archive["state"] == "uploaded", f"staged archive upload is incomplete for {record['tag_name']}")
@@ -297,7 +300,8 @@ def recover(remote, release, record, assets, source, directory):
     archive_hash = digest(path)
     require(archive["digest"] == archive_hash, f"staged archive readback differs for {record['tag_name']}")
     data, provenance = unpack_archive(path, directory, release)
-    files, hashes, images = verify_assets(data, release, record["tag_name"], source, remote, provenance)
+    files, hashes, images = verify_assets(data, release, record["tag_name"], source, remote, provenance,
+                                         historical=historical)
     hashes[ARCHIVE] = archive_hash
     check_registered(assets, hashes, complete=not record["draft"])
     return files, hashes, images
@@ -319,30 +323,34 @@ def checked_versions(remote, release, records, directory, image_tags):
         assets = remote.assets(row)
         require(ARCHIVE in assets, f"published release has no durable archive: {tag}")
         with tempfile.TemporaryDirectory(dir=directory) as temp:
-            _, _, images = recover(remote, release, row, assets, source, Path(temp))
-        for role, repo in release.image_repos.items():
-            require(tag in image_tags[role] and remote.image_digest(repo, tag) == images[role].split("@", 1)[1],
+            _, _, images = recover(remote, release, row, assets, source, Path(temp), historical=True)
+        for role, reference in images.items():
+            repo, checksum = reference.split("@", 1)
+            if role not in image_tags:
+                image_tags[role] = remote.list_tags(repo)
+            require(tag in image_tags[role] and remote.image_digest(repo, tag) == checksum,
                     f"published image version diverges for {repo}:{tag}")
-            remote.verify_image(images[role], source)
+            remote.verify_image(reference, source)
         verified[tag] = images
     return verified
 
 
-def plan_aliases(remote, release, verified, desired, image_tags):
+def plan_aliases(remote, release, repos, verified, desired, image_tags):
     versions = {tag: version_key(tag[1:]) for tag in desired}
-    major = version_key(release.version)[0]
+    major = versions[release.tag][0]
     majors = {tag for tag in desired if versions[tag][0] == major}
     updates = []
     for alias, eligible in (("latest", desired.keys()), (f"v{major}", majors)):
-        target = desired[max(eligible, key=versions.__getitem__)]
-        for role, repo in release.image_repos.items():
+        for role, repo in repos.items():
+            target = max((tag for tag in eligible if role in desired[tag]), key=versions.__getitem__)
+            reference = desired[target][role]
             current = None
             if alias in image_tags[role]:
                 current = remote.image_digest(repo, alias)
-                require(any(verified[tag][role] == f"{repo}@{current}" for tag in eligible if tag in verified),
+                require(any(verified[tag].get(role) == f"{repo}@{current}" for tag in eligible if tag in verified),
                         f"cannot verify current alias {repo}:{alias} against any eligible published release")
-            if target[role] != f"{repo}@{current}":
-                updates.append((repo, alias, current, target[role]))
+            if reference != f"{repo}@{current}":
+                updates.append((repo, alias, current, reference))
     return updates
 
 
@@ -391,7 +399,7 @@ def promote(remote, release, dist, images, directory):
         verified[tag] = images
     desired = verified | {tag: images}
     # The proposed release cannot explain an existing alias until it is published.
-    plan_aliases(remote, release, verified, desired, image_tags)
+    plan_aliases(remote, release, repos, verified, desired, image_tags)
 
     if ARCHIVE not in assets:
         archive = directory / ARCHIVE
@@ -431,7 +439,7 @@ def promote(remote, release, dist, images, directory):
                 record["published_at"], f"GitHub release was not published: {tag}")
 
     image_tags = {role: remote.list_tags(repo) for role, repo in repos.items()}
-    updates = plan_aliases(remote, release, desired, desired, image_tags)
+    updates = plan_aliases(remote, release, repos, desired, desired, image_tags)
     for repo, alias, before, target in updates:
         require(current_digest(remote, repo, alias) == before, f"alias changed during publication: {repo}:{alias}")
         remote.set_image_tag(target, alias)
@@ -447,12 +455,16 @@ def main():
     root = Path(__file__).resolve().parent.parent
     try:
         require(bool(os.environ.get("GH_TOKEN")), "GH_TOKEN must be set")
+        source = os.environ["GITHUB_SHA"]
+        require(run("git", "rev-parse", "HEAD", cwd=root).decode().strip() == source,
+                "expected the exact main push commit")
+        app, worker = checkout_profile(root, source)
         release = Release(os.environ["GITHUB_REPOSITORY"], os.environ["RELEASE_VERSION"],
-                          os.environ["GITHUB_SHA"], os.environ["GITHUB_RUN_ID"], os.environ["GITHUB_RUN_ATTEMPT"],
-                          app=(root / "capabilities/manifest.json").is_file(), appctl=(root / "cmd/appctl").is_dir())
+                          source, os.environ["GITHUB_RUN_ID"], os.environ["GITHUB_RUN_ATTEMPT"],
+                          app=app, appctl=(root / "cmd/appctl").is_dir(), worker=worker)
         with tempfile.TemporaryDirectory(prefix="release-") as directory:
             promote(GitHub(release), release, args.dist, read_json(args.candidates), Path(directory))
-    except (ValueError, KeyError, OSError, tarfile.TarError) as error:
+    except (ValueError, KeyError, OSError, subprocess.CalledProcessError, tarfile.TarError) as error:
         sys.exit(f"Publication stopped: {error}")
 
 

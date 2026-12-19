@@ -1,0 +1,15 @@
+include:
+  - compose.ai-services.yaml
+
+services:
+  app:
+    environment:
+      AI_ACTIVATION_VERIFIED: ${AI_ACTIVATION_VERIFIED:-false}
+      ASSISTANT_WORKER_URL: http://assistant-worker:8090
+      ASSISTANT_WORKER_SERVICE_CREDENTIAL: ${ASSISTANT_WORKER_SERVICE_CREDENTIAL:?Set ASSISTANT_WORKER_SERVICE_CREDENTIAL for the AI profile}
+    networks:
+      - default
+      - ai-backend
+
+networks:
+  default: {}
