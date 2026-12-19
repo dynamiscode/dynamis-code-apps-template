@@ -6,7 +6,7 @@ import { buttonVariants } from '../../../../../components/ui/button'
 import { Input } from '../../../../../components/ui/input'
 
 export const Route = createFileRoute('/workspaces/$workspaceId/finance/debts/$debtId')({
- validateSearch: z.object({ saved: z.union([z.string(),z.number()]).transform(String).optional().catch(undefined) }),
+ validateSearch: z.object({ positionAsOf: z.string().optional().catch(undefined), saved: z.union([z.string(),z.number()]).transform(String).optional().catch(undefined) }),
  server: { handlers: { POST: ({ request, params }) => handleDebtForm(request,params.workspaceId,params.debtId) } }, staleTime:0,
  loader: async ({params}) => {
   const workspaceId=Number(params.workspaceId); if(!Number.isSafeInteger(workspaceId)||workspaceId<1) return {status:'denied' as const}
@@ -19,7 +19,7 @@ function DebtPage() {
  const result=Route.useLoaderData(); const {workspaceId}=Route.useParams(); const search=Route.useSearch(); const back=`/workspaces/${encodeURIComponent(workspaceId)}/finance/debts`
  if(result.status!=='ok') return <div><h1>Debt unavailable</h1><p>You cannot view this debt or its related records, or it does not exist.</p><a href={back}>Back to debts</a></div>
  const {debt,history,movements,canRepay,locale}=result.data; const es=locale==='es'; const eligible=movements.filter(m=>m.currency===debt.currency && m.effectiveOn>=debt.startOn && m.direction===(debt.direction==='owe'?'out':'in'))
- return <div className="max-w-2xl space-y-6"><a href={back}>{es?'Volver a deudas':'Back to debts'}</a><h1 className="text-2xl font-bold">{debt.counterparty}</h1>{search.saved==='1' && <p role="status">{es?'Deuda guardada.':'Debt saved.'}</p>}
+ return <div className="max-w-2xl space-y-6"><a href={back}>{es?'Volver a deudas':'Back to debts'}</a>{search.positionAsOf && <p><a href={`/workspaces/${encodeURIComponent(workspaceId)}/finance/position?${new URLSearchParams({ asOf: search.positionAsOf })}`}>{es ? 'Volver a situación financiera' : 'Back to financial position'}</a></p>}<h1 className="text-2xl font-bold">{debt.counterparty}</h1>{search.saved==='1' && <p role="status">{es?'Deuda guardada.':'Debt saved.'}</p>}
   <dl className="space-y-2"><dt>{es?'Dirección':'Direction'}</dt><dd>{debt.direction==='owe'?(es?'Debemos':'We owe'):(es?'Nos deben':'Owed to us')}</dd><dt>{es?'Estado':'Status'}</dt><dd>{debt.outstandingMinor==='0'?(es?'Saldada':'Settled'):(es?'Activa':'Active')}</dd><dt>{es?'Principal original':'Original principal'}</dt><dd>{debt.principal} {debt.currency}</dd><dt>{es?'Principal pendiente':'Principal outstanding'}</dt><dd>{debt.outstanding} {debt.currency}</dd><dt>{es?'Fecha de inicio':'Start date'}</dt><dd>{debt.startOn}</dd>{debt.movementId && <><dt>{es?'Movimiento del préstamo':'Loan movement'}</dt><dd>{debt.movementId}</dd></>}</dl>
   <p>{es?'El principal no es ingreso ni gasto. Los intereses y cargos se registran por separado.':'Principal is not income or expense. Interest and fees are recorded separately.'}</p>
   <section className="space-y-3"><h2 className="text-xl font-semibold">{es?'Cuotas previstas':'Planned installments'}</h2><p>{es?'Una cuota prevista no es un pago.':'A planned installment is not a payment.'}</p>

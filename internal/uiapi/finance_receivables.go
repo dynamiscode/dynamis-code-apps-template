@@ -16,7 +16,10 @@ type receivableService interface {
 	GetReceivable(context.Context, identity.Principal, identity.WorkspaceID, finance.ReceivableID, string) (finance.Receivable, []finance.ReceivableRevision, error)
 	CreateReceivable(context.Context, identity.Principal, identity.WorkspaceID, finance.ReceivableInput) (finance.Receivable, error)
 	CorrectReceivable(context.Context, identity.Principal, identity.WorkspaceID, finance.ReceivableID, finance.ReceivableCorrection) (finance.Receivable, error)
+	ResolveReceivableCorrectionDate(context.Context, identity.Principal, identity.WorkspaceID, finance.ReceivableID, int64, string, string) error
 	CanCorrectReceivable(context.Context, identity.Principal, identity.WorkspaceID) (bool, error)
+	GetCollectionSchedule(context.Context, identity.Principal, identity.WorkspaceID, finance.ReceivableID) (finance.CollectionSchedule, error)
+	ScheduleCollection(context.Context, identity.Principal, identity.WorkspaceID, finance.ReceivableID, string, int64, string) error
 }
 
 func WithReceivables(s receivableService) Option { return func(h *Handler) { h.receivables = s } }
@@ -147,6 +150,7 @@ type receivableRequest struct {
 	Currency     string `json:"currency"`
 	IssueOn      string `json:"issueOn"`
 	DueOn        string `json:"dueOn"`
+	CorrectionOn string `json:"correctionOn"`
 	Reason       string `json:"reason"`
 	Cancel       bool   `json:"cancel"`
 	Revision     int64  `json:"revision"`
@@ -169,6 +173,32 @@ func (h *Handler) createReceivable(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, 201, map[string]any{"id": v.ID.String()})
 }
+func (h *Handler) resolveReceivableCorrectionDate(w http.ResponseWriter, r *http.Request) {
+	_, actor, workspace, ok := h.txnMutationActor(w, r, "finance_accounts:update")
+	if !ok {
+		return
+	}
+	id, err := finance.ParseReceivableID(r.PathValue("receivableId"))
+	if err != nil {
+		h.receivableError(w, r, identity.ErrNotFound)
+		return
+	}
+	revision, err := strconv.ParseInt(r.PathValue("revision"), 10, 64)
+	if err != nil || revision <= 1 {
+		h.receivableError(w, r, finance.ErrInvalidInput)
+		return
+	}
+	var b receivableRequest
+	if !decodeTxnBody(w, r, &b) {
+		return
+	}
+	if err := h.receivables.ResolveReceivableCorrectionDate(r.Context(), actor, workspace, id, revision, b.CorrectionOn, b.Reason); err != nil {
+		h.receivableError(w, r, err)
+		return
+	}
+	writeJSON(w, 200, map[string]any{"id": id.String()})
+}
+
 func (h *Handler) correctReceivable(w http.ResponseWriter, r *http.Request) {
 	session, actor, workspace, ok := h.txnMutationActor(w, r, "finance_accounts:update")
 	if !ok {
@@ -183,7 +213,7 @@ func (h *Handler) correctReceivable(w http.ResponseWriter, r *http.Request) {
 	if !decodeTxnBody(w, r, &b) {
 		return
 	}
-	v, err := h.receivables.CorrectReceivable(r.Context(), actor, workspace, id, finance.ReceivableCorrection{Amount: b.Amount, Currency: b.Currency, Locale: txnLocale(h, r, session, workspace), IssueOn: b.IssueOn, DueOn: b.DueOn, Reason: b.Reason, Cancel: b.Cancel, ExpectedRevision: b.Revision, OperationKey: b.OperationKey})
+	v, err := h.receivables.CorrectReceivable(r.Context(), actor, workspace, id, finance.ReceivableCorrection{Amount: b.Amount, Currency: b.Currency, Locale: txnLocale(h, r, session, workspace), IssueOn: b.IssueOn, DueOn: b.DueOn, CorrectionOn: b.CorrectionOn, Reason: b.Reason, Cancel: b.Cancel, ExpectedRevision: b.Revision, OperationKey: b.OperationKey})
 	if err != nil {
 		h.receivableError(w, r, err)
 		return

@@ -129,13 +129,48 @@ func TestReceivablesSQLite(t *testing.T) {
 	if err := currencies.SetCurrencies(ctx, actor, owner.WorkspaceID, []currency.Currency{{Code: "USD", Decimals: 2, Default: true}, {Code: "EUR", Decimals: 2}}); err != nil {
 		t.Fatal(err)
 	}
-	correction := ReceivableCorrection{Amount: "100.00", Currency: "EUR", Locale: "en", IssueOn: input.IssueOn, DueOn: input.DueOn, Reason: "Correct amount", OperationKey: "correct", ExpectedRevision: 1}
+	correction := ReceivableCorrection{Amount: "100.00", Currency: "EUR", Locale: "en", IssueOn: input.IssueOn, DueOn: input.DueOn, CorrectionOn: "2024-03-01", Reason: "Correct amount", OperationKey: "correct", ExpectedRevision: 1}
+	missingDate := correction
+	missingDate.CorrectionOn = ""
+	if _, err := s.CorrectReceivable(ctx, actor, owner.WorkspaceID, r.ID, missingDate); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("missing correction date: %v", err)
+	}
 	changed, err := s.CorrectReceivable(ctx, actor, owner.WorkspaceID, r.ID, correction)
 	if err != nil || changed.Revision != 2 || changed.AmountMinor != 10000 {
 		t.Fatalf("correction: %+v %v", changed, err)
 	}
 	if _, err := s.CorrectReceivable(ctx, actor, owner.WorkspaceID, r.ID, correction); err != nil {
 		t.Fatalf("correction retry: %v", err)
+	}
+	differentDate := correction
+	differentDate.CorrectionOn = "2024-03-02"
+	if _, err := s.CorrectReceivable(ctx, actor, owner.WorkspaceID, r.ID, differentDate); !errors.Is(err, ErrConflict) {
+		t.Fatalf("retry with different date: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `UPDATE finance_receivable_revisions SET correction_on=NULL WHERE workspace_id=$1 AND receivable_id=$2 AND revision=2`, owner.WorkspaceID, r.ID); err != nil {
+		t.Fatal(err)
+	}
+	pending := correction
+	pending.OperationKey = "pending"
+	pending.ExpectedRevision = 2
+	if _, err := s.CorrectReceivable(ctx, actor, owner.WorkspaceID, r.ID, pending); !errors.Is(err, ErrConflict) {
+		t.Fatalf("correction with unresolved history: %v", err)
+	}
+	if err := s.ResolveReceivableCorrectionDate(ctx, denied, owner.WorkspaceID, r.ID, 2, "2024-03-01", "Verified agreement"); !errors.Is(err, identity.ErrForbidden) {
+		t.Fatalf("unauthorized resolution: %v", err)
+	}
+	if err := s.ResolveReceivableCorrectionDate(ctx, actor, owner.WorkspaceID, r.ID, 2, "2024-02-27", "Verified agreement"); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("resolution before issue: %v", err)
+	}
+	if err := s.ResolveReceivableCorrectionDate(ctx, actor, owner.WorkspaceID, r.ID, 2, "2024-03-01", "Verified agreement"); err != nil {
+		t.Fatalf("resolution: %v", err)
+	}
+	if err := s.ResolveReceivableCorrectionDate(ctx, actor, owner.WorkspaceID, r.ID, 2, "2024-03-02", "Another date"); !errors.Is(err, ErrConflict) {
+		t.Fatalf("replacing resolved date: %v", err)
+	}
+	var audits int
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM audit_events WHERE workspace_id=$1 AND event_type='finance.receivable.correction_date_resolved' AND metadata LIKE '%Verified agreement%'`, owner.WorkspaceID).Scan(&audits); err != nil || audits != 1 {
+		t.Fatalf("resolution audit: %d %v", audits, err)
 	}
 	correction.OperationKey = "stale"
 	if _, err := s.CorrectReceivable(ctx, actor, owner.WorkspaceID, r.ID, correction); !errors.Is(err, ErrConflict) {

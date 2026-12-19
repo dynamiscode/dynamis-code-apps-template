@@ -2041,6 +2041,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspaceId}/finance/position": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        /** @description Read an authorized workspace-local financial position. Incomplete source access is denied; unresolved historical corrections return no amounts. */
+        get: operations["getFinancePosition"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{workspaceId}/finance/debts": {
         parameters: {
             query?: never;
@@ -2133,6 +2152,26 @@ export interface paths {
         put?: never;
         /** @description Preview principal outstanding before and after repayment on the movement's effective date; no repayment is committed. */
         post: operations["reviewFinanceDebtRepayment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/finance/receivables/{receivableId}/collection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                receivableId: string;
+            };
+            cookie?: never;
+        };
+        get: operations["getReceivableCollectionSchedule"];
+        put?: never;
+        /** @description Record an expectation without recording payment or changing reminders. */
+        post: operations["scheduleReceivableCollection"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5433,6 +5472,27 @@ export interface components {
             sort: string;
             total: number;
             workspaceId: number;
+        };
+        FinancePosition: {
+            /** Format: date */
+            asOf: string;
+            locale: string;
+            currencies: {
+                currency: string;
+                accounts: components["schemas"]["FinancePositionRow"];
+                receivables: components["schemas"]["FinancePositionRow"];
+                payables: components["schemas"]["FinancePositionRow"];
+                debts: components["schemas"]["FinancePositionRow"];
+            }[];
+        };
+        FinancePositionRow: {
+            amount: string;
+            sources: {
+                id: string;
+                amount: string;
+                /** @enum {string} */
+                direction?: "owe" | "owed";
+            }[];
         };
         FinanceDebt: {
             clientId: number | null;
@@ -12453,6 +12513,36 @@ export interface operations {
             500: components["responses"]["Problem"];
         };
     };
+    getFinancePosition: {
+        parameters: {
+            query?: {
+                asOf?: string;
+            };
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Position grouped by currency */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinancePosition"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
     listFinanceDebts: {
         parameters: {
             query?: {
@@ -12647,6 +12737,89 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FinanceDebtRepaymentPreview"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getReceivableCollectionSchedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                receivableId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Authorized expected date and schedule history */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description ISO date or empty when not scheduled */
+                        expectedOn: string;
+                        revision: number;
+                        canUpdate: boolean;
+                        history: {
+                            /** Format: date */
+                            expectedOn: string;
+                            revision: number;
+                            /** Format: date-time */
+                            createdAt: string;
+                        }[];
+                    };
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    scheduleReceivableCollection: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                receivableId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: date */
+                    expectedOn: string;
+                    revision: number;
+                    operationKey: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Expected collection date recorded */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                    };
                 };
             };
             400: components["responses"]["Problem"];
