@@ -589,6 +589,50 @@ for (const app of ['root', 'generated-finance']) {
         await assertNoOverflow(page, 'payable detail overflowed at 375px')
         const billURL = page.url().split('?')[0]
 
+        await page.locator('button[name="step"][value="start"]').click()
+        await wait(page, `document.body.textContent.includes('Enter the supplier credit details.')`, 'credit form missing')
+        await page.locator('input[name="reference"]').fill('CN-layout')
+        await page.locator('input[name="amount"]').fill('51.00')
+        await page.locator('input[name="effectiveOn"]').fill('2020-01-02')
+        await page.locator('input[name="reason"]').fill('Historical supplier credit')
+        await page.locator('input[name="attested"]').check()
+        await page.locator('button[value="review"]').click()
+        await wait(page, `document.body.textContent.includes('Pending review')`, 'credit review missing')
+        await page.locator('button[value="confirm"]').click()
+        await wait(page, `document.body.textContent.includes('CN-layout') && document.body.textContent.includes('Pending review')`, 'pending credit missing')
+        await page.setViewportSize({ width: 390, height: 844 })
+        for (const scheme of ['light', 'dark']) {
+          await page.emulateMedia({ colorScheme: scheme })
+          await assertNoOverflow(page, `payable forms overflow in ${scheme} mode`)
+          for (const kind of ['creditCorrection', 'payment', 'billCorrection']) {
+            const form = page.locator(`form:has(input[name="kind"][value="${kind}"])`)
+            const labels = form.locator('label')
+            for (let index = 0; index < await labels.count(); index++) {
+              const label = labels.nth(index)
+              const control = label.locator('input:not([type="checkbox"]), select')
+              if (!await control.count()) continue
+              const bounds = await control.boundingBox()
+              assert.ok(bounds && bounds.width >= 200 && bounds.height >= 40, `${kind} field is not usable in ${scheme} mode`)
+              const style = await control.evaluate(element => {
+                const css = getComputedStyle(element)
+                return { border: parseFloat(css.borderTopWidth), background: css.backgroundColor }
+              })
+              assert.ok(style.border > 0 && style.background !== 'rgba(0, 0, 0, 0)', `${kind} field lacks visible control styling in ${scheme} mode`)
+            }
+            const button = form.locator('button[type="submit"]')
+            assert.ok((await button.boundingBox()).height >= 44, `${kind} button is too short`)
+          }
+        }
+        const creditForm = page.locator('form:has(input[name="kind"][value="creditCorrection"])')
+        await creditForm.locator('input[name="effectiveOn"]').focus()
+        for (let step = 0; step < 4; step++) {
+          await page.keyboard.press('Tab')
+          if (await creditForm.locator('input[name="reason"]').evaluate(element => document.activeElement === element)) break
+        }
+        assert.equal(await creditForm.locator('input[name="reason"]').evaluate(element => document.activeElement === element), true, 'keyboard did not reach credit correction reason')
+        await page.keyboard.press('Tab')
+        assert.equal(await creditForm.locator('button[type="submit"]').evaluate(element => document.activeElement === element), true, 'keyboard did not reach credit correction review')
+
         assert.equal(get(db, `SELECT COUNT(*) AS count FROM transactions_entries WHERE workspace_id=?`, workspace).count, 0, 'a bill alone created transaction entries')
 
         const pay = async (amount, effectiveOn, reason) => action(page, 'record payable payment', async () => {
