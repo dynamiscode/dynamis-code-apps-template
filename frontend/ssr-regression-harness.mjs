@@ -146,7 +146,9 @@ export async function contextPage(width = 1280, height = 900) {
   const context = await state.browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' })
   context.setDefaultTimeout(5000)
   context.setDefaultNavigationTimeout(15000)
-  return [context, await context.newPage()]
+  const page = await context.newPage()
+  await page.bringToFront()
+  return [context, page]
 }
 
 export async function openPage(width = 1280, height = 900) {
