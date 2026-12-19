@@ -485,6 +485,48 @@ for (const app of ['root', 'generated-finance']) {
         await go(page, `${base}/position?asOf=2020-02-01`)
         await wait(page, `document.body.textContent.includes('No recognized expenses for this date.')`, 'forecast appeared as a recognized expense')
         await go(page, forecastURL)
+        const conversion = page.locator('form:has(input[name="documentNumber"])')
+        assert.equal(await page.locator('html').getAttribute('data-theme'), 'brand')
+        for (const theme of ['dark', 'light']) {
+          run(db, `UPDATE users SET theme = ? WHERE email = ?`, theme, owner)
+          await go(page, forecastURL)
+          assert.equal(await page.locator('html').getAttribute('data-theme'), `brand-${theme}`)
+          const appearance = await conversion.locator('button').evaluate(button => {
+            const styles = getComputedStyle(button)
+            return { primary: getComputedStyle(document.documentElement).getPropertyValue('--shadcn-primary').trim(), background: styles.backgroundColor }
+          })
+          assert.ok(appearance.primary && appearance.background !== 'rgba(0, 0, 0, 0)', `${theme} theme lacks a visible primary action`)
+          await conversion.locator('[name="amount"]').focus()
+          await page.keyboard.press('Tab')
+          assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('name')), 'currency')
+          assert.equal(await page.evaluate(() => document.activeElement?.matches(':focus-visible')), true, `${theme} theme lacks keyboard focus`)
+          if (process.env.DCS457_UX_EVIDENCE) await page.screenshot({ path: `${process.env.DCS457_UX_EVIDENCE}/dcs457-${app}-${theme}.png`, fullPage: true })
+        }
+        const fields = ['amount', 'currency', 'effectiveOn', 'dueOn', 'documentNumber', 'categoryId', 'classification', 'reason']
+        const layout = await conversion.locator('label').evaluateAll(labels => labels.map(label => {
+          const control = label.querySelector('input, select')
+          const box = label.getBoundingClientRect()
+          const style = control && getComputedStyle(control)
+          return { top: box.top, bottom: box.bottom, border: style?.borderTopWidth, height: control?.getBoundingClientRect().height }
+        }))
+        assert.equal(layout.length, fields.length)
+        for (let i = 0; i < layout.length; i++) {
+          assert.ok(Number.parseFloat(layout[i].border) >= 1 && layout[i].height >= 40, `conversion control ${fields[i]} lacks a visible boundary or usable height`)
+          if (i > 0) assert.ok(layout[i].top > layout[i - 1].bottom, `conversion fields ${fields[i - 1]} and ${fields[i]} overlap`)
+        }
+        await conversion.locator('[name="amount"]').focus()
+        for (let i = 1; i < fields.length; i++) {
+          let active = fields[i - 1]
+          for (let tab = 0; tab < 6 && active === fields[i - 1]; tab++) {
+            await page.keyboard.press('Tab')
+            active = await page.evaluate(() => document.activeElement?.getAttribute('name'))
+          }
+          assert.equal(active, fields[i], `keyboard skipped ${fields[i]}`)
+        }
+        await page.keyboard.press('Tab')
+        assert.equal(await page.evaluate(() => document.activeElement?.textContent?.trim()), 'Review conversion')
+        assert.equal(await page.evaluate(() => document.activeElement?.matches(':focus-visible')), true, 'review button lacks keyboard focus')
+        if (process.env.DCS457_UX_EVIDENCE) await page.screenshot({ path: `${process.env.DCS457_UX_EVIDENCE}/dcs457-${app}-focus.png`, fullPage: true })
         await page.locator('input[name="amount"]').fill('55.00')
         await page.locator('input[name="effectiveOn"]').fill('2020-01-01')
         await page.locator('input[name="documentNumber"]').fill('INV-1')
@@ -814,6 +856,25 @@ for (const app of ['root', 'generated-finance']) {
     })
   })
 }
+
+test('SSR starter theme generated-identity', { timeout: 900_000 }, async () => {
+  await appFixture('generated-identity', false, async (origin, db) => {
+    const workspace = workspaceId(db)
+    const [context, page] = await openPage(375, 812)
+    try {
+      await nativeMode(context, page, 'no-javascript', origin)
+      await signIn(page, origin)
+      for (const [saved, expected] of [['system', 'brand'], ['light', 'brand-light'], ['dark', 'brand-dark']]) {
+        run(db, `UPDATE users SET theme = ? WHERE email = ?`, saved, owner)
+        await go(page, `${origin}/workspaces/${workspace}`)
+        assert.equal(await page.locator('html').getAttribute('data-theme'), expected)
+        assert.ok(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--shadcn-primary').trim()), `${expected} theme lacks tokens`)
+      }
+    } finally {
+      await context.close()
+    }
+  }, true)
+})
 
 function requestAllowed(route, origin) {
   if (route.request().url().startsWith(`${origin}/`)) route.continue().catch(() => {})

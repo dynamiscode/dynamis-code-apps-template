@@ -77,7 +77,7 @@ function Root() {
   const { shell, csrf } = Route.useLoaderData()
   const locale = shell?.user.locale === 'es' ? 'es' : 'en'
   const theme = shell?.user.theme
-  const dataTheme = theme === 'light' || theme === 'dark' ? theme : 'cue-ledger'
+  const dataTheme = theme === 'light' ? 'brand-light' : theme === 'dark' ? 'brand-dark' : 'brand'
   return (
     <html lang={locale} data-theme={dataTheme}>
       <head>
