@@ -534,14 +534,35 @@ for (const app of ['root', 'generated-finance']) {
         await page.locator('select[name="categoryId"]').selectOption({ label: 'Materials' })
         await page.locator('input[name="reason"]').fill('Historical bill')
         await page.locator('input[name="dueOn"]').fill('2019-12-31')
-        await page.getByRole('button', { name: 'Review conversion' }).click()
+        const [recoveryResponse] = await Promise.all([
+          page.waitForNavigation({ waitUntil: 'load' }),
+          page.getByRole('button', { name: 'Review conversion' }).click(),
+        ])
+        assert.match(recoveryResponse.headers()['content-security-policy'], /style-src 'self'/)
+        assert.match(recoveryResponse.headers()['content-security-policy'], /default-src 'none'/)
         await wait(page, `document.body.textContent.includes('Review your draft') && document.querySelector('input[name="documentNumber"]')?.value === 'INV-1'`, 'invalid conversion did not retain its draft')
         assert.ok((await page.locator('body').innerText()).includes('Due date must be on or after the issue date.'), 'due date error did not explain the correction')
         assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('name')), 'dueOn', 'due date error did not receive focus')
         assert.equal(await page.locator('input[name="dueOn"]').getAttribute('aria-describedby'), 'expense-error')
         assert.equal(await page.locator('select[name="categoryId"] option:checked').innerText(), 'Materials', 'category selection was not retained')
         await assertNoOverflow(page, 'conversion recovery overflowed at 375px')
-        if (process.env.DCS457_UX_EVIDENCE) await page.screenshot({ path: `${process.env.DCS457_UX_EVIDENCE}/dcs457-${app}-invalid-date.png`, fullPage: true })
+        assert.equal(await page.locator('html').getAttribute('data-theme'), 'brand-light')
+        const recoveryStyle = await page.locator('input[name="dueOn"]').evaluate(input => {
+          const style = getComputedStyle(input)
+          return { height: input.getBoundingClientRect().height, border: style.borderTopWidth, background: getComputedStyle(document.body).backgroundColor }
+        })
+        assert.ok(recoveryStyle.height >= 44 && Number.parseFloat(recoveryStyle.border) >= 1, 'recovery field lacks a visible usable control')
+        assert.notEqual(recoveryStyle.background, 'rgba(0, 0, 0, 0)', 'recovery page lacks theme colors')
+        if (process.env.DCS457_UX_EVIDENCE) await page.screenshot({ path: `${process.env.DCS457_UX_EVIDENCE}/dcs457-${app}-invalid-light.png`, fullPage: true })
+        run(db, `UPDATE users SET theme = ? WHERE email = ?`, 'dark', owner)
+        await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.getByRole('button', { name: 'Review', exact: true }).click()])
+        await wait(page, `document.body.textContent.includes('Due date must be on or after the issue date.')`, 'dark recovery page unavailable')
+        assert.equal(await page.locator('html').getAttribute('data-theme'), 'brand-dark')
+        assert.notEqual(await page.locator('body').evaluate(body => getComputedStyle(body).backgroundColor), recoveryStyle.background, 'dark recovery retained the light background')
+        assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('name')), 'dueOn', 'dark recovery lost error focus')
+        assert.equal(await page.locator('select[name="categoryId"] option:checked').innerText(), 'Materials')
+        await assertNoOverflow(page, 'dark conversion recovery overflowed at 375px')
+        if (process.env.DCS457_UX_EVIDENCE) await page.screenshot({ path: `${process.env.DCS457_UX_EVIDENCE}/dcs457-${app}-invalid-dark.png`, fullPage: true })
         let active = 'dueOn'
         for (let tab = 0; tab < 6 && active === 'dueOn'; tab++) {
           await page.keyboard.press('Tab')
