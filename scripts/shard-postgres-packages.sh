@@ -6,7 +6,7 @@ input=$1
 output=$2
 mkdir -p "$output"
 awk 'NF != 3 || $2 !~ /^[0-9]+$/ || $3 !~ /^[0-9]+$/ { exit 1 }' "$input"
-awk '{ print $1, $2 + $3 }' "$input" | sort -k2,2nr -k1,1 | awk -v output="$output" '
+awk '{ print $1, $2 + $3 }' "$input" | LC_ALL=C sort -k2,2nr -k1,1 | awk -v output="$output" '
   BEGIN {
     uiapi = "example.com/dynamis-code/apps-template/internal/uiapi"
     scaffold = "example.com/dynamis-code/apps-template/internal/scaffold"

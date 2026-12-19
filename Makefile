@@ -160,8 +160,7 @@ browser-regression-file:
 browser-regression-assistant:
 	cd frontend && bun test ./assistant-notes.integration.test.mjs
 
-scaffold-preflight:
-	go test ./internal/scaffold ./cmd/scaffold
+scaffold-preflight: scaffold-preflight-quick
 
 scaffold-preflight-quick:
 	go test ./internal/scaffold ./cmd/scaffold

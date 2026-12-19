@@ -49,7 +49,7 @@ func TestRecoverableWorkspacesListRestoreAndConcealment(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := accountFixture{handler: New(service, "service-secret", "https://app.example"), service: service, owner: owner, session: session}
+	f := accountFixture{handler: New(service, "service-secret", "https://app.example"), service: service, session: session}
 	deadline := time.Now().UTC().Add(30 * 24 * time.Hour)
 	deleted := seedDeletedWorkspace(t, db, identity.UserID(owner.UserID), owner.WorkspaceID, "Deleted WS", deadline)
 
@@ -140,7 +140,7 @@ func TestRecoverableWorkspacesForeignUserSeesNothingAndCannotRestore(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := accountFixture{handler: New(service, "service-secret", "https://app.example"), service: service, owner: owner, session: foreignSession}
+	f := accountFixture{handler: New(service, "service-secret", "https://app.example"), service: service, session: foreignSession}
 
 	response := f.request(http.MethodGet, "/workspaces/recoverable", "", "", true)
 	if response.Code != http.StatusOK {

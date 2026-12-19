@@ -14,25 +14,25 @@ import (
 type accountFixture struct {
 	handler http.Handler
 	service *identity.Service
-	owner   identity.BootstrapResult
 	session identity.NewSession
 }
 
 func newAccountFixture(t *testing.T) accountFixture {
 	t.Helper()
-	service, _ := testIdentity(t)
+	service, db := testIdentity(t)
 	ctx := context.Background()
-	owner, err := service.BootstrapFirstOwner(ctx, identity.BootstrapInput{
-		Email: "owner@example.com", Password: "owner-long-password", WorkspaceName: "Alpha",
-	}, identity.AuditContext{})
+	var userID identity.UserID
+	// Account routes need a live session, not a password or workspace.
+	if err := db.QueryRowContext(ctx, `
+		INSERT INTO users (email, created_at) VALUES (?, '2026-01-01T00:00:00Z') RETURNING id
+	`, "account@example.com").Scan(&userID); err != nil {
+		t.Fatalf("seed account user: %v", err)
+	}
+	session, err := service.CreateSession(ctx, userID, "local", "", time.Hour, identity.AuditContext{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	session, err := service.CreateSession(ctx, owner.UserID, "local", "", time.Hour, identity.AuditContext{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return accountFixture{handler: New(service, "service-secret", "https://app.example"), service: service, owner: owner, session: session}
+	return accountFixture{handler: New(service, "service-secret", "https://app.example"), service: service, session: session}
 }
 
 func (f accountFixture) request(method, path, body string, csrf string, signedIn bool) *httptest.ResponseRecorder {
@@ -55,7 +55,7 @@ func (f accountFixture) request(method, path, body string, csrf string, signedIn
 func TestAccountReturnsProfileAndNotificationPreferences(t *testing.T) {
 	f := newAccountFixture(t)
 	ctx := context.Background()
-	if err := f.service.SetNotificationPreference(ctx, f.owner.UserID, "security", false, identity.AuditContext{}); err != nil {
+	if err := f.service.SetNotificationPreference(ctx, f.session.UserID, "security", false, identity.AuditContext{}); err != nil {
 		t.Fatal(err)
 	}
 	if response := f.request(http.MethodGet, "/account", "", "", false); response.Code != http.StatusUnauthorized {
@@ -67,7 +67,7 @@ func TestAccountReturnsProfileAndNotificationPreferences(t *testing.T) {
 	}
 	body := decodeJSON(t, response)
 	user, _ := body["user"].(map[string]any)
-	if user["email"] != "owner@example.com" || user["timezone"] != "UTC" || user["theme"] != "system" {
+	if user["email"] != "account@example.com" || user["timezone"] != "UTC" || user["theme"] != "system" {
 		t.Fatalf("user = %v, want seeded profile", user)
 	}
 	prefs, _ := body["notificationPreferences"].([]any)
@@ -101,7 +101,7 @@ func TestAccountProfileUpdatePersistsAndValidates(t *testing.T) {
 	if updated["displayName"] != "New Name" || updated["locale"] != "es" || updated["timezone"] != "America/Bogota" || updated["theme"] != "dark" {
 		t.Fatalf("updated = %v, want submitted profile", updated)
 	}
-	profile, err := f.service.GetUserProfile(ctx, f.owner.UserID)
+	profile, err := f.service.GetUserProfile(ctx, f.session.UserID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -124,7 +124,7 @@ func TestAccountProfileUpdatePersistsAndValidates(t *testing.T) {
 			t.Fatalf("%s code = %v, want %s", tc.name, problem["code"], tc.code)
 		}
 	}
-	profile, _ = f.service.GetUserProfile(ctx, f.owner.UserID)
+	profile, _ = f.service.GetUserProfile(ctx, f.session.UserID)
 	if profile.Timezone != "America/Bogota" || profile.Theme != "dark" {
 		t.Fatalf("profile after rejected updates = %+v, want unchanged valid values", profile)
 	}
@@ -141,7 +141,7 @@ func TestAccountNotificationPreferenceUpdatePersistsAndValidates(t *testing.T) {
 	if response.Code != http.StatusNoContent {
 		t.Fatalf("valid update status = %d, want 204: %s", response.Code, response.Body.String())
 	}
-	prefs, err := f.service.GetNotificationPreferences(ctx, f.owner.UserID, 0)
+	prefs, err := f.service.GetNotificationPreferences(ctx, f.session.UserID, 0)
 	if err != nil {
 		t.Fatal(err)
 	}

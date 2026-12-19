@@ -90,18 +90,32 @@ in-process S3-compatible endpoint. Set `S3_CONFORMANCE_ENDPOINT` and
 
 Browser tests should wait for application-managed focus before sending keyboard input. Treat fixture rendering canceled by a client navigation as a canceled request, not a rendering failure.
 
-Browser regression checks use the frontend's Playwright installation and require
-Bun for the assistant notes integration test. Install Chromium with
-`cd frontend && npx playwright install chromium`. On a fresh Linux host, add
-`--with-deps` to install browser system packages.
+For fast frontend unit tests, run `make frontend-test` from the repository root
+or `npm test` from `frontend/`. The [frontend package script](../frontend/package.json)
+searches only `frontend/src/` for files matching `*.test.*`, `*.spec.*`,
+`*_test.*`, or `*_spec.*` and runs each with Bun. `make test-unit` includes
+`make frontend-test`. The SSR regression files and the assistant-notes
+integration test are outside that search.
 
-`make browser-regression` runs the JavaScript Playwright harness in
-`frontend/ssr-regression-harness.mjs` across `ssr-regression.test.mjs`,
-`ssr-regression-clients.test.mjs`, `ssr-regression-finance.test.mjs`, and
-`ssr-regression-platform.test.mjs`, then runs the Bun assistant-notes
- integration test. Keep browser journey coverage in these JavaScript tests.
- CI runs each SSR regression file and the assistant-notes test as a separate
- `browser-regression` shard.
+Browser regression checks use the frontend's Playwright installation. Install
+Chromium with `cd frontend && npx playwright install chromium`. On a fresh
+Linux host, add `--with-deps` to install browser system packages.
+
+From the repository root, use these [Makefile targets](../Makefile):
+
+- Run one SSR browser shard with `make browser-regression-file FILE=ssr-regression.test.mjs`.
+  Pass a filename relative to `frontend/`. The four shards use Node's test
+  runner and the Playwright harness in `frontend/ssr-regression-harness.mjs`:
+  `ssr-regression.test.mjs`, `ssr-regression-clients.test.mjs`,
+  `ssr-regression-finance.test.mjs`, and `ssr-regression-platform.test.mjs`.
+- Run the assistant-notes browser integration test on its own with
+  `make browser-regression-assistant`. This runs
+  `bun test ./assistant-notes.integration.test.mjs` from `frontend/`.
+- Run `make browser-regression` for all four SSR shards, followed by the Bun
+  integration test. CI runs each SSR file and the assistant-notes integration
+  test as separate `browser-regression` shards.
+
+Keep browser journey coverage in these JavaScript tests.
 
 For manual table verification, run `node scripts/table-browser-fixture.mjs`
 once and reuse its printed origin for all checks. One owner starts and stops the
@@ -414,7 +428,8 @@ the generated app's independent service smoke. During active iteration, run
 package-focused tests, such as `go test ./internal/scaffold ./cmd/scaffold` or
 `go test ./internal/uiapi`. Run `make scaffold-smoke` when changing the
 generator or starter. Run full `go test ./...` and `make verify` before merge.
-Run frontend tests when modifying browser behavior. Run
+For browser behavior changes, run the frontend unit tests and the relevant
+browser regression checks in [Change workflow](#change-workflow). Run
 `make secret-check`, `make vuln-check`, and `make fuzz-smoke` for source
 security gates. Run the full suite with `POSTGRES_TEST_URL` for data or release
 changes. CI also runs CodeQL for Go and JavaScript/TypeScript.

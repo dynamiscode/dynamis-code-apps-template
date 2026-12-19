@@ -13,6 +13,7 @@ import (
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
 	"example.com/dynamis-code/apps-template/internal/platform/database"
+	"example.com/dynamis-code/apps-template/internal/platform/testdb"
 )
 
 type testEmailSender struct {
@@ -236,6 +237,7 @@ func (s *batchSender) Send(_ context.Context, recipient, _, _ string) error {
 }
 
 func TestIntakeEmailRechecksCapabilityAndAuthority(t *testing.T) {
+	openDB := testdb.SQLiteTemplate(t)
 	for _, tc := range []struct {
 		name, before, change string
 		wantCalls            int
@@ -253,14 +255,7 @@ func TestIntakeEmailRechecksCapabilityAndAuthority(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := context.Background()
-			db, err := database.Open(ctx, config.Database{Driver: config.SQLite, SQLitePath: filepath.Join(t.TempDir(), "intake.db"), MaxOpenConns: 1, MaxIdleConns: 1})
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer db.Close()
-			if err := database.Migrate(ctx, db, config.SQLite); err != nil {
-				t.Fatal(err)
-			}
+			db := openDB(t)
 			auth, err := identity.NewService(db, config.SQLite)
 			if err != nil {
 				t.Fatal(err)

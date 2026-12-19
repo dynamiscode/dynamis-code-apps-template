@@ -11,7 +11,7 @@ import (
 
 func (f accountFixture) secondSession(t *testing.T) identity.NewSession {
 	t.Helper()
-	other, err := f.service.CreateSession(context.Background(), f.owner.UserID, "local", "", time.Hour, identity.AuditContext{})
+	other, err := f.service.CreateSession(context.Background(), f.session.UserID, "local", "", time.Hour, identity.AuditContext{})
 	if err != nil {
 		t.Fatal(err)
 	}

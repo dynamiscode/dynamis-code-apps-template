@@ -17,6 +17,7 @@ let temp, serverBinary, smtpBinary, releaseBrowserLock
 export let seedBinary
 export const state = { browser: undefined }
 const diagnosed = new WeakSet()
+const generatedApps = new Map()
 
 export function run(command, args, cwd = root) {
   return execFileSync(command, args, { cwd, stdio: 'pipe', encoding: 'utf8' })
@@ -69,61 +70,107 @@ export function capabilitiesFor(app, workspaceFixture, options, setup = false) {
   return 'Core,Identity,Agent,Clients,Files'
 }
 
+async function measure(timings, phase, work) {
+  const started = performance.now()
+  try {
+    return await work()
+  } finally {
+    timings[phase] = Math.round(performance.now() - started)
+  }
+}
+
+function reuse(cache, key, create) {
+  let pending = cache.get(key)
+  if (!pending) {
+    pending = create().catch(error => {
+      cache.delete(key)
+      throw error
+    })
+    cache.set(key, pending)
+  }
+  return pending
+}
+
+async function prepareGenerated(capabilities, timings) {
+  const dir = await mkdtemp(join(temp, 'generated-'))
+  const source = join(dir, 'app')
+  try {
+    await measure(timings, 'scaffold', () => run('go', ['run', './cmd/scaffold', '-output', source, '-name', 'Browser fixture', '-module', 'example.com/browser/fixture', '-repository', 'https://example.com/browser/fixture', '-security-url', 'https://example.com/security', '-maintainer', '@browser', '-source', 'https://example.com/template', '-version', '0.1.0', '-commit', 'a'.repeat(40), '-capabilities', capabilities]))
+    const frontend = join(source, 'frontend')
+    const viteConfig = join(frontend, 'vite.config.ts')
+    const config = await readFile(viteConfig, 'utf8').catch(error => {
+      throw new Error(`fixture vite config unreadable: ${viteConfig}: ${error.message}`)
+    })
+    const defineMarker = 'export default defineConfig({'
+    if (!config.includes(defineMarker)) throw new Error(`fixture vite config missing ${JSON.stringify(defineMarker)}: ${viteConfig}`)
+    if (/\bwatch\s*:/.test(config)) throw new Error(`fixture vite config already defines watch: ${viteConfig}`)
+    const serverCount = (config.match(/\bserver\s*:/g) || []).length
+    if (serverCount > 1) throw new Error(`fixture vite config defines server more than once: ${viteConfig}`)
+    const patched = serverCount === 1
+      ? (/\bserver\s*:\s*\{/.test(config) ? config.replace(/\bserver\s*:\s*\{/, match => `${match}\n    watch: null,`) : '')
+      : config.replace(defineMarker, `${defineMarker}\n  server: { watch: null },`)
+    if (!patched || patched === config || !patched.includes('watch: null')) throw new Error(`fixture vite config watch mitigation was not applied: ${viteConfig}`)
+    await writeFile(viteConfig, patched, 'utf8')
+    await measure(timings, 'install', () => run('npm', ['ci', '--no-audit', '--no-fund'], frontend))
+    return { dir, source, binaries: new Map() }
+  } catch (error) {
+    await rm(dir, { recursive: true, force: true })
+    throw error
+  }
+}
+
+async function buildFixtureServer(appDir, binary, replacements, overlayFile) {
+  const args = ['build']
+  if (Object.keys(replacements).length > 0) {
+    await writeFile(overlayFile, JSON.stringify({ Replace: replacements }))
+    args.push('-overlay', overlayFile)
+  }
+  run('go', [...args, '-o', binary, './cmd/server'], appDir)
+  return binary
+}
+
 export async function appFixture(app, setup, action, workspaceFixture = false, options = {}) {
+  const capabilities = app === 'root' ? undefined : capabilitiesFor(app, workspaceFixture, options, setup)
   const dir = await mkdtemp(join(temp, 'app-'))
   const processes = []
+  const timings = {}
   try {
-    let appDir = root
-    let binary = serverBinary
-    if (app !== 'root') {
-      appDir = join(dir, 'app')
-      run('go', ['run', './cmd/scaffold', '-output', appDir, '-name', 'Browser fixture', '-module', 'example.com/browser/fixture', '-repository', 'https://example.com/browser/fixture', '-security-url', 'https://example.com/security', '-maintainer', '@browser', '-source', 'https://example.com/template', '-version', '0.1.0', '-commit', 'a'.repeat(40), '-capabilities', capabilitiesFor(app, workspaceFixture, options, setup)])
-      const viteConfig = join(appDir, 'frontend', 'vite.config.ts')
-      const config = await readFile(viteConfig, 'utf8').catch(error => {
-        throw new Error(`fixture vite config unreadable: ${viteConfig}: ${error.message}`)
+    const sourceOverlay = typeof options.overlay === 'function'
+    const appDir = app === 'root' ? root : join(dir, 'app')
+    const shared = capabilities === undefined
+      ? undefined
+      : await reuse(generatedApps, capabilities, () => prepareGenerated(capabilities, timings))
+    if (shared) {
+      // Keep Vite's real paths and writable caches inside the fixture without copying file data when supported.
+      const flags = process.platform === 'darwin' ? ['-cRP'] : ['-RP']
+      if (process.platform === 'linux') flags.push('--reflink=auto')
+      await measure(timings, 'copy', () => run('cp', [...flags, shared.source, appDir]))
+    }
+
+    const caFile = workspaceFixture ? join(dir, 'ca.pem') : undefined
+    const smtpPort = workspaceFixture ? await measure(timings, 'smtp', async () => {
+      const smtpPort = await port()
+      const smtp = spawn(smtpBinary, [`127.0.0.1:${smtpPort}`, caFile], { stdio: ['ignore', 'pipe', 'pipe'] })
+      processes.push(smtp)
+      await new Promise((resolve, reject) => {
+        let output = ''
+        smtp.stdout.on('data', chunk => { output += chunk; if (output.includes('ready')) resolve() })
+        smtp.stderr.on('data', chunk => { output += chunk })
+        smtp.once('error', reject)
+        smtp.once('exit', code => reject(new Error(`SMTP fixture exited ${code}: ${output}`)))
       })
-      const defineMarker = 'export default defineConfig({'
-      if (!config.includes(defineMarker)) throw new Error(`fixture vite config missing ${JSON.stringify(defineMarker)}: ${viteConfig}`)
-      if (/\bwatch\s*:/.test(config)) throw new Error(`fixture vite config already defines watch: ${viteConfig}`)
-      const serverCount = (config.match(/\bserver\s*:/g) || []).length
-      if (serverCount > 1) throw new Error(`fixture vite config defines server more than once: ${viteConfig}`)
-      const patched = serverCount === 1
-        ? (/\bserver\s*:\s*\{/.test(config) ? config.replace(/\bserver\s*:\s*\{/, match => `${match}\n    watch: null,`) : '')
-        : config.replace(defineMarker, `${defineMarker}\n  server: { watch: null },`)
-      if (!patched || patched === config || !patched.includes('watch: null')) throw new Error(`fixture vite config watch mitigation was not applied: ${viteConfig}`)
-      await writeFile(viteConfig, patched, 'utf8')
-      binary = join(dir, 'server')
-      run('go', ['build', '-o', binary, './cmd/server'], appDir)
-      run('npm', ['ci', '--no-audit', '--no-fund'], join(appDir, 'frontend'))
-    }
-    let smtpPort, caFile
-    let replacements
-    if (workspaceFixture || typeof options.overlay === 'function') {
-      if (workspaceFixture) {
-        smtpPort = await port()
-        caFile = join(dir, 'ca.pem')
-        const smtp = spawn(smtpBinary, [`127.0.0.1:${smtpPort}`, caFile], { stdio: ['ignore', 'pipe', 'pipe'] })
-        processes.push(smtp)
-        await new Promise((resolve, reject) => {
-          let output = ''
-          smtp.stdout.on('data', chunk => { output += chunk; if (output.includes('ready')) resolve() })
-          smtp.stderr.on('data', chunk => { output += chunk })
-          smtp.once('error', reject)
-          smtp.once('exit', code => reject(new Error(`SMTP fixture exited ${code}: ${output}`)))
-        })
-        const rootsFile = join(dir, 'roots.go')
-        await writeFile(rootsFile, 'package main\nimport ("crypto/x509"; "os")\nfunc init() { pem, err := os.ReadFile(os.Getenv("BROWSER_TEST_CA")); if err != nil { panic(err) }; roots := x509.NewCertPool(); if !roots.AppendCertsFromPEM(pem) { panic("invalid test CA") }; x509.SetFallbackRoots(roots) }\n')
-        replacements = { [join(appDir, 'cmd/server/browserfixture_roots.go')]: rootsFile }
-      }
-      if (typeof options.overlay === 'function') {
-        replacements = { ...replacements, ...options.overlay(appDir) }
-      }
-    }
-    if (replacements && Object.keys(replacements).length > 0) {
-      const overlayFile = join(dir, 'overlay.json')
-      await writeFile(overlayFile, JSON.stringify({ Replace: replacements }))
-      binary = join(dir, 'server')
-      run('go', ['build', '-overlay', overlayFile, '-o', binary, './cmd/server'], appDir)
+      return smtpPort
+    }) : undefined
+    const replacements = workspaceFixture
+      ? { [join(appDir, 'cmd/server/browserfixture_roots.go')]: join(temp, 'roots.go') }
+      : {}
+    if (sourceOverlay) Object.assign(replacements, await measure(timings, 'overlay', () => options.overlay(appDir)))
+    const build = binary => measure(timings, 'build', () => buildFixtureServer(appDir, binary, replacements, join(dir, 'overlay.json')))
+    let binary = serverBinary
+    if (shared && !sourceOverlay) {
+      binary = await reuse(shared.binaries, workspaceFixture, () => build(join(shared.dir, workspaceFixture ? 'server-smtp' : 'server')))
+    } else if (shared || Object.keys(replacements).length > 0) {
+      binary = await build(join(dir, 'server'))
     }
     const frontendPort = await port()
     const backendPort = await port()
@@ -131,12 +178,13 @@ export async function appFixture(app, setup, action, workspaceFixture = false, o
     let backend = `http://127.0.0.1:${backendPort}`
     const common = { ...process.env, PRIVATE_UI_SERVICE_CREDENTIAL: credential, GO_UI_SERVICE_TOKEN: credential }
     const backendEnv = { ...Object.fromEntries(['PATH', 'HOME', 'TMPDIR', 'GOCACHE', 'GOMODCACHE', 'GOPATH', 'GOROOT'].filter(key => process.env[key]).map(key => [key, process.env[key]])), PRIVATE_UI_SERVICE_CREDENTIAL: credential, GO_UI_SERVICE_TOKEN: credential }
-    await start(binary, [], { cwd: appDir, env: { ...backendEnv, DATABASE_DRIVER: 'sqlite', SQLITE_PATH: join(dir, 'app.db'), STORAGE_DRIVER: 'local', STORAGE_LOCAL_PATH: join(dir, 'files'), HTTP_ADDRESS: `127.0.0.1:${backendPort}`, HTTP_SECURE: 'false', HTTP_REQUESTS_PER_MINUTE: '10000', HTTP_AUTH_REQUESTS_PER_MINUTE: '1000', MULTI_WORKSPACE_ENABLED: 'true', APP_PUBLIC_URL: origin, BOOTSTRAP_SETUP_TOKEN: setup ? 'setup-test-token' : '', BOOTSTRAP_ADMIN_EMAIL: setup ? '' : owner, BOOTSTRAP_ADMIN_PASSWORD: setup ? '' : password, BOOTSTRAP_ADMIN_WORKSPACE: setup ? '' : 'Browser fixture', ...(workspaceFixture ? { BROWSER_TEST_CA: caFile, GODEBUG: 'x509usefallbackroots=1', ENCRYPTION_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=' } : {}), ...(options.env || {}) } }, `${backend}/health/ready`, processes)
-    if (workspaceFixture) run(seedBinary, [join(dir, 'app.db'), 'member'])
+    await measure(timings, 'backendReady', () => start(binary, [], { cwd: appDir, env: { ...backendEnv, DATABASE_DRIVER: 'sqlite', SQLITE_PATH: join(dir, 'app.db'), STORAGE_DRIVER: 'local', STORAGE_LOCAL_PATH: join(dir, 'files'), HTTP_ADDRESS: `127.0.0.1:${backendPort}`, HTTP_SECURE: 'false', HTTP_REQUESTS_PER_MINUTE: '10000', HTTP_AUTH_REQUESTS_PER_MINUTE: '1000', MULTI_WORKSPACE_ENABLED: 'true', APP_PUBLIC_URL: origin, BOOTSTRAP_SETUP_TOKEN: setup ? 'setup-test-token' : '', BOOTSTRAP_ADMIN_EMAIL: setup ? '' : owner, BOOTSTRAP_ADMIN_PASSWORD: setup ? '' : password, BOOTSTRAP_ADMIN_WORKSPACE: setup ? '' : 'Browser fixture', ...(workspaceFixture ? { BROWSER_TEST_CA: caFile, GODEBUG: 'x509usefallbackroots=1', ENCRYPTION_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=' } : {}), ...(options.env || {}) } }, `${backend}/health/ready`, processes))
+    if (workspaceFixture) await measure(timings, 'seed', () => run(seedBinary, [join(dir, 'app.db'), 'member']))
     if (typeof options.wrapBackend === 'function') backend = options.wrapBackend(backend)
-    await start(join(appDir, 'frontend/node_modules/.bin/vite'), ['--host', '127.0.0.1', '--port', String(frontendPort), '--strictPort', '--bypass-lock'], { cwd: join(appDir, 'frontend'), env: { ...common, PRIVATE_UI_API_URL: backend, GO_UI_API_URL: backend, PUBLIC_ORIGIN: origin } }, `${origin}/${setup ? 'setup' : 'login'}`, processes)
-    await action(origin, join(dir, 'app.db'), smtpPort)
+    await measure(timings, 'frontendReady', () => start(join(appDir, 'frontend/node_modules/.bin/vite'), ['--host', '127.0.0.1', '--port', String(frontendPort), '--strictPort', '--bypass-lock'], { cwd: join(appDir, 'frontend'), env: { ...common, PRIVATE_UI_API_URL: backend, GO_UI_API_URL: backend, PUBLIC_ORIGIN: origin } }, `${origin}/${setup ? 'setup' : 'login'}`, processes))
+    await measure(timings, 'journey', () => action(origin, join(dir, 'app.db'), smtpPort))
   } finally {
+    console.log('SSR fixture phases (ms)', JSON.stringify({ app, capabilities, workspaceFixture, ...timings }))
     await stop(processes)
     await rm(dir, { recursive: true, force: true })
   }
@@ -236,29 +284,37 @@ export async function nativeMode(context, page, mode, origin) {
 
 export async function setupHarness() {
   releaseBrowserLock = acquireBrowserLock('browser-regression')
+  const timings = {}
   try {
     temp = await realpath(await mkdtemp(join(tmpdir(), 'ssr-js-')))
     serverBinary = join(temp, 'server')
-    run('go', ['build', '-o', serverBinary, './cmd/server'])
+    await measure(timings, 'rootBuild', () => run('go', ['build', '-o', serverBinary, './cmd/server']))
     seedBinary = join(temp, 'seed')
-    run('go', ['build', '-o', seedBinary, './internal/ssrtest/fixture'])
+    await measure(timings, 'seedBuild', () => run('go', ['build', '-o', seedBinary, './internal/ssrtest/fixture']))
     smtpBinary = join(temp, 'smtp')
-    run('go', ['build', '-o', smtpBinary, './internal/ssrtest/smtp'])
-    state.browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {})
+    await measure(timings, 'smtpBuild', () => run('go', ['build', '-o', smtpBinary, './internal/ssrtest/smtp']))
+    await writeFile(join(temp, 'roots.go'), 'package main\nimport ("crypto/x509"; "os")\nfunc init() { pem, err := os.ReadFile(os.Getenv("BROWSER_TEST_CA")); if err != nil { panic(err) }; roots := x509.NewCertPool(); if !roots.AppendCertsFromPEM(pem) { panic("invalid test CA") }; x509.SetFallbackRoots(roots) }\n')
+    state.browser = await measure(timings, 'chromium', () => chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {}))
   } catch (error) {
-    releaseBrowserLock?.()
-    releaseBrowserLock = undefined
+    await teardownHarness()
     throw error
+  } finally {
+    console.log('SSR shard setup phases (ms)', JSON.stringify(timings))
   }
 }
 
 export async function teardownHarness() {
   try {
     await state.browser?.close()
-    state.browser = undefined
-    if (temp) await rm(temp, { recursive: true, force: true })
   } finally {
-    releaseBrowserLock?.()
-    releaseBrowserLock = undefined
+    state.browser = undefined
+    generatedApps.clear()
+    try {
+      if (temp) await rm(temp, { recursive: true, force: true })
+    } finally {
+      temp = undefined
+      releaseBrowserLock?.()
+      releaseBrowserLock = undefined
+    }
   }
 }
