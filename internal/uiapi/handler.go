@@ -325,6 +325,9 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/finance/debts/{debtId}", h.debtDetail)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/finance/debts/{debtId}/review", h.reviewDebtRepayment)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/finance/debts/{debtId}/repayments", h.repayDebt)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/finance/debts/{debtId}/installments", h.saveDebtInstallment)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/finance/debts/{debtId}/installments/{installmentId}", h.saveDebtInstallment)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/finance/debts/{debtId}/repayments/{repaymentId}/allocations", h.correctDebtAllocations)
 	}
 	if h.payables != nil {
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/finance/payables", h.payablesList)
