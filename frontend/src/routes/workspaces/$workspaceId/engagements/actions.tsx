@@ -22,9 +22,12 @@ import { buildHref, type SearchParamsSerializer } from '../../../../lib/search-p
 import { PaginationFooter } from '../../../../lib/pagination-footer'
 import { headingPageClass } from '../../../../lib/table-classes'
 import { EmptyState } from '../../../../lib/empty-state'
+import { actionQueueSource } from '../../../../lib/action-queue-return'
 
 
 const FILTERS: DueActionsFilter[] = ['', 'overdue', 'today', 'upcoming', 'undated', 'completed']
+type QueueCategory = '' | 'actions' | 'reviewCases' | 'bookings'
+type QueueItem = { id: string; title: string; href: string }
 
 const LABELS = createLabels({
   title: 'Action queue', back: 'Back to engagements',
@@ -40,7 +43,7 @@ const LABELS = createLabels({
   rescheduleDate: 'Due date (optional)', reschedule: 'Reschedule',
   complete: 'Complete', reopen: 'Reopen',
   emptyUrgent: 'No urgent actions. Review upcoming or undated work.',
-  empty: 'No actions match these filters.', clearFilters: 'Clear filters',
+  empty: 'No due actions match these filters.', clearFilters: 'Clear filters',
   previous: 'Previous', next: 'Next', pagination: 'Action queue pages', currentPage: 'Page {page}',
   queueLabel: 'Action queue filters',
   savedCompleted: 'Action completed.', savedRescheduled: 'Action rescheduled.', savedReopened: 'Action reopened.',
@@ -50,6 +53,12 @@ const LABELS = createLabels({
   failure: 'The action could not be saved. Review the queue and try again.',
   notAvailable: 'This action is not available.',
   busy: 'Saving…',
+  category: 'Category', actions: 'Due actions',
+  categoryAll: 'All', categoryActions: 'Actions', categoryCases: 'Cases', categoryBookings: 'Bookings',
+  reviewCases: 'Open review cases', bookings: "Today's upcoming bookings",
+  supplementalFilters: 'Due status and owner filters apply to due actions only.',
+  noneReviews: 'No open review cases are available.', noneBookings: 'No upcoming bookings are available today.',
+  unavailableReviews: 'Review cases are not available.', unavailableBookings: 'Bookings are not available.',
 }, {
   title: 'Cola de acciones', back: 'Volver a gestiones',
   signedOut: 'Inicia sesión para ver la cola de acciones.',
@@ -64,7 +73,7 @@ const LABELS = createLabels({
   rescheduleDate: 'Fecha límite (opcional)', reschedule: 'Reprogramar',
   complete: 'Completar', reopen: 'Reabrir',
   emptyUrgent: 'No hay acciones urgentes. Revisa las próximas o las que no tienen fecha.',
-  empty: 'No hay acciones que coincidan con estos filtros.', clearFilters: 'Borrar filtros',
+  empty: 'No hay acciones pendientes que coincidan con estos filtros.', clearFilters: 'Borrar filtros',
   previous: 'Anterior', next: 'Siguiente', pagination: 'Páginas de la cola de acciones', currentPage: 'Página {page}',
   queueLabel: 'Filtros de la cola de acciones',
   savedCompleted: 'Acción completada.', savedRescheduled: 'Acción reprogramada.', savedReopened: 'Acción reabierta.',
@@ -74,6 +83,12 @@ const LABELS = createLabels({
   failure: 'No se pudo guardar la acción. Revisa la cola e inténtalo de nuevo.',
   notAvailable: 'Esta acción no está disponible.',
   busy: 'Guardando…',
+  category: 'Categoría', actions: 'Acciones pendientes',
+  categoryAll: 'Todas', categoryActions: 'Acciones', categoryCases: 'Casos', categoryBookings: 'Reservas',
+  reviewCases: 'Casos de revisión abiertos', bookings: 'Próximas reservas de hoy',
+  supplementalFilters: 'Los filtros de vencimiento y responsable solo se aplican a las acciones pendientes.',
+  noneReviews: 'No hay casos de revisión abiertos disponibles.', noneBookings: 'No hay próximas reservas disponibles para hoy.',
+  unavailableReviews: 'Los casos de revisión no están disponibles.', unavailableBookings: 'Las reservas no están disponibles.',
 })
 
 const FILTER_LABEL: Record<DueActionsFilter, string> = {
@@ -85,12 +100,12 @@ const FILTER_LABEL: Record<DueActionsFilter, string> = {
   completed: 'filterCompleted',
 }
 
-// catch+prefault: missing/invalid -> default (key always present, as manual validator).
-// page: manual guard accepted only typeof number (a string page fell back to 1), so no coerce.
+// Missing or invalid search values fall back to the default queue.
 const actionsSearchSchema = z.object({
   filter: z.enum(['', 'overdue', 'today', 'upcoming', 'undated', 'completed']).catch('').prefault(''),
   owner: z.string().catch('').prefault(''),
-  page: z.number().int().positive().catch(1).prefault(1),
+  page: z.coerce.number().int().positive().catch(1).prefault(1),
+  category: z.enum(['', 'actions', 'reviewCases', 'bookings']).catch('').prefault(''),
   status: z.enum(['complete', 'reschedule', 'reopen']).optional().catch(undefined).prefault(undefined),
 })
 
@@ -101,6 +116,7 @@ type ActionsSearch = z.infer<typeof actionsSearchSchema>
 const serializeActions: SearchParamsSerializer<ActionsSearch> = (merged, params) => {
   if (merged.filter) params.set('filter', merged.filter)
   if (merged.owner) params.set('owner', merged.owner)
+  if (merged.category) params.set('category', merged.category)
   if (merged.page > 1) params.set('page', String(merged.page))
 }
 
@@ -156,7 +172,7 @@ type DueActionLabels = (typeof LABELS)['en']
 // JS submit goes through mutateDueAction and lands on the same
 // `?status=reschedule` URL the native POST 303s to; no-JS still posts
 // the native form below to the route handler unchanged.
-function RescheduleForm({ engagementId, version, initialDueDate, actionText, csrf, workspaceId, filter, owner, page, labels, onSaved }: {
+function RescheduleForm({ engagementId, version, initialDueDate, actionText, csrf, workspaceId, filter, owner, page, category, labels, onSaved }: {
   engagementId: string
   version: number
   initialDueDate: string
@@ -166,6 +182,7 @@ function RescheduleForm({ engagementId, version, initialDueDate, actionText, csr
   filter: ActionsSearch['filter']
   owner: string
   page: number
+  category: QueueCategory
   labels: DueActionLabels
   onSaved: () => void
 }) {
@@ -202,6 +219,7 @@ function RescheduleForm({ engagementId, version, initialDueDate, actionText, csr
       <input type="hidden" name="filter" value={filter} />
       <input type="hidden" name="owner" value={owner} />
       <input type="hidden" name="page" value={page} />
+      <input type="hidden" name="category" value={category} />
       <form.AppField name="dueDate">
         {() => (
           <DateField
@@ -271,6 +289,7 @@ function DueActionsContent({ workspaceIdNum }: { workspaceIdNum: number }) {
   const router = useRouter()
 
   const queue = data.status === 'ok' ? data.queue : null
+  const extra = queue as (typeof queue & { reviewCases?: QueueItem[] | null; bookings?: QueueItem[] | null })
   const labels = applyWorkspaceTerms(baseLabels, locale, queue?.workItemLabelSingular, queue?.workItemLabelPlural)
   const csrf = data.status === 'ok' ? data.csrf : null
 
@@ -296,7 +315,7 @@ function DueActionsContent({ workspaceIdNum }: { workspaceIdNum: number }) {
     void router.navigate({
       to: '/workspaces/$workspaceId/engagements/actions',
       params: { workspaceId: params.workspaceId },
-      search: { filter: filterDraft, owner: ownerDraft, page: 1 },
+      search: { filter: filterDraft, owner: ownerDraft, category: search.category, page: 1 },
     })
   }
 
@@ -328,11 +347,44 @@ function DueActionsContent({ workspaceIdNum }: { workspaceIdNum: number }) {
         <h1 className={headingPageClass}>{labels.title}</h1>
       </header>
 
+      <form method="get" className="flex flex-wrap items-end gap-2">
+        <input type="hidden" name="filter" value={search.filter} />
+        <input type="hidden" name="owner" value={search.owner} />
+        <input type="hidden" name="page" value={search.page} />
+        <label className="flex min-w-0 flex-col gap-1 font-medium" htmlFor="queue-category">{labels.category}
+          <select id="queue-category" name="category" defaultValue={search.category} className="min-h-11 max-w-full rounded border border-input bg-background px-3">
+            <option value="">{labels.categoryAll}</option>
+            <option value="actions">{labels.categoryActions}</option>
+            <option value="reviewCases">{labels.categoryCases}</option>
+            <option value="bookings">{labels.categoryBookings}</option>
+          </select>
+        </label>
+        <Button type="submit" variant="outline" className="min-h-11">{labels.apply}</Button>
+      </form>
+      <noscript>
+        <form method="get" aria-label={labels.queueLabel} className="flex flex-wrap items-end gap-2">
+          <input type="hidden" name="category" value={search.category} />
+          <label className="flex flex-col gap-1">{labels.actionStatus}
+            <select name="filter" defaultValue={search.filter} className="min-h-11 rounded border border-input bg-background px-3">
+              {FILTERS.map((filter) => <option key={filter} value={filter}>{labels[FILTER_LABEL[filter]]}</option>)}
+            </select>
+          </label>
+          <label className="flex flex-col gap-1">{labels.owner}
+            <select name="owner" defaultValue={search.owner} className="min-h-11 rounded border border-input bg-background px-3">
+              <option value="">{labels.all}</option><option value="unassigned">{labels.unassigned}</option>
+              {(queue?.members ?? []).map((member) => <option key={member.id} value={String(member.id)}>{member.email}</option>)}
+            </select>
+          </label>
+          <button type="submit" className={buttonVariants({ variant: 'outline', className: 'min-h-11' })}>{labels.apply}</button>
+        </form>
+      </noscript>
+      <p className="text-sm">{labels.supplementalFilters}</p>
       <FilterPanel count={Number(Boolean(search.filter)) + Number(Boolean(search.owner))} labels={{ filters: labels.filters }} open={filterOpen} onOpenChange={(open) => {
         if (open) { setFilterDraft(search.filter); setOwnerDraft(search.owner) }
         setFilterOpen(open)
       }}>
         <form method="get" aria-label={labels.queueLabel} className="flex flex-col gap-4 p-4" onSubmit={onApplyOwners}>
+          <input type="hidden" name="category" value={search.category} />
           <FilterCondition
             field={<div><span className="block font-medium">{labels.field}</span><span className="flex min-h-11 items-center">{labels.actionStatus}</span></div>}
             operator={<div><span className="block font-medium">{labels.operator}</span><span className="flex min-h-11 items-center">{labels.is}</span></div>}
@@ -370,7 +422,8 @@ function DueActionsContent({ workspaceIdNum }: { workspaceIdNum: number }) {
       ) : null}
 
 
-      <Panel className="min-w-0" aria-label={labels.title}>
+      {(search.category === '' || search.category === 'actions') && <Panel className="min-w-0" aria-label={labels.actions}>
+        <h2 className="mb-3 text-xl font-bold">{labels.actions}</h2>
         {!queue || queue.entries.length === 0 ? (
           <EmptyState
             className="flex flex-col gap-3"
@@ -432,12 +485,13 @@ function DueActionsContent({ workspaceIdNum }: { workspaceIdNum: number }) {
                           filter={search.filter}
                           owner={search.owner}
                           page={search.page}
+                          category={search.category}
                           labels={labels}
                           onSaved={() =>
                             void router.navigate({
                               to: '/workspaces/$workspaceId/engagements/actions',
                               params: { workspaceId: params.workspaceId },
-                              search: { filter: search.filter, owner: search.owner, page: search.page, status: 'reschedule' },
+                              search: { filter: search.filter, owner: search.owner, category: search.category, page: search.page, status: 'reschedule' },
                             })
                           }
                         />
@@ -451,6 +505,7 @@ function DueActionsContent({ workspaceIdNum }: { workspaceIdNum: number }) {
                         <input type="hidden" name="filter" value={search.filter} />
                         <input type="hidden" name="owner" value={search.owner} />
                         <input type="hidden" name="page" value={search.page} />
+                        <input type="hidden" name="category" value={search.category} />
                         <Button
                           type="submit"
                           variant="outline" className="min-h-11"
@@ -466,9 +521,9 @@ function DueActionsContent({ workspaceIdNum }: { workspaceIdNum: number }) {
             })}
           </ul>
         )}
-      </Panel>
+      </Panel>}
 
-      <PaginationFooter
+      {(search.category === '' || search.category === 'actions') && <PaginationFooter
         page={search.page}
         hasMore={Boolean(queue?.hasMore)}
         hrefFor={(nextPage) => hrefFor({ page: nextPage })}
@@ -476,7 +531,20 @@ function DueActionsContent({ workspaceIdNum }: { workspaceIdNum: number }) {
         navLabel={labels.pagination}
         navClassName="flex flex-wrap gap-2"
         showDisabled={false}
-      />
+      />}
+
+      {(['reviewCases', 'bookings'] as const).filter((category) => !search.category || search.category === category).map((category) => {
+        const items = extra?.[category]
+        return <Panel key={category} className="min-w-0" aria-labelledby={`queue-${category}`}>
+          <h2 id={`queue-${category}`} className="text-xl font-semibold">{labels[category]}</h2>
+          {items == null ? <p>{category === 'reviewCases' ? labels.unavailableReviews : labels.unavailableBookings}</p>
+            : items.length === 0 ? <p>{category === 'reviewCases' ? labels.noneReviews : labels.noneBookings}</p>
+            : <ul>{items.map((item) => {
+              const href = actionQueueSource(item.href, params.workspaceId, category, hrefFor({}))
+              return <li key={item.id} className="border-b border-border py-3 break-words">{href ? <a className="underline underline-offset-2" href={href}>{item.title}</a> : <span>{labels.notAvailable}</span>}</li>
+            })}</ul>}
+        </Panel>
+      })}
     </div>
   )
 }

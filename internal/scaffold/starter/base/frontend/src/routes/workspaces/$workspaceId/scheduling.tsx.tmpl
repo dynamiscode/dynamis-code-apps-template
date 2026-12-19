@@ -24,6 +24,7 @@ import type {
   WorkspaceSchedulingContext,
 } from '../../../server/private-ui-types'
 import { handleSchedulingCreate } from '../../../server/scheduling-form'
+import { actionQueueReturn } from '../../../lib/action-queue-return'
 {{if .GroupSessions}}import { loadGroupRoster } from '../../../server/group-scheduling'
 import { loadWorkspaceClients } from '../../../server/clients'
 import { GroupSessionCreate, GroupSessionDetail } from '../../../components/GroupSessionViews'
@@ -115,13 +116,14 @@ const rootApi = getRouteApi('__root__')
 
 export const Route = createFileRoute('/workspaces/$workspaceId/scheduling')({
   server: { handlers: { POST: ({ request, params }) => handleSchedulingCreate(request, params.workspaceId) } },
-  validateSearch: (search: Record<string, unknown>): { saved?: string; client?: string; list?: string; period?: 'upcoming' | 'past'; page?: string; booking?: string; groupResource?: string; groupSession?: string; groupClientSearch?: string } => ({
+  validateSearch: (search: Record<string, unknown>): { saved?: string; client?: string; list?: string; period?: 'upcoming' | 'past'; page?: string; booking?: string; returnTo?: string; groupResource?: string; groupSession?: string; groupClientSearch?: string } => ({
     saved: search.saved === '1' ? '1' : undefined,
     client: typeof search.client === 'string' ? search.client : undefined,
     list: typeof search.list === 'string' ? search.list : undefined,
     period: search.period === 'past' ? 'past' : 'upcoming',
     page: typeof search.page === 'string' ? search.page : undefined,
     booking: typeof search.booking === 'string' ? search.booking : undefined,
+    returnTo: typeof search.returnTo === 'string' ? search.returnTo : undefined,
     groupResource: typeof search.groupResource === 'string' ? search.groupResource : undefined,
     groupSession: typeof search.groupSession === 'string' ? search.groupSession : undefined,
     groupClientSearch: typeof search.groupClientSearch === 'string' ? search.groupClientSearch : undefined,
@@ -153,10 +155,12 @@ function SchedulingPage() {
   const data = Route.useLoaderData()
   const params = Route.useParams()
   const search = Route.useSearch()
+  const queueReturn = actionQueueReturn(search.returnTo, params.workspaceId)
   const scheduleAction = `/workspaces/${encodeURIComponent(params.workspaceId)}/scheduling?${new URLSearchParams({
     ...(search.client ? { client: search.client } : {}), ...(search.list ? { list: search.list } : {}),
     period: search.period, ...(search.page ? { page: search.page } : {}),
     ...(search.booking ? { booking: search.booking } : {}),
+    ...(queueReturn ? { returnTo: queueReturn } : {}),
   })}`
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
@@ -197,6 +201,7 @@ function SchedulingPage() {
   if (data.status === 'denied') {
     return (
       <main role="alert">
+        {queueReturn && <a className="underline underline-offset-4" href={queueReturn}>{locale === 'es' ? 'Volver a la cola de acciones' : 'Back to action queue'}</a>}
         <h1 className="text-2xl font-bold">{labels.denied}</h1>
         <p className="mt-2">{labels.deniedBody}</p>
       </main>
@@ -205,6 +210,7 @@ function SchedulingPage() {
   if (data.status === 'unavailable') {
     return (
       <main>
+        {queueReturn && <a className="underline underline-offset-4" href={queueReturn}>{locale === 'es' ? 'Volver a la cola de acciones' : 'Back to action queue'}</a>}
         <h1 className="text-2xl font-bold">{labels.title}</h1>
         <div role="alert" className="rounded-md border border-border bg-muted p-3 text-foreground mt-4 outline-none">
           <span><strong>{labels.unavailableTitle}.</strong> {labels.unavailableBody}</span>
@@ -380,6 +386,7 @@ function SchedulingPage() {
 
   return (
     <div className="flex flex-col gap-6">
+      {queueReturn && <p><a className="underline underline-offset-4" href={queueReturn}>{locale === 'es' ? 'Volver a la cola de acciones' : 'Back to action queue'}</a></p>}
       {search.client ? <p><a className="underline underline-offset-4" href={`/workspaces/${encodeURIComponent(params.workspaceId)}/clients/${encodeURIComponent(search.client)}?${new URLSearchParams({ bookings: 'all', ...(search.list ? { list: search.list } : {}), period: search.period, ...(search.page ? { booking_page: search.page } : {}) })}`}>{labels.backToBookings}</a></p> : null}
       {search.booking && !resources.some((resource) => resource.bookings.some((booking) => booking.id === search.booking)) ? <p role="status">{labels.missingBooking}</p> : null}
       <noscript><style>{'.scheduling-js-only { display: none; }'}</style></noscript>

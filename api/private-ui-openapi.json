@@ -3472,6 +3472,13 @@
       "DueActionsContext": {
         "additionalProperties": false,
         "properties": {
+          "bookings": {
+            "items": {
+              "$ref": "#/components/schemas/DueQueueItem"
+            },
+            "nullable": true,
+            "type": "array"
+          },
           "entries": {
             "items": {
               "$ref": "#/components/schemas/DueActionEntry"
@@ -3496,6 +3503,13 @@
           "page": {
             "type": "integer"
           },
+          "reviewCases": {
+            "items": {
+              "$ref": "#/components/schemas/DueQueueItem"
+            },
+            "nullable": true,
+            "type": "array"
+          },
           "workItemLabelPlural": {
             "type": "string"
           },
@@ -3514,6 +3528,26 @@
           "hasMore",
           "entries",
           "members"
+        ],
+        "type": "object"
+      },
+      "DueQueueItem": {
+        "additionalProperties": false,
+        "properties": {
+          "href": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "href"
         ],
         "type": "object"
       },
@@ -5017,8 +5051,55 @@
         ],
         "type": "object"
       },
+      "FinanceDebtInstallment": {
+        "type": "object",
+        "properties": {
+          "id": {"type": "integer"},
+          "debtId": {"type": "integer"},
+          "dueOn": {"type": "string", "format": "date"},
+          "principalMinor": {"type": "string"},
+          "paidMinor": {"type": "string"},
+          "principal": {"type": "string"},
+          "paid": {"type": "string"},
+          "status": {"type": "string"},
+          "revision": {"type": "integer"}
+        },
+        "required": ["id", "debtId", "dueOn", "principalMinor", "paidMinor", "principal", "paid", "status", "revision"]
+      },
+      "FinanceDebtAllocation": {
+        "type": "object",
+        "properties": {
+          "installmentId": {"type": "integer"},
+          "amountMinor": {"type": "string"},
+          "amount": {"type": "string"}
+        },
+        "required": ["installmentId", "amountMinor", "amount"]
+      },
+      "FinanceDebtAllocationChange": {
+        "type": "object",
+        "properties": {
+          "id": {"type": "integer"},
+          "reason": {"type": "string"},
+          "createdBy": {"type": "string"},
+          "createdAt": {"type": "string"},
+          "allocations": {"type": "array", "items": {"$ref": "#/components/schemas/FinanceDebtAllocation"}}
+        },
+        "required": ["id", "reason", "createdBy", "createdAt", "allocations"]
+      },
+      "FinanceDebtAllocationInput": {
+        "type": "object",
+        "properties": {
+          "installmentId": {"type": "integer"},
+          "amount": {"type": "string"}
+        },
+        "required": ["installmentId", "amount"]
+      },
       "FinanceDebtDetail": {
         "properties": {
+          "installments": {
+            "items": {"$ref": "#/components/schemas/FinanceDebtInstallment"},
+            "type": "array"
+          },
           "canRepay": {
             "type": "boolean"
           },
@@ -5044,6 +5125,7 @@
         "required": [
           "debt",
           "history",
+          "installments",
           "movements",
           "canRepay",
           "locale"
@@ -5096,6 +5178,10 @@
       },
       "FinanceDebtRepayment": {
         "properties": {
+          "allocationHistory": {
+            "items": {"$ref": "#/components/schemas/FinanceDebtAllocationChange"},
+            "type": "array"
+          },
           "amount": {
             "description": "Locale-formatted repayment amount.",
             "type": "string"
@@ -5119,7 +5205,8 @@
           "movementId",
           "amount",
           "effectiveOn",
-          "reversed"
+          "reversed",
+          "allocationHistory"
         ],
         "type": "object"
       },
@@ -5168,6 +5255,10 @@
       },
       "FinanceDebtRepaymentRequest": {
         "properties": {
+          "allocations": {
+            "items": {"$ref": "#/components/schemas/FinanceDebtAllocationInput"},
+            "type": "array"
+          },
           "amount": {
             "type": "string"
           },

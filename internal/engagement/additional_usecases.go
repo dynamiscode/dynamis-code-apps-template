@@ -313,7 +313,7 @@ func (s *Service) AdditionalUseCases() ([]*usecases.Descriptor, error) {
 			})
 		}
 		return usecases.Reply[any]{Data: views, Summary: fmt.Sprintf("Listed %d due engagement(s).", len(views))}, nil
-	}, usecases.WithRoute(apiRoute(http.MethodGet, "/api/v1/workspaces/{workspaceId}/engagements/due", http.StatusOK, decodeEmptyRoute)), usecases.WithRoute(uiRoute(http.MethodGet, "/_internal/ui/v1/workspaces/{workspaceId}/engagements/actions", http.StatusOK, decodeDueListUIRoute)))
+	}, usecases.WithRoute(apiRoute(http.MethodGet, "/api/v1/workspaces/{workspaceId}/engagements/due", http.StatusOK, decodeEmptyRoute)), usecases.WithRoute(uiRoute(http.MethodGet, "/_internal/ui/v1/workspaces/{workspaceId}/engagements/actions", http.StatusOK, decodeDueListUIRoute)), usecases.WithRecordScopedPermissions())
 	if err != nil {
 		return nil, err
 	}

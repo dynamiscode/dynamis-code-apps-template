@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict'
+import { mkdir } from 'node:fs/promises'
+import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { after, before, test } from 'node:test'
 import {
@@ -553,6 +555,137 @@ test('SSR review cases no JavaScript', { timeout: 900_000 }, async () => {
       await page.locator(`a:has-text("View source entry")`).click()
       await waitVisible(page, `#timeline-${encodeKey('client_timeline_entry', entry)}`)
       await assertNoOverflow(page, 'mobile overflow')
+    } finally {
+      await context.close()
+    }
+  }, true)
+})
+
+test('action queue shows mixed work and returns from a booking with keyboard navigation', { timeout: 900_000 }, async () => {
+  await appFixture('root', false, async (origin, dbPath) => {
+    const workspace = withDb(dbPath, db => {
+      const user = db.prepare('SELECT id FROM users WHERE email = ?').get(owner).id
+      const workspace = db.prepare('SELECT workspace_id AS id FROM workspace_members WHERE user_id = ?').get(user).id
+      const now = new Date()
+      const offset = 12 - now.getUTCHours()
+      const zone = offset === 0 ? 'UTC' : `Etc/GMT${offset > 0 ? '-' : '+'}${Math.abs(offset)}`
+      runSql(db, 'UPDATE workspaces SET time_zone = ? WHERE id = ?', zone, workspace)
+      const client = insertId(db, `INSERT INTO clients (workspace_id, created_by_user_id, display_name, version, created_at, updated_at) VALUES (?, ?, 'Mixed queue client', 1, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z') RETURNING id`, workspace, user)
+      runSql(db, `INSERT INTO review_cases (workspace_id, client_id, assignee_id, created_by_user_id, reason, next_action, request_key, created_at) VALUES (?, ?, ?, ?, 'Mixed queue review', 'Call', 'mixed-queue-case', '2026-01-01T00:00:00Z')`, workspace, client, user, user)
+      const resource = insertId(db, `INSERT INTO scheduling_resources (workspace_id, name) VALUES (?, 'Queue room') RETURNING id`, workspace)
+      const entry = insertId(db, `INSERT INTO catalog_entries (workspace_id, name, duration_minutes) VALUES (?, 'Queue appointment', 60) RETURNING id`, workspace)
+      const start = new Date(now.getTime() + 2 * 3_600_000)
+      const end = new Date(start.getTime() + 3_600_000)
+      runSql(db, `INSERT INTO scheduling_bookings (workspace_id, resource_id, entry_id, starts_at, ends_at, status) VALUES (?, ?, ?, ?, ?, 'booked')`, workspace, resource, entry, timestampWithNanoseconds(start), timestampWithNanoseconds(end))
+      return workspace
+    })
+    const [context, page] = await openTab(origin, owner, { width: 390, height: 844, javaScript: true })
+    const evidenceDir = process.env.QUEUE_UX_EVIDENCE_DIR
+    async function capture(name) {
+      if (!evidenceDir) return
+      await mkdir(evidenceDir, { recursive: true })
+      await page.screenshot({ path: join(evidenceDir, name), fullPage: true })
+    }
+    try {
+      const root = `${origin}/workspaces/${workspace}`
+      await page.goto(`${root}/engagements/actions?filter=today&owner=unassigned&page=2`)
+      await waitVisible(page, page.getByRole('link', { name: 'Mixed queue review' }))
+      await waitVisible(page, page.getByRole('link', { name: 'Queue appointment' }))
+      assert.equal(await page.getByRole('heading', { name: 'Due actions', exact: true }).count(), 1)
+      assert.ok((await bodyText(page)).includes('No due actions match these filters.'))
+      await assertNoOverflow(page, 'mixed action queue mobile overflow')
+      await capture('queue-mixed-mobile.png')
+
+      const filters = page.getByRole('button', { name: /Filters/ })
+      await page.waitForFunction(
+        (button) => Object.keys(button).some((key) => key.startsWith('__reactProps')),
+        await filters.elementHandle(),
+        { timeout: 15000 },
+      )
+      await filters.focus()
+      await page.keyboard.press('Enter')
+      const filterForm = page.getByRole('form', { name: 'Action queue filters' })
+      await waitVisible(page, filterForm)
+      await page.keyboard.press('Escape')
+      await filterForm.waitFor({ state: 'hidden' })
+      assert.equal(await filters.evaluate((button) => document.activeElement === button), true, 'closing filters did not restore focus')
+
+      const category = page.getByRole('combobox', { name: 'Category', exact: true })
+      await category.focus()
+      assert.equal(await category.evaluate((select) => document.activeElement === select), true, 'category did not receive focus after filters closed')
+      await page.keyboard.type('b')
+      assert.equal(await category.inputValue(), 'bookings', 'Keyboard typeahead did not select the bookings category')
+      await page.keyboard.press('Tab')
+      assert.equal(await page.getByRole('button', { name: 'Apply filters', exact: true }).evaluate((button) => document.activeElement === button), true, 'Tab did not reach the category submit button')
+      await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.keyboard.press('Enter')])
+      await page.waitForURL((url) => url.searchParams.get('category') === 'bookings')
+      assert.equal(new URL(page.url()).searchParams.get('category'), 'bookings')
+      await page.getByRole('link', { name: 'Mixed queue review' }).waitFor({ state: 'hidden', timeout: 15000 }).catch(async (error) => {
+        await capture('queue-bookings-filter-mobile.png')
+        throw new Error(`Review still visible. Selected category: ${await page.getByRole('combobox', { name: 'Category', exact: true }).inputValue()}\nRendered page:\n${await bodyText(page)}`, { cause: error })
+      })
+      await capture('queue-bookings-filter-mobile.png')
+      assert.equal(await page.getByRole('link', { name: 'Mixed queue review' }).count(), 0,
+        `Review should be filtered out. Selected category: ${await page.getByRole('combobox', { name: 'Category', exact: true }).inputValue()}\nRendered page:\n${await bodyText(page)}`)
+      const booking = page.getByRole('link', { name: 'Queue appointment' })
+      await waitVisible(page, booking)
+      await booking.focus()
+      await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.keyboard.press('Enter')])
+      await page.waitForURL((url) => url.pathname.endsWith('/scheduling') && url.searchParams.has('booking'))
+      assert.ok(new URL(page.url()).searchParams.get('booking'), 'booking destination lost its record')
+      assert.ok(!(await bodyText(page)).includes('This booking is no longer available on the schedule.'))
+      const back = page.getByRole('link', { name: 'Back to action queue' })
+      await waitVisible(page, back)
+      await capture('queue-booking-destination-mobile.png')
+      const returned = new URL(await back.getAttribute('href'), origin)
+      assert.equal(returned.searchParams.get('filter'), 'today')
+      assert.equal(returned.searchParams.get('owner'), 'unassigned')
+      assert.equal(returned.searchParams.get('page'), '2')
+      assert.equal(returned.searchParams.get('category'), 'bookings')
+      await back.focus()
+      await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.keyboard.press('Enter')])
+      await waitVisible(page, page.getByRole('link', { name: 'Queue appointment' }))
+      await capture('queue-booking-return-mobile.png')
+    } finally {
+      await context.close()
+    }
+  }, true)
+})
+
+test('action queue categories retain filters and safe return navigation without JavaScript', { timeout: 900_000 }, async () => {
+  await appFixture('root', false, async (origin, dbPath) => {
+    const workspace = withDb(dbPath, db => {
+      const user = db.prepare('SELECT id FROM users WHERE email = ?').get(owner).id
+      const workspace = db.prepare('SELECT workspace_id AS id FROM workspace_members WHERE user_id = ?').get(user).id
+      const client = insertId(db, `INSERT INTO clients (workspace_id, created_by_user_id, display_name, version, created_at, updated_at) VALUES (?, ?, 'Queue client', 1, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z') RETURNING id`, workspace, user)
+      runSql(db, `INSERT INTO review_cases (workspace_id, client_id, assignee_id, created_by_user_id, reason, next_action, request_key, created_at) VALUES (?, ?, ?, ?, 'Queue review', 'Call', 'queue-case', '2026-01-01T00:00:00Z')`, workspace, client, user, user)
+      return workspace
+    })
+    const [context, page] = await openTab(origin, owner)
+    try {
+      const root = `${origin}/workspaces/${workspace}`
+      await page.goto(`${root}/engagements/actions?filter=today&owner=unassigned&page=2`)
+      await page.locator('#queue-category').selectOption('reviewCases')
+      await page.locator('#queue-category').locator('..').locator('..').getByRole('button', { name: 'Apply filters' }).click()
+      assert.equal(new URL(page.url()).searchParams.get('filter'), 'today')
+      assert.equal(new URL(page.url()).searchParams.get('owner'), 'unassigned')
+      assert.equal(new URL(page.url()).searchParams.get('category'), 'reviewCases')
+      assert.equal(new URL(page.url()).searchParams.get('page'), '2')
+      const review = page.getByRole('link', { name: /Queue review/ })
+      assert.equal(await review.count(), 1, `Review link missing. Rendered page:\n${await bodyText(page)}`)
+      await review.click()
+      const back = page.getByRole('link', { name: 'Back to action queue' })
+      assert.equal(new URL(await back.getAttribute('href'), origin).searchParams.get('category'), 'reviewCases')
+      assert.equal(new URL(await back.getAttribute('href'), origin).searchParams.get('page'), '2')
+      await back.click()
+      assert.equal(new URL(page.url()).searchParams.get('filter'), 'today')
+      await assertNoOverflow(page, 'action queue mobile overflow')
+      const queueReturn = `/workspaces/${workspace}/engagements/actions?filter=today&owner=unassigned&category=bookings&page=2`
+      await page.goto(`${root}/scheduling?booking=missing&returnTo=${encodeURIComponent(queueReturn)}`)
+      assert.equal(await page.getByRole('link', { name: 'Back to action queue' }).getAttribute('href'), queueReturn)
+      assert.ok((await bodyText(page)).includes('This booking is no longer available on the schedule.'))
+      await page.goto(`${root}/scheduling?returnTo=${encodeURIComponent('//evil.example/')}`)
+      assert.equal(await page.getByRole('link', { name: 'Back to action queue' }).count(), 0)
     } finally {
       await context.close()
     }
