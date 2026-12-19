@@ -258,8 +258,8 @@ func TestActionQueue(t *testing.T) {
 	}
 	actor := identity.Principal{UserID: user, WorkspaceID: boot.WorkspaceID, AuthMethod: "test"}
 	p, err = svc.ListActionQueue(ctx, actor, boot.WorkspaceID, ActionQueueOptions{Page: 1, Limit: 1})
-	if err != nil || len(p.Entries) != 1 || p.HasMore || p.Entries[0].EngagementID != ids[1] || p.Entries[0].ClientID != 0 || p.Entries[0].ClientName != "" || p.Entries[0].Action.OwnerID != 0 || p.Entries[0].OwnerEmail != "" {
-		t.Fatalf("conditional queue: %+v %v", p, err)
+	if err != nil || len(p.Entries) != 0 || p.HasMore {
+		t.Fatalf("queue must exclude unreadable clients before pagination: %+v %v", p, err)
 	}
 	p, err = svc.ListActionQueue(ctx, actor, boot.WorkspaceID, ActionQueueOptions{OwnerID: &boot.UserID, Page: 1, Limit: 1})
 	if err != nil || len(p.Entries) != 0 || p.HasMore {

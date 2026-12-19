@@ -3,6 +3,7 @@ package engagement
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"time"
 
 	"example.com/dynamis-code/apps-template/internal/clients"
@@ -43,6 +44,11 @@ type ActionQueueEntry struct {
 type ActionQueuePage struct {
 	Entries []ActionQueueEntry
 	HasMore bool
+}
+
+type QueueItem struct {
+	ID    string
+	Title string
 }
 
 // ListActionQueue returns a bounded workspace-scoped page using the workspace's local date.
@@ -109,15 +115,15 @@ func (s *Service) ListActionQueue(ctx context.Context, actor identity.Principal,
 		}
 	}
 	predicate, predicateArgs := engagementPredicate(plan, "e")
-	clientPlan, _ := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, "clients:read")
+	clientPlan, clientErr := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, "clients:read")
+	if clientErr != nil && !errors.Is(clientErr, identity.ErrForbidden) {
+		return ActionQueuePage{}, clientErr
+	}
 	clientAccess, clientArgs := clientPredicate(clientPlan, "c")
-	queryArgs := append([]any{}, clientArgs...)
-	queryArgs = append(queryArgs, clientArgs...)
-	queryArgs = append(queryArgs, args...)
-	queryArgs = append(queryArgs, predicateArgs...)
-	queryArgs = append(queryArgs, options.Limit+1, (options.Page-1)*options.Limit)
-	args = queryArgs
-	query := `SELECT CASE WHEN ` + clientAccess + ` THEN c.id ELSE 0 END, CASE WHEN ` + clientAccess + ` THEN c.display_name ELSE '' END, e.id, e.name, e.stage_id, a.action_text, a.due_date, COALESCE(a.owner_id, 0), COALESCE(u.email, ''), ` + extra + ` FROM ` + table + ` a JOIN engagements e ON e.workspace_id = a.workspace_id AND e.id = a.engagement_id JOIN clients c ON c.workspace_id = e.workspace_id AND c.id = e.client_id JOIN engagement_stages s ON s.workspace_id = e.workspace_id AND s.id = e.stage_id LEFT JOIN users u ON u.id = a.owner_id WHERE a.workspace_id = ? AND ` + condition + ` AND ` + predicate + ` ORDER BY ` + order + ` LIMIT ? OFFSET ?`
+	args = append(args, predicateArgs...)
+	args = append(args, clientArgs...)
+	args = append(args, options.Limit+1, (options.Page-1)*options.Limit)
+	query := `SELECT c.id, c.display_name, e.id, e.name, e.stage_id, a.action_text, a.due_date, COALESCE(a.owner_id, 0), COALESCE(u.email, ''), ` + extra + ` FROM ` + table + ` a JOIN engagements e ON e.workspace_id = a.workspace_id AND e.id = a.engagement_id JOIN clients c ON c.workspace_id = e.workspace_id AND c.id = e.client_id JOIN engagement_stages s ON s.workspace_id = e.workspace_id AND s.id = e.stage_id LEFT JOIN users u ON u.id = a.owner_id WHERE a.workspace_id = ? AND ` + condition + ` AND ` + predicate + ` AND ` + clientAccess + ` ORDER BY ` + order + ` LIMIT ? OFFSET ?`
 	rows, err := tx.QueryContext(ctx, database.Rebind(s.driver, query), args...)
 	if err != nil {
 		return ActionQueuePage{}, err

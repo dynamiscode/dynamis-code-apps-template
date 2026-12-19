@@ -558,3 +558,43 @@ test('SSR review cases no JavaScript', { timeout: 900_000 }, async () => {
     }
   }, true)
 })
+
+test('action queue categories retain filters and safe return navigation without JavaScript', { timeout: 900_000 }, async () => {
+  await appFixture('root', false, async (origin, dbPath) => {
+    const workspace = withDb(dbPath, db => {
+      const user = db.prepare('SELECT id FROM users WHERE email = ?').get(owner).id
+      const workspace = db.prepare('SELECT workspace_id AS id FROM workspace_members WHERE user_id = ?').get(user).id
+      const client = insertId(db, `INSERT INTO clients (workspace_id, created_by_user_id, display_name, version, created_at, updated_at) VALUES (?, ?, 'Queue client', 1, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z') RETURNING id`, workspace, user)
+      runSql(db, `INSERT INTO review_cases (workspace_id, client_id, assignee_id, created_by_user_id, reason, next_action, request_key, created_at) VALUES (?, ?, ?, ?, 'Queue review', 'Call', 'queue-case', '2026-01-01T00:00:00Z')`, workspace, client, user, user)
+      return workspace
+    })
+    const [context, page] = await openTab(origin, owner)
+    try {
+      const root = `${origin}/workspaces/${workspace}`
+      await page.goto(`${root}/engagements/actions?filter=today&owner=unassigned&page=2`)
+      await page.locator('#queue-category').selectOption('reviewCases')
+      await page.locator('#queue-category').locator('..').locator('..').getByRole('button', { name: 'Apply filters' }).click()
+      assert.equal(new URL(page.url()).searchParams.get('filter'), 'today')
+      assert.equal(new URL(page.url()).searchParams.get('owner'), 'unassigned')
+      assert.equal(new URL(page.url()).searchParams.get('category'), 'reviewCases')
+      assert.equal(new URL(page.url()).searchParams.get('page'), '2')
+      const review = page.getByRole('link', { name: /Queue review/ })
+      assert.equal(await review.count(), 1, `Review link missing. Rendered page:\n${await bodyText(page)}`)
+      await review.click()
+      const back = page.getByRole('link', { name: 'Back to action queue' })
+      assert.equal(new URL(await back.getAttribute('href'), origin).searchParams.get('category'), 'reviewCases')
+      assert.equal(new URL(await back.getAttribute('href'), origin).searchParams.get('page'), '2')
+      await back.click()
+      assert.equal(new URL(page.url()).searchParams.get('filter'), 'today')
+      await assertNoOverflow(page, 'action queue mobile overflow')
+      const queueReturn = `/workspaces/${workspace}/engagements/actions?filter=today&owner=unassigned&category=bookings&page=2`
+      await page.goto(`${root}/scheduling?booking=missing&returnTo=${encodeURIComponent(queueReturn)}`)
+      assert.equal(await page.getByRole('link', { name: 'Back to action queue' }).getAttribute('href'), queueReturn)
+      assert.ok((await bodyText(page)).includes('This booking is no longer available on the schedule.'))
+      await page.goto(`${root}/scheduling?returnTo=${encodeURIComponent('//evil.example/')}`)
+      assert.equal(await page.getByRole('link', { name: 'Back to action queue' }).count(), 0)
+    } finally {
+      await context.close()
+    }
+  }, true)
+})

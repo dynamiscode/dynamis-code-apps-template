@@ -5079,15 +5079,22 @@ export interface components {
             version: number;
         };
         DueActionsContext: {
+            bookings?: components["schemas"]["DueQueueItem"][] | null;
             entries: components["schemas"]["DueActionEntry"][];
             filter: string;
             hasMore: boolean;
             members: components["schemas"]["DueActionMember"][];
             owner: string;
             page: number;
+            reviewCases?: components["schemas"]["DueQueueItem"][] | null;
             workItemLabelPlural?: string;
             workItemLabelSingular?: string;
             workspaceId: number;
+        };
+        DueQueueItem: {
+            href: string;
+            id: string;
+            title: string;
         };
         EmailVerificationTokenCheckRequest: {
             token: string;

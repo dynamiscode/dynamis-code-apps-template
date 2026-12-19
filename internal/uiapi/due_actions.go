@@ -1,9 +1,11 @@
 package uiapi
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strconv"
+	"time"
 
 	"example.com/dynamis-code/apps-template/internal/engagement"
 	"example.com/dynamis-code/apps-template/internal/identity"
@@ -46,6 +48,16 @@ type dueActionMemberJSON struct {
 	Email string `json:"email"`
 }
 
+type dueQueueItemJSON struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
+	Href  string `json:"href"`
+}
+
+type dueQueueBookingsService interface {
+	QueueBookings(context.Context, identity.Principal, identity.WorkspaceID, time.Time) ([]engagement.QueueItem, error)
+}
+
 type dueActionsContextJSON struct {
 	WorkspaceID           int64                 `json:"workspaceId"`
 	Filter                string                `json:"filter"`
@@ -54,6 +66,8 @@ type dueActionsContextJSON struct {
 	HasMore               bool                  `json:"hasMore"`
 	Entries               []dueActionEntryJSON  `json:"entries"`
 	Members               []dueActionMemberJSON `json:"members"`
+	ReviewCases           []dueQueueItemJSON    `json:"reviewCases"`
+	Bookings              []dueQueueItemJSON    `json:"bookings"`
 	WorkItemLabelSingular string                `json:"workItemLabelSingular,omitempty"`
 	WorkItemLabelPlural   string                `json:"workItemLabelPlural,omitempty"`
 }
@@ -200,9 +214,47 @@ func (h *Handler) dueActionsContext(w http.ResponseWriter, r *http.Request) {
 		h.dueActionsProblem(w, r, labelErr)
 		return
 	}
+	var reviewCases, bookings []dueQueueItemJSON
+	base := "/workspaces/" + strconv.FormatInt(int64(workspaceID), 10)
+	if h.clientDetail != nil {
+		for casePage := 1; ; casePage++ {
+			cases, caseErr := h.clientDetail.ListReviewCases(ctx, principal, workspaceID, 0, 0, false, 100, casePage)
+			if errors.Is(caseErr, identity.ErrForbidden) {
+				reviewCases = nil
+				break
+			}
+			if caseErr != nil {
+				h.dueActionsProblem(w, r, caseErr)
+				return
+			}
+			if reviewCases == nil {
+				reviewCases = []dueQueueItemJSON{}
+			}
+			for _, item := range cases {
+				reviewCases = append(reviewCases, dueQueueItemJSON{ID: item.ID.String(), Title: item.Reason, Href: base + "/review-cases/" + item.ID.String() + "?clientId=" + item.ClientID.String()})
+			}
+			if len(cases) < 100 {
+				break
+			}
+		}
+	}
+	if service, ok := h.schedulingClients.(dueQueueBookingsService); ok {
+		result, bookingErr := service.QueueBookings(ctx, principal, workspaceID, time.Now())
+		if bookingErr != nil && !errors.Is(bookingErr, identity.ErrForbidden) {
+			h.dueActionsProblem(w, r, bookingErr)
+			return
+		}
+		if bookingErr == nil {
+			bookings = []dueQueueItemJSON{}
+		}
+		for _, item := range result {
+			bookings = append(bookings, dueQueueItemJSON{ID: item.ID, Title: item.Title, Href: base + "/scheduling?booking=" + item.ID})
+		}
+	}
 	writeJSON(w, http.StatusOK, dueActionsContextJSON{
 		WorkspaceID: int64(workspaceID), Filter: string(filter), Owner: owner,
 		Page: page, HasMore: items.HasMore, Entries: entries, Members: members,
+		ReviewCases: reviewCases, Bookings: bookings,
 		WorkItemLabelSingular: labels.Singular, WorkItemLabelPlural: labels.Plural,
 	})
 }

@@ -38,7 +38,8 @@ import type {
 import { handleSchedulingCreate } from '../../../server/scheduling-form'
 import { loadGroupRoster } from '../../../server/group-scheduling'
 import { GroupSessionCreate, GroupSessionDetail } from '../../../components/GroupSessionViews'
-import { withCommonLabels, useLabels } from '../../../lib/locale'
+import { withCommonLabels, useLabels, useLocale } from '../../../lib/locale'
+import { actionQueueReturn } from '../../../lib/action-queue-return'
 import { RoutePending, RouteError, InvalidIdScreen } from '../../../lib/route-boundaries'
 import { goToLogin, throwSignedOut } from '../../../lib/auth-redirects'
 import {headingPageClass, headingSectionClass, MUTED_TEXT, formLabelClass, pageStackClass} from '../../../lib/table-classes'
@@ -136,6 +137,7 @@ export const Route = createFileRoute('/workspaces/$workspaceId/scheduling')({
     period: z.enum(['upcoming', 'past']).optional().catch(undefined),
     page: z.string().optional().catch(undefined),
     booking: z.string().optional().catch(undefined),
+    returnTo: z.string().optional().catch(undefined),
     groupResource: z.string().optional(),
     groupSession: z.string().optional(),
   }),
@@ -197,10 +199,13 @@ function SchedulingStatusView({ data }: { data: WorkspaceSchedulingView }) {
 function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
   const params = Route.useParams()
   const search = Route.useSearch()
+  const locale = useLocale()
+  const queueReturn = actionQueueReturn(search.returnTo, params.workspaceId)
   const scheduleAction = `/workspaces/${encodeURIComponent(params.workspaceId)}/scheduling?${new URLSearchParams({
     ...(search.client ? { client: search.client } : {}), ...(search.list ? { list: search.list } : {}),
     ...(search.period ? { period: search.period } : {}), ...(search.page ? { page: search.page } : {}),
     ...(search.booking ? { booking: search.booking } : {}),
+    ...(queueReturn ? { returnTo: queueReturn } : {}),
   })}`
   const loaderData = Route.useLoaderData()
   // QUERY-10: useSuspenseQuery over the same options the loader prefetched
@@ -385,11 +390,10 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
   }, [context?.timeZone])
   useEffect(() => { setError(null); setNotice(search.saved ? labels.saved : null) }, [workspaceId, search.saved, labels.saved])
 
-  if (data.status === 'denied') {
-    return <InvalidIdScreen title={labels.denied} body={labels.deniedBody} />
-  }
-  if (data.status === 'unavailable') {
-    return <SchedulingStatusView data={data} />
+  if (data.status === 'denied' || data.status === 'unavailable') {
+    return <>{queueReturn && <a className="underline underline-offset-4" href={queueReturn}>{locale === 'es' ? 'Volver a la cola de acciones' : 'Back to action queue'}</a>}
+      {data.status === 'denied' ? <InvalidIdScreen title={labels.denied} body={labels.deniedBody} /> : <SchedulingStatusView data={data} />}
+    </>
   }
 
   const enabled = Boolean(context?.schedulingEnabled)
@@ -433,6 +437,7 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
 
   return (
     <div className={pageStackClass}>
+      {queueReturn && <a className="text-primary underline underline-offset-4" href={queueReturn}>{locale === 'es' ? 'Volver a la cola de acciones' : 'Back to action queue'}</a>}
       {search.client ? (
         <a className="text-primary underline underline-offset-4" href={`/workspaces/${encodeURIComponent(params.workspaceId)}/clients/${encodeURIComponent(search.client)}?${new URLSearchParams({ bookings: 'all', ...(search.list ? { list: search.list } : {}), ...(search.period ? { period: search.period } : {}), ...(search.page ? { booking_page: search.page } : {}) })}`}>{labels.backToBookings}</a>
       ) : null}

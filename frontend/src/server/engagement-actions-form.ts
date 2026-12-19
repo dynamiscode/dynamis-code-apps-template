@@ -53,6 +53,7 @@ export async function submitDueActionForm(request: Request, workspaceId: string)
   const query = new URLSearchParams()
   if (field('filter')) query.set('filter', field('filter'))
   if (field('owner')) query.set('owner', field('owner'))
+  if (['actions', 'reviewCases', 'bookings'].includes(field('category'))) query.set('category', field('category'))
   if (field('page')) query.set('page', field('page'))
   const returnTo = queue + (query.size ? `?${query}` : '')
   const response = await fetchAuthed(

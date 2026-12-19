@@ -3472,6 +3472,13 @@
       "DueActionsContext": {
         "additionalProperties": false,
         "properties": {
+          "bookings": {
+            "items": {
+              "$ref": "#/components/schemas/DueQueueItem"
+            },
+            "nullable": true,
+            "type": "array"
+          },
           "entries": {
             "items": {
               "$ref": "#/components/schemas/DueActionEntry"
@@ -3496,6 +3503,13 @@
           "page": {
             "type": "integer"
           },
+          "reviewCases": {
+            "items": {
+              "$ref": "#/components/schemas/DueQueueItem"
+            },
+            "nullable": true,
+            "type": "array"
+          },
           "workItemLabelPlural": {
             "type": "string"
           },
@@ -3514,6 +3528,26 @@
           "hasMore",
           "entries",
           "members"
+        ],
+        "type": "object"
+      },
+      "DueQueueItem": {
+        "additionalProperties": false,
+        "properties": {
+          "href": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "href"
         ],
         "type": "object"
       },
