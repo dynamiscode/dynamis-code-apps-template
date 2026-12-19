@@ -14,10 +14,44 @@ CHECKS = {
     "source-security.yml": {"CodeQL (Go)", "CodeQL (JavaScript)", "Fuzz smoke"},
 }
 STARTER_CHECKS = {"ci.yml": {"generated-app"}}
+ASSISTANT_WORKER = "assistant-worker"
 
 
 def run(*args):
     return subprocess.check_output(args, text=True)
+
+
+def checkout_profile(root, sha):
+    manifest = "capabilities/manifest.json"
+    marker = ".release/include-assistant-worker"
+    git = ("git", "-C", str(root))
+    entries = {}
+    for line in run(*git, "ls-tree", "--full-tree", sha, "--", manifest, marker).splitlines():
+        metadata, path = line.split("\t", 1)
+        entries[path] = metadata.split()[0]
+    path = manifest if manifest in entries else marker
+    if path in entries and entries[path] not in {"100644", "100755"}:
+        raise ValueError(f"{path} must be a regular file")
+    if path == marker:
+        return False, marker in entries
+    capabilities = json.loads(run(*git, "show", f"{sha}:{manifest}"))
+    if not isinstance(capabilities, list) or not all(isinstance(name, str) for name in capabilities):
+        raise ValueError(f"{manifest} must contain an array of capability names")
+    return True, "AI" in capabilities
+
+
+def release_services(app, worker):
+    services = [
+        {"role": "backend", "file": "Dockerfile.backend" if app else "Dockerfile", "context": ".", "suffix": ""},
+        {"role": "frontend", "file": "Dockerfile.frontend" if app else "frontend/Dockerfile",
+         "context": "." if app else "frontend", "suffix": "-frontend"},
+    ]
+    if app:
+        services.append({"role": "edge", "file": "Dockerfile.edge", "context": ".", "suffix": "-edge"})
+    if worker:
+        services.append({"role": ASSISTANT_WORKER, "file": "Dockerfile.assistant-worker",
+                         "context": ".", "suffix": "-assistant-worker"})
+    return services
 
 
 def api(path):
@@ -116,16 +150,11 @@ def main():
             or not {"CHANGELOG.md"} <= files <= {"VERSION", "CHANGELOG.md"}
             or head_changelog != Path("CHANGELOG.md").read_text() or not heading.search(head_changelog)):
         raise ValueError("release PR must only change approved version and changelog content")
-    generated = Path("capabilities/manifest.json").is_file()
+    generated, worker = checkout_profile(Path.cwd(), sha)
     workflows = STARTER_CHECKS if generated else CHECKS
     branch_rules(repo, set().union(*workflows.values()))
     verify_ci(repo, sha, workflows)
-    services = ([{"role": "backend", "file": "Dockerfile.backend", "context": ".", "suffix": ""},
-                 {"role": "frontend", "file": "Dockerfile.frontend", "context": ".", "suffix": "-frontend"},
-                 {"role": "edge", "file": "Dockerfile.edge", "context": ".", "suffix": "-edge"}]
-                if generated else
-                [{"role": "backend", "file": "Dockerfile", "context": ".", "suffix": ""},
-                 {"role": "frontend", "file": "frontend/Dockerfile", "context": "frontend", "suffix": "-frontend"}])
+    services = release_services(generated, worker)
     with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
         print("authorized=true", f"version={version}", f"services={json.dumps(services)}", sep="\n", file=output)
 
