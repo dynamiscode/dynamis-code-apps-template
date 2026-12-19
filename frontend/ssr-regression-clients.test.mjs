@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict'
+import { mkdir } from 'node:fs/promises'
+import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { after, before, test } from 'node:test'
 import {
@@ -578,41 +580,70 @@ test('action queue shows mixed work and returns from a booking with keyboard nav
       return workspace
     })
     const [context, page] = await openTab(origin, owner, { width: 390, height: 844, javaScript: true })
+    const evidenceDir = process.env.QUEUE_UX_EVIDENCE_DIR
+    async function capture(name) {
+      if (!evidenceDir) return
+      await mkdir(evidenceDir, { recursive: true })
+      await page.screenshot({ path: join(evidenceDir, name), fullPage: true })
+    }
     try {
       const root = `${origin}/workspaces/${workspace}`
       await page.goto(`${root}/engagements/actions?filter=today&owner=unassigned&page=2`)
       await waitVisible(page, page.getByRole('link', { name: 'Mixed queue review' }))
       await waitVisible(page, page.getByRole('link', { name: 'Queue appointment' }))
       await assertNoOverflow(page, 'mixed action queue mobile overflow')
+      await capture('queue-mixed-mobile.png')
 
       const filters = page.getByRole('button', { name: /Filters/ })
+      await page.waitForFunction(
+        (button) => Object.keys(button).some((key) => key.startsWith('__reactProps')),
+        await filters.elementHandle(),
+        { timeout: 15000 },
+      )
       await filters.focus()
       await page.keyboard.press('Enter')
-      await waitVisible(page, page.getByRole('form', { name: 'Action queue filters' }))
+      const filterForm = page.getByRole('form', { name: 'Action queue filters' })
+      await waitVisible(page, filterForm)
       await page.keyboard.press('Escape')
+      await filterForm.waitFor({ state: 'hidden' })
+      assert.equal(await filters.evaluate((button) => document.activeElement === button), true, 'closing filters did not restore focus')
 
-      const category = page.getByLabel('Category', { exact: true })
+      const category = page.getByRole('combobox', { name: 'Category', exact: true })
       await category.focus()
-      await page.keyboard.press('End')
+      assert.equal(await category.evaluate((select) => document.activeElement === select), true, 'category did not receive focus after filters closed')
+      await page.keyboard.type('t')
+      assert.equal(await category.inputValue(), 'bookings', 'Keyboard typeahead did not select the bookings category')
       await page.keyboard.press('Tab')
-      await page.keyboard.press('Enter')
+      assert.equal(await page.getByRole('button', { name: 'Apply filters', exact: true }).evaluate((button) => document.activeElement === button), true, 'Tab did not reach the category submit button')
+      await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.keyboard.press('Enter')])
+      await page.waitForURL((url) => url.searchParams.get('category') === 'bookings')
       assert.equal(new URL(page.url()).searchParams.get('category'), 'bookings')
-      assert.equal(await page.getByRole('link', { name: 'Mixed queue review' }).count(), 0)
+      await page.getByRole('link', { name: 'Mixed queue review' }).waitFor({ state: 'hidden', timeout: 15000 }).catch(async (error) => {
+        await capture('queue-bookings-filter-mobile.png')
+        throw new Error(`Review still visible. Selected category: ${await page.getByRole('combobox', { name: 'Category', exact: true }).inputValue()}\nRendered page:\n${await bodyText(page)}`, { cause: error })
+      })
+      await capture('queue-bookings-filter-mobile.png')
+      assert.equal(await page.getByRole('link', { name: 'Mixed queue review' }).count(), 0,
+        `Review should be filtered out. Selected category: ${await page.getByRole('combobox', { name: 'Category', exact: true }).inputValue()}\nRendered page:\n${await bodyText(page)}`)
       const booking = page.getByRole('link', { name: 'Queue appointment' })
       await waitVisible(page, booking)
       await booking.focus()
-      await page.keyboard.press('Enter')
+      await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.keyboard.press('Enter')])
+      await page.waitForURL((url) => url.pathname.endsWith('/scheduling') && url.searchParams.has('booking'))
       assert.ok(new URL(page.url()).searchParams.get('booking'), 'booking destination lost its record')
       assert.ok(!(await bodyText(page)).includes('This booking is no longer available on the schedule.'))
       const back = page.getByRole('link', { name: 'Back to action queue' })
+      await waitVisible(page, back)
+      await capture('queue-booking-destination-mobile.png')
       const returned = new URL(await back.getAttribute('href'), origin)
       assert.equal(returned.searchParams.get('filter'), 'today')
       assert.equal(returned.searchParams.get('owner'), 'unassigned')
       assert.equal(returned.searchParams.get('page'), '2')
       assert.equal(returned.searchParams.get('category'), 'bookings')
       await back.focus()
-      await page.keyboard.press('Enter')
+      await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.keyboard.press('Enter')])
       await waitVisible(page, page.getByRole('link', { name: 'Queue appointment' }))
+      await capture('queue-booking-return-mobile.png')
     } finally {
       await context.close()
     }
