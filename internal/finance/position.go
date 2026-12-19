@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strconv"
 
+	"example.com/dynamis-code/apps-template/internal/currency"
 	"example.com/dynamis-code/apps-template/internal/identity"
 )
 
@@ -15,9 +16,11 @@ import (
 var ErrPositionUnresolved = errors.New("financial position requires resolution")
 
 type PositionSource struct {
-	ID          string `json:"id"`
-	AmountMinor int64  `json:"amountMinor,string"`
-	Direction   string `json:"direction,omitempty"`
+	ID             string `json:"id"`
+	AmountMinor    int64  `json:"amountMinor,string"`
+	Direction      string `json:"direction,omitempty"`
+	DocumentNumber string `json:"documentNumber,omitempty"`
+	Classification string `json:"classification,omitempty"`
 }
 
 type PositionRow struct {
@@ -25,12 +28,30 @@ type PositionRow struct {
 	Sources     []PositionSource `json:"sources"`
 }
 
+type PositionExpenseSource struct {
+	ID               string `json:"id"`
+	DocumentNumber   string `json:"documentNumber"`
+	RegisteredMinor  int64  `json:"registeredMinor,string"`
+	PaidMinor        int64  `json:"paidMinor,string"`
+	OutstandingMinor int64  `json:"outstandingMinor,string"`
+}
+
+type PositionExpense struct {
+	Classification   string                  `json:"classification"`
+	RegisteredMinor  int64                   `json:"registeredMinor,string"`
+	PaidMinor        int64                   `json:"paidMinor,string"`
+	OutstandingMinor int64                   `json:"outstandingMinor,string"`
+	Sources          []PositionExpenseSource `json:"sources"`
+}
+
 type PositionCurrency struct {
-	Currency    string      `json:"currency"`
-	Accounts    PositionRow `json:"accounts"`
-	Receivables PositionRow `json:"receivables"`
-	Payables    PositionRow `json:"payables"`
-	Debts       PositionRow `json:"debts"`
+	Currency    string            `json:"currency"`
+	Decimals    int               `json:"decimals"`
+	Accounts    PositionRow       `json:"accounts"`
+	Receivables PositionRow       `json:"receivables"`
+	Payables    PositionRow       `json:"payables"`
+	Debts       PositionRow       `json:"debts"`
+	Expenses    []PositionExpense `json:"expenses"`
 }
 
 type PositionReport struct {
@@ -113,6 +134,32 @@ func (s *Service) Report(ctx context.Context, actor identity.Principal, workspac
 	}
 	for _, id := range payableIDs {
 		if err = s.payableRelatedAccess(ctx, tx, actor, workspace, id); err != nil {
+			return report, err
+		}
+	}
+	var purchasesInstalled bool
+	if err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM schema_migrations_streamed WHERE stream='template' AND migration_id=$1)`, "7d15de45-0427-4449-8000-000000000461").Scan(&purchasesInstalled); err != nil {
+		return report, err
+	}
+	purchasePayables := map[int64]bool{}
+	if purchasesInstalled {
+		authRows, err = tx.QueryContext(ctx, `SELECT payable_id FROM inventory_purchases WHERE workspace_id=$1 AND payable_id IS NOT NULL`, workspace)
+		if err != nil {
+			return report, err
+		}
+		for authRows.Next() {
+			var id int64
+			if err = authRows.Scan(&id); err != nil {
+				authRows.Close()
+				return report, err
+			}
+			purchasePayables[id] = true
+		}
+		if err = authRows.Err(); err != nil {
+			authRows.Close()
+			return report, err
+		}
+		if err = authRows.Close(); err != nil {
 			return report, err
 		}
 	}
@@ -234,22 +281,23 @@ func (s *Service) Report(ctx context.Context, actor identity.Principal, workspac
 	}
 
 	for _, q := range []struct{ kind, query string }{
-		{"receivable", `SELECT r.id,v.currency,v.amount_minor,v.issue_on,v.canceled FROM finance_receivables r JOIN finance_receivable_revisions v ON v.workspace_id=r.workspace_id AND v.receivable_id=r.id AND v.revision=(SELECT x.revision FROM finance_receivable_revisions x WHERE x.workspace_id=r.workspace_id AND x.receivable_id=r.id AND (x.revision=1 OR x.correction_on<=$2) ORDER BY CASE WHEN x.revision=1 THEN '' ELSE x.correction_on END DESC,x.revision DESC LIMIT 1) WHERE r.workspace_id=$1 ORDER BY r.id`},
-		{"payable", `SELECT p.id,v.currency,v.amount_minor,v.effective_on,v.canceled FROM finance_payables p JOIN finance_payable_revisions v ON v.workspace_id=p.workspace_id AND v.payable_id=p.id AND v.revision=(SELECT x.revision FROM finance_payable_revisions x WHERE x.workspace_id=p.workspace_id AND x.payable_id=p.id AND (x.revision=1 OR x.correction_on<=$2) ORDER BY CASE WHEN x.revision=1 THEN '' ELSE x.correction_on END DESC,x.revision DESC LIMIT 1) WHERE p.workspace_id=$1 ORDER BY p.id`},
+		{"receivable", `SELECT r.id,v.currency,v.amount_minor,v.issue_on,v.canceled,'','' FROM finance_receivables r JOIN finance_receivable_revisions v ON v.workspace_id=r.workspace_id AND v.receivable_id=r.id AND v.revision=(SELECT x.revision FROM finance_receivable_revisions x WHERE x.workspace_id=r.workspace_id AND x.receivable_id=r.id AND (x.revision=1 OR x.correction_on<=$2) ORDER BY CASE WHEN x.revision=1 THEN '' ELSE x.correction_on END DESC,x.revision DESC LIMIT 1) WHERE r.workspace_id=$1 ORDER BY r.id`},
+		{"payable", `SELECT p.id,v.currency,v.amount_minor,v.effective_on,v.canceled,p.document_number,p.classification FROM finance_payables p JOIN finance_payable_revisions v ON v.workspace_id=p.workspace_id AND v.payable_id=p.id AND v.revision=(SELECT x.revision FROM finance_payable_revisions x WHERE x.workspace_id=p.workspace_id AND x.payable_id=p.id AND (x.revision=1 OR x.correction_on<=$2) ORDER BY CASE WHEN x.revision=1 THEN '' ELSE x.correction_on END DESC,x.revision DESC LIMIT 1) WHERE p.workspace_id=$1 ORDER BY p.id`},
 	} {
 		rows, err = tx.QueryContext(ctx, q.query, workspace, asOf)
 		if err != nil {
 			return PositionReport{}, err
 		}
 		type obligation struct {
-			id, amount int64
-			code, date string
-			canceled   bool
+			id, amount                     int64
+			code, date                     string
+			canceled                       bool
+			documentNumber, classification string
 		}
 		var obligations []obligation
 		for rows.Next() {
 			var o obligation
-			if err = rows.Scan(&o.id, &o.code, &o.amount, &o.date, &o.canceled); err != nil {
+			if err = rows.Scan(&o.id, &o.code, &o.amount, &o.date, &o.canceled, &o.documentNumber, &o.classification); err != nil {
 				rows.Close()
 				return PositionReport{}, err
 			}
@@ -266,6 +314,7 @@ func (s *Service) Report(ctx context.Context, actor identity.Principal, workspac
 			if o.date > asOf || o.canceled {
 				continue
 			}
+			registered := o.amount
 			query := `SELECT amount_minor FROM finance_receipt_allocations WHERE workspace_id=$1 AND receivable_id=$2 AND effective_on<=$3 ORDER BY id`
 			if q.kind == "payable" {
 				query = `SELECT CASE WHEN correction_of IS NULL THEN amount_minor ELSE -amount_minor END FROM finance_payable_payments WHERE workspace_id=$1 AND payable_id=$2 AND effective_on<=$3 ORDER BY id`
@@ -300,8 +349,41 @@ func (s *Service) Report(ctx context.Context, actor identity.Principal, workspac
 			if o.amount < 0 {
 				return PositionReport{}, ErrPositionUnresolved
 			}
+			if q.kind == "payable" && !purchasePayables[o.id] && (o.classification == "fixed" || o.classification == "variable") {
+				if o.amount > registered {
+					return PositionReport{}, ErrPositionUnresolved
+				}
+				g := groups[o.code]
+				if g == nil {
+					g = &PositionCurrency{Currency: o.code}
+					groups[o.code] = g
+				}
+				index := -1
+				for i := range g.Expenses {
+					if g.Expenses[i].Classification == o.classification {
+						index = i
+						break
+					}
+				}
+				if index == -1 {
+					g.Expenses = append(g.Expenses, PositionExpense{Classification: o.classification, Sources: []PositionExpenseSource{}})
+					index = len(g.Expenses) - 1
+				}
+				expense := &g.Expenses[index]
+				paid := registered - o.amount
+				if expense.RegisteredMinor, err = positionAdd(expense.RegisteredMinor, registered); err != nil {
+					return PositionReport{}, err
+				}
+				if expense.PaidMinor, err = positionAdd(expense.PaidMinor, paid); err != nil {
+					return PositionReport{}, err
+				}
+				if expense.OutstandingMinor, err = positionAdd(expense.OutstandingMinor, o.amount); err != nil {
+					return PositionReport{}, err
+				}
+				expense.Sources = append(expense.Sources, PositionExpenseSource{ID: strconv.FormatInt(o.id, 10), DocumentNumber: o.documentNumber, RegisteredMinor: registered, PaidMinor: paid, OutstandingMinor: o.amount})
+			}
 			if o.amount > 0 {
-				if err = add(o.code, q.kind, PositionSource{ID: strconv.FormatInt(o.id, 10), AmountMinor: o.amount}); err != nil {
+				if err = add(o.code, q.kind, PositionSource{ID: strconv.FormatInt(o.id, 10), AmountMinor: o.amount, DocumentNumber: o.documentNumber, Classification: o.classification}); err != nil {
 					return PositionReport{}, err
 				}
 			}
@@ -348,8 +430,25 @@ func (s *Service) Report(ctx context.Context, actor identity.Principal, workspac
 			return PositionReport{}, err
 		}
 	}
+	currencies, err := currency.List(ctx, tx, workspace)
+	if err != nil {
+		return PositionReport{}, err
+	}
+	precision := make(map[string]int, len(currencies))
+	for _, c := range currencies {
+		precision[c.Code] = c.Decimals
+	}
 	report.AsOf = asOf
 	for _, g := range groups {
+		decimals, ok := precision[g.Currency]
+		if !ok {
+			return PositionReport{}, ErrPositionUnresolved
+		}
+		g.Decimals = decimals
+		if g.Expenses == nil {
+			g.Expenses = []PositionExpense{}
+		}
+		sort.Slice(g.Expenses, func(i, j int) bool { return g.Expenses[i].Classification < g.Expenses[j].Classification })
 		report.Currencies = append(report.Currencies, *g)
 	}
 	sort.Slice(report.Currencies, func(i, j int) bool { return report.Currencies[i].Currency < report.Currencies[j].Currency })

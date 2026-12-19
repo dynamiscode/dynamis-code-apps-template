@@ -5,7 +5,9 @@ import { clearSessionCookies } from './session'
 
 type Source = { id: string; amount: string; direction?: string }
 type PositionRow = { amount: string; sources: Source[] }
-export type PositionReport = { asOf: string; locale: string; currencies: { currency: string; accounts: PositionRow; receivables: PositionRow; payables: PositionRow; debts: PositionRow }[] }
+type ExpenseAmounts = { registeredMinor: string; paidMinor: string; outstandingMinor: string }
+type ExpenseGroup = ExpenseAmounts & { classification: 'fixed' | 'variable'; sources: (ExpenseAmounts & { id: string; documentNumber: string })[] }
+export type PositionReport = { asOf: string; locale: string; currencies: { currency: string; decimals?: number; accounts: PositionRow; receivables: PositionRow; payables: PositionRow; debts: PositionRow; expenses?: ExpenseGroup[] }[] }
 type Failure = { status: 'unresolved' | 'invalid' | 'unavailable' }
 
 export const loadFinancialPosition = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])

@@ -23,6 +23,8 @@ type Payable struct {
 	Currency         string                  `json:"currency"`
 	EffectiveOn      string                  `json:"effectiveOn"`
 	DueOn            string                  `json:"dueOn"`
+	DocumentNumber   string                  `json:"documentNumber"`
+	Classification   string                  `json:"classification"`
 	Status           string                  `json:"status"`
 	OutstandingMinor int64                   `json:"outstandingMinor,string"`
 	Revision         int64                   `json:"revision"`
@@ -131,7 +133,7 @@ func (s *Service) payableRelatedAccess(ctx context.Context, tx *sql.Tx, actor id
 func payableRead(ctx context.Context, tx *sql.Tx, workspace identity.WorkspaceID, id int64, today string) (Payable, error) {
 	var p Payable
 	var canceled bool
-	err := tx.QueryRowContext(ctx, `SELECT p.id,p.supplier_id,p.category_id,p.amount_minor,p.currency,p.effective_on,p.due_on,p.canceled,p.revision,p.amount_minor-COALESCE((SELECT SUM(CASE WHEN x.correction_of IS NULL THEN x.amount_minor ELSE -x.amount_minor END) FROM finance_payable_payments x WHERE x.workspace_id=p.workspace_id AND x.payable_id=p.id AND x.effective_on <= $3),0) FROM finance_payables p WHERE p.workspace_id=$1 AND p.id=$2`, workspace, id, today).Scan(&p.ID, &p.SupplierID, &p.CategoryID, &p.AmountMinor, &p.Currency, &p.EffectiveOn, &p.DueOn, &canceled, &p.Revision, &p.OutstandingMinor)
+	err := tx.QueryRowContext(ctx, `SELECT p.id,p.supplier_id,p.category_id,p.amount_minor,p.currency,p.effective_on,p.due_on,p.document_number,p.classification,p.canceled,p.revision,p.amount_minor-COALESCE((SELECT SUM(CASE WHEN x.correction_of IS NULL THEN x.amount_minor ELSE -x.amount_minor END) FROM finance_payable_payments x WHERE x.workspace_id=p.workspace_id AND x.payable_id=p.id AND x.effective_on <= $3),0) FROM finance_payables p WHERE p.workspace_id=$1 AND p.id=$2`, workspace, id, today).Scan(&p.ID, &p.SupplierID, &p.CategoryID, &p.AmountMinor, &p.Currency, &p.EffectiveOn, &p.DueOn, &p.DocumentNumber, &p.Classification, &canceled, &p.Revision, &p.OutstandingMinor)
 	if errors.Is(err, sql.ErrNoRows) {
 		return p, identity.ErrNotFound
 	}

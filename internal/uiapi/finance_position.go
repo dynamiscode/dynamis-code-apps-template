@@ -47,11 +47,13 @@ func (h *Handler) financePositionReport(w http.ResponseWriter, r *http.Request) 
 		Sources []source `json:"sources"`
 	}
 	type currency struct {
-		Currency    string `json:"currency"`
-		Accounts    row    `json:"accounts"`
-		Receivables row    `json:"receivables"`
-		Payables    row    `json:"payables"`
-		Debts       row    `json:"debts"`
+		Currency    string                    `json:"currency"`
+		Decimals    int                       `json:"decimals"`
+		Accounts    row                       `json:"accounts"`
+		Receivables row                       `json:"receivables"`
+		Payables    row                       `json:"payables"`
+		Debts       row                       `json:"debts"`
+		Expenses    []finance.PositionExpense `json:"expenses"`
 	}
 	format := func(value finance.PositionRow, code string) row {
 		result := row{Amount: transactions.FormatAmount(value.AmountMinor, code, locale), Sources: make([]source, 0, len(value.Sources))}
@@ -62,7 +64,11 @@ func (h *Handler) financePositionReport(w http.ResponseWriter, r *http.Request) 
 	}
 	currencies := make([]currency, 0, len(report.Currencies))
 	for _, item := range report.Currencies {
-		currencies = append(currencies, currency{Currency: item.Currency, Accounts: format(item.Accounts, item.Currency), Receivables: format(item.Receivables, item.Currency), Payables: format(item.Payables, item.Currency), Debts: format(item.Debts, item.Currency)})
+		expenses := item.Expenses
+		if expenses == nil {
+			expenses = []finance.PositionExpense{}
+		}
+		currencies = append(currencies, currency{Currency: item.Currency, Decimals: item.Decimals, Accounts: format(item.Accounts, item.Currency), Receivables: format(item.Receivables, item.Currency), Payables: format(item.Payables, item.Currency), Debts: format(item.Debts, item.Currency), Expenses: expenses})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"asOf": report.AsOf, "currencies": currencies, "locale": locale})
 }

@@ -3,6 +3,8 @@ package finance
 import (
 	"context"
 	"errors"
+	"reflect"
+	"strconv"
 	"testing"
 
 	"example.com/dynamis-code/apps-template/internal/identity"
@@ -10,6 +12,168 @@ import (
 	"example.com/dynamis-code/apps-template/internal/platform/database"
 	"example.com/dynamis-code/apps-template/internal/transactions"
 )
+
+func TestPositionClassifiedExpenses(t *testing.T) {
+	ctx := context.Background()
+	db, err := database.Open(ctx, config.Database{Driver: config.SQLite, SQLitePath: ":memory:", MaxOpenConns: 1, MaxIdleConns: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err = database.Migrate(ctx, db, config.SQLite); err != nil {
+		t.Fatal(err)
+	}
+	auth, err := identity.NewService(db, config.SQLite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner, err := auth.BootstrapFirstOwner(ctx, identity.BootstrapInput{Email: "position-expenses@example.com", Password: "long-enough-password", WorkspaceName: "Expenses"}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	actor, err := auth.Authorize(ctx, owner.UserID, owner.WorkspaceID, identity.ResourcesWrite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := NewService(db, auth)
+	supplier, err := s.CreateSupplier(ctx, actor, owner.WorkspaceID, SupplierInput{Name: "Supplier"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	category, err := transactions.NewService(db, auth).ChangeCategory(ctx, actor, owner.WorkspaceID, 0, "Expenses", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	account, err := s.Create(ctx, actor, owner.WorkspaceID, CreateInput{Name: "Bank", Currency: "USD", OpeningAmount: "100.00", Locale: "en", OpeningOn: "2020-01-01", OpeningReference: "Opening", OperationKey: "expense-account"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	createBill := func(key, amount, date, classification string) Payable {
+		t.Helper()
+		bill, e := s.CreatePayable(ctx, actor, owner.WorkspaceID, PayableInput{SupplierID: supplier.ID, Amount: amount, Currency: "USD", Locale: "en", EffectiveOn: date, DueOn: date, Reason: "Expense", CategoryID: category.ID.String(), OperationKey: key})
+		if e != nil {
+			t.Fatal(e)
+		}
+		if _, e = db.ExecContext(ctx, `UPDATE finance_payables SET classification=$1,document_number=$2 WHERE workspace_id=$3 AND id=$4`, classification, key, owner.WorkspaceID, bill.ID); e != nil {
+			t.Fatal(e)
+		}
+		return bill
+	}
+	partial := createBill("INV-partial", "10.01", "2020-01-02", "fixed")
+	full := createBill("INV-full", "20.02", "2020-01-02", "fixed")
+	variable := createBill("INV-variable", "7.50", "2020-01-02", "variable")
+	canceled := createBill("INV-canceled", "4.00", "2020-01-02", "variable")
+	createBill("INV-future", "6.00", "2020-03-01", "fixed")
+	createBill("INV-unclassified", "9.00", "2020-01-02", "")
+	inventory := createBill("INV-inventory", "8.00", "2020-01-02", "fixed")
+	var purchasesInstalled bool
+	if err = db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM schema_migrations_streamed WHERE stream='template' AND migration_id=$1)`, "7d15de45-0427-4449-8000-000000000461").Scan(&purchasesInstalled); err != nil {
+		t.Fatal(err)
+	}
+	if !purchasesInstalled {
+		report, e := s.Report(ctx, actor, owner.WorkspaceID, "2020-01-15")
+		if e != nil {
+			t.Fatalf("finance-only report: %v", e)
+		}
+		var fixed int64
+		for _, expense := range report.Currencies[0].Expenses {
+			if expense.Classification == "fixed" {
+				fixed = expense.RegisteredMinor
+			}
+		}
+		if fixed != 3803 {
+			t.Fatalf("finance-only fixed expenses = %d, want 3803", fixed)
+		}
+		if _, err = db.ExecContext(ctx, `CREATE TABLE inventory_purchases (workspace_id BIGINT NOT NULL, payable_id BIGINT)`); err != nil {
+			t.Fatal(err)
+		}
+		if _, err = db.ExecContext(ctx, `INSERT INTO schema_migrations_streamed(stream,migration_id,checksum,position,applied_at) SELECT 'template',$1,'fixture',COALESCE(MAX(position),0)+1,'2020-01-01' FROM schema_migrations_streamed WHERE stream='template'`, "7d15de45-0427-4449-8000-000000000461"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err = db.ExecContext(ctx, `INSERT INTO inventory_purchases(workspace_id,payable_id) VALUES($1,$2)`, owner.WorkspaceID, inventory.ID); err != nil {
+			t.Fatal(err)
+		}
+	} else {
+		var entry, movement int64
+		if err = db.QueryRowContext(ctx, `INSERT INTO catalog_entries(workspace_id,name) VALUES($1,'Stock') RETURNING id`, owner.WorkspaceID).Scan(&entry); err != nil {
+			t.Fatal(err)
+		}
+		if _, err = db.ExecContext(ctx, `INSERT INTO inventory_stock(workspace_id,entry_id,unit,opening_on) VALUES($1,$2,'unit','2020-01-01')`, owner.WorkspaceID, entry); err != nil {
+			t.Fatal(err)
+		}
+		if err = db.QueryRowContext(ctx, `INSERT INTO inventory_movements(workspace_id,entry_id,quantity,effective_on,reason,kind,created_by,created_at,operation_key,expected_revision,result_quantity,result_revision) VALUES($1,$2,1,'2020-01-02','','opening',$3,'2020-01-02','inventory-opening',0,1,1) RETURNING id`, owner.WorkspaceID, entry, owner.UserID).Scan(&movement); err != nil {
+			t.Fatal(err)
+		}
+		if _, err = db.ExecContext(ctx, `INSERT INTO inventory_purchases(workspace_id,entry_id,supplier_id,quantity,unit_cost_minor,currency,effective_on,due_on,reference,payable_id,movement_id,created_by,created_at,operation_key,request_hash,result_json) VALUES($1,$2,$3,1,800,'USD','2020-01-02','2020-01-02','INV-inventory',$4,$5,$6,'2020-01-02','inventory-purchase','fixture','{}')`, owner.WorkspaceID, entry, supplier.ID, inventory.ID, movement, owner.UserID); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	for _, payment := range []struct {
+		bill                                        Payable
+		amount, outstanding, balance, revision, key string
+	}{
+		{partial, "4.00", "1001", "10000", "1", "partial-payment"},
+		{full, "20.02", "2002", "9600", "2", "full-payment"},
+		{variable, "2.50", "750", "7598", "3", "variable-payment"},
+	} {
+		_, err = s.PayPayable(ctx, actor, owner.WorkspaceID, PayablePaymentInput{PayableID: payment.bill.ID, AccountID: account.ID, Amount: payment.amount, Currency: "USD", Locale: "en", EffectiveOn: "2020-02-01", CategoryID: category.ID.String(), MethodID: "cash", Reason: "Payment", OperationKey: payment.key, ExpectedOutstandingMinor: payment.outstanding, ExpectedAccountBalanceMinor: payment.balance, ExpectedAccountRevision: payment.revision})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, err = s.CorrectPayable(ctx, actor, owner.WorkspaceID, canceled.ID, PayableCorrection{Amount: "4.00", Currency: "USD", Locale: "en", EffectiveOn: "2020-01-02", DueOn: "2020-01-02", CorrectionOn: "2020-02-01", Reason: "Canceled", OperationKey: "cancel-expense", CategoryID: category.ID.String(), Cancel: true, ExpectedRevision: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	source := func(bill Payable, document string, registered, paid, outstanding int64) PositionExpenseSource {
+		return PositionExpenseSource{ID: strconv.FormatInt(bill.ID, 10), DocumentNumber: document, RegisteredMinor: registered, PaidMinor: paid, OutstandingMinor: outstanding}
+	}
+	for _, tc := range []struct {
+		date     string
+		payables int64
+		want     map[string]PositionExpense
+	}{
+		{"2020-01-15", 5853, map[string]PositionExpense{
+			"fixed":    {Classification: "fixed", RegisteredMinor: 3003, OutstandingMinor: 3003, Sources: []PositionExpenseSource{source(partial, "INV-partial", 1001, 0, 1001), source(full, "INV-full", 2002, 0, 2002)}},
+			"variable": {Classification: "variable", RegisteredMinor: 1150, OutstandingMinor: 1150, Sources: []PositionExpenseSource{source(variable, "INV-variable", 750, 0, 750), source(canceled, "INV-canceled", 400, 0, 400)}},
+		}},
+		{"2020-02-01", 2801, map[string]PositionExpense{
+			"fixed":    {Classification: "fixed", RegisteredMinor: 3003, PaidMinor: 2402, OutstandingMinor: 601, Sources: []PositionExpenseSource{source(partial, "INV-partial", 1001, 400, 601), source(full, "INV-full", 2002, 2002, 0)}},
+			"variable": {Classification: "variable", RegisteredMinor: 750, PaidMinor: 250, OutstandingMinor: 500, Sources: []PositionExpenseSource{source(variable, "INV-variable", 750, 250, 500)}},
+		}},
+	} {
+		report, e := s.Report(ctx, actor, owner.WorkspaceID, tc.date)
+		if e != nil {
+			t.Fatalf("%s: %v", tc.date, e)
+		}
+		if report.AsOf != tc.date || len(report.Currencies) != 1 || report.Currencies[0].Currency != "USD" {
+			t.Fatalf("%s: unexpected report: %+v", tc.date, report)
+		}
+		if report.Currencies[0].Payables.AmountMinor != tc.payables {
+			t.Fatalf("%s: payables got %d, want %d", tc.date, report.Currencies[0].Payables.AmountMinor, tc.payables)
+		}
+		got := make(map[string]PositionExpense)
+		for _, expense := range report.Currencies[0].Expenses {
+			if _, exists := got[expense.Classification]; exists {
+				t.Fatalf("%s: duplicate classification %q", tc.date, expense.Classification)
+			}
+			got[expense.Classification] = expense
+		}
+		if !reflect.DeepEqual(got, tc.want) {
+			t.Fatalf("%s: expenses got %+v, want %+v", tc.date, got, tc.want)
+		}
+	}
+	var stranger identity.UserID
+	if err = db.QueryRowContext(ctx, `INSERT INTO users(email,created_at) VALUES('expense-stranger@example.com','2020-01-01') RETURNING id`).Scan(&stranger); err != nil {
+		t.Fatal(err)
+	}
+	report, err := s.Report(ctx, identity.Principal{UserID: stranger, WorkspaceID: owner.WorkspaceID, AuthMethod: "test"}, owner.WorkspaceID, "2020-02-01")
+	if !errors.Is(err, identity.ErrForbidden) || len(report.Currencies) != 0 {
+		t.Fatalf("denied report exposed expenses: %+v %v", report, err)
+	}
+}
 
 func TestPositionHistoricalAndUnresolved(t *testing.T) {
 	ctx := context.Background()

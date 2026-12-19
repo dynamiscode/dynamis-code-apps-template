@@ -9,6 +9,19 @@ import (
 	"example.com/dynamis-code/apps-template/internal/transactions"
 )
 
+type expectedExpenseExport struct {
+	ID          int64           `json:"id"`
+	SupplierID  SupplierID      `json:"supplierId"`
+	Concept     string          `json:"concept"`
+	AmountMinor int64           `json:"amountMinor,string"`
+	Currency    string          `json:"currency"`
+	DueOn       string          `json:"dueOn"`
+	PayableID   *int64          `json:"payableId"`
+	Status      string          `json:"status"`
+	CreatedBy   identity.UserID `json:"createdBy"`
+	CreatedAt   string          `json:"createdAt"`
+}
+
 type payableExportRevision struct {
 	PayableID    int64                   `json:"payableId"`
 	Revision     int64                   `json:"revision"`
@@ -133,5 +146,47 @@ func (s *Service) exportPayables(ctx context.Context, tx *sql.Tx, actor identity
 	sections["financePayables"] = bills
 	sections["financePayableRevisions"] = revisions
 	sections["financePayablePayments"] = payments
+	return s.exportExpectedExpenses(ctx, tx, actor, workspace, sections, count, limit)
+}
+
+func (s *Service) exportExpectedExpenses(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspace identity.WorkspaceID, sections map[string]any, count, limit int) (map[string]any, int, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT id,supplier_id,concept,amount_minor,currency,due_on,payable_id,created_by,created_at FROM finance_expected_expenses WHERE workspace_id=$1 ORDER BY id`, workspace)
+	if err != nil {
+		return nil, 0, err
+	}
+	var candidates []expectedExpenseExport
+	for rows.Next() {
+		var expense expectedExpenseExport
+		var payable sql.NullInt64
+		if err = rows.Scan(&expense.ID, &expense.SupplierID, &expense.Concept, &expense.AmountMinor, &expense.Currency, &expense.DueOn, &payable, &expense.CreatedBy, &expense.CreatedAt); err != nil {
+			rows.Close()
+			return nil, 0, err
+		}
+		expense.Status = "expected"
+		if payable.Valid {
+			expense.PayableID = &payable.Int64
+			expense.Status = "converted"
+		}
+		candidates = append(candidates, expense)
+	}
+	err = rows.Err()
+	rows.Close()
+	if err != nil {
+		return nil, 0, err
+	}
+	expenses := []expectedExpenseExport{}
+	for _, expense := range candidates {
+		if err = s.expectedExpenseRelatedAccess(ctx, tx, actor, workspace, ExpectedExpense{PayableID: expense.PayableID}); errors.Is(err, identity.ErrForbidden) {
+			continue
+		} else if err != nil {
+			return nil, 0, err
+		}
+		expenses = append(expenses, expense)
+		count++
+		if count >= limit {
+			return nil, count, nil
+		}
+	}
+	sections["financeExpectedExpenses"] = expenses
 	return sections, count, nil
 }

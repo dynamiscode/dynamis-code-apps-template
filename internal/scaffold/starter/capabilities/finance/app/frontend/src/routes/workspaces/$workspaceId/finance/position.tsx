@@ -6,6 +6,14 @@ import { useLocale } from '../../../../lib/locale'
 import { buttonVariants } from '../../../../components/ui/button'
 
 const searchSchema = z.object({ asOf: z.string().optional().catch(undefined) })
+
+function formatExactMinor(amount: string, decimals: number, locale: string) {
+  const negative = amount.startsWith('-')
+  const digits = (negative ? amount.slice(1) : amount).padStart(decimals + 1, '0')
+  const whole = decimals ? digits.slice(0, -decimals) : digits
+  const fraction = decimals ? `${locale === 'es' ? ',' : '.'}${digits.slice(-decimals)}` : ''
+  return `${negative ? '-' : ''}${whole}${fraction}`
+}
 export const Route = createFileRoute('/workspaces/$workspaceId/finance/position')({
   validateSearch: searchSchema,
   loaderDeps: ({ search }) => ({ asOf: search.asOf ?? '' }),
@@ -44,6 +52,15 @@ function PositionPage() {
     {result.status === 'unavailable' && <p role="alert">{t('Financial position is unavailable. Try again.', 'La situación financiera no está disponible. Inténtalo de nuevo.')}</p>}
     {result.status === 'ok' && <><p>{t('As of', 'A fecha de')} {result.data.asOf}. {t('Results may be stale after changes; refresh to update.', 'Los resultados pueden quedar desactualizados tras cambios; actualiza para verlos.')}</p>
       {categories.map(category => <section key={category.key} className="space-y-3"><h2 className="text-xl font-semibold">{category.title}</h2>{result.data.currencies.every(group => group[category.key].sources.length === 0) ? <p>{t('No records for this date.', 'No hay registros para esta fecha.')}</p> : <div className="overflow-x-auto"><table className="w-full text-left"><thead><tr><th scope="col">{t('Currency', 'Moneda')}</th><th scope="col">{t('Source record', 'Registro de origen')}</th><th scope="col">{t('Amount', 'Importe')}</th></tr></thead><tbody>{result.data.currencies.flatMap(group => group[category.key].sources.map(source => <tr key={`${group.currency}-${source.id}`}><td>{group.currency}</td><td><a href={`${base}/${category.path}/${encodeURIComponent(source.id)}?${new URLSearchParams({ positionAsOf: result.data.asOf })}`}>{t('View record', 'Ver registro')} {source.id}</a>{source.direction && ` · ${source.direction === 'owe' ? t('We owe', 'Debemos') : t('Owed to us', 'Nos deben')}`}</td><td>{source.amount}</td></tr>))}</tbody></table></div>}</section>)}
+      <section className="space-y-3">
+        <h2 className="text-xl font-semibold">{t('Recognized expenses', 'Gastos reconocidos')}</h2>
+        <p>{t('Forecasts are excluded until converted.', 'Las previsiones se excluyen hasta su conversión.')}</p>
+        {result.data.currencies.some(group => !group.expenses || (group.expenses.length > 0 && group.decimals === undefined)) ? <p role="alert">{t('Expense details are unavailable. Try again.', 'Los detalles de gastos no están disponibles. Inténtalo de nuevo.')}</p> : result.data.currencies.every(group => group.expenses?.length === 0) ? <p>{t('No recognized expenses for this date.', 'No hay gastos reconocidos para esta fecha.')}</p> : result.data.currencies.flatMap(group => (group.expenses ?? []).map(expense => <section key={`${group.currency}-${expense.classification}`} className="space-y-3">
+          <h3 className="font-semibold">{group.currency} · {expense.classification === 'fixed' ? t('Fixed expenses', 'Gastos fijos') : t('Variable expenses', 'Gastos variables')}</h3>
+          <dl><dt>{t('Registered', 'Registrado')}</dt><dd>{formatExactMinor(expense.registeredMinor, group.decimals ?? 0, locale)}</dd><dt>{t('Paid', 'Pagado')}</dt><dd>{formatExactMinor(expense.paidMinor, group.decimals ?? 0, locale)}</dd><dt>{t('Outstanding', 'Pendiente')}</dt><dd>{formatExactMinor(expense.outstandingMinor, group.decimals ?? 0, locale)}</dd></dl>
+          <div className="overflow-x-auto"><table className="w-full text-left"><thead><tr><th scope="col">{t('Supplier bill', 'Factura de proveedor')}</th><th scope="col">{t('Registered', 'Registrado')}</th><th scope="col">{t('Paid', 'Pagado')}</th><th scope="col">{t('Outstanding', 'Pendiente')}</th></tr></thead><tbody>{expense.sources.map(source => <tr key={source.id}><td><a href={`${base}/payables/${encodeURIComponent(source.id)}?${new URLSearchParams({ positionAsOf: result.data.asOf })}`}>{source.documentNumber || source.id}</a></td><td>{formatExactMinor(source.registeredMinor, group.decimals ?? 0, locale)}</td><td>{formatExactMinor(source.paidMinor, group.decimals ?? 0, locale)}</td><td>{formatExactMinor(source.outstandingMinor, group.decimals ?? 0, locale)}</td></tr>)}</tbody></table></div>
+        </section>))}
+      </section>
     </>}
   </div>
 }

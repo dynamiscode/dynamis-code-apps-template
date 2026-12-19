@@ -4931,6 +4931,89 @@
         ],
         "type": "object"
       },
+      "FinanceExpectedExpense": {
+        "type": "object",
+        "required": ["id", "supplierId", "concept", "amount", "currency", "dueOn", "payableId", "status", "createdAt"],
+        "properties": {
+          "id": { "type": "string" },
+          "supplierId": { "type": "string" },
+          "concept": { "type": "string" },
+          "amount": { "type": "string" },
+          "currency": { "type": "string" },
+          "dueOn": { "type": "string", "format": "date" },
+          "payableId": { "type": ["string", "null"] },
+          "status": { "type": "string" },
+          "createdAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "FinanceExpectedExpenseList": {
+        "type": "object",
+        "required": ["expectedExpenses", "canCreate", "locale"],
+        "properties": {
+          "expectedExpenses": { "type": "array", "items": { "$ref": "#/components/schemas/FinanceExpectedExpense" } },
+          "canCreate": { "type": "boolean" },
+          "locale": { "type": "string" }
+        }
+      },
+      "FinanceExpectedExpenseDetail": {
+        "type": "object",
+        "required": ["expectedExpense", "canConvert", "locale"],
+        "properties": {
+          "expectedExpense": { "$ref": "#/components/schemas/FinanceExpectedExpense" },
+          "canConvert": { "type": "boolean" },
+          "locale": { "type": "string" }
+        }
+      },
+      "CreateFinanceExpectedExpenseRequest": {
+        "type": "object",
+        "required": ["supplierId", "concept", "amount", "currency", "dueOn", "operationKey"],
+        "properties": {
+          "supplierId": { "type": "string" },
+          "concept": { "type": "string" },
+          "amount": { "type": "string" },
+          "currency": { "type": "string" },
+          "dueOn": { "type": "string", "format": "date" },
+          "operationKey": { "type": "string" }
+        }
+      },
+      "ConvertFinanceExpectedExpenseRequest": {
+        "type": "object",
+        "required": ["amount", "currency", "effectiveOn", "dueOn", "documentNumber", "categoryId", "classification", "reason", "operationKey"],
+        "properties": {
+          "amount": { "type": "string" },
+          "currency": { "type": "string" },
+          "effectiveOn": { "type": "string", "format": "date" },
+          "dueOn": { "type": "string", "format": "date" },
+          "documentNumber": { "type": "string" },
+          "categoryId": { "type": "string" },
+          "classification": { "type": "string", "enum": ["fixed", "variable"] },
+          "reason": { "type": "string" },
+          "operationKey": { "type": "string" },
+          "reviewOnly": { "type": "boolean" },
+          "reviewToken": { "type": "string" }
+        }
+      },
+      "CreateFinanceExpectedExpenseResult": {
+        "type": "object",
+        "required": ["expectedExpense"],
+        "properties": { "expectedExpense": { "$ref": "#/components/schemas/FinanceExpectedExpense" } }
+      },
+      "ConvertFinanceExpectedExpenseResult": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": ["reviewToken"],
+            "properties": { "reviewToken": { "type": "string" } },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": ["payableId"],
+            "properties": { "payableId": { "type": "string" } },
+            "additionalProperties": false
+          }
+        ]
+      },
       "FinancePosition": {
         "type": "object",
         "required": ["asOf", "locale", "currencies"],
@@ -4941,13 +5024,41 @@
             "type": "array",
             "items": {
               "type": "object",
-              "required": ["currency", "accounts", "receivables", "payables", "debts"],
+              "required": ["currency", "decimals", "accounts", "receivables", "payables", "debts", "expenses"],
               "properties": {
                 "currency": { "type": "string" },
+                "decimals": { "type": "integer", "description": "Decimal places from the workspace currency configuration." },
                 "accounts": { "$ref": "#/components/schemas/FinancePositionRow" },
                 "receivables": { "$ref": "#/components/schemas/FinancePositionRow" },
                 "payables": { "$ref": "#/components/schemas/FinancePositionRow" },
-                "debts": { "$ref": "#/components/schemas/FinancePositionRow" }
+                "debts": { "$ref": "#/components/schemas/FinancePositionRow" },
+                "expenses": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": ["classification", "registeredMinor", "paidMinor", "outstandingMinor", "sources"],
+                    "properties": {
+                      "classification": { "type": "string", "enum": ["fixed", "variable"] },
+                      "registeredMinor": { "type": "string", "pattern": "^-?[0-9]+$", "description": "Exact decimal integer minor units." },
+                      "paidMinor": { "type": "string", "pattern": "^-?[0-9]+$", "description": "Exact decimal integer minor units." },
+                      "outstandingMinor": { "type": "string", "pattern": "^-?[0-9]+$", "description": "Exact decimal integer minor units." },
+                      "sources": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "required": ["id", "documentNumber", "registeredMinor", "paidMinor", "outstandingMinor"],
+                          "properties": {
+                            "id": { "type": "string" },
+                            "documentNumber": { "type": "string" },
+                            "registeredMinor": { "type": "string", "pattern": "^-?[0-9]+$", "description": "Exact decimal integer minor units." },
+                            "paidMinor": { "type": "string", "pattern": "^-?[0-9]+$", "description": "Exact decimal integer minor units." },
+                            "outstandingMinor": { "type": "string", "pattern": "^-?[0-9]+$", "description": "Exact decimal integer minor units." }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
               }
             }
           }
@@ -24414,6 +24525,83 @@
             "SessionCookie": []
           }
         ]
+      }
+    },
+    "/workspaces/{workspaceId}/finance/expected-expenses": {
+      "parameters": [
+        { "in": "path", "name": "workspaceId", "required": true, "schema": { "minimum": 1, "type": "integer" } }
+      ],
+      "get": {
+        "operationId": "listFinanceExpectedExpenses",
+        "responses": {
+          "200": { "description": "Authorized expected expenses", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/FinanceExpectedExpenseList" } } } },
+          "401": { "$ref": "#/components/responses/Problem" },
+          "403": { "$ref": "#/components/responses/Problem" },
+          "404": { "$ref": "#/components/responses/Problem" },
+          "500": { "$ref": "#/components/responses/Problem" }
+        },
+        "security": [{ "ServiceCredential": [], "SessionCookie": [] }]
+      },
+      "post": {
+        "description": "Create a forecast without recognizing an expense or creating a payable.",
+        "operationId": "createFinanceExpectedExpense",
+        "parameters": [
+          { "in": "header", "name": "X-CSRF-Token", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CreateFinanceExpectedExpenseRequest" } } } },
+        "responses": {
+          "200": { "description": "Created expected expense", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CreateFinanceExpectedExpenseResult" } } } },
+          "400": { "$ref": "#/components/responses/Problem" },
+          "401": { "$ref": "#/components/responses/Problem" },
+          "403": { "$ref": "#/components/responses/Problem" },
+          "404": { "$ref": "#/components/responses/Problem" },
+          "409": { "$ref": "#/components/responses/Problem" },
+          "422": { "$ref": "#/components/responses/Problem" },
+          "500": { "$ref": "#/components/responses/Problem" }
+        },
+        "security": [{ "ServiceCredential": [], "SessionCookie": [] }]
+      }
+    },
+    "/workspaces/{workspaceId}/finance/expected-expenses/{expectedExpenseId}": {
+      "parameters": [
+        { "in": "path", "name": "workspaceId", "required": true, "schema": { "minimum": 1, "type": "integer" } },
+        { "in": "path", "name": "expectedExpenseId", "required": true, "schema": { "type": "string" } }
+      ],
+      "get": {
+        "operationId": "getFinanceExpectedExpense",
+        "responses": {
+          "200": { "description": "Authorized expected expense", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/FinanceExpectedExpenseDetail" } } } },
+          "401": { "$ref": "#/components/responses/Problem" },
+          "403": { "$ref": "#/components/responses/Problem" },
+          "404": { "$ref": "#/components/responses/Problem" },
+          "500": { "$ref": "#/components/responses/Problem" }
+        },
+        "security": [{ "ServiceCredential": [], "SessionCookie": [] }]
+      }
+    },
+    "/workspaces/{workspaceId}/finance/expected-expenses/{expectedExpenseId}/convert": {
+      "parameters": [
+        { "in": "path", "name": "workspaceId", "required": true, "schema": { "minimum": 1, "type": "integer" } },
+        { "in": "path", "name": "expectedExpenseId", "required": true, "schema": { "type": "string" } }
+      ],
+      "post": {
+        "description": "Review a conversion or atomically convert a forecast into a supplier bill without recording a payment.",
+        "operationId": "convertFinanceExpectedExpense",
+        "parameters": [
+          { "in": "header", "name": "X-CSRF-Token", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ConvertFinanceExpectedExpenseRequest" } } } },
+        "responses": {
+          "200": { "description": "Conversion review token or created supplier bill", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ConvertFinanceExpectedExpenseResult" } } } },
+          "400": { "$ref": "#/components/responses/Problem" },
+          "401": { "$ref": "#/components/responses/Problem" },
+          "403": { "$ref": "#/components/responses/Problem" },
+          "404": { "$ref": "#/components/responses/Problem" },
+          "409": { "$ref": "#/components/responses/Problem" },
+          "422": { "$ref": "#/components/responses/Problem" },
+          "500": { "$ref": "#/components/responses/Problem" }
+        },
+        "security": [{ "ServiceCredential": [], "SessionCookie": [] }]
       }
     },
     "/workspaces/{workspaceId}/finance/position": {

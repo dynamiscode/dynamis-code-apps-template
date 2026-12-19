@@ -35,12 +35,14 @@ type payableView struct {
 	Currency         string `json:"currency"`
 	EffectiveOn      string `json:"effectiveOn"`
 	DueOn            string `json:"dueOn"`
+	DocumentNumber   string `json:"documentNumber"`
+	Classification   string `json:"classification"`
 	Status           string `json:"status"`
 	Revision         int64  `json:"revision"`
 }
 
 func payableJSON(p finance.Payable, locale string) payableView {
-	return payableView{strconv.FormatInt(p.ID, 10), p.SupplierID.String(), p.CategoryID.String(), strings.TrimPrefix(transactions.FormatAmount(p.AmountMinor, p.Currency, locale), p.Currency+" "), strings.TrimPrefix(transactions.FormatAmount(p.OutstandingMinor, p.Currency, locale), p.Currency+" "), strconv.FormatInt(p.OutstandingMinor, 10), p.Currency, p.EffectiveOn, p.DueOn, p.Status, p.Revision}
+	return payableView{strconv.FormatInt(p.ID, 10), p.SupplierID.String(), p.CategoryID.String(), strings.TrimPrefix(transactions.FormatAmount(p.AmountMinor, p.Currency, locale), p.Currency+" "), strings.TrimPrefix(transactions.FormatAmount(p.OutstandingMinor, p.Currency, locale), p.Currency+" "), strconv.FormatInt(p.OutstandingMinor, 10), p.Currency, p.EffectiveOn, p.DueOn, p.DocumentNumber, p.Classification, p.Status, p.Revision}
 }
 func payableID(raw string) (int64, error) {
 	id, err := strconv.ParseInt(raw, 10, 64)

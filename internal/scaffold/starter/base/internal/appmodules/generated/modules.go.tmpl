@@ -331,6 +331,7 @@ func Compose(baseServices *base.Services{{if .Agent}}, agentConfig config.AgentC
 		uiapi.WithReceivables(financeService),
 		uiapi.WithSuppliers(financeService),
 		uiapi.WithPayables(financeService),
+		uiapi.WithExpectedExpenses(financeService),
 {{end}}{{if and .Clients .Catalog}}		uiapi.WithReminderAuthority(clientCatalogScheduling),
 {{end}}{{if .Catalog}}		uiapi.WithScheduling(coreServices.Scheduling, catalogServices.Scheduling, {{if .Clients}}clientCatalogScheduling{{else}}nil{{end}}, catalogServices.Catalog),
 {{end}}	}

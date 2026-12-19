@@ -2041,6 +2041,64 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspaceId}/finance/expected-expenses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        get: operations["listFinanceExpectedExpenses"];
+        put?: never;
+        /** @description Create a forecast without recognizing an expense or creating a payable. */
+        post: operations["createFinanceExpectedExpense"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/finance/expected-expenses/{expectedExpenseId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                expectedExpenseId: string;
+            };
+            cookie?: never;
+        };
+        get: operations["getFinanceExpectedExpense"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/finance/expected-expenses/{expectedExpenseId}/convert": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                expectedExpenseId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Review a conversion or atomically convert a forecast into a supplier bill without recording a payment. */
+        post: operations["convertFinanceExpectedExpense"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{workspaceId}/finance/position": {
         parameters: {
             query?: never;
@@ -5473,16 +5531,94 @@ export interface components {
             total: number;
             workspaceId: number;
         };
+        FinanceExpectedExpense: {
+            id: string;
+            supplierId: string;
+            concept: string;
+            amount: string;
+            currency: string;
+            /** Format: date */
+            dueOn: string;
+            payableId: string | null;
+            status: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        FinanceExpectedExpenseList: {
+            expectedExpenses: components["schemas"]["FinanceExpectedExpense"][];
+            canCreate: boolean;
+            locale: string;
+        };
+        FinanceExpectedExpenseDetail: {
+            expectedExpense: components["schemas"]["FinanceExpectedExpense"];
+            canConvert: boolean;
+            locale: string;
+        };
+        CreateFinanceExpectedExpenseRequest: {
+            supplierId: string;
+            concept: string;
+            amount: string;
+            currency: string;
+            /** Format: date */
+            dueOn: string;
+            operationKey: string;
+        };
+        ConvertFinanceExpectedExpenseRequest: {
+            amount: string;
+            currency: string;
+            /** Format: date */
+            effectiveOn: string;
+            /** Format: date */
+            dueOn: string;
+            documentNumber: string;
+            categoryId: string;
+            /** @enum {string} */
+            classification: "fixed" | "variable";
+            reason: string;
+            operationKey: string;
+            reviewOnly?: boolean;
+            reviewToken?: string;
+        };
+        CreateFinanceExpectedExpenseResult: {
+            expectedExpense: components["schemas"]["FinanceExpectedExpense"];
+        };
+        ConvertFinanceExpectedExpenseResult: {
+            reviewToken: string;
+        } | {
+            payableId: string;
+        };
         FinancePosition: {
             /** Format: date */
             asOf: string;
             locale: string;
             currencies: {
                 currency: string;
+                /** @description Decimal places from the workspace currency configuration. */
+                decimals: number;
                 accounts: components["schemas"]["FinancePositionRow"];
                 receivables: components["schemas"]["FinancePositionRow"];
                 payables: components["schemas"]["FinancePositionRow"];
                 debts: components["schemas"]["FinancePositionRow"];
+                expenses: {
+                    /** @enum {string} */
+                    classification: "fixed" | "variable";
+                    /** @description Exact decimal integer minor units. */
+                    registeredMinor: string;
+                    /** @description Exact decimal integer minor units. */
+                    paidMinor: string;
+                    /** @description Exact decimal integer minor units. */
+                    outstandingMinor: string;
+                    sources: {
+                        id: string;
+                        documentNumber: string;
+                        /** @description Exact decimal integer minor units. */
+                        registeredMinor: string;
+                        /** @description Exact decimal integer minor units. */
+                        paidMinor: string;
+                        /** @description Exact decimal integer minor units. */
+                        outstandingMinor: string;
+                    }[];
+                }[];
             }[];
         };
         FinancePositionRow: {
@@ -12502,6 +12638,130 @@ export interface operations {
                         id: string;
                         sourceMovementId: string;
                     };
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    listFinanceExpectedExpenses: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Authorized expected expenses */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceExpectedExpenseList"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    createFinanceExpectedExpense: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateFinanceExpectedExpenseRequest"];
+            };
+        };
+        responses: {
+            /** @description Created expected expense */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreateFinanceExpectedExpenseResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getFinanceExpectedExpense: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                expectedExpenseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Authorized expected expense */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceExpectedExpenseDetail"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    convertFinanceExpectedExpense: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                expectedExpenseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConvertFinanceExpectedExpenseRequest"];
+            };
+        };
+        responses: {
+            /** @description Conversion review token or created supplier bill */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConvertFinanceExpectedExpenseResult"];
                 };
             };
             400: components["responses"]["Problem"];

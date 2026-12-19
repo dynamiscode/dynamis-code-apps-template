@@ -72,6 +72,7 @@ type Handler struct {
 	receivables             receivableService
 	debts                   debtService
 	payables                payableService
+	expectedExpenses        expectedExpenseService
 	financeStripe           stripeService
 	suppliers               supplierService
 	expenseCategories       expenseCategoryService
@@ -330,6 +331,12 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/finance/debts/{debtId}/installments", h.saveDebtInstallment)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/finance/debts/{debtId}/installments/{installmentId}", h.saveDebtInstallment)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/finance/debts/{debtId}/repayments/{repaymentId}/allocations", h.correctDebtAllocations)
+	}
+	if h.expectedExpenses != nil {
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/finance/expected-expenses", h.expectedExpensesList)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/finance/expected-expenses", h.createExpectedExpense)
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/finance/expected-expenses/{expectedExpenseId}", h.expectedExpenseDetail)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/finance/expected-expenses/{expectedExpenseId}/convert", h.convertExpectedExpense)
 	}
 	if h.payables != nil {
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/finance/payables", h.payablesList)
