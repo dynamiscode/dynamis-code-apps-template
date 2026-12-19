@@ -3,7 +3,7 @@ import { getCookies } from '@tanstack/react-start/server'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 import { csrfCookieName, fetchAuthed, loadAuthedGet, sessionCookieName } from './private-ui'
-import { SECURITY_HEADERS, checkOrigin, escapeHTML, hiddenField, parseWorkspaceParam, requireSessionRedirect, retryPage } from './native-form'
+import { SECURITY_HEADERS, checkOrigin, escapeHTML, getShellOrNull, hiddenField, parseWorkspaceParam, requireSessionRedirect, retryPage } from './native-form'
 import { receiptPath, type ReceiptContext } from './finance-receipts'
 import { providerPath, type ProviderCollections } from './finance-provider-collections'
 
@@ -53,16 +53,21 @@ export const handleCollectionForm = createServerOnlyFn(async (request: Request, 
  const csrf = value('csrf'); if (!csrf || csrf !== cookies[csrfCookieName]) return new Response('Request denied.', { status: 403, headers })
  const es = value('locale') === 'es'; const t = (en: string, spanish: string) => es ? spanish : en
  const auth = { session, origin: request.headers.get('origin') ?? undefined, requestId: request.headers.get('x-request-id') ?? undefined }
- const retry = (status: number, message: string, options: { uncertain?: boolean; current?: CollectionSchedule; editable?: boolean } = {}) => {
+ const retry = async (status: number, message: string, options: { uncertain?: boolean; current?: CollectionSchedule; editable?: boolean } = {}) => {
   const current = options.current
   const editable = options.editable !== false
   const key = options.uncertain ? value('operationKey') : crypto.randomUUID()
   const revision = current ? String(current.revision) : value('revision')
-  const latest = current ? `<p>${t('Latest expected date','Última fecha prevista')}: ${escapeHTML(current.expectedOn || t('Not set','Sin fecha'))}</p>` : ''
-  const date = options.uncertain || !editable ? `${options.uncertain ? hiddenField('expectedOn',value('expectedOn')) : ''}<p>${t('Your proposed date','Tu fecha propuesta')}: ${escapeHTML(value('expectedOn'))}</p>` : `<label for="expectedOn">${t('Expected collection date','Fecha prevista de cobro')}</label><input id="expectedOn" name="expectedOn" type="date" required value="${escapeHTML(value('expectedOn'))}" aria-describedby="collection-error">`
+  const latest = current ? `<p id="collection-latest">${t('Latest expected date','Última fecha prevista')}: ${escapeHTML(current.expectedOn || t('Not set','Sin fecha'))}</p>` : ''
+  const date = options.uncertain || !editable ? `${options.uncertain ? hiddenField('expectedOn',value('expectedOn')) : ''}<p id="collection-draft">${t('Your proposed date','Tu fecha propuesta')}: ${escapeHTML(value('expectedOn'))}</p>` : `<label class="grid gap-1 font-medium" for="expectedOn">${t('Expected collection date','Fecha prevista de cobro')}<input class="min-h-11 w-full min-w-0 rounded-md border border-border-strong bg-surface px-3 py-2 text-base focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2" id="expectedOn" name="expectedOn" type="date" required autofocus value="${escapeHTML(value('expectedOn'))}" aria-describedby="collection-error${current ? ' collection-latest' : ''}"></label>`
   const fields = ['csrf','locale'].map(name => hiddenField(name,value(name))).join('') + hiddenField('collectionAction','update') + hiddenField('operationKey',key) + hiddenField('revision',revision)
-  const formHTML = editable ? `<form method="post" action="${escapeHTML(path)}">${fields}${date}<button type="submit">${options.uncertain ? t('Retry save','Reintentar guardado') : t('Save expected date','Guardar fecha prevista')}</button></form>` : date
-  return retryPage({lang:es?'es':'en',title:t('Collection date not saved','Fecha de cobro no guardada'),content:`<p id="collection-error" role="alert">${escapeHTML(message)}</p>${latest}${formHTML}`,backLink:{href:path,label:t('Return to receivable','Volver a la cuenta por cobrar')},status,headers})
+  const formHTML = editable ? `<form class="grid gap-4" method="post" action="${escapeHTML(path)}">${fields}${date}<button class="min-h-11 w-fit rounded-md bg-primary px-4 py-2 font-medium text-primary-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2" type="submit"${options.uncertain ? ' autofocus aria-describedby="collection-error collection-draft"' : ''}>${options.uncertain ? t('Retry save','Reintentar guardado') : t('Save expected date','Guardar fecha prevista')}</button></form>` : date
+  const shell = await getShellOrNull(auth, workspaceId)
+  const theme = shell?.user.theme === 'light' ? 'brand-light' : shell?.user.theme === 'dark' ? 'brand-dark' : 'brand'
+  const title = t('Collection date not saved','Fecha de cobro no guardada')
+  const stylesheet = `/workspaces/${workspaceId}/engagements/actions/recovery-style`
+  const html = `<!doctype html><html lang="${es?'es':'en'}" data-theme="${theme}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHTML(title)}</title><link rel="stylesheet" href="${stylesheet}"></head><body class="min-h-screen bg-background text-foreground"><main class="mx-auto flex w-full max-w-2xl flex-col gap-6 p-4"><h1 id="collection-heading" class="text-2xl font-semibold"${editable ? '' : ` tabindex="-1" autofocus aria-describedby="collection-error${current ? ' collection-latest' : ''} collection-draft"`}>${escapeHTML(title)}</h1><p class="rounded-md border border-destructive bg-destructive/10 px-4 py-3" id="collection-error" role="alert">${escapeHTML(message)}</p>${latest}${formHTML}<p><a id="collection-return" class="text-primary underline underline-offset-4" href="${escapeHTML(path)}">${t('Return to receivable','Volver a la cuenta por cobrar')}</a></p></main></body></html>`
+  return new Response(html, {status, headers: {...headers, 'Content-Security-Policy': "default-src 'none'; style-src 'self'; font-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"}})
  }
  try {
   const response = await fetchAuthed(auth,{path:collectionPath(workspaceId,id),method:'POST',csrf,body:JSON.stringify({expectedOn:value('expectedOn'),revision:Number(value('revision')),operationKey:value('operationKey')})})

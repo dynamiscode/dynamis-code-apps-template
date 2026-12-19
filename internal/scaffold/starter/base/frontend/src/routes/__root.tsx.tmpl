@@ -5,7 +5,7 @@ import { HeadContent, Outlet, Scripts, createRootRouteWithContext } from '@tanst
 import { AppShell } from '../components/AppShell'
 import { loadShellContext as loadShell } from '../server/shell'
 import { useWebMCP } from '../webmcp'
-import '../styles.css'
+import appStyles from '../styles.css?url'
 
 function workspaceIdFrom(pathname: string, search: Record<string, unknown>): number | undefined {
   const routeMatch = pathname.match(/^\/workspaces\/(\d+)/)
@@ -36,6 +36,7 @@ function RootError({ error, reset }: { error: Error; reset?: () => void }) {
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   head: () => ({
     meta: [{ charSet: 'utf-8' }, { title: 'Cue Ledger' }, { name: 'viewport', content: 'width=device-width, initial-scale=1' }],
+    links: [{ rel: 'stylesheet', href: appStyles }],
   }),
   loaderDeps: ({ search }) => ({ search }),
   beforeLoad: async ({ location, matches }) => {

@@ -995,8 +995,22 @@ for (const app of ['root', 'generated-finance']) {
           await wait(page, `document.body.textContent.includes('Receivable saved.') && document.body.textContent.includes('12.34')`, 'receivable was not created')
           const detailURL = page.url()
           const detailPath = await page.evaluate(() => location.pathname)
+          if (app === 'generated-finance') {
+            const [jsContext, jsPage] = await openPage(390, 844)
+            try {
+              await jsPage.emulateMedia({ colorScheme: 'dark' })
+              await signIn(jsPage, origin)
+              await go(jsPage, detailURL)
+              await wait(jsPage, `getComputedStyle(document.documentElement).colorScheme === 'dark'`, 'generated JavaScript page was not styled')
+              await jsPage.getByRole('link', { name: 'Back to receivables' }).click()
+              await wait(jsPage, `document.body.textContent.includes('Receivables')`, 'generated JavaScript navigation failed')
+            } finally {
+              await jsContext.close()
+            }
+          }
           await page.setViewportSize({ width: 390, height: 844 })
           await page.emulateMedia({ colorScheme: 'dark' })
+          await wait(page, `getComputedStyle(document.documentElement).colorScheme === 'dark'`, 'dark stylesheet did not load')
           const controls = await page.evaluate(() => {
             const input = document.querySelector('#expectedOn')
             const button = document.querySelector('form:has(input[name="collectionAction"]) button')
@@ -1013,7 +1027,7 @@ for (const app of ['root', 'generated-finance']) {
             await page.keyboard.press('Tab')
           }
           assert.equal(await page.evaluate(() => document.activeElement?.textContent?.trim()), 'Save expected date', 'keyboard focus did not reach save')
-          assert.notEqual(await page.evaluate(() => getComputedStyle(document.activeElement).boxShadow), 'none', 'save button lacks visible keyboard focus')
+          assert.ok(await page.evaluate(() => { const style = getComputedStyle(document.activeElement); return style.boxShadow !== 'none' || (style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) > 0) }), 'save button lacks visible keyboard focus')
           await page.setViewportSize({ width: 320, height: 800 })
           await page.locator('#expectedOn').fill('2026-02-01')
           await signIn(reader, origin)
@@ -1026,6 +1040,22 @@ for (const app of ['root', 'generated-finance']) {
           await wait(page, `document.body.textContent.includes('Latest expected date')`, 'stale collection date was not reported')
           assert.match(await page.locator('body').innerText(), /2026-03-01/)
           assert.equal(await page.locator('input[name="expectedOn"]').inputValue(), '2026-02-01', 'stale draft was lost')
+          await wait(page, `document.activeElement?.id === 'expectedOn'`, 'stale recovery did not focus the draft')
+          assert.equal(await page.locator('input[name="expectedOn"]').getAttribute('aria-describedby'), 'collection-error collection-latest')
+          const recovery = await page.locator('input[name="expectedOn"]').evaluate(input => {
+            const field = getComputedStyle(input)
+            const button = getComputedStyle(document.querySelector('form button'))
+            return { scheme: getComputedStyle(document.documentElement).colorScheme, border: parseFloat(field.borderTopWidth), background: field.backgroundColor, button: button.backgroundColor, height: input.getBoundingClientRect().height }
+          })
+          assert.equal(recovery.scheme, 'dark', 'recovery did not retain dark theme')
+          assert.ok(recovery.border > 0 && recovery.background !== 'rgba(0, 0, 0, 0)' && recovery.height >= 44, 'recovery date is not a visible usable control')
+          assert.notEqual(recovery.button, 'rgba(0, 0, 0, 0)', 'recovery save button is not visible')
+          await assertNoOverflow(page, 'collection recovery overflows at 320px')
+          if (process.env.DCS468_UX_EVIDENCE) await page.screenshot({ path: `${process.env.DCS468_UX_EVIDENCE}/dcs468-${app}-stale-dark.png`, fullPage: true })
+          for (let i = 0; i < 5 && !(await page.locator('form:has(input[name="collectionAction"]) button').evaluate(button => button === document.activeElement)); i++) {
+            await page.keyboard.press('Tab')
+          }
+          assert.equal(await page.evaluate(() => document.activeElement?.textContent?.trim()), 'Save expected date', 'keyboard did not reach the recovery action')
           await page.locator('form:has(input[name="collectionAction"]) button').click()
           await wait(page, `document.body.textContent.includes('Expected collection date saved.')`, 'collection draft was not saved after review')
           assert.match(await page.locator('section:has(h2:text("Expected collection"))').innerText(), /2026-03-01/)
@@ -1051,10 +1081,43 @@ for (const app of ['root', 'generated-finance']) {
 
           await readerContext.clearCookies()
           await signIn(reader, origin, member)
-          await nativeMode(readerContext, reader, 'no-javascript', origin)
           await go(reader, detailURL)
           await wait(reader, `document.body.textContent.includes('9007199254740993')`, 'reader could not view exact revision amount')
           assert.equal(await reader.evaluate(() => !!document.querySelector('form input[name="review"], form input[name="collectionAction"]')), false, 'reader can see a correction or collection form')
+          setGrants(db, workspace, [
+            { Permission: 'workspace:read' },
+            { Permission: 'finance_accounts:read' },
+            { Permission: 'finance_accounts:update' },
+            { Permission: 'clients:read' },
+            { Permission: 'engagements:read' },
+            { Permission: 'currencies:read' },
+          ])
+          await go(reader, detailURL)
+          await reader.locator('#expectedOn').fill('2026-04-01')
+          setGrants(db, workspace, [
+            { Permission: 'workspace:read' },
+            { Permission: 'finance_accounts:read' },
+            { Permission: 'clients:read' },
+            { Permission: 'engagements:read' },
+            { Permission: 'currencies:read' },
+          ])
+          await reader.bringToFront()
+          await reader.locator('form:has(input[name="collectionAction"]) button').click()
+          await wait(reader, `document.body.textContent.includes('You cannot update this collection schedule.')`, 'revoked update was not denied')
+          try {
+            await wait(reader, `document.activeElement?.id === 'collection-heading'`, 'denied recovery did not focus the heading')
+          } catch (error) {
+            if (process.env.DCS468_UX_EVIDENCE) await reader.screenshot({ path: `${process.env.DCS468_UX_EVIDENCE}/dcs468-${app}-denied-failed.png`, fullPage: true })
+            const focus = await reader.evaluate(() => ({ active: document.activeElement?.outerHTML, hasFocus: document.hasFocus(), autofocus: document.querySelector('[autofocus]')?.outerHTML }))
+            throw new Error(`${error.message}; focus=${JSON.stringify(focus)}`)
+          }
+          assert.equal(await reader.locator('#collection-heading').getAttribute('aria-describedby'), 'collection-error collection-draft')
+          await reader.keyboard.press('Tab')
+          assert.equal(await reader.evaluate(() => document.activeElement?.id), 'collection-return', 'keyboard did not reach the return action')
+          assert.match(await reader.locator('body').innerText(), /2026-04-01/, 'denied recovery lost the draft')
+          assert.equal(await reader.locator('form').count(), 0, 'denied recovery offered an edit')
+          assert.equal((await reader.locator('body').innerText()).includes('Latest expected date'), false, 'denied recovery disclosed the latest date')
+          if (process.env.DCS468_UX_EVIDENCE) await reader.screenshot({ path: `${process.env.DCS468_UX_EVIDENCE}/dcs468-${app}-denied.png`, fullPage: true })
           await go(reader, `${origin}/workspaces/${workspace}/finance/receivables/new`)
           await wait(reader, `document.body.textContent.includes('do not have permission to create')`, 'reader was not denied creation')
           assert.equal(await reader.evaluate(() => !!document.querySelector('input[name="amount"]')), false, 'reader can see the create form')
