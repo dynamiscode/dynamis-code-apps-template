@@ -11,8 +11,10 @@ git config user.name Test
 git config user.email test@example.invalid
 git config commit.gpgsign false
 git config diff.renames true
-mkdir frontend
-printf 'browser source\n' > frontend/fixture.mjs
+fixture_dir=frontend
+fixture_path="$fixture_dir/fixture.mjs"
+mkdir "$fixture_dir"
+printf 'browser source\n' > "$fixture_path"
 git add .
 git commit -qm base
 base=$(git rev-parse HEAD)
@@ -38,6 +40,7 @@ merge_pr() {
 
 while IFS='|' read -r case_name path web ux scaffold; do
   git checkout -q --detach "$base"
+  path=${path//FIXTURE_FRONTEND/$fixture_dir}
   mkdir -p "$(dirname "$path")"
   printf 'change\n' > "$path"
   merge_pr
@@ -47,7 +50,7 @@ root docs|README.md|false|false|false
 docs only|docs/operations.md|false|false|false
 scaffold guidance|docs/development.md|false|false|true
 browser helper|scripts/browser-lock.mjs|true|false|true
-frontend code|frontend/src/example.tsx|true|true|true
+frontend code|FIXTURE_FRONTEND/src/example.tsx|true|true|true
 generated starter|internal/scaffold/starter/base/frontend/index.tsx.tmpl|true|true|true
 scaffold command|cmd/scaffold/main.go|true|true|true
 shared module input|go.mod|true|false|true
@@ -59,13 +62,13 @@ CASES
 case_name='rename from frontend to docs'
 git checkout -q --detach "$base"
 mkdir -p docs
-git mv frontend/fixture.mjs docs/fixture.md
+git mv "$fixture_path" docs/fixture.md
 merge_pr
 expect pull_request true true true
 
 case_name='frontend filename with a newline'
 git checkout -q --detach "$base"
-printf 'change\n' > $'frontend/new\nfixture.mjs'
+printf 'change\n' > "$fixture_dir/"$'new\nfixture.mjs'
 merge_pr
 expect pull_request true true true
 
