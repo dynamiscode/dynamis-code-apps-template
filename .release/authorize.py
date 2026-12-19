@@ -29,15 +29,19 @@ def pages(path):
     return json.loads(run("gh", "api", "--paginate", "--slurp", path + separator + "per_page=100"))
 
 
-def authorize(pull, commit, reviews, repo, sha, bot, approver, version, head_version):
+def is_release_bot(actor):
+    return bool(actor and actor.get("id") == 41898282
+                and actor.get("login") == "github-actions[bot]" and actor.get("type") == "Bot")
+
+
+def authorize(pull, commit, reviews, repo, sha, approver, version, head_version):
     head = pull["head"]
     if (
         not pull["merged"] or pull["merge_commit_sha"] != sha
         or pull["base"]["ref"] != "main" or pull["base"]["repo"]["full_name"].lower() != repo.lower()
         or (head.get("repo") or {}).get("full_name", "").lower() != repo.lower()
-        or head["ref"] != "release/next" or pull["user"]["login"] != bot
-        or pull["user"]["type"] != "Bot" or commit["sha"] != head["sha"]
-        or (commit.get("author") or {}).get("login") != bot
+        or head["ref"] != "release/next" or not is_release_bot(pull.get("user"))
+        or commit["sha"] != head["sha"] or not is_release_bot(commit.get("author"))
         or commit["commit"]["verification"]["verified"] is not True
     ):
         raise ValueError("release merge or signed bot head is not authorized")
@@ -104,7 +108,7 @@ def main():
     reviews = [r for page in pages(f"{base}/pulls/{pull['number']}/reviews") for r in page]
     version = Path("VERSION").read_text().strip()
     head_version = run("gh", "api", "-H", "Accept: application/vnd.github.raw+json", f"{base}/contents/VERSION?ref={head_sha}").strip()
-    authorize(pull, commit, reviews, repo, sha, os.environ["RELEASE_BOT_LOGIN"], int(os.environ["RELEASE_APPROVER_ID"]), version, head_version)
+    authorize(pull, commit, reviews, repo, sha, int(os.environ["RELEASE_APPROVER_ID"]), version, head_version)
     files = {f["filename"] for page in pages(f"{base}/pulls/{pull['number']}/files") for f in page}
     heading = re.compile(rf"^## {re.escape(version)} - \d{{4}}-\d{{2}}-\d{{2}}$", re.MULTILINE)
     head_changelog = run("gh", "api", "-H", "Accept: application/vnd.github.raw+json", f"{base}/contents/CHANGELOG.md?ref={head_sha}")

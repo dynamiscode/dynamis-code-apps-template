@@ -28,7 +28,6 @@ jobs:
         id: check
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_BOT_LOGIN: ${{ vars.RELEASE_BOT_LOGIN }}
           RELEASE_APPROVER_ID: ${{ vars.RELEASE_APPROVER_ID }}
         run: python3 .release/authorize.py
 

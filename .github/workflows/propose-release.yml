@@ -18,19 +18,16 @@ jobs:
     if: vars.RELEASE_ENABLED == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
     steps:
-      - uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
-        id: bot
-        with:
-          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
-          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: refs/heads/main
           fetch-depth: 0
-          token: ${{ steps.bot.outputs.token }}
+          token: ${{ github.token }}
       - name: Refresh the release proposal
         env:
-          GH_TOKEN: ${{ steps.bot.outputs.token }}
-          RELEASE_BOT_LOGIN: ${{ vars.RELEASE_BOT_LOGIN }}
+          GH_TOKEN: ${{ github.token }}
         run: python3 .release/proposal.py
