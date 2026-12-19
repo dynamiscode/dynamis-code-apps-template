@@ -106,6 +106,7 @@ type Handler struct {
 {{end}}
 {{if .Inventory}}
 	inventory             inventoryService
+	purchases             inventoryPurchaseService
 {{end}}
 {{if .Transactions}}
 	paymentMethods        paymentMethodService
@@ -393,6 +394,9 @@ func newHandler(auth *identity.Service,{{if .Clients}} eng *engagement.Service,{
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/catalog/{entryId}/stock", h.inventoryStock)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/catalog/{entryId}/stock/enable", h.inventoryEnable)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/catalog/{entryId}/stock/adjustments", h.inventoryAdjust)
+	}
+	if h.purchases != nil {
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/catalog/{entryId}/purchases", h.createInventoryPurchase)
 	}
 {{end}}
 {{if .Catalog}}

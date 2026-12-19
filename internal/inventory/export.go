@@ -79,5 +79,5 @@ func (s *Service) ExportSection(ctx context.Context, tx *sql.Tx, actor identity.
 	if count >= limit {
 		return nil, count, nil
 	}
-	return map[string]any{"stock": stocks, "movements": movements}, count, nil
+	return s.exportPurchases(ctx, tx, actor, workspace, map[string]any{"stock": stocks, "movements": movements}, count, limit)
 }

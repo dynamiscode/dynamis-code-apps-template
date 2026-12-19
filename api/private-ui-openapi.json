@@ -19638,6 +19638,172 @@
         ]
       }
     },
+    "/workspaces/{workspaceId}/catalog/{entryId}/stock": {
+      "get": {
+        "operationId": "getInventoryStock",
+        "description": "Read tracked stock and purchase availability. canPurchase checks base credit-purchase permissions; the selected records and immediate-payment permissions are rechecked when submitting.",
+        "parameters": [
+          { "in": "path", "name": "workspaceId", "required": true, "schema": { "type": "string" } },
+          { "in": "path", "name": "entryId", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Stock and available actions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["enabled", "canRead", "canEnable", "canAdjust", "canPurchase", "canReadPurchases", "stock", "movements", "purchases"],
+                  "properties": {
+                    "enabled": { "type": "boolean" },
+                    "canRead": { "type": "boolean" },
+                    "canEnable": { "type": "boolean" },
+                    "canAdjust": { "type": "boolean" },
+                    "canPurchase": { "type": "boolean" },
+                    "canReadPurchases": { "type": "boolean", "description": "False when related financial records cannot all be read; purchase details are withheld." },
+                    "purchases": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["id", "quantity", "unitCostMinor", "currency", "currencyDecimals", "effectiveOn", "supplierId", "supplierName", "reference", "payableId", "accountId", "accountMovementId"],
+                        "properties": {
+                          "id": { "type": "string" },
+                          "quantity": { "type": "integer", "format": "int64" },
+                          "unitCostMinor": { "type": "string", "description": "Exact integer minor units." },
+                          "currency": { "type": "string" },
+                          "currencyDecimals": { "type": "integer", "minimum": 0 },
+                          "effectiveOn": { "type": "string", "format": "date" },
+                          "supplierId": { "type": "string" },
+                          "supplierName": { "type": "string" },
+                          "reference": { "type": "string" },
+                          "payableId": { "type": "string" },
+                          "accountId": { "type": "string" },
+                          "accountMovementId": { "type": "string" }
+                        }
+                      }
+                    },
+                    "stock": {
+                      "anyOf": [
+                        { "type": "null" },
+                        {
+                          "type": "object",
+                          "required": ["unit", "quantity", "threshold", "revision"],
+                          "properties": {
+                            "unit": { "type": "string" },
+                            "quantity": { "type": "integer", "format": "int64" },
+                            "threshold": { "type": ["integer", "null"], "format": "int64" },
+                            "revision": { "type": "integer", "format": "int64" }
+                          }
+                        }
+                      ]
+                    },
+                    "movements": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["id", "quantity", "effectiveOn", "reason", "createdAt"],
+                        "properties": {
+                          "id": { "type": "integer", "format": "int64" },
+                          "quantity": { "type": "integer", "format": "int64" },
+                          "effectiveOn": { "type": "string", "format": "date" },
+                          "reason": { "type": "string" },
+                          "createdAt": { "type": "string", "format": "date-time" }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/Problem" },
+          "401": { "$ref": "#/components/responses/Problem" },
+          "403": { "$ref": "#/components/responses/Problem" },
+          "404": { "$ref": "#/components/responses/Problem" },
+          "500": { "$ref": "#/components/responses/Problem" }
+        },
+        "security": [
+          { "ServiceCredential": [], "SessionCookie": [] }
+        ]
+      }
+    },
+    "/workspaces/{workspaceId}/catalog/{entryId}/purchases": {
+      "post": {
+        "operationId": "createInventoryPurchase",
+        "description": "Record an inventory purchase atomically. A due date selects supplier credit; an account and payment method select immediate payment. Identical operation-key retries return the original result.",
+        "parameters": [
+          { "in": "path", "name": "workspaceId", "required": true, "schema": { "type": "string" } },
+          { "in": "path", "name": "entryId", "required": true, "schema": { "type": "string" } },
+          { "in": "header", "name": "Origin", "required": true, "schema": { "type": "string" } },
+          { "in": "header", "name": "X-CSRF-Token", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["supplierId", "quantity", "unitCost", "currency", "effectiveOn", "reference", "categoryId", "expectedRevision", "operationKey"],
+                "properties": {
+                  "supplierId": { "type": "string" },
+                  "quantity": { "type": "integer", "format": "int64", "minimum": 1 },
+                  "unitCost": { "type": "string", "description": "Positive canonical dot-decimal amount, with no more fractional digits than the currency permits." },
+                  "currency": { "type": "string" },
+                  "effectiveOn": { "type": "string", "format": "date" },
+                  "dueOn": { "type": "string", "description": "Credit due date, not earlier than effectiveOn; empty for immediate payment." },
+                  "reason": { "type": "string" },
+                  "reference": { "type": "string", "minLength": 1, "maxLength": 1000 },
+                  "accountId": { "type": "string", "description": "Debit account for immediate payment; empty for credit." },
+                  "categoryId": { "type": "string" },
+                  "paymentMethod": { "type": "string", "description": "Existing payment method ID for immediate payment." },
+                  "expectedRevision": { "type": "integer", "format": "int64", "minimum": 1 },
+                  "operationKey": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Purchase recorded or identical retry returned",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["purchaseId", "payableId", "accountMovementId", "stock"],
+                  "properties": {
+                    "purchaseId": { "type": "string" },
+                    "payableId": { "type": "string", "description": "Empty if no supplier bill was created." },
+                    "accountMovementId": { "type": "string", "description": "Empty for credit." },
+                    "stock": {
+                      "type": "object",
+                      "required": ["unit", "quantity", "threshold", "revision"],
+                      "properties": {
+                        "unit": { "type": "string" },
+                        "quantity": { "type": "integer", "format": "int64" },
+                        "threshold": { "type": ["integer", "null"], "format": "int64" },
+                        "revision": { "type": "integer", "format": "int64" }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/Problem" },
+          "401": { "$ref": "#/components/responses/Problem" },
+          "403": { "$ref": "#/components/responses/Problem" },
+          "404": { "$ref": "#/components/responses/Problem" },
+          "409": { "$ref": "#/components/responses/Problem" },
+          "422": { "$ref": "#/components/responses/Problem" },
+          "500": { "$ref": "#/components/responses/Problem" }
+        },
+        "security": [
+          { "ServiceCredential": [], "SessionCookie": [] }
+        ]
+      }
+    },
     "/workspaces/{workspaceId}/catalog/{entryId}/prices": {
       "post": {
         "operationId": "addWorkspaceCatalogPrice",

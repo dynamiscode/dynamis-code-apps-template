@@ -21,6 +21,7 @@ export function CatalogStock({ view, entryId, archived, csrf, locale, basePath, 
     history: 'Movement history', empty: 'No movements yet.', saved: 'Stock saved.',
   }
   const fields = <><input type="hidden" name="csrf" value={csrf} /><input type="hidden" name="locale" value={locale} /><input type="hidden" name="entry" value={entryId} /></>
+  const financePath = basePath.split('?')[0].replace(/\/catalog$/, '/finance')
   return <section className="mt-6" aria-labelledby="catalog-stock-title">
     <h3 id="catalog-stock-title" className={headingSectionClass}>{labels.title}</h3>
     {saved ? <p role="status">{labels.saved}</p> : null}
@@ -40,6 +41,9 @@ export function CatalogStock({ view, entryId, archived, csrf, locale, basePath, 
         <button type="submit" className={buttonVariants({ className: 'min-h-11 w-fit' })}>{labels.enable}</button>
       </form>
     </details> : null}
+    {stock && view.canPurchase && !archived ? <form method="post" action={basePath} className="mt-3">
+      {fields}<button name="action" value="purchase-start" className={buttonVariants({ variant: 'secondary', className: 'min-h-11 w-fit' })}>{es ? 'Registrar compra' : 'Record purchase'}</button>
+    </form> : null}
     {stock && view.canAdjust && !archived ? <details className="mt-3">
       <summary className={buttonVariants({ variant: 'secondary', className: 'min-h-11 w-fit cursor-pointer' })}>{labels.adjust}</summary>
       <form method="post" action={basePath} className="mt-3 flex max-w-md flex-col gap-3">
@@ -51,5 +55,19 @@ export function CatalogStock({ view, entryId, archived, csrf, locale, basePath, 
       </form>
     </details> : null}
     {stock ? <><h4 className="mt-4 font-semibold">{labels.history}</h4>{view.movements.length ? <ul className="mt-2 space-y-2">{view.movements.map((movement) => <li key={movement.id}><time dateTime={movement.effectiveOn}>{movement.effectiveOn}</time> — {movement.quantity > 0 ? '+' : ''}{movement.quantity} {stock.unit}{movement.reason ? ` — ${movement.reason}` : ''}</li>)}</ul> : <p>{labels.empty}</p>}</> : null}
+    {stock && view.canReadPurchases ? <section aria-label={es ? 'Compras' : 'Purchases'}>
+      <h4 className="mt-4 font-semibold">{es ? 'Compras' : 'Purchases'}</h4>
+      {view.purchases.length ? <ul className="mt-2 space-y-4">{view.purchases.map(purchase => {
+        const digits = purchase.unitCostMinor.padStart(purchase.currencyDecimals + 1, '0')
+        const cost = purchase.currencyDecimals ? `${digits.slice(0, -purchase.currencyDecimals)}.${digits.slice(-purchase.currencyDecimals)}` : digits
+        return <li key={purchase.id}>
+          <p><time dateTime={purchase.effectiveOn}>{purchase.effectiveOn}</time> — {purchase.quantity} {stock.unit}</p>
+          <p>{es ? 'Costo unitario' : 'Unit cost'}: {cost} {purchase.currency}</p>
+          <p>{es ? 'Proveedor' : 'Supplier'}: <a href={`${financePath}/suppliers/${encodeURIComponent(purchase.supplierId)}`}>{purchase.supplierName}</a></p>
+          <p>{es ? 'Referencia de respaldo' : 'Support reference'}: {purchase.reference || (es ? 'Ninguna' : 'None')}</p>
+          <p><a href={`${financePath}/payables/${encodeURIComponent(purchase.payableId)}`}>{es ? 'Ver factura del proveedor' : 'View supplier bill'}</a>{purchase.accountId && purchase.accountMovementId ? <> · <a href={`${financePath}/accounts/${encodeURIComponent(purchase.accountId)}#movement-${encodeURIComponent(purchase.accountMovementId)}`}>{es ? 'Ver movimiento de cuenta' : 'View account movement'}</a></> : null}</p>
+        </li>
+      })}</ul> : <p>{es ? 'Aún no hay compras.' : 'No purchases yet.'}</p>}
+    </section> : null}
   </section>
 }

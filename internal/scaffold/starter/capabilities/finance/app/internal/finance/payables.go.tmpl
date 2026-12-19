@@ -550,6 +550,13 @@ func (s *Service) CorrectPayable(ctx context.Context, actor identity.Principal, 
 		if err != nil {
 			return p, err
 		}
+		linked, err := inventoryPurchasePayable(ctx, tx, workspace, id)
+		if err != nil {
+			return Payable{}, err
+		}
+		if linked {
+			return Payable{}, ErrConflict
+		}
 		var invalidDate bool
 		if err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM finance_payable_revisions WHERE workspace_id=$1 AND payable_id=$2 AND (effective_on>$3 OR (revision>1 AND (correction_on IS NULL OR correction_on>$3))))`, workspace, id, input.CorrectionOn).Scan(&invalidDate); err != nil {
 			return Payable{}, err

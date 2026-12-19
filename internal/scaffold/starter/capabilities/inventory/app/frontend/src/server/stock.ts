@@ -5,6 +5,9 @@ import { sessionMiddleware } from './middleware'
 export type StockView = {
   canEnable: boolean
   canAdjust: boolean
+  canPurchase: boolean
+  canReadPurchases: boolean
+  purchases: { id: string; quantity: number; unitCostMinor: string; currency: string; currencyDecimals: number; effectiveOn: string; supplierId: string; supplierName: string; reference: string; payableId: string; accountId: string; accountMovementId: string }[]
   stock: { unit: string; quantity: number; threshold: number | null; revision: number } | null
   movements: { id: number; quantity: number; effectiveOn: string; reason: string; createdAt: string }[]
 }

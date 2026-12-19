@@ -372,6 +372,15 @@ func (s *Service) adjust(ctx context.Context, actor identity.Principal, workspac
 	if n != 1 {
 		return Stock{}, ErrConflict
 	}
+	if in.Quantity < 0 {
+		var costed bool
+		if err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM inventory_purchase_lots WHERE workspace_id=$1 AND entry_id=$2 AND effective_on<=$3)`, workspace, entry, in.EffectiveOn).Scan(&costed); err != nil {
+			return Stock{}, err
+		}
+		if costed {
+			return Stock{}, ErrConflict
+		}
+	}
 	// Insert first so every effective-date balance is checked against the proposed history.
 	_, err = tx.ExecContext(ctx, `INSERT INTO inventory_movements(workspace_id,entry_id,quantity,effective_on,reason,kind,created_by,created_at,operation_key,expected_revision,result_quantity,result_revision) VALUES($1,$2,$3,$4,$5,'adjustment',$6,$7,$8,$9,0,$10)`, workspace, entry, in.Quantity, in.EffectiveOn, in.Reason, actor.UserID, time.Now().UTC().Format(time.RFC3339Nano), in.OperationKey, revision, revision+1)
 	if err != nil {
