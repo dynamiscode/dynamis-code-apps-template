@@ -24,14 +24,16 @@ type PayableCreditCorrection struct {
 }
 
 type PayableCredit struct {
-	ID          int64  `json:"id"`
-	Reference   string `json:"reference"`
-	AmountMinor int64  `json:"amountMinor,string"`
-	Currency    string `json:"currency"`
-	EffectiveOn string `json:"effectiveOn"`
-	Status      string `json:"status"`
-	CreatedAt   string `json:"createdAt"`
-	Corrected   bool   `json:"corrected"`
+	ID               int64  `json:"id"`
+	Reference        string `json:"reference"`
+	AmountMinor      int64  `json:"amountMinor,string"`
+	Currency         string `json:"currency"`
+	EffectiveOn      string `json:"effectiveOn"`
+	Status           string `json:"status"`
+	CreatedAt        string `json:"createdAt"`
+	Corrected        bool   `json:"corrected"`
+	CorrectionOn     string `json:"correctionOn,omitempty"`
+	CorrectionReason string `json:"correctionReason,omitempty"`
 }
 
 func (s *Service) PayableCredits(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, id int64) ([]PayableCredit, error) {
@@ -46,14 +48,14 @@ func (s *Service) PayableCredits(ctx context.Context, actor identity.Principal, 
 	if err = s.payableRelatedAccess(ctx, tx, actor, workspace, id); err != nil {
 		return nil, err
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT c.id,c.reference,c.amount_minor,c.currency,c.effective_on,c.status,c.created_at,EXISTS(SELECT 1 FROM finance_payable_credits x WHERE x.workspace_id=c.workspace_id AND x.correction_of=c.id) FROM finance_payable_credits c WHERE c.workspace_id=$1 AND c.payable_id=$2 AND c.correction_of IS NULL ORDER BY c.id`, workspace, id)
+	rows, err := tx.QueryContext(ctx, `SELECT c.id,c.reference,c.amount_minor,c.currency,c.effective_on,c.status,c.created_at,x.id IS NOT NULL,COALESCE(x.effective_on,''),COALESCE(x.reason,'') FROM finance_payable_credits c LEFT JOIN finance_payable_credits x ON x.workspace_id=c.workspace_id AND x.correction_of=c.id WHERE c.workspace_id=$1 AND c.payable_id=$2 AND c.correction_of IS NULL ORDER BY c.id`, workspace, id)
 	if err != nil {
 		return nil, err
 	}
 	out := []PayableCredit{}
 	for rows.Next() {
 		var c PayableCredit
-		if err = rows.Scan(&c.ID, &c.Reference, &c.AmountMinor, &c.Currency, &c.EffectiveOn, &c.Status, &c.CreatedAt, &c.Corrected); err != nil {
+		if err = rows.Scan(&c.ID, &c.Reference, &c.AmountMinor, &c.Currency, &c.EffectiveOn, &c.Status, &c.CreatedAt, &c.Corrected, &c.CorrectionOn, &c.CorrectionReason); err != nil {
 			rows.Close()
 			return nil, err
 		}

@@ -127,6 +127,13 @@ func testPayableCredits(t *testing.T, db *sql.DB, driver config.DatabaseDriver) 
 	if err != nil || corrected.OutstandingMinor != 5000 {
 		t.Fatalf("correction: %+v %v", corrected, err)
 	}
+	history, err := svc.PayableCredits(ctx, actor, owner.WorkspaceID, bill.ID)
+	if err != nil || len(history) != 2 || !history[0].Corrected || history[0].CorrectionOn != "2021-01-20" || history[0].CorrectionReason != "Correct evidence" || history[1].Corrected {
+		t.Fatalf("credit correction history: %+v %v", history, err)
+	}
+	if _, err = svc.PayableCredits(ctx, outsider, owner.WorkspaceID, bill.ID); !errors.Is(err, identity.ErrForbidden) {
+		t.Fatalf("unauthorized credit history: %v", err)
+	}
 	for _, tc := range []struct {
 		date string
 		want int64

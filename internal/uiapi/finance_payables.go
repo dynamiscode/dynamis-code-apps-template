@@ -112,18 +112,20 @@ func (h *Handler) payableDetail(w http.ResponseWriter, r *http.Request) {
 	}
 	locale := txnLocale(h, r, session, workspace)
 	type creditView struct {
-		ID          string `json:"id"`
-		Reference   string `json:"reference"`
-		Amount      string `json:"amount"`
-		Currency    string `json:"currency"`
-		EffectiveOn string `json:"effectiveOn"`
-		Status      string `json:"status"`
-		CreatedAt   string `json:"createdAt"`
-		Corrected   bool   `json:"corrected"`
+		ID               string `json:"id"`
+		Reference        string `json:"reference"`
+		Amount           string `json:"amount"`
+		Currency         string `json:"currency"`
+		EffectiveOn      string `json:"effectiveOn"`
+		Status           string `json:"status"`
+		CreatedAt        string `json:"createdAt"`
+		Corrected        bool   `json:"corrected"`
+		CorrectionOn     string `json:"correctionOn,omitempty"`
+		CorrectionReason string `json:"correctionReason,omitempty"`
 	}
 	creditHistory := make([]creditView, 0, len(credits))
 	for _, v := range credits {
-		creditHistory = append(creditHistory, creditView{strconv.FormatInt(v.ID, 10), v.Reference, strings.TrimPrefix(transactions.FormatAmount(v.AmountMinor, v.Currency, locale), v.Currency+" "), v.Currency, v.EffectiveOn, v.Status, v.CreatedAt, v.Corrected})
+		creditHistory = append(creditHistory, creditView{strconv.FormatInt(v.ID, 10), v.Reference, strings.TrimPrefix(transactions.FormatAmount(v.AmountMinor, v.Currency, locale), v.Currency+" "), v.Currency, v.EffectiveOn, v.Status, v.CreatedAt, v.Corrected, v.CorrectionOn, v.CorrectionReason})
 	}
 	type paymentView struct {
 		ID          string `json:"id"`

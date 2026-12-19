@@ -91,9 +91,15 @@ async function privateApi(context, origin, backend, workspace, path, method, bod
   return { status: response.status, text, json: () => JSON.parse(text) }
 }
 
-function receivableProxy(proxyPort, dropCorrection) {
+function receivableProxy(proxyPort, dropCorrection, denySupplier = { value: false }) {
   let target
   const server = createServer((request, response) => {
+    const pathname = new URL(request.url, 'http://proxy.invalid').pathname
+    if (denySupplier.value && request.method === 'GET' && /\/finance\/suppliers\/[^/]+$/.test(pathname)) {
+      response.writeHead(403)
+      response.end()
+      return
+    }
     const upstream = new URL(target)
     const proxyRequest = httpRequest({
       hostname: upstream.hostname,
@@ -592,6 +598,11 @@ for (const app of ['root', 'generated-finance']) {
   })
 
   test(`SSR payables native journey ${app}`, { timeout: 900_000 }, async () => {
+    const proxyPort = await port()
+    const denySupplier = { value: false }
+    const proxy = receivableProxy(proxyPort, { value: false }, denySupplier)
+    await new Promise(resolve => proxy.server.listen(proxyPort, '127.0.0.1', resolve))
+    try {
     await appFixture(app, false, async (origin, db) => {
       const workspace = workspaceId(db)
       run(db, `INSERT INTO transactions_expense_categories(workspace_id,name) VALUES (?,'Materials')`, workspace)
@@ -603,7 +614,7 @@ for (const app of ['root', 'generated-finance']) {
         const base = `${origin}/workspaces/${workspace}/finance`
 
         await go(page, `${base}/suppliers/new`)
-        await page.locator('#supplier-name').fill('Timber supplier')
+        await page.locator('#supplier-name').fill('Timber & <supply>')
         await page.locator('form:has(#supplier-name) button[type="submit"]').click()
         await wait(page, `document.body.textContent.includes('Supplier saved.')`, 'supplier creation failed')
 
@@ -612,7 +623,7 @@ for (const app of ['root', 'generated-finance']) {
         const accountID = parsedAccount.pathname.split('/').pop()
 
         await go(page, `${base}/payables/new`)
-        await page.locator('select[name="supplierId"]').selectOption({ label: 'Timber supplier' })
+        await page.locator('select[name="supplierId"]').selectOption({ label: 'Timber & <supply>' })
         await page.locator('input[name="amount"]').fill('50.00')
         await page.locator('select[name="currency"]').selectOption({ value: 'USD' })
         await page.locator('select[name="categoryId"]').selectOption({ label: 'Materials' })
@@ -631,10 +642,20 @@ for (const app of ['root', 'generated-finance']) {
         await page.locator('input[name="effectiveOn"]').fill('2020-01-02')
         await page.locator('input[name="reason"]').fill('Historical supplier credit')
         await page.locator('input[name="attested"]').check()
+        denySupplier.value = true
+        await page.locator('button[value="review"]').click()
+        await wait(page, `document.body.textContent.includes('Supplier unavailable.')`, 'supplier denial did not stop review')
+        assert.equal(await page.locator('input[name="reference"]').inputValue(), 'CN-layout', 'supplier denial lost the draft')
+        assert.equal(await page.locator('input[name="amount"]').inputValue(), '51.00', 'supplier denial lost the amount')
+        assert.equal(await page.getByText('Timber & <supply>', { exact: false }).count(), 0, 'supplier denial disclosed the supplier')
+        assert.equal(await page.getByText('Current amount due', { exact: false }).count(), 0, 'supplier denial disclosed the bill balance')
+        denySupplier.value = false
         await page.locator('button[value="review"]').click()
         await wait(page, `document.body.textContent.includes('Pending review')`, 'credit review missing')
+        assert.match(await page.locator('main').innerText(), /Supplier: Timber & <supply>/, 'credit review omitted supplier name')
         await page.locator('button[value="confirm"]').click()
         await wait(page, `document.body.textContent.includes('CN-layout') && document.body.textContent.includes('Pending review')`, 'pending credit missing')
+        await page.waitForLoadState('load')
         await page.setViewportSize({ width: 390, height: 844 })
         for (const scheme of ['light', 'dark']) {
           await page.emulateMedia({ colorScheme: scheme })
@@ -647,7 +668,7 @@ for (const app of ['root', 'generated-finance']) {
               const control = label.locator('input:not([type="checkbox"]), select')
               if (!await control.count()) continue
               const bounds = await control.boundingBox()
-              assert.ok(bounds && bounds.width >= 200 && bounds.height >= 40, `${kind} field is not usable in ${scheme} mode`)
+              assert.ok(bounds && bounds.width >= 200 && bounds.height >= 40, `${kind} field is not usable in ${scheme} mode: ${JSON.stringify(bounds)}`)
               const style = await control.evaluate(element => {
                 const css = getComputedStyle(element)
                 return { border: parseFloat(css.borderTopWidth), background: css.backgroundColor }
@@ -667,6 +688,17 @@ for (const app of ['root', 'generated-finance']) {
         assert.equal(await creditForm.locator('input[name="reason"]').evaluate(element => document.activeElement === element), true, 'keyboard did not reach credit correction reason')
         await page.keyboard.press('Tab')
         assert.equal(await creditForm.locator('button[type="submit"]').evaluate(element => document.activeElement === element), true, 'keyboard did not reach credit correction review')
+        await creditForm.locator('input[name="effectiveOn"]').fill('2020-01-03')
+        await creditForm.locator('input[name="reason"]').fill('Correction evidence')
+        await creditForm.locator('button[type="submit"]').focus()
+        await page.keyboard.press('Enter')
+        await wait(page, `document.body.textContent.includes('Review before confirming')`, 'credit correction review missing')
+        assert.match(await page.locator('main').innerText(), /Supplier: Timber & <supply>/, 'credit correction review omitted supplier name')
+        await assertNoOverflow(page, 'credit correction review overflowed at 390px')
+        await page.locator('button[value="confirm"]').focus()
+        await page.keyboard.press('Enter')
+        await wait(page, `document.body.textContent.includes('Correction date: 2020-01-03') && document.body.textContent.includes('Reason: Correction evidence')`, 'credit correction history missing')
+        assert.match(await page.locator('main').innerText(), /CN-layout.*Pending review.*Corrected/s, 'original pending credit history missing')
 
         assert.equal(get(db, `SELECT COUNT(*) AS count FROM transactions_entries WHERE workspace_id=?`, workspace).count, 0, 'a bill alone created transaction entries')
 
@@ -701,7 +733,10 @@ for (const app of ['root', 'generated-finance']) {
       } finally {
         await context.close()
       }
-    }, true)
+    }, true, { wrapBackend: backend => { proxy.setTarget(backend); return proxy.url } })
+    } finally {
+      await proxy.close()
+    }
   })
 
   test(`SSR receivable native journey ${app}`, { timeout: 900_000 }, async () => {

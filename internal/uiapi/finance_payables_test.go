@@ -76,6 +76,12 @@ func TestPayableRESTExactMoneyAndCSRF(t *testing.T) {
 		Revisions []struct {
 			AmountMinor string `json:"amountMinor"`
 		} `json:"revisions"`
+		Credits []struct {
+			ID               string `json:"id"`
+			Corrected        bool   `json:"corrected"`
+			CorrectionOn     string `json:"correctionOn"`
+			CorrectionReason string `json:"correctionReason"`
+		} `json:"credits"`
 	}
 	if err = json.Unmarshal(response.Body.Bytes(), &detail); err != nil || detail.Payable.OutstandingMinor != "9007199254740993" || len(detail.Revisions) != 1 || detail.Revisions[0].AmountMinor != "9007199254740993" {
 		t.Fatalf("exact response: %s %v", response.Body.String(), err)
@@ -113,6 +119,18 @@ func TestPayableRESTExactMoneyAndCSRF(t *testing.T) {
 	}
 	if response = send("POST", creditPath, strings.Replace(credit, `"operationKey":"credit"`, `"operationKey":"stale"`, 1), session.CSRFSecret); response.Code != http.StatusConflict {
 		t.Fatalf("stale credit: %d %s", response.Code, response.Body.String())
+	}
+	if len(detail.Credits) != 1 || detail.Credits[0].ID == "" {
+		t.Fatalf("credit history: %+v", detail.Credits)
+	}
+	correction := `{"effectiveOn":"2021-02-03","reason":"Incorrect evidence","operationKey":"credit-correction","expectedOutstandingMinor":"9007199254739893","revision":3}`
+	response = send("POST", creditPath+"/"+detail.Credits[0].ID+"/corrections", correction, session.CSRFSecret)
+	if response.Code != http.StatusOK {
+		t.Fatalf("credit correction: %d %s", response.Code, response.Body.String())
+	}
+	response = send("GET", path+"/"+created.ID, "", "")
+	if err = json.Unmarshal(response.Body.Bytes(), &detail); response.Code != http.StatusOK || err != nil || len(detail.Credits) != 1 || !detail.Credits[0].Corrected || detail.Credits[0].CorrectionOn != "2021-02-03" || detail.Credits[0].CorrectionReason != "Incorrect evidence" {
+		t.Fatalf("credit correction history: %d %s %v", response.Code, response.Body.String(), err)
 	}
 	invalid := strings.Replace(strings.Replace(body, "90071992547409.93", "12.345", 1), "\"bill\"", "\"invalid\"", 1)
 	response = send("POST", path, invalid, session.CSRFSecret)
