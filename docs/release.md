@@ -67,6 +67,21 @@ uses the original signed assets from the draft before filling missing state.
 If an existing asset or immutable tag conflicts, stop and resolve the conflict
 before attempting a new version.
 
+### Supersede a release that cannot be retried
+
+Use this only when the original run has stopped, a source fix is needed, and
+neither the version tag nor any GitHub release record (including a draft)
+exists. A repository administrator must create an **active tag ruleset** named
+`Retire unpublished vX.Y.Z`, with the exact ref `refs/tags/vX.Y.Z`,
+**Restrict creations** enabled, and no bypass actors. Keep the rule in place:
+an older workflow run still has its original source and permissions.
+
+Once the source fix is on `main`, the proposal workflow verifies the rule and
+the absence of the retired tag and release record. It proposes a higher version
+without modifying the old one. Approve the new bot revision and let the usual
+checks run before merging it. If a tag or draft already exists, recover the
+original release instead.
+
 ## Verify a published release
 
 Download `release-assets.tar.gz` from a published release. After extraction,
