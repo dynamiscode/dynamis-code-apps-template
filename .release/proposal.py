@@ -58,6 +58,12 @@ class Commit:
 
 
 @dataclass(frozen=True)
+class SupersededRelease:
+    version: tuple[int, int, int]
+    merge: str
+
+
+@dataclass(frozen=True)
 class Proposal:
     version: str
     files: dict[str, str]
@@ -127,17 +133,20 @@ def freeze_changelog(changelog, version, day, notes):
     return "\n\n".join(sections) + ("\n\n" + "".join(history) if history else "\n")
 
 
-def plan_release(baseline, commits, version_file, changelog):
+def plan_release(baseline, commits, version_file, changelog, *, superseded=None):
     """Compute changed release files from commits in newest-first Git topo order."""
     bump = 0
     correction = None
+    read_correction = True
     day = None
     notes = {3: [], 2: [], 1: []}
     for commit in commits:
+        if superseded and commit.oid == superseded.merge:
+            read_correction = False
         level, summary, overrides = commit_change(commit.message)
-        if level or overrides:
+        if level or (overrides and read_correction):
             day = day or commit.day
-        if overrides and correction is None:
+        if overrides and read_correction and correction is None:
             if len(overrides) != 1:
                 raise ValueError("expected one Release-As footer in the correction commit")
             correction = parse_version(overrides[0].strip())
@@ -148,8 +157,8 @@ def plan_release(baseline, commits, version_file, changelog):
         return None
     major, minor, patch = baseline or (0, 0, 0)
     if correction is not None:
-        if correction <= (major, minor, patch):
-            raise ValueError("Release-As must be greater than the last stable release")
+        if correction <= (superseded.version if superseded else (major, minor, patch)):
+            raise ValueError("Release-As must exceed the last published or superseded version")
         next_version = correction
     elif bump == 3:
         next_version = major + 1, 0, 0
@@ -159,10 +168,15 @@ def plan_release(baseline, commits, version_file, changelog):
         next_version = major, minor + 1, 0
     else:
         next_version = major, minor, patch + 1
+    if superseded and next_version <= superseded.version:
+        major, minor, patch = superseded.version
+        next_version = major, minor, patch + 1
     version = version_string(next_version)
     entries = "\n\n".join(f"### {label}\n\n" + "\n".join(notes[level])
                             for level, label in ((3, "Breaking changes"), (2, "Features"), (1, "Fixes"))
                             if notes[level])
+    if superseded:
+        entries = f"Supersedes unpublished v{version_string(superseded.version)}.\n\n{entries}"
     contents = {"VERSION": version + "\n", "CHANGELOG.md": freeze_changelog(changelog, version, day, entries)}
     files = {path: contents[path] for path, old in (("VERSION", version_file), ("CHANGELOG.md", changelog))
              if contents[path] != old}
@@ -254,6 +268,23 @@ class GitHub:
 
     def releases(self):
         return self.api(f"{self.endpoint}/releases?per_page=100", pages=True)
+
+    def retired_tag(self, tag):
+        name = f"Retire unpublished {tag}"
+        ref = f"refs/tags/{tag}"
+        rulesets = self.api(f"{self.endpoint}/rulesets?targets=tag&per_page=100", pages=True)
+        ids = [row["id"] for row in rulesets if row["name"] == name
+               and row["target"] == "tag" and row["enforcement"] == "active"]
+        if len(ids) != 1:
+            return False
+        rule = self.api(f"{self.endpoint}/rulesets/{ids[0]}")
+        if (rule["name"] != name or rule["target"] != "tag" or rule["enforcement"] != "active"
+                or rule.get("current_user_can_bypass") != "never" or rule.get("bypass_actors")
+                or rule.get("conditions", {}).get("ref_name") != {"include": [ref], "exclude": []}
+                or not any(r["type"] == "creation" for r in rule["rules"])):
+            return False
+        # Publication creates this ref before any durable release or stable image tags.
+        return not any(row["ref"] == ref for row in self.api(f"{self.endpoint}/git/matching-refs/tags/{tag}"))
 
     def update_ref(self, ref, source, previous):
         git("-c", "push.followTags=false", "push", f"--force-with-lease={ref}:{previous or ''}",
@@ -353,17 +384,36 @@ def synchronize(remote, source, head, pull, plan):
         remote.retitle_pull(pull["number"], plan)
 
 
+def superseded_release(remote, pending, releases, version_file):
+    if not pending:
+        return None
+    recorded = {release["tag_name"] for release in releases}
+    versions = {}
+    for pull in pending:
+        merge = pull["merge_commit_sha"]
+        version = parse_version(git("show", f"{merge}:VERSION").strip())
+        tag = f"v{version_string(version)}"
+        if (version in versions or not is_release_bot(pull.get("user"))
+                or pull["title"] != f"chore(release): {tag}" or tag in recorded
+                or not remote.retired_tag(tag)):
+            return None
+        versions[version] = merge
+    newest = max(versions)
+    if parse_version(version_file.strip()) != newest:
+        return None
+    return SupersededRelease(newest, versions[newest])
+
+
 def reconcile(remote, source):
     main, head = remote.refs()
     if main != source:
         return "Main advanced after checkout; skipping the superseded run."
-    baseline = latest_stable(remote.releases())
+    releases = remote.releases()
+    baseline = latest_stable(releases)
     base = stable_source(baseline, source)
     version_file = git("show", f"{source}:VERSION")
     changelog = git("show", f"{source}:CHANGELOG.md")
-    if stamped_pending(baseline, version_file, changelog):
-        return "Release already merged; waiting for complete publication."
-    open_pulls = []
+    open_pulls, pending = [], []
     for pull in remote.pull_requests():
         if (pull["head"]["ref"] != BRANCH or pull["base"]["ref"] != "main"
                 or (pull["head"]["repo"] or {}).get("full_name", "").lower() != remote.repo.lower()):
@@ -373,12 +423,16 @@ def reconcile(remote, source):
             if not ancestor(merge, source):
                 raise ValueError("release PR merge is not on the checked-out main history")
             if base is None or not ancestor(merge, base):
-                return "Release already merged; waiting for complete publication."
+                pending.append(pull)
         elif pull["state"] == "open":
             open_pulls.append(pull)
+    superseded = superseded_release(remote, pending, releases, version_file)
+    floor = superseded.version if superseded else baseline
+    if (pending and not superseded) or stamped_pending(floor, version_file, changelog):
+        return "Release already merged; waiting for complete publication."
     if len(open_pulls) > 1:
         raise ValueError("multiple open rolling release PRs")
-    plan = plan_release(baseline, read_commits(base, source), version_file, changelog)
+    plan = plan_release(baseline, read_commits(base, source), version_file, changelog, superseded=superseded)
     if not plan:
         return "No releasable changes."
     if not plan.files:
