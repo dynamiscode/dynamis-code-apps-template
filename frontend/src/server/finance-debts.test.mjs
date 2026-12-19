@@ -12,7 +12,7 @@ mock.module('./private-ui', () => ({
   fetchAuthed: async (_context, request) => {
     requests.push(request)
     if (request.method === 'GET') return Response.json({ debt: { revision: 3, startOn: '2026-01-01', currency: 'USD' } })
-    if (request.path.endsWith('/review')) return Response.json({ outstanding: '100.00', amount: '20.00', remaining: '80.00', currency: 'USD', movement: { movementId: 'm1', effectiveOn: '2026-02-01' } })
+    if (request.path.endsWith('/review')) return Response.json({ outstanding: 'USD 100.00', amount: 'USD 20.00', remaining: 'USD 80.00', currency: 'USD', movement: { movementId: 'm1', effectiveOn: '2026-02-01' } })
     return Response.json({ id: 7 }, { status })
   },
 }))
@@ -46,7 +46,11 @@ test('repayment review and confirmation retain explicit allocations', async () =
   status = 201
   const fields = { movementId: 'm1', amount: '20.00', 'allocation-8': '5.25', 'allocation-9': '' }
   const review = await handleDebtForm(request({ ...fields, action: 'review' }), '1', '7')
-  expect(await review.text()).toContain('5.25')
+  const html = await review.text()
+  expect(html).toContain('5.25')
+  expect(html).toContain('<dd>USD 100.00</dd>')
+  expect(html).toContain('<dd>USD 20.00</dd>')
+  expect(html).toContain('<dd>USD 80.00</dd>')
   await handleDebtForm(request({ ...fields, action: 'save' }), '1', '7')
   expect(JSON.parse(requests.at(-1).body).allocations).toEqual([{ installmentId: 8, amount: '5.25' }])
 })
