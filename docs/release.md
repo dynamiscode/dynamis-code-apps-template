@@ -1,47 +1,74 @@
 # Release
 
-Template versions use semantic versioning. `VERSION`, the annotated `vX.Y.Z`
-tag, and the changelog entry must match.
+Keep `VERSION`, the annotated `vX.Y.Z` tag, and the changelog entry on the same
+semantic version. Each repository owns its release PR, tags, and GHCR packages.
 
-## Current workflow status
+## Approve a release
 
-Version-tag pushes currently run validation only: secret and vulnerability
-checks, `make verify`, a `VERSION`/tag match, and Linux/macOS cross-compilation
-to the runner's temporary directory. The workflow has read-only repository
-permissions. It does not create release assets, upload workflow artifacts,
-push an image, or create a GitHub release.
+The release bot refreshes one PR on each push to `main`. A `fix:` earns a
+patch bump, a `feat:` earns a minor bump, and a breaking change earns a major
+bump. The highest bump since the last stable release wins. A docs-only push
+does not create a release PR or change the proposed version.
 
-Publication can be re-enabled only after the #355 release controls and #357
-merge-authorized publication evidence are complete and reviewed. Re-enable it
-in a separately reviewed change that restores narrowly scoped permissions,
-proves exact-merge-SHA authorization and retry/conflict behavior, and records
-passing adversarial scenario evidence. Until then, a version tag is not a
-published release.
+Review the version and changelog. Approve the final bot update, then merge the
+release PR. The publisher checks the exact merge commit before building the
+images. An ordinary merge or a version-tag push does not publish. If a merged
+release has not been published, the bot does not open the next release PR.
 
-Remote publication, tags, credentials, and production mutation require
-separate explicit authority.
+The template publishes the Go backend and TanStack frontend. A generated app
+also publishes its Caddy edge. The optional AI worker is not part of the
+default release. A published release contains a manifest with the source
+commit and exact digest of each compatible image.
 
-## Verify published artifacts
+## Enable publication
 
-These commands apply only to releases produced after publication is explicitly
-re-enabled. Download release assets from a published repository release, then
-run:
+Publication is disabled unless the repository variable `RELEASE_ENABLED` is
+`true`. Do not enable it in the template until the release controls in #355
+and the isolated publication and recovery evidence in #357 are reviewed.
+Remote publication, tag writes, credentials, and production changes require
+separate explicit authorization.
+
+Before enabling a repository:
+
+- Restrict `release/next` and `release/prepare` to the installed release
+  GitHub App. Give the app repository contents and pull request write access. Set
+  `RELEASE_APP_CLIENT_ID`, `RELEASE_BOT_LOGIN`, and the secret
+  `RELEASE_APP_PRIVATE_KEY`. Use the full bot login, including `[bot]`.
+- Set `RELEASE_APPROVER_ID` to the designated human reviewer's GitHub user ID.
+  Require PRs, code-owner review, stale-review dismissal, and CI on `main`.
+  Block branch deletion, force pushes, and routine bypasses. Protect the
+  workflows, release scripts, `VERSION`, and `CHANGELOG.md`.
+- Protect stable version tags against modification and deletion. Give the
+  publishing workflow access to its GHCR packages and GitHub attestations.
+  Verify native Linux amd64 and arm64 runners are available.
+
+## Resume a release
+
+Rerun the failed publication workflow for the original merge commit after
+resolving the cause. Do not move version tags, delete draft evidence, or use a
+new commit for the same version. The publisher verifies existing digests and
+uses the original signed assets from the draft before filling missing state.
+If an existing asset or immutable tag conflicts, stop and resolve the conflict
+before attempting a new version.
+
+## Verify a published release
+
+Download `release-assets.tar.gz` from a published release. After extraction,
+run `sha256sum --check SHA256SUMS` in the `assets` directory. Set `repository` to
+the GitHub `owner/repo`, `sha` to `source_sha` from `release.json`, and `image`
+to an image reference from `release.json`. Verify each image before deployment:
 
 ```sh
-sha256sum --check SHA256SUMS
-cosign verify-blob --bundle server_linux_amd64.sigstore.json \
-  --certificate-identity-regexp 'https://github.com/.+/.github/workflows/release.yml@refs/tags/v.+' \
-  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  server_linux_amd64
-cosign verify-attestation --type slsaprovenance \
-  --certificate-identity-regexp 'https://github.com/.+/.github/workflows/release.yml@refs/tags/v.+' \
-  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  IMAGE@sha256:DIGEST
-cosign verify \
-  --certificate-identity-regexp 'https://github.com/.+/.github/workflows/release.yml@refs/tags/v.+' \
-  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  IMAGE@sha256:DIGEST
+identity="https://github.com/$repository/.github/workflows/publish-release.yml@refs/heads/main"
+cosign verify-blob --bundle release.json.sigstore.json \
+  --certificate-identity "$identity" \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com release.json
+cosign verify --certificate-identity "$identity" \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com "$image"
+gh attestation verify "oci://$image" --repo "$repository" --bundle-from-oci \
+  --signer-workflow "$repository/.github/workflows/publish-release.yml" \
+  --source-ref refs/heads/main --source-digest "$sha"
 ```
 
-Inspect `release.spdx.json` and registry attestations before deployment. Pin
-the verified image digest, not a mutable tag.
+Inspect `release.spdx.json` for the binary distribution and the SBOMs embedded
+in the image indexes. Deploy the verified digest set, not moving image tags.
