@@ -1,0 +1,18 @@
+import { createServerFn } from '@tanstack/react-start'
+import { sessionMiddleware } from './middleware'
+import { loadAuthedGet } from './private-ui'
+import { clearSessionCookies } from './session'
+
+type Source = { id: string; amount: string; direction?: string }
+type PositionRow = { amount: string; sources: Source[] }
+export type PositionReport = { asOf: string; locale: string; currencies: { currency: string; accounts: PositionRow; receivables: PositionRow; payables: PositionRow; debts: PositionRow }[] }
+type Failure = { status: 'unresolved' | 'invalid' | 'unavailable' }
+
+export const loadFinancialPosition = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
+  .validator((input: { workspaceId: number; asOf: string }) => input)
+  .handler(async ({ data, context }) => loadAuthedGet<PositionReport, false, Failure>(context, {
+    path: `/_internal/ui/v1/workspaces/${data.workspaceId}/finance/position?${new URLSearchParams({ asOf: data.asOf })}`,
+    deniedStatuses: [403],
+    mapStatus: status => status === 409 ? 'unresolved' : status === 422 ? 'invalid' : status >= 500 ? 'unavailable' : null,
+    errorMessage: 'Unable to load financial position',
+  }, { onUnauthorized: () => clearSessionCookies() }))

@@ -85,7 +85,7 @@ func testCollectionSchedule(t *testing.T, f receiptFixture) {
 	if successes != 1 || conflicts != 1 {
 		t.Fatalf("concurrent writes: %d successful, %d conflicts", successes, conflicts)
 	}
-	correction := ReceivableCorrection{Amount: "100.00", Currency: "USD", Locale: "en", IssueOn: "2020-01-06", Reason: "Correct issue date", OperationKey: "late-issue", ExpectedRevision: 1}
+	correction := ReceivableCorrection{Amount: "100.00", Currency: "USD", Locale: "en", IssueOn: "2020-01-06", CorrectionOn: "2020-01-06", Reason: "Correct issue date", OperationKey: "late-issue", ExpectedRevision: 1}
 	if _, err := f.service.CorrectReceivable(ctx, f.actor, f.workspace, id, correction); !errors.Is(err, ErrConflict) {
 		t.Fatalf("issue date after expected collection: %v", err)
 	}

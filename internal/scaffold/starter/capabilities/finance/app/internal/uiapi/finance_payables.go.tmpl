@@ -20,6 +20,7 @@ type payableService interface {
 	PayPayable(context.Context, identity.Principal, identity.WorkspaceID, finance.PayablePaymentInput) (finance.Payable, error)
 	CorrectPayablePayment(context.Context, identity.Principal, identity.WorkspaceID, int64, int64, finance.PayablePaymentCorrection) (finance.Payable, error)
 	CorrectPayable(context.Context, identity.Principal, identity.WorkspaceID, int64, finance.PayableCorrection) (finance.Payable, error)
+	ResolvePayableCorrectionDate(context.Context, identity.Principal, identity.WorkspaceID, int64, int64, string, string, string) error
 }
 
 func WithPayables(s payableService) Option { return func(h *Handler) { h.payables = s } }
@@ -130,6 +131,7 @@ type payableRequest struct {
 	Amount                      string `json:"amount"`
 	Currency                    string `json:"currency"`
 	EffectiveOn                 string `json:"effectiveOn"`
+	CorrectionOn                string `json:"correctionOn"`
 	DueOn                       string `json:"dueOn"`
 	Reason                      string `json:"reason"`
 	CategoryID                  string `json:"categoryId"`
@@ -203,13 +205,39 @@ func (h *Handler) correctPayable(w http.ResponseWriter, r *http.Request) {
 	if !decodeTxnBody(w, r, &b) {
 		return
 	}
-	p, err := h.payables.CorrectPayable(r.Context(), actor, workspace, id, finance.PayableCorrection{Amount: b.Amount, Currency: b.Currency, Locale: txnLocale(h, r, session, workspace), EffectiveOn: b.EffectiveOn, DueOn: b.DueOn, Reason: b.Reason, CategoryID: b.CategoryID, OperationKey: b.OperationKey, Cancel: b.Cancel, ExpectedRevision: b.Revision})
+	p, err := h.payables.CorrectPayable(r.Context(), actor, workspace, id, finance.PayableCorrection{Amount: b.Amount, Currency: b.Currency, Locale: txnLocale(h, r, session, workspace), EffectiveOn: b.EffectiveOn, CorrectionOn: b.CorrectionOn, DueOn: b.DueOn, Reason: b.Reason, CategoryID: b.CategoryID, OperationKey: b.OperationKey, Cancel: b.Cancel, ExpectedRevision: b.Revision})
 	if err != nil {
 		h.financeError(w, r, err)
 		return
 	}
 	writeJSON(w, 200, map[string]any{"id": strconv.FormatInt(p.ID, 10)})
 }
+func (h *Handler) resolvePayableCorrectionDate(w http.ResponseWriter, r *http.Request) {
+	_, actor, workspace, ok := h.txnMutationActor(w, r, "payables:update")
+	if !ok {
+		return
+	}
+	id, err := payableID(r.PathValue("payableId"))
+	if err != nil {
+		h.financeError(w, r, err)
+		return
+	}
+	revision, err := payableID(r.PathValue("revision"))
+	if err != nil {
+		h.financeError(w, r, err)
+		return
+	}
+	var b payableRequest
+	if !decodeTxnBody(w, r, &b) {
+		return
+	}
+	if err = h.payables.ResolvePayableCorrectionDate(r.Context(), actor, workspace, id, revision, b.CorrectionOn, b.Reason, b.OperationKey); err != nil {
+		h.financeError(w, r, err)
+		return
+	}
+	writeJSON(w, 200, map[string]any{"id": strconv.FormatInt(id, 10)})
+}
+
 func (h *Handler) correctPayablePayment(w http.ResponseWriter, r *http.Request) {
 	_, actor, workspace, ok := h.txnMutationActor(w, r, "payables:update")
 	if !ok {

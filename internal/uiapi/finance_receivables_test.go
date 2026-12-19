@@ -81,7 +81,7 @@ func TestReceivableRESTMoneyAndCSRF(t *testing.T) {
 	if response := send("GET", collection, "", ""); response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"expectedOn":"2026-01-03"`) {
 		t.Fatalf("collection: %d %s", response.Code, response.Body.String())
 	}
-	correction := `{"amount":"90071992547409.93","currency":"USD","issueOn":"2026-01-01","dueOn":"2026-01-02","reason":"Correction","revision":1,"operationKey":"rest-correction"}`
+	correction := `{"amount":"90071992547409.93","currency":"USD","issueOn":"2026-01-01","dueOn":"2026-01-02","correctionOn":"2026-01-03","reason":"Correction","revision":1,"operationKey":"rest-correction"}`
 	for i := range 2 {
 		response := send("POST", detail, correction, session.CSRFSecret)
 		if response.Code != http.StatusOK {
@@ -102,6 +102,19 @@ func TestReceivableRESTMoneyAndCSRF(t *testing.T) {
 	}
 	if len(record.History) != 2 || (record.History[0].AmountMinor != "9007199254740993" && record.History[1].AmountMinor != "9007199254740993") {
 		t.Fatalf("history after correction retry: %s", response.Body.String())
+	}
+	if _, err := db.Exec(`UPDATE finance_receivable_revisions SET correction_on=NULL WHERE workspace_id=? AND receivable_id=? AND revision=2`, owner.WorkspaceID, result.ID); err != nil {
+		t.Fatal(err)
+	}
+	resolve := detail + "/revisions/2/resolve-date"
+	if response := send("POST", resolve, `{"correctionOn":"2026-01-03","reason":"Verified"}`, ""); response.Code != http.StatusForbidden {
+		t.Fatalf("resolution without CSRF: %d", response.Code)
+	}
+	if response := send("POST", resolve, `{"correctionOn":"2026-01-03","reason":"Verified"}`, session.CSRFSecret); response.Code != http.StatusOK {
+		t.Fatalf("resolution: %d %s", response.Code, response.Body.String())
+	}
+	if response := send("GET", detail, "", ""); !strings.Contains(response.Body.String(), `"correctionOn":"2026-01-03"`) {
+		t.Fatalf("resolved history: %d %s", response.Code, response.Body.String())
 	}
 }
 

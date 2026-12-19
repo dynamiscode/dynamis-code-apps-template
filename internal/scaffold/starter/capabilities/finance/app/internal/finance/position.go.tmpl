@@ -1,0 +1,360 @@
+package finance
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"math"
+	"sort"
+	"strconv"
+
+	"{{.Module}}/internal/identity"
+)
+
+// ErrPositionUnresolved means the historical position cannot be established safely.
+var ErrPositionUnresolved = errors.New("financial position requires resolution")
+
+type PositionSource struct {
+	ID          string `json:"id"`
+	AmountMinor int64  `json:"amountMinor,string"`
+	Direction   string `json:"direction,omitempty"`
+}
+
+type PositionRow struct {
+	AmountMinor int64            `json:"amountMinor,string"`
+	Sources     []PositionSource `json:"sources"`
+}
+
+type PositionCurrency struct {
+	Currency    string      `json:"currency"`
+	Accounts    PositionRow `json:"accounts"`
+	Receivables PositionRow `json:"receivables"`
+	Payables    PositionRow `json:"payables"`
+	Debts       PositionRow `json:"debts"`
+}
+
+type PositionReport struct {
+	AsOf       string             `json:"asOf"`
+	Currencies []PositionCurrency `json:"currencies"`
+}
+
+func positionAdd(a, b int64) (int64, error) {
+	if b > 0 && a > math.MaxInt64-b || b < 0 && a < math.MinInt64-b {
+		return 0, ErrPositionUnresolved
+	}
+	return a + b, nil
+}
+
+// Report returns no partial report when any necessary source is inaccessible or ambiguous.
+// Debt amounts are positive for money owed to the workspace and negative for money it owes.
+func (s *Service) Report(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, asOf string) (PositionReport, error) {
+	var report PositionReport
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
+	if err != nil {
+		return report, err
+	}
+	defer tx.Rollback()
+	if err = s.receivableAccess(ctx, tx, actor, workspace, "finance_accounts:read"); err != nil {
+		return report, err
+	}
+	asOf, err = receivableAsOf(ctx, tx, workspace, asOf)
+	if err != nil {
+		return report, err
+	}
+	if err = s.payableAccess(ctx, tx, actor, workspace, "payables:read"); err != nil {
+		return report, err
+	}
+	if err = s.requireKnownSources(ctx, tx, actor, workspace, 0); err != nil {
+		return report, err
+	}
+	scope, err := s.receivableScope(ctx, tx, actor, workspace)
+	if err != nil {
+		return report, err
+	}
+	var hidden bool
+	if err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM finance_receivables r WHERE r.workspace_id=$1 AND NOT (`+receivableVisible+`))`, scope...).Scan(&hidden); err != nil {
+		return report, err
+	}
+	if hidden {
+		return report, identity.ErrForbidden
+	}
+	if err = s.receivableAccountSources(ctx, tx, actor, workspace, 0); err != nil {
+		return report, err
+	}
+	all, own, err := s.receivableTransactionScope(ctx, tx, actor, workspace)
+	if err != nil {
+		return report, err
+	}
+	if err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM finance_receipt_allocations a LEFT JOIN finance_direct_movements d ON d.workspace_id=a.workspace_id AND d.id=a.direct_id LEFT JOIN transactions_entries e ON e.workspace_id=d.workspace_id AND e.id=d.transaction_id WHERE a.workspace_id=$1 AND (e.id IS NULL OR NOT ($2 OR ($3 AND e.created_by=$4))))`, workspace, all, own, actor.UserID).Scan(&hidden); err != nil {
+		return report, err
+	}
+	if hidden {
+		return report, identity.ErrForbidden
+	}
+	authRows, err := tx.QueryContext(ctx, `SELECT id FROM finance_payables WHERE workspace_id=$1 ORDER BY id`, workspace)
+	if err != nil {
+		return report, err
+	}
+	var payableIDs []int64
+	for authRows.Next() {
+		var id int64
+		if err = authRows.Scan(&id); err != nil {
+			authRows.Close()
+			return report, err
+		}
+		payableIDs = append(payableIDs, id)
+	}
+	if err = authRows.Err(); err != nil {
+		authRows.Close()
+		return report, err
+	}
+	if err = authRows.Close(); err != nil {
+		return report, err
+	}
+	for _, id := range payableIDs {
+		if err = s.payableRelatedAccess(ctx, tx, actor, workspace, id); err != nil {
+			return report, err
+		}
+	}
+	authRows, err = tx.QueryContext(ctx, `SELECT `+debtFields+` FROM finance_debts d WHERE d.workspace_id=$1 ORDER BY d.id`, workspace)
+	if err != nil {
+		return report, err
+	}
+	var debts []Debt
+	for authRows.Next() {
+		d, e := scanDebt(authRows)
+		if e != nil {
+			authRows.Close()
+			return report, e
+		}
+		debts = append(debts, d)
+	}
+	if err = authRows.Err(); err != nil {
+		authRows.Close()
+		return report, err
+	}
+	if err = authRows.Close(); err != nil {
+		return report, err
+	}
+	for _, d := range debts {
+		visible, e := s.debtVisible(ctx, tx, actor, workspace, d)
+		if e != nil {
+			return report, e
+		}
+		if !visible {
+			return report, identity.ErrForbidden
+		}
+		if err = s.requireDebtMovements(ctx, tx, actor, workspace, d.ID); err != nil {
+			return report, err
+		}
+	}
+	if err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM finance_receivable_revisions WHERE workspace_id=$1 AND revision>1 AND (correction_on IS NULL OR correction_on='')) OR EXISTS(SELECT 1 FROM finance_payable_revisions WHERE workspace_id=$1 AND revision>1 AND (correction_on IS NULL OR correction_on=''))`, workspace).Scan(&hidden); err != nil {
+		return report, err
+	}
+	if hidden {
+		return report, ErrPositionUnresolved
+	}
+	if err = tx.QueryRowContext(ctx, `SELECT
+		EXISTS(SELECT 1 FROM finance_receivables r WHERE r.workspace_id=$1 AND NOT EXISTS(SELECT 1 FROM finance_receivable_revisions v WHERE v.workspace_id=r.workspace_id AND v.receivable_id=r.id AND v.revision=1))
+		OR EXISTS(SELECT 1 FROM finance_payables p WHERE p.workspace_id=$1 AND NOT EXISTS(SELECT 1 FROM finance_payable_revisions v WHERE v.workspace_id=p.workspace_id AND v.payable_id=p.id AND v.revision=1))
+		OR EXISTS(SELECT 1 FROM finance_receipt_allocations a WHERE a.workspace_id=$1 AND NOT EXISTS(SELECT 1 FROM finance_direct_movements d JOIN finance_account_movements m ON m.workspace_id=d.workspace_id AND m.id=d.movement_id WHERE d.workspace_id=a.workspace_id AND d.id=a.direct_id))
+		OR EXISTS(SELECT 1 FROM finance_payable_payments p WHERE p.workspace_id=$1 AND NOT EXISTS(SELECT 1 FROM finance_account_movements m WHERE m.workspace_id=p.workspace_id AND m.id=p.movement_id))
+		OR EXISTS(SELECT 1 FROM finance_debt_repayment_reversals x JOIN finance_debt_repayments r ON r.workspace_id=x.workspace_id AND r.id=x.repayment_id WHERE x.workspace_id=$1 AND NOT EXISTS(SELECT 1 FROM finance_principal_movements c JOIN finance_principal_movements o ON o.workspace_id=c.workspace_id AND o.id=c.correction_of WHERE c.workspace_id=x.workspace_id AND c.movement_id=x.correction_movement_id AND o.movement_id=r.movement_id AND c.effective_on=x.effective_on AND x.effective_on>=r.effective_on))`, workspace).Scan(&hidden); err != nil {
+		return report, err
+	}
+	if hidden {
+		return report, ErrPositionUnresolved
+	}
+
+	groups := map[string]*PositionCurrency{}
+	add := func(code, kind string, source PositionSource) error {
+		g := groups[code]
+		if g == nil {
+			g = &PositionCurrency{Currency: code}
+			groups[code] = g
+		}
+		var row *PositionRow
+		switch kind {
+		case "account":
+			row = &g.Accounts
+		case "receivable":
+			row = &g.Receivables
+		case "payable":
+			row = &g.Payables
+		case "debt":
+			row = &g.Debts
+		}
+		var err error
+		row.AmountMinor, err = positionAdd(row.AmountMinor, source.AmountMinor)
+		if err != nil {
+			return err
+		}
+		row.Sources = append(row.Sources, source)
+		return nil
+	}
+	// Only individually authorized and verified movements are read; never sum unchecked SQL rows.
+	rows, err := tx.QueryContext(ctx, `SELECT a.id,a.currency,m.amount_minor FROM finance_accounts a JOIN finance_account_movements m ON m.workspace_id=a.workspace_id AND m.account_id=a.id WHERE a.workspace_id=$1 AND a.opening_on<=$2 AND m.effective_on<=$2 ORDER BY a.id,m.id`, workspace, asOf)
+	if err != nil {
+		return report, err
+	}
+	type account struct {
+		id     int64
+		code   string
+		amount int64
+	}
+	var accounts []account
+	for rows.Next() {
+		var id, amount int64
+		var code string
+		if err = rows.Scan(&id, &code, &amount); err != nil {
+			rows.Close()
+			return report, err
+		}
+		if len(accounts) == 0 || accounts[len(accounts)-1].id != id {
+			accounts = append(accounts, account{id: id, code: code})
+		}
+		a := &accounts[len(accounts)-1]
+		a.amount, err = positionAdd(a.amount, amount)
+		if err != nil {
+			rows.Close()
+			return report, err
+		}
+	}
+	if err = rows.Err(); err != nil {
+		rows.Close()
+		return report, err
+	}
+	if err = rows.Close(); err != nil {
+		return report, err
+	}
+	for _, a := range accounts {
+		if err = add(a.code, "account", PositionSource{ID: AccountID(a.id).String(), AmountMinor: a.amount}); err != nil {
+			return PositionReport{}, err
+		}
+	}
+
+	for _, q := range []struct{ kind, query string }{
+		{"receivable", `SELECT r.id,v.currency,v.amount_minor,v.issue_on,v.canceled FROM finance_receivables r JOIN finance_receivable_revisions v ON v.workspace_id=r.workspace_id AND v.receivable_id=r.id AND v.revision=(SELECT x.revision FROM finance_receivable_revisions x WHERE x.workspace_id=r.workspace_id AND x.receivable_id=r.id AND (x.revision=1 OR x.correction_on<=$2) ORDER BY CASE WHEN x.revision=1 THEN '' ELSE x.correction_on END DESC,x.revision DESC LIMIT 1) WHERE r.workspace_id=$1 ORDER BY r.id`},
+		{"payable", `SELECT p.id,v.currency,v.amount_minor,v.effective_on,v.canceled FROM finance_payables p JOIN finance_payable_revisions v ON v.workspace_id=p.workspace_id AND v.payable_id=p.id AND v.revision=(SELECT x.revision FROM finance_payable_revisions x WHERE x.workspace_id=p.workspace_id AND x.payable_id=p.id AND (x.revision=1 OR x.correction_on<=$2) ORDER BY CASE WHEN x.revision=1 THEN '' ELSE x.correction_on END DESC,x.revision DESC LIMIT 1) WHERE p.workspace_id=$1 ORDER BY p.id`},
+	} {
+		rows, err = tx.QueryContext(ctx, q.query, workspace, asOf)
+		if err != nil {
+			return PositionReport{}, err
+		}
+		type obligation struct {
+			id, amount int64
+			code, date string
+			canceled   bool
+		}
+		var obligations []obligation
+		for rows.Next() {
+			var o obligation
+			if err = rows.Scan(&o.id, &o.code, &o.amount, &o.date, &o.canceled); err != nil {
+				rows.Close()
+				return PositionReport{}, err
+			}
+			obligations = append(obligations, o)
+		}
+		if err = rows.Err(); err != nil {
+			rows.Close()
+			return PositionReport{}, err
+		}
+		if err = rows.Close(); err != nil {
+			return PositionReport{}, err
+		}
+		for _, o := range obligations {
+			if o.date > asOf || o.canceled {
+				continue
+			}
+			query := `SELECT amount_minor FROM finance_receipt_allocations WHERE workspace_id=$1 AND receivable_id=$2 AND effective_on<=$3 ORDER BY id`
+			if q.kind == "payable" {
+				query = `SELECT CASE WHEN correction_of IS NULL THEN amount_minor ELSE -amount_minor END FROM finance_payable_payments WHERE workspace_id=$1 AND payable_id=$2 AND effective_on<=$3 ORDER BY id`
+			}
+			rows, err = tx.QueryContext(ctx, query, workspace, o.id, asOf)
+			if err != nil {
+				return PositionReport{}, err
+			}
+			for rows.Next() {
+				var n int64
+				if err = rows.Scan(&n); err != nil {
+					rows.Close()
+					return PositionReport{}, err
+				}
+				if n == math.MinInt64 {
+					rows.Close()
+					return PositionReport{}, ErrPositionUnresolved
+				}
+				o.amount, err = positionAdd(o.amount, -n)
+				if err != nil {
+					rows.Close()
+					return PositionReport{}, err
+				}
+			}
+			if err = rows.Err(); err != nil {
+				rows.Close()
+				return PositionReport{}, err
+			}
+			if err = rows.Close(); err != nil {
+				return PositionReport{}, err
+			}
+			if o.amount < 0 {
+				return PositionReport{}, ErrPositionUnresolved
+			}
+			if o.amount > 0 {
+				if err = add(o.code, q.kind, PositionSource{ID: strconv.FormatInt(o.id, 10), AmountMinor: o.amount}); err != nil {
+					return PositionReport{}, err
+				}
+			}
+		}
+	}
+	for _, d := range debts {
+		if d.StartOn > asOf {
+			continue
+		}
+		rows, err = tx.QueryContext(ctx, `SELECT r.amount_minor FROM finance_debt_repayments r WHERE r.workspace_id=$1 AND r.debt_id=$2 AND r.effective_on<=$3 AND NOT EXISTS(SELECT 1 FROM finance_debt_repayment_reversals x WHERE x.workspace_id=r.workspace_id AND x.repayment_id=r.id AND x.effective_on<=$3) ORDER BY r.id`, workspace, d.ID, asOf)
+		if err != nil {
+			return PositionReport{}, err
+		}
+		amount := d.PrincipalMinor
+		for rows.Next() {
+			var n int64
+			if err = rows.Scan(&n); err != nil {
+				rows.Close()
+				return PositionReport{}, err
+			}
+			amount, err = positionAdd(amount, -n)
+			if err != nil {
+				rows.Close()
+				return PositionReport{}, err
+			}
+		}
+		if err = rows.Err(); err != nil {
+			rows.Close()
+			return PositionReport{}, err
+		}
+		if err = rows.Close(); err != nil {
+			return PositionReport{}, err
+		}
+		if amount < 0 {
+			return PositionReport{}, ErrPositionUnresolved
+		}
+		if amount == 0 {
+			continue
+		}
+		if d.Direction == "owe" {
+			amount = -amount
+		}
+		if err = add(d.Currency, "debt", PositionSource{ID: strconv.FormatInt(d.ID, 10), AmountMinor: amount, Direction: d.Direction}); err != nil {
+			return PositionReport{}, err
+		}
+	}
+	report.AsOf = asOf
+	for _, g := range groups {
+		report.Currencies = append(report.Currencies, *g)
+	}
+	sort.Slice(report.Currencies, func(i, j int) bool { return report.Currencies[i].Currency < report.Currencies[j].Currency })
+	if err = tx.Commit(); err != nil {
+		return PositionReport{}, err
+	}
+	return report, nil
+}

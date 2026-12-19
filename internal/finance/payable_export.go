@@ -10,17 +10,18 @@ import (
 )
 
 type payableExportRevision struct {
-	PayableID   int64                   `json:"payableId"`
-	Revision    int64                   `json:"revision"`
-	CategoryID  transactions.CategoryID `json:"categoryId"`
-	AmountMinor int64                   `json:"amountMinor,string"`
-	Currency    string                  `json:"currency"`
-	EffectiveOn string                  `json:"effectiveOn"`
-	DueOn       string                  `json:"dueOn"`
-	Canceled    bool                    `json:"canceled"`
-	Reason      string                  `json:"reason"`
-	CreatedBy   identity.UserID         `json:"createdBy"`
-	CreatedAt   string                  `json:"createdAt"`
+	PayableID    int64                   `json:"payableId"`
+	Revision     int64                   `json:"revision"`
+	CategoryID   transactions.CategoryID `json:"categoryId"`
+	AmountMinor  int64                   `json:"amountMinor,string"`
+	Currency     string                  `json:"currency"`
+	EffectiveOn  string                  `json:"effectiveOn"`
+	CorrectionOn *string                 `json:"correctionOn"`
+	DueOn        string                  `json:"dueOn"`
+	Canceled     bool                    `json:"canceled"`
+	Reason       string                  `json:"reason"`
+	CreatedBy    identity.UserID         `json:"createdBy"`
+	CreatedAt    string                  `json:"createdAt"`
 }
 type payableExportPayment struct {
 	ID            int64                `json:"id"`
@@ -82,13 +83,13 @@ func (s *Service) exportPayables(ctx context.Context, tx *sql.Tx, actor identity
 		if count >= limit {
 			return nil, count, nil
 		}
-		rows, e = tx.QueryContext(ctx, `SELECT payable_id,revision,category_id,amount_minor,currency,effective_on,due_on,canceled,reason,created_by,created_at FROM finance_payable_revisions WHERE workspace_id=$1 AND payable_id=$2 ORDER BY revision LIMIT $3`, workspace, id, limit-count)
+		rows, e = tx.QueryContext(ctx, `SELECT payable_id,revision,category_id,amount_minor,currency,effective_on,due_on,canceled,reason,created_by,created_at,correction_on FROM finance_payable_revisions WHERE workspace_id=$1 AND payable_id=$2 ORDER BY revision LIMIT $3`, workspace, id, limit-count)
 		if e != nil {
 			return nil, 0, e
 		}
 		for rows.Next() {
 			var r payableExportRevision
-			if e = rows.Scan(&r.PayableID, &r.Revision, &r.CategoryID, &r.AmountMinor, &r.Currency, &r.EffectiveOn, &r.DueOn, &r.Canceled, &r.Reason, &r.CreatedBy, &r.CreatedAt); e != nil {
+			if e = rows.Scan(&r.PayableID, &r.Revision, &r.CategoryID, &r.AmountMinor, &r.Currency, &r.EffectiveOn, &r.DueOn, &r.Canceled, &r.Reason, &r.CreatedBy, &r.CreatedAt, &r.CorrectionOn); e != nil {
 				rows.Close()
 				return nil, 0, e
 			}

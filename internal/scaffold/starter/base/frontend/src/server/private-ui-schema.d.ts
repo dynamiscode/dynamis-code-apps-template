@@ -2041,6 +2041,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspaceId}/finance/position": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        /** @description Read an authorized workspace-local financial position. Incomplete source access is denied; unresolved historical corrections return no amounts. */
+        get: operations["getFinancePosition"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{workspaceId}/finance/debts": {
         parameters: {
             query?: never;
@@ -5453,6 +5472,27 @@ export interface components {
             sort: string;
             total: number;
             workspaceId: number;
+        };
+        FinancePosition: {
+            /** Format: date */
+            asOf: string;
+            locale: string;
+            currencies: {
+                currency: string;
+                accounts: components["schemas"]["FinancePositionRow"];
+                receivables: components["schemas"]["FinancePositionRow"];
+                payables: components["schemas"]["FinancePositionRow"];
+                debts: components["schemas"]["FinancePositionRow"];
+            }[];
+        };
+        FinancePositionRow: {
+            amount: string;
+            sources: {
+                id: string;
+                amount: string;
+                /** @enum {string} */
+                direction?: "owe" | "owed";
+            }[];
         };
         FinanceDebt: {
             clientId: number | null;
@@ -12465,6 +12505,36 @@ export interface operations {
                 };
             };
             400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getFinancePosition: {
+        parameters: {
+            query?: {
+                asOf?: string;
+            };
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Position grouped by currency */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinancePosition"];
+                };
+            };
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];

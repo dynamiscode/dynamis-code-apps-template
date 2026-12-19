@@ -4931,6 +4931,47 @@
         ],
         "type": "object"
       },
+      "FinancePosition": {
+        "type": "object",
+        "required": ["asOf", "locale", "currencies"],
+        "properties": {
+          "asOf": { "type": "string", "format": "date" },
+          "locale": { "type": "string" },
+          "currencies": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["currency", "accounts", "receivables", "payables", "debts"],
+              "properties": {
+                "currency": { "type": "string" },
+                "accounts": { "$ref": "#/components/schemas/FinancePositionRow" },
+                "receivables": { "$ref": "#/components/schemas/FinancePositionRow" },
+                "payables": { "$ref": "#/components/schemas/FinancePositionRow" },
+                "debts": { "$ref": "#/components/schemas/FinancePositionRow" }
+              }
+            }
+          }
+        }
+      },
+      "FinancePositionRow": {
+        "type": "object",
+        "required": ["amount", "sources"],
+        "properties": {
+          "amount": { "type": "string" },
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["id", "amount"],
+              "properties": {
+                "id": { "type": "string" },
+                "amount": { "type": "string" },
+                "direction": { "type": "string", "enum": ["owe", "owed"] }
+              }
+            }
+          }
+        }
+      },
       "FinanceDebt": {
         "properties": {
           "clientId": {
@@ -24207,6 +24248,44 @@
             "SessionCookie": []
           }
         ]
+      }
+    },
+    "/workspaces/{workspaceId}/finance/position": {
+      "parameters": [
+        {
+          "in": "path",
+          "name": "workspaceId",
+          "required": true,
+          "schema": { "minimum": 1, "type": "integer" }
+        }
+      ],
+      "get": {
+        "description": "Read an authorized workspace-local financial position. Incomplete source access is denied; unresolved historical corrections return no amounts.",
+        "operationId": "getFinancePosition",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "asOf",
+            "schema": { "type": "string", "format": "date" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Position grouped by currency",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/FinancePosition" }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Problem" },
+          "403": { "$ref": "#/components/responses/Problem" },
+          "404": { "$ref": "#/components/responses/Problem" },
+          "409": { "$ref": "#/components/responses/Problem" },
+          "422": { "$ref": "#/components/responses/Problem" },
+          "500": { "$ref": "#/components/responses/Problem" }
+        },
+        "security": [{ "ServiceCredential": [], "SessionCookie": [] }]
       }
     },
     "/workspaces/{workspaceId}/finance/debts": {
