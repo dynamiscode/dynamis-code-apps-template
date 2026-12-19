@@ -33,13 +33,48 @@ export const handleExpectedExpenseForm = createServerOnlyFn(async (request: Requ
  const es = value('locale') === 'es'; const t = (en: string, spanish: string) => es ? spanish : en
  const fields = id ? ['amount', 'currency', 'effectiveOn', 'dueOn', 'documentNumber', 'categoryId', 'classification', 'reason'] : ['supplierId', 'concept', 'amount', 'currency', 'dueOn']
  const keys = ['csrf', 'locale', 'operationKey', ...(id ? ['reviewToken'] : []), ...fields]
- const labels: Record<string, string> = { supplierId: t('Supplier ID', 'ID de proveedor'), concept: t('Concept', 'Concepto'), amount: t('Amount', 'Importe'), currency: t('Currency', 'Moneda'), effectiveOn: t('Issue date', 'Fecha de emisión'), dueOn: t('Due date', 'Vencimiento'), documentNumber: t('Document number', 'Número de documento'), categoryId: t('Expense category ID', 'ID de categoría de gastos'), classification: t('Classification (fixed or variable)', 'Clasificación (fixed o variable)'), reason: t('Reason', 'Motivo') }
+ const labels: Record<string, string> = { supplierId: t('Supplier', 'Proveedor'), concept: t('Concept', 'Concepto'), amount: t('Amount', 'Importe'), currency: t('Currency', 'Moneda'), effectiveOn: t('Issue date', 'Fecha de emisión'), dueOn: t('Due date', 'Vencimiento'), documentNumber: t('Document number', 'Número de documento'), categoryId: t('Expense category', 'Categoría de gasto'), classification: t('Classification', 'Clasificación'), reason: t('Reason', 'Motivo') }
  const page = (title: string, content: string, status = 200) => retryPage({ lang: es ? 'es' : 'en', title, content, backLink: { href: escapeHTML(id ? path : list), label: t('Return', 'Volver') }, status, headers, viewport: 'width=device-width,initial-scale=1' })
  const hidden = () => keys.map(key => hiddenField(key, value(key))).join('')
- const edit = (message: string, status: number, uncertain = false) => page(uncertain ? t('Result unknown', 'Resultado desconocido') : t('Review your draft', 'Revisa el borrador'), `<p role="alert" id="expense-error">${escapeHTML(message)}</p><form method="post" action="${escapeHTML(path)}">${keys.filter(key => !fields.includes(key)).map(key => hiddenField(key, value(key))).join('')}${fields.map(key => uncertain ? `${hiddenField(key, value(key))}<p>${escapeHTML(labels[key])}: ${escapeHTML(value(key))}</p>` : `<p><label>${escapeHTML(labels[key])} <input name="${key}" value="${escapeHTML(value(key))}" aria-describedby="expense-error"></label></p>`).join('')}<button name="step" value="${uncertain ? 'confirm' : 'review'}">${uncertain ? t('Retry the same request', 'Reintentar la misma solicitud') : t('Review', 'Revisar')}</button></form>`, status)
  const context = { session, origin: request.headers.get('origin') ?? undefined, requestId: request.headers.get('x-request-id') ?? undefined }
+ type Choice = { id: string; name: string; archived: boolean }
+ const choices = async (kind: 'supplier' | 'category'): Promise<Choice[] | null> => {
+  try {
+   const endpoint = kind === 'supplier' ? `/_internal/ui/v1/workspaces/${workspaceId}/finance/suppliers` : `/_internal/ui/v1/workspaces/${workspaceId}/settings/transactions/categories`
+   const response = await fetchAuthed(context, { path: endpoint, method: 'GET' })
+   if (!response.ok) return null
+   const data: { suppliers?: Choice[]; categories?: Choice[] } = await response.json()
+   return (kind === 'supplier' ? data.suppliers : data.categories)?.filter(item => !item.archived) ?? null
+  } catch { return null }
+ }
+ const edit = async (message: string, status: number, uncertain = false, focus?: string) => {
+  const choiceField = id ? 'categoryId' : 'supplierId'
+  const options = await choices(id ? 'category' : 'supplier')
+  const selected = options?.find(item => item.id === value(choiceField))
+  const unavailable = t('The selected option is unavailable. Return and try again.', 'La opción seleccionada no está disponible. Vuelve e inténtalo de nuevo.')
+  const control = (key: string) => {
+   if (uncertain) return `${hiddenField(key, value(key))}<p>${escapeHTML(labels[key])}: ${escapeHTML(key === choiceField ? selected?.name ?? unavailable : value(key))}</p>`
+   if (key === choiceField) {
+    if (!options) return `${hiddenField(key, value(key))}<p>${escapeHTML(unavailable)}</p>`
+    const missing = value(key) && !selected ? `<option value="${escapeHTML(value(key))}" selected>${escapeHTML(unavailable)}</option>` : ''
+    return `<p><label>${escapeHTML(labels[key])} <select name="${key}" required aria-describedby="expense-error"><option value="">${escapeHTML(t('Select an option', 'Selecciona una opción'))}</option>${missing}${options.map(item => `<option value="${escapeHTML(item.id)}"${item.id === value(key) ? ' selected' : ''}>${escapeHTML(item.name)}</option>`).join('')}</select></label></p>`
+   }
+   if (key === 'classification') return `<p><label>${escapeHTML(labels[key])} <select name="classification"><option value="fixed"${value(key) === 'fixed' ? ' selected' : ''}>${escapeHTML(t('Fixed', 'Fijo'))}</option><option value="variable"${value(key) === 'variable' ? ' selected' : ''}>${escapeHTML(t('Variable', 'Variable'))}</option></select></label></p>`
+   const date = key === 'effectiveOn' || key === 'dueOn'
+   return `<p><label>${escapeHTML(labels[key])} <input name="${key}"${date ? ' type="date"' : ''} value="${escapeHTML(value(key))}"${key === focus ? ' autofocus aria-invalid="true" aria-describedby="expense-error"' : ''}></label></p>`
+  }
+  const action = uncertain ? 'confirm' : options ? 'review' : 'edit'
+  const button = uncertain ? t('Retry the same request', 'Reintentar la misma solicitud') : options ? t('Review', 'Revisar') : t('Retry loading options', 'Reintentar la carga de opciones')
+  return page(uncertain ? t('Result unknown', 'Resultado desconocido') : t('Review your draft', 'Revisa el borrador'), `<p role="alert" id="expense-error"${focus ? '' : ' tabindex="-1" autofocus'}>${escapeHTML(message)}</p><form method="post" action="${escapeHTML(path)}">${keys.filter(key => !fields.includes(key)).map(key => hiddenField(key, value(key))).join('')}${fields.map(control).join('')}<button name="step" value="${action}">${button}</button></form>`, status)
+ }
  if (value('step') === 'edit') return edit(t('Edit your draft.', 'Edita el borrador.'), 200)
  if (value('step') !== 'confirm') {
+  if (id && /^\d{4}-\d{2}-\d{2}$/.test(value('effectiveOn')) && /^\d{4}-\d{2}-\d{2}$/.test(value('dueOn')) && value('dueOn') < value('effectiveOn')) {
+   return edit(t('Due date must be on or after the issue date.', 'El vencimiento debe ser igual o posterior a la fecha de emisión.'), 422, false, 'dueOn')
+  }
+  const options = await choices(id ? 'category' : 'supplier')
+  const selected = options?.find(item => item.id === value(id ? 'categoryId' : 'supplierId'))
+  if (!selected) return edit(t('The selected option is unavailable. Return and try again.', 'La opción seleccionada no está disponible. Vuelve e inténtalo de nuevo.'), 422)
   if (id) {
    const body = Object.fromEntries([...fields, 'operationKey'].map(key => [key, value(key)]))
    let response: Response
@@ -50,7 +85,7 @@ export const handleExpectedExpenseForm = createServerOnlyFn(async (request: Requ
    if (!review.reviewToken) return edit(t('Review is unavailable. Your draft is retained.', 'La revisión no está disponible. Se conserva el borrador.'), 502)
    form.set('reviewToken', review.reviewToken)
   }
-  return page(t('Review before confirming', 'Revisa antes de confirmar'), `<p>${id ? t('This creates a supplier bill and recognizes the expense. It does not record a payment.', 'Esto crea una factura de proveedor y reconoce el gasto. No registra un pago.') : t('This forecast does not recognize an expense or create a payable.', 'Esta previsión no reconoce un gasto ni crea una cuenta por pagar.')}</p><dl>${fields.map(key => `<dt>${escapeHTML(labels[key])}</dt><dd>${escapeHTML(value(key) || '—')}</dd>`).join('')}</dl><form method="post" action="${escapeHTML(path)}">${hidden()}<button name="step" value="confirm">${t('Confirm', 'Confirmar')}</button><button name="step" value="edit">${t('Edit draft', 'Editar borrador')}</button></form>`)
+  return page(t('Review before confirming', 'Revisa antes de confirmar'), `<p>${id ? t('This creates a supplier bill and recognizes the expense. It does not record a payment.', 'Esto crea una factura de proveedor y reconoce el gasto. No registra un pago.') : t('This forecast does not recognize an expense or create a payable.', 'Esta previsión no reconoce un gasto ni crea una cuenta por pagar.')}</p><dl>${fields.map(key => `<dt>${escapeHTML(labels[key])}</dt><dd>${escapeHTML(key === (id ? 'categoryId' : 'supplierId') ? selected.name : value(key) || '—')}</dd>`).join('')}</dl><form method="post" action="${escapeHTML(path)}">${hidden()}<button name="step" value="confirm">${t('Confirm', 'Confirmar')}</button><button name="step" value="edit">${t('Edit draft', 'Editar borrador')}</button></form>`)
  }
  const body = Object.fromEntries([...fields, 'operationKey', ...(id ? ['reviewToken'] : [])].map(key => [key, value(key)]))
  try {
