@@ -81,8 +81,7 @@ for path in \
   internal/appmodules/root \
   internal/appmodules/rootweb \
   internal/web \
-  templates \
-  cmd/template-init
+  templates
 do
   test ! -e "$work/minimal/$path"
 done

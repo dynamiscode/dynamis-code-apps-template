@@ -2,7 +2,7 @@ GOVULNCHECK_VERSION ?= v1.7.0
 ACTIONLINT_VERSION ?= v1.7.12
 GITLEAKS_VERSION ?= v8.30.1
 
-.PHONY: setup setup-hooks fmt-check lint test ci-local vet race deps-check secret-check vuln-check workflow-check fuzz-smoke generate-check build frontend-build frontend-check frontend-test frontend-dev image docker-smoke accessibility-smoke browser-smoke browser-regression webmcp-smoke starter-webmcp-smoke scaffold-smoke scaffold-generate-smoke scaffold-preflight scaffold-preflight-quick scaffold-frontend-check verify test-unit test-postgres test-postgres-routing logger-injection commit-msg-hook submitbutton-check migration-history-check
+.PHONY: setup setup-hooks fmt-check lint test ci-local vet race deps-check secret-check vuln-check workflow-check fuzz-smoke generate-check build frontend-build frontend-check frontend-test frontend-dev image docker-smoke accessibility-smoke browser-smoke browser-regression browser-regression-file browser-regression-assistant webmcp-smoke starter-webmcp-smoke scaffold-smoke scaffold-generate-smoke scaffold-preflight scaffold-preflight-quick scaffold-frontend-check verify test-unit test-postgres test-postgres-routing logger-injection commit-msg-hook submitbutton-check migration-history-check repo-reference-check test-wiring-check
 
 setup: setup-hooks
 	test -f .env || cp .env.example .env
@@ -32,6 +32,8 @@ test-unit: frontend-test
 	node --test scripts/pr-security-inventory.test.mjs
 	node --test scripts/webmcp-smoke.test.mjs
 	node --test scripts/table-browser-fixture.test.mjs
+	node --test scripts/browser-lock.test.mjs
+	node --test scripts/ui-sdk-verify.test.mjs scripts/visual-regression.test.mjs
 	node --test scripts/watch-ci.test.mjs scripts/watch-pr-checks.test.mjs scripts/diagnose-pr-checks.test.mjs scripts/pre-pr-check.test.mjs scripts/pre-push.test.mjs
 	sh scripts/test-postgres-routing.sh
 	sh scripts/test-compare-baselines.sh
@@ -43,10 +45,18 @@ test-postgres:
 test-postgres-routing:
 	sh scripts/test-postgres-routing.sh
 
-lint: fmt-check vet doc-links logger-injection commit-msg-hook migration-history-guard scaffold-preflight-quick frontend-check scaffold-frontend-check submitbutton-check
+lint: fmt-check vet doc-links logger-injection commit-msg-hook migration-history-guard scaffold-preflight-quick frontend-check scaffold-frontend-check submitbutton-check repo-reference-check test-wiring-check
 
 submitbutton-check:
 	./scripts/check-submitbutton-appform.sh
+
+repo-reference-check:
+	node --test scripts/check-repo-references.test.mjs
+	node scripts/check-repo-references.mjs
+
+test-wiring-check:
+	node --test scripts/check-test-wiring.test.mjs
+	node scripts/check-test-wiring.mjs
 
 migration-history-guard:
 	go test ./scripts/check-numeric-history
@@ -140,6 +150,13 @@ browser-smoke: accessibility-smoke webmcp-smoke starter-webmcp-smoke browser-reg
 
 browser-regression:
 	cd frontend && node --test --test-concurrency=1 ssr-regression.test.mjs ssr-regression-clients.test.mjs ssr-regression-finance.test.mjs ssr-regression-platform.test.mjs
+	cd frontend && bun test ./assistant-notes.integration.test.mjs
+
+browser-regression-file:
+	@test -n "$(FILE)" || { echo "FILE is required (browser regression test file)" >&2; exit 2; }
+	cd frontend && node --test --test-concurrency=1 "$(FILE)"
+
+browser-regression-assistant:
 	cd frontend && bun test ./assistant-notes.integration.test.mjs
 
 scaffold-preflight:

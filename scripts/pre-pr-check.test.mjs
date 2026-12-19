@@ -36,3 +36,28 @@ test("collects failures, refuses dirty trees, and reports successful checks", (t
   assert.match(result.stdout, /Not run: PostgreSQL/);
   assert.match(result.stdout, /check-current-pr-ux-review\.mjs --local --json/);
 });
+
+test("validates a supplied PR body file and reports its failure", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "pre-pr-body-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const fake = (name, content) => {
+    const path = join(dir, name);
+    writeFileSync(path, `#!/bin/sh\n${content}\n`);
+    chmodSync(path, 0o755);
+  };
+  fake("git", 'case "$1" in rev-parse) echo abc123;; status) :;; esac');
+  fake("make", 'exit 0');
+  const nodeCalls = join(dir, "node-calls");
+  fake("node", 'printf "%s" "$*" >> "$NODE_CALLS"\nprintf "\\n" >> "$NODE_CALLS"\n[ "$FAIL_NODE" != 1 ]');
+  const run = (env) => spawnSync("sh", [script], {
+    encoding: "utf8",
+    env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, NODE_CALLS: nodeCalls, PR_BODY_FILE: "/tmp/pr-body.md", ...env },
+  });
+  let result = run({});
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(readFileSync(nodeCalls, "utf8"), /scripts\/check-current-pr-ux-review\.mjs --local --body-file \/tmp\/pr-body\.md/);
+  assert.match(result.stdout, /PR UX review body validated/);
+  result = run({ FAIL_NODE: "1" });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /Failed checks:.*pr-ux-review/);
+});

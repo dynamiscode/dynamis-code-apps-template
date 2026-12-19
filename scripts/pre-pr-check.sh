@@ -21,7 +21,19 @@ for target in lint test-unit race deps-check workflow-check generate-check build
     failed="$failed $target"
   fi
 done
-printf '\nNot run: PostgreSQL, browser smoke, vulnerability, container, fuzz, CodeQL, and PR UX evidence; validate the PR body record with: node scripts/check-current-pr-ux-review.mjs --local --json; verify remaining checks in CI or run separately.\n'
+if [ -n "${PR_BODY_FILE:-}" ]; then
+  printf '\n=== PR UX review body ===\n'
+  if node scripts/check-current-pr-ux-review.mjs --local --body-file "$PR_BODY_FILE"; then
+    printf 'PR UX review body validated from %s.\n' "$PR_BODY_FILE"
+  else
+    failed="$failed pr-ux-review"
+  fi
+fi
+if [ -n "${PR_BODY_FILE:-}" ]; then
+  printf '\nNot run: PostgreSQL, browser smoke, vulnerability, container, fuzz, and CodeQL; verify remaining checks in CI or run separately.\n'
+else
+  printf '\nNot run: PostgreSQL, browser smoke, vulnerability, container, fuzz, CodeQL, and PR UX evidence; validate the PR body record with: node scripts/check-current-pr-ux-review.mjs --local --json; verify remaining checks in CI or run separately.\n'
+fi
 final_head=$(git rev-parse --verify HEAD) || exit 1
 status=$(git status --porcelain) || exit 1
 if [ "$final_head" != "$head" ] || [ -n "$status" ]; then

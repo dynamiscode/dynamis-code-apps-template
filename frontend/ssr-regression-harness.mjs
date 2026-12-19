@@ -6,13 +6,14 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
+import { acquireBrowserLock } from '../scripts/browser-lock.mjs'
 
 export const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 export const owner = 'playwright@example.com'
 export const password = 'playwright-password-123'
 export const credential = 'browser-fixture-service-secret'
 export const member = 'playwright-member@example.com'
-let temp, serverBinary, smtpBinary
+let temp, serverBinary, smtpBinary, releaseBrowserLock
 export let seedBinary
 export const state = { browser: undefined }
 const diagnosed = new WeakSet()
@@ -232,18 +233,30 @@ export async function nativeMode(context, page, mode, origin) {
 }
 
 export async function setupHarness() {
-  temp = await realpath(await mkdtemp(join(tmpdir(), 'ssr-js-')))
-  serverBinary = join(temp, 'server')
-  run('go', ['build', '-o', serverBinary, './cmd/server'])
-  seedBinary = join(temp, 'seed')
-  run('go', ['build', '-o', seedBinary, './internal/ssrtest/fixture'])
-  smtpBinary = join(temp, 'smtp')
-  run('go', ['build', '-o', smtpBinary, './internal/ssrtest/smtp'])
-  state.browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {})
+  releaseBrowserLock = acquireBrowserLock('browser-regression')
+  try {
+    temp = await realpath(await mkdtemp(join(tmpdir(), 'ssr-js-')))
+    serverBinary = join(temp, 'server')
+    run('go', ['build', '-o', serverBinary, './cmd/server'])
+    seedBinary = join(temp, 'seed')
+    run('go', ['build', '-o', seedBinary, './internal/ssrtest/fixture'])
+    smtpBinary = join(temp, 'smtp')
+    run('go', ['build', '-o', smtpBinary, './internal/ssrtest/smtp'])
+    state.browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {})
+  } catch (error) {
+    releaseBrowserLock?.()
+    releaseBrowserLock = undefined
+    throw error
+  }
 }
 
 export async function teardownHarness() {
-  await state.browser?.close()
-  state.browser = undefined
-  if (temp) await rm(temp, { recursive: true, force: true })
+  try {
+    await state.browser?.close()
+    state.browser = undefined
+    if (temp) await rm(temp, { recursive: true, force: true })
+  } finally {
+    releaseBrowserLock?.()
+    releaseBrowserLock = undefined
+  }
 }

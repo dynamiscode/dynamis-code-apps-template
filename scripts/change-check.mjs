@@ -59,7 +59,7 @@ try {
       const dir = dirname(path);
       if (!existsSync(join(root, dir))) broad = true;
       else packages.add(`./${dir}`);
-      if (/^(internal\/(uiapi|ssrtest|realtime)\/|cmd\/(server|browsersmoke|webmcpfixture)\/)/.test(path)) targets.add("browser-regression");
+      if (/^(internal\/(uiapi|ssrtest|realtime)\/|cmd\/(server|webmcpfixture)\/)/.test(path)) targets.add("browser-regression");
     } else {
       console.log(`Broad fallback for: ${JSON.stringify(path)}`);
       broad = true;
