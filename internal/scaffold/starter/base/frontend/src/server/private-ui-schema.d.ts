@@ -7766,6 +7766,7 @@ export interface components {
             canCreateBooking: boolean;
             canCreateGroup?: boolean;
             canCreateResource: boolean;
+            canReserveGroup?: boolean;
             canMoveBooking: boolean;
             canReadBookings: boolean;
             canReadHours: boolean;

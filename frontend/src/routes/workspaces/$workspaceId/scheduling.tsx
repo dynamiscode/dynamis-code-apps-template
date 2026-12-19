@@ -37,6 +37,7 @@ import type {
 } from '../../../server/private-ui-types'
 import { handleSchedulingCreate } from '../../../server/scheduling-form'
 import { loadGroupRoster } from '../../../server/group-scheduling'
+import { loadWorkspaceClients } from '../../../server/clients'
 import { GroupSessionCreate, GroupSessionDetail } from '../../../components/GroupSessionViews'
 import { withCommonLabels, useLabels, useLocale } from '../../../lib/locale'
 import { actionQueueReturn } from '../../../lib/action-queue-return'
@@ -140,8 +141,9 @@ export const Route = createFileRoute('/workspaces/$workspaceId/scheduling')({
     returnTo: z.string().optional().catch(undefined),
     groupResource: z.string().optional(),
     groupSession: z.string().optional(),
+    groupClientSearch: z.string().optional(),
   }),
-  loaderDeps: ({ search }) => ({ groupSession: search.groupSession }),
+  loaderDeps: ({ search }) => ({ groupSession: search.groupSession, groupClientSearch: search.groupClientSearch }),
   head: () => ({ meta: [{ title: 'Bookable resources' }] }),
   loader: async ({ params, context, deps }) => {
     const workspaceId = parseRouteId(params.workspaceId)
@@ -155,7 +157,9 @@ export const Route = createFileRoute('/workspaces/$workspaceId/scheduling')({
     }
     const visible = result.status === 'ok' && result.context.resources.some((resource) => resource.bookings.some((booking) => booking.id === deps.groupSession && booking.status === 'group'))
     const roster = visible && deps.groupSession ? await loadGroupRoster({ data: { workspaceId, bookingId: deps.groupSession } }) : null
-    return { ...result, roster }
+    const clients = visible && result.status === 'ok' && result.context.canReserveGroup && deps.groupClientSearch
+      ? await loadWorkspaceClients({ data: { workspaceId, q: deps.groupClientSearch, limit: 50 } }) : null
+    return { ...result, roster, clients }
   },
   pendingComponent: RoutePending,
   errorComponent: ({ error, reset }) => <RouteError title="Something went wrong" message={error instanceof Error && error.message ? error.message : 'Unable to load this page. Please try again.'} onReset={reset} />,
@@ -419,7 +423,7 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
   }
   if (search.groupSession) {
     if (!selectedSessionResource || !selectedSession || !('roster' in loaderData) || !loaderData.roster) return <InvalidIdScreen title={labels.denied} body={labels.deniedBody} />
-    return <GroupSessionDetail base={base} csrf={csrf} zone={zone} resource={selectedSessionResource} booking={selectedSession} roster={loaderData.roster} canUpdate={Boolean(context?.canUpdateBooking)} />
+    return <GroupSessionDetail base={base} csrf={csrf} zone={zone} resource={selectedSessionResource} booking={selectedSession} roster={loaderData.roster} canUpdate={Boolean(enabled && context?.canUpdateBooking)} canReserve={Boolean(enabled && context?.canReserveGroup)} resources={resources} clientSearch={search.groupClientSearch ?? ''} clients={'clients' in loaderData ? loaderData.clients : null} />
   }
 
   const memberOptions: ListData = [

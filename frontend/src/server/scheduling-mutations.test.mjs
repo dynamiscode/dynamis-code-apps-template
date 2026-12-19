@@ -33,6 +33,7 @@ mock.module('./private-ui', () => { const mocked = {
   clearSessionOn401: (response, clear) => { if (response?.status !== 401) return false; clear(); return true },
   privateUIFetch: async (request) => {
     calls.push(request)
+    if (request.method === 'GET' && request.path.endsWith('/roster')) return Response.json({ reservations: [{ id: 'reservation-1', clientId: 'client-1', clientName: 'Alex', status: 'confirmed' }] })
     if (request.method === 'GET') return Response.json(context)
     return postStatus === 200
       ? Response.json({ ok: true })
@@ -139,6 +140,38 @@ describe('native scheduling mutations', () => {
     const response = await handleSchedulingCreate(request([['intent', 'hours'], ['resource_id', 'resource-1'], ['weekday', '1'], ['start', '09:00']]), '1')
     expect(response.status).toBe(400)
     expect(posts()).toHaveLength(0)
+  })
+
+  test('reviews a session move and retains the original and target when full', async () => {
+    context.canReadBookings = true
+    context.timeZone = 'UTC'
+    context.resources = [{ id: 'room-1', name: 'Room', bookings: [
+      { id: 'source', status: 'group', entryName: 'Original', startLabel: '09:00', endLabel: '10:00', capacity: 2, confirmed: 1 },
+      { id: 'target', status: 'group', entryName: 'Target', startLabel: '11:00', endLabel: '12:00', capacity: 1, confirmed: 1 },
+    ] }]
+    const fields = { intent: 'group-review-move', booking_id: 'source', resource_id: 'room-1', reservation_id: 'reservation-1', target_booking_id: 'target', request_key: 'move-1' }
+    const review = await submit(fields)
+    expect(review.status).toBe(200)
+    const reviewHTML = await review.text()
+    expect(reviewHTML).toContain('Original')
+    expect(reviewHTML).toContain('Target')
+    expect(reviewHTML).toContain('Alex')
+    expect(posts()).toHaveLength(0)
+
+    postStatus = 409
+    problemCode = 'group-session-full'
+    const rejected = await submit({ ...fields, intent: 'group-move' })
+    expect(rejected.status).toBe(409)
+    const rejectedHTML = await rejected.text()
+    expect(rejectedHTML).toContain('This session is full.')
+    expect(rejectedHTML).toContain('Original')
+    expect(rejectedHTML).toContain('Target')
+    expect(rejectedHTML).toContain('name="target_booking_id" value="target"')
+    expect(JSON.parse(posts()[0].body)).toEqual({ targetBookingId: 'target', idempotencyKey: 'move-1' })
+    postStatus = 200
+    const saved = await submit({ ...fields, intent: 'group-move' })
+    expect(saved.status).toBe(303)
+    expect(saved.headers.get('location')).toBe('/workspaces/1/scheduling?saved=1&groupSession=target')
   })
 
   test('edits a resource and sends the selected member', async () => {

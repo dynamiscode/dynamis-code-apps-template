@@ -13990,6 +13990,9 @@
           "canCreateResource": {
             "type": "boolean"
           },
+          "canReserveGroup": {
+            "type": "boolean"
+          },
           "canMoveBooking": {
             "type": "boolean"
           },

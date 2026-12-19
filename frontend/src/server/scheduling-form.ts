@@ -50,6 +50,50 @@ export const handleSchedulingCreate = createServerOnlyFn(async (request: Request
     const ends = strings('end')
     let target: string
     let body: Record<string, unknown>
+    const groupOperation = intent.replace('group-review-', 'group-')
+    const isGroupReservation = ['group-reserve', 'group-cancel', 'group-move'].includes(groupOperation)
+    const reviewGroup = async (status = 200, message = ''): Promise<Response> => {
+      const spanish = localeFromHeader(request) === 'es'
+      const t = (en: string, es: string) => spanish ? es : en
+      const sourceResource = context.resources.find((item) => item.bookings.some((itemBooking) => itemBooking.id === bookingId && itemBooking.status === 'group'))
+      const source = sourceResource?.bookings.find((item) => item.id === bookingId)
+      const destinationResource = context.resources.find((item) => item.bookings.some((itemBooking) => itemBooking.id === value('target_booking_id') && itemBooking.status === 'group'))
+      const destination = destinationResource?.bookings.find((item) => item.id === value('target_booking_id'))
+      if (!sourceResource || !source || (groupOperation === 'group-move' && (!destination || !destinationResource || destination.id === source.id))) return fail(404, 'Session unavailable.')
+      let clientId = value('client_id')
+      let clientName = ''
+      try {
+        if (groupOperation === 'group-reserve') {
+          const response = await fetchAuthed({ session, origin: undefined, requestId }, { path: `/_internal/ui/v1/workspaces/${workspaceId}/clients/${encodeURIComponent(clientId)}/detail`, method: 'GET' })
+          if (clearSessionOn401(response, clearSessionCookies)) return loginRedirect(base, { 'Cache-Control': 'private, no-store' })
+          if (!response.ok) return fail(response.status, 'Client unavailable.')
+          const detail = await response.json() as { client: { id: string; displayName: string } }
+          clientId = detail.client.id
+          clientName = detail.client.displayName
+        } else {
+          const response = await fetchAuthed({ session, origin: undefined, requestId }, { path: `${path}/group-sessions/${booking}/roster`, method: 'GET' })
+          if (clearSessionOn401(response, clearSessionCookies)) return loginRedirect(base, { 'Cache-Control': 'private, no-store' })
+          if (!response.ok) return fail(response.status, 'Reservation unavailable.')
+          const roster = await response.json() as { reservations: { id: string; clientId: string; clientName: string; status: string }[] }
+          const reservation = roster.reservations.find((item) => item.id === value('reservation_id') && (item.status === 'confirmed' || Boolean(message)))
+          if (!reservation) return fail(404, 'Reservation unavailable.')
+          clientId = reservation.clientId
+          clientName = reservation.clientName
+        }
+      } catch { return fail(502, 'Unable to review the reservation. Try again.') }
+      const sessionSummary = (itemResource: typeof sourceResource, item: typeof source) => `<p><a href="${escapeHTML(`${base}?groupSession=${encodeURIComponent(item.id)}`)}">${escapeHTML(item.entryName)}</a> · ${escapeHTML(itemResource.name)} · ${escapeHTML(item.startLabel)}–${escapeHTML(item.endLabel)} · ${escapeHTML(context.timeZone)} · ${escapeHTML(t('Confirmed', 'Confirmadas'))}: ${item.confirmed ?? 0} / ${item.capacity ?? 0} · ${escapeHTML(t('Remaining places', 'Plazas disponibles'))}: ${(item.capacity ?? 0) - (item.confirmed ?? 0)}</p>`
+      const title = groupOperation === 'group-reserve' ? t('Review reservation', 'Revisar reserva') : groupOperation === 'group-cancel' ? t('Review cancellation', 'Revisar cancelación') : t('Review move', 'Revisar cambio')
+      const key = value('request_key') || crypto.randomUUID()
+      const fields = { csrf, intent: groupOperation, booking_id: bookingId, resource_id: sourceResource.id, reservation_id: value('reservation_id'), client_id: clientId, target_booking_id: value('target_booking_id'), courtesy: value('courtesy'), request_key: key, return_session: bookingId }
+      const hidden = Object.entries(fields).map(([name, current]) => hiddenField(name, current)).join('')
+      const clientLink = `${base.slice(0, -'/scheduling'.length)}/clients/${encodeURIComponent(clientId)}`
+      const summary = `<p>${escapeHTML(t('Client', 'Cliente'))}: <a href="${escapeHTML(clientLink)}">${escapeHTML(clientName)}</a></p><h2>${escapeHTML(groupOperation === 'group-move' ? t('Original session', 'Sesión original') : t('Session', 'Sesión'))}</h2>${sessionSummary(sourceResource, source)}${destination && destinationResource && groupOperation === 'group-move' ? `<h2>${escapeHTML(t('Target session', 'Sesión de destino'))}</h2>${sessionSummary(destinationResource, destination)}` : ''}${groupOperation === 'group-reserve' ? `<p>${escapeHTML(t('Complimentary session', 'Sesión de cortesía'))}: ${escapeHTML(value('courtesy') === '1' ? t('Yes', 'Sí') : t('No', 'No'))}</p>` : ''}`
+      return retryPage({ lang: spanish ? 'es' : 'en', title: escapeHTML(title), message: escapeHTML(message), content: `${summary}<form method="post" action="${escapeHTML(base)}">${hidden}<button type="submit">${escapeHTML(t('Confirm', 'Confirmar'))}</button></form>`, backLink: { href: escapeHTML(`${base}?groupSession=${encodeURIComponent(bookingId)}`), label: escapeHTML(t('Back to session', 'Volver a la sesión')) }, viewport: 'width=device-width,initial-scale=1', status, headers })
+    }
+    if (isGroupReservation) {
+      if (!context.schedulingEnabled || !context.canReadBookings || (groupOperation === 'group-reserve' ? !context.canReserveGroup : !context.canUpdateBooking)) return fail(403, 'Request denied.')
+      if (intent.startsWith('group-review-')) return reviewGroup()
+    }
     switch (intent) {
       case 'zone':
         if (!context.schedulingEnabled || !context.canUpdateTimeZone) return fail(403, 'Request denied.')
@@ -76,6 +120,18 @@ export const handleSchedulingCreate = createServerOnlyFn(async (request: Request
         if (!context.schedulingEnabled || !context.canCreateGroup) return fail(403, 'Request denied.')
         target = `${path}/${resource}/group-sessions`
         body = { entryId: value('entry_id'), start: value('start'), offset: value('offset'), capacity: Number(value('capacity')) }
+        break
+      case 'group-reserve':
+        target = `${path}/group-sessions/${booking}/reservations`
+        body = { clientId: value('client_id'), courtesy: value('courtesy') === '1', idempotencyKey: value('request_key') }
+        break
+      case 'group-cancel':
+        target = `${path}/group-sessions/${booking}/reservations/${encodeURIComponent(value('reservation_id'))}/cancel`
+        body = { idempotencyKey: value('request_key') }
+        break
+      case 'group-move':
+        target = `${path}/group-sessions/${booking}/reservations/${encodeURIComponent(value('reservation_id'))}/move`
+        body = { targetBookingId: value('target_booking_id'), idempotencyKey: value('request_key') }
         break
       case 'group-capacity':
         if (!context.schedulingEnabled || !context.canUpdateBooking) return fail(403, 'Request denied.')
@@ -145,7 +201,7 @@ export const handleSchedulingCreate = createServerOnlyFn(async (request: Request
       const response = await fetchAuthed({ session, origin: request.headers.get('origin') ?? undefined, requestId }, { path: target, method: 'POST', csrf, body: JSON.stringify(body) })
       if (clearSessionOn401(response, clearSessionCookies)) return loginRedirect(base, { 'Cache-Control': 'private, no-store' })
       if (response.ok) {
-        const session = value('return_session')
+        const session = intent === 'group-move' ? value('target_booking_id') : value('return_session')
         if (session) savedParams.set('groupSession', session)
         return redirect(`${base}?${savedParams}`)
       }
@@ -158,6 +214,7 @@ export const handleSchedulingCreate = createServerOnlyFn(async (request: Request
         'group-invalid': t('Enter a capacity from 1 to 10,000 and a valid service.', 'Introduce una capacidad de 1 a 10.000 y un servicio válido.'),
         'group-occupied': t('Capacity cannot be below confirmed reservations.', 'La capacidad no puede ser menor que las reservas confirmadas.'),
         'group-session-full': t('This session is full.', 'Esta sesión está completa.'),
+        'idempotency-conflict': t('This request key was already used for a different change. Start again from the session.', 'Esta clave de solicitud ya se utilizó para otro cambio. Vuelve a empezar desde la sesión.'),
         'group-already-reserved': t('The client already has an active reservation for this session.', 'El cliente ya tiene una reserva activa para esta sesión.'),
         'courtesy-held': t('The client already holds a complimentary session reservation.', 'El cliente ya tiene una reserva de sesión de cortesía.'),
         'courtesy-used': t('The client already used the complimentary session.', 'El cliente ya utilizó la sesión de cortesía.'),
@@ -172,9 +229,11 @@ export const handleSchedulingCreate = createServerOnlyFn(async (request: Request
         'scheduling-invalid-hours': t('Enter valid, non-overlapping ranges.', 'Introduce intervalos válidos que no se superpongan.'),
         'scheduling-invalid-zone': t('Enter a valid time zone.', 'Introduce una zona horaria válida.'),
       }
-      return retry(response.status, messages[problem?.code ?? ''] ?? t('Check the entered values and try again.', 'Comprueba los datos e inténtalo de nuevo.'))
+      const message = messages[problem?.code ?? ''] ?? t('Check the entered values and try again.', 'Comprueba los datos e inténtalo de nuevo.')
+      return isGroupReservation ? reviewGroup(response.status, message) : retry(response.status, message)
     } catch {
-      return retry(502, t('The scheduling request could not be completed. Try again.', 'La solicitud de agenda no se pudo completar. Inténtalo de nuevo.'))
+      const message = t('The scheduling request could not be completed. Try again.', 'La solicitud de agenda no se pudo completar. Inténtalo de nuevo.')
+      return isGroupReservation ? reviewGroup(502, message) : retry(502, message)
     }
   }
   if (!context.schedulingEnabled || !context.canCreateResource) return fail(403, 'You do not have permission to create a resource.')

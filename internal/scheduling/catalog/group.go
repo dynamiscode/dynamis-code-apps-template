@@ -43,6 +43,19 @@ func (s *Service) SetGroupCapacity(ctx context.Context, actor identity.Principal
 	if capacity < 1 || capacity > 10000 {
 		return ErrInvalidInput
 	}
+	for attempt := 0; ; attempt++ {
+		err := s.setGroupCapacityOnce(ctx, actor, workspace, booking, capacity)
+		var state interface{ SQLState() string }
+		if !errors.As(err, &state) || (state.SQLState() != "40001" && state.SQLState() != "40P01") || attempt == 2 {
+			return err
+		}
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+	}
+}
+
+func (s *Service) setGroupCapacityOnce(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, booking BookingID, capacity int) error {
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil {
 		return err

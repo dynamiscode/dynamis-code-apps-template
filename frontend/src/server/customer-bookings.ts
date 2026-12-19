@@ -5,7 +5,8 @@ import { csrfCookieName, privateUIFetch, publicOrigin, sessionCookieName } from 
 
 const workspaceSchema = z.object({ id: z.string(), name: z.string() })
 const bookingsSchema = z.object({
-  sessions: z.array(z.object({ id: z.string(), resourceId: z.string(), entryName: z.string(), start: z.string(), end: z.string(), capacity: z.number(), confirmed: z.number() })),
+  timeZone: z.string(),
+  sessions: z.array(z.object({ id: z.string(), resourceId: z.string(), resourceName: z.string(), entryName: z.string(), start: z.string(), end: z.string(), capacity: z.number(), confirmed: z.number() })),
   reservations: z.array(z.object({ id: z.string(), bookingId: z.string(), status: z.string(), courtesy: z.boolean(), attendance: z.string() })),
 })
 const courtesySchema = z.object({ status: z.enum(['available', 'reserved', 'used']), bookingId: z.string().optional(), reservationId: z.string().optional() })
@@ -33,7 +34,7 @@ export const loadCustomerBookings = createServerFn({ method: 'GET' })
     const bookings = bookingsSchema.safeParse(await bookingResponse.json())
     const courtesy = courtesySchema.safeParse(await courtesyResponse.json())
     if (!bookings.success || !courtesy.success) return { status: 'unavailable' as const }
-    return { status: 'ok' as const, workspaces: workspaces.data.workspaces, workspace, bookings: bookings.data, courtesy: courtesy.data, csrf: cookies[csrfCookieName] ?? '', idempotencyKey: crypto.randomUUID() }
+    return { status: 'ok' as const, workspaces: workspaces.data.workspaces, workspace, bookings: bookings.data, courtesy: courtesy.data, csrf: cookies[csrfCookieName] ?? '', idempotencyKey: crypto.randomUUID(), now: Date.now() }
   })
 
 export const handleCustomerBooking = createServerOnlyFn(async (request: Request): Promise<Response> => {
@@ -47,18 +48,32 @@ export const handleCustomerBooking = createServerOnlyFn(async (request: Request)
   const workspace = text('workspace')
   const booking = text('booking')
   const reservation = text('reservation')
+  const targetBookingId = text('targetBookingId')
   const operation = text('operation')
   const idempotencyKey = text('idempotencyKey')
-  if (!csrf || csrf !== cookies[csrfCookieName] || !workspace || !booking || !idempotencyKey || (operation !== 'reserve' && operation !== 'cancel') || (operation === 'cancel' && !reservation)) return new Response('Invalid request', { status: 400, headers })
+  if (!csrf || csrf !== cookies[csrfCookieName] || !workspace || !booking || !idempotencyKey || (operation !== 'reserve' && operation !== 'cancel' && operation !== 'move') || (operation !== 'reserve' && !reservation) || (operation === 'move' && !targetBookingId)) return new Response('Invalid request', { status: 400, headers })
   const base = `/_internal/ui/v1/workspaces/${encodeURIComponent(workspace)}/customer/bookings/${encodeURIComponent(booking)}/reservations`
-  const path = operation === 'cancel' ? `${base}/${encodeURIComponent(reservation)}/cancel` : base
+  const path = operation === 'reserve' ? base : `${base}/${encodeURIComponent(reservation)}/${operation === 'move' ? 'move' : 'cancel'}`
+  const draft = new URLSearchParams({ workspace, booking, operation, idempotencyKey })
+  if (reservation) draft.set('reservation', reservation)
+  if (targetBookingId) draft.set('targetBookingId', targetBookingId)
+  if (text('courtesy') === 'yes') draft.set('courtesy', 'yes')
   let response: Response
   try {
-    response = await privateUIFetch({ path, method: 'POST', session: cookies[sessionCookieName], csrf, origin: publicOrigin, requestId: getRequestHeader('x-request-id'), body: JSON.stringify(operation === 'cancel' ? { idempotencyKey } : { courtesy: text('courtesy') === 'yes', idempotencyKey }) })
+    response = await privateUIFetch({ path, method: 'POST', session: cookies[sessionCookieName], csrf, origin: publicOrigin, requestId: getRequestHeader('x-request-id'), body: JSON.stringify(operation === 'move' ? { targetBookingId, idempotencyKey } : operation === 'cancel' ? { idempotencyKey } : { courtesy: text('courtesy') === 'yes', idempotencyKey }) })
   } catch {
-    return new Response('The outcome could not be confirmed. Return to My bookings and check before trying again.', { status: 503, headers })
+    draft.set('error', 'unknown')
+    return new Response(null, { status: 303, headers: { ...headers, Location: `/my-bookings?${draft}` } })
   }
   if (response.status === 401) return new Response(null, { status: 303, headers: { ...headers, Location: '/login?return_to=%2Fmy-bookings' } })
-  const location = `/my-bookings?workspace=${encodeURIComponent(workspace)}${response.ok ? '&saved=1' : '&error=1'}`
-  return new Response(null, { status: 303, headers: { ...headers, Location: location } })
+  if (response.ok) {
+    const result = z.object({ id: z.string() }).safeParse(await response.json().catch(() => null))
+    const saved = new URLSearchParams({ workspace, saved: operation })
+    if (result.success) saved.set('reservation', result.data.id)
+    return new Response(null, { status: 303, headers: { ...headers, Location: `/my-bookings?${saved}` } })
+  }
+  const problem = await response.json().catch(() => null)
+  const code = z.object({ code: z.string() }).safeParse(problem)
+  draft.set('error', code.success ? code.data.code : 'failed')
+  return new Response(null, { status: 303, headers: { ...headers, Location: `/my-bookings?${draft}` } })
 })

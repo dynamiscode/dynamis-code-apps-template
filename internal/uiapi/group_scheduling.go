@@ -21,6 +21,7 @@ type groupSchedulingService interface {
 	ClientCourtesyStatus(context.Context, identity.Principal, identity.WorkspaceID, appclients.ClientID) (bookings.CourtesyStatus, error)
 	ReserveGroupSession(context.Context, identity.Principal, identity.WorkspaceID, bookings.BookingID, appclients.ClientID, bool, string) (bookings.GroupReservation, error)
 	CancelGroupReservation(context.Context, identity.Principal, identity.WorkspaceID, bookings.BookingID, bookings.GroupReservationID, string) (bookings.GroupReservation, error)
+	MoveGroupReservation(context.Context, identity.Principal, identity.WorkspaceID, bookings.BookingID, bookings.BookingID, bookings.GroupReservationID, string) (bookings.GroupReservation, error)
 	RecordGroupAttendance(context.Context, identity.Principal, identity.WorkspaceID, bookings.BookingID, bookings.GroupReservationID, string, string) (bookings.GroupReservation, error)
 	CorrectGroupAttendance(context.Context, identity.Principal, identity.WorkspaceID, bookings.BookingID, bookings.GroupReservationID, string, string, string) (bookings.GroupReservation, error)
 	CustomerWorkspaces(context.Context, identity.UserID) ([]bookings.CustomerWorkspace, error)
@@ -28,6 +29,7 @@ type groupSchedulingService interface {
 	CustomerCourtesy(context.Context, identity.UserID, identity.WorkspaceID) (bookings.CourtesyStatus, error)
 	CustomerReserve(context.Context, identity.UserID, identity.WorkspaceID, bookings.BookingID, bool, string) (bookings.GroupReservation, error)
 	CustomerCancel(context.Context, identity.UserID, identity.WorkspaceID, bookings.BookingID, bookings.GroupReservationID, string) (bookings.GroupReservation, error)
+	CustomerMove(context.Context, identity.UserID, identity.WorkspaceID, bookings.BookingID, bookings.BookingID, bookings.GroupReservationID, string) (bookings.GroupReservation, error)
 }
 
 func WithGroupScheduling(service groupSchedulingService) Option {
@@ -255,6 +257,31 @@ func (h *Handler) cancelGroupReservation(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	reservation, err := h.groupScheduling.CancelGroupReservation(r.Context(), actor, workspace, bookings.ParseBookingID(r.PathValue("bookingId")), id, input.IdempotencyKey)
+	if err != nil {
+		h.groupProblem(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, reservation)
+}
+
+func (h *Handler) moveGroupReservation(w http.ResponseWriter, r *http.Request) {
+	actor, workspace, ok := h.schedulingMutationActor(w, r, permissionBookingsUpdate)
+	if !ok {
+		return
+	}
+	id, err := bookings.ParseGroupReservationID(r.PathValue("reservationId"))
+	if err != nil {
+		writeProblem(w, http.StatusNotFound, "scheduling-not-found", "The requested reservation was not found.", requestID(r))
+		return
+	}
+	var input struct {
+		TargetBookingID string `json:"targetBookingId"`
+		IdempotencyKey  string `json:"idempotencyKey"`
+	}
+	if !decodeSchedulingBody(w, r, &input) {
+		return
+	}
+	reservation, err := h.groupScheduling.MoveGroupReservation(r.Context(), actor, workspace, bookings.ParseBookingID(r.PathValue("bookingId")), bookings.ParseBookingID(input.TargetBookingID), id, input.IdempotencyKey)
 	if err != nil {
 		h.groupProblem(w, r, err)
 		return
