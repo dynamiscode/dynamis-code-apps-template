@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strconv"
 	"sync"
 	"testing"
 
@@ -121,6 +122,29 @@ func testPurchase(t *testing.T, db *sql.DB, driver config.DatabaseDriver) {
 	if err != nil || paid.AccountMovementID == 0 || paid.Stock.Quantity != 7 || paid.Reference != "" {
 		t.Fatalf("immediate without reference: %+v %v", paid, err)
 	}
+	ordinary, err := fs.CreatePayable(ctx, actor, owner.WorkspaceID, finance.PayableInput{SupplierID: supplier.ID, Amount: "1.00", Currency: "USD", Locale: "en", EffectiveOn: "2021-01-01", DueOn: "2021-01-31", Reason: "Backdated", CategoryID: category.ID.String(), OperationKey: "ordinary-expense"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Classify all three bills to prove purchase links, not missing classification, exclude inventory.
+	if _, err = db.ExecContext(ctx, `UPDATE finance_payables SET classification='fixed' WHERE workspace_id=$1 AND id IN ($2,$3,$4)`, owner.WorkspaceID, ordinary.ID, first.PayableID, paid.PayableID); err != nil {
+		t.Fatal(err)
+	}
+	checkExpenses := func(date string, payableTotal int64) {
+		t.Helper()
+		report, e := fs.Report(ctx, actor, owner.WorkspaceID, date)
+		if e != nil {
+			t.Fatalf("position %s: %v", date, e)
+		}
+		if len(report.Currencies) != 1 || report.Currencies[0].Payables.AmountMinor != payableTotal || len(report.Currencies[0].Expenses) != 1 {
+			t.Fatalf("position %s: %+v", date, report)
+		}
+		expense := report.Currencies[0].Expenses[0]
+		if expense.Classification != "fixed" || expense.RegisteredMinor != 100 || expense.PaidMinor != 0 || expense.OutstandingMinor != 100 || len(expense.Sources) != 1 || expense.Sources[0].ID != strconv.FormatInt(ordinary.ID, 10) {
+			t.Fatalf("purchase recognized as expense on %s: %+v", date, expense)
+		}
+	}
+	checkExpenses("2021-01-01", 350)
 	history, err := s.PurchaseHistory(ctx, actor, owner.WorkspaceID, entry)
 	if err != nil || len(history) != 2 || history[0].ID != paid.ID || history[0].AccountID != account.ID || history[0].SupplierName != "Supplier" || history[1].ID != first.ID || history[1].UnitCostMinor != 125 {
 		t.Fatalf("purchase history: %+v %v", history, err)
@@ -142,6 +166,7 @@ func testPurchase(t *testing.T, db *sql.DB, driver config.DatabaseDriver) {
 	if err != nil || settled.OutstandingMinor != 0 {
 		t.Fatalf("pay credit purchase: %+v %v", settled, err)
 	}
+	checkExpenses("2021-01-02", 100)
 	afterPayment, _, err := s.Get(ctx, actor, owner.WorkspaceID, entry)
 	if err != nil || afterPayment.Quantity != paid.Stock.Quantity || afterPayment.Revision != paid.Stock.Revision {
 		t.Fatalf("stock after bill payment: %+v %v", afterPayment, err)
