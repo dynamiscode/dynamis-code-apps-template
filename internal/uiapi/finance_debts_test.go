@@ -2,6 +2,7 @@ package uiapi
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -12,11 +13,27 @@ import (
 
 	"example.com/dynamis-code/apps-template/internal/finance"
 	"example.com/dynamis-code/apps-template/internal/identity"
+	"example.com/dynamis-code/apps-template/internal/platform/config"
+	"example.com/dynamis-code/apps-template/internal/platform/testdb"
 )
 
 func TestDebtRESTExactRepayment(t *testing.T) {
-	ctx := context.Background()
 	auth, db := testIdentity(t)
+	testDebtRESTExactRepayment(t, auth, db)
+}
+
+func TestDebtRESTExactRepaymentPostgres(t *testing.T) {
+	db := testdb.Postgres(t)
+	auth, err := identity.NewService(db, config.Postgres)
+	if err != nil {
+		t.Fatal(err)
+	}
+	testDebtRESTExactRepayment(t, auth, db)
+}
+
+func testDebtRESTExactRepayment(t *testing.T, auth *identity.Service, db *sql.DB) {
+	t.Helper()
+	ctx := context.Background()
 	owner, err := auth.BootstrapFirstOwner(ctx, identity.BootstrapInput{Email: "debt-rest@example.com", Password: "long-enough-password", WorkspaceName: "Debt"}, identity.AuditContext{})
 	if err != nil {
 		t.Fatal(err)
