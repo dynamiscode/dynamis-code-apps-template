@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"math/big"
 	"strings"
 	"time"
 
@@ -35,6 +36,95 @@ type CardCreateInput struct {
 type CardCorrectionInput struct {
 	Amount, Locale, EffectiveOn, Reason, OperationKey string
 	Revision                                          int64
+}
+
+type CardCorrectionPreview struct {
+	Revision, Original, CurrentRecorded, ProposedRecorded, Delta, BeforeEffective, AfterEffective int64
+	Currency, EffectiveOn                                                                         string
+}
+
+func validateCardCorrection(id int64, input *CardCorrectionInput) error {
+	input.Reason = strings.TrimSpace(input.Reason)
+	input.OperationKey = strings.TrimSpace(input.OperationKey)
+	if id <= 0 || input.Revision <= 0 || !validReceivableDate(input.EffectiveOn) || input.Reason == "" || !validText(input.Reason, 1000) || input.OperationKey == "" || !validText(input.OperationKey, 200) {
+		return ErrInvalidInput
+	}
+	return nil
+}
+
+func cardCorrectionCalculation(ctx context.Context, tx *sql.Tx, workspace identity.WorkspaceID, card Card, input CardCorrectionInput, amount int64) (CardCorrectionPreview, error) {
+	if card.Revision != input.Revision {
+		return CardCorrectionPreview{}, ErrConflict
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT amount_minor,effective_on FROM finance_card_corrections WHERE workspace_id=$1 AND card_id=$2 ORDER BY effective_on,id`, workspace, card.ID)
+	if err != nil {
+		return CardCorrectionPreview{}, err
+	}
+	defer rows.Close()
+	total := big.NewInt(card.OpeningAmountMinor)
+	for rows.Next() {
+		var delta int64
+		var effectiveOn string
+		if err := rows.Scan(&delta, &effectiveOn); err != nil {
+			return CardCorrectionPreview{}, err
+		}
+		if effectiveOn > input.EffectiveOn {
+			return CardCorrectionPreview{}, ErrConflict
+		}
+		total.Add(total, big.NewInt(delta))
+	}
+	if err := rows.Err(); err != nil {
+		return CardCorrectionPreview{}, err
+	}
+	if !total.IsInt64() || total.Sign() < 0 {
+		return CardCorrectionPreview{}, ErrConflict
+	}
+	current := total.Int64()
+	if current == amount {
+		return CardCorrectionPreview{}, ErrInvalidInput
+	}
+	return CardCorrectionPreview{Revision: card.Revision, Original: card.OpeningAmountMinor, CurrentRecorded: current, ProposedRecorded: amount, Delta: amount - current, BeforeEffective: current, AfterEffective: amount, Currency: card.Currency, EffectiveOn: input.EffectiveOn}, nil
+}
+
+func (s *Service) PreviewCardCorrection(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, id int64, input CardCorrectionInput) (CardCorrectionPreview, error) {
+	if err := validateCardCorrection(id, &input); err != nil {
+		return CardCorrectionPreview{}, err
+	}
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
+	if err != nil {
+		return CardCorrectionPreview{}, err
+	}
+	defer tx.Rollback()
+	if err := s.cardAccess(ctx, tx, actor, workspace, "finance_accounts:read", "finance_accounts:update"); err != nil {
+		return CardCorrectionPreview{}, err
+	}
+	card, file, err := scanCard(tx.QueryRowContext(ctx, `SELECT `+cardFields+` FROM finance_cards WHERE workspace_id=$1 AND id=$2`, workspace, id))
+	if err != nil {
+		return CardCorrectionPreview{}, err
+	}
+	if err := s.cardEvidence(ctx, tx, actor, workspace, file); err != nil && !errors.Is(err, identity.ErrNotFound) {
+		return CardCorrectionPreview{}, err
+	}
+	amount, err := transactions.ParseAmount(input.Amount, card.Currency, input.Locale)
+	if err != nil || amount < 0 || input.EffectiveOn < card.OpeningOn {
+		return CardCorrectionPreview{}, ErrInvalidInput
+	}
+	var used int
+	err = tx.QueryRowContext(ctx, `SELECT 1 FROM finance_card_corrections WHERE workspace_id=$1 AND operation_key=$2`, workspace, input.OperationKey).Scan(&used)
+	if err == nil {
+		return CardCorrectionPreview{}, ErrConflict
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return CardCorrectionPreview{}, err
+	}
+	preview, err := cardCorrectionCalculation(ctx, tx, workspace, card, input, amount)
+	if err != nil {
+		return CardCorrectionPreview{}, err
+	}
+	if err := tx.Rollback(); err != nil {
+		return CardCorrectionPreview{}, err
+	}
+	return preview, nil
 }
 
 func cardHash(value any) string {
@@ -288,10 +378,8 @@ func (s *Service) createCard(ctx context.Context, actor identity.Principal, work
 }
 
 func (s *Service) CorrectCard(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, id int64, input CardCorrectionInput) error {
-	input.Reason = strings.TrimSpace(input.Reason)
-	input.OperationKey = strings.TrimSpace(input.OperationKey)
-	if id <= 0 || input.Revision <= 0 || !validReceivableDate(input.EffectiveOn) || input.Reason == "" || !validText(input.Reason, 1000) || input.OperationKey == "" || !validText(input.OperationKey, 200) {
-		return ErrInvalidInput
+	if err := validateCardCorrection(id, &input); err != nil {
+		return err
 	}
 	for attempt := 0; ; attempt++ {
 		err := s.correctCard(ctx, actor, workspace, id, input)
@@ -347,18 +435,11 @@ func (s *Service) correctCard(ctx context.Context, actor identity.Principal, wor
 	if !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
-	if locked != input.Revision {
-		return ErrConflict
-	}
-	var total int64
-	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(SUM(amount_minor),0) FROM finance_card_corrections WHERE workspace_id=$1 AND card_id=$2`, workspace, id).Scan(&total); err != nil {
+	preview, err := cardCorrectionCalculation(ctx, tx, workspace, card, input, amount)
+	if err != nil {
 		return err
 	}
-	current := card.OpeningAmountMinor + total
-	if current == amount {
-		return ErrInvalidInput
-	}
-	delta := amount - current
+	delta := preview.Delta
 	now := time.Now().UTC()
 	_, err = tx.ExecContext(ctx, `INSERT INTO finance_card_corrections(workspace_id,card_id,amount_minor,effective_on,reason,created_by,created_at,operation_key,request_hash) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`, workspace, id, delta, input.EffectiveOn, input.Reason, actor.UserID, now.Format(time.RFC3339Nano), input.OperationKey, hash)
 	if err != nil {

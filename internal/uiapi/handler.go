@@ -377,6 +377,7 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/finance/cards", h.createFinanceCard)
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/finance/cards/{cardId}", h.financeCardDetail)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/finance/cards/{cardId}/corrections", h.correctFinanceCard)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/finance/cards/{cardId}/corrections/preview", h.previewFinanceCardCorrection)
 	}
 	if h.financeAccounts != nil {
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/finance/accounts", h.financeAccountsContext)

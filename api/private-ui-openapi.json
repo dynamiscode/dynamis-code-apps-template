@@ -14506,6 +14506,29 @@
         "security": [{"ServiceCredential": [], "SessionCookie": []}]
       }
     },
+    "/workspaces/{workspaceId}/finance/cards/{cardId}/corrections/preview": {
+      "post": {
+        "operationId": "previewFinanceCardCorrection",
+        "parameters": [
+          {"in": "path", "name": "workspaceId", "required": true, "schema": {"type": "integer"}},
+          {"in": "path", "name": "cardId", "required": true, "schema": {"type": "string"}},
+          {"in": "header", "name": "Origin", "required": true, "schema": {"type": "string"}},
+          {"in": "header", "name": "X-CSRF-Token", "required": true, "schema": {"type": "string"}}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["amount", "locale", "effectiveOn", "reason", "operationKey", "revision"], "properties": {"amount": {"type": "string"}, "locale": {"type": "string"}, "effectiveOn": {"type": "string", "format": "date"}, "reason": {"type": "string"}, "operationKey": {"type": "string"}, "revision": {"type": "integer", "format": "int64"}}}}}},
+        "responses": {
+          "200": {"description": "Correction preview; totals include recorded corrections, while effective amounts apply on the submitted date", "content": {"application/json": {"schema": {"type": "object", "required": ["revision", "original", "currentRecorded", "proposedRecorded", "delta", "beforeEffective", "afterEffective", "currency", "effectiveOn"], "properties": {"revision": {"type": "integer", "format": "int64"}, "original": {"type": "string"}, "currentRecorded": {"type": "string"}, "proposedRecorded": {"type": "string"}, "delta": {"type": "string"}, "beforeEffective": {"type": "string"}, "afterEffective": {"type": "string"}, "currency": {"type": "string"}, "effectiveOn": {"type": "string", "format": "date"}}}}}},
+          "400": {"$ref": "#/components/responses/Problem"},
+          "401": {"$ref": "#/components/responses/Problem"},
+          "403": {"$ref": "#/components/responses/Problem"},
+          "404": {"$ref": "#/components/responses/Problem"},
+          "409": {"$ref": "#/components/responses/Problem"},
+          "422": {"$ref": "#/components/responses/Problem"},
+          "500": {"$ref": "#/components/responses/Problem"}
+        },
+        "security": [{"ServiceCredential": [], "SessionCookie": []}]
+      }
+    },
     "/workspaces/{workspaceId}/finance/cards/{cardId}/corrections": {
       "post": {
         "operationId": "correctFinanceCard",

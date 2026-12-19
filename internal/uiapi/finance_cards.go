@@ -15,6 +15,7 @@ type financeCardService interface {
 	GetCard(context.Context, identity.Principal, identity.WorkspaceID, int64) (finance.Card, []finance.CardCorrection, error)
 	CreateCard(context.Context, identity.Principal, identity.WorkspaceID, finance.CardCreateInput) (finance.Card, error)
 	CorrectCard(context.Context, identity.Principal, identity.WorkspaceID, int64, finance.CardCorrectionInput) error
+	PreviewCardCorrection(context.Context, identity.Principal, identity.WorkspaceID, int64, finance.CardCorrectionInput) (finance.CardCorrectionPreview, error)
 }
 
 type financeCardView struct {
@@ -141,6 +142,34 @@ type financeCardCorrectionRequest struct {
 	Reason       string `json:"reason"`
 	OperationKey string `json:"operationKey"`
 	Revision     int64  `json:"revision"`
+}
+
+func (h *Handler) previewFinanceCardCorrection(w http.ResponseWriter, r *http.Request) {
+	_, actor, workspace, ok := h.txnMutationActor(w, r, "finance_accounts:update")
+	if !ok {
+		return
+	}
+	id, err := strconv.ParseInt(r.PathValue("cardId"), 10, 64)
+	if err != nil || id <= 0 {
+		h.financeError(w, r, identity.ErrNotFound)
+		return
+	}
+	var body financeCardCorrectionRequest
+	if !decodeTxnBody(w, r, &body) {
+		return
+	}
+	preview, err := h.financeCards.PreviewCardCorrection(r.Context(), actor, workspace, id, finance.CardCorrectionInput{Amount: body.Amount, Locale: body.Locale, EffectiveOn: body.EffectiveOn, Reason: body.Reason, OperationKey: body.OperationKey, Revision: body.Revision})
+	if err != nil {
+		h.financeError(w, r, err)
+		return
+	}
+	format := func(amount int64) string { return transactions.FormatAmount(amount, preview.Currency, body.Locale) }
+	writeJSON(w, http.StatusOK, map[string]any{
+		"revision": preview.Revision, "original": format(preview.Original),
+		"currentRecorded": format(preview.CurrentRecorded), "proposedRecorded": format(preview.ProposedRecorded),
+		"delta": format(preview.Delta), "beforeEffective": format(preview.BeforeEffective),
+		"afterEffective": format(preview.AfterEffective), "currency": preview.Currency, "effectiveOn": preview.EffectiveOn,
+	})
 }
 
 func (h *Handler) correctFinanceCard(w http.ResponseWriter, r *http.Request) {

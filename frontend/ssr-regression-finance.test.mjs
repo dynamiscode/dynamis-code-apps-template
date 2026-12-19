@@ -182,10 +182,51 @@ for (const app of ['root', 'generated-finance']) {
         await page.locator('#correction-amount').fill('30.00')
         await page.locator('#correction-date').fill('2024-01-02')
         await page.locator('#correction-reason').fill('Correct opening record')
-        await page.locator('button[value="review"]').click()
+        await page.locator('button[value="review"]').focus()
+        await page.keyboard.press('Enter')
         await wait(page, `document.body.textContent.includes('Review correction') && document.body.textContent.includes('30.00')`, 'correction review unavailable')
-        await page.locator('button[value="confirm"]').click()
+        for (const [label, amount] of [
+          ['Original opening liability', '25.00'],
+          ['Recorded opening component before correction (all recorded adjustments)', '25.00'],
+          ['Recorded opening component after correction (all recorded adjustments)', '30.00'],
+          ['Compensating adjustment', '5.00'],
+          ['Opening component before correction on the effective date', '25.00'],
+          ['Opening component after correction on the effective date', '30.00'],
+        ]) {
+          const text = await page.locator('dt').filter({ hasText: label }).locator('xpath=following-sibling::dd[1]').innerText()
+          assert.match(text, new RegExp(`(^|[^0-9])${amount.replace('.', '\\.')}([^0-9]|$)`), `${label} is incorrect`)
+          assert.match(text, /USD/, `${label} is missing its currency`)
+        }
+        assert.match(await page.locator('body').innerText(), /2024-01-02/)
+        assert.match(await page.locator('body').innerText(), /Correct opening record/)
+        await assertNoOverflow(page)
+        await page.setViewportSize({ width: 1280, height: 800 })
+        await assertNoOverflow(page)
+        await page.locator('button[value="edit"]').focus()
+        await page.keyboard.press('Enter')
+        assert.equal(await page.locator('input[name="amount"]').inputValue(), '30.00')
+        assert.equal(await page.locator('input[name="effectiveOn"]').inputValue(), '2024-01-02')
+        assert.equal(await page.locator('input[name="reason"]').inputValue(), 'Correct opening record')
+        await page.locator('button[value="review"]').click()
+        await page.locator('button[value="confirm"]').focus()
+        await page.keyboard.press('Enter')
         await wait(page, `document.body.textContent.includes('Correct opening record') && document.body.textContent.includes('Adjustment')`, 'correction was not recorded')
+        await page.setViewportSize({ width: 320, height: 800 })
+        await page.locator('#correction-amount').fill('27.00')
+        await page.locator('#correction-date').fill('2024-01-01')
+        await page.locator('#correction-reason').fill('Earlier draft')
+        await page.locator('button[value="review"]').click()
+        await wait(page, `document.body.textContent.includes('later-dated correction')`, 'later correction conflict was not explained')
+        assert.equal(await page.locator('input[name="amount"]').inputValue(), '27.00')
+        assert.equal(await page.locator('input[name="reason"]').inputValue(), 'Earlier draft')
+        assert.equal(await page.locator('button[value="confirm"]').count(), 0, 'conflicting preview allowed confirmation')
+        await page.locator('input[name="amount"]').fill('1.234')
+        await page.locator('input[name="effectiveOn"]').fill('2024-01-02')
+        await page.locator('button[value="review"]').click()
+        await wait(page, `document.body.textContent.includes('Check the amount')`, 'invalid amount was not rejected during review')
+        assert.equal(await page.locator('input[name="amount"]').inputValue(), '1.234')
+        assert.equal(await page.locator('button[value="confirm"]').count(), 0, 'invalid preview allowed confirmation')
+        await go(page, detail)
         await page.locator('#correction-amount').fill('35.00')
         await page.locator('#correction-date').fill('2024-01-05')
         await page.locator('#correction-reason').fill('Retained draft')
@@ -204,6 +245,7 @@ for (const app of ['root', 'generated-finance']) {
           assert.equal(await page.locator('input[name="amount"]').inputValue(), '35.00', 'stale correction lost its draft')
           await page.locator('button[value="review"]').click()
           await wait(page, `document.body.textContent.includes('Previous adjustments')`, 'current adjustments missing from review')
+          assert.match(await page.locator('dt').filter({ hasText: 'Compensating adjustment' }).locator('xpath=following-sibling::dd[1]').innerText(), /-.*5\.00/)
           await page.locator('button[value="confirm"]').click()
           await wait(page, `document.body.textContent.includes('Retained draft')`, 'recovered correction was not recorded')
         } finally {

@@ -109,6 +109,22 @@ func TestCardOpeningAndCorrections(t *testing.T) {
 	if err != nil || detail.EvidenceAvailable == nil || !*detail.EvidenceAvailable {
 		t.Fatalf("available evidence: %+v %v", detail, err)
 	}
+	evidenceCorrection := correction
+	evidenceCorrection.OperationKey = "correct-evidence-card"
+	token, err := auth.CreateAPIToken(ctx, actor, "finance only", []identity.Permission{"finance_accounts:read", "finance_accounts:update"}, nil, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	limited, err := auth.AuthenticateAPIToken(ctx, token.Secret, "finance_accounts:update", identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.PreviewCardCorrection(ctx, limited, owner.WorkspaceID, evidenceCard.ID, evidenceCorrection); !errors.Is(err, identity.ErrForbidden) {
+		t.Fatalf("preview with inaccessible evidence: %v", err)
+	}
+	if err := s.CorrectCard(ctx, limited, owner.WorkspaceID, evidenceCard.ID, evidenceCorrection); !errors.Is(err, identity.ErrForbidden) {
+		t.Fatalf("correction with inaccessible evidence: %v", err)
+	}
 	if _, err := db.ExecContext(ctx, `UPDATE files SET status='failed' WHERE workspace_id=$1 AND id=$2`, owner.WorkspaceID, fileID); err != nil {
 		t.Fatal(err)
 	}
@@ -120,8 +136,9 @@ func TestCardOpeningAndCorrections(t *testing.T) {
 	if err != nil || retry.ID != evidenceCard.ID {
 		t.Fatalf("retry after evidence unavailable: %+v %v", retry, err)
 	}
-	evidenceCorrection := correction
-	evidenceCorrection.OperationKey = "correct-evidence-card"
+	if _, err := s.PreviewCardCorrection(ctx, actor, owner.WorkspaceID, evidenceCard.ID, evidenceCorrection); err != nil {
+		t.Fatalf("preview with unavailable evidence: %v", err)
+	}
 	if err := s.CorrectCard(ctx, actor, owner.WorkspaceID, evidenceCard.ID, evidenceCorrection); err != nil {
 		t.Fatalf("correction with unavailable evidence: %v", err)
 	}

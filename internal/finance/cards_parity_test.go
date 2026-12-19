@@ -150,6 +150,59 @@ func testCardParity(t *testing.T, db *sql.DB, driver config.DatabaseDriver) {
 			t.Fatalf("card audit identity: created=%d corrected=%d err=%v", created, corrected, err)
 		}
 	}
+
+	maxInput := input
+	maxInput.Amount = "92233720368547758.07"
+	maxInput.OperationKey = "card-max"
+	maxCard, err := s.CreateCard(ctx, actor, owner.WorkspaceID, maxInput)
+	if err != nil {
+		t.Fatal(err)
+	}
+	future := CardCorrectionInput{Amount: "0", Locale: "en", EffectiveOn: "2099-01-01", Reason: "Future", Revision: 1, OperationKey: "max-future"}
+	preview, err := s.PreviewCardCorrection(ctx, actor, owner.WorkspaceID, maxCard.ID, future)
+	if err != nil || preview.Original != 9223372036854775807 || preview.Delta != -9223372036854775807 || preview.BeforeEffective != preview.Original || preview.AfterEffective != 0 {
+		t.Fatalf("future preview: %+v %v", preview, err)
+	}
+	before, historyBefore, err := s.GetCard(ctx, actor, owner.WorkspaceID, maxCard.ID)
+	if err != nil || before.Revision != 1 || len(historyBefore) != 0 {
+		t.Fatalf("preview mutated state: %+v %+v %v", before, historyBefore, err)
+	}
+	if err := s.CorrectCard(ctx, actor, owner.WorkspaceID, maxCard.ID, future); err != nil {
+		t.Fatal(err)
+	}
+	after, historyAfter, err := s.GetCard(ctx, actor, owner.WorkspaceID, maxCard.ID)
+	if err != nil || after.Revision != 2 || len(historyAfter) != 1 || historyAfter[0].AmountMinor != preview.Delta || historyAfter[0].EffectiveOn != preview.EffectiveOn {
+		t.Fatalf("preview differs from commit: %+v %+v %v", after, historyAfter, err)
+	}
+	backdated := CardCorrectionInput{Amount: "1", Locale: "en", EffectiveOn: "2021-01-01", Reason: "Backdated", Revision: 2, OperationKey: "max-backdated"}
+	if _, err := s.PreviewCardCorrection(ctx, actor, owner.WorkspaceID, maxCard.ID, backdated); !errors.Is(err, ErrConflict) {
+		t.Fatalf("backdated preview did not fail closed: %v", err)
+	}
+	if err := s.CorrectCard(ctx, actor, owner.WorkspaceID, maxCard.ID, backdated); !errors.Is(err, ErrConflict) {
+		t.Fatalf("backdated commit did not fail closed: %v", err)
+	}
+	backdated.EffectiveOn = "2099-01-01"
+	preview, err = s.PreviewCardCorrection(ctx, actor, owner.WorkspaceID, maxCard.ID, backdated)
+	if err != nil || preview.BeforeEffective != 0 || preview.AfterEffective != 100 || preview.Delta != 100 {
+		t.Fatalf("same-date preview: %+v %v", preview, err)
+	}
+	if err := s.CorrectCard(ctx, actor, owner.WorkspaceID, maxCard.ID, backdated); err != nil {
+		t.Fatal(err)
+	}
+	_, historyAfter, err = s.GetCard(ctx, actor, owner.WorkspaceID, maxCard.ID)
+	if err != nil || len(historyAfter) != 2 || historyAfter[1].AmountMinor != preview.Delta {
+		t.Fatalf("same-date commit differs: %+v %v", historyAfter, err)
+	}
+	stale := CardCorrectionInput{Amount: "2", Locale: "en", EffectiveOn: "2100-01-01", Reason: "Stale", Revision: 2, OperationKey: "stale"}
+	if _, err := s.PreviewCardCorrection(ctx, actor, owner.WorkspaceID, maxCard.ID, stale); !errors.Is(err, ErrConflict) {
+		t.Fatalf("stale preview: %v", err)
+	}
+	if err := s.CorrectCard(ctx, actor, owner.WorkspaceID, maxCard.ID, stale); !errors.Is(err, ErrConflict) {
+		t.Fatalf("stale commit: %v", err)
+	}
+	if _, err := s.PreviewCardCorrection(ctx, otherActor, other, maxCard.ID, stale); !errors.Is(err, identity.ErrNotFound) {
+		t.Fatalf("cross-workspace preview: %v", err)
+	}
 }
 
 func assertCardAuditCount(t *testing.T, db *sql.DB, workspace identity.WorkspaceID, want int) {

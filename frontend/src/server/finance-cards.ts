@@ -1,5 +1,6 @@
 import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
 import { getCookies } from '@tanstack/react-start/server'
+import { z } from 'zod'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 import { csrfCookieName, fetchAuthed, loadAuthedGet, sessionCookieName } from './private-ui'
@@ -74,7 +75,20 @@ export const handleCardForm = createServerOnlyFn(async (request: Request, worksp
     if (cardId ? !('canCorrect' in data && data.canCorrect) : !('canCreate' in data && data.canCreate)) return edit(t('You do not have permission to save this card. Your draft is retained.', 'No tienes permiso para guardar esta tarjeta. Se conserva el borrador.'), 403)
     if ('card' in data) {
       form.set('revision', String(data.card.revision))
-      current = `<p>${t('Card', 'Tarjeta')}: ${escapeHTML(data.card.name)}. ${t('Original opening liability', 'Deuda inicial original')}: ${escapeHTML(data.card.openingAmount)}.</p><p>${t('Previous adjustments', 'Ajustes anteriores')}: ${data.corrections.length ? data.corrections.map(item => `${escapeHTML(item.effectiveOn)}: ${escapeHTML(item.amount)}`).join('; ') : t('None', 'Ninguno')}.</p>`
+      const previewResponse = await fetchAuthed(auth, { path: `${api}/corrections/preview`, method: 'POST', csrf, body: JSON.stringify({ amount: value('amount'), locale: value('locale'), effectiveOn: value('effectiveOn'), reason: value('reason'), operationKey: value('operationKey'), revision: data.card.revision }) })
+      if (!previewResponse.ok) return edit(previewResponse.status === 409 ? t('The card changed or a later-dated correction exists. Review the card and choose a date on or after its latest correction before retrying.', 'La tarjeta cambió o existe una corrección posterior. Revisa la tarjeta y elige una fecha igual o posterior a su última corrección antes de reintentar.') : previewResponse.status === 422 ? t('Check the amount, date and required details. Your draft is retained.', 'Revisa el importe, la fecha y los datos requeridos. Se conserva el borrador.') : t('The correction preview is unavailable. Your draft is retained.', 'La vista previa de la corrección no está disponible. Se conserva el borrador.'), previewResponse.status)
+      const parsed = z.object({ revision: z.number().int(), original: z.string().min(1), currentRecorded: z.string().min(1), proposedRecorded: z.string().min(1), delta: z.string().min(1), beforeEffective: z.string().min(1), afterEffective: z.string().min(1), currency: z.string().min(1), effectiveOn: z.string().min(1) }).safeParse(await previewResponse.json())
+      if (!parsed.success || parsed.data.revision !== data.card.revision || parsed.data.effectiveOn !== value('effectiveOn') || parsed.data.currency !== data.card.currency) return edit(t('The correction preview is unavailable. Your draft is retained.', 'La vista previa de la corrección no está disponible. Se conserva el borrador.'), 502)
+      const preview = parsed.data
+      const previewRows = [
+        [t('Original opening liability', 'Deuda inicial original'), preview.original],
+        [t('Recorded opening component before correction (all recorded adjustments)', 'Componente inicial registrado antes de la corrección (todos los ajustes registrados)'), preview.currentRecorded],
+        [t('Recorded opening component after correction (all recorded adjustments)', 'Componente inicial registrado después de la corrección (todos los ajustes registrados)'), preview.proposedRecorded],
+        [t('Compensating adjustment', 'Ajuste compensatorio'), preview.delta],
+        [t('Opening component before correction on the effective date', 'Componente inicial antes de la corrección en la fecha efectiva'), preview.beforeEffective],
+        [t('Opening component after correction on the effective date', 'Componente inicial después de la corrección en la fecha efectiva'), preview.afterEffective],
+      ].map(([label, amount]) => `<dt>${escapeHTML(label)}</dt><dd>${escapeHTML(amount)}</dd>`).join('')
+      current = `<p>${t('Card', 'Tarjeta')}: ${escapeHTML(data.card.name)}</p><p>${t('Recorded totals include every recorded adjustment, including future-dated adjustments; they are not the balance as of today.', 'Los totales registrados incluyen todos los ajustes registrados, incluso los de fecha futura; no son el saldo a la fecha de hoy.')}</p><dl>${previewRows}</dl><p>${t('Previous adjustments', 'Ajustes anteriores')}: ${data.corrections.length ? data.corrections.map(item => `${escapeHTML(item.effectiveOn)}: ${escapeHTML(item.amount)}`).join('; ') : t('None', 'Ninguno')}.</p>`
     }
   } catch { return edit(t('Card details are unavailable. Your draft is retained.', 'Los datos de la tarjeta no están disponibles. Se conserva el borrador.'), 502) }
   const rows = (cardId ? [['amount', t('Corrected opening liability', 'Deuda inicial corregida')], ['effectiveOn', t('Effective date', 'Fecha efectiva')], ['reason', t('Reason', 'Motivo')]] : [['name', t('Name', 'Nombre')], ['currency', t('Currency', 'Moneda')], ['amount', t('Opening liability', 'Deuda inicial')], ['openingOn', t('Effective date', 'Fecha efectiva')], ['reference', t('Support reference', 'Referencia de respaldo')], ['reason', t('Reason', 'Motivo')], ['evidenceFileId', t('Evidence file ID', 'ID del archivo de evidencia')]]).map(([key, label]) => `<dt>${label}</dt><dd>${escapeHTML(value(key) || t('None', 'Ninguno'))}</dd>`).join('')
