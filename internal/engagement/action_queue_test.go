@@ -117,6 +117,32 @@ func TestActionQueue(t *testing.T) {
 			}
 		}
 	}
+	for _, zone := range []string{"Pacific/Kiritimati", "Pacific/Honolulu"} {
+		location, err := time.LoadLocation(zone)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.ExecContext(ctx, `UPDATE workspaces SET time_zone = ? WHERE id = ?`, zone, boot.WorkspaceID); err != nil {
+			t.Fatal(err)
+		}
+		localToday := time.Now().In(location).Format("2006-01-02")
+		p, err := svc.ListActionQueue(ctx, owner, boot.WorkspaceID, ActionQueueOptions{Filter: ActionQueueToday, Page: 1, Limit: 10})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var want []ID
+		for i, date := range dates[:2] {
+			if date == localToday {
+				want = append(want, ids[i])
+			}
+		}
+		if len(p.Entries) != len(want) || len(want) > 0 && p.Entries[0].EngagementID != want[0] {
+			t.Fatalf("today in %s: %+v, want %v", zone, p.Entries, want)
+		}
+	}
+	if _, err := db.ExecContext(ctx, `UPDATE workspaces SET time_zone = 'UTC' WHERE id = ?`, boot.WorkspaceID); err != nil {
+		t.Fatal(err)
+	}
 	first, err := svc.ListActionQueue(ctx, owner, boot.WorkspaceID, ActionQueueOptions{Page: 1, Limit: 1})
 	if err != nil || !first.HasMore || len(first.Entries) != 1 || first.Entries[0].EngagementID != ids[0] {
 		t.Fatalf("first: %+v %v", first, err)

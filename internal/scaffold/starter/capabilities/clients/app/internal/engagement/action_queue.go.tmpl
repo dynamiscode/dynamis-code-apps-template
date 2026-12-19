@@ -45,12 +45,29 @@ type ActionQueuePage struct {
 	HasMore bool
 }
 
-// ListActionQueue returns a bounded workspace-scoped page. Dates are evaluated in UTC once per call.
+// ListActionQueue returns a bounded workspace-scoped page using the workspace's local date.
 func (s *Service) ListActionQueue(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, options ActionQueueOptions) (ActionQueuePage, error) {
 	if options.Page < 1 || options.Page > 1000000 || options.Limit < 1 || options.Limit > 100 || (options.OwnerID != nil && *options.OwnerID < 0) {
 		return ActionQueuePage{}, ErrInvalidInput
 	}
-	today := time.Now().UTC().Format("2006-01-02")
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable, ReadOnly: true})
+	if err != nil {
+		return ActionQueuePage{}, err
+	}
+	defer tx.Rollback()
+	plan, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, "engagements:read")
+	if err != nil {
+		return ActionQueuePage{}, err
+	}
+	var zone string
+	if err := tx.QueryRowContext(ctx, database.Rebind(s.driver, `SELECT time_zone FROM workspaces WHERE id = ?`), workspaceID).Scan(&zone); err != nil {
+		return ActionQueuePage{}, err
+	}
+	location, err := time.LoadLocation(zone)
+	if err != nil {
+		return ActionQueuePage{}, err
+	}
+	today := time.Now().In(location).Format("2006-01-02")
 	condition := ""
 	args := []any{workspaceID}
 	switch options.Filter {
@@ -76,15 +93,6 @@ func (s *Service) ListActionQueue(ctx context.Context, actor identity.Principal,
 	table, extra, order := "engagement_next_actions", "a.version, 0, ''", "a.due_date, e.id"
 	if options.Filter == ActionQueueCompleted {
 		table, extra, order = "engagement_action_history", "e.action_version, a.id, a.created_at", "a.created_at DESC, a.id DESC"
-	}
-	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable, ReadOnly: true})
-	if err != nil {
-		return ActionQueuePage{}, err
-	}
-	defer tx.Rollback()
-	plan, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, "engagements:read")
-	if err != nil {
-		return ActionQueuePage{}, err
 	}
 	memberPlan, memberErr := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, identity.MembersRead)
 	readMembers := memberErr == nil && memberPlan.Allows(identity.ResourceAttributes{})
