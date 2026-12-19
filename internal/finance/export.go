@@ -130,6 +130,14 @@ func (s *Service) exportAccounts(ctx context.Context, tx *sql.Tx, actor identity
 		ReceivableRevision
 	}
 	history := []exportedReceivableRevision{}
+	type collectionRevision struct {
+		ReceivableID ReceivableID    `json:"receivableId"`
+		Revision     int64           `json:"revision"`
+		ExpectedOn   string          `json:"expectedOn"`
+		CreatedBy    identity.UserID `json:"createdBy"`
+		CreatedAt    string          `json:"createdAt"`
+	}
+	collections := []collectionRevision{}
 	type receivableAdjustment struct {
 		ReceivableID ReceivableID `json:"receivableId"`
 		Revision     int64        `json:"revision"`
@@ -194,6 +202,29 @@ func (s *Service) exportAccounts(ctx context.Context, tx *sql.Tx, actor identity
 			return nil, 0, err
 		}
 		total += len(history)
+		if total >= limit {
+			return nil, total, nil
+		}
+		rows, err = tx.QueryContext(ctx, `SELECT receivable_id, revision, expected_on, created_by, created_at FROM finance_receivable_collection_history h WHERE h.workspace_id = $1 AND EXISTS (SELECT 1 FROM finance_receivables r WHERE r.workspace_id=h.workspace_id AND r.id=h.receivable_id AND `+receivableVisible+`) ORDER BY receivable_id, revision LIMIT $7`, append(scope, limit-total)...)
+		if err != nil {
+			return nil, 0, err
+		}
+		for rows.Next() {
+			var value collectionRevision
+			if err := rows.Scan(&value.ReceivableID, &value.Revision, &value.ExpectedOn, &value.CreatedBy, &value.CreatedAt); err != nil {
+				rows.Close()
+				return nil, 0, err
+			}
+			collections = append(collections, value)
+		}
+		if err := rows.Err(); err != nil {
+			rows.Close()
+			return nil, 0, err
+		}
+		if err := rows.Close(); err != nil {
+			return nil, 0, err
+		}
+		total += len(collections)
 		if total >= limit {
 			return nil, total, nil
 		}
@@ -314,5 +345,5 @@ func (s *Service) exportAccounts(ctx context.Context, tx *sql.Tx, actor identity
 	if err := rows.Close(); err != nil {
 		return nil, 0, err
 	}
-	return map[string]any{"financeAccounts": accounts, "financeAccountMovements": movements, "financeAccountRevisions": revisions, "financeReceivables": receivables, "financeReceivableRevisions": history, "financeReceivableAdjustments": adjustments, "financeDirectMovements": direct, "financeReceiptAllocations": receipts, "financeTransfers": transfers}, total + len(transfers), nil
+	return map[string]any{"financeAccounts": accounts, "financeAccountMovements": movements, "financeAccountRevisions": revisions, "financeReceivables": receivables, "financeReceivableRevisions": history, "financeReceivableCollectionHistory": collections, "financeReceivableAdjustments": adjustments, "financeDirectMovements": direct, "financeReceiptAllocations": receipts, "financeTransfers": transfers}, total + len(transfers), nil
 }

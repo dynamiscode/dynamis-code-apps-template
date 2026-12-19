@@ -17,6 +17,8 @@ type receivableService interface {
  CreateReceivable(context.Context, identity.Principal, identity.WorkspaceID, finance.ReceivableInput) (finance.Receivable, error)
  CorrectReceivable(context.Context, identity.Principal, identity.WorkspaceID, finance.ReceivableID, finance.ReceivableCorrection) (finance.Receivable, error)
  CanCorrectReceivable(context.Context, identity.Principal, identity.WorkspaceID) (bool, error)
+ GetCollectionSchedule(context.Context, identity.Principal, identity.WorkspaceID, finance.ReceivableID) (finance.CollectionSchedule, error)
+ ScheduleCollection(context.Context, identity.Principal, identity.WorkspaceID, finance.ReceivableID, string, int64, string) error
 }
 func WithReceivables(s receivableService) Option { return func(h *Handler) { h.receivables = s } }
 

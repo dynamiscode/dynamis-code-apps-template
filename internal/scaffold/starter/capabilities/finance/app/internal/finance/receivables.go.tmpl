@@ -620,6 +620,14 @@ func (s *Service) correctReceivable(ctx context.Context, actor identity.Principa
 	if err := enabledReceivableCurrency(ctx, tx, workspace, input.Currency); err != nil {
 		return Receivable{}, err
 	}
+	var latestExpected sql.NullString
+	err = tx.QueryRowContext(ctx, `SELECT expected_on FROM finance_receivable_collection_history WHERE workspace_id=$1 AND receivable_id=$2 ORDER BY revision DESC LIMIT 1`, workspace, id).Scan(&latestExpected)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return Receivable{}, err
+	}
+	if latestExpected.Valid && input.IssueOn > latestExpected.String {
+		return Receivable{}, ErrConflict
+	}
 	result, err := tx.ExecContext(ctx, `UPDATE finance_receivables SET amount_minor=$1,currency=$2,issue_on=$3,due_on=$4,canceled=$5,revision=revision+1 WHERE workspace_id=$6 AND id=$7 AND revision=$8 AND canceled=FALSE`, amount, input.Currency, input.IssueOn, input.DueOn, input.Cancel, workspace, id, input.ExpectedRevision)
 	if err != nil {
 		return Receivable{}, err

@@ -9,6 +9,8 @@ import { receiptPath, type ReceiptContext } from './finance-receipts'
 export type Receivable = { id: string; clientId: number; engagementId: number | null; amount: string; currency: string; issueOn: string; dueOn: string; status: string; asOf: string; revision: number }
 type List = { receivables: Receivable[]; canRead: boolean; canCreate: boolean; locale: string; page: number; hasNext: boolean }
 type Detail = { receivable: Receivable; history: { revision: number; amountMinor: string; currency: string; issueOn: string; dueOn: string; reason: string; canceled: boolean; createdAt: string }[]; canUpdate: boolean; locale: string }
+export type CollectionSchedule = { expectedOn: string; revision: number; history: { expectedOn: string; revision: number; createdAt: string }[]; canUpdate: boolean }
+const collectionPath = (workspace: number, id: string) => `${base(workspace)}/${encodeURIComponent(id)}/collection`
 const base = (id: number) => `/_internal/ui/v1/workspaces/${id}/finance/receivables`
 export const loadReceivables = createServerFn({ method: 'GET' }).middleware([sessionMiddleware]).validator((input: { workspaceId: number; asOf: string; page: number; clientId?: string; engagementId?: string; status?: string }) => input).handler(async ({ data, context }) => {
  const query = new URLSearchParams({ asOf: data.asOf, page: String(data.page) })
@@ -22,10 +24,56 @@ export const loadReceivable = createServerFn({ method: 'GET' }).middleware([sess
  const result = await loadAuthedGet<Detail>(context, { path: `${base(data.workspaceId)}/${encodeURIComponent(data.id)}?${new URLSearchParams({asOf: data.asOf})}`, deniedStatuses: [403,404], errorMessage: 'Unable to load receivable' }, { onUnauthorized: () => clearSessionCookies() })
  if (result.status !== 'ok') return result
  const receipts = await loadAuthedGet<ReceiptContext>(context, { path: `${receiptPath(data.workspaceId, data.id)}?${new URLSearchParams({asOf:data.receiptMode ? '' : data.asOf,accountId:data.accountId})}`, deniedStatuses: [403,404], errorMessage: 'Unable to load receipts' }, { onUnauthorized: () => clearSessionCookies() })
+ const collection = await loadAuthedGet<CollectionSchedule>(context, { path: collectionPath(data.workspaceId, data.id), deniedStatuses: [403,404], errorMessage: 'Unable to load collection schedule' }, { onUnauthorized: () => clearSessionCookies() }).catch(() => null)
+ if (collection?.status === 'signed-out') return collection
  const accounts = data.receiptMode === 'select' ? await loadAuthedGet<{accounts:{id:string;name:string;currency:string}[];hasNext:boolean}>(context, {path:`/_internal/ui/v1/workspaces/${data.workspaceId}/finance/accounts?page=${data.accountPage}`,deniedStatuses:[403],errorMessage:'Unable to load accounts'}, {onUnauthorized:()=>clearSessionCookies()}) : null
  const methods = data.receiptMode === 'record' ? await loadAuthedGet<{methods:{id:string;name:string;enabled:boolean}[]}>(context, {path:`/_internal/ui/v1/workspaces/${data.workspaceId}/settings/transactions/payment-methods`,deniedStatuses:[403],errorMessage:'Unable to load payment methods'}, {onUnauthorized:()=>clearSessionCookies()}) : null
- return { status: 'ok' as const, data: result.data, receipts: receipts.status === 'ok' ? receipts.data : null, accounts:accounts?.status === 'ok' ? accounts.data : null, methods:methods?.status === 'ok' ? methods.data.methods : null, csrf: context.csrfCookie, operationKey: crypto.randomUUID() }
+ return { status: 'ok' as const, data: result.data, collection: collection?.status === 'ok' ? collection.data : null, receipts: receipts.status === 'ok' ? receipts.data : null, accounts:accounts?.status === 'ok' ? accounts.data : null, methods:methods?.status === 'ok' ? methods.data.methods : null, csrf: context.csrfCookie, operationKey: crypto.randomUUID() }
 })
+export const handleCollectionForm = createServerOnlyFn(async (request: Request, workspace: string, id: string): Promise<Response> => {
+ const workspaceId = parseWorkspaceParam(workspace, { safe: true })
+ const pathname = `/workspaces/${encodeURIComponent(workspace)}/finance/receivables/${encodeURIComponent(id)}`
+ const context = new URLSearchParams()
+ const search = new URL(request.url).searchParams
+ for (const key of ['asOf','clientId','engagementId','status','page']) { const entry = search.get(key); if (entry) context.set(key, entry) }
+ const path = `${pathname}${context.size ? `?${context}` : ''}`
+ const headers = { ...SECURITY_HEADERS, 'Cache-Control': 'private, no-store' }
+ const cookies = getCookies(); const session = cookies[sessionCookieName]
+ const signedOut = requireSessionRedirect({ session, returnTo: path, headers }); if (signedOut) return signedOut
+ if (workspaceId === null || !checkOrigin(request)) return new Response('Request denied.', { status: 403, headers })
+ let form: FormData; try { form = await request.formData() } catch { return new Response('Invalid request.', { status: 400, headers }) }
+ const value = (key: string) => { const entry = form.get(key); return typeof entry === 'string' ? entry : '' }
+ const csrf = value('csrf'); if (!csrf || csrf !== cookies[csrfCookieName]) return new Response('Request denied.', { status: 403, headers })
+ const es = value('locale') === 'es'; const t = (en: string, spanish: string) => es ? spanish : en
+ const auth = { session, origin: request.headers.get('origin') ?? undefined, requestId: request.headers.get('x-request-id') ?? undefined }
+ const retry = (status: number, message: string, options: { uncertain?: boolean; current?: CollectionSchedule; editable?: boolean } = {}) => {
+  const current = options.current
+  const editable = options.editable !== false
+  const key = options.uncertain ? value('operationKey') : crypto.randomUUID()
+  const revision = current ? String(current.revision) : value('revision')
+  const latest = current ? `<p>${t('Latest expected date','Última fecha prevista')}: ${escapeHTML(current.expectedOn || t('Not set','Sin fecha'))}</p>` : ''
+  const date = options.uncertain || !editable ? `${options.uncertain ? hiddenField('expectedOn',value('expectedOn')) : ''}<p>${t('Your proposed date','Tu fecha propuesta')}: ${escapeHTML(value('expectedOn'))}</p>` : `<label for="expectedOn">${t('Expected collection date','Fecha prevista de cobro')}</label><input id="expectedOn" name="expectedOn" type="date" required value="${escapeHTML(value('expectedOn'))}" aria-describedby="collection-error">`
+  const fields = ['csrf','locale'].map(name => hiddenField(name,value(name))).join('') + hiddenField('collectionAction','update') + hiddenField('operationKey',key) + hiddenField('revision',revision)
+  const formHTML = editable ? `<form method="post" action="${escapeHTML(path)}">${fields}${date}<button type="submit">${options.uncertain ? t('Retry save','Reintentar guardado') : t('Save expected date','Guardar fecha prevista')}</button></form>` : date
+  return retryPage({lang:es?'es':'en',title:t('Collection date not saved','Fecha de cobro no guardada'),content:`<p id="collection-error" role="alert">${escapeHTML(message)}</p>${latest}${formHTML}`,backLink:{href:path,label:t('Return to receivable','Volver a la cuenta por cobrar')},status,headers})
+ }
+ try {
+  const response = await fetchAuthed(auth,{path:collectionPath(workspaceId,id),method:'POST',csrf,body:JSON.stringify({expectedOn:value('expectedOn'),revision:Number(value('revision')),operationKey:value('operationKey')})})
+  if (response.ok) { context.set('saved','collection'); return new Response(null,{status:303,headers:{...headers,Location:`${pathname}?${context}`}}) }
+  if (response.status === 409) {
+   let current: Response
+   try { current = await fetchAuthed(auth,{path:collectionPath(workspaceId,id),method:'GET'}) } catch { return retry(409,t('The schedule changed or the operation conflicts. Your draft is preserved; return to the receivable to load the latest date.','El calendario cambió o la operación está en conflicto. Se conserva tu borrador; vuelve a la cuenta por cobrar para cargar la fecha actual.'),{editable:false}) }
+   if (!current.ok) return retry(409,t('The schedule changed or the operation conflicts. Your draft is preserved, but the latest date is unavailable.','El calendario cambió o la operación está en conflicto. Se conserva tu borrador, pero la fecha actual no está disponible.'),{editable:false})
+   let schedule: CollectionSchedule
+   try { schedule = await current.json() } catch { return retry(409,t('The schedule changed or the operation conflicts. Your draft is preserved, but the latest date is unavailable.','El calendario cambió o la operación está en conflicto. Se conserva tu borrador, pero la fecha actual no está disponible.'),{editable:false}) }
+   return retry(409,t('The schedule changed or the operation conflicts. Review the latest date and your draft before saving again.','El calendario cambió o la operación está en conflicto. Revisa la fecha actual y tu borrador antes de volver a guardar.'),{current:schedule,editable:schedule.canUpdate})
+  }
+  if (response.status >= 500) return retry(response.status,t('The result is unknown. Retry the same save to avoid duplicates.','Se desconoce el resultado. Reintenta el mismo guardado para evitar duplicados.'),{uncertain:true})
+  if (response.status === 401 || response.status === 403 || response.status === 404) return retry(response.status,t('You cannot update this collection schedule. Your draft is preserved.','No puedes actualizar este calendario de cobro. Se conserva tu borrador.'),{editable:false})
+  return retry(response.status,response.status === 422 ? t('Enter a valid expected collection date.','Introduce una fecha prevista de cobro válida.') : t('The date could not be saved. Your draft is preserved.','No se pudo guardar la fecha. Se conserva tu borrador.'))
+ } catch { return retry(502,t('The result is unknown. Retry the same save to avoid duplicates.','Se desconoce el resultado. Reintenta el mismo guardado para evitar duplicados.'),{uncertain:true}) }
+})
+
 export const handleReceivableForm = createServerOnlyFn(async (request: Request, workspace: string, id?: string): Promise<Response> => {
  const workspaceId = parseWorkspaceParam(workspace, { safe: true }); const list = `/workspaces/${encodeURIComponent(workspace)}/finance/receivables`; const path = id ? `${list}/${encodeURIComponent(id)}` : `${list}/new`; const headers = { ...SECURITY_HEADERS, 'Cache-Control': 'private, no-store' }
  const cookies = getCookies(); const session = cookies[sessionCookieName]; const signedOut = requireSessionRedirect({ session, returnTo: path, headers }); if (signedOut) return signedOut

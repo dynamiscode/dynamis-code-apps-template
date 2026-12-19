@@ -64,6 +64,23 @@ func TestReceivableRESTMoneyAndCSRF(t *testing.T) {
 		t.Fatalf("precision: %d %s", response.Code, response.Body.String())
 	}
 	detail := path + "/" + result.ID
+	collection := detail + "/collection"
+	schedule := `{"expectedOn":"2026-01-03","revision":0,"operationKey":"rest-schedule"}`
+	if response := send("POST", collection, schedule, ""); response.Code != http.StatusForbidden {
+		t.Fatalf("collection missing CSRF: %d", response.Code)
+	}
+	if response := send("POST", collection, strings.Replace(schedule, "2026-01-03", "2025-12-31", 1), session.CSRFSecret); response.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("collection invalid date: %d %s", response.Code, response.Body.String())
+	}
+	if response := send("POST", collection, schedule, session.CSRFSecret); response.Code != http.StatusOK {
+		t.Fatalf("schedule: %d %s", response.Code, response.Body.String())
+	}
+	if response := send("POST", collection, strings.Replace(schedule, "rest-schedule", "rest-stale", 1), session.CSRFSecret); response.Code != http.StatusConflict {
+		t.Fatalf("stale collection: %d %s", response.Code, response.Body.String())
+	}
+	if response := send("GET", collection, "", ""); response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"expectedOn":"2026-01-03"`) {
+		t.Fatalf("collection: %d %s", response.Code, response.Body.String())
+	}
 	correction := `{"amount":"90071992547409.93","currency":"USD","issueOn":"2026-01-01","dueOn":"2026-01-02","reason":"Correction","revision":1,"operationKey":"rest-correction"}`
 	for i := range 2 {
 		response := send("POST", detail, correction, session.CSRFSecret)
