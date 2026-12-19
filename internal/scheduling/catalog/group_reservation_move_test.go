@@ -9,6 +9,8 @@ import (
 
 	"example.com/dynamis-code/apps-template/internal/clients"
 	"example.com/dynamis-code/apps-template/internal/identity"
+	"example.com/dynamis-code/apps-template/internal/platform/config"
+	"example.com/dynamis-code/apps-template/internal/portability"
 )
 
 func TestGroupReservationMoveSQLite(t *testing.T) { testGroupReservationMove(t, newCourtesySQLite(t)) }
@@ -82,6 +84,35 @@ func testGroupReservationMove(t *testing.T, f *courtesyFixture) {
 	moves := section["schedulingReservationMoves"].([]exportGroupReservationMove)
 	if len(moves) != 1 || moves[0].ReservationID != reservation.ID || moves[0].FromBookingID != f.sessionA || moves[0].ToBookingID != f.sessionB {
 		t.Fatalf("move export: %+v", moves)
+	}
+}
+
+func TestGroupReservationExportLimitSQLite(t *testing.T) {
+	testGroupReservationExportLimit(t, newCourtesySQLite(t), config.SQLite)
+}
+
+func TestGroupReservationExportLimitPostgres(t *testing.T) {
+	testGroupReservationExportLimit(t, newCourtesyPostgres(t), config.Postgres)
+}
+
+func testGroupReservationExportLimit(t *testing.T, f *courtesyFixture, driver config.DatabaseDriver) {
+	t.Helper()
+	ctx := context.Background()
+	reservation := f.reserve(t, f.sessionA, f.client.ID, "export-limit")
+	exporter := portability.NewService(f.db, driver, f.auth, 1000, 4<<20, nil)
+	exporter.AddSource(GroupExportSource{Service: f.svc})
+	if _, err := exporter.Export(ctx, f.owner, f.workspace, identity.AuditContext{}); err != nil {
+		t.Fatalf("initial group export: %v", err)
+	}
+	id := mustReservationID(t, reservation.ID)
+	_, err := f.db.ExecContext(ctx, `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i < 1001)
+		INSERT INTO scheduling_reservation_moves (workspace_id, reservation_id, from_booking_id, to_booking_id, created_at)
+		SELECT $1, $2, $3, $4, '2026-10-01T12:00:00Z' FROM n`, f.workspace, id, f.sessionA, f.sessionB)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if partial, err := exporter.Export(ctx, f.owner, f.workspace, identity.AuditContext{}); !errors.Is(err, portability.ErrLimit) || partial != nil {
+		t.Fatalf("oversized group history returned %d bytes, error %v", len(partial), err)
 	}
 }
 
