@@ -43,7 +43,7 @@ const LABELS = createLabels({
   rescheduleDate: 'Due date (optional)', reschedule: 'Reschedule',
   complete: 'Complete', reopen: 'Reopen',
   emptyUrgent: 'No urgent actions. Review upcoming or undated work.',
-  empty: 'No actions match these filters.', clearFilters: 'Clear filters',
+  empty: 'No due actions match these filters.', clearFilters: 'Clear filters',
   previous: 'Previous', next: 'Next', pagination: 'Action queue pages', currentPage: 'Page {page}',
   queueLabel: 'Action queue filters',
   savedCompleted: 'Action completed.', savedRescheduled: 'Action rescheduled.', savedReopened: 'Action reopened.',
@@ -53,7 +53,8 @@ const LABELS = createLabels({
   failure: 'The action could not be saved. Review the queue and try again.',
   notAvailable: 'This action is not available.',
   busy: 'Saving…',
-  category: 'Category', allCategories: 'All categories', actions: 'Due actions',
+  category: 'Category', actions: 'Due actions',
+  categoryAll: 'All', categoryActions: 'Actions', categoryCases: 'Cases', categoryBookings: 'Bookings',
   reviewCases: 'Open review cases', bookings: "Today's upcoming bookings",
   supplementalFilters: 'Due status and owner filters apply to due actions only.',
   noneReviews: 'No open review cases are available.', noneBookings: 'No upcoming bookings are available today.',
@@ -72,7 +73,7 @@ const LABELS = createLabels({
   rescheduleDate: 'Fecha límite (opcional)', reschedule: 'Reprogramar',
   complete: 'Completar', reopen: 'Reabrir',
   emptyUrgent: 'No hay acciones urgentes. Revisa las próximas o las que no tienen fecha.',
-  empty: 'No hay acciones que coincidan con estos filtros.', clearFilters: 'Borrar filtros',
+  empty: 'No hay acciones pendientes que coincidan con estos filtros.', clearFilters: 'Borrar filtros',
   previous: 'Anterior', next: 'Siguiente', pagination: 'Páginas de la cola de acciones', currentPage: 'Página {page}',
   queueLabel: 'Filtros de la cola de acciones',
   savedCompleted: 'Acción completada.', savedRescheduled: 'Acción reprogramada.', savedReopened: 'Acción reabierta.',
@@ -82,7 +83,8 @@ const LABELS = createLabels({
   failure: 'No se pudo guardar la acción. Revisa la cola e inténtalo de nuevo.',
   notAvailable: 'Esta acción no está disponible.',
   busy: 'Guardando…',
-  category: 'Categoría', allCategories: 'Todas las categorías', actions: 'Acciones pendientes',
+  category: 'Categoría', actions: 'Acciones pendientes',
+  categoryAll: 'Todas', categoryActions: 'Acciones', categoryCases: 'Casos', categoryBookings: 'Reservas',
   reviewCases: 'Casos de revisión abiertos', bookings: 'Próximas reservas de hoy',
   supplementalFilters: 'Los filtros de vencimiento y responsable solo se aplican a las acciones pendientes.',
   noneReviews: 'No hay casos de revisión abiertos disponibles.', noneBookings: 'No hay próximas reservas disponibles para hoy.',
@@ -350,11 +352,11 @@ function DueActionsContent({ workspaceIdNum }: { workspaceIdNum: number }) {
         <input type="hidden" name="owner" value={search.owner} />
         <input type="hidden" name="page" value={search.page} />
         <label className="flex min-w-0 flex-col gap-1 font-medium" htmlFor="queue-category">{labels.category}
-          <select id="queue-category" name="category" defaultValue={search.category} className="min-h-11 rounded border border-input bg-background px-3">
-            <option value="">{labels.allCategories}</option>
-            <option value="actions">{labels.actions}</option>
-            <option value="reviewCases">{labels.reviewCases}</option>
-            <option value="bookings">{labels.bookings}</option>
+          <select id="queue-category" name="category" defaultValue={search.category} className="min-h-11 max-w-full rounded border border-input bg-background px-3">
+            <option value="">{labels.categoryAll}</option>
+            <option value="actions">{labels.categoryActions}</option>
+            <option value="reviewCases">{labels.categoryCases}</option>
+            <option value="bookings">{labels.categoryBookings}</option>
           </select>
         </label>
         <Button type="submit" variant="outline" className="min-h-11">{labels.apply}</Button>
@@ -421,6 +423,7 @@ function DueActionsContent({ workspaceIdNum }: { workspaceIdNum: number }) {
 
 
       {(search.category === '' || search.category === 'actions') && <Panel className="min-w-0" aria-label={labels.actions}>
+        <h2 className="mb-3 text-xl font-bold">{labels.actions}</h2>
         {!queue || queue.entries.length === 0 ? (
           <EmptyState
             className="flex flex-col gap-3"

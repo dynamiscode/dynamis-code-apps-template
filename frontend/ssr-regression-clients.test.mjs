@@ -591,6 +591,8 @@ test('action queue shows mixed work and returns from a booking with keyboard nav
       await page.goto(`${root}/engagements/actions?filter=today&owner=unassigned&page=2`)
       await waitVisible(page, page.getByRole('link', { name: 'Mixed queue review' }))
       await waitVisible(page, page.getByRole('link', { name: 'Queue appointment' }))
+      assert.equal(await page.getByRole('heading', { name: 'Due actions', exact: true }).count(), 1)
+      assert.ok((await bodyText(page)).includes('No due actions match these filters.'))
       await assertNoOverflow(page, 'mixed action queue mobile overflow')
       await capture('queue-mixed-mobile.png')
 
@@ -611,7 +613,7 @@ test('action queue shows mixed work and returns from a booking with keyboard nav
       const category = page.getByRole('combobox', { name: 'Category', exact: true })
       await category.focus()
       assert.equal(await category.evaluate((select) => document.activeElement === select), true, 'category did not receive focus after filters closed')
-      await page.keyboard.type('t')
+      await page.keyboard.type('b')
       assert.equal(await category.inputValue(), 'bookings', 'Keyboard typeahead did not select the bookings category')
       await page.keyboard.press('Tab')
       assert.equal(await page.getByRole('button', { name: 'Apply filters', exact: true }).evaluate((button) => document.activeElement === button), true, 'Tab did not reach the category submit button')
