@@ -562,6 +562,26 @@ for (const app of ['root', 'generated-finance']) {
           await wait(page, `document.body.textContent.includes('Receivable saved.') && document.body.textContent.includes('12.34')`, 'receivable was not created')
           const detailURL = page.url()
           const detailPath = await page.evaluate(() => location.pathname)
+          await page.setViewportSize({ width: 390, height: 844 })
+          await page.emulateMedia({ colorScheme: 'dark' })
+          const controls = await page.evaluate(() => {
+            const input = document.querySelector('#expectedOn')
+            const button = document.querySelector('form:has(input[name="collectionAction"]) button')
+            const field = getComputedStyle(input)
+            const action = getComputedStyle(button)
+            return { scheme: getComputedStyle(document.documentElement).colorScheme, fieldBorder: parseFloat(field.borderTopWidth), borderColor: field.borderTopColor, fieldBackground: field.backgroundColor, buttonBackground: action.backgroundColor, fieldHeight: input.getBoundingClientRect().height, buttonHeight: button.getBoundingClientRect().height }
+          })
+          assert.equal(controls.scheme, 'dark', 'dark color scheme was not applied')
+          assert.ok(controls.fieldBorder > 0 && controls.fieldBackground !== 'rgba(0, 0, 0, 0)' && controls.borderColor !== controls.fieldBackground, 'date input lacks visible control styling in dark mode')
+          assert.notEqual(controls.buttonBackground, 'rgba(0, 0, 0, 0)', 'save button lacks visible control styling in dark mode')
+          assert.ok(controls.fieldHeight >= 40 && controls.buttonHeight >= 40, 'collection controls are too small')
+          await page.locator('#expectedOn').focus()
+          for (let i = 0; i < 5 && !(await page.locator('form:has(input[name="collectionAction"]) button').evaluate(button => button === document.activeElement)); i++) {
+            await page.keyboard.press('Tab')
+          }
+          assert.equal(await page.evaluate(() => document.activeElement?.textContent?.trim()), 'Save expected date', 'keyboard focus did not reach save')
+          assert.notEqual(await page.evaluate(() => getComputedStyle(document.activeElement).boxShadow), 'none', 'save button lacks visible keyboard focus')
+          await page.setViewportSize({ width: 320, height: 800 })
           await page.locator('#expectedOn').fill('2026-02-01')
           await signIn(reader, origin)
           await nativeMode(readerContext, reader, 'no-javascript', origin)
