@@ -1,0 +1,36 @@
+name: Propose release
+
+on:
+  push:
+    branches: [main]
+  repository_dispatch:
+    types: [release-published]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-proposal
+  cancel-in-progress: false
+
+jobs:
+  propose:
+    if: vars.RELEASE_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        id: bot
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/heads/main
+          fetch-depth: 0
+          token: ${{ steps.bot.outputs.token }}
+      - name: Refresh the release proposal
+        env:
+          GH_TOKEN: ${{ steps.bot.outputs.token }}
+          RELEASE_BOT_LOGIN: ${{ vars.RELEASE_BOT_LOGIN }}
+        run: python3 .release/proposal.py

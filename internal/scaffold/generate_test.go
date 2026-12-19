@@ -244,7 +244,9 @@ func TestGenerateCreatesIndependentServicesAndRecordsSelection(t *testing.T) {
 		"go.mod", "cmd/server/main.go", "frontend/package.json", "frontend/package-lock.json",
 		"frontend/.gitignore", "frontend/src/routes/__root.tsx", "frontend/src/routes/index.tsx",
 		"Dockerfile.backend", "Dockerfile.frontend", "Dockerfile.edge", ".dockerignore", ".gitignore", "Caddyfile", "compose.yaml",
-		"capabilities/manifest.json", "template.lock",
+		"capabilities/manifest.json", "template.lock", "VERSION", "CHANGELOG.md",
+		".github/workflows/ci.yml", ".github/workflows/propose-release.yml", ".github/workflows/publish-release.yml",
+		".release/authorize.py", ".release/proposal.py", ".release/publish.py", ".release/registry.sh", ".release/smoke.sh",
 	} {
 		if _, err := os.Stat(filepath.Join(destination, path)); err != nil {
 			t.Errorf("generated file %s: %v", path, err)
