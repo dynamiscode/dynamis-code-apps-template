@@ -3,13 +3,17 @@ package root
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -17,6 +21,7 @@ import (
 	"example.com/dynamis-code/apps-template/internal/clients"
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
+	"example.com/dynamis-code/apps-template/internal/usecases"
 )
 
 // This file is the authorization and isolation matrix for Clients. Each row is
@@ -500,35 +505,205 @@ type matrixActor struct {
 	token   string
 }
 
-// matrixFixture is a fresh application with workspace A seeded for every row.
-// Isolation cases also have workspace B with an admin who is not a member of A.
+// matrixFixture is a fresh application database copied from a shared
+// template, with workspace A seeded for every row. Isolation cases also have
+// workspace B with an admin who is not a member of A.
 type matrixFixture struct {
-	app    *App
+	app      *App
+	a        matrixWorkspace
+	actor    matrixActor
+	actors   map[identity.Role]matrixActor
+	b        matrixWorkspace
+	bAdmin   matrixActor
+	snapshot *matrixSnapshot
+}
+
+// matrixMutableTables lists the tables the matrix rows can change and the
+// records comparison reads. They are cleared child-first and restored in the
+// reverse order inside one transaction, so a fixture can run many cells
+// sequentially from the same template state.
+var matrixMutableTables = []string{
+	"client_timeline_entries",
+	"client_events",
+	"client_field_options",
+	"list_column_preferences",
+	"engagements",
+	"audit_events",
+	"use_case_idempotency_records",
+	"clients",
+	"client_fields",
+}
+
+type matrixTableSnapshot struct {
+	name    string
+	columns []string
+	rows    [][]any
+}
+
+type matrixSnapshot struct {
+	tables []matrixTableSnapshot
+}
+
+func takeMatrixSnapshot(t *testing.T, db *sql.DB) *matrixSnapshot {
+	t.Helper()
+	snapshot := &matrixSnapshot{tables: make([]matrixTableSnapshot, 0, len(matrixMutableTables))}
+	for _, table := range matrixMutableTables {
+		rows, err := db.Query("SELECT * FROM " + table)
+		if err != nil {
+			t.Fatal(err)
+		}
+		columns, err := rows.Columns()
+		if err != nil {
+			rows.Close()
+			t.Fatal(err)
+		}
+		stored := matrixTableSnapshot{name: table, columns: columns}
+		for rows.Next() {
+			values := make([]any, len(columns))
+			dest := make([]any, len(columns))
+			for i := range values {
+				dest[i] = &values[i]
+			}
+			if err := rows.Scan(dest...); err != nil {
+				rows.Close()
+				t.Fatal(err)
+			}
+			stored.rows = append(stored.rows, values)
+		}
+		if err := rows.Err(); err != nil {
+			rows.Close()
+			t.Fatal(err)
+		}
+		rows.Close()
+		snapshot.tables = append(snapshot.tables, stored)
+	}
+	return snapshot
+}
+
+// restore returns the fixture database to its template state after a cell.
+func (f matrixFixture) restore(t *testing.T) {
+	t.Helper()
+	if f.snapshot == nil {
+		t.Fatal("matrix fixture has no snapshot to restore")
+	}
+	tx, err := f.app.DB.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	for _, table := range f.snapshot.tables {
+		if _, err := tx.Exec("DELETE FROM " + table.name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := len(f.snapshot.tables) - 1; i >= 0; i-- {
+		table := f.snapshot.tables[i]
+		if len(table.rows) == 0 {
+			continue
+		}
+		quoted := make([]string, len(table.columns))
+		for j, column := range table.columns {
+			quoted[j] = `"` + column + `"`
+		}
+		placeholders := strings.TrimSuffix(strings.Repeat("?,", len(table.columns)), ",")
+		query := "INSERT INTO " + table.name + " (" + strings.Join(quoted, ", ") + ") VALUES (" + placeholders + ")"
+		for _, row := range table.rows {
+			if _, err := tx.Exec(query, row...); err != nil {
+				t.Fatalf("restore %s: %v", table.name, err)
+			}
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// matrixFixtureTemplate is a migrated, seeded database built once and copied
+// into each test's temp dir so tests never share mutable state.
+type matrixFixtureTemplate struct {
+	path   string
 	a      matrixWorkspace
-	actor  matrixActor
 	b      matrixWorkspace
+	actors map[identity.Role]matrixActor
 	bAdmin matrixActor
 }
 
-func newClientAuthorizationFixture(t *testing.T, role identity.Role, isolation bool) matrixFixture {
+type matrixTemplateSpec struct {
+	roles      []identity.Role
+	workspaceB bool
+}
+
+type matrixTemplateKey struct {
+	role      identity.Role
+	isolation bool
+}
+
+type matrixTemplateSlot struct {
+	once sync.Once
+	tpl  matrixFixtureTemplate
+}
+
+var (
+	matrixTemplateDirOnce sync.Once
+	matrixTemplateDir     string
+	matrixTemplateMu      sync.Mutex
+	matrixTemplateSlots   = map[matrixTemplateKey]*matrixTemplateSlot{}
+	matrixAllActorsOnce   sync.Once
+	matrixAllActors       matrixFixtureTemplate
+)
+
+func TestMain(m *testing.M) {
+	code := m.Run()
+	if matrixTemplateDir != "" {
+		_ = os.RemoveAll(matrixTemplateDir)
+	}
+	os.Exit(code)
+}
+
+func matrixConfig(t *testing.T) config.RootConfig {
 	t.Helper()
-	started := time.Now()
-	ctx := context.Background()
 	cfg, err := config.LoadFrom(func(string) (string, bool) { return "", false })
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg.Database.SQLitePath = ":memory:"
 	cfg.Database.MaxOpenConns = 1
 	cfg.Database.MaxIdleConns = 1
 	cfg.WorkspaceMode = config.WorkspaceModeMulti
 	cfg.PrivateUIServiceCredential = "matrix-service-secret"
 	cfg.PublicURL = "https://matrix.example"
+	return cfg
+}
+
+func matrixTemplateDirectory(t *testing.T) string {
+	t.Helper()
+	matrixTemplateDirOnce.Do(func() {
+		dir, err := os.MkdirTemp("", "apps-template-matrix-*")
+		if err != nil {
+			t.Fatal(err)
+		}
+		matrixTemplateDir = dir
+	})
+	if matrixTemplateDir == "" {
+		t.Fatal("matrix template directory was not created")
+	}
+	return matrixTemplateDir
+}
+
+func buildMatrixTemplate(t *testing.T, dbPath string, spec matrixTemplateSpec) matrixFixtureTemplate {
+	t.Helper()
+	ctx := context.Background()
+	cfg := matrixConfig(t)
+	cfg.Database.SQLitePath = dbPath
 	app, err := New(ctx, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { app.Close() })
+	closed := false
+	defer func() {
+		if !closed {
+			_ = app.Close()
+		}
+	}()
 	auth := app.Identity
 	audit := identity.AuditContext{}
 
@@ -542,25 +717,105 @@ func newClientAuthorizationFixture(t *testing.T, role identity.Role, isolation b
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := matrixFixture{app: app}
-	if isolation {
+	actors := map[identity.Role]matrixActor{}
+	for _, role := range spec.roles {
+		if role == identity.Owner {
+			actors[role] = matrixSignIn(t, auth, owner.UserID, owner.WorkspaceID)
+			continue
+		}
+		userID := matrixInvite(t, auth, owner.UserID, owner.WorkspaceID, string(role)+"@example.com", role)
+		actors[role] = matrixSignIn(t, auth, userID, owner.WorkspaceID)
+	}
+	var b matrixWorkspace
+	var bAdmin matrixActor
+	if spec.workspaceB {
 		workspaceB, err := auth.CreateWorkspace(ctx, ownerPrincipal, identity.WorkspaceCreateInput{Name: "Matrix B"}, audit)
 		if err != nil {
 			t.Fatal(err)
 		}
 		bAdminID := matrixInvite(t, auth, owner.UserID, workspaceB, "b-admin@example.com", identity.Admin)
-		f.bAdmin = matrixSignIn(t, auth, bAdminID, workspaceB)
-		f.b = matrixWorkspace{id: workspaceB}
-	} else {
-		userID := owner.UserID
-		if role != identity.Owner {
-			userID = matrixInvite(t, auth, owner.UserID, owner.WorkspaceID, string(role)+"@example.com", role)
-		}
-		f.actor = matrixSignIn(t, auth, userID, owner.WorkspaceID)
+		bAdmin = matrixSignIn(t, auth, bAdminID, workspaceB)
+		b = matrixWorkspace{id: workspaceB}
 	}
+	a := seedMatrixWorkspace(t, app, cfg.ClientFieldsMaxPerWorkspace, ownerPrincipal, owner.WorkspaceID)
+	if _, err := app.DB.ExecContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE)"); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.Close(); err != nil {
+		t.Fatal(err)
+	}
+	closed = true
+	return matrixFixtureTemplate{path: dbPath, a: a, b: b, actors: actors, bAdmin: bAdmin}
+}
 
-	f.a = seedMatrixWorkspace(t, app, cfg.ClientFieldsMaxPerWorkspace, ownerPrincipal, owner.WorkspaceID)
-	t.Logf("authorization fixture setup: %s", time.Since(started))
+// newClientAuthorizationFixture keeps the original single-role fixture shape
+// for other tests, but copies a template migrated once instead of migrating
+// and seeding per call.
+func newClientAuthorizationFixture(t *testing.T, role identity.Role, isolation bool) matrixFixture {
+	t.Helper()
+	key := matrixTemplateKey{role: role, isolation: isolation}
+	spec := matrixTemplateSpec{roles: []identity.Role{role}}
+	if isolation {
+		key.role = ""
+		spec = matrixTemplateSpec{workspaceB: true}
+	}
+	matrixTemplateMu.Lock()
+	slot := matrixTemplateSlots[key]
+	if slot == nil {
+		slot = &matrixTemplateSlot{}
+		matrixTemplateSlots[key] = slot
+	}
+	matrixTemplateMu.Unlock()
+	slot.once.Do(func() {
+		path := filepath.Join(matrixTemplateDirectory(t), fmt.Sprintf("role-%s-isolation-%t.db", key.role, isolation))
+		slot.tpl = buildMatrixTemplate(t, path, spec)
+	})
+	return slot.tpl.fixture(t, role, isolation)
+}
+
+func matrixAllActorsTemplate(t *testing.T) matrixFixtureTemplate {
+	t.Helper()
+	matrixAllActorsOnce.Do(func() {
+		path := filepath.Join(matrixTemplateDirectory(t), "all-actors.db")
+		matrixAllActors = buildMatrixTemplate(t, path, matrixTemplateSpec{
+			roles:      clientAuthorizationRoles,
+			workspaceB: true,
+		})
+	})
+	return matrixAllActors
+}
+
+func newMatrixAuthorizationFixture(t *testing.T, role identity.Role, isolation bool) matrixFixture {
+	t.Helper()
+	return matrixAllActorsTemplate(t).fixture(t, role, isolation)
+}
+
+func (tpl matrixFixtureTemplate) fixture(t *testing.T, role identity.Role, isolation bool) matrixFixture {
+	t.Helper()
+	cfg := matrixConfig(t)
+	dbPath := filepath.Join(t.TempDir(), "matrix.db")
+	data, err := os.ReadFile(tpl.path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(dbPath, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg.Database.SQLitePath = dbPath
+	app, err := New(context.Background(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = app.Close() })
+	f := matrixFixture{app: app, a: tpl.a, actors: tpl.actors, b: tpl.b, bAdmin: tpl.bAdmin}
+	if !isolation {
+		actor, ok := tpl.actors[role]
+		if !ok {
+			t.Fatalf("matrix template has no actor for role %s", role)
+		}
+		f.actor = actor
+	}
+	f.snapshot = takeMatrixSnapshot(t, app.DB)
 	return f
 }
 
@@ -618,6 +873,33 @@ func seedMatrixWorkspace(t *testing.T, app *App, maxFields int, owner identity.P
 	return ws
 }
 
+func matrixRoleGrants(role identity.Role) []identity.RoleGrant {
+	grants := []identity.RoleGrant{{Permission: identity.WorkspaceRead}, {Permission: identity.MembersRead},
+		{Permission: "clients:read"}, {Permission: "client_fields:read"}}
+	if role == identity.Member {
+		grants = append(grants,
+			identity.RoleGrant{Permission: "clients:create"}, identity.RoleGrant{Permission: "clients:update"},
+			identity.RoleGrant{Permission: "clients:archive"}, identity.RoleGrant{Permission: "clients:restore"})
+	}
+	return grants
+}
+
+func matrixRolePermissions(role identity.Role) map[identity.Permission]bool {
+	permissions := map[identity.Permission]bool{}
+	if role == identity.Owner || role == identity.Admin {
+		for _, declaration := range identity.PermissionDeclarations() {
+			permissions[declaration.Permission] = true
+		}
+		return permissions
+	}
+	for _, grant := range matrixRoleGrants(role) {
+		if len(grant.Conditions) == 0 {
+			permissions[grant.Permission] = true
+		}
+	}
+	return permissions
+}
+
 func matrixInvite(t *testing.T, auth *identity.Service, ownerID identity.UserID, wsID identity.WorkspaceID, email string, role identity.Role) identity.UserID {
 	t.Helper()
 	ctx := context.Background()
@@ -627,14 +909,7 @@ func matrixInvite(t *testing.T, auth *identity.Service, ownerID identity.UserID,
 	}
 	var roleIDs []identity.WorkspaceRoleID
 	if role == identity.Member || role == identity.Viewer {
-		grants := []identity.RoleGrant{{Permission: identity.WorkspaceRead}, {Permission: identity.MembersRead},
-			{Permission: "clients:read"}, {Permission: "client_fields:read"}}
-		if role == identity.Member {
-			grants = append(grants,
-				identity.RoleGrant{Permission: "clients:create"}, identity.RoleGrant{Permission: "clients:update"},
-				identity.RoleGrant{Permission: "clients:archive"}, identity.RoleGrant{Permission: "clients:restore"})
-		}
-		change := identity.RoleChange{Kind: identity.RoleChangeCreate, Draft: identity.WorkspaceRoleDraft{Name: email, Grants: grants}}
+		change := identity.RoleChange{Kind: identity.RoleChangeCreate, Draft: identity.WorkspaceRoleDraft{Name: email, Grants: matrixRoleGrants(role)}}
 		preview, err := auth.PreviewWorkspaceRoleChange(ctx, principal, change, identity.RoleImpactQuery{})
 		if err != nil {
 			t.Fatal(err)
@@ -836,102 +1111,226 @@ func matrixRecords(t *testing.T, f matrixFixture) string {
 	return snapshot.String()
 }
 
+// matrixSurface is one transport the matrix exercises. denied is the code an
+// out-of-role caller gets: 403 on REST, web, and MCP, and exit 3, the
+// authorization failure, on appctl. supports, when set, limits a surface to the
+// rows that define it.
+type matrixSurface struct {
+	name     string
+	allowed  func(row clientAuthorizationRow) int
+	denied   int
+	supports func(row clientAuthorizationRow) bool
+	call     func(f matrixFixture, actor matrixActor, row clientAuthorizationRow) *httptest.ResponseRecorder
+}
+
+func (s matrixSurface) supportsRow(row clientAuthorizationRow) bool {
+	return s.supports == nil || s.supports(row)
+}
+
+var clientAuthorizationSurfaces = []matrixSurface{
+	{
+		name:    "rest",
+		allowed: func(row clientAuthorizationRow) int { return row.restOK },
+		denied:  http.StatusForbidden,
+		call: func(f matrixFixture, actor matrixActor, row clientAuthorizationRow) *httptest.ResponseRecorder {
+			return serveMatrixREST(f.app.Handler, actor, row.rest(f.a))
+		},
+	},
+	{
+		name:     "private-ui",
+		allowed:  func(row clientAuthorizationRow) int { return row.webOK },
+		denied:   http.StatusForbidden,
+		supports: func(row clientAuthorizationRow) bool { return row.web != nil },
+		call: func(f matrixFixture, actor matrixActor, row clientAuthorizationRow) *httptest.ResponseRecorder {
+			return serveMatrixWeb(f.app.Handler, actor, row.web(f.a))
+		},
+	},
+	{
+		name:    "mcp",
+		allowed: func(row clientAuthorizationRow) int { return row.restOK },
+		denied:  http.StatusForbidden,
+		call: func(f matrixFixture, actor matrixActor, row clientAuthorizationRow) *httptest.ResponseRecorder {
+			return serveMatrixMCP(f.app.Handler, actor, row.mcp(f.a), row.restOK)
+		},
+	},
+	{
+		name:     "appctl",
+		allowed:  func(clientAuthorizationRow) int { return 0 },
+		denied:   3,
+		supports: func(row clientAuthorizationRow) bool { return row.appctl != nil },
+		call: func(f matrixFixture, actor matrixActor, row clientAuthorizationRow) *httptest.ResponseRecorder {
+			return serveMatrixAppctl(f.app.Handler, actor, row.appctl(f.a))
+		},
+	},
+}
+
+func matrixDescriptors(t *testing.T) map[string]*usecases.Descriptor {
+	t.Helper()
+	descriptors, err := (&clients.Service{}).UseCases()
+	if err != nil {
+		t.Fatal(err)
+	}
+	byID := make(map[string]*usecases.Descriptor, len(descriptors))
+	for _, descriptor := range descriptors {
+		byID[descriptor.ID] = descriptor
+	}
+	return byID
+}
+
+func matrixRouteFor(descriptor *usecases.Descriptor, surface usecases.Surface, method string) (usecases.RouteBinding, bool) {
+	for _, route := range descriptor.Routes() {
+		if route.Surface == surface && route.Method == method {
+			return route, true
+		}
+	}
+	return usecases.RouteBinding{}, false
+}
+
+// TestClientAuthorizationMatrix checks the permission decision for every
+// surface, row, and role against the use-case metadata and the role grants,
+// then exercises every surface, row, and role cell at runtime: allowed calls
+// must return the allowed status, denied calls must return the denied status,
+// and refused writes must leave persisted client data unchanged. Each surface
+// subtest owns a database copied from the shared template, and each write cell
+// restores the template state before the next cell.
 func TestClientAuthorizationMatrix(t *testing.T) {
 	t.Parallel()
-	// denied is the code an out-of-role caller gets: 403 on REST, web, and MCP,
-	// and exit 3, the authorization failure, on appctl. supports, when set, limits
-	// a surface to the rows that define it.
-	surfaces := []struct {
-		name     string
-		allowed  func(row clientAuthorizationRow) int
-		denied   int
-		supports func(row clientAuthorizationRow) bool
-		call     func(f matrixFixture, actor matrixActor, row clientAuthorizationRow) *httptest.ResponseRecorder
-	}{
-		{
-			name:    "rest",
-			allowed: func(row clientAuthorizationRow) int { return row.restOK },
-			denied:  http.StatusForbidden,
-			call: func(f matrixFixture, actor matrixActor, row clientAuthorizationRow) *httptest.ResponseRecorder {
-				return serveMatrixREST(f.app.Handler, actor, row.rest(f.a))
-			},
-		},
-		{
-			name:     "private-ui",
-			allowed:  func(row clientAuthorizationRow) int { return row.webOK },
-			denied:   http.StatusForbidden,
-			supports: func(row clientAuthorizationRow) bool { return row.web != nil },
-			call: func(f matrixFixture, actor matrixActor, row clientAuthorizationRow) *httptest.ResponseRecorder {
-				return serveMatrixWeb(f.app.Handler, actor, row.web(f.a))
-			},
-		},
-		{
-			name:    "mcp",
-			allowed: func(row clientAuthorizationRow) int { return row.restOK },
-			denied:  http.StatusForbidden,
-			call: func(f matrixFixture, actor matrixActor, row clientAuthorizationRow) *httptest.ResponseRecorder {
-				return serveMatrixMCP(f.app.Handler, actor, row.mcp(f.a), row.restOK)
-			},
-		},
-		{
-			name:     "appctl",
-			allowed:  func(clientAuthorizationRow) int { return 0 },
-			denied:   3,
-			supports: func(row clientAuthorizationRow) bool { return row.appctl != nil },
-			call: func(f matrixFixture, actor matrixActor, row clientAuthorizationRow) *httptest.ResponseRecorder {
-				return serveMatrixAppctl(f.app.Handler, actor, row.appctl(f.a))
-			},
-		},
+	descriptors := matrixDescriptors(t)
+	rolePermissions := make(map[identity.Role]map[identity.Permission]bool, len(clientAuthorizationRoles))
+	for _, role := range clientAuthorizationRoles {
+		rolePermissions[role] = matrixRolePermissions(role)
 	}
-	for _, surface := range surfaces {
-		for _, row := range clientAuthorizationMatrix {
-			if surface.supports != nil && !surface.supports(row) {
-				continue
-			}
-			for _, role := range clientAuthorizationRoles {
-				t.Run(surface.name+"/"+row.action+"/"+string(role), func(t *testing.T) {
-					t.Parallel()
-					f := newClientAuthorizationFixture(t, role, false)
-					var before string
-					deniedWrite := !slices.Contains(row.allow, role) && row.rest(f.a).method != http.MethodGet
-					if deniedWrite {
-						before = matrixRecords(t, f)
+
+	t.Run("decisions", func(t *testing.T) {
+		for _, surface := range clientAuthorizationSurfaces {
+			for _, row := range clientAuthorizationMatrix {
+				if row.mcp == nil {
+					t.Fatalf("%s has no MCP tool to identify its use case", row.action)
+				}
+				tool := row.mcp(matrixWorkspace{}).mcpName
+				descriptor, ok := descriptors[tool]
+				if !ok {
+					t.Fatalf("%s: no use case descriptor %q", row.action, tool)
+				}
+				if len(descriptor.Permissions) == 0 {
+					t.Fatalf("%s: descriptor %q declares no permission", row.action, tool)
+				}
+				switch surface.name {
+				case "rest":
+					request := row.rest(matrixWorkspace{})
+					route, ok := matrixRouteFor(descriptor, usecases.SurfaceAPI, request.method)
+					if !ok || route.SuccessStatus != row.restOK {
+						t.Fatalf("%s: %s route %s = %+v", row.action, tool, request.method, route)
 					}
-					response := surface.call(f, f.actor, row)
-					if slices.Contains(row.allow, role) {
-						if want := surface.allowed(row); response.Code != want {
-							t.Fatalf("%s %s as %s = %d, want %d: %s", surface.name, row.action, role, response.Code, want, response.Body.String())
+				case "private-ui":
+					hasRoute := false
+					for _, route := range descriptor.Routes() {
+						if route.Surface == usecases.SurfacePrivateUI {
+							hasRoute = true
+							break
 						}
-						return
 					}
-					if response.Code != surface.denied {
-						t.Fatalf("%s %s as %s = %d, want %d: %s", surface.name, row.action, role, response.Code, surface.denied, response.Body.String())
+					if (row.web != nil) != hasRoute {
+						t.Fatalf("%s: private UI row=%t route=%t", row.action, row.web != nil, hasRoute)
 					}
-					if deniedWrite && matrixRecords(t, f) != before {
-						t.Fatalf("%s %s as %s changed persisted client data despite refusal", surface.name, row.action, role)
+					if row.web != nil {
+						request := row.web(matrixWorkspace{})
+						route, ok := matrixRouteFor(descriptor, usecases.SurfacePrivateUI, request.method)
+						if !ok || route.SuccessStatus != row.webOK {
+							t.Fatalf("%s: %s private UI route %s = %+v", row.action, tool, request.method, route)
+						}
 					}
-				})
+				case "mcp":
+					if !descriptor.Supports(usecases.SurfaceMCP) {
+						t.Fatalf("%s: descriptor %q does not support MCP", row.action, tool)
+					}
+				case "appctl":
+					if row.appctl != nil {
+						request := row.rest(matrixWorkspace{})
+						if _, ok := matrixRouteFor(descriptor, usecases.SurfaceAPI, request.method); !ok {
+							t.Fatalf("%s: appctl row has no %s REST route", row.action, request.method)
+						}
+					}
+				}
+				if !surface.supportsRow(row) {
+					continue
+				}
+				for _, role := range clientAuthorizationRoles {
+					permitted := true
+					for _, permission := range descriptor.Permissions {
+						if !rolePermissions[role][permission] {
+							permitted = false
+							break
+						}
+					}
+					allowed := slices.Contains(row.allow, role)
+					if allowed != permitted {
+						t.Fatalf("%s %s as %s: matrix allow=%t, descriptor %s requires %v",
+							surface.name, row.action, role, allowed, tool, descriptor.Permissions)
+					}
+				}
 			}
 		}
+	})
+
+	for _, surface := range clientAuthorizationSurfaces {
+		surface := surface
+		t.Run("runtime/"+surface.name, func(t *testing.T) {
+			t.Parallel()
+			f := newMatrixAuthorizationFixture(t, identity.Owner, false)
+			for _, row := range clientAuthorizationMatrix {
+				if !surface.supportsRow(row) {
+					continue
+				}
+				readOnly := row.rest(f.a).method == http.MethodGet
+				for _, role := range clientAuthorizationRoles {
+					cell := fmt.Sprintf("%s %s as %s", surface.name, row.action, role)
+					if slices.Contains(row.allow, role) {
+						response := surface.call(f, f.actors[role], row)
+						if want := surface.allowed(row); response.Code != want {
+							t.Errorf("%s = %d, want %d: %s", cell, response.Code, want, response.Body.String())
+						}
+					} else {
+						var before string
+						if !readOnly {
+							before = matrixRecords(t, f)
+						}
+						response := surface.call(f, f.actors[role], row)
+						if response.Code != surface.denied {
+							t.Errorf("%s = %d, want %d: %s", cell, response.Code, surface.denied, response.Body.String())
+						}
+						if !readOnly && matrixRecords(t, f) != before {
+							t.Errorf("%s changed persisted client data despite refusal", cell)
+						}
+					}
+					if !readOnly {
+						f.restore(t)
+					}
+				}
+			}
+		})
 	}
 }
 
 // TestClientAuthorizationIsolatesWorkspaces checks that a caller in workspace B
 // reaching workspace A's records gets the same response as for a record that
 // does not exist. Workspace B's admin is used because that role passes the
-// permission check in B, so the answer comes from the data layer.
+// permission check in B, so the answer comes from the data layer. Each surface
+// subtest owns a database copied from the shared template, and each row
+// restores the template state so no row can observe another row's mutations.
 func TestClientAuthorizationIsolatesWorkspaces(t *testing.T) {
 	t.Parallel()
-	for _, surface := range []string{"rest", "private-ui", "mcp", "appctl"} {
-		for _, row := range clientAuthorizationMatrix {
-			if (surface == "appctl" && row.appctl == nil) || (surface == "private-ui" && row.web == nil) {
-				continue
-			}
-			t.Run(surface+"/"+row.action, func(t *testing.T) {
-				t.Parallel()
-				f := newClientAuthorizationFixture(t, identity.Owner, true)
+	for _, surface := range clientAuthorizationSurfaces {
+		surface := surface
+		t.Run(surface.name, func(t *testing.T) {
+			t.Parallel()
+			f := newMatrixAuthorizationFixture(t, identity.Owner, true)
+			for _, row := range clientAuthorizationMatrix {
+				if !surface.supportsRow(row) {
+					continue
+				}
 				call := func(ws matrixWorkspace) *httptest.ResponseRecorder {
-					switch surface {
+					switch surface.name {
 					case "rest":
 						return serveMatrixREST(f.app.Handler, f.bAdmin, row.rest(ws))
 					case "mcp":
@@ -957,30 +1356,29 @@ func TestClientAuthorizationIsolatesWorkspaces(t *testing.T) {
 					before := matrixRecords(t, f)
 					foreignResponse := call(foreign)
 					missingResponse := call(missing)
-					if !refusedCode(surface, foreignResponse.Code) || !refusedCode(surface, missingResponse.Code) {
-						t.Fatalf("B admin reached %s with status %d/%d, want a refusal", row.action, foreignResponse.Code, missingResponse.Code)
-					}
-					if foreignResponse.Code != missingResponse.Code || matrixProblem(t, foreignResponse) != matrixProblem(t, missingResponse) {
-						t.Fatalf("foreign %s = %d %s, missing = %d %s; want identical",
-							row.action, foreignResponse.Code, foreignResponse.Body.String(), missingResponse.Code, missingResponse.Body.String())
+					if !refusedCode(surface.name, foreignResponse.Code) || !refusedCode(surface.name, missingResponse.Code) {
+						t.Errorf("%s B admin reached %s with status %d/%d, want a refusal", surface.name, row.action, foreignResponse.Code, missingResponse.Code)
+					} else if foreignResponse.Code != missingResponse.Code || matrixProblem(t, foreignResponse) != matrixProblem(t, missingResponse) {
+						t.Errorf("%s foreign %s = %d %s, missing = %d %s; want identical",
+							surface.name, row.action, foreignResponse.Code, foreignResponse.Body.String(), missingResponse.Code, missingResponse.Body.String())
 					}
 					if row.rest(foreign).method != http.MethodGet && matrixRecords(t, f) != before {
-						t.Fatalf("foreign or missing %s changed persisted client data despite refusal", row.action)
+						t.Errorf("%s foreign or missing %s changed persisted client data despite refusal", surface.name, row.action)
 					}
 				} else if strings.HasPrefix(row.action, "list ") {
 					listed := call(foreign)
 					want := row.restOK
-					if surface == "private-ui" {
+					if surface.name == "private-ui" {
 						want = row.webOK
-					} else if surface == "appctl" {
+					} else if surface.name == "appctl" {
 						want = 0
 					}
 					if listed.Code != want {
-						t.Fatalf("B admin %s = %d, want %d: %s", row.action, listed.Code, want, listed.Body.String())
+						t.Errorf("%s B admin %s = %d, want %d: %s", surface.name, row.action, listed.Code, want, listed.Body.String())
 					}
 					for _, key := range []string{f.a.client.String(), f.a.archivedClient.String(), f.a.textField.String(), f.a.choiceField.String(), f.a.option.String()} {
 						if strings.Contains(listed.Body.String(), key) {
-							t.Fatalf("B admin %s lists workspace A record %s: %s", row.action, key, listed.Body.String())
+							t.Errorf("%s B admin %s lists workspace A record %s: %s", surface.name, row.action, key, listed.Body.String())
 						}
 					}
 				}
@@ -988,33 +1386,34 @@ func TestClientAuthorizationIsolatesWorkspaces(t *testing.T) {
 				// A caller in B naming workspace A itself is refused, regardless
 				// of whether the record exists in A.
 				wantOwn := http.StatusNotFound
-				if surface == "private-ui" && (row.action == "create client" || strings.Contains(row.action, "field") || strings.Contains(row.action, "option")) {
+				if surface.name == "private-ui" && (row.action == "create client" || strings.Contains(row.action, "field") || strings.Contains(row.action, "option")) {
 					wantOwn = http.StatusForbidden
 				}
-				if surface == "appctl" {
+				if surface.name == "appctl" {
 					wantOwn = 4 // exit status for not found, per docs/cli.md
 				}
 				ownWorkspace := f.a
 				beforeOwn := matrixRecords(t, f)
 				ownResponse := call(ownWorkspace)
 				if ownResponse.Code != wantOwn {
-					t.Fatalf("B admin on workspace A %s = %d, want %d: %s", row.action, ownResponse.Code, wantOwn, ownResponse.Body.String())
+					t.Errorf("%s B admin on workspace A %s = %d, want %d: %s", surface.name, row.action, ownResponse.Code, wantOwn, ownResponse.Body.String())
 				}
 				if row.rest(ownWorkspace).method != http.MethodGet && matrixRecords(t, f) != beforeOwn {
-					t.Fatalf("workspace A %s changed persisted client data despite refusal", row.action)
+					t.Errorf("%s workspace A %s changed persisted client data despite refusal", surface.name, row.action)
 				}
-				if surface == "mcp" && namesRecord {
+				if surface.name == "mcp" && namesRecord {
 					missingWorkspaceRecord := missing
 					missingWorkspaceRecord.id = f.a.id
 					missingResponse := call(missingWorkspaceRecord)
 					if ownResponse.Code != missingResponse.Code || ownResponse.Body.String() != missingResponse.Body.String() {
-						t.Fatalf("B admin on workspace A %s distinguished a foreign record from a missing record", row.action)
+						t.Errorf("%s B admin on workspace A %s distinguished a foreign record from a missing record", surface.name, row.action)
 					}
 					if row.rest(ownWorkspace).method != http.MethodGet && matrixRecords(t, f) != beforeOwn {
-						t.Fatalf("missing workspace A %s changed persisted client data", row.action)
+						t.Errorf("%s missing workspace A %s changed persisted client data", surface.name, row.action)
 					}
 				}
-			})
-		}
+				f.restore(t)
+			}
+		})
 	}
 }

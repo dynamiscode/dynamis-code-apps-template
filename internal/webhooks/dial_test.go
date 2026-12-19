@@ -29,8 +29,8 @@ func TestWebhookDialFallsBackToNextPermittedAddress(t *testing.T) {
 
 func TestWebhookDialRejectsRestrictedAddresses(t *testing.T) {
 	_, err := dialWebhookIPs(context.Background(), "tcp", "443", []net.IP{net.ParseIP("10.0.0.1"), net.ParseIP("127.0.0.1")}, false, (&net.Dialer{}).DialContext)
-	if err == nil || err.Error() != "webhook endpoint resolves to a restricted address" {
-		t.Fatalf("restricted addresses: %v", err)
+	if !errors.Is(err, ErrRestrictedAddress) {
+		t.Fatalf("restricted addresses: %v, want ErrRestrictedAddress", err)
 	}
 }
 

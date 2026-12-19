@@ -86,14 +86,28 @@ func testWorkspaceCleanup(t *testing.T, s *Service) {
 	exec(`DELETE FROM files WHERE id = ?`, foreignFile)
 
 	var wg sync.WaitGroup
-	for range 2 {
+	results := make([]error, 2)
+	for i := range 2 {
 		wg.Add(1)
-		go func() {
+		go func(index int) {
 			defer wg.Done()
-			_ = s.FinalizeExpiredWorkspaceCleanup(ctx)
-		}()
+			results[index] = s.FinalizeExpiredWorkspaceCleanup(ctx)
+		}(i)
 	}
 	wg.Wait()
+	succeeded := 0
+	for i, err := range results {
+		if err == nil {
+			succeeded++
+			continue
+		}
+		if !isConcurrentWriteConflict(err) {
+			t.Fatalf("concurrent cleanup %d: %v", i, err)
+		}
+	}
+	if succeeded == 0 {
+		t.Fatalf("no concurrent cleanup succeeded: %v", results)
+	}
 	if err := s.FinalizeExpiredWorkspaceCleanup(ctx); err != nil {
 		t.Fatalf("cleanup retry: %v", err)
 	}
@@ -104,6 +118,15 @@ func testWorkspaceCleanup(t *testing.T, s *Service) {
 	if err := s.queryRow(ctx, s.db, `SELECT id FROM files WHERE id = ?`, file).Scan(&id); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatalf("file retained after cleanup: %v", err)
 	}
+}
+
+func isConcurrentWriteConflict(err error) bool {
+	var state interface{ SQLState() string }
+	if errors.As(err, &state) && (state.SQLState() == "40001" || state.SQLState() == "40P01") {
+		return true
+	}
+	var sqliteError interface{ Code() int }
+	return errors.As(err, &sqliteError) && (sqliteError.Code()&255 == 5 || sqliteError.Code()&255 == 6)
 }
 
 func TestWorkspaceCleanupEmptyWorkspace(t *testing.T) {

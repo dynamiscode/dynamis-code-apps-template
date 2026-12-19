@@ -75,23 +75,24 @@ func (a *Activities) heartbeatEvery() time.Duration {
 
 // runHeartbeatLoop records activity heartbeats until the context is canceled or
 // the returned stop function closes. The first beat is synchronous so even a
-// short activity reports liveness before work starts.
-func runHeartbeatLoop(ctx context.Context, interval time.Duration, beat func()) func() {
+// short activity reports liveness before work starts. stop waits for the loop
+// goroutine to exit; done closes once the loop has exited.
+func runHeartbeatLoop(ctx context.Context, interval time.Duration, beat func()) (stop func(), done <-chan struct{}) {
 	if interval <= 0 {
 		interval = defaultHeartbeatInterval
 	}
 	beat()
-	done := make(chan struct{})
-	stopped := make(chan struct{})
+	stopCh := make(chan struct{})
+	doneCh := make(chan struct{})
 	go func() {
-		defer close(stopped)
+		defer close(doneCh)
 		ticker := time.NewTicker(interval)
 		defer ticker.Stop()
 		for {
 			select {
 			case <-ctx.Done():
 				return
-			case <-done:
+			case <-stopCh:
 				return
 			case <-ticker.C:
 				beat()
@@ -99,12 +100,13 @@ func runHeartbeatLoop(ctx context.Context, interval time.Duration, beat func()) 
 		}
 	}()
 	var once sync.Once
-	return func() {
+	stop = func() {
 		once.Do(func() {
-			close(done)
-			<-stopped
+			close(stopCh)
+			<-doneCh
 		})
 	}
+	return stop, doneCh
 }
 
 func recordActivityHeartbeat(ctx context.Context) {
@@ -251,7 +253,7 @@ func (a *Activities) ExecuteRun(ctx context.Context, ref RunRef) (ActivityOutcom
 	if !ok || delegation == "" {
 		return ActivityOutcome{Status: "failed", ErrorCode: "authority_expired"}, nil
 	}
-	stopHeartbeat := runHeartbeatLoop(ctx, a.heartbeatEvery(), func() { recordActivityHeartbeat(ctx) })
+	stopHeartbeat, _ := runHeartbeatLoop(ctx, a.heartbeatEvery(), func() { recordActivityHeartbeat(ctx) })
 	defer stopHeartbeat()
 	config, err := a.Backend.ProviderConfig(ctx, ref, delegation)
 	if err != nil {

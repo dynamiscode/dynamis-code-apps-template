@@ -126,7 +126,7 @@ func validateInput(input Input) error {
 	return nil
 }
 
-func materialize(ctx context.Context, destination string, input Input, selected selection) error {
+func templateDataFor(input Input, selected selection) templateData {
 	data := templateData{Input: input}
 	for _, id := range selected {
 		switch id {
@@ -154,6 +154,26 @@ func materialize(ctx context.Context, destination string, input Input, selected 
 			data.AI = true
 		}
 	}
+	return data
+}
+
+func assetTreesFor(selected selection) []string {
+	trees := make([]string, 0, len(selected))
+	for _, id := range selected {
+		if tree := capabilityTreeFor(id); tree != "" {
+			trees = append(trees, tree)
+		}
+	}
+	for _, composition := range capabilityCompositions {
+		if selectionIncludes(selected, composition.requires) {
+			trees = append(trees, composition.assetTree)
+		}
+	}
+	return trees
+}
+
+func materialize(ctx context.Context, destination string, input Input, selected selection) error {
+	data := templateDataFor(input, selected)
 	if err := fs.WalkDir(starter, "starter/base", func(source string, entry fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
@@ -173,20 +193,8 @@ func materialize(ctx context.Context, destination string, input Input, selected 
 	}); err != nil {
 		return err
 	}
-	for _, id := range selected {
-		sourceRoot := capabilityTreeFor(id)
-		if sourceRoot == "" {
-			continue
-		}
+	for _, sourceRoot := range assetTreesFor(selected) {
 		if err := copyStarterTree(ctx, destination, sourceRoot, data); err != nil {
-			return err
-		}
-	}
-	for _, composition := range capabilityCompositions {
-		if !selectionIncludes(selected, composition.requires) {
-			continue
-		}
-		if err := copyStarterTree(ctx, destination, composition.assetTree, data); err != nil {
 			return err
 		}
 	}

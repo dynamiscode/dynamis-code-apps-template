@@ -1,6 +1,7 @@
 package usecases
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"regexp"
@@ -11,6 +12,42 @@ import (
 )
 
 var identifierPattern = regexp.MustCompile(`^[a-z][a-z0-9_.-]*$`)
+
+var (
+	ErrInvalidPermissionDeclaration     = errors.New("permission declaration is invalid")
+	ErrDuplicatePermissionDeclaration   = errors.New("duplicate permission declaration")
+	ErrConflictingPermissionDeclaration = errors.New("conflicting permission declaration")
+	ErrUnknownPermission                = errors.New("unknown permission")
+)
+
+// PermissionError is a typed permission rejection. Code identifies the specific
+// rule; Unwrap yields the category sentinel for errors.Is.
+type PermissionError struct {
+	Code     string
+	message  string
+	category error
+}
+
+func (e *PermissionError) Error() string { return e.message }
+func (e *PermissionError) Unwrap() error { return e.category }
+
+func newPermissionError(category error, code, message string) error {
+	return &PermissionError{Code: code, message: message, category: category}
+}
+
+const (
+	PermissionCodePermissionRequired   = "permission-required"
+	PermissionCodeGroupRequired        = "group-required"
+	PermissionCodeActionRequired       = "action-required"
+	PermissionCodeIdentityMismatch     = "identity-mismatch"
+	PermissionCodeConditionUnsupported = "condition-unsupported"
+	PermissionCodeConditionEmpty       = "condition-empty"
+	PermissionCodeConditionDuplicate   = "condition-duplicate"
+	PermissionCodeDuplicateDeclaration = "duplicate-declaration"
+	PermissionCodeConflictDeclared     = "conflict-declared"
+	PermissionCodeConflictIdentity     = "conflict-identity"
+	PermissionCodeUnknownPermission    = "unknown-permission"
+)
 
 // Registry owns every registered use case and its derived permission/route
 // catalogs. Registration is intended to happen once during composition before
@@ -45,6 +82,11 @@ func NewRegistry() *Registry {
 		routes:      make(map[string]routeKey),
 		declared:    make(map[identity.Permission]identity.PermissionDeclaration),
 	}
+}
+
+func unknownPermissionError(descriptorID string, permission identity.Permission) error {
+	return newPermissionError(ErrUnknownPermission, PermissionCodeUnknownPermission,
+		fmt.Sprintf("use case %q declares unknown permission %q", descriptorID, permission))
 }
 
 // Register adds one descriptor. All structural validation happens here; cross
@@ -113,7 +155,7 @@ func (r *Registry) Validate() error {
 	for _, descriptor := range all {
 		for _, permission := range descriptor.Permissions {
 			if !r.knownPermission(permission) {
-				return fmt.Errorf("use case %q declares unknown permission %q", descriptor.ID, permission)
+				return unknownPermissionError(descriptor.ID, permission)
 			}
 		}
 		if descriptor.Batch == nil {
@@ -171,7 +213,7 @@ func (r *Registry) validateDescriptor(descriptor *Descriptor) error {
 			return fmt.Errorf("use case %q declares duplicate permission %q", descriptor.ID, permission)
 		}
 		if !r.knownPermission(permission) {
-			return fmt.Errorf("use case %q declares unknown permission %q", descriptor.ID, permission)
+			return unknownPermissionError(descriptor.ID, permission)
 		}
 		seenPermissions[permission] = true
 	}

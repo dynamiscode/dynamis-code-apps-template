@@ -10,14 +10,11 @@ import (
 )
 
 func TestIngressExistingAgentMounts(t *testing.T) {
-	found, err := packages.Load(&packages.Config{
-		Dir: "../../..", Mode: packages.NeedName | packages.NeedSyntax | packages.NeedTypes |
-			packages.NeedTypesInfo | packages.NeedModule,
-	}, "./internal/appmodules/agent")
-	if err != nil || len(found) != 1 || found[0].Module == nil || len(found[0].Errors) != 0 {
-		t.Fatalf("load agent registration: %v", err)
+	fixture := loadProductionGoFixture(t)
+	pkg := fixture.packageByPath(t, fixture.module+"/internal/appmodules/agent")
+	if pkg.Module == nil {
+		t.Fatal("load agent registration: package has no module")
 	}
-	pkg := found[0]
 	for _, file := range pkg.Syntax {
 		for _, node := range file.Decls {
 			fn, ok := node.(*ast.FuncDecl)

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { appendFileSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -8,6 +8,8 @@ import test from "node:test";
 
 const checker = fileURLToPath(new URL("./check-generated-parity.mjs", import.meta.url));
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const starterTestsRoot = "internal/scaffold/starter/base/frontend/src";
+const starterTestFiles = collectFiles(path.join(repoRoot, starterTestsRoot), /\.test\.mjs$/);
 const fixtureFiles = [
   "api/private-ui-openapi.json",
   "api/openapi.json",
@@ -16,6 +18,12 @@ const fixtureFiles = [
   "internal/scaffold/starter/base/frontend/src/server/private-ui-schema.d.ts",
   "internal/mcpserver/testdata/clients-tools-v1.json",
   "internal/scaffold/starter/capabilities/agent/app/internal/mcpserver/testdata/clients-tools-v1.json",
+  "frontend/src/components/AssistantPanel.tsx",
+  "internal/scaffold/starter/base/frontend/src/components/AssistantPanel.tsx",
+  ...starterTestFiles.flatMap((relative) => [
+    path.posix.join("frontend/src", relative),
+    path.posix.join(starterTestsRoot, relative),
+  ]),
 ];
 
 test("passes when generated artifacts and template copies match", () => {
@@ -23,7 +31,7 @@ test("passes when generated artifacts and template copies match", () => {
   try {
     const result = run(root);
     assert.equal(result.status, 0, result.stderr);
-    assert.match(result.stdout, /4 generated mirrors match/);
+    assert.match(result.stdout, /6 generated mirrors match/);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -85,6 +93,41 @@ test("fails when the starter MCP client fixture copy drifts from the root fixtur
   }
 });
 
+test("fails when a starter frontend test drifts from its root counterpart", () => {
+  const root = fixture();
+  try {
+    appendFileSync(
+      path.join(root, "internal/scaffold/starter/base/frontend/src/components/client-date.test.mjs"),
+      "\n// starter drift\n",
+    );
+
+    const result = run(root);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /starter frontend test copies: internal\/scaffold\/starter\/base\/frontend\/src\/components\/client-date\.test\.mjs drifted from frontend\/src\/components\/client-date\.test\.mjs/);
+    assert.match(result.stderr, /sync the starter test from the root test/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("fails when the starter AssistantPanel mock omits an imported server export", () => {
+  const root = fixture();
+  try {
+    const testPath = path.join(root, "internal/scaffold/starter/base/frontend/src/components/AssistantPanel.auto.test.mjs");
+    const original = readFileSync(testPath, "utf8");
+    const changed = original.replace(/^export const listAssistantConversations = .*\n/m, "");
+    assert.notEqual(changed, original);
+    writeFileSync(testPath, changed);
+
+    const result = run(root);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /assistant panel mock: internal\/scaffold\/starter\/base\/frontend\/src\/components\/AssistantPanel\.auto\.test\.mjs does not export listAssistantConversations imported from \.\.\/server\/assistant/);
+    assert.match(result.stderr, /add the export\(s\) to the mocks string/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("fails when the generated API contract artifact drifts from the OpenAPI document", () => {
   const root = fixture();
   try {
@@ -111,4 +154,14 @@ function fixture() {
 
 function run(root) {
   return spawnSync(process.execPath, [checker, root], { encoding: "utf8", timeout: 120000 });
+}
+
+function collectFiles(directory, pattern, prefix = "") {
+  const out = [];
+  for (const entry of readdirSync(path.join(directory, prefix), { withFileTypes: true })) {
+    const relative = prefix ? path.posix.join(prefix, entry.name) : entry.name;
+    if (entry.isDirectory()) out.push(...collectFiles(directory, pattern, relative));
+    else if (pattern.test(entry.name)) out.push(relative);
+  }
+  return out.sort();
 }

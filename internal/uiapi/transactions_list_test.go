@@ -591,7 +591,10 @@ func TestTransactionsListSearchFilterPageAndDetail(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("search: %d %s", rec.Code, rec.Body.String())
 	}
-	_ = json.Unmarshal(rec.Body.Bytes(), &c)
+	c = txnCtxJSON{}
+	if err := json.Unmarshal(rec.Body.Bytes(), &c); err != nil {
+		t.Fatalf("search body: %v %s", err, rec.Body.String())
+	}
 	if c.Total != 1 {
 		t.Fatalf("search total=%d", c.Total)
 	}
@@ -609,13 +612,22 @@ func TestTransactionsListSearchFilterPageAndDetail(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("direction filter: %d %s", rec.Code, rec.Body.String())
 	}
-	_ = json.Unmarshal(rec.Body.Bytes(), &c)
+	c = txnCtxJSON{}
+	if err := json.Unmarshal(rec.Body.Bytes(), &c); err != nil {
+		t.Fatalf("direction filter body: %v %s", err, rec.Body.String())
+	}
 	if facetSumOf(c.Facets["direction"]) != 2 || facetSumOf(c.Facets["payment_method"]) != c.Total || facetCountOf(c.Facets["payment_method"], "transfer") != 1 {
 		t.Fatalf("exclude-self facets = %+v total=%d", c.Facets, c.Total)
 	}
 	// pagination limit=1 page=2
 	rec = f.request(http.MethodGet, f.path("?limit=1&page=2"), "", f.secret, "")
-	_ = json.Unmarshal(rec.Body.Bytes(), &c)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("page2: %d %s", rec.Code, rec.Body.String())
+	}
+	c = txnCtxJSON{}
+	if err := json.Unmarshal(rec.Body.Bytes(), &c); err != nil {
+		t.Fatalf("page2 body: %v %s", err, rec.Body.String())
+	}
 	if c.Total != 2 || len(c.Entries) != 1 || c.Page != 2 {
 		t.Fatalf("page2 = %+v", c)
 	}
@@ -624,7 +636,13 @@ func TestTransactionsListSearchFilterPageAndDetail(t *testing.T) {
 	}
 	// sort amount asc
 	rec = f.request(http.MethodGet, f.path("?sort=amount&order=asc"), "", f.secret, "")
-	_ = json.Unmarshal(rec.Body.Bytes(), &c)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("sort: %d %s", rec.Code, rec.Body.String())
+	}
+	c = txnCtxJSON{}
+	if err := json.Unmarshal(rec.Body.Bytes(), &c); err != nil {
+		t.Fatalf("sort body: %v %s", err, rec.Body.String())
+	}
 	if len(c.Entries) != 2 || c.Entries[0].AmountMinor != 1250 {
 		t.Fatalf("sort = %+v", c.Entries)
 	}
@@ -633,7 +651,10 @@ func TestTransactionsListSearchFilterPageAndDetail(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("detail: %d %s", rec.Code, rec.Body.String())
 	}
-	_ = json.Unmarshal(rec.Body.Bytes(), &c)
+	c = txnCtxJSON{}
+	if err := json.Unmarshal(rec.Body.Bytes(), &c); err != nil {
+		t.Fatalf("detail body: %v %s", err, rec.Body.String())
+	}
 	if c.Detail == nil || c.Detail.ID != second.ID.String() {
 		t.Fatalf("detail = %+v", c.Detail)
 	}
@@ -705,8 +726,13 @@ func TestTransactionsCreateVoidUpdateField(t *testing.T) {
 	}
 	// persisted as voided in list
 	rec = f.request(http.MethodGet, f.path("?q=Tea"), "", f.secret, "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("after void list: %d %s", rec.Code, rec.Body.String())
+	}
 	var c txnCtxJSON
-	_ = json.Unmarshal(rec.Body.Bytes(), &c)
+	if err := json.Unmarshal(rec.Body.Bytes(), &c); err != nil {
+		t.Fatalf("after void body: %v %s", err, rec.Body.String())
+	}
 	if c.Total != 1 {
 		t.Fatalf("after void total=%d body=%s", c.Total, rec.Body.String())
 	}

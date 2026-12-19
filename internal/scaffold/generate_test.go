@@ -161,70 +161,38 @@ func TestGeneratedCatalogRegistrationSelectsOneScheduleListAdapter(t *testing.T)
 	for _, selected := range supportedSelections() {
 		hasCatalog := slices.Contains(selected, CapabilityCatalog)
 		hasClientsCatalog := hasCatalog && slices.Contains(selected, CapabilityClients)
-		data := templateData{
-			Input:          Input{Module: "example.com/test"},
-			Agent:          slices.Contains(selected, CapabilityAgent),
-			Files:          slices.Contains(selected, CapabilityFiles),
-			Clients:        slices.Contains(selected, CapabilityClients),
-			CustomerGrants: slices.Contains(selected, CapabilityCustomerGrants),
-			Catalog:        hasCatalog,
-			GroupSessions:  slices.Contains(selected, CapabilityGroupSessions),
-			Transactions:   slices.Contains(selected, CapabilityTransactions),
-			Onboarding:     slices.Contains(selected, CapabilityOnboarding),
-			Finance:        slices.Contains(selected, CapabilityFinance),
-			Inventory:      slices.Contains(selected, CapabilityInventory),
-		}
-
-		data.AI = slices.Contains(selected, CapabilityAI)
+		data := templateDataFor(Input{Module: "example.com/test"}, selected)
 		t.Run(selected.String(), func(t *testing.T) {
 			destination := t.TempDir()
 			if err := writeAsset(destination, "modules.go.tmpl", content, data); err != nil {
 				t.Fatal(err)
 			}
-			source, err := os.ReadFile(filepath.Join(destination, "modules.go"))
-			if err != nil {
-				t.Fatal(err)
-			}
-			if _, err := parser.ParseFile(token.NewFileSet(), "modules.go", source, parser.AllErrors); err != nil {
-				t.Fatalf("rendered composition is not valid Go: %v\n%s", err, source)
-			}
+			file := parseGeneratedGo(t, destination, "modules.go")
 
-			composition := string(source)
-			wantRegistrations := 0
+			wantCatalog := 0
 			if hasCatalog {
-				wantRegistrations = 1
+				wantCatalog = 1
 			}
-			if got := strings.Count(composition, "catalog.Register(baseServices, catalogServices, scheduleList)"); got != wantRegistrations {
-				t.Errorf("Catalog registration count = %d, want %d", got, wantRegistrations)
+			register := assertSelectorCalls(t, file, "catalog", "Register", wantCatalog)
+			wantCatalogOnly, wantClientsCatalog := 0, 0
+			if hasClientsCatalog {
+				wantClientsCatalog = 1
+			} else if hasCatalog {
+				wantCatalogOnly = 1
 			}
-
-			wantAdapter := ""
-			switch {
-			case hasClientsCatalog:
-				wantAdapter = "catalogclients.NewScheduleListAdapter(clientCatalogScheduling)"
-			case hasCatalog:
-				wantAdapter = "catalog.NewScheduleListAdapter(catalogServices.Scheduling)"
-			}
-			for _, adapter := range []string{
-				"catalog.NewScheduleListAdapter(catalogServices.Scheduling)",
-				"catalogclients.NewScheduleListAdapter(clientCatalogScheduling)",
-			} {
-				want := 0
-				if adapter == wantAdapter {
-					want = 1
+			catalogAdapter := assertSelectorCalls(t, file, "catalog", "NewScheduleListAdapter", wantCatalogOnly)
+			clientsAdapter := assertSelectorCalls(t, file, "catalogclients", "NewScheduleListAdapter", wantClientsCatalog)
+			if len(register) == 1 {
+				adapter := catalogAdapter
+				if len(clientsAdapter) == 1 {
+					adapter = clientsAdapter
+					compose := selectorCalls(file, "catalogclients", "Compose")
+					if len(compose) == 1 && compose[0].Pos() > clientsAdapter[0].Pos() {
+						t.Error("Clients+Catalog adapter is selected before its service is composed")
+					}
 				}
-				if got := strings.Count(composition, adapter); got != want {
-					t.Errorf("%s count = %d, want %d", adapter, got, want)
-				}
-			}
-			if wantAdapter != "" {
-				adapter := strings.Index(composition, wantAdapter)
-				register := strings.Index(composition, "catalog.Register(")
-				if adapter > register {
+				if len(adapter) == 1 && adapter[0].Pos() > register[0].Pos() {
 					t.Error("Catalog adapter is selected after Catalog registration")
-				}
-				if hasClientsCatalog && strings.Index(composition, "catalogclients.Compose(") > adapter {
-					t.Error("Clients+Catalog adapter is selected before its service is composed")
 				}
 			}
 		})
@@ -324,276 +292,389 @@ func TestGenerateCreatesIndependentServicesAndRecordsSelection(t *testing.T) {
 	}
 }
 func TestGenerateComposesOnlySelectedBackendModules(t *testing.T) {
-	for _, selected := range supportedSelections() {
-		destination := filepath.Join(t.TempDir(), selected.String())
-		input := validInput(destination)
-		input.Capabilities = selected
-		if err := Generate(context.Background(), input); err != nil {
-			t.Fatalf("Generate(%s): %v", selected, err)
-		}
+	capabilityTrees := []struct {
+		id   CapabilityID
+		tree string
+	}{
+		{CapabilityAgent, "starter/capabilities/agent/app"},
+		{CapabilityFiles, "starter/capabilities/files/app"},
+		{CapabilityClients, "starter/capabilities/clients/app"},
+		{CapabilityCustomerGrants, "starter/capabilities/customer-grants/app"},
+		{CapabilityCatalog, "starter/capabilities/catalog/app"},
+		{CapabilityGroupSessions, "starter/capabilities/group-sessions/app"},
+		{CapabilityTransactions, "starter/capabilities/transactions/app"},
+		{CapabilityOnboarding, "starter/capabilities/onboarding/app"},
+		{CapabilityFinance, "starter/capabilities/finance/app"},
+		{CapabilityInventory, "starter/capabilities/inventory/app"},
+		{CapabilityAI, "starter/capabilities/ai/app"},
+	}
+	compositionTrees := []struct {
+		requires []CapabilityID
+		tree     string
+	}{
+		{[]CapabilityID{CapabilityCustomerGrants, CapabilityGroupSessions}, "starter/compositions/customer-grants-group-sessions/app"},
+		{[]CapabilityID{CapabilityOnboarding, CapabilityTransactions}, "starter/compositions/onboarding-transactions/app"},
+		{[]CapabilityID{CapabilityClients, CapabilityFiles}, "starter/compositions/clients-files/app"},
+		{[]CapabilityID{CapabilityClients, CapabilityCatalog}, "starter/compositions/clients-catalog/app"},
+		{[]CapabilityID{CapabilityAgent, CapabilityClients}, "starter/compositions/agent-clients/app"},
+		{[]CapabilityID{CapabilityAgent, CapabilityTransactions}, "starter/compositions/agent-transactions/app"},
+	}
+	flags := []struct {
+		id      CapabilityID
+		enabled func(templateData) bool
+	}{
+		{CapabilityAgent, func(data templateData) bool { return data.Agent }},
+		{CapabilityFiles, func(data templateData) bool { return data.Files }},
+		{CapabilityClients, func(data templateData) bool { return data.Clients }},
+		{CapabilityCustomerGrants, func(data templateData) bool { return data.CustomerGrants }},
+		{CapabilityCatalog, func(data templateData) bool { return data.Catalog }},
+		{CapabilityGroupSessions, func(data templateData) bool { return data.GroupSessions }},
+		{CapabilityTransactions, func(data templateData) bool { return data.Transactions }},
+		{CapabilityOnboarding, func(data templateData) bool { return data.Onboarding }},
+		{CapabilityFinance, func(data templateData) bool { return data.Finance }},
+		{CapabilityInventory, func(data templateData) bool { return data.Inventory }},
+		{CapabilityAI, func(data templateData) bool { return data.AI }},
+	}
 
-		composition, err := os.ReadFile(filepath.Join(destination, "internal/appmodules/generated/modules.go"))
-		if err != nil {
-			t.Fatalf("composition for %s: %v", selected, err)
-		}
+	t.Run("composition model", func(t *testing.T) {
+		for _, selected := range supportedSelections() {
+			t.Run(selected.String(), func(t *testing.T) {
+				data := templateDataFor(Input{}, selected)
+				for _, flag := range flags {
+					if got, want := flag.enabled(data), slices.Contains(selected, flag.id); got != want {
+						t.Errorf("template flag %s = %t, want %t", flag.id, got, want)
+					}
+				}
 
-		startup, err := os.ReadFile(filepath.Join(destination, "cmd/server/main.go"))
-		if err != nil {
-			t.Fatalf("startup for %s: %v", selected, err)
+				trees := assetTreesFor(selected)
+				wantCount := 0
+				for _, capability := range capabilityTrees {
+					want := slices.Contains(selected, capability.id)
+					if got := slices.Contains(trees, capability.tree); got != want {
+						t.Errorf("asset tree %s present = %t, want %t", capability.tree, got, want)
+					}
+					if want {
+						wantCount++
+					}
+				}
+				for _, composition := range compositionTrees {
+					want := true
+					for _, id := range composition.requires {
+						want = want && slices.Contains(selected, id)
+					}
+					if got := slices.Contains(trees, composition.tree); got != want {
+						t.Errorf("composition tree %s present = %t, want %t", composition.tree, got, want)
+					}
+					if want {
+						wantCount++
+					}
+				}
+				if len(trees) != wantCount {
+					t.Errorf("asset trees = %v, want %d selected trees", trees, wantCount)
+				}
+			})
 		}
-		if !strings.Contains(string(startup), "config.LoadSharedFrom(os.LookupEnv)") {
-			t.Errorf("%s does not load shared configuration", selected)
-		}
-		for _, loader := range []struct {
-			id   CapabilityID
-			call string
-		}{
-			{CapabilityAgent, "config.LoadAgentFrom"},
-			{CapabilityFiles, "config.LoadFilesFrom"},
-			{CapabilityClients, "config.LoadClientsFrom"},
-		} {
-			got := strings.Contains(string(startup), loader.call)
-			want := slices.Contains(selected, loader.id)
-			if got != want {
-				t.Errorf("%s startup includes %s = %t, want %t", selected, loader.call, got, want)
-			}
-		}
-		if strings.Contains(string(startup), "config.LoadRootFrom") ||
-			strings.Contains(string(startup), "config.LoadFrom(") ||
-			strings.Contains(string(startup), "config.Load()") {
-			t.Errorf("%s startup references root-only configuration loading", selected)
-		}
-		if slices.Contains(selected, CapabilityAgent) && !strings.Contains(string(startup), "config.LoadAgentFrom(os.LookupEnv, cfg.PublicURL)") {
-			t.Errorf("%s Agent loader does not receive shared PublicURL", selected)
-		}
+	})
 
-		for _, configAsset := range []struct {
-			id   CapabilityID
-			path string
-			base bool
+	t.Run("representative profiles", func(t *testing.T) {
+		profiles := []struct {
+			name         string
+			capabilities []CapabilityID
 		}{
-			{CapabilityCore, "internal/platform/config/config.go", true},
-			{CapabilityAgent, "internal/platform/config/agent_config.go", false},
-			{CapabilityFiles, "internal/platform/config/files_config.go", false},
-			{CapabilityClients, "internal/platform/config/clients_config.go", false},
-		} {
-			_, err := os.Stat(filepath.Join(destination, configAsset.path))
-			want := configAsset.base || slices.Contains(selected, configAsset.id)
-			if want && err != nil {
-				t.Errorf("%s missing selected config asset %s: %v", selected, configAsset.path, err)
-			}
-			if !want && !os.IsNotExist(err) {
-				t.Errorf("%s includes omitted config asset %s: %v", selected, configAsset.path, err)
-			}
+			{"minimal", []CapabilityID{CapabilityCore, CapabilityIdentity}},
+			{"clients", []CapabilityID{CapabilityCore, CapabilityIdentity, CapabilityAgent, CapabilityClients}},
+			{"catalog", []CapabilityID{CapabilityCore, CapabilityIdentity, CapabilityCatalog}},
+			{"clients-catalog", []CapabilityID{CapabilityCore, CapabilityIdentity, CapabilityAgent, CapabilityClients, CapabilityCatalog}},
+			{"files-clients", []CapabilityID{CapabilityCore, CapabilityIdentity, CapabilityAgent, CapabilityFiles, CapabilityClients}},
+			{"full", []CapabilityID{CapabilityCore, CapabilityIdentity, CapabilityAgent, CapabilityFiles, CapabilityClients, CapabilityCustomerGrants, CapabilityCatalog, CapabilityGroupSessions, CapabilityTransactions, CapabilityOnboarding, CapabilityFinance, CapabilityInventory, CapabilityAI}},
 		}
-		if _, err := os.Stat(filepath.Join(destination, "internal/platform/config/root_config.go")); !os.IsNotExist(err) {
-			t.Errorf("%s includes root-only configuration aggregate: %v", selected, err)
-		}
-		for _, id := range []CapabilityID{
-			CapabilityAgent, CapabilityFiles, CapabilityClients, CapabilityCatalog, CapabilityTransactions, CapabilityFinance, CapabilityInventory,
-		} {
-			modulePath := "appmodules/" + strings.ToLower(string(id))
-			included := strings.Contains(string(composition), modulePath)
-			expected := slices.Contains(selected, id)
-			if included != expected {
-				t.Errorf("%s composition includes %s = %t, want %t", selected, modulePath, included, expected)
-			}
-		}
-		hasEngagementFiles := slices.Contains(selected, CapabilityClients) && slices.Contains(selected, CapabilityFiles)
-		if hasEngagementFiles != strings.Contains(string(composition), "files.AttachEngagement") {
-			t.Errorf("%s composition Files/Engagement integration = %t, want %t", selected, strings.Contains(string(composition), "files.AttachEngagement"), hasEngagementFiles)
-		}
-		_, attachmentErr := os.Stat(filepath.Join(destination, "internal/appmodules/files/clients_engagement.go"))
-		if hasEngagementFiles && attachmentErr != nil {
-			t.Errorf("%s missing Files/Engagement adapter: %v", selected, attachmentErr)
-		}
-		if !hasEngagementFiles && !os.IsNotExist(attachmentErr) {
-			t.Errorf("%s has Files/Engagement adapter without both capabilities: %v", selected, attachmentErr)
-		}
-		for _, adapter := range []struct {
-			id   CapabilityID
-			call string
-			path string
-		}{
-			{CapabilityClients, "agent.ComposeClients", "internal/appmodules/agent/clients.go"},
-			{CapabilityTransactions, "agent.ComposeTransactions", "internal/appmodules/agent/transactions.go"},
-		} {
-			want := slices.Contains(selected, adapter.id)
-			if got := strings.Contains(string(composition), adapter.call); got != want {
-				t.Errorf("%s composition includes %s = %t, want %t", selected, adapter.call, got, want)
-			}
-			_, err := os.Stat(filepath.Join(destination, adapter.path))
-			if want && err != nil {
-				t.Errorf("%s missing selected adapter %s: %v", selected, adapter.path, err)
-			}
-			if !want && !os.IsNotExist(err) {
-				t.Errorf("%s includes omitted adapter %s: %v", selected, adapter.path, err)
-			}
-		}
-		for _, adapter := range []struct {
-			id   CapabilityID
-			path string
-		}{
-			{CapabilityClients, "internal/mcpserver/clients.go"},
-			{CapabilityTransactions, "internal/mcpserver/transactions.go"},
-		} {
-			want := slices.Contains(selected, adapter.id)
-			_, err := os.Stat(filepath.Join(destination, adapter.path))
-			if want && err != nil {
-				t.Errorf("%s missing selected adapter %s: %v", selected, adapter.path, err)
-			}
-			if !want && !os.IsNotExist(err) {
-				t.Errorf("%s includes omitted adapter %s: %v", selected, adapter.path, err)
-			}
-		}
-		agentSelected := slices.Contains(selected, CapabilityAgent)
-		wantAgentRegistrations := 0
-		if agentSelected {
-			wantAgentRegistrations = 1
-		}
-		if got := strings.Count(string(composition), "agent.Register(baseServices, agentServices)"); got != wantAgentRegistrations {
-			t.Errorf("%s Agent registration count = %d, want %d", selected, got, wantAgentRegistrations)
-		}
-		if agentSelected {
-			agentStart := strings.Index(string(composition), "agent.Compose(baseServices, coreServices, agentConfig)")
-			agentEnd := strings.Index(string(composition), "agent.Register(baseServices, agentServices)")
-			if agentStart < 0 || agentEnd < agentStart {
-				t.Errorf("%s composition does not register Agent after its base service", selected)
-			} else {
-				cursor := agentStart
-				for _, adapter := range []struct {
+		for _, profile := range profiles {
+			t.Run(profile.name, func(t *testing.T) {
+				selected, err := resolve(profile.capabilities)
+				if err != nil {
+					t.Fatal(err)
+				}
+				destination := filepath.Join(t.TempDir(), profile.name)
+				input := validInput(destination)
+				input.Capabilities = selected
+				if err := Generate(context.Background(), input); err != nil {
+					t.Fatal(err)
+				}
+				assertProfileComposition(t, destination, input.Module, selected)
+
+				for _, configAsset := range []struct {
 					id   CapabilityID
-					call string
+					path string
+					base bool
 				}{
-					{CapabilityClients, "agent.ComposeClients"},
-					{CapabilityTransactions, "agent.ComposeTransactions"},
+					{CapabilityCore, "internal/platform/config/config.go", true},
+					{CapabilityAgent, "internal/platform/config/agent_config.go", false},
+					{CapabilityFiles, "internal/platform/config/files_config.go", false},
+					{CapabilityClients, "internal/platform/config/clients_config.go", false},
 				} {
-					if !slices.Contains(selected, adapter.id) {
-						continue
+					assertPathPresence(t, destination, configAsset.path, configAsset.base || slices.Contains(selected, configAsset.id))
+				}
+				assertPathPresence(t, destination, "internal/platform/config/root_config.go", false)
+
+				for _, asset := range []struct {
+					requires []CapabilityID
+					path     string
+					always   bool
+				}{
+					{path: "internal/appmodules/base", always: true},
+					{requires: []CapabilityID{CapabilityIdentity}, path: "internal/identity", always: true},
+					{path: "internal/appmodules/core", always: true},
+					{path: "internal/bootstrap", always: true},
+					{path: "internal/platform/database", always: true},
+					{path: "internal/httpapi", always: true},
+					{requires: []CapabilityID{CapabilityAgent}, path: "internal/appmodules/agent"},
+					{requires: []CapabilityID{CapabilityFiles}, path: "internal/appmodules/files"},
+					{requires: []CapabilityID{CapabilityClients}, path: "internal/appmodules/clients"},
+					{requires: []CapabilityID{CapabilityCatalog}, path: "internal/appmodules/catalog"},
+					{requires: []CapabilityID{CapabilityCatalog}, path: "internal/scheduling/catalog"},
+					{requires: []CapabilityID{CapabilityTransactions}, path: "internal/appmodules/transactions"},
+					{requires: []CapabilityID{CapabilityFinance}, path: "internal/appmodules/finance"},
+					{requires: []CapabilityID{CapabilityFinance}, path: "internal/finance"},
+					{requires: []CapabilityID{CapabilityInventory}, path: "internal/inventory"},
+					{requires: []CapabilityID{CapabilityFinance}, path: "internal/uiapi/finance_accounts.go"},
+					{requires: []CapabilityID{CapabilityFinance}, path: "frontend/src/routes/workspaces/$workspaceId/finance/accounts/index.tsx"},
+					{requires: []CapabilityID{CapabilityAgent}, path: "internal/mcpserver"},
+					{requires: []CapabilityID{CapabilityFiles}, path: "internal/files"},
+					{requires: []CapabilityID{CapabilityClients}, path: "internal/clients"},
+					{requires: []CapabilityID{CapabilityClients}, path: "internal/engagement"},
+					{requires: []CapabilityID{CapabilityAgent}, path: "internal/appctl"},
+					{requires: []CapabilityID{CapabilityAgent}, path: "cmd/appctl/main.go"},
+					{requires: []CapabilityID{CapabilityCatalog}, path: "internal/catalog"},
+					{requires: []CapabilityID{CapabilityTransactions}, path: "internal/transactions"},
+					{path: "internal/scheduling", always: true},
+					{path: "internal/jobs", always: true},
+					{path: "internal/webhooks", always: true},
+					{path: "internal/portability", always: true},
+					{path: "internal/workspaceemail", always: true},
+					{path: "api/modules/core.json", always: true},
+					{requires: []CapabilityID{CapabilityFiles}, path: "api/modules/files.json"},
+					{requires: []CapabilityID{CapabilityClients}, path: "api/modules/clients.json"},
+					{requires: []CapabilityID{CapabilityCatalog}, path: "api/modules/catalog.json"},
+					{requires: []CapabilityID{CapabilityTransactions}, path: "api/modules/transactions.json"},
+					{requires: []CapabilityID{CapabilityAI}, path: "internal/workspaceai"},
+					{requires: []CapabilityID{CapabilityAI}, path: "internal/appmodules/ai"},
+					{requires: []CapabilityID{CapabilityAI}, path: "internal/appmodules/ai/migrations"},
+					{requires: []CapabilityID{CapabilityAI}, path: "internal/uiapi/ai_settings.go"},
+					{requires: []CapabilityID{CapabilityAI}, path: "internal/platform/config/ai_config.go"},
+					{requires: []CapabilityID{CapabilityAI}, path: "internal/assistant/provider/fake.go"},
+					{requires: []CapabilityID{CapabilityAI}, path: "internal/assistant/worker/workflow.go"},
+					{requires: []CapabilityID{CapabilityAI}, path: "internal/assistant/verify/verify.go"},
+					{requires: []CapabilityID{CapabilityAI}, path: "cmd/assistant-verify/main.go"},
+					{requires: []CapabilityID{CapabilityFiles}, path: "internal/httpapi/files"},
+					{requires: []CapabilityID{CapabilityClients}, path: "internal/httpapi/clients"},
+					{requires: []CapabilityID{CapabilityCatalog}, path: "internal/httpapi/catalog"},
+					{requires: []CapabilityID{CapabilityTransactions}, path: "internal/httpapi/transactions"},
+					{path: "internal/appmodules/core/migrations", always: true},
+					{requires: []CapabilityID{CapabilityFiles}, path: "internal/appmodules/files/migrations"},
+					{requires: []CapabilityID{CapabilityClients}, path: "internal/appmodules/clients/migrations"},
+					{requires: []CapabilityID{CapabilityCatalog}, path: "internal/appmodules/catalog/migrations"},
+					{requires: []CapabilityID{CapabilityTransactions}, path: "internal/appmodules/transactions/migrations"},
+					{requires: []CapabilityID{CapabilityClients, CapabilityFiles}, path: "internal/appmodules/files/clients_engagement.go"},
+					{requires: []CapabilityID{CapabilityClients}, path: "internal/appmodules/agent/clients.go"},
+					{requires: []CapabilityID{CapabilityTransactions}, path: "internal/appmodules/agent/transactions.go"},
+					{requires: []CapabilityID{CapabilityClients}, path: "internal/mcpserver/clients.go"},
+					{requires: []CapabilityID{CapabilityTransactions}, path: "internal/mcpserver/transactions.go"},
+					{requires: []CapabilityID{CapabilityClients, CapabilityCatalog}, path: "api/modules/clients_catalog.json"},
+					{requires: []CapabilityID{CapabilityClients, CapabilityCatalog}, path: "internal/appmodules/catalog/clients"},
+					{requires: []CapabilityID{CapabilityClients, CapabilityCatalog}, path: "internal/appmodules/catalog/clients/migrations"},
+					{requires: []CapabilityID{CapabilityClients, CapabilityCatalog}, path: "internal/httpapi/catalog/clients"},
+					{requires: []CapabilityID{CapabilityClients, CapabilityCatalog}, path: "internal/scheduling/catalog/clients"},
+				} {
+					want := asset.always
+					if !want {
+						want = true
+						for _, id := range asset.requires {
+							want = want && slices.Contains(selected, id)
+						}
 					}
-					index := strings.Index(string(composition), adapter.call)
-					if index <= cursor || index >= agentEnd {
-						t.Errorf("%s composes %s outside the Agent adapter order", selected, adapter.call)
+					assertPathPresence(t, destination, asset.path, want)
+				}
+			})
+		}
+	})
+}
+
+func assertPathPresence(t *testing.T, destination, relative string, want bool) {
+	t.Helper()
+	_, err := os.Stat(filepath.Join(destination, filepath.FromSlash(relative)))
+	if want && err != nil {
+		t.Errorf("missing generated path %s: %v", relative, err)
+	}
+	if !want && !os.IsNotExist(err) {
+		t.Errorf("unexpected generated path %s: %v", relative, err)
+	}
+}
+
+func parseGeneratedGo(t *testing.T, destination, relative string) *ast.File {
+	t.Helper()
+	file, err := parser.ParseFile(token.NewFileSet(), filepath.Join(destination, filepath.FromSlash(relative)), nil, parser.AllErrors)
+	if err != nil {
+		t.Fatalf("parse generated %s: %v", relative, err)
+	}
+	return file
+}
+
+func selectorCalls(file *ast.File, pkg, name string) []*ast.CallExpr {
+	var calls []*ast.CallExpr
+	ast.Inspect(file, func(node ast.Node) bool {
+		call, ok := node.(*ast.CallExpr)
+		if !ok {
+			return true
+		}
+		selector, ok := call.Fun.(*ast.SelectorExpr)
+		if !ok {
+			return true
+		}
+		ident, ok := selector.X.(*ast.Ident)
+		if !ok || ident.Name != pkg || selector.Sel.Name != name {
+			return true
+		}
+		calls = append(calls, call)
+		return true
+	})
+	return calls
+}
+
+func assertSelectorCalls(t *testing.T, file *ast.File, pkg, name string, want int) []*ast.CallExpr {
+	t.Helper()
+	calls := selectorCalls(file, pkg, name)
+	if len(calls) != want {
+		t.Errorf("calls to %s.%s = %d, want %d", pkg, name, len(calls), want)
+	}
+	return calls
+}
+
+func assertProfileComposition(t *testing.T, destination, module string, selected selection) {
+	t.Helper()
+	has := func(id CapabilityID) bool { return slices.Contains(selected, id) }
+	wantCount := func(enabled bool) int {
+		if enabled {
+			return 1
+		}
+		return 0
+	}
+
+	mainFile := parseGeneratedGo(t, destination, "cmd/server/main.go")
+	assertSelectorCalls(t, mainFile, "config", "LoadSharedFrom", 1)
+	for _, loader := range []struct {
+		id   CapabilityID
+		name string
+	}{
+		{CapabilityAgent, "LoadAgentFrom"},
+		{CapabilityFiles, "LoadFilesFrom"},
+		{CapabilityClients, "LoadClientsFrom"},
+		{CapabilityAI, "LoadAIFrom"},
+	} {
+		calls := assertSelectorCalls(t, mainFile, "config", loader.name, wantCount(has(loader.id)))
+		if loader.id == CapabilityAgent && len(calls) == 1 {
+			if len(calls[0].Args) != 2 {
+				t.Errorf("config.LoadAgentFrom arguments = %d, want 2", len(calls[0].Args))
+			} else if selector, ok := calls[0].Args[1].(*ast.SelectorExpr); !ok || selector.Sel.Name != "PublicURL" {
+				t.Errorf("config.LoadAgentFrom does not receive shared PublicURL")
+			}
+		}
+	}
+	for _, name := range []string{"LoadRootFrom", "LoadFrom", "Load"} {
+		assertSelectorCalls(t, mainFile, "config", name, 0)
+	}
+
+	modulesFile := parseGeneratedGo(t, destination, "internal/appmodules/generated/modules.go")
+	imports := make(map[string]bool, len(modulesFile.Imports))
+	for _, spec := range modulesFile.Imports {
+		path, err := strconv.Unquote(spec.Path.Value)
+		if err != nil {
+			t.Fatalf("generated import path %s: %v", spec.Path.Value, err)
+		}
+		imports[path] = true
+	}
+	for _, dependency := range []struct {
+		id   CapabilityID
+		path string
+	}{
+		{CapabilityAgent, "/internal/appmodules/agent"},
+		{CapabilityFiles, "/internal/appmodules/files"},
+		{CapabilityClients, "/internal/appmodules/clients"},
+		{CapabilityCatalog, "/internal/appmodules/catalog"},
+		{CapabilityTransactions, "/internal/appmodules/transactions"},
+		{CapabilityFinance, "/internal/appmodules/finance"},
+		{CapabilityInventory, "/internal/appmodules/inventory/migrations"},
+		{CapabilityInventory, "/internal/inventory"},
+		{CapabilityAI, "/internal/appmodules/ai"},
+	} {
+		if got, want := imports[module+dependency.path], has(dependency.id); got != want {
+			t.Errorf("import %s present = %t, want %t", dependency.path, got, want)
+		}
+	}
+	hasClientsCatalog := has(CapabilityClients) && has(CapabilityCatalog)
+	if got, want := imports[module+"/internal/appmodules/catalog/clients"], hasClientsCatalog; got != want {
+		t.Errorf("Clients/Catalog import present = %t, want %t", got, want)
+	}
+
+	assertSelectorCalls(t, modulesFile, "agent", "Compose", wantCount(has(CapabilityAgent)))
+	assertSelectorCalls(t, modulesFile, "agent", "Register", wantCount(has(CapabilityAgent)))
+	assertSelectorCalls(t, modulesFile, "agent", "ComposeClients", wantCount(has(CapabilityClients)))
+	assertSelectorCalls(t, modulesFile, "agent", "ComposeTransactions", wantCount(has(CapabilityTransactions)))
+	assertSelectorCalls(t, modulesFile, "files", "Compose", wantCount(has(CapabilityFiles)))
+	assertSelectorCalls(t, modulesFile, "files", "AttachEngagement", wantCount(has(CapabilityClients) && has(CapabilityFiles)))
+	assertSelectorCalls(t, modulesFile, "clients", "Compose", wantCount(has(CapabilityClients)))
+	assertSelectorCalls(t, modulesFile, "catalog", "Register", wantCount(has(CapabilityCatalog)))
+	assertSelectorCalls(t, modulesFile, "catalog", "NewScheduleListAdapter", wantCount(has(CapabilityCatalog) && !has(CapabilityClients)))
+	assertSelectorCalls(t, modulesFile, "catalogclients", "Compose", wantCount(hasClientsCatalog))
+	assertSelectorCalls(t, modulesFile, "catalogclients", "NewScheduleListAdapter", wantCount(hasClientsCatalog))
+	assertSelectorCalls(t, modulesFile, "catalogclientmigrations", "Migrations", wantCount(hasClientsCatalog))
+	assertSelectorCalls(t, modulesFile, "ai", "Compose", wantCount(has(CapabilityAI)))
+	assertSelectorCalls(t, modulesFile, "aimigrations", "Migrations", wantCount(has(CapabilityAI)))
+	assertSelectorCalls(t, modulesFile, "uiapi", "WithAI", wantCount(has(CapabilityAI)))
+
+	if has(CapabilityAgent) {
+		compose := selectorCalls(modulesFile, "agent", "Compose")
+		register := selectorCalls(modulesFile, "agent", "Register")
+		if len(compose) == 1 && len(register) == 1 {
+			if register[0].Pos() <= compose[0].Pos() {
+				t.Error("Agent registration occurs before its base service")
+			}
+			cursor := compose[0].Pos()
+			for _, adapter := range []struct {
+				id   CapabilityID
+				name string
+			}{
+				{CapabilityClients, "ComposeClients"},
+				{CapabilityTransactions, "ComposeTransactions"},
+			} {
+				if !has(adapter.id) {
+					continue
+				}
+				calls := selectorCalls(modulesFile, "agent", adapter.name)
+				if len(calls) == 1 {
+					if calls[0].Pos() <= cursor || calls[0].Pos() >= register[0].Pos() {
+						t.Errorf("agent.%s is outside the Agent composition/registration order", adapter.name)
 					}
-					cursor = index
+					cursor = calls[0].Pos()
 				}
 			}
 		}
-		hasClientsCatalog := slices.Contains(selected, CapabilityClients) && slices.Contains(selected, CapabilityCatalog)
-		hasAI := slices.Contains(selected, CapabilityAI)
-		if got := strings.Contains(string(composition), "ai.Compose(baseServices, aiConfig)"); got != hasAI {
-			t.Errorf("%s composition includes AI = %t, want %t", selected, got, hasAI)
+	}
+	if has(CapabilityCatalog) {
+		register := selectorCalls(modulesFile, "catalog", "Register")
+		adapterPkg, adapterName := "catalog", "NewScheduleListAdapter"
+		if hasClientsCatalog {
+			adapterPkg = "catalogclients"
 		}
-		if got := strings.Contains(string(composition), "aimigrations.Migrations()"); got != hasAI {
-			t.Errorf("%s migration plan includes AI source = %t, want %t", selected, got, hasAI)
-		}
-		if got := strings.Contains(string(composition), "uiapi.WithAI(aiServices.Settings)"); got != hasAI {
-			t.Errorf("%s UI API includes AI option = %t, want %t", selected, got, hasAI)
-		}
-		if got := strings.Contains(string(startup), "config.LoadAIFrom"); got != hasAI {
-			t.Errorf("%s startup includes AI config loader = %t, want %t", selected, got, hasAI)
-		}
-		if got := strings.Contains(string(composition), "catalogclients.Compose"); got != hasClientsCatalog {
-			t.Errorf("%s composition includes Clients/Catalog adapter = %t, want %t", selected, got, hasClientsCatalog)
-		}
-		if got := strings.Contains(string(composition), "catalogclientmigrations.Migrations()"); got != hasClientsCatalog {
-			t.Errorf("%s migration plan includes Clients/Catalog source = %t, want %t", selected, got, hasClientsCatalog)
-		}
-		hasCatalog := slices.Contains(selected, CapabilityCatalog)
-		wantRegistrations := 0
-		if hasCatalog {
-			wantRegistrations = 1
-		}
-		if got := strings.Count(string(composition), "catalog.Register("); got != wantRegistrations {
-			t.Errorf("%s Catalog registration count = %d, want %d", selected, got, wantRegistrations)
-		}
-		if got := strings.Contains(string(composition), "catalog.NewScheduleListAdapter(catalogServices.Scheduling)"); got != (hasCatalog && !hasClientsCatalog) {
-			t.Errorf("%s Catalog-only adapter selected = %t, want %t", selected, got, hasCatalog && !hasClientsCatalog)
-		}
-		if got := strings.Contains(string(composition), "catalogclients.NewScheduleListAdapter(clientCatalogScheduling)"); got != hasClientsCatalog {
-			t.Errorf("%s Clients/Catalog adapter selected = %t, want %t", selected, got, hasClientsCatalog)
-		}
-		for _, path := range []string{
-			"api/modules/clients_catalog.json",
-			"internal/appmodules/catalog/clients",
-			"internal/appmodules/catalog/clients/migrations",
-			"internal/httpapi/catalog/clients",
-			"internal/scheduling/catalog/clients",
-		} {
-			_, err := os.Stat(filepath.Join(destination, path))
-			if hasClientsCatalog && err != nil {
-				t.Errorf("%s missing Clients/Catalog asset %s: %v", selected, path, err)
+		adapter := selectorCalls(modulesFile, adapterPkg, adapterName)
+		if len(register) == 1 && len(adapter) == 1 {
+			if adapter[0].Pos() > register[0].Pos() {
+				t.Error("Catalog schedule adapter is selected after Catalog registration")
 			}
-			if !hasClientsCatalog && !os.IsNotExist(err) {
-				t.Errorf("%s includes Clients/Catalog asset %s without both capabilities: %v", selected, path, err)
-			}
-		}
-		for _, asset := range []struct {
-			id     CapabilityID
-			path   string
-			always bool
-		}{
-			{CapabilityCore, "internal/appmodules/base", true},
-			{CapabilityIdentity, "internal/identity", true},
-			{CapabilityCore, "internal/appmodules/core", true},
-			{CapabilityCore, "internal/bootstrap", true},
-			{CapabilityCore, "internal/platform/database", true},
-			{CapabilityCore, "internal/httpapi", true},
-			{CapabilityAgent, "internal/appmodules/agent", false},
-			{CapabilityFiles, "internal/appmodules/files", false},
-			{CapabilityClients, "internal/appmodules/clients", false},
-			{CapabilityCatalog, "internal/appmodules/catalog", false},
-			{CapabilityCatalog, "internal/scheduling/catalog", false},
-			{CapabilityTransactions, "internal/appmodules/transactions", false},
-			{CapabilityFinance, "internal/appmodules/finance", false},
-			{CapabilityFinance, "internal/finance", false},
-			{CapabilityInventory, "internal/inventory", false},
-			{CapabilityFinance, "internal/uiapi/finance_accounts.go", false},
-			{CapabilityFinance, "frontend/src/routes/workspaces/$workspaceId/finance/accounts/index.tsx", false},
-			{CapabilityAgent, "internal/mcpserver", false},
-			{CapabilityFiles, "internal/files", false},
-			{CapabilityClients, "internal/clients", false},
-			{CapabilityClients, "internal/engagement", false},
-			{CapabilityAgent, "internal/appctl", false},
-			{CapabilityAgent, "cmd/appctl/main.go", false},
-			{CapabilityCatalog, "internal/catalog", false},
-			{CapabilityTransactions, "internal/transactions", false},
-			{CapabilityCore, "internal/scheduling", true},
-			{CapabilityCore, "internal/jobs", true},
-			{CapabilityCore, "internal/webhooks", true},
-			{CapabilityCore, "internal/portability", true},
-			{CapabilityCore, "internal/workspaceemail", true},
-			{CapabilityCore, "api/modules/core.json", true},
-			{CapabilityFiles, "api/modules/files.json", false},
-			{CapabilityClients, "api/modules/clients.json", false},
-			{CapabilityCatalog, "api/modules/catalog.json", false},
-			{CapabilityTransactions, "api/modules/transactions.json", false},
-			{CapabilityAI, "internal/workspaceai", false},
-			{CapabilityAI, "internal/appmodules/ai", false},
-			{CapabilityAI, "internal/appmodules/ai/migrations", false},
-			{CapabilityAI, "internal/uiapi/ai_settings.go", false},
-			{CapabilityAI, "internal/platform/config/ai_config.go", false},
-			{CapabilityAI, "internal/assistant/provider/fake.go", false},
-			{CapabilityAI, "internal/assistant/worker/workflow.go", false},
-			{CapabilityAI, "internal/assistant/verify/verify.go", false},
-			{CapabilityAI, "cmd/assistant-verify/main.go", false},
-			{CapabilityFiles, "internal/httpapi/files", false},
-			{CapabilityClients, "internal/httpapi/clients", false},
-			{CapabilityCatalog, "internal/httpapi/catalog", false},
-			{CapabilityTransactions, "internal/httpapi/transactions", false},
-			{CapabilityCore, "internal/appmodules/core/migrations", true},
-			{CapabilityFiles, "internal/appmodules/files/migrations", false},
-			{CapabilityClients, "internal/appmodules/clients/migrations", false},
-			{CapabilityCatalog, "internal/appmodules/catalog/migrations", false},
-			{CapabilityTransactions, "internal/appmodules/transactions/migrations", false},
-		} {
-			_, err := os.Stat(filepath.Join(destination, asset.path))
-			want := asset.always || slices.Contains(selected, asset.id)
-			if want && err != nil {
-				t.Errorf("%s missing selected asset %s: %v", selected, asset.path, err)
-			}
-			if !want && !os.IsNotExist(err) {
-				t.Errorf("%s includes omitted asset %s: %v", selected, asset.path, err)
+			if hasClientsCatalog {
+				compose := selectorCalls(modulesFile, "catalogclients", "Compose")
+				if len(compose) == 1 && compose[0].Pos() > adapter[0].Pos() {
+					t.Error("Clients/Catalog adapter is selected before its service is composed")
+				}
 			}
 		}
 	}

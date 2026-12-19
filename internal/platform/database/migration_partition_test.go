@@ -3,12 +3,15 @@ package database_test
 import (
 	"context"
 	"database/sql"
-	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"io/fs"
 	"os"
-	"os/exec"
+	"path"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -133,16 +136,17 @@ func TestCombiningCapabilityMigrationSourcesRetainsFullSource(t *testing.T) {
 // package. A source list that drops a capability omits its marker.
 var capabilityMigrationMarkers = []struct {
 	name string
+	dir  string
 	file string
 }{
-	{"ai", "template_20200101000147_05af0280-b7a4-4eb1-a052-dabe972b70e3_workspace_ai_settings.sql"},
-	{"catalog", "template_20200101000040_90700a5c-1541-42b5-b18d-7be054e90bb7_catalog.sql"},
-	{"clients", "template_20200101000255_85169df7-9d1a-43cb-a052-dfb9316d6f5e_review_cases.sql"},
-	{"finance", "template_20200101000235_38348a35-2142-4377-9a7e-82ed0288a950_finance_accounts.sql"},
-	{"files", "template_20200101000014_14a7899d-32f3-4281-b572-b8b1f4040613_files.sql"},
-	{"group-sessions", "template_20200101000302_23d12c3a-20c2-4e6e-a94a-8f9b006913ea_group_sessions.sql"},
-	{"inventory", "template_20200101000310_7d15de45-0427-4449-8000-000000000310_inventory.sql"},
-	{"transactions", "template_20200101000057_cb3f0c0c-154c-45a7-8e85-ba634ef71ba9_transactions.sql"},
+	{"ai", "internal/appmodules/ai/migrations/migrations", "template_20200101000147_05af0280-b7a4-4eb1-a052-dabe972b70e3_workspace_ai_settings.sql"},
+	{"catalog", "internal/appmodules/catalog/migrations/migrations", "template_20200101000040_90700a5c-1541-42b5-b18d-7be054e90bb7_catalog.sql"},
+	{"clients", "internal/appmodules/clients/migrations/migrations", "template_20200101000255_85169df7-9d1a-43cb-a052-dfb9316d6f5e_review_cases.sql"},
+	{"finance", "internal/appmodules/finance/migrations/migrations", "template_20200101000235_38348a35-2142-4377-9a7e-82ed0288a950_finance_accounts.sql"},
+	{"files", "internal/appmodules/files/migrations/migrations", "template_20200101000014_14a7899d-32f3-4281-b572-b8b1f4040613_files.sql"},
+	{"group-sessions", "internal/appmodules/groupsessions/migrations/migrations", "template_20200101000302_23d12c3a-20c2-4e6e-a94a-8f9b006913ea_group_sessions.sql"},
+	{"inventory", "internal/appmodules/inventory/migrations/migrations", "template_20200101000310_7d15de45-0427-4449-8000-000000000310_inventory.sql"},
+	{"transactions", "internal/appmodules/transactions/migrations/migrations", "template_20200101000057_cb3f0c0c-154c-45a7-8e85-ba634ef71ba9_transactions.sql"},
 }
 
 func TestRootPlanIncludesEveryCapabilityMigrationSource(t *testing.T) {
@@ -187,46 +191,114 @@ func TestScaffoldGeneratedMigrationsIncludeEveryCapabilitySource(t *testing.T) {
 
 	markers := append([]struct {
 		name string
+		dir  string
 		file string
-	}{{"clients-catalog", "template_20200101000049_81721c80-1b3b-4ad3-82cf-48e987085853_scheduling_engagement.sql"}}, capabilityMigrationMarkers...)
-	var table strings.Builder
+	}{{"clients-catalog", "internal/appmodules/catalog/clients/migrations/migrations", "template_20200101000049_81721c80-1b3b-4ad3-82cf-48e987085853_scheduling_engagement.sql"}}, capabilityMigrationMarkers...)
+	composed := generatedMigrationPackages(t, filepath.Join(destination, "internal", "appmodules", "generated", "modules.go"))
 	for _, marker := range markers {
-		fmt.Fprintf(&table, "\t\t{%q, %q},\n", marker.name, marker.file)
-	}
-	testSource := fmt.Sprintf(`package generated
-
-import (
-	"io/fs"
-	"testing"
-
-	%q
-)
-
-func TestScaffoldGeneratedMigrationsIncludeEveryCapabilitySource(t *testing.T) {
-	source, err := database.CombineMigrationSources(Migrations()...)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, marker := range []struct {
-		name, file string
-	}{
-%s	} {
 		t.Run(marker.name, func(t *testing.T) {
-			if _, err := fs.Stat(source.FS, "migrations/"+marker.file); err != nil {
-				t.Fatalf("scaffold generated migrations omit %%s: %%v", marker.file, err)
+			if _, err := os.Stat(filepath.Join(destination, filepath.FromSlash(marker.dir), marker.file)); err != nil {
+				t.Fatalf("scaffold generated migrations omit %s: %v", marker.file, err)
 			}
+			packagePath := module + "/" + strings.TrimSuffix(marker.dir, "/migrations")
+			if !composed[packagePath] {
+				t.Fatalf("scaffold generated Migrations() omits %s", packagePath)
+			}
+			packageDir := filepath.Join(destination, filepath.FromSlash(strings.TrimSuffix(marker.dir, "/migrations")))
+			assertGeneratedMigrationEmbedded(t, packageDir, path.Join("migrations", marker.file))
 		})
 	}
 }
-`, module+"/internal/platform/database", table.String())
-	if err := os.WriteFile(filepath.Join(destination, "internal", "appmodules", "generated", "migration_sources_test.go"), []byte(testSource), 0o600); err != nil {
+
+func assertGeneratedMigrationEmbedded(t *testing.T, packageDir, relative string) {
+	t.Helper()
+	entries, err := os.ReadDir(packageDir)
+	if err != nil {
 		t.Fatal(err)
 	}
-	command := exec.Command("go", "test", "./internal/appmodules/generated", "-run", "^TestScaffoldGeneratedMigrationsIncludeEveryCapabilitySource$")
-	command.Dir = destination
-	if output, err := command.CombinedOutput(); err != nil {
-		t.Fatalf("run generated migrations test: %v\n%s", err, output)
+	var patterns []string
+	for _, entry := range entries {
+		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".go") || strings.HasSuffix(entry.Name(), "_test.go") {
+			continue
+		}
+		parsed, err := parser.ParseFile(token.NewFileSet(), filepath.Join(packageDir, entry.Name()), nil, parser.ParseComments)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, group := range parsed.Comments {
+			for _, comment := range group.List {
+				text := strings.TrimSpace(strings.TrimPrefix(comment.Text, "//go:embed"))
+				if text == comment.Text || text == "" {
+					continue
+				}
+				patterns = append(patterns, strings.Fields(text)...)
+			}
+		}
 	}
+	if len(patterns) == 0 {
+		t.Fatalf("generated migrations package %s has no //go:embed directive", packageDir)
+	}
+	for _, pattern := range patterns {
+		if matched, err := path.Match(pattern, relative); err == nil && matched {
+			return
+		}
+		if !strings.ContainsAny(pattern, "*?[") && strings.HasPrefix(relative, pattern+"/") {
+			return
+		}
+	}
+	t.Fatalf("generated migrations //go:embed %q omits %s", patterns, relative)
+}
+
+func generatedMigrationPackages(t *testing.T, file string) map[string]bool {
+	t.Helper()
+	parsed, err := parser.ParseFile(token.NewFileSet(), file, nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	imports := map[string]string{}
+	for _, spec := range parsed.Imports {
+		importPath, err := strconv.Unquote(spec.Path.Value)
+		if err != nil {
+			t.Fatal(err)
+		}
+		name := importPath
+		if index := strings.LastIndex(importPath, "/"); index >= 0 {
+			name = importPath[index+1:]
+		}
+		if spec.Name != nil {
+			name = spec.Name.Name
+		}
+		imports[name] = importPath
+	}
+	packages := map[string]bool{}
+	found := false
+	for _, declaration := range parsed.Decls {
+		function, ok := declaration.(*ast.FuncDecl)
+		if !ok || function.Name.Name != "Migrations" {
+			continue
+		}
+		found = true
+		ast.Inspect(function.Body, func(node ast.Node) bool {
+			call, ok := node.(*ast.CallExpr)
+			if !ok {
+				return true
+			}
+			selector, ok := call.Fun.(*ast.SelectorExpr)
+			if !ok || selector.Sel.Name != "Migrations" {
+				return true
+			}
+			if ident, ok := selector.X.(*ast.Ident); ok {
+				if importPath, exists := imports[ident.Name]; exists {
+					packages[importPath] = true
+				}
+			}
+			return true
+		})
+	}
+	if !found {
+		t.Fatalf("%s has no Migrations function", file)
+	}
+	return packages
 }
 
 func TestFullAndCapabilityMigrationsShareDatabase(t *testing.T) {

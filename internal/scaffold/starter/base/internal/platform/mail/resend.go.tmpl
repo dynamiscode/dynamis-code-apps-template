@@ -15,6 +15,9 @@ import (
 // ResendBaseURL is the production Resend API origin.
 const ResendBaseURL = "https://api.resend.com"
 
+// ErrResendRejected reports a non-2xx Resend API response; the response body is never echoed.
+var ErrResendRejected = errors.New("Resend rejected the message")
+
 // Resend sends mail through Resend's HTTPS API.
 type Resend struct {
 	baseURL string
@@ -84,7 +87,7 @@ func (r *Resend) SendIdempotent(ctx context.Context, recipient, subject, body, k
 	defer response.Body.Close()
 	_, _ = io.Copy(io.Discard, io.LimitReader(response.Body, 64<<10))
 	if response.StatusCode < 200 || response.StatusCode > 299 {
-		return errors.New("Resend rejected the message")
+		return ErrResendRejected
 	}
 	return nil
 }

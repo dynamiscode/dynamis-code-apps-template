@@ -37,10 +37,11 @@ const (
 )
 
 var (
-	ErrInvalidInput = errors.New("webhook input is invalid")
-	ErrNotFound     = errors.New("webhook not found")
-	ErrLimit        = errors.New("workspace webhook limit reached")
-	ErrSecretKey    = errors.New("webhook secret encryption key is unavailable")
+	ErrInvalidInput      = errors.New("webhook input is invalid")
+	ErrNotFound          = errors.New("webhook not found")
+	ErrLimit             = errors.New("workspace webhook limit reached")
+	ErrSecretKey         = errors.New("webhook secret encryption key is unavailable")
+	ErrRestrictedAddress = errors.New("webhook endpoint resolves to a restricted address")
 )
 
 var SupportedEvents = []string{
@@ -807,7 +808,7 @@ func dialWebhookIPs(ctx context.Context, network, port string, ips []net.IP, all
 	if lastErr != nil {
 		return nil, lastErr
 	}
-	return nil, errors.New("webhook endpoint resolves to a restricted address")
+	return nil, ErrRestrictedAddress
 }
 
 func restrictedIP(ip net.IP) bool {

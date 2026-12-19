@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -28,6 +28,8 @@ checkMirror(
   "internal/scaffold/starter/capabilities/agent/app/internal/mcpserver/testdata/clients-tools-v1.json",
   "sync the starter fixture from the root fixture",
 );
+checkStarterFrontendTests();
+checkAssistantPanelMocks();
 checkContractArtifact();
 
 if (failures.length) {
@@ -103,6 +105,123 @@ function checkMirror(label, sourceRelative, copyRelative, hint) {
     return;
   }
   checks.push(`${label}: ${copyRelative} matches ${sourceRelative}`);
+}
+
+function checkStarterFrontendTests() {
+  const starterRoot = "internal/scaffold/starter/base/frontend/src";
+  const rootTests = "frontend/src";
+  const starterDirectory = path.join(root, starterRoot);
+  if (!existsSync(starterDirectory)) {
+    failures.push(`starter frontend test copies: missing ${starterRoot}`);
+    return;
+  }
+  const tests = collectFiles(starterDirectory, /\.test\.mjs$/);
+  if (tests.length === 0) {
+    failures.push(`starter frontend test copies: no *.test.mjs files under ${starterRoot}`);
+    return;
+  }
+  let compared = 0;
+  for (const relative of tests) {
+    const sourceRelative = path.posix.join(rootTests, relative);
+    const copyRelative = path.posix.join(starterRoot, relative);
+    const source = path.join(root, sourceRelative);
+    const copy = path.join(root, copyRelative);
+    if (!existsSync(source)) {
+      failures.push(`starter frontend test copy: missing ${sourceRelative} for ${copyRelative}; add the root test or remove the starter copy`);
+      continue;
+    }
+    const expected = readFileSync(source, "utf8");
+    const actual = readFileSync(copy, "utf8");
+    if (expected !== actual) {
+      failures.push(
+        `starter frontend test copies: ${copyRelative} drifted from ${sourceRelative} (${firstDifference(expected, actual)}); sync the starter test from the root test`,
+      );
+      continue;
+    }
+    compared += 1;
+  }
+  if (compared === tests.length) {
+    checks.push(`starter frontend test copies: ${compared} test file(s) match root tests`);
+  }
+}
+
+function checkAssistantPanelMocks() {
+  const panels = [
+    {
+      component: "frontend/src/components/AssistantPanel.tsx",
+      tests: [
+        "frontend/src/components/AssistantPanel.auto.test.mjs",
+        "frontend/src/components/AssistantPanel.unrestricted.test.mjs",
+      ],
+    },
+    {
+      component: "internal/scaffold/starter/base/frontend/src/components/AssistantPanel.tsx",
+      tests: [
+        "internal/scaffold/starter/base/frontend/src/components/AssistantPanel.auto.test.mjs",
+        "internal/scaffold/starter/base/frontend/src/components/AssistantPanel.unrestricted.test.mjs",
+      ],
+    },
+  ];
+  let checked = 0;
+  for (const { component, tests } of panels) {
+    const componentPath = path.join(root, component);
+    if (!existsSync(componentPath)) {
+      failures.push(`assistant panel mock: missing ${component}`);
+      continue;
+    }
+    const imports = assistantServerImports(readFileSync(componentPath, "utf8"));
+    if (imports.length === 0) {
+      failures.push(`assistant panel mock: ${component} does not import from ../server/assistant`);
+      continue;
+    }
+    for (const testRelative of tests) {
+      const testPath = path.join(root, testRelative);
+      if (!existsSync(testPath)) {
+        failures.push(`assistant panel mock: missing ${testRelative}`);
+        continue;
+      }
+      const source = readFileSync(testPath, "utf8");
+      const mocks = source.match(/const mocks = `([\s\S]*?)`/)?.[1];
+      if (mocks === undefined) {
+        failures.push(`assistant panel mock: ${testRelative} has no mocks template literal`);
+        continue;
+      }
+      const exported = new Set(
+        [...mocks.matchAll(/export\s+(?:const|let|var|function)\s+([A-Za-z_$][\w$]*)/g)].map((match) => match[1]),
+      );
+      const missing = imports.filter((name) => !exported.has(name));
+      if (missing.length > 0) {
+        failures.push(
+          `assistant panel mock: ${testRelative} does not export ${missing.join(", ")} imported from ../server/assistant by ${component}; add the export(s) to the mocks string`,
+        );
+        continue;
+      }
+      checked += 1;
+    }
+  }
+  if (checked > 0 && failures.length === 0) {
+    checks.push(`assistant panel mocks export every imported server function (${checked} test file(s))`);
+  }
+}
+
+function assistantServerImports(source) {
+  const match = source.match(/^import\s*\{([^}]*)\}\s*from\s*['"]\.\.\/server\/assistant['"]/m);
+  if (!match) return [];
+  return match[1]
+    .split(",")
+    .map((entry) => entry.trim())
+    .filter(Boolean)
+    .map((entry) => entry.split(/\s+as\s+/)[0].trim());
+}
+
+function collectFiles(directory, pattern, prefix = "") {
+  const out = [];
+  for (const entry of readdirSync(path.join(directory, prefix), { withFileTypes: true })) {
+    const relative = prefix ? path.posix.join(prefix, entry.name) : entry.name;
+    if (entry.isDirectory()) out.push(...collectFiles(directory, pattern, relative));
+    else if (pattern.test(entry.name)) out.push(relative);
+  }
+  return out.sort(compareText);
 }
 
 function checkContractArtifact() {

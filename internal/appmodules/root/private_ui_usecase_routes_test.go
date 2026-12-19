@@ -525,191 +525,212 @@ func TestLegacyPrivateUIRoutesAreRegistryBacked(t *testing.T) {
 
 func TestPrivateUIClientDetailAndManagementProblemContracts(t *testing.T) {
 	f := newClientAuthorizationFixture(t, identity.Owner, false)
-	ctx := context.Background()
-	var ownerID identity.UserID
-	if err := f.app.DB.QueryRowContext(ctx, `SELECT id FROM users WHERE email = ?`, "owner@example.com").Scan(&ownerID); err != nil {
-		t.Fatal(err)
-	}
-	ownerActor, err := f.app.Identity.Authorize(ctx, ownerID, f.a.id, identity.Permission("engagements:create"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	engSvc := engagement.NewService(f.app.DB, config.SQLite, f.app.Identity)
-	stage, err := engSvc.CreateStage(ctx, ownerActor, f.a.id, engagement.StageInput{Name: "Discovery", Kind: "open"}, identity.AuditContext{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := engSvc.Create(ctx, ownerActor, f.a.id, engagement.Input{Name: "Website redo", ClientID: f.a.client, StageID: stage.ID}, identity.AuditContext{}); err != nil {
-		t.Fatal(err)
-	}
-	clientPath := fmt.Sprintf("/_internal/ui/v1/workspaces/%d/clients/%s/detail", f.a.id, f.a.client.String())
-	detail := serveMatrixWeb(f.app.Handler, f.actor, matrixRequest{method: http.MethodGet, path: clientPath})
-	if detail.Code != http.StatusOK {
-		t.Fatalf("client detail = %d %s", detail.Code, detail.Body.String())
-	}
-	var detailBody map[string]any
-	if err := json.Unmarshal(detail.Body.Bytes(), &detailBody); err != nil {
-		t.Fatal(err)
-	}
-	if _, wrapped := detailBody["data"]; wrapped {
-		t.Fatalf("client detail returned registry envelope: %s", detail.Body.String())
-	}
-	if workspaceID, ok := detailBody["workspaceId"].(float64); !ok || int64(workspaceID) != int64(f.a.id) {
-		t.Fatalf("client detail workspaceId = %#v", detailBody["workspaceId"])
-	}
-	engagements, _ := detailBody["engagements"].([]any)
-	if detailBody["engagementsEnabled"] != true || len(engagements) != 1 || detailBody["hasOpenStage"] != true {
-		t.Fatalf("client detail engagements = %#v enabled=%#v hasOpenStage=%#v", detailBody["engagements"], detailBody["engagementsEnabled"], detailBody["hasOpenStage"])
-	}
-
-	now := time.Now().UTC().Format(time.RFC3339Nano)
-	var target identity.WorkspaceID
-	if err := f.app.DB.QueryRow(`INSERT INTO workspaces (name, created_at) VALUES (?, ?) RETURNING id`, "Managed Target", now).Scan(&target); err != nil {
-		t.Fatal(err)
-	}
-	grants := `{"limits":{"exercise":true,"delegate":false},"features":{"exercise":true,"delegate":false},"connections":{"exercise":true,"delegate":false}}`
-	if _, err := f.app.DB.Exec(`INSERT INTO managed_workspace_relationships (workspace_id, managing_workspace_id, created_at, grants) VALUES (?, ?, ?, ?)`, target, f.a.id, now, grants); err != nil {
-		t.Fatal(err)
-	}
-	limitsPath := fmt.Sprintf("/_internal/ui/v1/workspaces/%d/settings/managed-workspaces/%d/limits", f.a.id, target)
-	limits := serveMatrixWeb(f.app.Handler, f.actor, matrixRequest{method: http.MethodGet, path: limitsPath})
-	if limits.Code != http.StatusOK {
-		t.Fatalf("limits load = %d %s", limits.Code, limits.Body.String())
-	}
-	var limitsBody map[string]any
-	if err := json.Unmarshal(limits.Body.Bytes(), &limitsBody); err != nil {
-		t.Fatal(err)
-	}
-	if limitsBody["workspaceId"] != float64(f.a.id) || limitsBody["targetId"] != float64(target) {
-		t.Fatalf("limits identity = %#v", limitsBody)
-	}
-	invalid := serveMatrixWeb(f.app.Handler, f.actor, matrixRequest{
-		method: http.MethodPost, path: limitsPath, body: `{"descendants":"-1","memberships":"1.5","revision":0}`,
-	})
-	if invalid.Code != http.StatusUnprocessableEntity || !bytes.Contains(invalid.Body.Bytes(), []byte(`"code":"limits-invalid"`)) {
-		t.Fatalf("limits invalid = %d %s", invalid.Code, invalid.Body.String())
-	}
-	var invalidBody struct {
-		Fields map[string]string `json:"fields"`
-	}
-	if err := json.Unmarshal(invalid.Body.Bytes(), &invalidBody); err != nil {
-		t.Fatal(err)
-	}
-	if invalidBody.Fields["descendants"] == "" || invalidBody.Fields["memberships"] == "" {
-		t.Fatalf("limits fields = %#v", invalidBody.Fields)
-	}
-	stale := serveMatrixWeb(f.app.Handler, f.actor, matrixRequest{
-		method: http.MethodPost, path: limitsPath, body: `{"descendants":"3","memberships":"","revision":99}`,
-	})
-	if stale.Code != http.StatusConflict || !bytes.Contains(stale.Body.Bytes(), []byte(`"code":"limits-stale"`)) {
-		t.Fatalf("limits stale = %d %s", stale.Code, stale.Body.String())
-	}
-
-	featuresPath := fmt.Sprintf("/_internal/ui/v1/workspaces/%d/settings/managed-workspaces/%d/features", f.a.id, target)
-	features := serveMatrixWeb(f.app.Handler, f.actor, matrixRequest{method: http.MethodGet, path: featuresPath})
-	if features.Code != http.StatusOK || !bytes.Contains(features.Body.Bytes(), []byte(`"features"`)) {
-		t.Fatalf("features load = %d %s", features.Code, features.Body.String())
-	}
-	featureStale := serveMatrixWeb(f.app.Handler, f.actor, matrixRequest{
-		method: http.MethodPost, path: featuresPath, body: `{"feature":"clients","restricted":true}`,
-	})
-	if featureStale.Code != http.StatusConflict || !bytes.Contains(featureStale.Body.Bytes(), []byte(`"code":"managed-feature-stale"`)) {
-		t.Fatalf("features missing revision = %d %s", featureStale.Code, featureStale.Body.String())
-	}
-
-	reviewPath := fmt.Sprintf("/_internal/ui/v1/workspaces/%d/settings/managed-workspaces/preset-invitations/review", f.a.id)
-	review := serveMatrixWeb(f.app.Handler, f.actor, matrixRequest{
-		method: http.MethodPost, path: reviewPath,
-		body: `{"email":"not-an-email","controls":{"memberships":{"action":"set","value":-1},"connection":"bogus","features":{"bogus":"set"}}}`,
-	})
-	if review.Code != http.StatusUnprocessableEntity || !bytes.Contains(review.Body.Bytes(), []byte(`"code":"preset-invitation-invalid"`)) {
-		t.Fatalf("preset review invalid = %d %s", review.Code, review.Body.String())
-	}
-	var reviewBody struct {
-		Fields map[string]string `json:"fields"`
-	}
-	if err := json.Unmarshal(review.Body.Bytes(), &reviewBody); err != nil {
-		t.Fatal(err)
-	}
-	for _, key := range []string{"email", "memberships", "connection", "features"} {
-		if reviewBody.Fields[key] == "" {
-			t.Fatalf("preset review fields missing %s: %#v", key, reviewBody.Fields)
+	newManagedTarget := func(t *testing.T) identity.WorkspaceID {
+		t.Helper()
+		now := time.Now().UTC().Format(time.RFC3339Nano)
+		var target identity.WorkspaceID
+		if err := f.app.DB.QueryRow(`INSERT INTO workspaces (name, created_at) VALUES (?, ?) RETURNING id`, "Managed Target", now).Scan(&target); err != nil {
+			t.Fatal(err)
 		}
+		grants := `{"limits":{"exercise":true,"delegate":false},"features":{"exercise":true,"delegate":false},"connections":{"exercise":true,"delegate":false}}`
+		if _, err := f.app.DB.Exec(`INSERT INTO managed_workspace_relationships (workspace_id, managing_workspace_id, created_at, grants) VALUES (?, ?, ?, ?)`, target, f.a.id, now, grants); err != nil {
+			t.Fatal(err)
+		}
+		return target
 	}
 
-	validReview := serveMatrixWeb(f.app.Handler, f.actor, matrixRequest{
-		method: http.MethodPost, path: reviewPath,
-		body: `{"email":"recipient@example.com","controls":{}}`,
+	t.Run("client detail", func(t *testing.T) {
+		ctx := context.Background()
+		var ownerID identity.UserID
+		if err := f.app.DB.QueryRowContext(ctx, `SELECT id FROM users WHERE email = ?`, "owner@example.com").Scan(&ownerID); err != nil {
+			t.Fatal(err)
+		}
+		ownerActor, err := f.app.Identity.Authorize(ctx, ownerID, f.a.id, identity.Permission("engagements:create"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		engSvc := engagement.NewService(f.app.DB, config.SQLite, f.app.Identity)
+		stage, err := engSvc.CreateStage(ctx, ownerActor, f.a.id, engagement.StageInput{Name: "Discovery", Kind: "open"}, identity.AuditContext{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := engSvc.Create(ctx, ownerActor, f.a.id, engagement.Input{Name: "Website redo", ClientID: f.a.client, StageID: stage.ID}, identity.AuditContext{}); err != nil {
+			t.Fatal(err)
+		}
+		clientPath := fmt.Sprintf("/_internal/ui/v1/workspaces/%d/clients/%s/detail", f.a.id, f.a.client.String())
+		detail := serveMatrixWeb(f.app.Handler, f.actor, matrixRequest{method: http.MethodGet, path: clientPath})
+		if detail.Code != http.StatusOK {
+			t.Fatalf("client detail = %d %s", detail.Code, detail.Body.String())
+		}
+		var detailBody map[string]any
+		if err := json.Unmarshal(detail.Body.Bytes(), &detailBody); err != nil {
+			t.Fatal(err)
+		}
+		if _, wrapped := detailBody["data"]; wrapped {
+			t.Fatalf("client detail returned registry envelope: %s", detail.Body.String())
+		}
+		if workspaceID, ok := detailBody["workspaceId"].(float64); !ok || int64(workspaceID) != int64(f.a.id) {
+			t.Fatalf("client detail workspaceId = %#v", detailBody["workspaceId"])
+		}
+		engagements, _ := detailBody["engagements"].([]any)
+		if detailBody["engagementsEnabled"] != true || len(engagements) != 1 || detailBody["hasOpenStage"] != true {
+			t.Fatalf("client detail engagements = %#v enabled=%#v hasOpenStage=%#v", detailBody["engagements"], detailBody["engagementsEnabled"], detailBody["hasOpenStage"])
+		}
 	})
-	if validReview.Code != http.StatusOK {
-		t.Fatalf("preset review = %d %s", validReview.Code, validReview.Body.String())
-	}
-	var validReviewBody struct {
-		ReviewToken string `json:"reviewToken"`
-	}
-	if err := json.Unmarshal(validReview.Body.Bytes(), &validReviewBody); err != nil || validReviewBody.ReviewToken == "" {
-		t.Fatalf("preset review token = %s %v", validReview.Body.String(), err)
-	}
-	sendPath := fmt.Sprintf("/_internal/ui/v1/workspaces/%d/settings/managed-workspaces/preset-invitations/send", f.a.id)
-	send := serveMatrixWeb(f.app.Handler, f.actor, matrixRequest{
-		method: http.MethodPost, path: sendPath,
-		body: fmt.Sprintf(`{"email":"recipient@example.com","controls":{},"reviewToken":%q}`, validReviewBody.ReviewToken),
-	})
-	if send.Code != http.StatusOK {
-		t.Fatalf("preset send = %d %s", send.Code, send.Body.String())
-	}
-	var sendBody map[string]any
-	if err := json.Unmarshal(send.Body.Bytes(), &sendBody); err != nil {
-		t.Fatal(err)
-	}
-	link, _ := sendBody["link"].(string)
-	if !bytes.HasPrefix([]byte(link), []byte("https://matrix.example/managed-invitations/")) || sendBody["email"] != "recipient@example.com" {
-		t.Fatalf("preset send body = %#v", sendBody)
-	}
-	if _, ok := sendBody["secret"]; ok {
-		t.Fatalf("preset send leaked secret: %#v", sendBody)
-	}
 
-	connectionsPath := fmt.Sprintf("/_internal/ui/v1/workspaces/%d/settings/managed-workspaces/%d/connections", f.a.id, target)
-	connections := serveMatrixWeb(f.app.Handler, f.actor, matrixRequest{method: http.MethodGet, path: connectionsPath})
-	if connections.Code != http.StatusOK {
-		t.Fatalf("connections load = %d %s", connections.Code, connections.Body.String())
-	}
-	var connectionsBody map[string]any
-	if err := json.Unmarshal(connections.Body.Bytes(), &connectionsBody); err != nil {
-		t.Fatal(err)
-	}
-	if connectionsBody["workspaceId"] != float64(f.a.id) || connectionsBody["targetId"] != float64(target) {
-		t.Fatalf("connections identity = %#v", connectionsBody)
-	}
-
-	grantsPath := fmt.Sprintf("/_internal/ui/v1/workspaces/%d/settings/managed-workspaces/%d/grants", f.a.id, target)
-	grantsResponse := serveMatrixWeb(f.app.Handler, f.actor, matrixRequest{method: http.MethodGet, path: grantsPath})
-	if grantsResponse.Code != http.StatusOK {
-		t.Fatalf("grants load = %d %s", grantsResponse.Code, grantsResponse.Body.String())
-	}
-	var grantsBody map[string]any
-	if err := json.Unmarshal(grantsResponse.Body.Bytes(), &grantsBody); err != nil {
-		t.Fatal(err)
-	}
-	if grantsBody["workspaceId"] != float64(f.a.id) || grantsBody["targetId"] != float64(target) || grantsBody["managingWorkspaceId"] != float64(f.a.id) {
-		t.Fatalf("grants identity = %#v", grantsBody)
-	}
-	if _, ok := grantsBody["pending"]; !ok || grantsBody["pending"] != nil {
-		t.Fatalf("grants pending = %#v, want null", grantsBody["pending"])
-	}
-	narrowed := `{"limits":{"exercise":false,"delegate":false},"features":{"exercise":true,"delegate":false},"connections":{"exercise":true,"delegate":false}}`
-	preview := serveMatrixWeb(f.app.Handler, f.actor, matrixRequest{method: http.MethodPost, path: grantsPath + "/preview", body: `{"revision":0,"grants":` + narrowed + `}`})
-	if preview.Code != http.StatusOK {
-		t.Fatalf("grants preview = %d %s", preview.Code, preview.Body.String())
-	}
-	applied := serveMatrixWeb(f.app.Handler, f.actor, matrixRequest{
-		method: http.MethodPost, path: grantsPath + "/apply",
-		body: `{"revision":9,"grants":` + narrowed + `,"reviewToken":"bogus"}`,
+	t.Run("limits", func(t *testing.T) {
+		target := newManagedTarget(t)
+		limitsPath := fmt.Sprintf("/_internal/ui/v1/workspaces/%d/settings/managed-workspaces/%d/limits", f.a.id, target)
+		limits := serveMatrixWeb(f.app.Handler, f.actor, matrixRequest{method: http.MethodGet, path: limitsPath})
+		if limits.Code != http.StatusOK {
+			t.Fatalf("limits load = %d %s", limits.Code, limits.Body.String())
+		}
+		var limitsBody map[string]any
+		if err := json.Unmarshal(limits.Body.Bytes(), &limitsBody); err != nil {
+			t.Fatal(err)
+		}
+		if limitsBody["workspaceId"] != float64(f.a.id) || limitsBody["targetId"] != float64(target) {
+			t.Fatalf("limits identity = %#v", limitsBody)
+		}
+		invalid := serveMatrixWeb(f.app.Handler, f.actor, matrixRequest{
+			method: http.MethodPost, path: limitsPath, body: `{"descendants":"-1","memberships":"1.5","revision":0}`,
+		})
+		if invalid.Code != http.StatusUnprocessableEntity || !bytes.Contains(invalid.Body.Bytes(), []byte(`"code":"limits-invalid"`)) {
+			t.Fatalf("limits invalid = %d %s", invalid.Code, invalid.Body.String())
+		}
+		var invalidBody struct {
+			Fields map[string]string `json:"fields"`
+		}
+		if err := json.Unmarshal(invalid.Body.Bytes(), &invalidBody); err != nil {
+			t.Fatal(err)
+		}
+		if invalidBody.Fields["descendants"] == "" || invalidBody.Fields["memberships"] == "" {
+			t.Fatalf("limits fields = %#v", invalidBody.Fields)
+		}
+		stale := serveMatrixWeb(f.app.Handler, f.actor, matrixRequest{
+			method: http.MethodPost, path: limitsPath, body: `{"descendants":"3","memberships":"","revision":99}`,
+		})
+		if stale.Code != http.StatusConflict || !bytes.Contains(stale.Body.Bytes(), []byte(`"code":"limits-stale"`)) {
+			t.Fatalf("limits stale = %d %s", stale.Code, stale.Body.String())
+		}
 	})
-	if applied.Code != http.StatusConflict || !bytes.Contains(applied.Body.Bytes(), []byte(`"code":"grants-stale"`)) {
-		t.Fatalf("grants stale apply = %d %s", applied.Code, applied.Body.String())
-	}
+
+	t.Run("features", func(t *testing.T) {
+		target := newManagedTarget(t)
+		featuresPath := fmt.Sprintf("/_internal/ui/v1/workspaces/%d/settings/managed-workspaces/%d/features", f.a.id, target)
+		features := serveMatrixWeb(f.app.Handler, f.actor, matrixRequest{method: http.MethodGet, path: featuresPath})
+		if features.Code != http.StatusOK || !bytes.Contains(features.Body.Bytes(), []byte(`"features"`)) {
+			t.Fatalf("features load = %d %s", features.Code, features.Body.String())
+		}
+		featureStale := serveMatrixWeb(f.app.Handler, f.actor, matrixRequest{
+			method: http.MethodPost, path: featuresPath, body: `{"feature":"clients","restricted":true}`,
+		})
+		if featureStale.Code != http.StatusConflict || !bytes.Contains(featureStale.Body.Bytes(), []byte(`"code":"managed-feature-stale"`)) {
+			t.Fatalf("features missing revision = %d %s", featureStale.Code, featureStale.Body.String())
+		}
+	})
+
+	t.Run("preset review", func(t *testing.T) {
+		reviewPath := fmt.Sprintf("/_internal/ui/v1/workspaces/%d/settings/managed-workspaces/preset-invitations/review", f.a.id)
+		review := serveMatrixWeb(f.app.Handler, f.actor, matrixRequest{
+			method: http.MethodPost, path: reviewPath,
+			body: `{"email":"not-an-email","controls":{"memberships":{"action":"set","value":-1},"connection":"bogus","features":{"bogus":"set"}}}`,
+		})
+		if review.Code != http.StatusUnprocessableEntity || !bytes.Contains(review.Body.Bytes(), []byte(`"code":"preset-invitation-invalid"`)) {
+			t.Fatalf("preset review invalid = %d %s", review.Code, review.Body.String())
+		}
+		var reviewBody struct {
+			Fields map[string]string `json:"fields"`
+		}
+		if err := json.Unmarshal(review.Body.Bytes(), &reviewBody); err != nil {
+			t.Fatal(err)
+		}
+		for _, key := range []string{"email", "memberships", "connection", "features"} {
+			if reviewBody.Fields[key] == "" {
+				t.Fatalf("preset review fields missing %s: %#v", key, reviewBody.Fields)
+			}
+		}
+
+		validReview := serveMatrixWeb(f.app.Handler, f.actor, matrixRequest{
+			method: http.MethodPost, path: reviewPath,
+			body: `{"email":"recipient@example.com","controls":{}}`,
+		})
+		if validReview.Code != http.StatusOK {
+			t.Fatalf("preset review = %d %s", validReview.Code, validReview.Body.String())
+		}
+		var validReviewBody struct {
+			ReviewToken string `json:"reviewToken"`
+		}
+		if err := json.Unmarshal(validReview.Body.Bytes(), &validReviewBody); err != nil || validReviewBody.ReviewToken == "" {
+			t.Fatalf("preset review token = %s %v", validReview.Body.String(), err)
+		}
+		sendPath := fmt.Sprintf("/_internal/ui/v1/workspaces/%d/settings/managed-workspaces/preset-invitations/send", f.a.id)
+		send := serveMatrixWeb(f.app.Handler, f.actor, matrixRequest{
+			method: http.MethodPost, path: sendPath,
+			body: fmt.Sprintf(`{"email":"recipient@example.com","controls":{},"reviewToken":%q}`, validReviewBody.ReviewToken),
+		})
+		if send.Code != http.StatusOK {
+			t.Fatalf("preset send = %d %s", send.Code, send.Body.String())
+		}
+		var sendBody map[string]any
+		if err := json.Unmarshal(send.Body.Bytes(), &sendBody); err != nil {
+			t.Fatal(err)
+		}
+		link, _ := sendBody["link"].(string)
+		if !bytes.HasPrefix([]byte(link), []byte("https://matrix.example/managed-invitations/")) || sendBody["email"] != "recipient@example.com" {
+			t.Fatalf("preset send body = %#v", sendBody)
+		}
+		if _, ok := sendBody["secret"]; ok {
+			t.Fatalf("preset send leaked secret: %#v", sendBody)
+		}
+	})
+
+	t.Run("connections", func(t *testing.T) {
+		target := newManagedTarget(t)
+		connectionsPath := fmt.Sprintf("/_internal/ui/v1/workspaces/%d/settings/managed-workspaces/%d/connections", f.a.id, target)
+		connections := serveMatrixWeb(f.app.Handler, f.actor, matrixRequest{method: http.MethodGet, path: connectionsPath})
+		if connections.Code != http.StatusOK {
+			t.Fatalf("connections load = %d %s", connections.Code, connections.Body.String())
+		}
+		var connectionsBody map[string]any
+		if err := json.Unmarshal(connections.Body.Bytes(), &connectionsBody); err != nil {
+			t.Fatal(err)
+		}
+		if connectionsBody["workspaceId"] != float64(f.a.id) || connectionsBody["targetId"] != float64(target) {
+			t.Fatalf("connections identity = %#v", connectionsBody)
+		}
+	})
+
+	t.Run("grants", func(t *testing.T) {
+		target := newManagedTarget(t)
+		grantsPath := fmt.Sprintf("/_internal/ui/v1/workspaces/%d/settings/managed-workspaces/%d/grants", f.a.id, target)
+		grantsResponse := serveMatrixWeb(f.app.Handler, f.actor, matrixRequest{method: http.MethodGet, path: grantsPath})
+		if grantsResponse.Code != http.StatusOK {
+			t.Fatalf("grants load = %d %s", grantsResponse.Code, grantsResponse.Body.String())
+		}
+		var grantsBody map[string]any
+		if err := json.Unmarshal(grantsResponse.Body.Bytes(), &grantsBody); err != nil {
+			t.Fatal(err)
+		}
+		if grantsBody["workspaceId"] != float64(f.a.id) || grantsBody["targetId"] != float64(target) || grantsBody["managingWorkspaceId"] != float64(f.a.id) {
+			t.Fatalf("grants identity = %#v", grantsBody)
+		}
+		if _, ok := grantsBody["pending"]; !ok || grantsBody["pending"] != nil {
+			t.Fatalf("grants pending = %#v, want null", grantsBody["pending"])
+		}
+		narrowed := `{"limits":{"exercise":false,"delegate":false},"features":{"exercise":true,"delegate":false},"connections":{"exercise":true,"delegate":false}}`
+		preview := serveMatrixWeb(f.app.Handler, f.actor, matrixRequest{method: http.MethodPost, path: grantsPath + "/preview", body: `{"revision":0,"grants":` + narrowed + `}`})
+		if preview.Code != http.StatusOK {
+			t.Fatalf("grants preview = %d %s", preview.Code, preview.Body.String())
+		}
+		applied := serveMatrixWeb(f.app.Handler, f.actor, matrixRequest{
+			method: http.MethodPost, path: grantsPath + "/apply",
+			body: `{"revision":9,"grants":` + narrowed + `,"reviewToken":"bogus"}`,
+		})
+		if applied.Code != http.StatusConflict || !bytes.Contains(applied.Body.Bytes(), []byte(`"code":"grants-stale"`)) {
+			t.Fatalf("grants stale apply = %d %s", applied.Code, applied.Body.String())
+		}
+	})
 }
 
 func TestPrivateUIDeletionAndExportContractsThroughRegistry(t *testing.T) {

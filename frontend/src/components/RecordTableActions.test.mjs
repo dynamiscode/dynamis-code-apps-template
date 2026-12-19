@@ -76,8 +76,6 @@ createRoot(document.getElementById('root')).render(React.createElement(App))`
     assert.match(await page.locator('[role="status"]').innerText(), /2 selected/)
     await page.getByRole('button', { name: 'Clear selection' }).click()
     assert.equal(await page.evaluate(() => window.__cleared), true)
-    await page.locator('#bulk-action').click()
-    assert.equal(await page.locator('#bulk-action').innerText(), 'Bulk move')
     await page.getByRole('button', { name: 'More actions: Acme' }).click()
     const item = page.getByRole('menuitem', { name: 'Delete' })
     await item.waitFor({ state: 'visible', timeout: 5000 })

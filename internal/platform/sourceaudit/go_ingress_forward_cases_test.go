@@ -6,32 +6,16 @@ import (
 	"go/token"
 	"go/types"
 	"testing"
-
-	"golang.org/x/tools/go/packages"
 )
 
 // Check the prototype against real typed middleware in both template and
 // generated profiles, rather than assuming the fixture matches net/http.
 func TestIngressForwardExistingMiddlewareEdges(t *testing.T) {
-	pkgs, err := packages.Load(&packages.Config{
-		Dir: "../../..", Mode: packages.NeedName | packages.NeedSyntax | packages.NeedTypes | packages.NeedTypesInfo,
-	}, "./internal/httpapi", "net/http")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var api *packages.Package
-	var serve *types.Func
-	for _, pkg := range pkgs {
-		if len(pkg.Errors) != 0 {
-			t.Fatalf("load %s: %v", pkg.PkgPath, pkg.Errors[0])
-		}
-		if pkg.PkgPath == "net/http" {
-			handler := pkg.Types.Scope().Lookup("Handler").Type().Underlying().(*types.Interface)
-			serve = handler.Method(0)
-		} else {
-			api = pkg
-		}
-	}
+	fixture := loadProductionGoFixture(t)
+	api := fixture.packageByPath(t, fixture.module+"/internal/httpapi")
+	httpPackage := fixture.httpPackage(t)
+	handler := httpPackage.Types.Scope().Lookup("Handler").Type().Underlying().(*types.Interface)
+	serve := handler.Method(0)
 	if api == nil || serve == nil {
 		t.Fatal("HTTP middleware or net/http unavailable")
 	}

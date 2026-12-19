@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -26,6 +27,36 @@ const amzDateLayout = "20060102T150405Z"
 // If-None-Match: *, and decodes aws-chunked uploads.
 func S3Endpoint(t testing.TB) string {
 	t.Helper()
+	return S3EndpointWithClock(t, nil)
+}
+
+// S3Clock is a controllable clock for the in-process S3 endpoint. Advancing it
+// expires presigned requests without waiting for the wall clock.
+type S3Clock struct {
+	nanos atomic.Int64
+}
+
+// NewS3Clock starts a clock at the current wall time.
+func NewS3Clock() *S3Clock {
+	clock := &S3Clock{}
+	clock.nanos.Store(time.Now().UnixNano())
+	return clock
+}
+
+// Now returns the current clock time.
+func (c *S3Clock) Now() time.Time {
+	return time.Unix(0, c.nanos.Load()).UTC()
+}
+
+// Advance moves the clock forward by d.
+func (c *S3Clock) Advance(d time.Duration) {
+	c.nanos.Add(int64(d))
+}
+
+// S3EndpointWithClock is S3Endpoint with presigned expiry evaluated against
+// clock. A nil clock uses the wall clock.
+func S3EndpointWithClock(t testing.TB, clock *S3Clock) string {
+	t.Helper()
 	t.Setenv("AWS_ACCESS_KEY_ID", "conformance-access")
 	t.Setenv("AWS_SECRET_ACCESS_KEY", "conformance-secret")
 	t.Setenv("AWS_SESSION_TOKEN", "")
@@ -34,7 +65,7 @@ func S3Endpoint(t testing.TB) string {
 	t.Setenv("AWS_SHARED_CREDENTIALS_FILE", filepath.Join(t.TempDir(), "credentials"))
 	t.Setenv("AWS_EC2_METADATA_DISABLED", "true")
 
-	server := httptest.NewServer(&fakeS3{objects: map[string][]fakeS3Version{}})
+	server := httptest.NewServer(&fakeS3{objects: map[string][]fakeS3Version{}, clock: clock})
 	t.Cleanup(server.Close)
 	return server.URL
 }
@@ -44,6 +75,7 @@ type fakeS3 struct {
 	mu      sync.Mutex
 	objects map[string][]fakeS3Version
 	nextID  uint64
+	clock   *S3Clock
 }
 
 type fakeS3Version struct {
@@ -57,7 +89,11 @@ func (f *fakeS3) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeFakeS3Error(w, http.StatusForbidden, "AccessDenied", "request is not signed")
 		return
 	}
-	if fakeS3PresignExpired(r, time.Now()) {
+	now := time.Now()
+	if f.clock != nil {
+		now = f.clock.Now()
+	}
+	if fakeS3PresignExpired(r, now) {
 		writeFakeS3Error(w, http.StatusForbidden, "AccessDenied", "Request has expired")
 		return
 	}
