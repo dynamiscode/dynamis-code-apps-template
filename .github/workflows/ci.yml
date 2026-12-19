@@ -534,8 +534,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: root
+          - name: root-forms
             target: ssr-regression.test.mjs
+            pattern: '^SSR (remaining native forms|settings identity native|invitation|workspace settings)'
+          - name: root-journeys
+            target: ssr-regression.test.mjs
+            pattern: '^(?!SSR (remaining native forms|settings identity native|invitation|workspace settings))'
           - name: clients
             target: ssr-regression-clients.test.mjs
           - name: finance
@@ -565,8 +569,13 @@ jobs:
         run: npm ci --prefix frontend
       - name: Install Playwright Chromium
         run: cd frontend && npx playwright install --with-deps chromium
+      - name: Run root browser regression shard
+        if: matrix.pattern != ''
+        env:
+          TEST_PATTERN: ${{ matrix.pattern }}
+        run: cd frontend && node --test --test-concurrency=1 --test-name-pattern="$TEST_PATTERN" ssr-regression.test.mjs
       - name: Run browser regression shard
-        if: matrix.name != 'assistant'
+        if: matrix.name != 'assistant' && matrix.pattern == ''
         run: make browser-regression-file FILE="${{ matrix.target }}"
       - name: Run assistant notes browser regression
         if: matrix.name == 'assistant'
