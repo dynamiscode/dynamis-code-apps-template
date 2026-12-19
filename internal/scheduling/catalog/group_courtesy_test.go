@@ -282,7 +282,7 @@ func testGroupCourtesyConcurrencyAndIsolation(t *testing.T, f *courtesyFixture) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.svc.ReserveGroupSession(ctx, f.owner, f.workspace, full.ID, f.other.ID, false, ""); err != nil {
+	if _, err := f.svc.ReserveGroupSession(ctx, f.owner, f.workspace, full.ID, f.other.ID, false, "full-setup"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.svc.ReserveGroupSession(ctx, f.owner, f.workspace, full.ID, f.client.ID, true, "full-1"); !errors.Is(err, ErrSessionFull) {

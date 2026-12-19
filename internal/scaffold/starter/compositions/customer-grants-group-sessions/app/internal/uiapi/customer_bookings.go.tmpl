@@ -120,6 +120,36 @@ func (h *Handler) customerCancelGroupReservation(w http.ResponseWriter, r *http.
 	writeJSON(w, http.StatusOK, reservation)
 }
 
+func (h *Handler) customerMoveGroupReservation(w http.ResponseWriter, r *http.Request) {
+	session, ok := h.accountSession(w, r)
+	if !ok {
+		return
+	}
+	workspace, ok := parseCatalogWorkspaceID(w, r)
+	if !ok || !h.accountCSRF(w, r, session) {
+		return
+	}
+	id, err := bookings.ParseGroupReservationID(r.PathValue("reservationId"))
+	if err != nil {
+		writeProblem(w, http.StatusNotFound, "scheduling-not-found", "The requested reservation was not found.", requestID(r))
+		return
+	}
+	var input struct {
+		TargetBookingID string `json:"targetBookingId"`
+		IdempotencyKey string `json:"idempotencyKey"`
+	}
+	if !decodeSchedulingBody(w, r, &input) {
+		return
+	}
+	reservation, err := h.groupScheduling.CustomerMove(r.Context(), session.UserID, workspace, bookings.ParseBookingID(r.PathValue("bookingId")), bookings.ParseBookingID(input.TargetBookingID), id, input.IdempotencyKey)
+	if err != nil {
+		h.customerBookingProblem(w, r, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "private, no-store")
+	writeJSON(w, http.StatusOK, reservation)
+}
+
 func (h *Handler) customerBookingProblem(w http.ResponseWriter, r *http.Request, err error) {
 	if errors.Is(err, identity.ErrForbidden) {
 		writeProblem(w, http.StatusForbidden, "customer-forbidden", "The linked customer access is not available.", requestID(r))

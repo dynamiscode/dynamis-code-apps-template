@@ -225,6 +225,7 @@ type schedulingContextJSON struct {
 	CanReadBookings     bool                             `json:"canReadBookings"`
 	CanCreateBooking    bool                             `json:"canCreateBooking"`
 	CanCreateGroup      bool                             `json:"canCreateGroup"`
+	CanReserveGroup     bool                             `json:"canReserveGroup"`
 	CanUpdateBooking    bool                             `json:"canUpdateBooking"`
 	CanMoveBooking      bool                             `json:"canMoveBooking"`
 	CanSetBookingStatus bool                             `json:"canSetBookingStatus"`
@@ -344,7 +345,7 @@ func (h *Handler) schedulingContext(w http.ResponseWriter, r *http.Request) {
 		permissionSchedulingRead, permissionSchedulingCreate, permissionSchedulingUpdate,
 		permissionWorkingHoursRead, permissionWorkingHoursUpdate,
 		permissionBookingsRead, permissionBookingsCreate, permissionBookingsUpdate,
-		identity.MembersRead, permissionCatalogEntriesRead,
+		identity.MembersRead, permissionCatalogEntriesRead, "clients:read",
 	} {
 		if authorized, err := h.identity.Authorize(ctx, session.UserID, workspaceID, permission); err == nil {
 			facts[permission] = true
@@ -545,14 +546,15 @@ func (h *Handler) schedulingContext(w http.ResponseWriter, r *http.Request) {
 	canCreateBooking := facts[permissionBookingsCreate] && facts[permissionBookingsRead] && facts[permissionWorkingHoursRead] && len(entries) > 0
 	clientsEnabled, clientsErr := h.identity.FeatureAvailable(ctx, workspaceID, "clients")
 	canCreateGroup := h.groupScheduling != nil && clientsErr == nil && clientsEnabled && canCreateBooking && facts[permissionSchedulingRead]
+	canReserveGroup := h.groupScheduling != nil && clientsErr == nil && clientsEnabled && facts[permissionBookingsCreate] && facts[permissionBookingsRead] && facts[permissionSchedulingRead] && facts["clients:read"]
 	canUpdateResource := facts[permissionSchedulingUpdate] && facts[identity.MembersRead]
-	readOnly := !facts[permissionSchedulingCreate] && !canUpdateResource && !facts[permissionWorkingHoursUpdate] && !canUpdateTimeZone && !canCreateBooking && !facts[permissionBookingsUpdate]
+	readOnly := !facts[permissionSchedulingCreate] && !canUpdateResource && !facts[permissionWorkingHoursUpdate] && !canUpdateTimeZone && !canCreateBooking && !canReserveGroup && !facts[permissionBookingsUpdate]
 	writeJSON(w, http.StatusOK, schedulingContextJSON{
 		WorkspaceID: int64(workspaceID), SchedulingEnabled: schedulingEnabled, TimeZone: zone,
 		CanReadResources: facts[permissionSchedulingRead], CanCreateResource: facts[permissionSchedulingCreate],
 		CanUpdateResource: canUpdateResource, CanUpdateHours: facts[permissionWorkingHoursUpdate], CanUpdateTimeZone: canUpdateTimeZone,
 		CanReadHours: facts[permissionWorkingHoursRead], CanReadBookings: facts[permissionBookingsRead],
-		CanCreateBooking: canCreateBooking, CanCreateGroup: canCreateGroup, CanUpdateBooking: facts[permissionBookingsUpdate],
+		CanCreateBooking: canCreateBooking, CanCreateGroup: canCreateGroup, CanReserveGroup: canReserveGroup, CanUpdateBooking: facts[permissionBookingsUpdate],
 		CanMoveBooking: canMoveBooking, CanSetBookingStatus: canSetBookingStatus,
 		CanChangeEngagement: canChangeEngagement, CanReadMembers: facts[identity.MembersRead],
 		ReadOnly: readOnly, Resources: resourcesJSON, Members: membersJSON,

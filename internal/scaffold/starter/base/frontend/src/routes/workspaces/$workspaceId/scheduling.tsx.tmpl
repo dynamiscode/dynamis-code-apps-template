@@ -25,6 +25,7 @@ import type {
 } from '../../../server/private-ui-types'
 import { handleSchedulingCreate } from '../../../server/scheduling-form'
 {{if .GroupSessions}}import { loadGroupRoster } from '../../../server/group-scheduling'
+import { loadWorkspaceClients } from '../../../server/clients'
 import { GroupSessionCreate, GroupSessionDetail } from '../../../components/GroupSessionViews'
 {{end}}
 
@@ -114,7 +115,7 @@ const rootApi = getRouteApi('__root__')
 
 export const Route = createFileRoute('/workspaces/$workspaceId/scheduling')({
   server: { handlers: { POST: ({ request, params }) => handleSchedulingCreate(request, params.workspaceId) } },
-  validateSearch: (search: Record<string, unknown>): { saved?: string; client?: string; list?: string; period?: 'upcoming' | 'past'; page?: string; booking?: string; groupResource?: string; groupSession?: string } => ({
+  validateSearch: (search: Record<string, unknown>): { saved?: string; client?: string; list?: string; period?: 'upcoming' | 'past'; page?: string; booking?: string; groupResource?: string; groupSession?: string; groupClientSearch?: string } => ({
     saved: search.saved === '1' ? '1' : undefined,
     client: typeof search.client === 'string' ? search.client : undefined,
     list: typeof search.list === 'string' ? search.list : undefined,
@@ -123,8 +124,9 @@ export const Route = createFileRoute('/workspaces/$workspaceId/scheduling')({
     booking: typeof search.booking === 'string' ? search.booking : undefined,
     groupResource: typeof search.groupResource === 'string' ? search.groupResource : undefined,
     groupSession: typeof search.groupSession === 'string' ? search.groupSession : undefined,
+    groupClientSearch: typeof search.groupClientSearch === 'string' ? search.groupClientSearch : undefined,
   }),
-{{if .GroupSessions}}  loaderDeps: ({ search }) => ({ groupSession: search.groupSession }),
+{{if .GroupSessions}}  loaderDeps: ({ search }) => ({ groupSession: search.groupSession, groupClientSearch: search.groupClientSearch }),
 {{end}}
   head: () => ({ meta: [{ title: 'Bookable resources' }] }),
   loader: async ({ params{{if .GroupSessions}}, deps{{end}} }) => {
@@ -137,7 +139,9 @@ export const Route = createFileRoute('/workspaces/$workspaceId/scheduling')({
     }
 {{if .GroupSessions}}    const visible = result.status === 'ok' && result.context.resources.some((resource) => resource.bookings.some((booking) => booking.id === deps.groupSession && booking.status === 'group'))
     const roster = visible && deps.groupSession ? await loadGroupRoster({ data: { workspaceId, bookingId: deps.groupSession } }) : null
-    return { ...result, roster }
+    const clients = visible && result.status === 'ok' && result.context.canReserveGroup && deps.groupClientSearch
+      ? await loadWorkspaceClients({ data: { workspaceId, q: deps.groupClientSearch, limit: 50 } }) : null
+    return { ...result, roster, clients }
 {{else}}    return result
 {{end}}  },
   component: SchedulingPage,
@@ -356,7 +360,7 @@ function SchedulingPage() {
   }
   if (search.groupSession) {
     if (!selectedSessionResource || !selectedSession || !('roster' in data) || !data.roster) return <main role="alert"><h1>{labels.denied}</h1><p>{labels.deniedBody}</p></main>
-    return <GroupSessionDetail base={base} csrf={csrf} zone={zone} resource={selectedSessionResource} booking={selectedSession} roster={data.roster} canUpdate={Boolean(context?.canUpdateBooking)} />
+    return <GroupSessionDetail base={base} csrf={csrf} zone={zone} resource={selectedSessionResource} booking={selectedSession} roster={data.roster} canUpdate={Boolean(enabled && context?.canUpdateBooking)} canReserve={Boolean(enabled && context?.canReserveGroup)} resources={resources} clientSearch={search.groupClientSearch ?? ''} clients={data.clients} />
   }
 {{end}}
   const onEdit = (event: FormEvent, resource: SchedulingResource) => {

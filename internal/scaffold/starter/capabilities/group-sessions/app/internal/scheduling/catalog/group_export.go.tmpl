@@ -36,6 +36,15 @@ type exportGroupAttendanceEvent struct {
 	CreatedAt     string           `json:"createdAt"`
 }
 
+type exportGroupReservationMove struct {
+	ID            string           `json:"id"`
+	ReservationID string           `json:"reservationId"`
+	FromBookingID BookingID        `json:"fromBookingId"`
+	ToBookingID   BookingID        `json:"toBookingId"`
+	ActorUserID   *identity.UserID `json:"actorUserId,omitempty"`
+	CreatedAt     string           `json:"createdAt"`
+}
+
 func (e GroupExportSource) ExportSection(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspace identity.WorkspaceID, limit int) (map[string]any, int, error) {
 	for _, permission := range []identity.Permission{"bookings:read", "scheduling_resources:read", "catalog_entries:read"} {
 		plan, err := e.Service.auth.PlanResourceAccessInTx(ctx, tx, actor, workspace, permission)
@@ -139,5 +148,34 @@ func (e GroupExportSource) ExportSection(ctx context.Context, tx *sql.Tx, actor 
 	if err := rows.Err(); err != nil {
 		return nil, 0, err
 	}
-	return map[string]any{"schedulingGroupSessions": sessions, "schedulingGroupReservations": reservations, "schedulingAttendanceEvents": events}, len(sessions) + len(reservations) + len(events), nil
+	rows.Close()
+	moves := []exportGroupReservationMove{}
+	rows, err = tx.QueryContext(ctx, `SELECT m.id, m.reservation_id, m.from_booking_id, m.to_booking_id, m.actor_user_id, m.created_at, COALESCE(c.created_by_user_id, 0) FROM scheduling_reservation_moves m JOIN scheduling_group_reservations r ON r.id = m.reservation_id AND r.workspace_id = m.workspace_id JOIN clients c ON c.id = r.client_id AND c.workspace_id = r.workspace_id WHERE m.workspace_id = $1 ORDER BY m.id LIMIT $2`, workspace, limit)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var item exportGroupReservationMove
+		var id, reservationID int64
+		var actorRow sql.NullInt64
+		var creator identity.UserID
+		if err := rows.Scan(&id, &reservationID, &item.FromBookingID, &item.ToBookingID, &actorRow, &item.CreatedAt, &creator); err != nil {
+			return nil, 0, err
+		}
+		if !clientPlan.Allows(identity.ResourceAttributes{CreatedBy: creator}) {
+			return nil, 0, identity.ErrForbidden
+		}
+		item.ID = strconv.FormatInt(id, 10)
+		item.ReservationID = GroupReservationID(reservationID).String()
+		if actorRow.Valid && (readMembers || identity.UserID(actorRow.Int64) == actor.UserID) {
+			user := identity.UserID(actorRow.Int64)
+			item.ActorUserID = &user
+		}
+		moves = append(moves, item)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, 0, err
+	}
+	return map[string]any{"schedulingGroupSessions": sessions, "schedulingGroupReservations": reservations, "schedulingAttendanceEvents": events, "schedulingReservationMoves": moves}, len(sessions) + len(reservations) + len(events) + len(moves), nil
 }
