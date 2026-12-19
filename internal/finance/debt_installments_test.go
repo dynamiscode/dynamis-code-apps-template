@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 
@@ -215,5 +216,174 @@ func testDebtInstallments(t *testing.T, db *sql.DB, driver config.DatabaseDriver
 	due, err = s.ListDebtInstallmentsDue(ctx, otherActor, other, "2024-01-01", "2024-12-31", "2024-12-31")
 	if err != nil || len(due) != 0 {
 		t.Fatalf("cross-workspace due window: %+v %v", due, err)
+	}
+}
+
+func TestDebtInstallmentAllocationRaceSQLite(t *testing.T) {
+	db := installmentTestSQLite(t)
+	testDebtInstallmentAllocationRace(t, db, config.SQLite)
+}
+
+func TestDebtInstallmentAllocationRacePostgres(t *testing.T) {
+	testDebtInstallmentAllocationRace(t, testdb.Postgres(t), config.Postgres)
+}
+
+func TestDebtInstallmentAllocationRollbackSQLite(t *testing.T) {
+	db := installmentTestSQLite(t)
+	testDebtInstallmentAllocationRollback(t, db, config.SQLite)
+}
+
+func TestDebtInstallmentAllocationRollbackPostgres(t *testing.T) {
+	testDebtInstallmentAllocationRollback(t, testdb.Postgres(t), config.Postgres)
+}
+
+func installmentTestSQLite(t *testing.T) *sql.DB {
+	t.Helper()
+	ctx := context.Background()
+	db, err := database.Open(ctx, config.Database{Driver: config.SQLite, SQLitePath: ":memory:", MaxOpenConns: 1, MaxIdleConns: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	if err := database.Migrate(ctx, db, config.SQLite); err != nil {
+		t.Fatal(err)
+	}
+	return db
+}
+
+func installmentAllocationFixture(t *testing.T, db *sql.DB, driver config.DatabaseDriver) (*Service, identity.Principal, identity.WorkspaceID, Debt, DebtInstallment, MovementID) {
+	t.Helper()
+	ctx := context.Background()
+	auth, err := identity.NewService(db, driver)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner, err := auth.BootstrapFirstOwner(ctx, identity.BootstrapInput{Email: "allocation-race@example.com", Password: "long-enough-password", WorkspaceName: "Allocation race"}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	actor, err := auth.Authorize(ctx, owner.UserID, owner.WorkspaceID, identity.ResourcesWrite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := NewService(db, auth)
+	account, err := s.Create(ctx, actor, owner.WorkspaceID, CreateInput{Name: "Bank", Currency: "USD", OpeningAmount: "500.00", Locale: "en", OpeningOn: "2020-01-01", OpeningReference: "Statement", OperationKey: "account"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	movement, err := s.RecordPrincipal(ctx, actor, owner.WorkspaceID, PrincipalInput{AccountID: account.ID, Direction: "out", Amount: "60.00", Locale: "en", EffectiveOn: "2024-01-02", Reference: "Transfer", Reason: "Recorded from statement", OperationKey: "movement", ExpectedBalanceMinor: "50000", ExpectedRevision: "1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	debt, err := s.CreateDebt(ctx, actor, owner.WorkspaceID, DebtInput{Counterparty: "Lender", Direction: "owe", Principal: "100.00", Currency: "USD", Locale: "en", StartOn: "2024-01-01", Reason: "Existing debt", OperationKey: "debt"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	installment, err := s.SaveDebtInstallment(ctx, actor, owner.WorkspaceID, debt.ID, 0, DebtInstallmentInput{DueOn: "2024-02-01", Principal: "40.00", Locale: "en", OperationKey: "installment", ExpectedRevision: debt.Revision})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s, actor, owner.WorkspaceID, debt, installment, movement
+}
+
+func testDebtInstallmentAllocationRace(t *testing.T, db *sql.DB, driver config.DatabaseDriver) {
+	t.Helper()
+	ctx := context.Background()
+	s, actor, workspace, debt, installment, movement := installmentAllocationFixture(t, db, driver)
+	request := DebtRepaymentInput{MovementID: movement, Amount: "30.00", Locale: "en", ExpectedRevision: installment.Revision, Allocations: []DebtAllocationInput{{InstallmentID: installment.ID, Amount: "25.00"}}}
+	start := make(chan struct{})
+	results := make(chan error, 2)
+	var wg sync.WaitGroup
+	for _, key := range []string{"competing-a", "competing-b"} {
+		wg.Add(1)
+		go func(key string) {
+			defer wg.Done()
+			<-start
+			input := request
+			input.OperationKey = key
+			_, err := s.RepayDebt(ctx, actor, workspace, debt.ID, input)
+			results <- err
+		}(key)
+	}
+	close(start)
+	wg.Wait()
+	close(results)
+	successes, conflicts := 0, 0
+	for err := range results {
+		switch {
+		case err == nil:
+			successes++
+		case errors.Is(err, ErrConflict):
+			conflicts++
+		default:
+			t.Fatalf("competing allocation: %v", err)
+		}
+	}
+	if successes != 1 || conflicts != 1 {
+		t.Fatalf("competing allocations: %d successes, %d conflicts", successes, conflicts)
+	}
+	current, history, err := s.GetDebt(ctx, actor, workspace, debt.ID)
+	if err != nil || current.OutstandingMinor != 7000 || current.Revision != installment.Revision+1 || len(history) != 1 || len(history[0].AllocationHistory) != 1 {
+		t.Fatalf("race repayment state: %+v %+v %v", current, history, err)
+	}
+	items, err := s.ListDebtInstallments(ctx, actor, workspace, debt.ID)
+	if err != nil || len(items) != 1 || items[0].PaidMinor != 2500 {
+		t.Fatalf("race installment balance: %+v %v", items, err)
+	}
+	request.OperationKey = "competing-after-refresh"
+	request.ExpectedRevision = current.Revision
+	if _, err := s.RepayDebt(ctx, actor, workspace, debt.ID, request); !errors.Is(err, ErrConflict) {
+		t.Fatalf("fresh revision over-allocation: %v", err)
+	}
+	current, history, err = s.GetDebt(ctx, actor, workspace, debt.ID)
+	if err != nil || current.OutstandingMinor != 7000 || len(history) != 1 {
+		t.Fatalf("over-allocation was not atomic: %+v %+v %v", current, history, err)
+	}
+}
+
+func testDebtInstallmentAllocationRollback(t *testing.T, db *sql.DB, driver config.DatabaseDriver) {
+	t.Helper()
+	ctx := context.Background()
+	s, actor, workspace, debt, installment, movement := installmentAllocationFixture(t, db, driver)
+	if driver == config.SQLite {
+		_, err := db.ExecContext(ctx, `CREATE TRIGGER fail_debt_repayment_audit BEFORE INSERT ON audit_events WHEN NEW.event_type = 'finance.debt.repaid' BEGIN SELECT RAISE(ABORT, 'injected repayment audit failure'); END`)
+		if err != nil {
+			t.Fatal(err)
+		}
+	} else {
+		_, err := db.ExecContext(ctx, `CREATE FUNCTION fail_debt_repayment_audit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.event_type = 'finance.debt.repaid' THEN RAISE EXCEPTION 'injected repayment audit failure'; END IF; RETURN NEW; END $$`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.ExecContext(ctx, `CREATE TRIGGER fail_debt_repayment_audit BEFORE INSERT ON audit_events FOR EACH ROW EXECUTE FUNCTION fail_debt_repayment_audit()`); err != nil {
+			t.Fatal(err)
+		}
+	}
+	request := DebtRepaymentInput{MovementID: movement, Amount: "30.00", Locale: "en", OperationKey: "rollback-repayment", ExpectedRevision: installment.Revision, Allocations: []DebtAllocationInput{{InstallmentID: installment.ID, Amount: "25.00"}}}
+	if _, err := s.RepayDebt(ctx, actor, workspace, debt.ID, request); err == nil || !strings.Contains(err.Error(), "injected repayment audit failure") {
+		t.Fatalf("expected injected audit failure, got %v", err)
+	}
+	current, history, err := s.GetDebt(ctx, actor, workspace, debt.ID)
+	if err != nil || current.OutstandingMinor != 10000 || current.Revision != installment.Revision || len(history) != 0 {
+		t.Fatalf("repayment or debt revision survived rollback: %+v %+v %v", current, history, err)
+	}
+	items, err := s.ListDebtInstallments(ctx, actor, workspace, debt.ID)
+	if err != nil || len(items) != 1 || items[0].PaidMinor != 0 {
+		t.Fatalf("installment balance survived rollback: %+v %v", items, err)
+	}
+	var changes, allocations int
+	if err := db.QueryRowContext(ctx, `SELECT (SELECT COUNT(*) FROM finance_debt_allocation_changes WHERE workspace_id=$1),(SELECT COUNT(*) FROM finance_debt_installment_allocations WHERE workspace_id=$1)`, workspace).Scan(&changes, &allocations); err != nil || changes != 0 || allocations != 0 {
+		t.Fatalf("allocation records survived rollback: %d changes, %d allocations: %v", changes, allocations, err)
+	}
+	drop := `DROP TRIGGER fail_debt_repayment_audit`
+	if driver == config.Postgres {
+		drop += ` ON audit_events`
+	}
+	if _, err := db.ExecContext(ctx, drop); err != nil {
+		t.Fatal(err)
+	}
+	current, err = s.RepayDebt(ctx, actor, workspace, debt.ID, request)
+	if err != nil || current.OutstandingMinor != 7000 || current.Revision != installment.Revision+1 {
+		t.Fatalf("retry after rollback: %+v %v", current, err)
 	}
 }
