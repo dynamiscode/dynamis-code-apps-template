@@ -598,6 +598,7 @@ for (const app of ['root', 'generated-finance']) {
           assert.match(await page.locator('section:has(h2:text("Expected collection"))').innerText(), /2026-03-01/)
           await assertNoOverflow(page, 'collection schedule overflows at 320px')
           await page.locator('#amount').fill('90071992547409.93')
+          await page.locator('#correctionOn').fill('2026-01-01')
           await page.locator('#reason').fill('Large correction')
           await page.locator('form:has(input[name="review"]) button[type="submit"]').click()
           await wait(page, `document.body.textContent.includes('Proposed correction')`, 'correction review missing')
