@@ -803,7 +803,7 @@ for (const app of ['root', 'generated']) {
           })
           await nativeMode(context, page, mode, origin)
           await gotoNative(page, `${origin}/login`, mode)
-          await page.locator('#email').waitFor({ state: 'visible', timeout: 15000 })
+          await wait(page, `document.activeElement?.id === 'email'`, `initial sign-in email did not receive autofocus (${mode})`)
           await page.locator('#email').fill(owner)
           await page.locator('#password').fill('incorrect-password-unique-123')
           await submitNative(page, `${origin}/login`)
@@ -831,6 +831,8 @@ for (const app of ['root', 'generated']) {
     await appFixture(app, false, async (origin, db) => {
       for (const mode of ['no-javascript', 'before-hydration']) {
         const token = `reset-fixture-${mode}`
+        const newPassword = `reset-password-fixture-${mode}-123`
+        const mismatch = 'reset-mismatch-fixture-456'
         run(seedBinary, [db, 'reset', mode, token])
         const [context, page] = await contextPage()
         try {
@@ -847,29 +849,27 @@ for (const app of ['root', 'generated']) {
             await page.keyboard.type(value)
             assert.equal(await field.inputValue(), value, `entry into ${selector} did not hold entered value`)
           }
-          await enter('#password', 'reset-password-fixture-123')
-          await enter('#password-confirmation', 'reset-mismatch-fixture-456')
+          await enter('#password', newPassword)
+          await enter('#password-confirmation', mismatch)
           await submitNative(page, resetURL)
           await wait(page, `document.body.textContent.includes('The passwords do not match.')`, 'reset mismatch did not show recovery')
-          await enter('#password', 'reset-password-fixture-123')
-          await enter('#password-confirmation', 'reset-password-fixture-123')
-          assert.equal(await page.locator('#password').inputValue(), 'reset-password-fixture-123')
-          assert.equal(await page.locator('#password-confirmation').inputValue(), 'reset-password-fixture-123')
+          await enter('#password', newPassword)
+          await enter('#password-confirmation', newPassword)
+          assert.equal(await page.locator('#password').inputValue(), newPassword)
+          assert.equal(await page.locator('#password-confirmation').inputValue(), newPassword)
           await submitNative(page, resetURL)
           await wait(page, `location.pathname === '/login'`, 'valid reset did not return to sign-in')
-          await page.waitForLoadState('load', { timeout: 60000 })
           await page.locator('#email').waitFor({ state: 'visible', timeout: 15000 })
-          await wait(page, `document.activeElement === document.querySelector('#email')`, 'sign-in email did not receive autofocus', 30000)
           await enter('#email', owner)
-          await enter('#password', 'reset-password-fixture-123')
+          await enter('#password', newPassword)
           assert.equal(await page.locator('#email').inputValue(), owner)
-          assert.equal(await page.locator('#password').inputValue(), 'reset-password-fixture-123')
-          await page.locator('form button[type="submit"]').click()
+          assert.equal(await page.locator('#password').inputValue(), newPassword)
+          await submitNative(page, `${origin}/login`)
           await wait(page, `location.pathname !== '/login'`, 'new password did not sign in')
           for (const address of requests) {
             let decoded = address
             try { decoded = decodeURIComponent(address.replaceAll('+', ' ')) } catch {}
-            for (const secret of ['reset-password-fixture-123', 'reset-mismatch-fixture-456']) assert.ok(!address.includes(secret) && !decoded.includes(secret), 'password appeared in a request URL')
+            for (const secret of [newPassword, mismatch]) assert.ok(!address.includes(secret) && !decoded.includes(secret), 'password appeared in a request URL')
           }
         } finally { await context.close() }
       }
