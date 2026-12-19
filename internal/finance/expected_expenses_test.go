@@ -122,6 +122,25 @@ func testExpectedExpenses(t *testing.T, db *sql.DB, driver config.DatabaseDriver
 		t.Fatalf("conversion review: %q %v", token, err)
 	}
 	conversion.ReviewToken = token
+	var storedRaw int
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM finance_expected_expense_reviews WHERE workspace_id=$1 AND token=$2`, owner.WorkspaceID, token).Scan(&storedRaw); err != nil || storedRaw != 0 {
+		t.Fatalf("raw review token persisted: count=%d err=%v", storedRaw, err)
+	}
+	if _, err := db.ExecContext(ctx, `UPDATE finance_expected_expense_reviews SET created_at=$1 WHERE workspace_id=$2 AND expected_expense_id=$3`, time.Now().UTC().Add(-16*time.Minute).Format(time.RFC3339Nano), owner.WorkspaceID, created.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ConvertExpectedExpense(ctx, actor, owner.WorkspaceID, created.ID, conversion); !errors.Is(err, ErrConflict) {
+		t.Fatalf("expired review accepted: %v", err)
+	}
+	token, err = s.ReviewExpectedExpense(ctx, actor, owner.WorkspaceID, created.ID, conversion)
+	if err != nil {
+		t.Fatal(err)
+	}
+	conversion.ReviewToken = token
+	var reviews int
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM finance_expected_expense_reviews WHERE workspace_id=$1 AND expected_expense_id=$2`, owner.WorkspaceID, created.ID).Scan(&reviews); err != nil || reviews != 1 {
+		t.Fatalf("expired review not pruned: count=%d err=%v", reviews, err)
+	}
 	mismatched := conversion
 	mismatched.Amount = "52.51"
 	if _, err := s.ConvertExpectedExpense(ctx, actor, owner.WorkspaceID, created.ID, mismatched); err == nil {
@@ -144,6 +163,9 @@ func testExpectedExpenses(t *testing.T, db *sql.DB, driver config.DatabaseDriver
 	payable, err := s.ConvertExpectedExpense(ctx, actor, owner.WorkspaceID, created.ID, conversion)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM finance_expected_expense_reviews WHERE workspace_id=$1 AND expected_expense_id=$2`, owner.WorkspaceID, created.ID).Scan(&reviews); err != nil || reviews != 0 {
+		t.Fatalf("completed review not pruned: count=%d err=%v", reviews, err)
 	}
 	if payable.ID == 0 || payable.SupplierID != supplier.ID || payable.CategoryID != category.ID || payable.AmountMinor != 5250 || payable.Currency != "USD" || payable.DueOn != conversion.DueOn || payable.EffectiveOn != conversion.EffectiveOn {
 		t.Fatalf("converted payable: %+v", payable)

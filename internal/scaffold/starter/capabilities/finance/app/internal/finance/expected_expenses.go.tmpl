@@ -317,7 +317,11 @@ func (s *Service) ReviewExpectedExpense(ctx context.Context, actor identity.Prin
 		return "", err
 	}
 	token := hex.EncodeToString(random[:])
-	_, err = tx.ExecContext(ctx, `INSERT INTO finance_expected_expense_reviews(workspace_id,token,expected_expense_id,request_hash,created_by,created_at) VALUES($1,$2,$3,$4,$5,$6)`, workspace, token, id, hash, actor.UserID, time.Now().UTC().Format(time.RFC3339Nano))
+	now := time.Now().UTC()
+	if _, err = tx.ExecContext(ctx, `DELETE FROM finance_expected_expense_reviews WHERE workspace_id=$1 AND created_at <= $2`, workspace, now.Add(-15*time.Minute).Format(time.RFC3339Nano)); err != nil {
+		return "", err
+	}
+	_, err = tx.ExecContext(ctx, `INSERT INTO finance_expected_expense_reviews(workspace_id,token,expected_expense_id,request_hash,created_by,created_at) VALUES($1,$2,$3,$4,$5,$6)`, workspace, payableHash(token), id, hash, actor.UserID, now.Format(time.RFC3339Nano))
 	if err != nil {
 		return "", err
 	}
@@ -348,14 +352,6 @@ func (s *Service) convertExpectedExpense(ctx context.Context, actor identity.Pri
 	if err = s.expectedExpenseRelatedAccess(ctx, tx, actor, workspace, e); err != nil {
 		return Payable{}, err
 	}
-	var reviewed bool
-	err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM finance_expected_expense_reviews WHERE workspace_id=$1 AND token=$2 AND expected_expense_id=$3 AND request_hash=$4 AND created_by=$5)`, workspace, input.ReviewToken, id, hash, actor.UserID).Scan(&reviewed)
-	if err != nil {
-		return Payable{}, err
-	}
-	if !reviewed {
-		return Payable{}, ErrConflict
-	}
 	oldID, oldPayable, found, err := expectedExpenseOperation(ctx, tx, actor, workspace, input.OperationKey, hash)
 	if err != nil {
 		return Payable{}, err
@@ -375,6 +371,15 @@ func (s *Service) convertExpectedExpense(ctx context.Context, actor identity.Pri
 		return p, tx.Commit()
 	}
 	if e.PayableID != nil {
+		return Payable{}, ErrConflict
+	}
+	var reviewed bool
+	cutoff := time.Now().UTC().Add(-15 * time.Minute).Format(time.RFC3339Nano)
+	err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM finance_expected_expense_reviews WHERE workspace_id=$1 AND token=$2 AND expected_expense_id=$3 AND request_hash=$4 AND created_by=$5 AND created_at > $6)`, workspace, payableHash(input.ReviewToken), id, hash, actor.UserID, cutoff).Scan(&reviewed)
+	if err != nil {
+		return Payable{}, err
+	}
+	if !reviewed {
 		return Payable{}, ErrConflict
 	}
 	var archived bool
@@ -426,6 +431,9 @@ func (s *Service) convertExpectedExpense(ctx context.Context, actor identity.Pri
 	}
 	_, err = tx.ExecContext(ctx, `INSERT INTO finance_expected_expense_operations(workspace_id,operation_key,request_hash,expected_expense_id,payable_id,created_by) VALUES($1,$2,$3,$4,$5,$6)`, workspace, input.OperationKey, hash, id, payableID, actor.UserID)
 	if err != nil {
+		return Payable{}, err
+	}
+	if _, err = tx.ExecContext(ctx, `DELETE FROM finance_expected_expense_reviews WHERE workspace_id=$1 AND expected_expense_id=$2`, workspace, id); err != nil {
 		return Payable{}, err
 	}
 	if err = payableAudit(ctx, s, tx, actor, workspace, payableID, "created", now); err != nil {
