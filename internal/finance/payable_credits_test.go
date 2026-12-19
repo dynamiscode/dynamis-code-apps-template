@@ -3,6 +3,7 @@ package finance
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"sync"
 	"testing"
@@ -88,6 +89,35 @@ func testPayableCredits(t *testing.T, db *sql.DB, driver config.DatabaseDriver) 
 	credits, err := svc.PayableCredits(ctx, actor, owner.WorkspaceID, bill.ID)
 	if err != nil || len(credits) != 2 || credits[0].Status != "applied" || credits[1].Status != "pending_review" {
 		t.Fatalf("credits: %+v %v", credits, err)
+	}
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sections, _, err := svc.ExportSection(ctx, tx, actor, owner.WorkspaceID, 1000)
+	tx.Rollback()
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, err := json.Marshal(sections)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var exported struct {
+		Credits []struct {
+			PayableID   int64  `json:"payableId"`
+			SupplierID  string `json:"supplierId"`
+			Reference   string `json:"reference"`
+			Currency    string `json:"currency"`
+			AmountMinor string `json:"amountMinor"`
+			Status      string `json:"status"`
+		} `json:"financePayableCredits"`
+	}
+	if err = json.Unmarshal(body, &exported); err != nil {
+		t.Fatal(err)
+	}
+	if len(exported.Credits) != 2 || exported.Credits[1].PayableID != bill.ID || exported.Credits[1].SupplierID != supplier.ID.String() || exported.Credits[1].Reference != "C2" || exported.Credits[1].Currency != "USD" || exported.Credits[1].AmountMinor != "3100" || exported.Credits[1].Status != "pending_review" {
+		t.Fatalf("exported credit: %+v", exported.Credits)
 	}
 	correction := PayableCreditCorrection{EffectiveOn: "2021-01-20", Reason: "Correct evidence", OperationKey: "correction", ExpectedOutstandingMinor: "3000", ExpectedRevision: held.Revision}
 	if _, err = svc.CorrectPayableCredit(ctx, outsider, owner.WorkspaceID, bill.ID, credits[0].ID, correction); !errors.Is(err, identity.ErrForbidden) {
