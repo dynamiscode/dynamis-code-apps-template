@@ -12,7 +12,7 @@ Running `make setup` configures `.githooks` and installs dependencies. Refresh o
 
 Run `make ci-local` optionally to check locally before pushing. It runs the CI checks that work without Docker, Postgres, or browser smoke (`lint` — which includes `doc-links`, the numeric migration-history guard, scaffold preflight, and `frontend-check` — plus `test-unit`, `race`, `deps-check`, `generate-check`, `build`, `secret-check`, `migration-history-check` against `origin/main`, and `scaffold-generate-smoke`, which generates the minimal app and proves it builds, vets, and installs with `npm ci`). CI-only targets are listed in the Makefile comment above `ci-local`; notably `browser-regression` needs the Playwright Chromium install below, so it stays in CI.
 
-Before opening a PR, run `make pre-pr` on a clean committed tree. It runs local verification targets independently, reports every failed target and excluded CI check, and invalidates results if HEAD or the working tree changes. It does not replace hosted CI or rendered UX review.
+Before opening a PR, run `make pre-pr` on a clean committed tree. It runs local verification targets independently, reports every failed target and excluded CI check, and invalidates results if HEAD or the working tree changes. To validate the proposed PR body in the same run, use `PR_BODY_FILE=/tmp/pr-body.md make pre-pr`; it checks the body record against local HEAD. It does not replace hosted CI or rendered UX review.
 `make setup` also enables git rerere for this repo (`rerere.enabled`), which records conflict resolutions and replays them when the same conflict recurs, such as when rebasing stacked branches.
 
 Use Go 1.26 or newer; the module records the development toolchain. Run
@@ -99,11 +99,17 @@ Bun for the assistant notes integration test. Install Chromium with
 `frontend/ssr-regression-harness.mjs` across `ssr-regression.test.mjs`,
 `ssr-regression-clients.test.mjs`, `ssr-regression-finance.test.mjs`, and
 `ssr-regression-platform.test.mjs`, then runs the Bun assistant-notes
-integration test. Keep browser journey coverage in these JavaScript tests.
+ integration test. Keep browser journey coverage in these JavaScript tests.
+ CI runs each SSR regression file and the assistant-notes test as a separate
+ `browser-regression` shard.
 
 For manual table verification, run `node scripts/table-browser-fixture.mjs`
 once and reuse its printed origin for all checks. One owner starts and stops the
-stack; coordinate access instead of starting parallel stacks on the same host.
+ stack; coordinate access instead of starting parallel stacks on the same host.
+The fixture and `make browser-regression` take a host-local lock in the OS temp
+directory and fail fast with the owner label and PID when another stack is
+active. If a crashed process leaves a lock behind, remove only the reported lock
+file after confirming that PID is gone.
 Use the exact printed origin in a separate browser profile or context to avoid
 sharing cookies and storage with another run. The fixture uses a private
 temporary database, storage, and Vite cache. Stop it with Ctrl-C to terminate its

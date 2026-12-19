@@ -8,8 +8,16 @@ import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { acquireBrowserLock } from './browser-lock.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+let releaseBrowserLock
+try {
+  releaseBrowserLock = acquireBrowserLock('table-browser-fixture')
+} catch (error) {
+  console.error(error.message)
+  process.exit(1)
+}
 const credential = randomBytes(32).toString('hex')
 const work = mkdtempSync(path.join(os.tmpdir(), 'table-browser-'))
 const baseEnv = Object.fromEntries(['PATH', 'HOME', 'TMPDIR', 'GOCACHE', 'GOMODCACHE', 'GOPATH', 'GOROOT'].filter(key => process.env[key]).map(key => [key, process.env[key]]))
@@ -26,7 +34,7 @@ function cleanup(code) {
     const timer = setTimeout(() => child.kill('SIGKILL'), 3000)
     timer.unref()
     return closed.finally(() => clearTimeout(timer))
-  })).then(() => { rmSync(work, { recursive: true, force: true }); process.exit(code) })
+  })).then(() => { releaseBrowserLock?.(); rmSync(work, { recursive: true, force: true }); process.exit(code) })
 }
 process.on('SIGINT', () => cleanup(0))
 process.on('SIGTERM', () => cleanup(0))

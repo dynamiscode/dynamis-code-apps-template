@@ -45,6 +45,7 @@ try {
       broad = true;
     } else if (path.startsWith("docs/") && path.endsWith(".md")) {
       targets.add("doc-links");
+      targets.add("repo-reference-check");
     } else if (path.startsWith("internal/scaffold/") || path.startsWith("cmd/scaffold/")) {
       targets.add("scaffold-preflight-quick");
       targets.add("scaffold-smoke");
@@ -54,12 +55,13 @@ try {
       targets.add("browser-regression");
       targets.add("accessibility-smoke");
       targets.add("webmcp-smoke");
+      targets.add("test-wiring-check");
       if (path.startsWith("frontend/src/server/")) targets.add("scaffold-smoke");
     } else if (/^(internal|cmd|api)\/.+\.go$/.test(path)) {
       const dir = dirname(path);
       if (!existsSync(join(root, dir))) broad = true;
       else packages.add(`./${dir}`);
-      if (/^(internal\/(uiapi|ssrtest|realtime)\/|cmd\/(server|browsersmoke|webmcpfixture)\/)/.test(path)) targets.add("browser-regression");
+      if (/^(internal\/(uiapi|ssrtest|realtime)\/|cmd\/(server|webmcpfixture)\/)/.test(path)) targets.add("browser-regression");
     } else {
       console.log(`Broad fallback for: ${JSON.stringify(path)}`);
       broad = true;

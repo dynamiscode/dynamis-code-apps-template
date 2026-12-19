@@ -19,6 +19,7 @@ test('fixture cleans up after a service fails to spawn', () => {
     mkdirSync(bin)
     mkdirSync(work)
     copyFileSync(path.join(root, 'scripts/table-browser-fixture.mjs'), path.join(project, 'scripts/table-browser-fixture.mjs'))
+    copyFileSync(path.join(root, 'scripts/browser-lock.mjs'), path.join(project, 'scripts/browser-lock.mjs'))
     const pidFile = path.join(temp, 'backend.pid')
     const credentialFile = path.join(temp, 'credential')
     const server = path.join(temp, 'server')
@@ -53,6 +54,7 @@ test('fixture removes its work directory when the build command is missing', () 
     mkdirSync(path.join(project, 'scripts'), { recursive: true })
     mkdirSync(work)
     copyFileSync(path.join(root, 'scripts/table-browser-fixture.mjs'), path.join(project, 'scripts/table-browser-fixture.mjs'))
+    copyFileSync(path.join(root, 'scripts/browser-lock.mjs'), path.join(project, 'scripts/browser-lock.mjs'))
     const result = spawnSync(process.execPath, [path.join(project, 'scripts/table-browser-fixture.mjs')], {
       env: { PATH: temp, HOME: temp, TMPDIR: work }, encoding: 'utf8', timeout: 5000,
     })
