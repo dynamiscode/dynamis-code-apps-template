@@ -1,17 +1,20 @@
 import { expect, mock, test } from 'bun:test'
 
 let postStatus = 201
+let problemCode = ''
+let supplierData = { canRead: true, canCreate: false, suppliers: [{ id: 'supplier', name: 'Supplier', archived: false }] }
+let categoryData = { canRead: true, canCreate: false, categories: [{ id: 'category', name: 'Supplies', archived: false }] }
 const requests = []
 mock.module('@tanstack/react-start/server', () => ({ getCookies: () => ({ session: 'session', csrf: 'token' }) }))
 mock.module('./private-ui', () => ({
   publicOrigin: 'https://example.test', sessionCookieName: 'session', csrfCookieName: 'csrf',
   fetchAuthed: async (_context, request) => {
     requests.push(request)
-    if (request.method === 'POST') return postStatus === 201 ? Response.json({ purchaseId: 'purchase', payableId: 'bill', accountMovementId: '' }, { status: 201 }) : new Response(null, { status: postStatus })
+    if (request.method === 'POST') return postStatus === 201 ? Response.json({ purchaseId: 'purchase', payableId: 'bill', accountMovementId: '' }, { status: 201 }) : Response.json({ code: problemCode }, { status: postStatus })
     if (request.path.endsWith('/stock')) return Response.json({ canAdjust: false, canPurchase: true, stock: { unit: 'item', quantity: 3, revision: 4 } })
-    if (request.path.endsWith('/suppliers')) return Response.json({ canRead: true, suppliers: [{ id: 'supplier', name: 'Supplier', archived: false }] })
+    if (request.path.endsWith('/suppliers')) return Response.json(supplierData)
     if (request.path.endsWith('/currencies')) return Response.json({ canRead: true, currencies: [{ code: 'USD', decimals: 2, legacy: false }] })
-    if (request.path.endsWith('/categories')) return Response.json({ canRead: true, categories: [{ id: 'category', name: 'Supplies', archived: false }] })
+    if (request.path.endsWith('/categories')) return Response.json(categoryData)
     return new Response(null, { status: 403 })
   },
 }))
@@ -44,6 +47,59 @@ test('rejected backdated purchase preserves draft and explains the reason requir
   expect(html).toContain('A backdated purchase requires a reason')
   expect(html).toContain('value="90071992547409.93"')
   expect(html).toContain('value="purchase-key"')
+})
+
+test('invalid credit due date focuses an actionable error without losing the draft', async () => {
+  const result = await submit({ action: 'purchase-review', dueOn: '2026-12-09' })
+  const html = await result.text()
+  expect(result.status).toBe(422)
+  expect(html).toContain('Credit due date must be on or after the purchase date')
+  expect(html).toContain('role="alert" tabindex="-1" autofocus')
+  expect(html).toContain('href="#dueOn"')
+  expect(html).toContain('value="2026-12-09"')
+  expect(html).toContain('value="purchase-key"')
+})
+
+test('insufficient funds is distinct from other purchase errors', async () => {
+  postStatus = 422
+  problemCode = 'purchase-insufficient-funds'
+  const result = await submit({ action: 'purchase-confirm', dueOn: '', accountId: 'account', paymentMethod: 'cash', expectedRevision: '4' })
+  const html = await result.text()
+  expect(result.status).toBe(422)
+  expect(html).toContain('insufficient funds on the purchase date or a later date')
+  expect(html).toContain('role="alert" tabindex="-1" autofocus')
+  expect(html).toContain('href="#accountId"')
+  expect(html).toContain('value="account"')
+  expect(html).toContain('value="purchase-key"')
+  problemCode = ''
+  const generic = await (await submit({ action: 'purchase-confirm', expectedRevision: '4' })).text()
+  expect(generic).not.toContain('insufficient funds')
+})
+
+test('missing prerequisites provide authorized create links and preserve the draft on refresh', async () => {
+  supplierData = { canRead: true, canCreate: true, suppliers: [] }
+  categoryData = { canRead: true, canCreate: false, categories: [] }
+  const html = await (await submit({ action: 'purchase-edit' })).text()
+  expect(html).toContain('/finance/suppliers/new" target="_blank"')
+  expect(html).not.toContain('/settings/transactions/categories" target="_blank"')
+  expect(html).toContain('Ask someone with permission to create one')
+  expect(html).toContain('value="purchase-edit" formnovalidate')
+  expect(html).toContain('value="90071992547409.93"')
+  categoryData = { canRead: true, canCreate: true, categories: [] }
+  supplierData = { canRead: true, canCreate: false, suppliers: [] }
+  const other = await (await submit({ action: 'purchase-edit' })).text()
+  expect(other).not.toContain('/finance/suppliers/new" target="_blank"')
+  expect(other).toContain('/settings/transactions/categories" target="_blank"')
+  supplierData = { canRead: true, canCreate: false, suppliers: [{ id: 'supplier', name: 'Supplier', archived: false }] }
+  categoryData = { canRead: true, canCreate: false, categories: [{ id: 'category', name: 'Supplies', archived: false }] }
+})
+
+test('zero unit cost cannot reach purchase review', async () => {
+  const result = await submit({ action: 'purchase-review', unitCost: '0' })
+  const html = await result.text()
+  expect(result.status).toBe(422)
+  expect(html).toContain('Enter a positive unit cost')
+  expect(html).toContain('href="#unitCost"')
 })
 
 test('unknown outcome preserves the operation and confirmed draft for identical retry', async () => {

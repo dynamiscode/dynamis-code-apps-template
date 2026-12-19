@@ -11,6 +11,8 @@ import (
 	"{{.Module}}/internal/transactions"
 )
 
+var ErrInsufficientFunds = errors.New("insufficient account funds")
+
 type InventoryPurchaseInput struct {
 	SupplierID    SupplierID
 	AccountID     AccountID
@@ -164,7 +166,7 @@ func (s *Service) CreateInventoryPayableInTx(ctx context.Context, tx *sql.Tx, ac
 		return 0, 0, err
 	}
 	if negative {
-		return 0, 0, ErrInvalidInput
+		return 0, 0, ErrInsufficientFunds
 	}
 	if _, err = tx.ExecContext(ctx, `UPDATE finance_accounts SET revision=revision+1 WHERE workspace_id=$1 AND id=$2`, workspace, in.AccountID); err != nil {
 		return 0, 0, err

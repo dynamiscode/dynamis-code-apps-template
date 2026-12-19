@@ -119,7 +119,7 @@ func testPurchase(t *testing.T, db *sql.DB, driver config.DatabaseDriver) {
 	immediate.OperationKey = "insufficient"
 	immediate.Quantity = 20
 	immediate.ExpectedRevision = 2
-	if _, err = s.Purchase(ctx, actor, owner.WorkspaceID, entry, immediate); !errors.Is(err, finance.ErrInvalidInput) {
+	if _, err = s.Purchase(ctx, actor, owner.WorkspaceID, entry, immediate); !errors.Is(err, finance.ErrInsufficientFunds) {
 		t.Fatalf("insufficient funds: %v", err)
 	}
 	var purchases, bills, movements int
@@ -134,6 +134,14 @@ func testPurchase(t *testing.T, db *sql.DB, driver config.DatabaseDriver) {
 	paid, err := s.Purchase(ctx, actor, owner.WorkspaceID, entry, immediate)
 	if err != nil || paid.AccountMovementID == 0 || paid.Stock.Quantity != 7 || paid.Reference != "" {
 		t.Fatalf("immediate without reference: %+v %v", paid, err)
+	}
+	historical := immediate
+	historical.Quantity = 7
+	historical.EffectiveOn = "2020-12-31"
+	historical.OperationKey = "historical-insufficient"
+	historical.ExpectedRevision = 3
+	if _, err = s.Purchase(ctx, actor, owner.WorkspaceID, entry, historical); !errors.Is(err, finance.ErrInsufficientFunds) {
+		t.Fatalf("later balance would become negative: %v", err)
 	}
 	ordinary, err := fs.CreatePayable(ctx, actor, owner.WorkspaceID, finance.PayableInput{SupplierID: supplier.ID, Amount: "1.00", Currency: "USD", Locale: "en", EffectiveOn: "2021-01-01", DueOn: "2021-01-31", Reason: "Backdated", CategoryID: category.ID.String(), OperationKey: "ordinary-expense"})
 	if err != nil {

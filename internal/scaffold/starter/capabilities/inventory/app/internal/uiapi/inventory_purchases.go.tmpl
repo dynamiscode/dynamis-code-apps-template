@@ -116,6 +116,8 @@ func (h *Handler) createInventoryPurchase(w http.ResponseWriter, r *http.Request
 	})
 	if err != nil {
 		switch {
+		case errors.Is(err, finance.ErrInsufficientFunds):
+			writeProblem(w, http.StatusUnprocessableEntity, "purchase-insufficient-funds", "The account cannot cover this purchase on the selected date without a negative balance.", requestID(r))
 		case errors.Is(err, finance.ErrInvalidInput), errors.Is(err, transactions.ErrInvalidInput):
 			h.inventoryProblem(w, r, inventory.ErrInvalidInput)
 		case errors.Is(err, finance.ErrConflict):

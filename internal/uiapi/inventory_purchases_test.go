@@ -122,9 +122,20 @@ func TestInventoryPurchaseAuthorizationAndResponse(t *testing.T) {
 	if !service.called || service.input.UnitCost != "12.50" || service.input.Locale != "en" || service.input.SupplierID != 1 || result.PurchaseID != "12" || result.PayableID != "13" || result.AccountMovementID != "" {
 		t.Fatalf("unexpected purchase input/result: %+v %+v", service.input, result)
 	}
-	service.err = finance.ErrConflict
-	response = f.request(http.MethodPost, path, body, f.secret, f.csrf)
-	if response.Code != http.StatusConflict {
-		t.Fatalf("conflict: got %d", response.Code)
+	for _, tc := range []struct {
+		err    error
+		status int
+		code   string
+	}{
+		{finance.ErrInsufficientFunds, http.StatusUnprocessableEntity, "purchase-insufficient-funds"},
+		{finance.ErrInvalidInput, http.StatusUnprocessableEntity, "stock-invalid"},
+		{finance.ErrConflict, http.StatusConflict, "stock-conflict"},
+		{identity.ErrForbidden, http.StatusForbidden, "forbidden"},
+	} {
+		service.err = tc.err
+		response = f.request(http.MethodPost, path, body, f.secret, f.csrf)
+		if response.Code != tc.status || decodeProblem(t, response)["code"] != tc.code {
+			t.Fatalf("%v: got %d: %s", tc.err, response.Code, response.Body.String())
+		}
 	}
 }
