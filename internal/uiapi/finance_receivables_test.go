@@ -119,4 +119,12 @@ func TestReceivableCreateCapabilityRequiresRead(t *testing.T) {
 	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"canCreate":false`) {
 		t.Fatalf("create-only capability: %d %s", response.Code, response.Body.String())
 	}
+	request = httptest.NewRequest("GET", fmt.Sprintf("%s/workspaces/%d/finance/receivables/1/collection", prefix, f.owner.WorkspaceID), nil)
+	request.Header.Set("Authorization", "Bearer service-secret")
+	request.AddCookie(&http.Cookie{Name: "session", Value: f.plain})
+	response = httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Code != http.StatusForbidden {
+		t.Fatalf("collection without read permission: %d %s", response.Code, response.Body.String())
+	}
 }
