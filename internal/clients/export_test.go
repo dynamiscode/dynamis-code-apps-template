@@ -14,6 +14,7 @@ import (
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
 	"example.com/dynamis-code/apps-template/internal/platform/database"
+	"example.com/dynamis-code/apps-template/internal/platform/testdb"
 	"example.com/dynamis-code/apps-template/internal/portability"
 )
 
@@ -29,7 +30,7 @@ type exportFixture struct {
 }
 
 func TestSQLiteClientExportContents(t *testing.T) {
-	db := openExportDB(t, config.SQLite)
+	db := testdb.SQLite(t)
 	runClientExportContract(t, db, config.SQLite)
 }
 
@@ -49,7 +50,7 @@ func TestPostgresClientExportContents(t *testing.T) {
 
 func TestSQLiteClientExportRecordLimitCountsClientRecords(t *testing.T) {
 	ctx := context.Background()
-	db := openExportDB(t, config.SQLite)
+	db := testdb.SQLite(t)
 	auth, actor, workspaceID := newExportWorkspace(t, db, config.SQLite)
 	seedExportFixture(t, db, config.SQLite, workspaceID, actor.UserID)
 	audit := identity.AuditContext{RequestID: "limit-export", SourceAddress: "127.0.0.1"}
@@ -70,7 +71,7 @@ func TestSQLiteClientExportRecordLimitCountsClientRecords(t *testing.T) {
 
 func TestSQLiteClientExportCountsTimelineEntries(t *testing.T) {
 	ctx := context.Background()
-	db := openExportDB(t, config.SQLite)
+	db := testdb.SQLite(t)
 	auth, actor, workspaceID := newExportWorkspace(t, db, config.SQLite)
 	clientService := NewService(db, config.SQLite, auth, 50)
 	client, err := clientService.Create(ctx, actor, workspaceID, Input{DisplayName: "Conversation"}, identity.AuditContext{})
@@ -198,18 +199,6 @@ func newExportWorkspace(
 	exportCheck(t, err)
 	actor.AuthMethod = "test"
 	return auth, actor, workspaceID
-}
-
-func openExportDB(t *testing.T, driver config.DatabaseDriver) *sql.DB {
-	t.Helper()
-	ctx := context.Background()
-	db, err := database.Open(ctx, config.Database{
-		Driver: driver, SQLitePath: ":memory:", MaxOpenConns: 1, MaxIdleConns: 1,
-	})
-	exportCheck(t, err)
-	t.Cleanup(func() { db.Close() })
-	exportCheck(t, database.Migrate(ctx, db, driver))
-	return db
 }
 
 // exportRecordCount counts the rows the export's record limit covers, read
