@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { closeSync, constants, fstatSync, openSync, readFileSync, readSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { checkReview } from "./check-pr-ux-review.mjs";
+import { checkReview, formatReviewGateError } from "./check-pr-ux-review.mjs";
 
 const localResults = {
   UX_REVIEW_VALID: [true, "UX review metadata is valid; this does not verify the reviewed journeys."],
@@ -20,31 +20,41 @@ const localResults = {
 function reviewFailure(error) {
   const failure = (subcode, action, detail = {}) => ({ code: "REVIEW_BLOCKED", subcode, action, ...detail });
   const states = "empty|populated|error|success|permission|long-content";
-  let match;
-  if (error === "UX review status must be reviewed or exempt; blocked reviews cannot pass") {
-    return failure("INVALID_STATUS", "Set status to reviewed or exempt after completing the required review.");
+  const lines = String(error ?? "").split("\n");
+  if (lines.some((line) => line.startsWith("Invalid UX review state"))) {
+    return failure("INVALID_REVIEW", localResults.REVIEW_BLOCKED[1]);
   }
-  match = /^Missing UX review field: (reason|revision|role|viewport|actions and outcomes|evidence|unresolved gaps|journey)$/.exec(error);
-  if (match) return failure("MISSING_FIELD", `Provide the ${match[1]} field in the UX review.`, { field: match[1] });
-  match = new RegExp(`^Missing UX review state (${states}) for journey: `).exec(error);
-  if (match) return failure("MISSING_STATE", `Record the ${match[1]} state for each affected journey.`, { state: match[1] });
-  match = new RegExp(`^Blocked UX review state: (${states})$`, "i").exec(error);
-  if (match) {
-    const state = match[1].toLowerCase();
-    return failure("BLOCKED_STATE", `Resolve and record the ${state} state before merging.`, { state });
-  }
-  match = new RegExp(`^UX review state (${states}) must include a valid HTTPS artifact link$`, "i").exec(error);
-  if (match) {
-    const state = match[1].toLowerCase();
-    return failure("MISSING_ARTIFACT", `Add a valid HTTPS artifact link for the ${state} state.`, { state });
-  }
-  if (error === "UX review evidence must include a valid HTTPS link") {
-    return failure("MISSING_ARTIFACT", "Add a valid HTTPS evidence link.", { field: "evidence" });
-  }
-  if (/^(?:Updated )?UX review revision (?:must identify the current PR head commit|is unknown or ambiguous)(?:\n|$)/.test(error) ||
-      error === "UX review revision update requires verified ancestry and only eligible nonvisual changes") {
-    return failure("STALE_REVISION", "Review the current PR head or record a valid revision update as described in docs/ux-review.md.");
-  }
+  const classify = (line) => {
+    if (!line) return null;
+    let match;
+    if (line === "UX review status must be reviewed or exempt; blocked reviews cannot pass") {
+      return failure("INVALID_STATUS", "Set status to reviewed or exempt after completing the required review.");
+    }
+    match = /^Missing UX review field: (reason|revision|role|viewport|actions and outcomes|evidence|unresolved gaps|journey)$/.exec(line);
+    if (match) return failure("MISSING_FIELD", `Provide the ${match[1]} field in the UX review.`, { field: match[1] });
+    match = new RegExp(`^Missing UX review state (${states}) for journey: `).exec(line);
+    if (match) return failure("MISSING_STATE", `Record the ${match[1]} state for each affected journey.`, { state: match[1] });
+    match = new RegExp(`^Blocked UX review state: (${states})$`, "i").exec(line);
+    if (match) {
+      const state = match[1].toLowerCase();
+      return failure("BLOCKED_STATE", `Resolve and record the ${state} state before merging.`, { state });
+    }
+    match = new RegExp(`^UX review state (${states}) must include a valid HTTPS artifact link$`, "i").exec(line);
+    if (match) {
+      const state = match[1].toLowerCase();
+      return failure("MISSING_ARTIFACT", `Add a valid HTTPS artifact link for the ${state} state.`, { state });
+    }
+    if (line === "UX review evidence must include a valid HTTPS link") {
+      return failure("MISSING_ARTIFACT", "Add a valid HTTPS evidence link.", { field: "evidence" });
+    }
+    if (/^(?:Updated )?UX review revision (?:must identify the current PR head commit|is unknown or ambiguous)$/.test(line) ||
+        line === "UX review revision update requires verified ancestry and only eligible nonvisual changes") {
+      return failure("STALE_REVISION", "Review the current PR head or record a valid revision update as described in docs/ux-review.md.");
+    }
+    return null;
+  };
+  const issues = lines.map(classify).filter(Boolean);
+  if (issues.length) return issues.length > 1 ? { ...issues[0], issues } : issues[0];
   return failure("INVALID_REVIEW", localResults.REVIEW_BLOCKED[1]);
 }
 
@@ -208,7 +218,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const error = checkReview(current.body, current.head.sha);
     if (error) throw new Error(error);
   } catch (error) {
-    console.error(`UX review gate: ${error.message}\nReview the affected journeys and record evidence as described in docs/ux-review.md.`);
+    console.error(formatReviewGateError(error));
     process.exitCode = 1;
   }
 }

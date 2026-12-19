@@ -21,7 +21,8 @@ not applicable with a reason. Each exercised state needs an action/outcome
 and a durable artifact HTTPS link. For not applicable, remove the final pipe
 and artifact field. Use blocked when a required state cannot be exercised;
 do not claim reviewed. Repeat the Journey and State lines for each journey.
-Links and completed fields do not establish usability. -->
+Links and completed fields do not establish usability. Validate the completed
+record locally with `node scripts/check-current-pr-ux-review.mjs --local --body-file /tmp/pr-body.md`. -->
 
 - Status:
 - Revision:

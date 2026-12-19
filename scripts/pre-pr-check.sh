@@ -21,7 +21,7 @@ for target in lint test-unit race deps-check workflow-check generate-check build
     failed="$failed $target"
   fi
 done
-printf '\nNot run: PostgreSQL, browser smoke, vulnerability, container, fuzz, CodeQL, and PR UX evidence; verify in CI or run separately.\n'
+printf '\nNot run: PostgreSQL, browser smoke, vulnerability, container, fuzz, CodeQL, and PR UX evidence; validate the PR body record with: node scripts/check-current-pr-ux-review.mjs --local --json; verify remaining checks in CI or run separately.\n'
 final_head=$(git rev-parse --verify HEAD) || exit 1
 status=$(git status --porcelain) || exit 1
 if [ "$final_head" != "$head" ] || [ -n "$status" ]; then

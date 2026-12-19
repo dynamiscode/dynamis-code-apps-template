@@ -34,4 +34,5 @@ test("collects failures, refuses dirty trees, and reports successful checks", (t
   assert.doesNotMatch(readFileSync(calls, "utf8"), /^frontend-build$/m);
   assert.match(result.stdout, /All local checks passed at abc123/);
   assert.match(result.stdout, /Not run: PostgreSQL/);
+  assert.match(result.stdout, /check-current-pr-ux-review\.mjs --local --json/);
 });
