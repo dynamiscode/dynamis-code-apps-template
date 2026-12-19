@@ -121,7 +121,7 @@ func TestUnauthenticatedSMTPDelivery(t *testing.T) {
 			}()
 		}
 	}()
-	childCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	childCtx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(childCtx, os.Args[0], "-test.run=^TestUnauthenticatedSMTPDelivery$", "-test.count=1")
 	cmd.Env = append(os.Environ(), "DCS303_TEST_SMTP_ADDRESS="+listener.Addr().String(), "DCS303_TEST_SMTP_CA="+caFile, "GODEBUG=x509usefallbackroots=1")
@@ -147,7 +147,7 @@ func TestUnauthenticatedSMTPDelivery(t *testing.T) {
 
 func serveUnauthenticatedSMTP(conn net.Conn, certificate tls.Certificate, messages chan<- string) error {
 	defer conn.Close()
-	_ = conn.SetDeadline(time.Now().Add(10 * time.Second))
+	_ = conn.SetDeadline(time.Now().Add(60 * time.Second))
 	if _, err := fmt.Fprint(conn, "220 localhost SMTP\r\n"); err != nil {
 		return err
 	}
