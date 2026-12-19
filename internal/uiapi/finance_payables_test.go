@@ -93,6 +93,27 @@ func TestPayableRESTExactMoneyAndCSRF(t *testing.T) {
 	if err = json.Unmarshal(response.Body.Bytes(), &detail); response.Code != http.StatusOK || err != nil || detail.Payable.OutstandingMinor != "9007199254739993" {
 		t.Fatalf("payment exact remainder: %d %s %v", response.Code, response.Body.String(), err)
 	}
+	credit := `{"reference":"CN-1","amount":"1.00","currency":"USD","effectiveOn":"2021-02-02","reason":"Historical credit","operationKey":"credit","expectedOutstandingMinor":"9007199254739993","revision":2,"attested":true}`
+	creditPath := path + "/" + created.ID + "/credits"
+	if response = send("POST", creditPath, credit, ""); response.Code != http.StatusForbidden {
+		t.Fatalf("credit missing CSRF: %d", response.Code)
+	}
+	if response = send("POST", creditPath, strings.Replace(credit, `"attested":true`, `"attested":false`, 1), session.CSRFSecret); response.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("credit without attestation: %d %s", response.Code, response.Body.String())
+	}
+	if response = send("POST", creditPath, credit, session.CSRFSecret); response.Code != http.StatusCreated {
+		t.Fatalf("credit: %d %s", response.Code, response.Body.String())
+	}
+	if response = send("POST", creditPath, credit, session.CSRFSecret); response.Code != http.StatusCreated {
+		t.Fatalf("credit replay: %d %s", response.Code, response.Body.String())
+	}
+	response = send("GET", path+"/"+created.ID, "", "")
+	if err = json.Unmarshal(response.Body.Bytes(), &detail); response.Code != http.StatusOK || err != nil || detail.Payable.OutstandingMinor != "9007199254739893" {
+		t.Fatalf("credit exact remainder: %d %s %v", response.Code, response.Body.String(), err)
+	}
+	if response = send("POST", creditPath, strings.Replace(credit, `"operationKey":"credit"`, `"operationKey":"stale"`, 1), session.CSRFSecret); response.Code != http.StatusConflict {
+		t.Fatalf("stale credit: %d %s", response.Code, response.Body.String())
+	}
 	invalid := strings.Replace(strings.Replace(body, "90071992547409.93", "12.345", 1), "\"bill\"", "\"invalid\"", 1)
 	response = send("POST", path, invalid, session.CSRFSecret)
 	if response.Code != http.StatusUnprocessableEntity {

@@ -133,7 +133,7 @@ func (s *Service) payableRelatedAccess(ctx context.Context, tx *sql.Tx, actor id
 func payableRead(ctx context.Context, tx *sql.Tx, workspace identity.WorkspaceID, id int64, today string) (Payable, error) {
 	var p Payable
 	var canceled bool
-	err := tx.QueryRowContext(ctx, `SELECT p.id,p.supplier_id,p.category_id,p.amount_minor,p.currency,p.effective_on,p.due_on,p.document_number,p.classification,p.canceled,p.revision,p.amount_minor-COALESCE((SELECT SUM(CASE WHEN x.correction_of IS NULL THEN x.amount_minor ELSE -x.amount_minor END) FROM finance_payable_payments x WHERE x.workspace_id=p.workspace_id AND x.payable_id=p.id AND x.effective_on <= $3),0) FROM finance_payables p WHERE p.workspace_id=$1 AND p.id=$2`, workspace, id, today).Scan(&p.ID, &p.SupplierID, &p.CategoryID, &p.AmountMinor, &p.Currency, &p.EffectiveOn, &p.DueOn, &p.DocumentNumber, &p.Classification, &canceled, &p.Revision, &p.OutstandingMinor)
+	err := tx.QueryRowContext(ctx, `SELECT p.id,p.supplier_id,p.category_id,p.amount_minor,p.currency,p.effective_on,p.due_on,p.document_number,p.classification,p.canceled,p.revision,p.amount_minor-COALESCE((SELECT SUM(CASE WHEN x.correction_of IS NULL THEN x.amount_minor ELSE -x.amount_minor END) FROM finance_payable_payments x WHERE x.workspace_id=p.workspace_id AND x.payable_id=p.id AND x.effective_on <= $3),0)-COALESCE((SELECT SUM(CASE WHEN x.correction_of IS NULL THEN x.amount_minor ELSE -x.amount_minor END) FROM finance_payable_credits x WHERE x.workspace_id=p.workspace_id AND x.payable_id=p.id AND x.status='applied' AND x.effective_on <= $3),0) FROM finance_payables p WHERE p.workspace_id=$1 AND p.id=$2`, workspace, id, today).Scan(&p.ID, &p.SupplierID, &p.CategoryID, &p.AmountMinor, &p.Currency, &p.EffectiveOn, &p.DueOn, &p.DocumentNumber, &p.Classification, &canceled, &p.Revision, &p.OutstandingMinor)
 	if errors.Is(err, sql.ErrNoRows) {
 		return p, identity.ErrNotFound
 	}
@@ -418,7 +418,7 @@ func (s *Service) payPayable(ctx context.Context, actor identity.Principal, work
 		return Payable{}, ErrConflict
 	}
 	var allocated int64
-	if err = tx.QueryRowContext(ctx, `SELECT COALESCE(SUM(CASE WHEN correction_of IS NULL THEN amount_minor ELSE -amount_minor END),0) FROM finance_payable_payments WHERE workspace_id=$1 AND payable_id=$2`, workspace, p.ID).Scan(&allocated); err != nil {
+	if err = tx.QueryRowContext(ctx, `SELECT COALESCE(SUM(amount),0) FROM (SELECT CASE WHEN correction_of IS NULL THEN amount_minor ELSE -amount_minor END AS amount FROM finance_payable_payments WHERE workspace_id=$1 AND payable_id=$2 UNION ALL SELECT CASE WHEN correction_of IS NULL THEN amount_minor ELSE -amount_minor END FROM finance_payable_credits WHERE workspace_id=$1 AND payable_id=$2 AND status='applied') allocations`, workspace, p.ID).Scan(&allocated); err != nil {
 		return Payable{}, err
 	}
 	if amount > p.AmountMinor-allocated {
@@ -567,7 +567,7 @@ func (s *Service) CorrectPayable(ctx context.Context, actor identity.Principal, 
 			return Payable{}, ErrInvalidInput
 		}
 		var paid int64
-		if err = tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(allocated),0) FROM (SELECT SUM(CASE WHEN correction_of IS NULL THEN amount_minor ELSE -amount_minor END) OVER (ORDER BY effective_on,id ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS allocated FROM finance_payable_payments WHERE workspace_id=$1 AND payable_id=$2) totals`, workspace, id).Scan(&paid); err != nil {
+		if err = tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(allocated),0) FROM (SELECT SUM(amount) OVER (ORDER BY effective_on ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS allocated FROM (SELECT effective_on,SUM(amount) AS amount FROM (SELECT effective_on,CASE WHEN correction_of IS NULL THEN amount_minor ELSE -amount_minor END AS amount FROM finance_payable_payments WHERE workspace_id=$1 AND payable_id=$2 UNION ALL SELECT effective_on,CASE WHEN correction_of IS NULL THEN amount_minor ELSE -amount_minor END FROM finance_payable_credits WHERE workspace_id=$1 AND payable_id=$2 AND status='applied') events GROUP BY effective_on) daily) totals`, workspace, id).Scan(&paid); err != nil {
 			return Payable{}, err
 		}
 		if p.Revision != input.ExpectedRevision || p.Status == "canceled" || amount < paid || (input.Cancel && paid != 0) || (paid > 0 && (input.Currency != p.Currency || input.EffectiveOn != p.EffectiveOn)) {
@@ -751,13 +751,13 @@ func validatePayableTimeline(ctx context.Context, tx *sql.Tx, workspace identity
 	if unresolved {
 		return nil
 	}
-	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM (SELECT effective_on,SUM(CASE WHEN correction_of IS NULL THEN amount_minor ELSE -amount_minor END) OVER (ORDER BY effective_on,id ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) allocated FROM finance_payable_payments WHERE workspace_id=$1 AND payable_id=$2) p WHERE p.allocated<0 OR NOT EXISTS(SELECT 1 FROM finance_payable_revisions r WHERE r.workspace_id=$1 AND r.payable_id=$2 AND r.revision=(SELECT MAX(v.revision) FROM finance_payable_revisions v WHERE v.workspace_id=$1 AND v.payable_id=$2 AND (v.revision=1 OR v.correction_on<=p.effective_on)) AND r.effective_on<=p.effective_on AND r.canceled=FALSE AND r.amount_minor>=p.allocated))`, workspace, id).Scan(&invalid); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM (SELECT effective_on,SUM(amount) OVER (ORDER BY effective_on ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) allocated FROM (SELECT effective_on,SUM(amount) amount FROM (SELECT effective_on,CASE WHEN correction_of IS NULL THEN amount_minor ELSE -amount_minor END amount FROM finance_payable_payments WHERE workspace_id=$1 AND payable_id=$2 UNION ALL SELECT effective_on,CASE WHEN correction_of IS NULL THEN amount_minor ELSE -amount_minor END FROM finance_payable_credits WHERE workspace_id=$1 AND payable_id=$2 AND status='applied') events GROUP BY effective_on) daily) p WHERE p.allocated<0 OR NOT EXISTS(SELECT 1 FROM finance_payable_revisions r WHERE r.workspace_id=$1 AND r.payable_id=$2 AND r.revision=(SELECT MAX(v.revision) FROM finance_payable_revisions v WHERE v.workspace_id=$1 AND v.payable_id=$2 AND (v.revision=1 OR v.correction_on<=p.effective_on)) AND r.effective_on<=p.effective_on AND r.canceled=FALSE AND r.amount_minor>=p.allocated))`, workspace, id).Scan(&invalid); err != nil {
 		return err
 	}
 	if invalid {
 		return ErrConflict
 	}
-	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM finance_payable_revisions r WHERE r.workspace_id=$1 AND r.payable_id=$2 AND r.revision>1 AND ((SELECT COALESCE(SUM(CASE WHEN p.correction_of IS NULL THEN p.amount_minor ELSE -p.amount_minor END),0) FROM finance_payable_payments p WHERE p.workspace_id=r.workspace_id AND p.payable_id=r.payable_id AND p.effective_on<=r.correction_on)>CASE WHEN r.canceled THEN 0 ELSE r.amount_minor END))`, workspace, id).Scan(&invalid); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM finance_payable_revisions r WHERE r.workspace_id=$1 AND r.payable_id=$2 AND r.revision>1 AND ((SELECT COALESCE(SUM(CASE WHEN p.correction_of IS NULL THEN p.amount_minor ELSE -p.amount_minor END),0) FROM finance_payable_payments p WHERE p.workspace_id=r.workspace_id AND p.payable_id=r.payable_id AND p.effective_on<=r.correction_on)+(SELECT COALESCE(SUM(CASE WHEN c.correction_of IS NULL THEN c.amount_minor ELSE -c.amount_minor END),0) FROM finance_payable_credits c WHERE c.workspace_id=r.workspace_id AND c.payable_id=r.payable_id AND c.status='applied' AND c.effective_on<=r.correction_on)>CASE WHEN r.canceled THEN 0 ELSE r.amount_minor END))`, workspace, id).Scan(&invalid); err != nil {
 		return err
 	}
 	if invalid {

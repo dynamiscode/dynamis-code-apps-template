@@ -15,6 +15,9 @@ type payableService interface {
 	ListPayables(context.Context, identity.Principal, identity.WorkspaceID) ([]finance.Payable, error)
 	GetPayable(context.Context, identity.Principal, identity.WorkspaceID, int64) (finance.Payable, []finance.PayablePayment, error)
 	PayableHistory(context.Context, identity.Principal, identity.WorkspaceID, int64) ([]finance.PayableRevision, error)
+	PayableCredits(context.Context, identity.Principal, identity.WorkspaceID, int64) ([]finance.PayableCredit, error)
+	CreditPayable(context.Context, identity.Principal, identity.WorkspaceID, int64, finance.PayableCreditInput) (finance.Payable, error)
+	CorrectPayableCredit(context.Context, identity.Principal, identity.WorkspaceID, int64, int64, finance.PayableCreditCorrection) (finance.Payable, error)
 	CanCorrectReceivable(context.Context, identity.Principal, identity.WorkspaceID) (bool, error)
 	CreatePayable(context.Context, identity.Principal, identity.WorkspaceID, finance.PayableInput) (finance.Payable, error)
 	PayPayable(context.Context, identity.Principal, identity.WorkspaceID, finance.PayablePaymentInput) (finance.Payable, error)
@@ -102,7 +105,26 @@ func (h *Handler) payableDetail(w http.ResponseWriter, r *http.Request) {
 		h.financeError(w, r, err)
 		return
 	}
+	credits, err := h.payables.PayableCredits(r.Context(), actor, workspace, id)
+	if err != nil {
+		h.financeError(w, r, err)
+		return
+	}
 	locale := txnLocale(h, r, session, workspace)
+	type creditView struct {
+		ID          string `json:"id"`
+		Reference   string `json:"reference"`
+		Amount      string `json:"amount"`
+		Currency    string `json:"currency"`
+		EffectiveOn string `json:"effectiveOn"`
+		Status      string `json:"status"`
+		CreatedAt   string `json:"createdAt"`
+		Corrected   bool   `json:"corrected"`
+	}
+	creditHistory := make([]creditView, 0, len(credits))
+	for _, v := range credits {
+		creditHistory = append(creditHistory, creditView{strconv.FormatInt(v.ID, 10), v.Reference, strings.TrimPrefix(transactions.FormatAmount(v.AmountMinor, v.Currency, locale), v.Currency+" "), v.Currency, v.EffectiveOn, v.Status, v.CreatedAt, v.Corrected})
+	}
 	type paymentView struct {
 		ID          string `json:"id"`
 		AccountID   string `json:"accountId"`
@@ -124,10 +146,12 @@ func (h *Handler) payableDetail(w http.ResponseWriter, r *http.Request) {
 		h.financeError(w, r, err)
 		return
 	}
-	writeJSON(w, 200, map[string]any{"payable": payableJSON(p, locale), "payments": history, "revisions": revisions, "canPay": payErr == nil && accountErr == nil, "canCorrect": canCorrect && correctionErr == nil, "locale": locale})
+	writeJSON(w, 200, map[string]any{"payable": payableJSON(p, locale), "payments": history, "credits": creditHistory, "revisions": revisions, "canPay": payErr == nil && accountErr == nil, "canCredit": payErr == nil, "canCorrect": canCorrect && correctionErr == nil, "locale": locale})
 }
 
 type payableRequest struct {
+	Reference                   string `json:"reference"`
+	Attested                    bool   `json:"attested"`
 	SupplierID                  string `json:"supplierId"`
 	AccountID                   string `json:"accountId"`
 	Amount                      string `json:"amount"`
@@ -193,6 +217,56 @@ func (h *Handler) payPayable(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, 201, map[string]any{"id": strconv.FormatInt(p.ID, 10)})
 }
+func (h *Handler) creditPayable(w http.ResponseWriter, r *http.Request) {
+	session, actor, workspace, ok := h.txnMutationActor(w, r, "payables:create")
+	if !ok {
+		return
+	}
+	id, err := payableID(r.PathValue("payableId"))
+	if err != nil {
+		h.financeError(w, r, err)
+		return
+	}
+	var b payableRequest
+	if !decodeTxnBody(w, r, &b) {
+		return
+	}
+	locale := txnLocale(h, r, session, workspace)
+	p, err := h.payables.CreditPayable(r.Context(), actor, workspace, id, finance.PayableCreditInput{Reference: b.Reference, Amount: b.Amount, Currency: b.Currency, Locale: locale, EffectiveOn: b.EffectiveOn, Reason: b.Reason, Attested: b.Attested, OperationKey: b.OperationKey, ExpectedOutstandingMinor: b.ExpectedOutstandingMinor, ExpectedRevision: b.Revision})
+	if err != nil {
+		h.financeError(w, r, err)
+		return
+	}
+	writeJSON(w, 201, payableJSON(p, locale))
+}
+
+func (h *Handler) correctPayableCredit(w http.ResponseWriter, r *http.Request) {
+	_, actor, workspace, ok := h.txnMutationActor(w, r, "payables:update")
+	if !ok {
+		return
+	}
+	id, err := payableID(r.PathValue("payableId"))
+	if err != nil {
+		h.financeError(w, r, err)
+		return
+	}
+	creditID, err := payableID(r.PathValue("creditId"))
+	if err != nil {
+		h.financeError(w, r, err)
+		return
+	}
+	var b payableRequest
+	if !decodeTxnBody(w, r, &b) {
+		return
+	}
+	p, err := h.payables.CorrectPayableCredit(r.Context(), actor, workspace, id, creditID, finance.PayableCreditCorrection{EffectiveOn: b.EffectiveOn, Reason: b.Reason, OperationKey: b.OperationKey, ExpectedOutstandingMinor: b.ExpectedOutstandingMinor, ExpectedRevision: b.Revision})
+	if err != nil {
+		h.financeError(w, r, err)
+		return
+	}
+	writeJSON(w, 200, map[string]any{"id": strconv.FormatInt(p.ID, 10)})
+}
+
 func (h *Handler) correctPayable(w http.ResponseWriter, r *http.Request) {
 	session, actor, workspace, ok := h.txnMutationActor(w, r, "payables:update")
 	if !ok {

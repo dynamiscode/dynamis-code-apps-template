@@ -86,12 +86,25 @@ func testPurchase(t *testing.T, db *sql.DB, driver config.DatabaseDriver) {
 	if err != nil || replay.ID != first.ID || replay.Stock.Quantity != 5 {
 		t.Fatalf("replay: %+v %v", replay, err)
 	}
+	held, err := fs.CreditPayable(ctx, actor, owner.WorkspaceID, first.PayableID, finance.PayableCreditInput{Reference: "supplier-credit", Amount: "1.00", Currency: "USD", Locale: "en", EffectiveOn: "2021-01-02", Reason: "Backdated", OperationKey: "supplier-credit", ExpectedOutstandingMinor: "250", ExpectedRevision: 1, Attested: true})
+	if err != nil || held.OutstandingMinor != 250 {
+		t.Fatalf("inventory credit must not reduce bill: %+v %v", held, err)
+	}
+	credits, err := fs.PayableCredits(ctx, actor, owner.WorkspaceID, first.PayableID)
+	if err != nil || len(credits) != 1 || credits[0].Status != "pending_review" {
+		t.Fatalf("inventory credit must be held: %+v %v", credits, err)
+	}
+	var quantity, cost, inventoryMovements, cashMovements int64
+	err = db.QueryRowContext(ctx, `SELECT (SELECT SUM(quantity) FROM inventory_movements WHERE workspace_id=$1 AND entry_id=$2),(SELECT unit_cost_minor FROM inventory_purchase_lots WHERE workspace_id=$1 AND purchase_id=$3),(SELECT COUNT(*) FROM inventory_movements WHERE workspace_id=$1),(SELECT COUNT(*) FROM finance_account_movements WHERE workspace_id=$1)`, owner.WorkspaceID, entry, first.ID).Scan(&quantity, &cost, &inventoryMovements, &cashMovements)
+	if err != nil || quantity != 5 || cost != 125 || inventoryMovements != 2 || cashMovements != 1 {
+		t.Fatalf("inventory credit mutated stock, cost, or cash: %d %d %d %d %v", quantity, cost, inventoryMovements, cashMovements, err)
+	}
 	changed := in
 	changed.Quantity++
 	if _, err = s.Purchase(ctx, actor, owner.WorkspaceID, entry, changed); !errors.Is(err, ErrConflict) {
 		t.Fatalf("changed replay: %v", err)
 	}
-	correction := finance.PayableCorrection{Amount: "1.00", Currency: "USD", Locale: "en", EffectiveOn: "2021-01-01", DueOn: "2021-01-31", CorrectionOn: "2021-02-01", Reason: "Change", CategoryID: category.ID.String(), OperationKey: "correction", ExpectedRevision: 1}
+	correction := finance.PayableCorrection{Amount: "1.00", Currency: "USD", Locale: "en", EffectiveOn: "2021-01-01", DueOn: "2021-01-31", CorrectionOn: "2021-02-01", Reason: "Change", CategoryID: category.ID.String(), OperationKey: "correction", ExpectedRevision: held.Revision}
 	if _, err = fs.CorrectPayable(ctx, actor, owner.WorkspaceID, first.PayableID, correction); !errors.Is(err, finance.ErrConflict) {
 		t.Fatalf("purchase bill correction: %v", err)
 	}

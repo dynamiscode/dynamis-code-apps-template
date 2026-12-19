@@ -36,6 +36,20 @@ type payableExportRevision struct {
 	CreatedBy    identity.UserID         `json:"createdBy"`
 	CreatedAt    string                  `json:"createdAt"`
 }
+type payableExportCredit struct {
+	ID           int64           `json:"id"`
+	PayableID    int64           `json:"payableId"`
+	SupplierID   SupplierID      `json:"supplierId"`
+	Reference    string          `json:"reference"`
+	AmountMinor  int64           `json:"amountMinor,string"`
+	Currency     string          `json:"currency"`
+	EffectiveOn  string          `json:"effectiveOn"`
+	Status       string          `json:"status"`
+	CorrectionOf *int64          `json:"correctionOf,omitempty"`
+	Reason       string          `json:"reason"`
+	CreatedBy    identity.UserID `json:"createdBy"`
+	CreatedAt    string          `json:"createdAt"`
+}
 type payableExportPayment struct {
 	ID            int64                `json:"id"`
 	PayableID     int64                `json:"payableId"`
@@ -81,6 +95,7 @@ func (s *Service) exportPayables(ctx context.Context, tx *sql.Tx, actor identity
 	bills := []Payable{}
 	revisions := []payableExportRevision{}
 	payments := []payableExportPayment{}
+	credits := []payableExportCredit{}
 	for _, id := range ids {
 		if err = s.payableRelatedAccess(ctx, tx, actor, workspace, id); errors.Is(err, identity.ErrForbidden) {
 			continue
@@ -142,10 +157,36 @@ func (s *Service) exportPayables(ctx context.Context, tx *sql.Tx, actor identity
 		if count >= limit {
 			return nil, count, nil
 		}
+		rows, e = tx.QueryContext(ctx, `SELECT id,payable_id,supplier_id,reference,amount_minor,currency,effective_on,status,correction_of,reason,created_by,created_at FROM finance_payable_credits WHERE workspace_id=$1 AND payable_id=$2 ORDER BY id LIMIT $3`, workspace, id, limit-count)
+		if e != nil {
+			return nil, 0, e
+		}
+		for rows.Next() {
+			var c payableExportCredit
+			var correction sql.NullInt64
+			if e = rows.Scan(&c.ID, &c.PayableID, &c.SupplierID, &c.Reference, &c.AmountMinor, &c.Currency, &c.EffectiveOn, &c.Status, &correction, &c.Reason, &c.CreatedBy, &c.CreatedAt); e != nil {
+				rows.Close()
+				return nil, 0, e
+			}
+			if correction.Valid {
+				c.CorrectionOf = &correction.Int64
+			}
+			credits = append(credits, c)
+			count++
+		}
+		e = rows.Err()
+		rows.Close()
+		if e != nil {
+			return nil, 0, e
+		}
+		if count >= limit {
+			return nil, count, nil
+		}
 	}
 	sections["financePayables"] = bills
 	sections["financePayableRevisions"] = revisions
 	sections["financePayablePayments"] = payments
+	sections["financePayableCredits"] = credits
 	return s.exportExpectedExpenses(ctx, tx, actor, workspace, sections, count, limit)
 }
 
