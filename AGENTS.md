@@ -46,6 +46,9 @@ maintainable, and evidenced.
   with `node scripts/watch-pr-checks.mjs` (see [development](docs/development.md#pull-requests-and-merge-guidance)).
   For a failed check, run `node scripts/diagnose-pr-checks.mjs --json` and follow
   its reported action ([diagnose CI failures](docs/development.md#diagnose-ci-failures)).
+- Start a PR body from `.github/pull_request_template.md` and validate its browser UX
+  record with `node scripts/check-current-pr-ux-review.mjs --local --json` after every
+  push or body edit.
 - Changes to `frontend/src/server` with a starter counterpart must sync `internal/scaffold/starter/base/frontend/` in the same commit (grep the twin for changed literals).
 - After editing `internal/scaffold/**/*.tmpl`, run `make scaffold-smoke`; its generated
   frontend build catches template syntax errors. `make lint` also runs the fast
