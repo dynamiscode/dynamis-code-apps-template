@@ -2,6 +2,7 @@ import { expect, mock, test } from 'bun:test'
 
 let postStatus = 201
 let problemCode = ''
+let theme = 'dark'
 let supplierData = { canRead: true, canCreate: false, suppliers: [{ id: 'supplier', name: 'Supplier', archived: false }] }
 let categoryData = { canRead: true, canCreate: false, categories: [{ id: 'category', name: 'Supplies', archived: false }] }
 const requests = []
@@ -11,6 +12,7 @@ mock.module('./private-ui', () => ({
   fetchAuthed: async (_context, request) => {
     requests.push(request)
     if (request.method === 'POST') return postStatus === 201 ? Response.json({ purchaseId: 'purchase', payableId: 'bill', accountMovementId: '' }, { status: 201 }) : Response.json({ code: problemCode }, { status: postStatus })
+    if (request.path.includes('/shell-context')) return Response.json({ user: { theme } })
     if (request.path.endsWith('/stock')) return Response.json({ canAdjust: false, canPurchase: true, stock: { unit: 'item', quantity: 3, revision: 4 } })
     if (request.path.endsWith('/suppliers')) return Response.json(supplierData)
     if (request.path.endsWith('/currencies')) return Response.json({ canRead: true, currencies: [{ code: 'USD', decimals: 2, legacy: false }] })
@@ -37,7 +39,7 @@ test('credit review shows exact total without account access and confirmation li
   expect(success).toContain('/finance/payables/bill')
   expect(success).toContain('<dd>3</dd>')
   expect(success).toContain('<dd>90071992547409.93 USD</dd>')
-  expect(JSON.parse(requests.at(-1).body).unitCost).toBe(fields.unitCost)
+  expect(JSON.parse(requests.findLast(item => item.method === 'POST').body).unitCost).toBe(fields.unitCost)
 })
 
 test('rejected backdated purchase preserves draft and explains the reason requirement', async () => {
@@ -47,6 +49,19 @@ test('rejected backdated purchase preserves draft and explains the reason requir
   expect(html).toContain('A backdated purchase requires a reason')
   expect(html).toContain('value="90071992547409.93"')
   expect(html).toContain('value="purchase-key"')
+})
+
+test('purchase error preserves the selected theme and restricts stylesheet sources', async () => {
+  const result = await submit({ action: 'purchase-review', dueOn: '2026-12-09' })
+  const html = await result.text()
+  expect(html).toContain('data-theme="brand-dark"')
+  expect(html).toContain('/workspaces/1/engagements/actions/recovery-style')
+  expect(result.headers.get('content-security-policy')).toContain("style-src 'self'")
+  expect(result.headers.get('content-security-policy')).not.toContain("'unsafe-inline'")
+  theme = 'light'
+  const light = await (await submit({ action: 'purchase-review', dueOn: '2026-12-09' })).text()
+  expect(light).toContain('data-theme="brand-light"')
+  theme = 'dark'
 })
 
 test('invalid credit due date focuses an actionable error without losing the draft', async () => {
