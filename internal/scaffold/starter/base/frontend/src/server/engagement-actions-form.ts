@@ -75,7 +75,7 @@ export async function submitDueActionForm(request: Request, workspaceId: string)
   const shell: ShellContext | null = shellResponse.ok ? await shellResponse.json() : null
   const locale = shell?.user.locale === 'es' ? 'es' : 'en'
   const text = labels[locale]
-  const theme = shell?.user.theme === 'light' || shell?.user.theme === 'dark' ? ` data-theme="${shell.user.theme}"` : ''
+  const theme = shell?.user.theme === 'light' ? ' data-theme="brand-light"' : shell?.user.theme === 'dark' ? ' data-theme="brand-dark"' : ' data-theme="brand"'
   const workspaceName = shell?.currentWorkspace?.name ?? ''
   const hidden = (name: string, value: string) => `<input type="hidden" name="${name}" value="${escapeHTML(value)}">`
   let detail = ''

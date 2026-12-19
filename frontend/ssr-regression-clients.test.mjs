@@ -609,6 +609,35 @@ test('SSR review cases no JavaScript', { timeout: 900_000 }, async () => {
   }, true)
 })
 
+test('generated action recovery respects system, light, and dark themes without JavaScript', { timeout: 900_000 }, async () => {
+  await appFixture('generated-full', false, async (origin, dbPath) => {
+    const { workspace, engagement } = withDb(dbPath, db => {
+      const user = db.prepare('SELECT id FROM users WHERE email = ?').get(owner).id
+      const workspace = db.prepare('SELECT workspace_id AS id FROM workspace_members WHERE user_id = ?').get(user).id
+      const client = insertId(db, `INSERT INTO clients (workspace_id, created_by_user_id, display_name, version, created_at, updated_at) VALUES (?, ?, 'Recovery client', 1, '2020-01-01T00:00:00Z', '2020-01-01T00:00:00Z') RETURNING id`, workspace, user)
+      const stage = insertId(db, `INSERT INTO engagement_stages (workspace_id, name, kind, position) VALUES (?, 'Open', 'open', 1) RETURNING id`, workspace)
+      const engagement = insertId(db, `INSERT INTO engagements (workspace_id, client_id, stage_id, name, notes) VALUES (?, ?, ?, 'Recovery work', '') RETURNING id`, workspace, client, stage)
+      runSql(db, `INSERT INTO engagement_next_actions (workspace_id, engagement_id, action_text, due_date, owner_id, version) VALUES (?, ?, 'Review action', '2020-01-01', ?, 1)`, workspace, engagement, user)
+      return { workspace, engagement }
+    })
+    const [context, page] = await openTab(origin, owner)
+    try {
+      for (const [saved, expected] of [['system', 'brand'], ['light', 'brand-light'], ['dark', 'brand-dark']]) {
+        withDb(dbPath, db => runSql(db, 'UPDATE users SET theme = ? WHERE email = ?', saved, owner))
+        await page.goto(`${origin}/workspaces/${workspace}/engagements/actions`)
+        await page.getByRole('button', { name: 'Reschedule', exact: true }).waitFor({ state: 'visible' })
+        withDb(dbPath, db => runSql(db, 'UPDATE engagement_next_actions SET version = version + 1 WHERE workspace_id = ? AND engagement_id = ?', workspace, engagement))
+        await page.getByRole('button', { name: 'Reschedule', exact: true }).click()
+        await wait(page, `document.body.innerText.includes('Reschedule action')`, 'recovery page unavailable')
+        assert.equal(await page.locator('html').getAttribute('data-theme'), expected)
+        assert.ok(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--shadcn-primary').trim()), `${saved} recovery lacks theme colors`)
+      }
+    } finally {
+      await context.close()
+    }
+  }, true)
+})
+
 test('action queue shows mixed work and returns from a booking with keyboard navigation', { timeout: 900_000 }, async () => {
   await appFixture('root', false, async (origin, dbPath) => {
     const workspace = withDb(dbPath, db => {
