@@ -559,6 +559,66 @@ test('SSR review cases no JavaScript', { timeout: 900_000 }, async () => {
   }, true)
 })
 
+test('action queue shows mixed work and returns from a booking with keyboard navigation', { timeout: 900_000 }, async () => {
+  await appFixture('root', false, async (origin, dbPath) => {
+    const workspace = withDb(dbPath, db => {
+      const user = db.prepare('SELECT id FROM users WHERE email = ?').get(owner).id
+      const workspace = db.prepare('SELECT workspace_id AS id FROM workspace_members WHERE user_id = ?').get(user).id
+      const now = new Date()
+      const offset = 12 - now.getUTCHours()
+      const zone = offset === 0 ? 'UTC' : `Etc/GMT${offset > 0 ? '-' : '+'}${Math.abs(offset)}`
+      runSql(db, 'UPDATE workspaces SET time_zone = ? WHERE id = ?', zone, workspace)
+      const client = insertId(db, `INSERT INTO clients (workspace_id, created_by_user_id, display_name, version, created_at, updated_at) VALUES (?, ?, 'Mixed queue client', 1, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z') RETURNING id`, workspace, user)
+      runSql(db, `INSERT INTO review_cases (workspace_id, client_id, assignee_id, created_by_user_id, reason, next_action, request_key, created_at) VALUES (?, ?, ?, ?, 'Mixed queue review', 'Call', 'mixed-queue-case', '2026-01-01T00:00:00Z')`, workspace, client, user, user)
+      const resource = insertId(db, `INSERT INTO scheduling_resources (workspace_id, name) VALUES (?, 'Queue room') RETURNING id`, workspace)
+      const entry = insertId(db, `INSERT INTO catalog_entries (workspace_id, name, duration_minutes) VALUES (?, 'Queue appointment', 60) RETURNING id`, workspace)
+      const start = new Date(now.getTime() + 2 * 3_600_000)
+      const end = new Date(start.getTime() + 3_600_000)
+      runSql(db, `INSERT INTO scheduling_bookings (workspace_id, resource_id, entry_id, starts_at, ends_at, status) VALUES (?, ?, ?, ?, ?, 'booked')`, workspace, resource, entry, timestampWithNanoseconds(start), timestampWithNanoseconds(end))
+      return workspace
+    })
+    const [context, page] = await openTab(origin, owner, { width: 390, height: 844, javaScript: true })
+    try {
+      const root = `${origin}/workspaces/${workspace}`
+      await page.goto(`${root}/engagements/actions?filter=today&owner=unassigned&page=2`)
+      await waitVisible(page, page.getByRole('link', { name: 'Mixed queue review' }))
+      await waitVisible(page, page.getByRole('link', { name: 'Queue appointment' }))
+      await assertNoOverflow(page, 'mixed action queue mobile overflow')
+
+      const filters = page.getByRole('button', { name: /Filters/ })
+      await filters.focus()
+      await page.keyboard.press('Enter')
+      await waitVisible(page, page.getByRole('form', { name: 'Action queue filters' }))
+      await page.keyboard.press('Escape')
+
+      const category = page.getByLabel('Category', { exact: true })
+      await category.focus()
+      await page.keyboard.press('End')
+      await page.keyboard.press('Tab')
+      await page.keyboard.press('Enter')
+      assert.equal(new URL(page.url()).searchParams.get('category'), 'bookings')
+      assert.equal(await page.getByRole('link', { name: 'Mixed queue review' }).count(), 0)
+      const booking = page.getByRole('link', { name: 'Queue appointment' })
+      await waitVisible(page, booking)
+      await booking.focus()
+      await page.keyboard.press('Enter')
+      assert.ok(new URL(page.url()).searchParams.get('booking'), 'booking destination lost its record')
+      assert.ok(!(await bodyText(page)).includes('This booking is no longer available on the schedule.'))
+      const back = page.getByRole('link', { name: 'Back to action queue' })
+      const returned = new URL(await back.getAttribute('href'), origin)
+      assert.equal(returned.searchParams.get('filter'), 'today')
+      assert.equal(returned.searchParams.get('owner'), 'unassigned')
+      assert.equal(returned.searchParams.get('page'), '2')
+      assert.equal(returned.searchParams.get('category'), 'bookings')
+      await back.focus()
+      await page.keyboard.press('Enter')
+      await waitVisible(page, page.getByRole('link', { name: 'Queue appointment' }))
+    } finally {
+      await context.close()
+    }
+  }, true)
+})
+
 test('action queue categories retain filters and safe return navigation without JavaScript', { timeout: 900_000 }, async () => {
   await appFixture('root', false, async (origin, dbPath) => {
     const workspace = withDb(dbPath, db => {
