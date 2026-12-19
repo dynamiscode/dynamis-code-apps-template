@@ -28,8 +28,8 @@ import (
 	"example.com/dynamis-code/apps-template/internal/jobs"
 	"example.com/dynamis-code/apps-template/internal/managementinput"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
-	"example.com/dynamis-code/apps-template/internal/platform/database"
 	"example.com/dynamis-code/apps-template/internal/platform/secretbox"
+	"example.com/dynamis-code/apps-template/internal/platform/testdb"
 	"example.com/dynamis-code/apps-template/internal/portability"
 	"example.com/dynamis-code/apps-template/internal/scheduling"
 	schedulingcatalog "example.com/dynamis-code/apps-template/internal/scheduling/catalog"
@@ -67,21 +67,11 @@ func newFixture(t *testing.T, bodyLimit string, storage func(*config.Storage), i
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg.Database.SQLitePath = ":memory:"
-	cfg.Database.MaxOpenConns = 1
-	cfg.Database.MaxIdleConns = 1
 	cfg.Storage.LocalPath = t.TempDir()
 	if storage != nil {
 		storage(&cfg.Storage)
 	}
-	db, err := database.Open(ctx, cfg.Database)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = db.Close() })
-	if err := database.Migrate(ctx, db, cfg.Database.Driver); err != nil {
-		t.Fatal(err)
-	}
+	db := testdb.SQLite(t)
 	auth, err := identity.NewService(db, cfg.Database.Driver)
 	if err != nil {
 		t.Fatal(err)

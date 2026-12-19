@@ -12,8 +12,8 @@ import (
 
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
-	"example.com/dynamis-code/apps-template/internal/platform/database"
 	"example.com/dynamis-code/apps-template/internal/platform/secretbox"
+	"example.com/dynamis-code/apps-template/internal/platform/testdb"
 	"example.com/dynamis-code/apps-template/internal/workspaceai"
 )
 
@@ -79,22 +79,7 @@ func newFixture(t *testing.T) *fixture {
 
 func newFixtureWithOptions(t *testing.T, extra ...Option) *fixture {
 	t.Helper()
-	ctx := context.Background()
-	cfg, err := config.LoadSharedFrom(func(string) (string, bool) { return "", false })
-	if err != nil {
-		t.Fatal(err)
-	}
-	cfg.Database.SQLitePath = ":memory:"
-	cfg.Database.MaxOpenConns, cfg.Database.MaxIdleConns = 1, 1
-	db, err := database.Open(ctx, cfg.Database)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { db.Close() })
-	if err := database.Migrate(ctx, db, config.SQLite); err != nil {
-		t.Fatal(err)
-	}
-	return newFixtureOnDB(t, db, config.SQLite, extra...)
+	return newFixtureOnDB(t, testdb.SQLite(t), config.SQLite, extra...)
 }
 
 func newFixtureOnDB(t *testing.T, db *sql.DB, driver config.DatabaseDriver, extra ...Option) *fixture {
