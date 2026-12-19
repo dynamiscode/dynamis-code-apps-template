@@ -400,6 +400,40 @@ current required checks. A browser is not needed merely to identify a CI
 failure; meaningful browser journeys and visual changes still require
 [rendered UX review](ux-review.md).
 
+### Measure CI runner wait
+
+Use GitHub CLI with read access to Actions. Pass the repository, the numeric run
+ID from the Actions URL, and the attempt number shown on the run page:
+
+```sh
+node scripts/ci-runner-wait.mjs OWNER/REPO RUN_ID ATTEMPT
+```
+
+The JSON report lists `changes` and the observed `browser-regression` jobs for
+that attempt. Redirect it to a file to keep a snapshot. The command reads
+Actions metadata only. It does not add a workflow job.
+
+- `runToJobCreationSeconds` measures from the attempt's `created_at` to the
+  job's `created_at`. For a dependent job, this can include the dependency's
+  own wait and execution.
+- `dependencyCompletedAt` gives the recorded completion of `changes`. For a
+  browser job that reaches eligibility, `eligibleAt` is the later of its
+  creation and the successful completion of `changes`. The `changes` job
+  itself is eligible at creation.
+- `runnerWaitSeconds` measures from eligibility to the recorded runner start.
+  This includes any dispatch delays. GitHub does not expose a separate
+  runner-capacity wait timestamp.
+- `executionSeconds` measures from runner start to job completion, including
+  setup and cleanup.
+
+Pending and skipped jobs, and jobs cancelled before runner assignment, show
+`null` for runner wait and execution. An in-progress job shows its observed
+runner wait but no execution duration yet. An attempt that ended before jobs
+were created has no job rows. The command exits with status 2 and prints no
+report if required data is missing or inconsistent. This includes reruns
+where GitHub copies timestamps from an earlier execution that predate the
+new job's creation.
+
 ## Checks
 
 For a failed GitHub Actions job, inspect its job log for the first actionable
