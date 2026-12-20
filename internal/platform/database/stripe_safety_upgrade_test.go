@@ -15,6 +15,7 @@ import (
 	"path"
 	"path/filepath"
 	"reflect"
+	"sort"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -152,7 +153,7 @@ func safetyFiles(t *testing.T, source database.MigrationSource) fstest.MapFS {
 
 func safetyHistory(t *testing.T, db *sql.DB) map[string]string {
 	t.Helper()
-	rows, err := db.Query(`SELECT stream,migration_id,position,checksum FROM schema_migrations_streamed WHERE migration_id NOT IN ('fe734333-743f-4d19-8ac6-bed757ac51ff','45500000-0000-4000-8000-000000000001')`)
+	rows, err := db.Query(`SELECT stream,migration_id,position,checksum FROM schema_migrations_streamed`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -213,7 +214,20 @@ func testStripeSafetyUpgrade(t *testing.T, driver config.DatabaseDriver) {
 			if err != nil || !bytes.Equal(provenance.Data, provenanceRoot) || !bytes.Equal(provenance.Data, provenanceModule) {
 				t.Fatal("generated, root and finance review provenance migrations differ")
 			}
-			delete(files, provenanceName)
+			pending := make(map[string]*fstest.MapFile)
+			var pendingNames []string
+			for file, data := range files {
+				parts := strings.Split(path.Base(file), "_")
+				if strings.HasPrefix(file, "migrations/template_") && len(parts) >= 4 && parts[1] >= "20200101000421" {
+					pending[file] = data
+					pendingNames = append(pendingNames, file)
+					delete(files, file)
+				}
+			}
+			// The safety migration was checked and removed above.
+			pending[name] = migration
+			pendingNames = append(pendingNames, name)
+			sort.Strings(pendingNames)
 			files[companyFile] = &fstest.MapFile{Data: []byte(companySQL)}
 			if err := database.MigrateFrom(ctx, db, driver, database.MigrationSource{FS: files, Hooks: source.Hooks}); err != nil {
 				t.Fatal(err)
@@ -250,21 +264,48 @@ func testStripeSafetyUpgrade(t *testing.T, driver config.DatabaseDriver) {
 				t.Fatal(err)
 			}
 			beforeHistory := safetyHistory(t, db)
-			files[name] = migration
-			files[provenanceName] = provenance
+
+			// A later applied ID cannot stand in for a missing prefix migration.
+			divergentDB := safetyUpgradeDB(t, driver)
+			if err = database.MigrateFrom(ctx, divergentDB, driver, database.MigrationSource{FS: files, Hooks: source.Hooks}); err != nil {
+				t.Fatal(err)
+			}
+			later := pendingNames[len(pendingNames)-1]
+			laterParts := strings.Split(path.Base(later), "_")
+			laterHash := sha256.Sum256(pending[later].Data)
+			if _, err = divergentDB.ExecContext(ctx, `INSERT INTO schema_migrations_streamed(stream,migration_id,checksum,position,applied_at) SELECT 'template',$1,$2,COALESCE(MAX(position),0)+1,'2021' FROM schema_migrations_streamed WHERE stream='template'`, laterParts[2], hex.EncodeToString(laterHash[:])); err != nil {
+				t.Fatal(err)
+			}
+			divergentHistory := safetyHistory(t, divergentDB)
+			for file, data := range pending {
+				files[file] = data
+			}
+			err = database.MigrateFrom(ctx, divergentDB, driver, database.MigrationSource{FS: files, Hooks: source.Hooks})
+			if err == nil || !strings.Contains(err.Error(), "divergent or unknown applied template migration") {
+				t.Fatalf("out-of-order applied migration accepted: %v", err)
+			}
+			var divergentValue string
+			if err = divergentDB.QueryRowContext(ctx, `SELECT value FROM company_safety_fixture`).Scan(&divergentValue); err != nil || divergentValue != "preserved" || !reflect.DeepEqual(divergentHistory, safetyHistory(t, divergentDB)) {
+				t.Fatalf("rejected migration changed company data or history: %q %v", divergentValue, err)
+			}
 			if err = database.MigrateFrom(ctx, db, driver, database.MigrationSource{FS: files, Hooks: source.Hooks}); err == nil {
 				t.Fatal("unreviewed company head accepted")
+			}
+			if !reflect.DeepEqual(beforeHistory, safetyHistory(t, db)) {
+				t.Fatal("unreviewed upgrade changed migration history")
 			}
 			var companyValue string
 			if err = db.QueryRowContext(ctx, `SELECT value FROM company_safety_fixture`).Scan(&companyValue); err != nil || companyValue != "preserved" {
 				t.Fatalf("company data changed: %q %v", companyValue, err)
 			}
-			templateHash, companyHash := sha256.Sum256(migration.Data), sha256.Sum256([]byte(companySQL))
-			provenanceHash := sha256.Sum256(provenance.Data)
-			reviews, err := json.Marshal(map[string]any{"reviews": []map[string]string{
-				{"template_id": safetyID, "template_sha256": hex.EncodeToString(templateHash[:]), "company_head_id": companyID, "company_head_sha256": hex.EncodeToString(companyHash[:])},
-				{"template_id": "45500000-0000-4000-8000-000000000001", "template_sha256": hex.EncodeToString(provenanceHash[:]), "company_head_id": companyID, "company_head_sha256": hex.EncodeToString(companyHash[:])},
-			}})
+			companyHash := sha256.Sum256([]byte(companySQL))
+			var reviewed []map[string]string
+			for _, file := range pendingNames {
+				parts := strings.Split(path.Base(file), "_")
+				hash := sha256.Sum256(pending[file].Data)
+				reviewed = append(reviewed, map[string]string{"template_id": parts[2], "template_sha256": hex.EncodeToString(hash[:]), "company_head_id": companyID, "company_head_sha256": hex.EncodeToString(companyHash[:])})
+			}
+			reviews, err := json.Marshal(map[string]any{"reviews": reviewed})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -285,8 +326,14 @@ func testStripeSafetyUpgrade(t *testing.T, driver config.DatabaseDriver) {
 			if err = db.QueryRowContext(ctx, `SELECT checksum FROM schema_migrations_streamed WHERE migration_id=$1`, companyID).Scan(&afterHash); err != nil || oldHash != afterHash {
 				t.Fatalf("company history changed: %v", err)
 			}
-			if afterHistory := safetyHistory(t, db); !reflect.DeepEqual(beforeHistory, afterHistory) {
-				t.Fatal("upgrade changed prior migration checksums or positions")
+			afterHistory := safetyHistory(t, db)
+			for key, checksum := range beforeHistory {
+				if afterHistory[key] != checksum {
+					t.Fatalf("upgrade changed prior migration checksum or position: %s", key)
+				}
+			}
+			if len(afterHistory) != len(beforeHistory)+len(pending) {
+				t.Fatalf("upgrade history has unexpected length: before=%d after=%d pending=%d", len(beforeHistory), len(afterHistory), len(pending))
 			}
 			if _, _, err = service.GetReceivable(ctx, actor, owner.WorkspaceID, receivable.ID, ""); err != nil {
 				t.Fatalf("held receivable inaccessible: %v", err)
