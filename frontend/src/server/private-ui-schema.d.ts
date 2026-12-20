@@ -2432,6 +2432,45 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspaceId}/finance/provider-collections/{collectionId}/refunds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                collectionId: string;
+            };
+            cookie?: never;
+        };
+        get: operations["listProviderRefunds"];
+        put?: never;
+        post: operations["recordProviderRefund"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/finance/provider-collections/{collectionId}/refunds/validate-amount": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                collectionId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Validate a positive amount using the collection currency and workspace monetary locale without recording a refund. */
+        post: operations["validateProviderRefundAmount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{workspaceId}/finance/provider-collections/{collectionId}/review": {
         parameters: {
             query?: never;
@@ -4855,6 +4894,7 @@ export interface components {
         ProviderCollections: {
             canIdentify: boolean;
             canSettle: boolean;
+            canRefund: boolean;
             canAttest: boolean;
             nextCursor: string;
             collections: {
@@ -14351,6 +14391,133 @@ export interface operations {
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
+        };
+    };
+    listProviderRefunds: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                collectionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Refund history and remaining refundable amount */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        remaining: string;
+                        refunds: {
+                            id: string;
+                            amount: string;
+                            currency: string;
+                            /** Format: date */
+                            effectiveOn: string;
+                            reference: string;
+                            reason: string;
+                            accountId: string;
+                            movementId: string;
+                            createdAt: string;
+                        }[];
+                    };
+                };
+            };
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
+    recordProviderRefund: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                collectionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    amount: string;
+                    currency: string;
+                    /** Format: date */
+                    effectiveOn: string;
+                    reference: string;
+                    reason?: string;
+                    accountId?: string;
+                    expectedRevision?: string;
+                    operationKey: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Refund recorded */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                    };
+                };
+            };
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+        };
+    };
+    validateProviderRefundAmount: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                collectionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    amount: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Amount validity */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        valid: boolean;
+                    };
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
         };
     };
     getProviderCollectionReview: {

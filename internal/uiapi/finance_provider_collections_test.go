@@ -2,6 +2,7 @@ package uiapi
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -12,6 +13,8 @@ import (
 
 	"example.com/dynamis-code/apps-template/internal/finance"
 	"example.com/dynamis-code/apps-template/internal/identity"
+	"example.com/dynamis-code/apps-template/internal/platform/config"
+	"example.com/dynamis-code/apps-template/internal/platform/testdb"
 )
 
 func TestProviderCollectionAPIDeniesUnauthorizedMember(t *testing.T) {
@@ -36,11 +39,54 @@ func TestProviderCollectionAPIDeniesUnauthorizedMember(t *testing.T) {
 	if response.Code != http.StatusForbidden {
 		t.Fatalf("member without settlement permission: %d %s", response.Code, response.Body.String())
 	}
+	refundPath := fmt.Sprintf("%s/workspaces/%d/finance/provider-collections/1/refunds", prefix, f.owner.WorkspaceID)
+	request = httptest.NewRequest("GET", refundPath, nil)
+	request.Header.Set("Authorization", "Bearer service-secret")
+	request.AddCookie(&http.Cookie{Name: "session", Value: f.plain})
+	response = httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Code != http.StatusForbidden {
+		t.Fatalf("member without refund read permission: %d %s", response.Code, response.Body.String())
+	}
+	request = httptest.NewRequest("POST", refundPath, strings.NewReader(`{}`))
+	request.Header.Set("Authorization", "Bearer service-secret")
+	request.Header.Set("Origin", "https://app.example")
+	request.Header.Set("X-CSRF-Token", f.readerCSRF)
+	request.AddCookie(&http.Cookie{Name: "session", Value: f.reader})
+	response = httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Code != http.StatusForbidden {
+		t.Fatalf("member without refund permission: %d %s", response.Code, response.Body.String())
+	}
+	request = httptest.NewRequest("POST", refundPath+"/validate-amount", strings.NewReader(`{"amount":"5.00"}`))
+	request.Header.Set("Authorization", "Bearer service-secret")
+	request.Header.Set("Origin", "https://app.example")
+	request.Header.Set("X-CSRF-Token", f.readerCSRF)
+	request.AddCookie(&http.Cookie{Name: "session", Value: f.reader})
+	response = httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Code != http.StatusForbidden {
+		t.Fatalf("member without refund validation permission: %d %s", response.Code, response.Body.String())
+	}
 }
 
 func TestProviderCollectionAPIIsolationAndConflict(t *testing.T) {
-	ctx := context.Background()
 	auth, db := testIdentity(t)
+	testProviderCollectionAPIIsolationAndConflict(t, auth, db)
+}
+
+func TestProviderCollectionAPIIsolationAndConflictPostgres(t *testing.T) {
+	db := testdb.Postgres(t)
+	auth, err := identity.NewService(db, config.Postgres)
+	if err != nil {
+		t.Fatal(err)
+	}
+	testProviderCollectionAPIIsolationAndConflict(t, auth, db)
+}
+
+func testProviderCollectionAPIIsolationAndConflict(t *testing.T, auth *identity.Service, db *sql.DB) {
+	t.Helper()
+	ctx := context.Background()
 	owner, err := auth.BootstrapFirstOwner(ctx, identity.BootstrapInput{Email: "provider-api@example.com", Password: "long-enough-password", WorkspaceName: "Collections"}, identity.AuditContext{})
 	if err != nil {
 		t.Fatal(err)
@@ -175,6 +221,119 @@ func TestProviderCollectionAPIIsolationAndConflict(t *testing.T) {
 	otherSettlement := fmt.Sprintf("%s/workspaces/%d/finance/provider-settlements/%s", prefix, other, result.ID)
 	if r := send("GET", otherSettlement, "", session.Secret, ""); r.Code != http.StatusNotFound && r.Code != http.StatusForbidden {
 		t.Fatalf("cross-workspace settlement: %d %s", r.Code, r.Body.String())
+	}
+
+	transitInput := `{"amount":"20.00","currency":"USD","collectedOn":"2021-01-01","provider":"manual","providerReference":"refund-api-source","reason":"Historical collection","operationKey":"refund-api-collection"}`
+	transitCreated := send("POST", path, transitInput, session.Secret, session.CSRFSecret)
+	var transit struct {
+		ID string `json:"id"`
+	}
+	if err := json.Unmarshal(transitCreated.Body.Bytes(), &transit); transitCreated.Code != http.StatusCreated || err != nil || transit.ID == "" {
+		t.Fatalf("identify transit collection: %d %s %v", transitCreated.Code, transitCreated.Body.String(), err)
+	}
+	refundPath := root + "/provider-collections/" + transit.ID + "/refunds"
+	validatePath := refundPath + "/validate-amount"
+	for _, tc := range []struct {
+		locale, amount string
+		valid          bool
+	}{
+		{"en-IN", "1,23,456.78", true},
+		{"de-DE", "1.234,56", true},
+		{"ar-EG-u-nu-arab", "١٢٣٫٤٥", true},
+		{"ar-EG", "١٢٣٫٤٥", false},
+		{"de-DE", "5,001", false},
+		{"de-DE", "0,00", false},
+		{"de-DE", "-1,00", false},
+	} {
+		t.Run(tc.locale+"/"+tc.amount, func(t *testing.T) {
+			if _, err := db.ExecContext(ctx, `UPDATE workspaces SET locale = $1 WHERE id = $2`, tc.locale, owner.WorkspaceID); err != nil {
+				t.Fatal(err)
+			}
+			body, err := json.Marshal(map[string]string{"amount": tc.amount})
+			if err != nil {
+				t.Fatal(err)
+			}
+			r := send("POST", validatePath, string(body), session.Secret, session.CSRFSecret)
+			var result struct {
+				Valid *bool `json:"valid"`
+			}
+			if err := json.Unmarshal(r.Body.Bytes(), &result); r.Code != http.StatusOK || err != nil || result.Valid == nil || *result.Valid != tc.valid {
+				t.Fatalf("validate amount: %d %s, decode error %v; want valid=%t", r.Code, r.Body.String(), err, tc.valid)
+			}
+		})
+	}
+	if _, err := db.ExecContext(ctx, `UPDATE workspaces SET locale = 'en' WHERE id = $1`, owner.WorkspaceID); err != nil {
+		t.Fatal(err)
+	}
+	if r := send("POST", validatePath, `{"amount":"5.00"}`, session.Secret, ""); r.Code != http.StatusForbidden {
+		t.Fatalf("refund validation without CSRF: %d %s", r.Code, r.Body.String())
+	}
+	otherValidate := fmt.Sprintf("%s/workspaces/%d/finance/provider-collections/%s/refunds/validate-amount", prefix, other, transit.ID)
+	if r := send("POST", otherValidate, `{"amount":"5.00"}`, session.Secret, session.CSRFSecret); r.Code != http.StatusNotFound && r.Code != http.StatusForbidden {
+		t.Fatalf("cross-workspace refund validation: %d %s", r.Code, r.Body.String())
+	}
+	transitRefund := `{"amount":"5.00","currency":"USD","effectiveOn":"2021-01-02","reference":"transit-reversal","reason":"Historical refund","operationKey":"transit-refund"}`
+	if r := send("GET", refundPath, "", "", ""); r.Code != http.StatusUnauthorized {
+		t.Fatalf("refund history without session: %d %s", r.Code, r.Body.String())
+	}
+	if r := send("POST", refundPath, transitRefund, session.Secret, ""); r.Code != http.StatusForbidden {
+		t.Fatalf("refund without CSRF: %d %s", r.Code, r.Body.String())
+	}
+	otherRefund := fmt.Sprintf("%s/workspaces/%d/finance/provider-collections/%s/refunds", prefix, other, transit.ID)
+	if r := send("GET", otherRefund, "", session.Secret, ""); r.Code != http.StatusNotFound && r.Code != http.StatusForbidden {
+		t.Fatalf("cross-workspace refund history: %d %s", r.Code, r.Body.String())
+	}
+	if r := send("POST", otherRefund, transitRefund, session.Secret, session.CSRFSecret); r.Code != http.StatusNotFound && r.Code != http.StatusForbidden {
+		t.Fatalf("cross-workspace refund: %d %s", r.Code, r.Body.String())
+	}
+	if r := send("POST", refundPath, strings.Replace(transitRefund, "5.00", "5.001", 1), session.Secret, session.CSRFSecret); r.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("invalid refund precision: %d %s", r.Code, r.Body.String())
+	}
+	firstRefund := send("POST", refundPath, transitRefund, session.Secret, session.CSRFSecret)
+	var recorded struct {
+		ID string `json:"id"`
+	}
+	if err := json.Unmarshal(firstRefund.Body.Bytes(), &recorded); firstRefund.Code != http.StatusCreated || err != nil || recorded.ID == "" {
+		t.Fatalf("transit refund: %d %s %v", firstRefund.Code, firstRefund.Body.String(), err)
+	}
+	replayed := send("POST", refundPath, transitRefund, session.Secret, session.CSRFSecret)
+	var replay struct {
+		ID string `json:"id"`
+	}
+	if err := json.Unmarshal(replayed.Body.Bytes(), &replay); replayed.Code != http.StatusCreated || err != nil || replay.ID != recorded.ID {
+		t.Fatalf("refund replay: %d %s %v", replayed.Code, replayed.Body.String(), err)
+	}
+	if r := send("POST", refundPath, strings.Replace(transitRefund, "5.00", "6.00", 1), session.Secret, session.CSRFSecret); r.Code != http.StatusConflict {
+		t.Fatalf("changed replay: %d %s", r.Code, r.Body.String())
+	}
+	if r := send("POST", refundPath, strings.Replace(strings.Replace(transitRefund, "5.00", "20.00", 1), "transit-refund", "over-refund", 1), session.Secret, session.CSRFSecret); r.Code != http.StatusConflict {
+		t.Fatalf("over refund: %d %s", r.Code, r.Body.String())
+	}
+	history := send("GET", refundPath, "", session.Secret, "")
+	var refundHistory struct {
+		Remaining string                                       `json:"remaining"`
+		Refunds   []struct{ ID, AccountID, MovementID string } `json:"refunds"`
+	}
+	if err := json.Unmarshal(history.Body.Bytes(), &refundHistory); history.Code != http.StatusOK || err != nil || len(refundHistory.Refunds) != 1 || refundHistory.Refunds[0].ID != recorded.ID || refundHistory.Refunds[0].AccountID != "" || refundHistory.Refunds[0].MovementID != "" || !strings.Contains(refundHistory.Remaining, "15") {
+		t.Fatalf("transit refund history: %d %s %v", history.Code, history.Body.String(), err)
+	}
+	accountResponse := send("GET", accountPath, "", session.Secret, "")
+	var accountDetail struct {
+		Account struct {
+			MovementVersion string `json:"movementVersion"`
+		} `json:"account"`
+	}
+	if err := json.Unmarshal(accountResponse.Body.Bytes(), &accountDetail); accountResponse.Code != http.StatusOK || err != nil || accountDetail.Account.MovementVersion == "" {
+		t.Fatalf("read refund account revision: %d %s %v", accountResponse.Code, accountResponse.Body.String(), err)
+	}
+	settledRefundPath := root + "/provider-collections/" + collection.ID + "/refunds"
+	settledRefund := fmt.Sprintf(`{"amount":"7.00","currency":"USD","effectiveOn":"2021-01-04","reference":"settled-reversal","reason":"Historical refund","accountId":%q,"expectedRevision":%q,"operationKey":"settled-refund"}`, account.ID.String(), accountDetail.Account.MovementVersion)
+	if r := send("POST", settledRefundPath, settledRefund, session.Secret, session.CSRFSecret); r.Code != http.StatusCreated {
+		t.Fatalf("settled refund: %d %s", r.Code, r.Body.String())
+	}
+	settledHistory := send("GET", settledRefundPath, "", session.Secret, "")
+	if err := json.Unmarshal(settledHistory.Body.Bytes(), &refundHistory); settledHistory.Code != http.StatusOK || err != nil || len(refundHistory.Refunds) != 1 || refundHistory.Refunds[0].AccountID != account.ID.String() || refundHistory.Refunds[0].MovementID == "" {
+		t.Fatalf("settled refund history: %d %s %v", settledHistory.Code, settledHistory.Body.String(), err)
 	}
 
 	legacyReceivable, err := service.CreateReceivable(ctx, actor, owner.WorkspaceID, finance.ReceivableInput{ClientID: client, Amount: "10.00", Currency: "USD", Locale: "en", IssueOn: "2020-01-01", Reason: "Historical agreement", OperationKey: "legacy-api-receivable"})

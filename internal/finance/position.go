@@ -125,7 +125,7 @@ func (s *Service) reportInTx(ctx context.Context, tx *sql.Tx, actor identity.Pri
 	if err != nil {
 		return report, err
 	}
-	if err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM finance_receipt_allocations a LEFT JOIN finance_direct_movements d ON d.workspace_id=a.workspace_id AND d.id=a.direct_id LEFT JOIN transactions_entries e ON e.workspace_id=d.workspace_id AND e.id=d.transaction_id WHERE a.workspace_id=$1 AND (e.id IS NULL OR NOT ($2 OR ($3 AND e.created_by=$4)))) OR EXISTS(SELECT 1 FROM finance_provider_collections c WHERE c.workspace_id=$1 AND NOT ($2 OR ($3 AND c.created_by=$4)))`, workspace, all, own, actor.UserID).Scan(&hidden); err != nil {
+	if err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM finance_receipt_allocations a LEFT JOIN finance_direct_movements d ON d.workspace_id=a.workspace_id AND d.id=a.direct_id LEFT JOIN transactions_entries e ON e.workspace_id=d.workspace_id AND e.id=d.transaction_id WHERE a.workspace_id=$1 AND (e.id IS NULL OR NOT ($2 OR ($3 AND e.created_by=$4)))) OR EXISTS(SELECT 1 FROM finance_provider_collections c WHERE c.workspace_id=$1 AND NOT ($2 OR ($3 AND c.created_by=$4))) OR EXISTS(SELECT 1 FROM finance_provider_refunds f WHERE f.workspace_id=$1 AND NOT ($2 OR ($3 AND f.created_by=$4)))`, workspace, all, own, actor.UserID).Scan(&hidden); err != nil {
 		return report, err
 	}
 	if hidden {
@@ -421,7 +421,7 @@ func (s *Service) reportInTx(ctx context.Context, tx *sql.Tx, actor identity.Pri
 				continue
 			}
 			registered := o.amount
-			query := `SELECT amount_minor,FALSE FROM finance_receipt_allocations WHERE workspace_id=$1 AND receivable_id=$2 AND effective_on<=$3 UNION ALL SELECT amount_minor,FALSE FROM finance_provider_collections WHERE workspace_id=$1 AND receivable_id=$2 AND collected_on<=$3`
+			query := `SELECT amount_minor,FALSE FROM finance_receipt_allocations WHERE workspace_id=$1 AND receivable_id=$2 AND effective_on<=$3 UNION ALL SELECT amount_minor,FALSE FROM finance_provider_collections WHERE workspace_id=$1 AND receivable_id=$2 AND collected_on<=$3 UNION ALL SELECT -f.amount_minor,FALSE FROM finance_provider_refunds f JOIN finance_provider_collections c ON c.workspace_id=f.workspace_id AND c.id=f.collection_id WHERE c.workspace_id=$1 AND c.receivable_id=$2 AND f.effective_on<=$3`
 			if q.kind == "payable" {
 				query = `SELECT CASE WHEN correction_of IS NULL THEN amount_minor ELSE -amount_minor END,FALSE FROM finance_payable_payments WHERE workspace_id=$1 AND payable_id=$2 AND effective_on<=$3 UNION ALL SELECT CASE WHEN correction_of IS NULL THEN amount_minor ELSE -amount_minor END,TRUE FROM finance_payable_credits WHERE workspace_id=$1 AND payable_id=$2 AND status='applied' AND effective_on<=$3 UNION ALL SELECT CASE WHEN correction_of IS NULL THEN amount_minor ELSE -amount_minor END,FALSE FROM finance_card_payable_purchases WHERE workspace_id=$1 AND payable_id=$2 AND effective_on<=$3`
 			}

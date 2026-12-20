@@ -149,6 +149,34 @@ func (s *Service) exportAccounts(ctx context.Context, tx *sql.Tx, actor identity
 				movement.ReconciliationRequired = movement.ReconciliationRequired || errors.Is(err, ErrConflict)
 			}
 		}
+		if movement.SourceType == "provider_refund" {
+			var receivableID ReceivableID
+			var settlementAccountID int64
+			err := tx.QueryRowContext(ctx, `SELECT c.receivable_id,s.account_id FROM finance_provider_refunds f
+				JOIN finance_provider_collections c ON c.workspace_id=f.workspace_id AND c.id=f.collection_id
+				JOIN finance_provider_settlements s ON s.workspace_id=c.workspace_id AND s.id=c.settlement_id
+				WHERE f.workspace_id=$1 AND CAST(f.id AS TEXT)=$2 AND f.movement_id=$3 AND f.account_id=$4`,
+				workspace, movement.SourceID, movement.ID, movement.AccountID).Scan(&receivableID, &settlementAccountID)
+			if err != nil {
+				return nil, 0, err
+			}
+			if _, err := s.providerReceivable(ctx, tx, actor, workspace, receivableID); err != nil {
+				return nil, 0, err
+			}
+			if err := s.requireKnownSources(ctx, tx, actor, workspace, settlementAccountID); err != nil {
+				return nil, 0, err
+			}
+			for _, err := range []error{
+				requireStripeCollectionEvidence(ctx, tx, workspace, receivableID),
+				requireAccountStripeEvidence(ctx, tx, workspace, settlementAccountID),
+				requireAccountStripeEvidence(ctx, tx, workspace, int64(movement.AccountID)),
+			} {
+				if err != nil && !errors.Is(err, ErrConflict) {
+					return nil, 0, err
+				}
+				movement.ReconciliationRequired = movement.ReconciliationRequired || errors.Is(err, ErrConflict)
+			}
+		}
 		if !movement.ReconciliationRequired {
 			movement.AmountMinor = &movement.movementFields.AmountMinor
 		}

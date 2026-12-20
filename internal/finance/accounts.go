@@ -449,11 +449,21 @@ func (s *Service) requireAccountSources(ctx context.Context, tx *sql.Tx, actor i
 			AND s.currency=a.currency AND s.settled_on=m.effective_on AND s.created_by=m.created_by AND s.created_at=m.created_at
 			AND s.net_minor=s.gross_minor-s.fee_minor+s.adjustment_minor
 			AND s.gross_minor=(SELECT COALESCE(SUM(c.amount_minor),0) FROM finance_provider_collections c WHERE c.workspace_id=s.workspace_id AND c.settlement_id=s.id)
+				-(SELECT COALESCE(SUM(f.amount_minor),0) FROM finance_provider_refunds f JOIN finance_provider_collections c ON c.workspace_id=f.workspace_id AND c.id=f.collection_id WHERE c.workspace_id=s.workspace_id AND c.settlement_id=s.id AND f.account_id IS NULL)
 			AND EXISTS (SELECT 1 FROM finance_provider_collections c WHERE c.workspace_id=s.workspace_id AND c.settlement_id=s.id)
 			AND NOT EXISTS (SELECT 1 FROM finance_provider_collections c WHERE c.workspace_id=s.workspace_id AND c.settlement_id=s.id AND (c.currency<>s.currency OR c.collected_on>s.settled_on))
 			AND s.fee_minor=(SELECT COALESCE(SUM(l.amount_minor),0) FROM finance_provider_settlement_lines l WHERE l.workspace_id=s.workspace_id AND l.settlement_id=s.id AND l.kind='fee')
 			AND s.adjustment_minor=(SELECT COALESCE(SUM(l.amount_minor),0) FROM finance_provider_settlement_lines l WHERE l.workspace_id=s.workspace_id AND l.settlement_id=s.id AND l.kind='adjustment')
 			AND NOT EXISTS (SELECT 1 FROM finance_provider_settlement_lines l WHERE l.workspace_id=s.workspace_id AND l.settlement_id=s.id AND (l.kind NOT IN ('fee','adjustment') OR l.reference='' OR (l.kind='fee' AND (l.amount_minor<=0 OR l.category_id IS NULL OR l.classification NOT IN ('fixed','variable') OR NOT EXISTS (SELECT 1 FROM transactions_expense_categories ec WHERE ec.workspace_id=l.workspace_id AND ec.id=l.category_id))) OR (l.kind='adjustment' AND (l.amount_minor=0 OR l.category=''))))
+		)) OR (m.source_type='provider_refund' AND EXISTS (
+			SELECT 1 FROM finance_provider_refunds f
+			JOIN finance_provider_collections c ON c.workspace_id=f.workspace_id AND c.id=f.collection_id
+			JOIN finance_provider_settlements s ON s.workspace_id=c.workspace_id AND s.id=c.settlement_id
+			JOIN finance_accounts a ON a.workspace_id=f.workspace_id AND a.id=f.account_id
+			WHERE f.workspace_id=m.workspace_id AND f.account_id=m.account_id AND f.movement_id=m.id
+			AND CAST(f.id AS TEXT)=m.source_id AND f.amount_minor=-m.amount_minor AND f.amount_minor>0
+			AND f.currency=c.currency AND f.currency=a.currency AND f.effective_on=m.effective_on
+			AND f.effective_on>=s.settled_on AND f.created_by=m.created_by AND f.created_at=m.created_at
 		)) OR (m.source_type IN ('direct', 'direct_correction') AND EXISTS (
 			SELECT 1 FROM finance_direct_movements d
 			JOIN transactions_entries e ON e.workspace_id = d.workspace_id AND e.id = d.transaction_id
@@ -549,10 +559,26 @@ func (s *Service) requireAccountSources(ctx context.Context, tx *sql.Tx, actor i
 	if unknown {
 		return identity.ErrForbidden
 	}
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (
+		SELECT 1 FROM finance_provider_refunds f
+		JOIN finance_provider_collections original ON original.workspace_id=f.workspace_id AND original.id=f.collection_id
+		JOIN finance_provider_collections c ON c.workspace_id=original.workspace_id AND c.settlement_id=original.settlement_id
+		LEFT JOIN finance_receivables r ON r.workspace_id=c.workspace_id AND r.id=c.receivable_id
+		WHERE f.workspace_id=$1 AND ($7=0 OR f.account_id=$7) AND f.account_id IS NOT NULL
+		AND (r.id IS NULL OR NOT (`+receivableVisible+`))
+	)`, args...).Scan(&unknown); err != nil {
+		return err
+	}
+	if unknown {
+		return identity.ErrForbidden
+	}
 	rows, err := tx.QueryContext(ctx, `SELECT e.created_by, e.category_id FROM finance_account_movements m JOIN finance_direct_movements d ON d.workspace_id = m.workspace_id AND d.movement_id = m.id JOIN transactions_entries e ON e.workspace_id = d.workspace_id AND e.id = d.transaction_id WHERE m.workspace_id = $1 AND ($2 = 0 OR m.account_id = $2) AND m.source_type IN ('direct','direct_correction')
 		UNION ALL SELECT e.created_by, e.category_id FROM finance_account_movements m JOIN finance_payable_payments p ON p.workspace_id=m.workspace_id AND p.movement_id=m.id JOIN transactions_entries e ON e.workspace_id=p.workspace_id AND e.id=p.transaction_id WHERE m.workspace_id=$1 AND ($2=0 OR m.account_id=$2) AND m.source_type IN ('payable_payment','payable_payment_correction')
 		UNION ALL SELECT c.created_by, NULL FROM finance_provider_collections c JOIN finance_provider_settlements s ON s.workspace_id=c.workspace_id AND s.id=c.settlement_id WHERE s.workspace_id=$1 AND ($2=0 OR s.account_id=$2)
-		UNION ALL SELECT s.created_by, NULL FROM finance_provider_settlements s WHERE s.workspace_id=$1 AND ($2=0 OR s.account_id=$2)`, workspace, accountID)
+		UNION ALL SELECT s.created_by, NULL FROM finance_provider_settlements s WHERE s.workspace_id=$1 AND ($2=0 OR s.account_id=$2)
+		UNION ALL SELECT f.created_by, NULL FROM finance_provider_refunds f WHERE f.workspace_id=$1 AND ($2=0 OR f.account_id=$2) AND f.account_id IS NOT NULL
+		UNION ALL SELECT c.created_by, NULL FROM finance_provider_refunds f JOIN finance_provider_collections original ON original.workspace_id=f.workspace_id AND original.id=f.collection_id JOIN finance_provider_collections c ON c.workspace_id=original.workspace_id AND c.settlement_id=original.settlement_id WHERE f.workspace_id=$1 AND ($2=0 OR f.account_id=$2) AND f.account_id IS NOT NULL
+		UNION ALL SELECT s.created_by, NULL FROM finance_provider_refunds f JOIN finance_provider_collections c ON c.workspace_id=f.workspace_id AND c.id=f.collection_id JOIN finance_provider_settlements s ON s.workspace_id=c.workspace_id AND s.id=c.settlement_id WHERE f.workspace_id=$1 AND ($2=0 OR f.account_id=$2) AND f.account_id IS NOT NULL`, workspace, accountID)
 	if err != nil {
 		return err
 	}
@@ -602,7 +628,7 @@ func (s *Service) requireAccountSources(ctx context.Context, tx *sql.Tx, actor i
 		}
 	}
 	var providerFee bool
-	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM finance_provider_settlement_lines l JOIN finance_provider_settlements s ON s.workspace_id=l.workspace_id AND s.id=l.settlement_id WHERE s.workspace_id=$1 AND ($2=0 OR s.account_id=$2) AND l.kind='fee')`, workspace, accountID).Scan(&providerFee); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM finance_provider_settlement_lines l JOIN finance_provider_settlements s ON s.workspace_id=l.workspace_id AND s.id=l.settlement_id WHERE s.workspace_id=$1 AND ($2=0 OR s.account_id=$2 OR EXISTS (SELECT 1 FROM finance_provider_collections c JOIN finance_provider_refunds f ON f.workspace_id=c.workspace_id AND f.collection_id=c.id WHERE c.workspace_id=s.workspace_id AND c.settlement_id=s.id AND f.account_id=$2)) AND l.kind='fee')`, workspace, accountID).Scan(&providerFee); err != nil {
 		return err
 	}
 	category = category || providerFee
@@ -615,15 +641,28 @@ func (s *Service) requireAccountSources(ctx context.Context, tx *sql.Tx, actor i
 }
 
 func requireAccountStripeEvidence(ctx context.Context, tx *sql.Tx, workspace identity.WorkspaceID, accountID int64) error {
-	rows, err := tx.QueryContext(ctx, `WITH RECURSIVE related(id) AS (
+	rows, err := tx.QueryContext(ctx, `WITH RECURSIVE source_accounts(receivable_id,account_id) AS (
+		SELECT a.receivable_id,d.account_id FROM finance_receipt_allocations a
+		JOIN finance_direct_movements d ON d.workspace_id=a.workspace_id AND d.id=a.direct_id WHERE a.workspace_id=$1
+		UNION SELECT c.receivable_id,s.account_id FROM finance_provider_collections c
+		JOIN finance_provider_settlements s ON s.workspace_id=c.workspace_id AND s.id=c.settlement_id WHERE c.workspace_id=$1
+		UNION SELECT c.receivable_id,f.account_id FROM finance_provider_refunds f
+		JOIN finance_provider_collections c ON c.workspace_id=f.workspace_id AND c.id=f.collection_id
+		WHERE c.workspace_id=$1 AND f.account_id IS NOT NULL
+	), related(id) AS (
 		SELECT CAST($2 AS BIGINT)
 		UNION
-		SELECT CASE WHEN t.source_account_id=related.id THEN t.destination_account_id ELSE t.source_account_id END
-		FROM finance_transfers t JOIN related ON t.source_account_id=related.id OR t.destination_account_id=related.id
-		WHERE t.workspace_id=$1
+		SELECT CASE WHEN edges.source_id=related.id THEN edges.destination_id ELSE edges.source_id END
+		FROM (
+			SELECT source_account_id AS source_id,destination_account_id AS destination_id FROM finance_transfers WHERE workspace_id=$1
+			UNION ALL
+			SELECT a.account_id,b.account_id FROM source_accounts a
+			JOIN source_accounts b ON b.receivable_id=a.receivable_id AND b.account_id<>a.account_id
+		) edges JOIN related ON edges.source_id=related.id OR edges.destination_id=related.id
 	) SELECT DISTINCT c.receivable_id FROM finance_provider_collections c
-	JOIN finance_provider_settlements s ON s.workspace_id=c.workspace_id AND s.id=c.settlement_id
-	WHERE c.workspace_id=$1 AND ($2=0 OR s.account_id IN (SELECT id FROM related))`, workspace, accountID)
+	WHERE c.workspace_id=$1 AND ($2=0 OR EXISTS (
+		SELECT 1 FROM source_accounts a WHERE a.receivable_id=c.receivable_id AND a.account_id IN (SELECT id FROM related)
+	))`, workspace, accountID)
 	if err != nil {
 		return err
 	}

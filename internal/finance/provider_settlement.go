@@ -308,7 +308,7 @@ func (s *Service) identifyProviderCollection(ctx context.Context, actor identity
 		return ProviderCollection{}, err
 	}
 	var invalid bool
-	err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM (SELECT effective_on,SUM(amount) OVER (ORDER BY effective_on ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS applied FROM (SELECT effective_on,SUM(amount) AS amount FROM (SELECT effective_on,amount_minor AS amount FROM finance_receipt_allocations WHERE workspace_id=$1 AND receivable_id=$2 UNION ALL SELECT collected_on,amount_minor FROM finance_provider_collections WHERE workspace_id=$1 AND receivable_id=$2) a GROUP BY effective_on) b) t WHERE applied<0 OR applied>COALESCE((SELECT CASE WHEN rev.canceled OR rev.issue_on>t.effective_on THEN 0 ELSE rev.amount_minor END FROM finance_receivable_revisions rev WHERE rev.workspace_id=$1 AND rev.receivable_id=$2 AND (rev.revision=1 OR rev.correction_on<=t.effective_on) ORDER BY rev.revision DESC LIMIT 1),0))`, workspace, input.ReceivableID).Scan(&invalid)
+	err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM (SELECT effective_on,SUM(amount) OVER (ORDER BY effective_on ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS applied FROM (SELECT effective_on,SUM(amount) AS amount FROM (SELECT effective_on,amount_minor AS amount FROM finance_receipt_allocations WHERE workspace_id=$1 AND receivable_id=$2 UNION ALL SELECT collected_on,amount_minor FROM finance_provider_collections WHERE workspace_id=$1 AND receivable_id=$2 UNION ALL SELECT f.effective_on,-f.amount_minor FROM finance_provider_refunds f JOIN finance_provider_collections c ON c.workspace_id=f.workspace_id AND c.id=f.collection_id WHERE c.workspace_id=$1 AND c.receivable_id=$2) a GROUP BY effective_on) b) t WHERE applied<0 OR applied>COALESCE((SELECT CASE WHEN rev.canceled OR rev.issue_on>t.effective_on THEN 0 ELSE rev.amount_minor END FROM finance_receivable_revisions rev WHERE rev.workspace_id=$1 AND rev.receivable_id=$2 AND (rev.revision=1 OR rev.correction_on<=t.effective_on) ORDER BY rev.revision DESC LIMIT 1),0))`, workspace, input.ReceivableID).Scan(&invalid)
 	if err != nil {
 		return ProviderCollection{}, err
 	}
@@ -682,7 +682,23 @@ func (s *Service) settleProviderCollections(ctx context.Context, actor identity.
 		if c.SettlementID != nil || c.Currency != input.Currency || c.CollectedOn > input.SettledOn {
 			return ProviderSettlement{}, ErrConflict
 		}
-		gross, e = positionAdd(gross, c.AmountMinor)
+		var refunded int64
+		e = tx.QueryRowContext(ctx, `SELECT COALESCE(SUM(amount_minor),0) FROM finance_provider_refunds WHERE workspace_id=$1 AND collection_id=$2`, workspace, c.ID).Scan(&refunded)
+		if e != nil {
+			return ProviderSettlement{}, e
+		}
+		if refunded >= c.AmountMinor {
+			return ProviderSettlement{}, ErrConflict
+		}
+		var latestRefund sql.NullString
+		e = tx.QueryRowContext(ctx, `SELECT MAX(effective_on) FROM finance_provider_refunds WHERE workspace_id=$1 AND collection_id=$2`, workspace, c.ID).Scan(&latestRefund)
+		if e != nil {
+			return ProviderSettlement{}, e
+		}
+		if latestRefund.Valid && latestRefund.String > input.SettledOn {
+			return ProviderSettlement{}, ErrConflict
+		}
+		gross, e = positionAdd(gross, c.AmountMinor-refunded)
 		if e != nil {
 			return ProviderSettlement{}, ErrInvalidInput
 		}

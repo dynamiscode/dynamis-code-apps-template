@@ -170,7 +170,7 @@
           "createdAt": {"type": "string"}
         }
       },
-      "ProviderCollections":{"type":"object","required":["collections","canIdentify","canSettle","canAttest","nextCursor"],"properties":{"canIdentify":{"type":"boolean"},"canSettle":{"type":"boolean"},"canAttest":{"type":"boolean"},"nextCursor":{"type":"string"},"collections":{"type":"array","items":{"type":"object","required":["id","receivableId","amount","amountMinor","currency","collectedOn","provider","providerReference","providerAccount","providerEnvironment","providerObjectType","reason","settlementId","reconciliationRequired","createdAt"],"properties":{"id":{"type":"string"},"receivableId":{"type":"string"},"amount":{"type":"string"},"amountMinor":{"type":"string"},"currency":{"type":"string"},"collectedOn":{"type":"string"},"provider":{"type":"string"},"providerReference":{"type":"string"},"providerAccount":{"type":"string"},"providerEnvironment":{"type":"string"},"providerObjectType":{"type":"string"},"reason":{"type":"string"},"settlementId":{"type":["string","null"]},"reconciliationRequired":{"type":"boolean"},"createdAt":{"type":"string"}}}}}},
+      "ProviderCollections":{"type":"object","required":["collections","canIdentify","canSettle","canRefund","canAttest","nextCursor"],"properties":{"canIdentify":{"type":"boolean"},"canSettle":{"type":"boolean"},"canRefund":{"type":"boolean"},"canAttest":{"type":"boolean"},"nextCursor":{"type":"string"},"collections":{"type":"array","items":{"type":"object","required":["id","receivableId","amount","amountMinor","currency","collectedOn","provider","providerReference","providerAccount","providerEnvironment","providerObjectType","reason","settlementId","reconciliationRequired","createdAt"],"properties":{"id":{"type":"string"},"receivableId":{"type":"string"},"amount":{"type":"string"},"amountMinor":{"type":"string"},"currency":{"type":"string"},"collectedOn":{"type":"string"},"provider":{"type":"string"},"providerReference":{"type":"string"},"providerAccount":{"type":"string"},"providerEnvironment":{"type":"string"},"providerObjectType":{"type":"string"},"reason":{"type":"string"},"settlementId":{"type":["string","null"]},"reconciliationRequired":{"type":"boolean"},"createdAt":{"type":"string"}}}}}},
       "AccountContext": {
         "additionalProperties": false,
         "properties": {
@@ -25631,6 +25631,31 @@
     "/workspaces/{workspaceId}/finance/provider-collections/{collectionId}/attestation": {
       "parameters":[{"in":"path","name":"workspaceId","required":true,"schema":{"type":"integer","minimum":1}},{"in":"path","name":"collectionId","required":true,"schema":{"type":"string"}}],
       "post":{"operationId":"attestStripeCollection","parameters":[{"in":"header","name":"Origin","required":true,"schema":{"type":"string"}},{"in":"header","name":"X-CSRF-Token","required":true,"schema":{"type":"string"}}],"requestBody":{"required":true,"content":{"application/json":{"schema":{"type":"object","required":["amount","currency","evidenceReference","reason","operationKey","attested"],"properties":{"amount":{"type":"string"},"currency":{"type":"string"},"evidenceReference":{"type":"string"},"reason":{"type":"string"},"operationKey":{"type":"string"},"fileId":{"type":"string"},"attested":{"type":"boolean"}}}}}},"responses":{"200":{"description":"Evidence reviewed","content":{"application/json":{"schema":{"type":"object","required":["status"],"properties":{"status":{"type":"string","enum":["attested"]}}}}}},"403":{"$ref":"#/components/responses/Problem"},"404":{"$ref":"#/components/responses/Problem"},"409":{"$ref":"#/components/responses/Problem"},"422":{"$ref":"#/components/responses/Problem"}},"security":[{"ServiceCredential":[],"SessionCookie":[]}]}
+    },
+    "/workspaces/{workspaceId}/finance/provider-collections/{collectionId}/refunds": {
+      "parameters":[{"in":"path","name":"workspaceId","required":true,"schema":{"type":"integer","minimum":1}},{"in":"path","name":"collectionId","required":true,"schema":{"type":"string"}}],
+      "get":{
+        "operationId":"listProviderRefunds",
+        "responses":{
+          "200":{"description":"Refund history and remaining refundable amount","content":{"application/json":{"schema":{"type":"object","required":["refunds","remaining"],"properties":{"remaining":{"type":"string"},"refunds":{"type":"array","items":{"type":"object","required":["id","amount","currency","effectiveOn","reference","reason","accountId","movementId","createdAt"],"properties":{"id":{"type":"string"},"amount":{"type":"string"},"currency":{"type":"string"},"effectiveOn":{"type":"string","format":"date"},"reference":{"type":"string"},"reason":{"type":"string"},"accountId":{"type":"string"},"movementId":{"type":"string"},"createdAt":{"type":"string"}}}}}}}}},
+          "403":{"$ref":"#/components/responses/Problem"},
+          "404":{"$ref":"#/components/responses/Problem"},
+          "409":{"$ref":"#/components/responses/Problem"}
+        },
+        "security":[{"ServiceCredential":[],"SessionCookie":[]}]
+      },
+      "post":{"operationId":"recordProviderRefund","parameters":[{"in":"header","name":"Origin","required":true,"schema":{"type":"string"}},{"in":"header","name":"X-CSRF-Token","required":true,"schema":{"type":"string"}}],"requestBody":{"required":true,"content":{"application/json":{"schema":{"type":"object","required":["amount","currency","effectiveOn","reference","operationKey"],"properties":{"amount":{"type":"string"},"currency":{"type":"string"},"effectiveOn":{"type":"string","format":"date"},"reference":{"type":"string"},"reason":{"type":"string"},"accountId":{"type":"string"},"expectedRevision":{"type":"string"},"operationKey":{"type":"string"}}}}}},"responses":{"201":{"description":"Refund recorded","content":{"application/json":{"schema":{"type":"object","required":["id"],"properties":{"id":{"type":"string"}}}}}},"403":{"$ref":"#/components/responses/Problem"},"404":{"$ref":"#/components/responses/Problem"},"409":{"$ref":"#/components/responses/Problem"},"422":{"$ref":"#/components/responses/Problem"}},"security":[{"ServiceCredential":[],"SessionCookie":[]}]}
+    },
+    "/workspaces/{workspaceId}/finance/provider-collections/{collectionId}/refunds/validate-amount": {
+      "parameters":[{"in":"path","name":"workspaceId","required":true,"schema":{"type":"integer","minimum":1}},{"in":"path","name":"collectionId","required":true,"schema":{"type":"string"}}],
+      "post":{
+        "operationId":"validateProviderRefundAmount",
+        "description":"Validate a positive amount using the collection currency and workspace monetary locale without recording a refund.",
+        "parameters":[{"in":"header","name":"Origin","required":true,"schema":{"type":"string"}},{"in":"header","name":"X-CSRF-Token","required":true,"schema":{"type":"string"}}],
+        "requestBody":{"required":true,"content":{"application/json":{"schema":{"type":"object","required":["amount"],"properties":{"amount":{"type":"string"}}}}}},
+        "responses":{"200":{"description":"Amount validity","content":{"application/json":{"schema":{"type":"object","required":["valid"],"properties":{"valid":{"type":"boolean"}}}}}},"400":{"$ref":"#/components/responses/Problem"},"401":{"$ref":"#/components/responses/Problem"},"403":{"$ref":"#/components/responses/Problem"},"404":{"$ref":"#/components/responses/Problem"},"409":{"$ref":"#/components/responses/Problem"},"422":{"$ref":"#/components/responses/Problem"},"500":{"$ref":"#/components/responses/Problem"}},
+        "security":[{"ServiceCredential":[],"SessionCookie":[]}]
+      }
     },
     "/workspaces/{workspaceId}/finance/provider-collections/{collectionId}/review": {
       "parameters":[{"in":"path","name":"workspaceId","required":true,"schema":{"type":"integer","minimum":1}},{"in":"path","name":"collectionId","required":true,"schema":{"type":"string"}}],

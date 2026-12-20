@@ -71,6 +71,20 @@ type providerSettlementLineExport struct {
 	Reference      string                   `json:"reference"`
 }
 
+type providerRefundExport struct {
+	ID           int64           `json:"id,string"`
+	CollectionID int64           `json:"collectionId,string"`
+	AccountID    *AccountID      `json:"accountId,string,omitempty"`
+	MovementID   *MovementID     `json:"movementId,string,omitempty"`
+	AmountMinor  int64           `json:"amountMinor,string"`
+	Currency     string          `json:"currency"`
+	EffectiveOn  string          `json:"effectiveOn"`
+	Reference    string          `json:"reference"`
+	Reason       string          `json:"reason"`
+	CreatedBy    identity.UserID `json:"createdBy"`
+	CreatedAt    string          `json:"createdAt"`
+}
+
 type stripeEvidenceFileExport struct {
 	ID           int64   `json:"id,string"`
 	OriginalName string  `json:"originalName"`
@@ -287,5 +301,75 @@ func (s *Service) exportProviderSettlements(ctx context.Context, tx *sql.Tx, act
 			}
 		}
 	}
-	return map[string]any{"financeProviderCollections": collections, "financeProviderSettlements": settlements, "financeProviderSettlementLines": lines, "financeStripeCollectionAttestations": attestations}, total, nil
+	refunds := []providerRefundExport{}
+	type refundSource struct {
+		receivableID ReceivableID
+		settlementID sql.NullInt64
+	}
+	sources := []refundSource{}
+	rows, err = tx.QueryContext(ctx, `SELECT f.id,f.collection_id,f.account_id,f.movement_id,f.amount_minor,f.currency,f.effective_on,f.reference,f.reason,f.created_by,f.created_at,c.receivable_id,c.settlement_id
+		FROM finance_provider_refunds f
+		JOIN finance_provider_collections c ON c.workspace_id=f.workspace_id AND c.id=f.collection_id
+		JOIN finance_receivables r ON r.workspace_id=c.workspace_id AND r.id=c.receivable_id
+		WHERE f.workspace_id=$1 AND `+receivableVisible+` AND ($7 OR ($8 AND c.created_by=$2 AND f.created_by=$2))
+		ORDER BY f.id LIMIT $9`, append(scope, all, own, limit-total)...)
+	if err != nil {
+		return nil, 0, err
+	}
+	for rows.Next() {
+		var value providerRefundExport
+		var source refundSource
+		var account, movement sql.NullInt64
+		if err := rows.Scan(&value.ID, &value.CollectionID, &account, &movement, &value.AmountMinor, &value.Currency, &value.EffectiveOn, &value.Reference, &value.Reason, &value.CreatedBy, &value.CreatedAt, &source.receivableID, &source.settlementID); err != nil {
+			rows.Close()
+			return nil, 0, err
+		}
+		if account.Valid {
+			id := AccountID(account.Int64)
+			value.AccountID = &id
+		}
+		if movement.Valid {
+			id := MovementID(movement.Int64)
+			value.MovementID = &id
+		}
+		refunds = append(refunds, value)
+		sources = append(sources, source)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return nil, 0, err
+	}
+	if err := rows.Close(); err != nil {
+		return nil, 0, err
+	}
+	total += len(refunds)
+	if total >= limit {
+		return nil, total, nil
+	}
+	for i, source := range sources {
+		if _, err := s.providerReceivable(ctx, tx, actor, workspace, source.receivableID); err != nil {
+			return nil, 0, err
+		}
+		if err := requireStripeCollectionEvidence(ctx, tx, workspace, source.receivableID); err != nil {
+			return nil, 0, err
+		}
+		if refunds[i].AccountID != nil {
+			if err := s.requireKnownSources(ctx, tx, actor, workspace, int64(*refunds[i].AccountID)); err != nil {
+				return nil, 0, err
+			}
+		}
+		if source.settlementID.Valid {
+			var accountID int64
+			if err := tx.QueryRowContext(ctx, `SELECT account_id FROM finance_provider_settlements WHERE workspace_id=$1 AND id=$2`, workspace, source.settlementID.Int64).Scan(&accountID); err != nil {
+				return nil, 0, err
+			}
+			if err := s.requireKnownSources(ctx, tx, actor, workspace, accountID); err != nil {
+				return nil, 0, err
+			}
+			if err := requireAccountStripeEvidence(ctx, tx, workspace, accountID); err != nil {
+				return nil, 0, err
+			}
+		}
+	}
+	return map[string]any{"financeProviderCollections": collections, "financeProviderSettlements": settlements, "financeProviderSettlementLines": lines, "financeStripeCollectionAttestations": attestations, "financeProviderRefunds": refunds}, total, nil
 }

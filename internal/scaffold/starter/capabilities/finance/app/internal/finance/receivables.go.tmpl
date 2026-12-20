@@ -220,11 +220,15 @@ const receivableTransactionsVisible = `NOT EXISTS (
 ) AND NOT EXISTS (
 	SELECT 1 FROM finance_provider_collections c WHERE c.workspace_id=r.workspace_id AND c.receivable_id=r.id
 	AND NOT ($12 OR ($13 AND c.created_by=$2))
+) AND NOT EXISTS (
+	SELECT 1 FROM finance_provider_refunds f JOIN finance_provider_collections c ON c.workspace_id=f.workspace_id AND c.id=f.collection_id
+	WHERE c.workspace_id=r.workspace_id AND c.receivable_id=r.id AND NOT ($12 OR ($13 AND f.created_by=$2))
 )`
 
 func (s *Service) receivableAccountSources(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspace identity.WorkspaceID, id ReceivableID) error {
 	rows, err := tx.QueryContext(ctx, `SELECT DISTINCT d.account_id FROM finance_receipt_allocations a JOIN finance_direct_movements d ON d.workspace_id=a.workspace_id AND d.id=a.direct_id WHERE a.workspace_id=$1 AND ($2=0 OR a.receivable_id=$2)
-		UNION SELECT s.account_id FROM finance_provider_collections c JOIN finance_provider_settlements s ON s.workspace_id=c.workspace_id AND s.id=c.settlement_id WHERE c.workspace_id=$1 AND ($2=0 OR c.receivable_id=$2)`, workspace, id)
+		UNION SELECT s.account_id FROM finance_provider_collections c JOIN finance_provider_settlements s ON s.workspace_id=c.workspace_id AND s.id=c.settlement_id WHERE c.workspace_id=$1 AND ($2=0 OR c.receivable_id=$2)
+		UNION SELECT f.account_id FROM finance_provider_refunds f JOIN finance_provider_collections c ON c.workspace_id=f.workspace_id AND c.id=f.collection_id WHERE f.workspace_id=$1 AND f.account_id IS NOT NULL AND ($2=0 OR c.receivable_id=$2)`, workspace, id)
 	if err != nil {
 		return err
 	}
@@ -267,6 +271,9 @@ func (s *Service) receivableApplyBalance(ctx context.Context, tx *sql.Tx, actor 
 	) AND NOT EXISTS (
 		SELECT 1 FROM finance_provider_collections c WHERE c.workspace_id=$1 AND c.receivable_id=$2
 		AND NOT ($3 OR ($4 AND c.created_by=$5))
+	) AND NOT EXISTS (
+		SELECT 1 FROM finance_provider_refunds f JOIN finance_provider_collections c ON c.workspace_id=f.workspace_id AND c.id=f.collection_id
+		WHERE c.workspace_id=$1 AND c.receivable_id=$2 AND NOT ($3 OR ($4 AND f.created_by=$5))
 	)`, workspace, r.ID, all, own, actor.UserID).Scan(&visible)
 	if err != nil {
 		return err
@@ -280,6 +287,7 @@ func (s *Service) receivableApplyBalance(ctx context.Context, tx *sql.Tx, actor 
 	err = tx.QueryRowContext(ctx, `SELECT COALESCE(SUM(amount_minor),0) FROM (
 		SELECT amount_minor, effective_on FROM finance_receipt_allocations WHERE workspace_id=$1 AND receivable_id=$2
 		UNION ALL SELECT amount_minor, collected_on FROM finance_provider_collections WHERE workspace_id=$1 AND receivable_id=$2
+		UNION ALL SELECT -f.amount_minor, f.effective_on FROM finance_provider_refunds f JOIN finance_provider_collections c ON c.workspace_id=f.workspace_id AND c.id=f.collection_id WHERE c.workspace_id=$1 AND c.receivable_id=$2
 	) allocations WHERE effective_on<=$3`, workspace, r.ID, r.AsOf).Scan(&r.AppliedMinor)
 	if err != nil {
 		return err
@@ -514,7 +522,8 @@ func (s *Service) ListReceivablesFiltered(ctx context.Context, actor identity.Pr
 		heldCondition = "r.id IN (" + strings.Join(heldLiterals, ",") + ")"
 	}
 	preflight, err := tx.QueryContext(ctx, `SELECT DISTINCT d.account_id FROM finance_receivables r JOIN finance_receipt_allocations a ON a.workspace_id=r.workspace_id AND a.receivable_id=r.id JOIN finance_direct_movements d ON d.workspace_id=a.workspace_id AND d.id=a.direct_id WHERE r.workspace_id=$1 AND `+receivableVisible+` AND `+preflightScope+` AND ($7=0 OR r.client_id=$7) AND ($8=0 OR r.engagement_id=$8)
-		UNION SELECT s.account_id FROM finance_receivables r JOIN finance_provider_collections c ON c.workspace_id=r.workspace_id AND c.receivable_id=r.id JOIN finance_provider_settlements s ON s.workspace_id=c.workspace_id AND s.id=c.settlement_id WHERE r.workspace_id=$1 AND `+receivableVisible+` AND `+preflightScope+` AND ($7=0 OR r.client_id=$7) AND ($8=0 OR r.engagement_id=$8)`, preflightArgs...)
+		UNION SELECT s.account_id FROM finance_receivables r JOIN finance_provider_collections c ON c.workspace_id=r.workspace_id AND c.receivable_id=r.id JOIN finance_provider_settlements s ON s.workspace_id=c.workspace_id AND s.id=c.settlement_id WHERE r.workspace_id=$1 AND `+receivableVisible+` AND `+preflightScope+` AND ($7=0 OR r.client_id=$7) AND ($8=0 OR r.engagement_id=$8)
+		UNION SELECT f.account_id FROM finance_receivables r JOIN finance_provider_collections c ON c.workspace_id=r.workspace_id AND c.receivable_id=r.id JOIN finance_provider_refunds f ON f.workspace_id=c.workspace_id AND f.collection_id=c.id WHERE r.workspace_id=$1 AND f.account_id IS NOT NULL AND `+receivableVisible+` AND `+preflightScope+` AND ($7=0 OR r.client_id=$7) AND ($8=0 OR r.engagement_id=$8)`, preflightArgs...)
 	if err != nil {
 		return nil, err
 	}
@@ -539,7 +548,8 @@ func (s *Service) ListReceivablesFiltered(ctx context.Context, actor identity.Pr
 			return nil, err
 		}
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT `+receivableFields+` FROM finance_receivables r WHERE r.workspace_id=$1 AND `+receivableVisible+` AND `+receivableTransactionsVisible+` AND ($7=0 OR client_id=$7) AND ($8=0 OR engagement_id=$8) 	AND ($9='' OR $9=CASE WHEN `+heldCondition+` THEN 'unknown' WHEN canceled THEN 'canceled' WHEN COALESCE((SELECT SUM(a.amount_minor) FROM finance_receipt_allocations a WHERE a.workspace_id=r.workspace_id AND a.receivable_id=r.id AND a.effective_on<=$10),0)+COALESCE((SELECT SUM(c.amount_minor) FROM finance_provider_collections c WHERE c.workspace_id=r.workspace_id AND c.receivable_id=r.id AND c.collected_on<=$10),0)>=r.amount_minor THEN 'paid' WHEN COALESCE((SELECT SUM(a.amount_minor) FROM finance_receipt_allocations a WHERE a.workspace_id=r.workspace_id AND a.receivable_id=r.id AND a.effective_on<=$10),0)+COALESCE((SELECT SUM(c.amount_minor) FROM finance_provider_collections c WHERE c.workspace_id=r.workspace_id AND c.receivable_id=r.id AND c.collected_on<=$10),0)>0 THEN 'partial' WHEN due_on<>'' AND due_on=$10 THEN 'due' WHEN due_on<>'' AND due_on<$10 THEN 'overdue' ELSE 'open' END) ORDER BY id DESC LIMIT 51 OFFSET $11`, args...)
+	applied := `COALESCE((SELECT SUM(a.amount_minor) FROM finance_receipt_allocations a WHERE a.workspace_id=r.workspace_id AND a.receivable_id=r.id AND a.effective_on<=$10),0)+COALESCE((SELECT SUM(c.amount_minor) FROM finance_provider_collections c WHERE c.workspace_id=r.workspace_id AND c.receivable_id=r.id AND c.collected_on<=$10),0)-COALESCE((SELECT SUM(f.amount_minor) FROM finance_provider_refunds f JOIN finance_provider_collections c ON c.workspace_id=f.workspace_id AND c.id=f.collection_id WHERE c.workspace_id=r.workspace_id AND c.receivable_id=r.id AND f.effective_on<=$10),0)`
+	rows, err := tx.QueryContext(ctx, `SELECT `+receivableFields+` FROM finance_receivables r WHERE r.workspace_id=$1 AND `+receivableVisible+` AND `+receivableTransactionsVisible+` AND ($7=0 OR client_id=$7) AND ($8=0 OR engagement_id=$8) AND ($9='' OR $9=CASE WHEN `+heldCondition+` THEN 'unknown' WHEN canceled THEN 'canceled' WHEN `+applied+`>=r.amount_minor THEN 'paid' WHEN `+applied+`>0 THEN 'partial' WHEN due_on<>'' AND due_on=$10 THEN 'due' WHEN due_on<>'' AND due_on<$10 THEN 'overdue' ELSE 'open' END) ORDER BY id DESC LIMIT 51 OFFSET $11`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -704,7 +714,7 @@ func (s *Service) ResolveReceivableCorrectionDate(ctx context.Context, actor ide
 		return ErrInvalidInput
 	}
 	var allocated int64
-	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(running),0) FROM (SELECT effective_on, SUM(amount) OVER (ORDER BY effective_on) AS running FROM (SELECT effective_on, SUM(amount_minor) AS amount FROM (SELECT effective_on, amount_minor FROM finance_receipt_allocations WHERE workspace_id=$1 AND receivable_id=$2 UNION ALL SELECT collected_on, amount_minor FROM finance_provider_collections WHERE workspace_id=$1 AND receivable_id=$2) allocations GROUP BY effective_on UNION ALL SELECT $3, 0) dates) balances WHERE effective_on >= $3 AND ($4='' OR effective_on<$4)`, workspace, id, date, next.String).Scan(&allocated); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(running),0) FROM (SELECT effective_on, SUM(amount) OVER (ORDER BY effective_on) AS running FROM (SELECT effective_on, SUM(amount_minor) AS amount FROM (SELECT effective_on, amount_minor FROM finance_receipt_allocations WHERE workspace_id=$1 AND receivable_id=$2 UNION ALL SELECT collected_on, amount_minor FROM finance_provider_collections WHERE workspace_id=$1 AND receivable_id=$2 UNION ALL SELECT f.effective_on, -f.amount_minor FROM finance_provider_refunds f JOIN finance_provider_collections c ON c.workspace_id=f.workspace_id AND c.id=f.collection_id WHERE c.workspace_id=$1 AND c.receivable_id=$2) allocations GROUP BY effective_on UNION ALL SELECT $3, 0) dates) balances WHERE effective_on >= $3 AND ($4='' OR effective_on<$4)`, workspace, id, date, next.String).Scan(&allocated); err != nil {
 		return err
 	}
 	if amount < allocated || canceled && allocated != 0 {
@@ -825,7 +835,7 @@ func (s *Service) correctReceivable(ctx context.Context, actor identity.Principa
 		return Receivable{}, ErrInvalidInput
 	}
 	var allocated int64
-	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(running),0) FROM (SELECT effective_on, SUM(amount) OVER (ORDER BY effective_on) AS running FROM (SELECT effective_on, SUM(amount_minor) AS amount FROM (SELECT effective_on, amount_minor FROM finance_receipt_allocations WHERE workspace_id=$1 AND receivable_id=$2 UNION ALL SELECT collected_on, amount_minor FROM finance_provider_collections WHERE workspace_id=$1 AND receivable_id=$2) allocations GROUP BY effective_on UNION ALL SELECT $3, 0) dates) balances WHERE effective_on >= $3`, workspace, id, input.CorrectionOn).Scan(&allocated); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(running),0) FROM (SELECT effective_on, SUM(amount) OVER (ORDER BY effective_on) AS running FROM (SELECT effective_on, SUM(amount_minor) AS amount FROM (SELECT effective_on, amount_minor FROM finance_receipt_allocations WHERE workspace_id=$1 AND receivable_id=$2 UNION ALL SELECT collected_on, amount_minor FROM finance_provider_collections WHERE workspace_id=$1 AND receivable_id=$2 UNION ALL SELECT f.effective_on, -f.amount_minor FROM finance_provider_refunds f JOIN finance_provider_collections c ON c.workspace_id=f.workspace_id AND c.id=f.collection_id WHERE c.workspace_id=$1 AND c.receivable_id=$2) allocations GROUP BY effective_on UNION ALL SELECT $3, 0) dates) balances WHERE effective_on >= $3`, workspace, id, input.CorrectionOn).Scan(&allocated); err != nil {
 		return Receivable{}, err
 	}
 	var hasAllocations bool

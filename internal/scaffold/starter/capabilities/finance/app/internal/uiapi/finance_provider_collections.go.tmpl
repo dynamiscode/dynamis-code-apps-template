@@ -118,7 +118,32 @@ func (h *Handler) providerCollections(w http.ResponseWriter, r *http.Request) {
 		if item.SettlementID != nil {
 			settlement = strconv.FormatInt(*item.SettlementID, 10)
 		}
-		views = append(views, map[string]any{"id": strconv.FormatInt(item.ID, 10), "receivableId": item.ReceivableID.String(), "amount": transactions.FormatAmount(item.AmountMinor, item.Currency, locale), "amountMinor": strconv.FormatInt(item.AmountMinor, 10), "currency": item.Currency, "collectedOn": item.CollectedOn, "provider": item.Provider, "providerReference": item.ProviderReference, "providerAccount": item.ProviderAccount, "providerEnvironment": item.ProviderEnvironment, "providerObjectType": item.ProviderObjectType, "reason": item.Reason, "settlementId": settlement, "reconciliationRequired": item.ReconciliationRequired, "createdAt": item.CreatedAt})
+		view := map[string]any{"id": strconv.FormatInt(item.ID, 10), "receivableId": item.ReceivableID.String(), "amount": transactions.FormatAmount(item.AmountMinor, item.Currency, locale), "amountMinor": strconv.FormatInt(item.AmountMinor, 10), "currency": item.Currency, "collectedOn": item.CollectedOn, "provider": item.Provider, "providerReference": item.ProviderReference, "providerAccount": item.ProviderAccount, "providerEnvironment": item.ProviderEnvironment, "providerObjectType": item.ProviderObjectType, "reason": item.Reason, "settlementId": settlement, "reconciliationRequired": item.ReconciliationRequired, "createdAt": item.CreatedAt}
+		if item.SettlementID == nil && !item.ReconciliationRequired {
+			if refundService, ok := h.receivables.(providerRefundService); ok {
+				refunds, err := refundService.ListProviderRefunds(r.Context(), actor, workspace, item.ID)
+				if errors.Is(err, finance.ErrConflict) {
+					view["reconciliationRequired"] = true
+					views = append(views, view)
+					continue
+				}
+				if err != nil {
+					h.receivableError(w, r, err)
+					return
+				}
+				remaining := item.AmountMinor
+				for _, refund := range refunds {
+					if refund.Currency != item.Currency || refund.AmountMinor < 0 || refund.AmountMinor > remaining {
+						h.receivableError(w, r, finance.ErrConflict)
+						return
+					}
+					remaining -= refund.AmountMinor
+				}
+				view["inTransit"] = transactions.FormatAmount(remaining, item.Currency, locale)
+				view["inTransitMinor"] = strconv.FormatInt(remaining, 10)
+			}
+		}
+		views = append(views, view)
 	}
 	nextCursor := ""
 	if len(items) == 100 && len(r.URL.Query()["id"]) == 0 {
@@ -126,7 +151,7 @@ func (h *Handler) providerCollections(w http.ResponseWriter, r *http.Request) {
 	}
 	_, updateErr := h.identity.Authorize(r.Context(), session.UserID, workspace, "finance_accounts:update")
 	_, createErr := h.identity.Authorize(r.Context(), session.UserID, workspace, "transactions:create")
-	writeJSON(w, http.StatusOK, map[string]any{"collections": views, "canIdentify": updateErr == nil, "canSettle": updateErr == nil && createErr == nil, "canAttest": updateErr == nil && (actor.Role == identity.Owner || actor.Role == identity.Admin), "nextCursor": nextCursor})
+	writeJSON(w, http.StatusOK, map[string]any{"collections": views, "canIdentify": updateErr == nil, "canSettle": updateErr == nil && createErr == nil, "canRefund": updateErr == nil && createErr == nil && (actor.Role == identity.Owner || actor.Role == identity.Admin), "canAttest": updateErr == nil && (actor.Role == identity.Owner || actor.Role == identity.Admin), "nextCursor": nextCursor})
 }
 
 func (h *Handler) identifyProviderCollection(w http.ResponseWriter, r *http.Request) {
@@ -331,6 +356,11 @@ func (h *Handler) previewProviderSettlement(w http.ResponseWriter, r *http.Reque
 		return a + b, true
 	}
 	var gross, fee, adjustment int64
+	refundService, ok := h.receivables.(providerRefundService)
+	if !ok {
+		h.receivableError(w, r, identity.ErrNotFound)
+		return
+	}
 	for _, c := range collections {
 		if c.ReconciliationRequired {
 			h.receivableError(w, r, finance.ErrConflict)
@@ -340,8 +370,21 @@ func (h *Handler) previewProviderSettlement(w http.ResponseWriter, r *http.Reque
 			h.receivableError(w, r, finance.ErrInvalidInput)
 			return
 		}
+		refunds, err := refundService.ListProviderRefunds(r.Context(), actor, workspace, c.ID)
+		if err != nil {
+			h.receivableError(w, r, err)
+			return
+		}
+		remaining := c.AmountMinor
+		for _, refund := range refunds {
+			if refund.Currency != c.Currency || refund.AmountMinor < 0 || refund.AmountMinor > remaining {
+				h.receivableError(w, r, finance.ErrConflict)
+				return
+			}
+			remaining -= refund.AmountMinor
+		}
 		var valid bool
-		gross, valid = add(gross, c.AmountMinor)
+		gross, valid = add(gross, remaining)
 		if !valid {
 			h.receivableError(w, r, finance.ErrInvalidInput)
 			return
