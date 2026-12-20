@@ -160,7 +160,7 @@ func (h *Handler) providerCollections(w http.ResponseWriter, r *http.Request) {
 				remaining := item.AmountMinor
 				for _, refund := range refunds {
 					if refund.Currency != item.Currency || refund.AmountMinor < 0 || refund.AmountMinor > remaining {
-						h.receivableError(w, r, finance.ErrReconciliationRequired)
+						h.receivableError(w, r, finance.ErrConflict)
 						return
 					}
 					remaining -= refund.AmountMinor

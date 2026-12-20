@@ -80,26 +80,39 @@ func (s *Service) ListCollectionAttestations(ctx context.Context, actor identity
 	if err != nil {
 		return nil, err
 	}
-	result := []CollectionAttestation{}
+	type attestationRecord struct {
+		item   CollectionAttestation
+		fileID sql.NullInt64
+	}
+	records := []attestationRecord{}
 	for rows.Next() {
-		var item CollectionAttestation
-		var fileID sql.NullInt64
-		if err = rows.Scan(&item.ID, &item.CollectionID, &item.AmountMinor, &item.EvidenceReference, &item.Reason, &fileID, &item.CreatedBy, &item.CreatedAt); err != nil {
+		var record attestationRecord
+		if err = rows.Scan(&record.item.ID, &record.item.CollectionID, &record.item.AmountMinor, &record.item.EvidenceReference, &record.item.Reason, &record.fileID, &record.item.CreatedBy, &record.item.CreatedAt); err != nil {
 			rows.Close()
 			return nil, err
 		}
-		item.Currency = collection.Currency
-		if fileID.Valid {
-			available, statusErr := s.cardEvidenceStatus(ctx, tx, actor, workspace, fileID.Int64)
+		record.item.Currency = collection.Currency
+		records = append(records, record)
+	}
+	if err = rows.Err(); err != nil {
+		rows.Close()
+		return nil, err
+	}
+	if err = rows.Close(); err != nil {
+		return nil, err
+	}
+	result := make([]CollectionAttestation, 0, len(records))
+	for _, record := range records {
+		item := record.item
+		if record.fileID.Valid {
+			available, statusErr := s.cardEvidenceStatus(ctx, tx, actor, workspace, record.fileID.Int64)
 			if statusErr != nil {
-				rows.Close()
 				return nil, statusErr
 			}
 			item.EvidenceAvailable = &available
 			if available {
-				file, fileErr := evidenceFileDetails(ctx, tx, workspace, fileID.Int64)
+				file, fileErr := evidenceFileDetails(ctx, tx, workspace, record.fileID.Int64)
 				if fileErr != nil {
-					rows.Close()
 					return nil, fileErr
 				}
 				if file != nil {
@@ -112,13 +125,6 @@ func (s *Service) ListCollectionAttestations(ctx context.Context, actor identity
 			}
 		}
 		result = append(result, item)
-	}
-	if err = rows.Err(); err != nil {
-		rows.Close()
-		return nil, err
-	}
-	if err = rows.Close(); err != nil {
-		return nil, err
 	}
 	if err = tx.Commit(); err != nil {
 		return nil, err
