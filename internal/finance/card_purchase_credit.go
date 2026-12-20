@@ -227,12 +227,7 @@ func (s *Service) cardPurchaseCredit(ctx context.Context, actor identity.Princip
 		return CardPurchaseCreditPreview{}, CardPurchaseCredit{}, err
 	}
 	if status == "applied" {
-		if err = validateCardPurchaseTimeline(ctx, tx, workspace, cardID); errors.Is(err, ErrConflict) {
-			if _, err = tx.ExecContext(ctx, `UPDATE finance_card_payable_credits SET status='pending_review' WHERE workspace_id=$1 AND id=$2`, workspace, creditID); err != nil {
-				return CardPurchaseCreditPreview{}, CardPurchaseCredit{}, err
-			}
-			status = "pending_review"
-		} else if err != nil {
+		if err = validateCardPurchaseTimeline(ctx, tx, workspace, cardID); err != nil {
 			return CardPurchaseCreditPreview{}, CardPurchaseCredit{}, err
 		}
 	}
@@ -307,25 +302,29 @@ func cardCreditCapacity(ctx context.Context, tx *sql.Tx, workspace identity.Work
 	var day string
 	var minimum int64
 	hasMinimum := false
+	validate := func() error {
+		if !total.IsInt64() || total.Sign() < 0 {
+			return ErrConflict
+		}
+		return nil
+	}
+	record := func() error {
+		if err = validate(); err != nil {
+			return err
+		}
+		value := total.Int64()
+		if !hasMinimum || value < minimum {
+			minimum, hasMinimum = value, true
+		}
+		return nil
+	}
 	flush := func() error {
 		if day == "" {
 			return nil
 		}
 		total.Add(total, dayTotal)
 		dayTotal.SetInt64(0)
-		if !total.IsInt64() {
-			return ErrConflict
-		}
-		if total.Sign() < 0 {
-			return ErrConflict
-		}
-		if day >= effectiveOn {
-			value := total.Int64()
-			if !hasMinimum || value < minimum {
-				minimum, hasMinimum = value, true
-			}
-		}
-		return nil
+		return validate()
 	}
 	for rows.Next() {
 		var date string
@@ -333,9 +332,21 @@ func cardCreditCapacity(ctx context.Context, tx *sql.Tx, workspace identity.Work
 		if err = rows.Scan(&date, &amount); err != nil {
 			return 0, err
 		}
-		if day != "" && date != day {
+		if day == "" {
+			if date > effectiveOn {
+				if err = record(); err != nil {
+					return 0, err
+				}
+			}
+		} else if date != day {
+			previous := day
 			if err = flush(); err != nil {
 				return 0, err
+			}
+			if previous >= effectiveOn || date > effectiveOn {
+				if err = record(); err != nil {
+					return 0, err
+				}
 			}
 		}
 		day = date
@@ -344,15 +355,18 @@ func cardCreditCapacity(ctx context.Context, tx *sql.Tx, workspace identity.Work
 	if err = rows.Err(); err != nil {
 		return 0, err
 	}
-	if err = flush(); err != nil {
+	if day != "" {
+		if err = flush(); err != nil {
+			return 0, err
+		}
+		if day >= effectiveOn {
+			if err = record(); err != nil {
+				return 0, err
+			}
+		}
+	}
+	if err = record(); err != nil {
 		return 0, err
-	}
-	if !total.IsInt64() || total.Sign() < 0 {
-		return 0, ErrConflict
-	}
-	final := total.Int64()
-	if !hasMinimum || final < minimum {
-		minimum = final
 	}
 	return minimum, nil
 }

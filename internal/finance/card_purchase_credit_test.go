@@ -365,3 +365,122 @@ func testCardPurchaseCredit(t *testing.T, db *sql.DB, driver config.DatabaseDriv
 		t.Fatalf("inventory-linked credit mutated card: %+v %v", cardNow, err)
 	}
 }
+
+func TestCardPurchaseCreditCapacitySQLite(t *testing.T) {
+	ctx := context.Background()
+	db, err := database.Open(ctx, config.Database{Driver: config.SQLite, SQLitePath: ":memory:", MaxOpenConns: 1, MaxIdleConns: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err = database.Migrate(ctx, db, config.SQLite); err != nil {
+		t.Fatal(err)
+	}
+	testCardPurchaseCreditCapacity(t, db, config.SQLite)
+}
+
+func TestCardPurchaseCreditCapacityPostgres(t *testing.T) {
+	testCardPurchaseCreditCapacity(t, testdb.Postgres(t), config.Postgres)
+}
+
+func testCardPurchaseCreditCapacity(t *testing.T, db *sql.DB, driver config.DatabaseDriver) {
+	t.Helper()
+	ctx := context.Background()
+	auth, err := identity.NewService(db, driver)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner, err := auth.BootstrapFirstOwner(ctx, identity.BootstrapInput{Email: "card-credit-capacity@example.com", Password: "long-enough-password", WorkspaceName: "Card credit capacity"}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	actor, err := auth.Authorize(ctx, owner.UserID, owner.WorkspaceID, identity.ResourcesWrite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := NewService(db, auth)
+	supplier, err := s.CreateSupplier(ctx, actor, owner.WorkspaceID, SupplierInput{Name: "Capacity supplier"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	category, err := transactions.NewService(db, auth).ChangeCategory(ctx, actor, owner.WorkspaceID, 0, "Capacity supplies", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	createBill := func(amount, key string) Payable {
+		t.Helper()
+		bill, err := s.CreatePayable(ctx, actor, owner.WorkspaceID, PayableInput{SupplierID: supplier.ID, Amount: amount, Currency: "USD", Locale: "en", EffectiveOn: "2021-01-01", DueOn: "2021-01-31", Reason: "Historical bill", CategoryID: category.ID.String(), OperationKey: key})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return bill
+	}
+	card, err := s.CreateCard(ctx, actor, owner.WorkspaceID, CardCreateInput{Name: "Capacity card", Currency: "USD", Amount: "10.00", Locale: "en", OpeningOn: "2020-01-01", Reference: "Capacity opening", Reason: "Opening", Attested: true, OperationKey: "capacity-card"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	bill1 := createBill("100.00", "capacity-bill-1")
+	bill2 := createBill("50.00", "capacity-bill-2")
+	purchase := func(payableID int64, expectedOutstanding, amount, effectiveOn, reference, operationKey string) int64 {
+		t.Helper()
+		current, _, err := s.GetCard(ctx, actor, owner.WorkspaceID, card.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = s.PurchasePayableWithCard(ctx, actor, owner.WorkspaceID, CardPayablePurchaseInput{PayableID: payableID, CardID: card.ID, Amount: amount, Currency: "USD", Locale: "en", EffectiveOn: effectiveOn, Reference: reference, Reason: "Historical purchase", OperationKey: operationKey, ExpectedOutstandingMinor: expectedOutstanding, ExpectedCardRevision: current.Revision}); err != nil {
+			t.Fatalf("purchase %s: %v", reference, err)
+		}
+		var id int64
+		if err = db.QueryRowContext(ctx, `SELECT id FROM finance_card_payable_purchases WHERE workspace_id=$1 AND reference=$2`, owner.WorkspaceID, reference).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	purchase1 := purchase(bill1.ID, "10000", "60.00", "2021-02-01", "capacity-purchase-1", "capacity-purchase-1")
+	account, err := s.Create(ctx, actor, owner.WorkspaceID, CreateInput{Name: "Capacity bank", Currency: "USD", OpeningAmount: "100.00", Locale: "en", OpeningOn: "2020-01-01", OpeningReference: "Bank opening", OperationKey: "capacity-bank"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	current, _, err := s.GetCard(ctx, actor, owner.WorkspaceID, card.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.PayCard(ctx, actor, owner.WorkspaceID, card.ID, CardPaymentInput{AccountID: int64(account.ID), Amount: "50.00", Locale: "en", EffectiveOn: "2021-02-20", Reference: "Capacity payment", Reason: "Historical payment", OperationKey: "capacity-payment", ExpectedAccountBalanceMinor: "10000", ExpectedAccountRevision: strconv.FormatInt(account.Revision, 10), Revision: current.Revision}); err != nil {
+		t.Fatal(err)
+	}
+	purchase(bill2.ID, "5000", "20.00", "2021-03-01", "capacity-purchase-2", "capacity-purchase-2")
+	current, _, err = s.GetCard(ctx, actor, owner.WorkspaceID, card.ID)
+	if err != nil || current.CurrentLiabilityMinor != 4000 {
+		t.Fatalf("card before capacity credits: %+v %v", current, err)
+	}
+	overInput := CardPurchaseCreditInput{Amount: "30.00", Locale: "en", EffectiveOn: "2021-02-25", Reference: "CN-CAPACITY-OVER", Reason: "Historical credit", OperationKey: "capacity-credit-over", ExpectedCreditableMinor: "6000", ExpectedCardRevision: current.Revision}
+	overPreview, err := s.PreviewCardPurchaseCredit(ctx, actor, owner.WorkspaceID, bill1.ID, purchase1, overInput)
+	if err != nil || overPreview.Status != "pending_review" || overPreview.CreditableBeforeMinor != 6000 || overPreview.CreditableAfterMinor != 3000 || overPreview.CardBeforeMinor != 4000 || overPreview.CardAfterMinor != 4000 || overPreview.ExpenseReductionMinor != 0 {
+		t.Fatalf("over-capacity preview did not hold before positive event: %+v %v", overPreview, err)
+	}
+	overHeld, err := s.CreditCardPurchase(ctx, actor, owner.WorkspaceID, bill1.ID, purchase1, overInput)
+	if err != nil || overHeld.Status != overPreview.Status || overHeld.CreditableAfterMinor != overPreview.CreditableAfterMinor {
+		t.Fatalf("over-capacity commit diverged from preview: %+v %+v %v", overHeld, overPreview, err)
+	}
+	current, _, err = s.GetCard(ctx, actor, owner.WorkspaceID, card.ID)
+	if err != nil || current.CurrentLiabilityMinor != 4000 {
+		t.Fatalf("held capacity credit mutated card: %+v %v", current, err)
+	}
+	var recordedStatus string
+	if err = db.QueryRowContext(ctx, `SELECT status FROM finance_card_payable_credits WHERE workspace_id=$1 AND reference=$2`, owner.WorkspaceID, overInput.Reference).Scan(&recordedStatus); err != nil || recordedStatus != "pending_review" {
+		t.Fatalf("held capacity credit status: %q %v", recordedStatus, err)
+	}
+	exactInput := CardPurchaseCreditInput{Amount: "20.00", Locale: "en", EffectiveOn: "2021-02-25", Reference: "CN-CAPACITY-EXACT", Reason: "Historical credit", OperationKey: "capacity-credit-exact", ExpectedCreditableMinor: "3000", ExpectedCardRevision: current.Revision}
+	exactPreview, err := s.PreviewCardPurchaseCredit(ctx, actor, owner.WorkspaceID, bill1.ID, purchase1, exactInput)
+	if err != nil || exactPreview.Status != "applied" || exactPreview.CreditableBeforeMinor != 3000 || exactPreview.CreditableAfterMinor != 1000 || exactPreview.CardBeforeMinor != 4000 || exactPreview.CardAfterMinor != 2000 || exactPreview.ExpenseReductionMinor != 2000 {
+		t.Fatalf("exact-capacity preview: %+v %v", exactPreview, err)
+	}
+	exactApplied, err := s.CreditCardPurchase(ctx, actor, owner.WorkspaceID, bill1.ID, purchase1, exactInput)
+	if err != nil || exactApplied.Status != exactPreview.Status || exactApplied.CreditableAfterMinor != exactPreview.CreditableAfterMinor {
+		t.Fatalf("exact-capacity commit diverged from preview: %+v %+v %v", exactApplied, exactPreview, err)
+	}
+	current, _, err = s.GetCard(ctx, actor, owner.WorkspaceID, card.ID)
+	if err != nil || current.CurrentLiabilityMinor != 2000 {
+		t.Fatalf("card after exact-capacity credit: %+v %v", current, err)
+	}
+}
