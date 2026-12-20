@@ -69,10 +69,6 @@ func (s *Service) CurrentInventoryReport(ctx context.Context, actor identity.Pri
 			rows.Close()
 			return reporting.Table{}, err
 		}
-		if err = tx.QueryRowContext(ctx, `SELECT COALESCE(SUM(quantity),0) FROM inventory_movements WHERE workspace_id=$1 AND entry_id=$2 AND effective_on<=$3`, workspace, item.entryID, day).Scan(&item.quantity); err != nil {
-			rows.Close()
-			return reporting.Table{}, err
-		}
 		stocks = append(stocks, item)
 	}
 	if err = rows.Err(); err != nil {
@@ -100,6 +96,9 @@ func (s *Service) CurrentInventoryReport(ctx context.Context, actor identity.Pri
 	}
 	var allRows [][]string
 	for _, item := range stocks {
+		if err = tx.QueryRowContext(ctx, `SELECT COALESCE(SUM(quantity),0) FROM inventory_movements WHERE workspace_id=$1 AND entry_id=$2 AND effective_on<=$3`, workspace, item.entryID, day).Scan(&item.quantity); err != nil {
+			return reporting.Table{}, err
+		}
 		thresholdText := ""
 		lowStock := ""
 		if item.threshold != nil {

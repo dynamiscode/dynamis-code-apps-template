@@ -2,6 +2,7 @@ package uiapi
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -12,6 +13,8 @@ import (
 
 	"example.com/dynamis-code/apps-template/internal/finance"
 	"example.com/dynamis-code/apps-template/internal/identity"
+	"example.com/dynamis-code/apps-template/internal/platform/config"
+	"example.com/dynamis-code/apps-template/internal/platform/testdb"
 	"example.com/dynamis-code/apps-template/internal/reporting"
 	"example.com/dynamis-code/apps-template/internal/transactions"
 )
@@ -30,8 +33,22 @@ func financeReportGet(handler http.Handler, path, credential, secret string) *ht
 }
 
 func TestFinanceReportRESTAndCSV(t *testing.T) {
-	ctx := context.Background()
 	auth, db := testIdentity(t)
+	testFinanceReportRESTAndCSV(t, auth, db)
+}
+
+func TestFinanceReportRESTAndCSVPostgres(t *testing.T) {
+	db := testdb.Postgres(t)
+	auth, err := identity.NewService(db, config.Postgres)
+	if err != nil {
+		t.Fatal(err)
+	}
+	testFinanceReportRESTAndCSV(t, auth, db)
+}
+
+func testFinanceReportRESTAndCSV(t *testing.T, auth *identity.Service, db *sql.DB) {
+	t.Helper()
+	ctx := context.Background()
 	owner, err := auth.BootstrapFirstOwner(ctx, identity.BootstrapInput{Email: "report-rest@example.com", Password: "long-enough-password", WorkspaceName: "Reports"}, identity.AuditContext{})
 	if err != nil {
 		t.Fatal(err)
@@ -115,6 +132,23 @@ func TestFinanceReportRESTAndCSV(t *testing.T) {
 	if response = financeReportGet(handler, base+"/supplier-bills", "wrong-secret", session.Secret); response.Code != http.StatusUnauthorized {
 		t.Fatalf("bad credential: %d %s", response.Code, response.Body.String())
 	}
+	var deniedUser int64
+	if err = db.QueryRowContext(ctx, `INSERT INTO users(email,password_hash,created_at) SELECT 'report-rest-denied@example.com',password_hash,created_at FROM users WHERE id=$1 RETURNING id`, owner.UserID).Scan(&deniedUser); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.ExecContext(ctx, `INSERT INTO workspace_members(workspace_id,user_id,role,created_at) VALUES($1,$2,'viewer','2021-01-01')`, owner.WorkspaceID, deniedUser); err != nil {
+		t.Fatal(err)
+	}
+	deniedSession, err := auth.CreateSession(ctx, identity.UserID(deniedUser), "local", "", time.Hour, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if response = financeReportGet(handler, base+"/supplier-bills", "service-secret", deniedSession.Secret); response.Code != http.StatusForbidden {
+		t.Fatalf("denied report: %d %s", response.Code, response.Body.String())
+	}
+	if response = financeReportGet(handler, base+"/supplier-bills/export", "service-secret", deniedSession.Secret); response.Code != http.StatusForbidden {
+		t.Fatalf("denied export: %d %s", response.Code, response.Body.String())
+	}
 }
 
 type inventoryReportTestService struct {
@@ -128,7 +162,40 @@ func (s *inventoryReportTestService) CurrentInventoryReport(context.Context, ide
 }
 
 func TestInventoryReportRESTAndCSV(t *testing.T) {
-	f := newCatalogFixture(t)
+	testInventoryReportRESTAndCSV(t, newCatalogFixture(t))
+}
+
+func TestInventoryReportRESTAndCSVPostgres(t *testing.T) {
+	db := testdb.Postgres(t)
+	auth, err := identity.NewService(db, config.Postgres)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	owner, err := auth.BootstrapFirstOwner(ctx, identity.BootstrapInput{Email: "inventory-report-rest@example.com", Password: "long-enough-password", WorkspaceName: "Inventory Reports"}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, err := auth.CreateSession(ctx, owner.UserID, "local", "", time.Hour, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var viewerID identity.UserID
+	if err = db.QueryRowContext(ctx, `INSERT INTO users(email,created_at) VALUES($1,$2) RETURNING id`, "inventory-report-viewer@example.com", time.Now().UTC().Format(time.RFC3339Nano)).Scan(&viewerID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.ExecContext(ctx, `INSERT INTO workspace_members(workspace_id,user_id,role,created_at) VALUES($1,$2,$3,$4)`, owner.WorkspaceID, viewerID, identity.Viewer, time.Now().UTC().Format(time.RFC3339Nano)); err != nil {
+		t.Fatal(err)
+	}
+	viewerSession, err := auth.CreateSession(ctx, viewerID, "local", "", time.Hour, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	testInventoryReportRESTAndCSV(t, catalogFixture{auth: auth, db: db, owner: owner, secret: session.Secret, csrf: session.CSRFSecret, viewerSecret: viewerSession.Secret})
+}
+
+func testInventoryReportRESTAndCSV(t *testing.T, f catalogFixture) {
+	t.Helper()
 	table := reporting.Table{
 		Report: "current-inventory", Title: "Current inventory", Role: "owner", Scope: "Current inventory · Current stock",
 		Columns: []reporting.Column{{Key: "entryId", Kind: reporting.Identifier}, {Key: "quantity", Kind: reporting.Number}, {Key: "name", Kind: reporting.Text}},
@@ -136,8 +203,6 @@ func TestInventoryReportRESTAndCSV(t *testing.T) {
 	}
 	service := &inventoryReportTestService{table: table}
 	f.handler = New(f.auth, "service-secret", "https://app.example", WithInventory(service))
-	path := f.path("/_internal/dummy")
-	_ = path
 	base := fmt.Sprintf("/workspaces/%d/finance/reports/current-inventory", f.owner.WorkspaceID)
 	response := f.request(http.MethodGet, base, "", f.secret, "")
 	if response.Code != http.StatusOK {
@@ -149,6 +214,14 @@ func TestInventoryReportRESTAndCSV(t *testing.T) {
 	export := f.request(http.MethodGet, base+"/export", "", f.secret, "")
 	if export.Code != http.StatusOK || !strings.Contains(export.Body.String(), "'=Item") || !strings.Contains(export.Body.String(), "3") {
 		t.Fatalf("inventory CSV: %d %s headers=%v", export.Code, export.Body.String(), export.Header())
+	}
+	deniedViewer := f.request(http.MethodGet, base, "", f.viewerSecret, "")
+	if deniedViewer.Code != http.StatusForbidden {
+		t.Fatalf("denied viewer inventory report: %d %s", deniedViewer.Code, deniedViewer.Body.String())
+	}
+	deniedExport := f.request(http.MethodGet, base+"/export", "", f.viewerSecret, "")
+	if deniedExport.Code != http.StatusForbidden {
+		t.Fatalf("denied viewer inventory export: %d %s", deniedExport.Code, deniedExport.Body.String())
 	}
 	service.err = identity.ErrForbidden
 	denied := f.request(http.MethodGet, base, "", f.secret, "")

@@ -250,47 +250,22 @@ func (s *Service) paymentsReport(ctx context.Context, actor identity.Principal, 
 	if err != nil {
 		return reporting.Table{}, err
 	}
+	type receiptReportRecord struct {
+		id, receivableID, clientID                    int64
+		engagementID, correction                      sql.NullInt64
+		effectiveOn, createdAt, support, method, code string
+		amount                                        int64
+		account                                       AccountID
+		createdBy                                     identity.UserID
+	}
+	var receipts []receiptReportRecord
 	for receiptRows.Next() {
-		var id, receivableID, clientID int64
-		var engagementID, correction sql.NullInt64
-		var effectiveOn, createdAt, support, method, code string
-		var amount int64
-		var account AccountID
-		var createdBy identity.UserID
-		if err = receiptRows.Scan(&id, &effectiveOn, &receivableID, &amount, &correction, &createdAt, &account, &support, &method, &createdBy, &clientID, &engagementID, &code); err != nil {
+		var rec receiptReportRecord
+		if err = receiptRows.Scan(&rec.id, &rec.effectiveOn, &rec.receivableID, &rec.amount, &rec.correction, &rec.createdAt, &rec.account, &rec.support, &rec.method, &rec.createdBy, &rec.clientID, &rec.engagementID, &rec.code); err != nil {
 			receiptRows.Close()
 			return reporting.Table{}, err
 		}
-		if txPlanErr != nil || !txPlan.Allows(identity.ResourceAttributes{CreatedBy: createdBy}) {
-			continue
-		}
-		var engagement *int64
-		if engagementID.Valid {
-			value := engagementID.Int64
-			engagement = &value
-		}
-		visible, e := receivableRelatedVisible(ctx, tx, scope, clientID, engagement)
-		if e != nil {
-			receiptRows.Close()
-			return reporting.Table{}, e
-		}
-		if !visible {
-			continue
-		}
-		kind := "receipt"
-		if correction.Valid {
-			kind = "receipt_reversal"
-		}
-		amountText, e := reportMinor(precision, code, amount)
-		if e != nil {
-			receiptRows.Close()
-			return reporting.Table{}, e
-		}
-		rows = append(rows, paymentReportRow{date: effectiveOn, kind: kind, sourceID: ReceivableID(receivableID).String(), accountID: accountLabel(account), currency: code, amount: amountText, status: "recorded", reference: support, method: method, createdAt: createdAt, sortID: id})
-		if len(rows) > reporting.MaxRows {
-			receiptRows.Close()
-			return reporting.Table{}, reporting.ErrTooManyRows
-		}
+		receipts = append(receipts, rec)
 	}
 	if err = receiptRows.Err(); err != nil {
 		receiptRows.Close()
@@ -298,6 +273,35 @@ func (s *Service) paymentsReport(ctx context.Context, actor identity.Principal, 
 	}
 	if err = receiptRows.Close(); err != nil {
 		return reporting.Table{}, err
+	}
+	for _, rec := range receipts {
+		if txPlanErr != nil || !txPlan.Allows(identity.ResourceAttributes{CreatedBy: rec.createdBy}) {
+			continue
+		}
+		var engagement *int64
+		if rec.engagementID.Valid {
+			value := rec.engagementID.Int64
+			engagement = &value
+		}
+		visible, e := receivableRelatedVisible(ctx, tx, scope, rec.clientID, engagement)
+		if e != nil {
+			return reporting.Table{}, e
+		}
+		if !visible {
+			continue
+		}
+		kind := "receipt"
+		if rec.correction.Valid {
+			kind = "receipt_reversal"
+		}
+		amountText, e := reportMinor(precision, rec.code, rec.amount)
+		if e != nil {
+			return reporting.Table{}, e
+		}
+		rows = append(rows, paymentReportRow{date: rec.effectiveOn, kind: kind, sourceID: ReceivableID(rec.receivableID).String(), accountID: accountLabel(rec.account), currency: rec.code, amount: amountText, status: "recorded", reference: rec.support, method: rec.method, createdAt: rec.createdAt, sortID: rec.id})
+		if len(rows) > reporting.MaxRows {
+			return reporting.Table{}, reporting.ErrTooManyRows
+		}
 	}
 	// Provider collections, including settled ones, are one row each.
 	collectionRows, err := tx.QueryContext(ctx, `SELECT c.id,c.collected_on,c.receivable_id,c.amount_minor,c.currency,c.provider,c.provider_reference,c.settlement_id,c.created_by,c.created_at,COALESCE(s.account_id,0),r.client_id,r.engagement_id
@@ -309,55 +313,21 @@ func (s *Service) paymentsReport(ctx context.Context, actor identity.Principal, 
 	if err != nil {
 		return reporting.Table{}, err
 	}
+	type collectionReportRecord struct {
+		id, receivableID, settlementAccount, clientID     int64
+		engagementID, settlementID                        sql.NullInt64
+		collectedOn, code, provider, reference, createdAt string
+		amount                                            int64
+		createdBy                                         identity.UserID
+	}
+	var collections []collectionReportRecord
 	for collectionRows.Next() {
-		var id, receivableID, settlementAccount, clientID int64
-		var engagementID, settlementID sql.NullInt64
-		var collectedOn, code, provider, reference, createdAt string
-		var amount int64
-		var createdBy identity.UserID
-		if err = collectionRows.Scan(&id, &collectedOn, &receivableID, &amount, &code, &provider, &reference, &settlementID, &createdBy, &createdAt, &settlementAccount, &clientID, &engagementID); err != nil {
+		var rec collectionReportRecord
+		if err = collectionRows.Scan(&rec.id, &rec.collectedOn, &rec.receivableID, &rec.amount, &rec.code, &rec.provider, &rec.reference, &rec.settlementID, &rec.createdBy, &rec.createdAt, &rec.settlementAccount, &rec.clientID, &rec.engagementID); err != nil {
 			collectionRows.Close()
 			return reporting.Table{}, err
 		}
-		if !(allTransactions || (ownTransactions && createdBy == actor.UserID)) {
-			continue
-		}
-		var engagement *int64
-		if engagementID.Valid {
-			value := engagementID.Int64
-			engagement = &value
-		}
-		visible, e := receivableRelatedVisible(ctx, tx, scope, clientID, engagement)
-		if e != nil {
-			collectionRows.Close()
-			return reporting.Table{}, e
-		}
-		if !visible {
-			continue
-		}
-		if e = requireStripeCollectionEvidence(ctx, tx, workspace, ReceivableID(receivableID)); errors.Is(e, ErrConflict) {
-			collectionRows.Close()
-			return reporting.Table{}, ErrPositionUnresolved
-		} else if e != nil {
-			collectionRows.Close()
-			return reporting.Table{}, e
-		}
-		status := "in_transit"
-		account := AccountID(0)
-		if settlementID.Valid {
-			status = "settled"
-			account = AccountID(settlementAccount)
-		}
-		amountText, e := reportMinor(precision, code, amount)
-		if e != nil {
-			collectionRows.Close()
-			return reporting.Table{}, e
-		}
-		rows = append(rows, paymentReportRow{date: collectedOn, kind: "collection", sourceID: ReceivableID(receivableID).String(), accountID: accountLabel(account), currency: code, amount: amountText, status: status, reference: reference, method: provider, createdAt: createdAt, sortID: id})
-		if len(rows) > reporting.MaxRows {
-			collectionRows.Close()
-			return reporting.Table{}, reporting.ErrTooManyRows
-		}
+		collections = append(collections, rec)
 	}
 	if err = collectionRows.Err(); err != nil {
 		collectionRows.Close()
@@ -365,6 +335,42 @@ func (s *Service) paymentsReport(ctx context.Context, actor identity.Principal, 
 	}
 	if err = collectionRows.Close(); err != nil {
 		return reporting.Table{}, err
+	}
+	for _, rec := range collections {
+		if !(allTransactions || (ownTransactions && rec.createdBy == actor.UserID)) {
+			continue
+		}
+		var engagement *int64
+		if rec.engagementID.Valid {
+			value := rec.engagementID.Int64
+			engagement = &value
+		}
+		visible, e := receivableRelatedVisible(ctx, tx, scope, rec.clientID, engagement)
+		if e != nil {
+			return reporting.Table{}, e
+		}
+		if !visible {
+			continue
+		}
+		if e = requireStripeCollectionEvidence(ctx, tx, workspace, ReceivableID(rec.receivableID)); errors.Is(e, ErrConflict) {
+			return reporting.Table{}, ErrPositionUnresolved
+		} else if e != nil {
+			return reporting.Table{}, e
+		}
+		status := "in_transit"
+		account := AccountID(0)
+		if rec.settlementID.Valid {
+			status = "settled"
+			account = AccountID(rec.settlementAccount)
+		}
+		amountText, e := reportMinor(precision, rec.code, rec.amount)
+		if e != nil {
+			return reporting.Table{}, e
+		}
+		rows = append(rows, paymentReportRow{date: rec.collectedOn, kind: "collection", sourceID: ReceivableID(rec.receivableID).String(), accountID: accountLabel(account), currency: rec.code, amount: amountText, status: status, reference: rec.reference, method: rec.provider, createdAt: rec.createdAt, sortID: rec.id})
+		if len(rows) > reporting.MaxRows {
+			return reporting.Table{}, reporting.ErrTooManyRows
+		}
 	}
 	// Provider reversals are separate negative rows; they reduce transit or record an evidenced bank effect.
 	refundRows, err := tx.QueryContext(ctx, `SELECT f.id,f.effective_on,c.receivable_id,f.amount_minor,f.currency,f.reference,f.created_by,f.created_at,COALESCE(f.account_id,s.account_id,0),r.client_id,r.engagement_id
@@ -377,49 +383,21 @@ func (s *Service) paymentsReport(ctx context.Context, actor identity.Principal, 
 	if err != nil {
 		return reporting.Table{}, err
 	}
+	type refundReportRecord struct {
+		id, receivableID, settlementAccount, clientID int64
+		engagementID                                  sql.NullInt64
+		effectiveOn, code, reference, createdAt       string
+		amount                                        int64
+		createdBy                                     identity.UserID
+	}
+	var refunds []refundReportRecord
 	for refundRows.Next() {
-		var id, receivableID, settlementAccount, clientID int64
-		var engagementID sql.NullInt64
-		var effectiveOn, code, reference, createdAt string
-		var amount int64
-		var createdBy identity.UserID
-		if err = refundRows.Scan(&id, &effectiveOn, &receivableID, &amount, &code, &reference, &createdBy, &createdAt, &settlementAccount, &clientID, &engagementID); err != nil {
+		var rec refundReportRecord
+		if err = refundRows.Scan(&rec.id, &rec.effectiveOn, &rec.receivableID, &rec.amount, &rec.code, &rec.reference, &rec.createdBy, &rec.createdAt, &rec.settlementAccount, &rec.clientID, &rec.engagementID); err != nil {
 			refundRows.Close()
 			return reporting.Table{}, err
 		}
-		if txPlanErr != nil || !txPlan.Allows(identity.ResourceAttributes{CreatedBy: createdBy}) {
-			continue
-		}
-		var engagement *int64
-		if engagementID.Valid {
-			value := engagementID.Int64
-			engagement = &value
-		}
-		visible, e := receivableRelatedVisible(ctx, tx, scope, clientID, engagement)
-		if e != nil {
-			refundRows.Close()
-			return reporting.Table{}, e
-		}
-		if !visible {
-			continue
-		}
-		if e = requireStripeCollectionEvidence(ctx, tx, workspace, ReceivableID(receivableID)); errors.Is(e, ErrConflict) {
-			refundRows.Close()
-			return reporting.Table{}, ErrPositionUnresolved
-		} else if e != nil {
-			refundRows.Close()
-			return reporting.Table{}, e
-		}
-		amountText, e := reportMinor(precision, code, -amount)
-		if e != nil {
-			refundRows.Close()
-			return reporting.Table{}, e
-		}
-		rows = append(rows, paymentReportRow{date: effectiveOn, kind: "collection_reversal", sourceID: ReceivableID(receivableID).String(), accountID: accountLabel(AccountID(settlementAccount)), currency: code, amount: amountText, status: "recorded", reference: reference, method: "reversal", createdAt: createdAt, sortID: id})
-		if len(rows) > reporting.MaxRows {
-			refundRows.Close()
-			return reporting.Table{}, reporting.ErrTooManyRows
-		}
+		refunds = append(refunds, rec)
 	}
 	if err = refundRows.Err(); err != nil {
 		refundRows.Close()
@@ -427,6 +405,36 @@ func (s *Service) paymentsReport(ctx context.Context, actor identity.Principal, 
 	}
 	if err = refundRows.Close(); err != nil {
 		return reporting.Table{}, err
+	}
+	for _, rec := range refunds {
+		if txPlanErr != nil || !txPlan.Allows(identity.ResourceAttributes{CreatedBy: rec.createdBy}) {
+			continue
+		}
+		var engagement *int64
+		if rec.engagementID.Valid {
+			value := rec.engagementID.Int64
+			engagement = &value
+		}
+		visible, e := receivableRelatedVisible(ctx, tx, scope, rec.clientID, engagement)
+		if e != nil {
+			return reporting.Table{}, e
+		}
+		if !visible {
+			continue
+		}
+		if e = requireStripeCollectionEvidence(ctx, tx, workspace, ReceivableID(rec.receivableID)); errors.Is(e, ErrConflict) {
+			return reporting.Table{}, ErrPositionUnresolved
+		} else if e != nil {
+			return reporting.Table{}, e
+		}
+		amountText, e := reportMinor(precision, rec.code, -rec.amount)
+		if e != nil {
+			return reporting.Table{}, e
+		}
+		rows = append(rows, paymentReportRow{date: rec.effectiveOn, kind: "collection_reversal", sourceID: ReceivableID(rec.receivableID).String(), accountID: accountLabel(AccountID(rec.settlementAccount)), currency: rec.code, amount: amountText, status: "recorded", reference: rec.reference, method: "reversal", createdAt: rec.createdAt, sortID: rec.id})
+		if len(rows) > reporting.MaxRows {
+			return reporting.Table{}, reporting.ErrTooManyRows
+		}
 	}
 	orderRows := make([][]string, 0, len(rows))
 	for _, row := range rows {
@@ -769,52 +777,19 @@ func (s *Service) expensesReport(ctx context.Context, actor identity.Principal, 
 		return reporting.Table{}, err
 	}
 	cardVisibility := map[int64]bool{}
+	type cardExpenseRecord struct {
+		id, cardID, amount                                                int64
+		effectiveOn, adjustmentType, classification, categoryName, reason string
+		createdAt, cardName, code                                         string
+	}
+	var cardExpenses []cardExpenseRecord
 	for cardRows.Next() {
-		var id, cardID, amount int64
-		var effectiveOn, adjustmentType, classification, categoryName, reason, createdAt, cardName, code string
-		if err = cardRows.Scan(&id, &cardID, &effectiveOn, &amount, &adjustmentType, &classification, &categoryName, &reason, &createdAt, &cardName, &code); err != nil {
+		var rec cardExpenseRecord
+		if err = cardRows.Scan(&rec.id, &rec.cardID, &rec.effectiveOn, &rec.amount, &rec.adjustmentType, &rec.classification, &rec.categoryName, &rec.reason, &rec.createdAt, &rec.cardName, &rec.code); err != nil {
 			cardRows.Close()
 			return reporting.Table{}, err
 		}
-		visible, checked := cardVisibility[cardID]
-		if !checked {
-			visible = true
-			if e := s.cardPurchaseReadAccess(ctx, tx, actor, workspace, cardID); errors.Is(e, identity.ErrForbidden) {
-				visible = false
-			} else if e != nil {
-				cardRows.Close()
-				return reporting.Table{}, e
-			}
-			if visible {
-				if e := s.cardLiabilityRelatedAccess(ctx, tx, actor, workspace, cardID); errors.Is(e, identity.ErrForbidden) {
-					visible = false
-				} else if e != nil {
-					cardRows.Close()
-					return reporting.Table{}, e
-				}
-			}
-			cardVisibility[cardID] = visible
-		}
-		if !visible {
-			continue
-		}
-		supportValue := "unsupported"
-		if classification == "fixed" || classification == "variable" {
-			supportValue = "supported"
-		}
-		if support != "" && support != supportValue {
-			continue
-		}
-		amountText, e := reportMinor(precision, code, amount)
-		if e != nil {
-			cardRows.Close()
-			return reporting.Table{}, e
-		}
-		allRows = append(allRows, []string{effectiveOn, "card_interest_fee", strconv.FormatInt(cardID, 10), strconv.FormatInt(id, 10), cardName, categoryName, classification, supportValue, code, amountText, "recognized", adjustmentType, reason, createdAt})
-		if len(allRows) > reporting.MaxRows {
-			cardRows.Close()
-			return reporting.Table{}, reporting.ErrTooManyRows
-		}
+		cardExpenses = append(cardExpenses, rec)
 	}
 	if err = cardRows.Err(); err != nil {
 		cardRows.Close()
@@ -822,6 +797,43 @@ func (s *Service) expensesReport(ctx context.Context, actor identity.Principal, 
 	}
 	if err = cardRows.Close(); err != nil {
 		return reporting.Table{}, err
+	}
+	for _, rec := range cardExpenses {
+		visible, checked := cardVisibility[rec.cardID]
+		if !checked {
+			visible = true
+			if e := s.cardPurchaseReadAccess(ctx, tx, actor, workspace, rec.cardID); errors.Is(e, identity.ErrForbidden) {
+				visible = false
+			} else if e != nil {
+				return reporting.Table{}, e
+			}
+			if visible {
+				if e := s.cardLiabilityRelatedAccess(ctx, tx, actor, workspace, rec.cardID); errors.Is(e, identity.ErrForbidden) {
+					visible = false
+				} else if e != nil {
+					return reporting.Table{}, e
+				}
+			}
+			cardVisibility[rec.cardID] = visible
+		}
+		if !visible {
+			continue
+		}
+		supportValue := "unsupported"
+		if rec.classification == "fixed" || rec.classification == "variable" {
+			supportValue = "supported"
+		}
+		if support != "" && support != supportValue {
+			continue
+		}
+		amountText, e := reportMinor(precision, rec.code, rec.amount)
+		if e != nil {
+			return reporting.Table{}, e
+		}
+		allRows = append(allRows, []string{rec.effectiveOn, "card_interest_fee", strconv.FormatInt(rec.cardID, 10), strconv.FormatInt(rec.id, 10), rec.cardName, rec.categoryName, rec.classification, supportValue, rec.code, amountText, "recognized", rec.adjustmentType, rec.reason, rec.createdAt})
+		if len(allRows) > reporting.MaxRows {
+			return reporting.Table{}, reporting.ErrTooManyRows
+		}
 	}
 	sortExpenseRows(allRows, order)
 	columns := []reporting.Column{
