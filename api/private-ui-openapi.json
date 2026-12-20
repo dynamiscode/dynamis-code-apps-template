@@ -13,6 +13,36 @@
       }
     },
     "schemas": {
+      "InventoryConsumptionInput": {
+        "type": "object",
+        "required": ["quantity", "effectiveOn", "reason", "categoryId", "classification", "expectedRevision", "operationKey"],
+        "properties": {
+          "quantity": { "type": "integer", "format": "int64", "minimum": 1 },
+          "effectiveOn": { "type": "string", "format": "date" },
+          "reason": { "type": "string" },
+          "categoryId": { "type": "string" },
+          "classification": { "type": "string", "enum": ["fixed", "variable"] },
+          "expectedRevision": { "type": "integer", "format": "int64" },
+          "operationKey": { "type": "string" }
+        }
+      },
+      "InventoryConsumption": {
+        "type": "object",
+        "required": ["id", "entryId", "movementId", "quantity", "effectiveOn", "reason", "categoryId", "classification", "amounts", "stock"],
+        "properties": {
+          "id": { "type": "integer", "format": "int64" },
+          "entryId": { "type": "integer", "format": "int64" },
+          "movementId": { "type": "integer", "format": "int64" },
+          "correctionOf": { "type": "integer", "format": "int64" },
+          "quantity": { "type": "integer", "format": "int64" },
+          "effectiveOn": { "type": "string" },
+          "reason": { "type": "string" },
+          "categoryId": { "type": "string" },
+          "classification": { "type": "string" },
+          "amounts": { "type": "array", "items": { "type": "object", "required": ["currency", "amountMinor"], "properties": { "currency": { "type": "string" }, "amountMinor": { "type": "string" } } } },
+          "stock": { "type": "object", "required": ["unit", "quantity", "threshold", "revision"], "properties": { "unit": { "type": "string" }, "quantity": { "type": "integer", "format": "int64" }, "threshold": { "type": ["integer", "null"], "format": "int64" }, "revision": { "type": "integer", "format": "int64" } } }
+        }
+      },
       "InventoryLotSourceInput": {
         "type": "object",
         "required": ["movementId", "quantity"],
@@ -5320,6 +5350,7 @@
                             "name": { "type": "string" },
                             "sourceType": { "type": "string" },
                             "settlementId": { "type": "string" },
+                            "catalogEntryId": { "type": "string" },
                             "documentNumber": { "type": "string" },
                             "registeredMinor": { "type": "string", "pattern": "^-?[0-9]+$", "description": "Exact decimal integer minor units." },
                             "paidMinor": { "type": "string", "pattern": "^-?[0-9]+$", "description": "Exact decimal integer minor units." },
@@ -20167,6 +20198,76 @@
         ]
       }
     },
+    "/workspaces/{workspaceId}/catalog/{entryId}/stock/consumptions": {
+      "get": {
+        "operationId": "listInventoryConsumptions",
+        "parameters": [
+          { "in": "path", "name": "workspaceId", "required": true, "schema": { "type": "string" } },
+          { "in": "path", "name": "entryId", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "Authorized consumption history", "content": { "application/json": { "schema": { "type": "object", "required": ["consumptions"], "properties": { "consumptions": { "type": "array", "items": { "$ref": "#/components/schemas/InventoryConsumption" } } } } } } },
+          "403": { "$ref": "#/components/responses/Problem" }
+        },
+        "security": [{ "ServiceCredential": [], "SessionCookie": [] }]
+      },
+      "post": {
+        "operationId": "createInventoryConsumption",
+        "parameters": [
+          { "in": "path", "name": "workspaceId", "required": true, "schema": { "type": "string" } },
+          { "in": "path", "name": "entryId", "required": true, "schema": { "type": "string" } },
+          { "in": "header", "name": "Origin", "required": true, "schema": { "type": "string" } },
+          { "in": "header", "name": "X-CSRF-Token", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/InventoryConsumptionInput" } } } },
+        "responses": {
+          "200": { "description": "Consumption recorded", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/InventoryConsumption" } } } },
+          "403": { "$ref": "#/components/responses/Problem" },
+          "409": { "$ref": "#/components/responses/Problem" },
+          "422": { "$ref": "#/components/responses/Problem" }
+        },
+        "security": [{ "ServiceCredential": [], "SessionCookie": [] }]
+      }
+    },
+    "/workspaces/{workspaceId}/catalog/{entryId}/stock/consumptions/preview": {
+      "post": {
+        "operationId": "previewInventoryConsumption",
+        "parameters": [
+          { "in": "path", "name": "workspaceId", "required": true, "schema": { "type": "string" } },
+          { "in": "path", "name": "entryId", "required": true, "schema": { "type": "string" } },
+          { "in": "header", "name": "Origin", "required": true, "schema": { "type": "string" } },
+          { "in": "header", "name": "X-CSRF-Token", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "required": ["quantity", "effectiveOn", "reason", "categoryId", "classification", "expectedRevision"], "properties": { "quantity": { "type": "integer", "minimum": 1 }, "effectiveOn": { "type": "string", "format": "date" }, "reason": { "type": "string" }, "categoryId": { "type": "string" }, "classification": { "type": "string", "enum": ["fixed", "variable"] }, "expectedRevision": { "type": "integer", "minimum": 1 } } } } } },
+        "responses": {
+          "200": { "description": "Projected stock and exact FIFO cost by currency", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/InventoryConsumption" } } } },
+          "403": { "$ref": "#/components/responses/Problem" },
+          "409": { "$ref": "#/components/responses/Problem" },
+          "422": { "$ref": "#/components/responses/Problem" }
+        },
+        "security": [{ "ServiceCredential": [], "SessionCookie": [] }]
+      }
+    },
+    "/workspaces/{workspaceId}/catalog/{entryId}/stock/consumptions/{consumptionId}/corrections": {
+      "post": {
+        "operationId": "correctInventoryConsumption",
+        "parameters": [
+          { "in": "path", "name": "workspaceId", "required": true, "schema": { "type": "string" } },
+          { "in": "path", "name": "entryId", "required": true, "schema": { "type": "string" } },
+          { "in": "path", "name": "consumptionId", "required": true, "schema": { "type": "integer" } },
+          { "in": "header", "name": "Origin", "required": true, "schema": { "type": "string" } },
+          { "in": "header", "name": "X-CSRF-Token", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "required": ["effectiveOn", "reason", "expectedRevision", "operationKey"], "properties": { "effectiveOn": { "type": "string", "format": "date" }, "reason": { "type": "string" }, "expectedRevision": { "type": "integer" }, "operationKey": { "type": "string" } } } } } },
+        "responses": {
+          "200": { "description": "Original consumption reversed", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/InventoryConsumption" } } } },
+          "403": { "$ref": "#/components/responses/Problem" },
+          "409": { "$ref": "#/components/responses/Problem" },
+          "422": { "$ref": "#/components/responses/Problem" }
+        },
+        "security": [{ "ServiceCredential": [], "SessionCookie": [] }]
+      }
+    },
     "/workspaces/{workspaceId}/catalog/{entryId}/stock/cost-lots": {
       "get": {
         "operationId": "getInventoryCostLots",
@@ -20245,12 +20346,13 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["enabled", "canRead", "canEnable", "canAdjust", "canPurchase", "canReadPurchases", "stock", "movements", "purchases"],
+                  "required": ["enabled", "canRead", "canEnable", "canAdjust", "canConsume", "canPurchase", "canReadPurchases", "stock", "movements", "purchases"],
                   "properties": {
                     "enabled": { "type": "boolean" },
                     "canRead": { "type": "boolean" },
                     "canEnable": { "type": "boolean" },
                     "canAdjust": { "type": "boolean" },
+                    "canConsume": { "type": "boolean" },
                     "canPurchase": { "type": "boolean" },
                     "canReadPurchases": { "type": "boolean", "description": "False when related financial records cannot all be read; purchase details are withheld." },
                     "purchases": {

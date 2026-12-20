@@ -98,6 +98,14 @@ func (h *Handler) inventoryStock(w http.ResponseWriter, r *http.Request) {
 		h.inventoryProblem(w, r, err)
 		return
 	}
+	canConsume := false
+	if service, ok := h.inventory.(inventoryConsumptionService); ok && enabled {
+		canConsume, err = service.CanConsume(r.Context(), actor, workspace)
+		if err != nil {
+			h.inventoryProblem(w, r, err)
+			return
+		}
+	}
 	canPurchase := enabled && h.purchases != nil
 	if canPurchase {
 		for _, permission := range []identity.Permission{"inventory:update", "catalog_entries:read", "payables:create", "payables:read", "finance_accounts:read", "suppliers:read", "currencies:read", "expense_categories:read"} {
@@ -125,12 +133,13 @@ func (h *Handler) inventoryStock(w http.ResponseWriter, r *http.Request) {
 		CanRead          bool                    `json:"canRead"`
 		CanEnable        bool                    `json:"canEnable"`
 		CanAdjust        bool                    `json:"canAdjust"`
+		CanConsume       bool                    `json:"canConsume"`
 		CanPurchase      bool                    `json:"canPurchase"`
 		CanReadPurchases bool                    `json:"canReadPurchases"`
 		Stock            *inventoryStockJSON     `json:"stock"`
 		Movements        []inventoryMovementJSON `json:"movements"`
 		Purchases        []inventoryPurchaseJSON `json:"purchases"`
-	}{Enabled: enabled, CanRead: true, CanEnable: canEnable, CanAdjust: canAdjust, CanPurchase: canPurchase, CanReadPurchases: canReadPurchases, Purchases: purchases, Movements: make([]inventoryMovementJSON, 0, len(movements))}
+	}{Enabled: enabled, CanRead: true, CanEnable: canEnable, CanAdjust: canAdjust, CanConsume: canConsume, CanPurchase: canPurchase, CanReadPurchases: canReadPurchases, Purchases: purchases, Movements: make([]inventoryMovementJSON, 0, len(movements))}
 	if enabled {
 		value := stockJSON(stock)
 		response.Stock = &value

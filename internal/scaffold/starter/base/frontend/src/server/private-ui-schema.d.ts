@@ -1369,6 +1369,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspaceId}/catalog/{entryId}/stock/consumptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listInventoryConsumptions"];
+        put?: never;
+        post: operations["createInventoryConsumption"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/catalog/{entryId}/stock/consumptions/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["previewInventoryConsumption"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/catalog/{entryId}/stock/consumptions/{consumptionId}/corrections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["correctInventoryConsumption"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{workspaceId}/catalog/{entryId}/stock/cost-lots": {
         parameters: {
             query?: never;
@@ -4692,6 +4740,48 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        InventoryConsumptionInput: {
+            /** Format: int64 */
+            quantity: number;
+            /** Format: date */
+            effectiveOn: string;
+            reason: string;
+            categoryId: string;
+            /** @enum {string} */
+            classification: "fixed" | "variable";
+            /** Format: int64 */
+            expectedRevision: number;
+            operationKey: string;
+        };
+        InventoryConsumption: {
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            entryId: number;
+            /** Format: int64 */
+            movementId: number;
+            /** Format: int64 */
+            correctionOf?: number;
+            /** Format: int64 */
+            quantity: number;
+            effectiveOn: string;
+            reason: string;
+            categoryId: string;
+            classification: string;
+            amounts: {
+                currency: string;
+                amountMinor: string;
+            }[];
+            stock: {
+                unit: string;
+                /** Format: int64 */
+                quantity: number;
+                /** Format: int64 */
+                threshold: number | null;
+                /** Format: int64 */
+                revision: number;
+            };
+        };
         InventoryLotSourceInput: {
             /** Format: int64 */
             movementId: number;
@@ -6306,6 +6396,7 @@ export interface components {
                         name: string;
                         sourceType?: string;
                         settlementId?: string;
+                        catalogEntryId?: string;
                         documentNumber: string;
                         /** @description Exact decimal integer minor units. */
                         registeredMinor: string;
@@ -11740,6 +11831,147 @@ export interface operations {
             500: components["responses"]["Problem"];
         };
     };
+    listInventoryConsumptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: string;
+                entryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Authorized consumption history */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        consumptions: components["schemas"]["InventoryConsumption"][];
+                    };
+                };
+            };
+            403: components["responses"]["Problem"];
+        };
+    };
+    createInventoryConsumption: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: string;
+                entryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InventoryConsumptionInput"];
+            };
+        };
+        responses: {
+            /** @description Consumption recorded */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InventoryConsumption"];
+                };
+            };
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+        };
+    };
+    previewInventoryConsumption: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: string;
+                entryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    quantity: number;
+                    /** Format: date */
+                    effectiveOn: string;
+                    reason: string;
+                    categoryId: string;
+                    /** @enum {string} */
+                    classification: "fixed" | "variable";
+                    expectedRevision: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Projected stock and exact FIFO cost by currency */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InventoryConsumption"];
+                };
+            };
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+        };
+    };
+    correctInventoryConsumption: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: string;
+                entryId: string;
+                consumptionId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: date */
+                    effectiveOn: string;
+                    reason: string;
+                    expectedRevision: number;
+                    operationKey: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Original consumption reversed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InventoryConsumption"];
+                };
+            };
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+        };
+    };
     getInventoryCostLots: {
         parameters: {
             query?: never;
@@ -11866,6 +12098,7 @@ export interface operations {
                         canRead: boolean;
                         canEnable: boolean;
                         canAdjust: boolean;
+                        canConsume: boolean;
                         canPurchase: boolean;
                         /** @description False when related financial records cannot all be read; purchase details are withheld. */
                         canReadPurchases: boolean;

@@ -2,6 +2,7 @@ import { getCookies } from '@tanstack/react-start/server'
 {{if .Inventory}}import { handleStockMutation } from './stock-native'
 import { handlePurchaseMutation } from './purchase-native'
 import { handleCostLotMutation } from './cost-lot-native'
+import { handleConsumptionMutation } from './consumption-native'
 {{end}}
 import { privateUIFetch, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import type { WorkspaceCatalogContext } from './private-ui-types'
@@ -71,6 +72,7 @@ export async function handleCatalogMutation(request: Request, rawWorkspaceId: st
   {{if .Inventory}}if (action.startsWith('stock-')) return handleStockMutation(request, rawWorkspaceId, form)
   if (action.startsWith('purchase-')) return handlePurchaseMutation(request, rawWorkspaceId, form)
   if (action.startsWith('cost-lot-')) return handleCostLotMutation(request, rawWorkspaceId, form)
+  if (action.startsWith('consumption-')) return handleConsumptionMutation(request, rawWorkspaceId, form)
   {{end}}if (!action) return handleCatalogCreate(request, rawWorkspaceId)
   const cookies = getCookies()
   if (!cookies[sessionCookieName]) return new Response(null, { status: 303, headers: { ...headers, Location: `/login?return_to=${encodeURIComponent(page)}` } })

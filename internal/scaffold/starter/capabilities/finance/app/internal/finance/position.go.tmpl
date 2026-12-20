@@ -35,6 +35,7 @@ type PositionExpenseSource struct {
 	Name             string `json:"name"`
 	SourceType       string `json:"sourceType,omitempty"`
 	SettlementID     string `json:"settlementId,omitempty"`
+	CatalogEntryID   string `json:"catalogEntryId,omitempty"`
 	DocumentNumber   string `json:"documentNumber"`
 	RegisteredMinor  int64  `json:"registeredMinor,string"`
 	PaidMinor        int64  `json:"paidMinor,string"`
@@ -546,6 +547,9 @@ func (s *Service) reportInTx(ctx context.Context, tx *sql.Tx, actor identity.Pri
 		return PositionReport{}, err
 	}
 	if err = rows.Close(); err != nil {
+		return PositionReport{}, err
+	}
+	if err = s.addInventoryConsumptionExpenses(ctx, tx, actor, workspace, asOf, groups); err != nil {
 		return PositionReport{}, err
 	}
 	for _, d := range debts {

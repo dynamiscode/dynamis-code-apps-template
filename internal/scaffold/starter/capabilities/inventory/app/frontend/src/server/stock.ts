@@ -5,6 +5,7 @@ import { sessionMiddleware } from './middleware'
 export type StockView = {
   canEnable: boolean
   canAdjust: boolean
+  canConsume?: boolean
   uncostedQuantity?: number
   canPurchase: boolean
   canReadPurchases: boolean

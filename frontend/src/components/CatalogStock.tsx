@@ -48,6 +48,9 @@ export function CatalogStock({ view, entryId, archived, csrf, locale, basePath, 
     {stock && view.canPurchase && !archived ? <form method="post" action={basePath} className="mt-3">
       {fields}<button name="action" value="purchase-start" className={buttonVariants({ variant: 'secondary', className: 'min-h-11 w-fit' })}>{es ? 'Registrar compra' : 'Record purchase'}</button>
     </form> : null}
+    {stock && view.canConsume && !archived ? <form method="post" action={basePath} className="mt-3">
+      {fields}<button name="action" value="consumption-start" className={buttonVariants({ variant: 'secondary', className: 'min-h-11 w-fit' })}>{es ? 'Registrar o corregir consumo' : 'Record or correct consumption'}</button>
+    </form> : null}
     {stock && view.canAdjust && !archived ? <details className="mt-3">
       <summary className={buttonVariants({ variant: 'secondary', className: 'min-h-11 w-fit cursor-pointer' })}>{labels.adjust}</summary>
       <form method="post" action={basePath} className="mt-3 flex max-w-md flex-col gap-3">
