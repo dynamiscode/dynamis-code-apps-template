@@ -72,17 +72,18 @@ type providerSettlementLineExport struct {
 }
 
 type providerRefundExport struct {
-	ID           int64           `json:"id,string"`
-	CollectionID int64           `json:"collectionId,string"`
-	AccountID    *AccountID      `json:"accountId,string,omitempty"`
-	MovementID   *MovementID     `json:"movementId,string,omitempty"`
-	AmountMinor  int64           `json:"amountMinor,string"`
-	Currency     string          `json:"currency"`
-	EffectiveOn  string          `json:"effectiveOn"`
-	Reference    string          `json:"reference"`
-	Reason       string          `json:"reason"`
-	CreatedBy    identity.UserID `json:"createdBy"`
-	CreatedAt    string          `json:"createdAt"`
+	ID                     int64           `json:"id,string"`
+	CollectionID           int64           `json:"collectionId,string"`
+	AccountID              *AccountID      `json:"accountId,string,omitempty"`
+	MovementID             *MovementID     `json:"movementId,string,omitempty"`
+	AmountMinor            int64           `json:"amountMinor,string"`
+	Currency               string          `json:"currency"`
+	EffectiveOn            string          `json:"effectiveOn"`
+	Reference              string          `json:"reference"`
+	Reason                 string          `json:"reason"`
+	CreatedBy              identity.UserID `json:"createdBy"`
+	CreatedAt              string          `json:"createdAt"`
+	ReconciliationRequired bool            `json:"reconciliationRequired"`
 }
 
 type stripeEvidenceFileExport struct {
@@ -350,11 +351,26 @@ func (s *Service) exportProviderSettlements(ctx context.Context, tx *sql.Tx, act
 		if _, err := s.providerReceivable(ctx, tx, actor, workspace, source.receivableID); err != nil {
 			return nil, 0, err
 		}
-		if err := requireStripeCollectionEvidence(ctx, tx, workspace, source.receivableID); err != nil {
+		err := requireStripeCollectionEvidence(ctx, tx, workspace, source.receivableID)
+		if err != nil && !errors.Is(err, ErrConflict) {
 			return nil, 0, err
 		}
+		refunds[i].ReconciliationRequired = errors.Is(err, ErrConflict)
+		checkAccount := func(accountID int64) error {
+			if err := s.requireKnownSources(ctx, tx, actor, workspace, accountID); err != nil {
+				return err
+			}
+			err := requireAccountStripeEvidence(ctx, tx, workspace, accountID)
+			if err != nil && !errors.Is(err, ErrConflict) {
+				return err
+			}
+			refunds[i].ReconciliationRequired = refunds[i].ReconciliationRequired || errors.Is(err, ErrConflict)
+			return nil
+		}
+		var checkedAccount int64
 		if refunds[i].AccountID != nil {
-			if err := s.requireKnownSources(ctx, tx, actor, workspace, int64(*refunds[i].AccountID)); err != nil {
+			checkedAccount = int64(*refunds[i].AccountID)
+			if err := checkAccount(checkedAccount); err != nil {
 				return nil, 0, err
 			}
 		}
@@ -363,12 +379,14 @@ func (s *Service) exportProviderSettlements(ctx context.Context, tx *sql.Tx, act
 			if err := tx.QueryRowContext(ctx, `SELECT account_id FROM finance_provider_settlements WHERE workspace_id=$1 AND id=$2`, workspace, source.settlementID.Int64).Scan(&accountID); err != nil {
 				return nil, 0, err
 			}
-			if err := s.requireKnownSources(ctx, tx, actor, workspace, accountID); err != nil {
-				return nil, 0, err
+			if accountID != checkedAccount {
+				if err := checkAccount(accountID); err != nil {
+					return nil, 0, err
+				}
 			}
-			if err := requireAccountStripeEvidence(ctx, tx, workspace, accountID); err != nil {
-				return nil, 0, err
-			}
+		}
+		if refunds[i].ReconciliationRequired {
+			refunds[i].AccountID, refunds[i].MovementID = nil, nil
 		}
 	}
 	return map[string]any{"financeProviderCollections": collections, "financeProviderSettlements": settlements, "financeProviderSettlementLines": lines, "financeStripeCollectionAttestations": attestations, "financeProviderRefunds": refunds}, total, nil

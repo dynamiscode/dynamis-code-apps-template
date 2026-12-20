@@ -10,7 +10,9 @@ import (
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
 	"example.com/dynamis-code/apps-template/internal/platform/database"
+	"example.com/dynamis-code/apps-template/internal/platform/secretbox"
 	"example.com/dynamis-code/apps-template/internal/platform/testdb"
+	"example.com/dynamis-code/apps-template/internal/portability"
 )
 
 func TestProviderRefundExportSQLite(t *testing.T) {
@@ -23,11 +25,11 @@ func TestProviderRefundExportSQLite(t *testing.T) {
 	if err := database.Migrate(ctx, db, config.SQLite); err != nil {
 		t.Fatal(err)
 	}
-	testProviderRefundExport(t, newReceiptFixture(t, db, config.SQLite))
+	testProviderRefundExport(t, newReceiptFixture(t, db, config.SQLite), config.SQLite)
 }
 
 func TestProviderRefundExportPostgres(t *testing.T) {
-	testProviderRefundExport(t, newReceiptFixture(t, testdb.Postgres(t), config.Postgres))
+	testProviderRefundExport(t, newReceiptFixture(t, testdb.Postgres(t), config.Postgres), config.Postgres)
 }
 
 func TestProviderRefundExportTransitiveHoldSQLite(t *testing.T) {
@@ -40,14 +42,14 @@ func TestProviderRefundExportTransitiveHoldSQLite(t *testing.T) {
 	if err := database.Migrate(ctx, db, config.SQLite); err != nil {
 		t.Fatal(err)
 	}
-	testProviderRefundExportTransitiveHold(t, newReceiptFixture(t, db, config.SQLite))
+	testProviderRefundExportTransitiveHold(t, newReceiptFixture(t, db, config.SQLite), config.SQLite)
 }
 
 func TestProviderRefundExportTransitiveHoldPostgres(t *testing.T) {
-	testProviderRefundExportTransitiveHold(t, newReceiptFixture(t, testdb.Postgres(t), config.Postgres))
+	testProviderRefundExportTransitiveHold(t, newReceiptFixture(t, testdb.Postgres(t), config.Postgres), config.Postgres)
 }
 
-func testProviderRefundExportTransitiveHold(t *testing.T, f receiptFixture) {
+func testProviderRefundExportTransitiveHold(t *testing.T, f receiptFixture, driver config.DatabaseDriver) {
 	t.Helper()
 	ctx := context.Background()
 	collection, err := f.service.IdentifyProviderCollection(ctx, f.actor, f.workspace, ProviderCollectionInput{ReceivableID: f.receivable.ID, Amount: "40.00", Currency: "USD", Locale: "en", CollectedOn: "2021-01-01", Provider: "manual", ProviderReference: "export-transitive-refund-collection", Reason: "Historical", OperationKey: "export-transitive-refund-collection"})
@@ -116,16 +118,11 @@ func testProviderRefundExportTransitiveHold(t *testing.T, f receiptFixture) {
 	}
 	defer tx.Rollback()
 	sections, _, err := f.service.exportProviderSettlements(ctx, tx, f.actor, f.workspace, 1000)
-	if !errors.Is(err, ErrConflict) || sections != nil {
-		t.Fatalf("transitively held refund export returned partial data: %#v %v", sections, err)
+	if err != nil {
+		t.Fatalf("export transitively held refund: %v", err)
 	}
+	assertHeldRefundExport(t, sections, "export-transitive-refund", "500")
 	sections, _, err = f.service.exportAccounts(ctx, tx, f.actor, f.workspace, 1000)
-	if errors.Is(err, ErrConflict) {
-		if sections != nil {
-			t.Fatalf("held account export returned partial data: %#v", sections)
-		}
-		return
-	}
 	if err != nil {
 		t.Fatalf("held account export must not aggregate held balances: %v", err)
 	}
@@ -175,9 +172,13 @@ func testProviderRefundExportTransitiveHold(t *testing.T, f receiptFixture) {
 	if !found {
 		t.Fatal("settled refund movement missing from export")
 	}
+	if err := tx.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	assertPortableHeldRefund(t, f, driver, "export-transitive-refund", "500")
 }
 
-func testProviderRefundExport(t *testing.T, f receiptFixture) {
+func testProviderRefundExport(t *testing.T, f receiptFixture, driver config.DatabaseDriver) {
 	t.Helper()
 	ctx := context.Background()
 	collection, err := f.service.IdentifyProviderCollection(ctx, f.actor, f.workspace, ProviderCollectionInput{ReceivableID: f.receivable.ID, Amount: "40.00", Currency: "USD", Locale: "en", CollectedOn: "2021-01-01", Provider: "manual", ProviderReference: "export-collection", Reason: "Historical", OperationKey: "export-collection"})
@@ -213,10 +214,10 @@ func testProviderRefundExport(t *testing.T, f receiptFixture) {
 	}
 	var user identity.UserID
 	var member identity.MemberID
-	if err := f.db.QueryRowContext(ctx, `INSERT INTO users(email,created_at) VALUES('refund-export-scoped@example.com','2020') RETURNING id`).Scan(&user); err != nil {
+	if err := f.db.QueryRowContext(ctx, `INSERT INTO users(email,created_at) VALUES('refund-export-scoped@example.com','2020-01-01T00:00:00Z') RETURNING id`).Scan(&user); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.db.QueryRowContext(ctx, `INSERT INTO workspace_members(workspace_id,user_id,role,created_at) VALUES($1,$2,$3,'2020') RETURNING id`, f.workspace, user, identity.Member).Scan(&member); err != nil {
+	if err := f.db.QueryRowContext(ctx, `INSERT INTO workspace_members(workspace_id,user_id,role,created_at) VALUES($1,$2,$3,'2020-01-01T00:00:00Z') RETURNING id`, f.workspace, user, identity.Member).Scan(&member); err != nil {
 		t.Fatal(err)
 	}
 	admin, err := f.auth.Authorize(ctx, f.actor.UserID, f.workspace, identity.RolesCreate)
@@ -224,7 +225,7 @@ func testProviderRefundExport(t *testing.T, f receiptFixture) {
 		t.Fatal(err)
 	}
 	change := identity.RoleChange{Kind: identity.RoleChangeCreate, Draft: identity.WorkspaceRoleDraft{Name: "refund export scoped", Grants: []identity.RoleGrant{
-		{Permission: "finance_accounts:read"}, {Permission: "currencies:read"}, {Permission: "payment_methods:read"}, {Permission: "members:read"}, {Permission: "transactions:read"},
+		{Permission: "exports:create"}, {Permission: "finance_accounts:read"}, {Permission: "currencies:read"}, {Permission: "payment_methods:read"}, {Permission: "members:read"}, {Permission: "transactions:read"},
 		{Permission: "clients:read", Conditions: []identity.RoleCondition{identity.RoleConditionCreatedByCurrentMember}},
 	}}}
 	preview, err := f.auth.PreviewWorkspaceRoleChange(ctx, admin, change, identity.RoleImpactQuery{})
@@ -248,6 +249,9 @@ func testProviderRefundExport(t *testing.T, f receiptFixture) {
 		t.Fatal(err)
 	}
 	scoped := identity.Principal{UserID: user, WorkspaceID: f.workspace, AuthMethod: "test"}
+	if _, err := f.auth.Authorize(ctx, user, f.workspace, "exports:create"); err != nil {
+		t.Fatalf("scoped member must be allowed to request export: %v", err)
+	}
 	tx, err = f.db.BeginTx(ctx, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -324,7 +328,122 @@ func testProviderRefundExport(t *testing.T, f receiptFixture) {
 	}
 	defer tx.Rollback()
 	sections, _, err = f.service.exportProviderSettlements(ctx, tx, f.actor, f.workspace, 100)
-	if !errors.Is(err, ErrConflict) || sections != nil {
-		t.Fatalf("held refund export: %#v %v", sections, err)
+	if err != nil {
+		t.Fatalf("export held refund: %v", err)
 	}
+	assertHeldRefundExport(t, sections, "export-refund", "1250")
+	assertHeldRefundExport(t, sections, "export-settled-refund", "500")
+	restricted, _, restrictedErr := f.service.exportProviderSettlements(ctx, tx, scoped, f.workspace, 100)
+	if restrictedErr != nil && restricted != nil {
+		t.Fatalf("denied held export returned partial data: %#v %v", restricted, restrictedErr)
+	}
+	if restrictedErr == nil {
+		encoded, err := json.Marshal(restricted)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(encoded), "export-refund") || strings.Contains(string(encoded), "export-settled-refund") {
+			t.Fatalf("denied held refund disclosed: %s", encoded)
+		}
+	}
+	if err := tx.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.db.ExecContext(ctx, `INSERT INTO finance_stripe_events(workspace_id,stripe_account_id,environment,event_id,event_type,object_type,object_id,event_created,received_at,received_amount_minor,received_currency,received_status) VALUES($1,'acct_test','test','evt_unproven_hidden','refund.created','refund','re_unproven_hidden','2020','2020',98765,'usd','succeeded')`, f.workspace); err != nil {
+		t.Fatal(err)
+	}
+	assertPortableHeldRefund(t, f, driver, "export-refund", "1250")
+	assertPortableHeldRefund(t, f, driver, "export-settled-refund", "500")
+	exporter := portability.NewService(f.db, driver, f.auth, 1000, 4<<20, nil)
+	exporter.AddSource(f.service)
+	keys := secretbox.New(nil, 0)
+	exporter.AddSource(NewStripeService(f.db, f.auth, &keys))
+	if document, err := exporter.Export(ctx, otherActor, other, identity.AuditContext{}); err != nil {
+		t.Fatalf("cross-workspace portability export: %v", err)
+	} else if strings.Contains(string(document), "export-refund") || strings.Contains(string(document), "export-settled-refund") {
+		t.Fatalf("cross-workspace portability export disclosed refund: %s", document)
+	}
+	if document, err := exporter.Export(ctx, scoped, f.workspace, identity.AuditContext{}); err != nil && len(document) != 0 {
+		t.Fatalf("denied portability export returned partial data: %s %v", document, err)
+	} else if strings.Contains(string(document), "export-refund") || strings.Contains(string(document), "export-settled-refund") {
+		t.Fatalf("restricted portability export disclosed refund: %s", document)
+	}
+	if _, err := f.db.ExecContext(ctx, `UPDATE finance_provider_refunds SET movement_id=NULL WHERE workspace_id=$1 AND id=$2`, f.workspace, settledRefund.ID); err != nil {
+		t.Fatal(err)
+	}
+	tx, err = f.db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	sections, _, err = f.service.exportProviderSettlements(ctx, tx, f.actor, f.workspace, 100)
+	if err == nil || sections != nil {
+		t.Fatalf("refund with unproven movement returned export data: %#v %v", sections, err)
+	}
+	if err := tx.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	if document, err := exporter.Export(ctx, f.actor, f.workspace, identity.AuditContext{}); err == nil || len(document) != 0 {
+		t.Fatalf("unproven refund portability export returned data: %s %v", document, err)
+	}
+}
+
+func assertPortableHeldRefund(t *testing.T, f receiptFixture, driver config.DatabaseDriver, reference, amount string) {
+	t.Helper()
+	ctx := context.Background()
+	exporter := portability.NewService(f.db, driver, f.auth, 1000, 4<<20, nil)
+	exporter.AddSource(f.service)
+	keys := secretbox.New(nil, 0)
+	exporter.AddSource(NewStripeService(f.db, f.auth, &keys))
+	document, err := exporter.Export(ctx, f.actor, f.workspace, identity.AuditContext{})
+	if err != nil {
+		t.Fatalf("held refund workspace export: %v", err)
+	}
+	if strings.Contains(string(document), "evt_unproven_hidden") || strings.Contains(string(document), "re_unproven_hidden") || strings.Contains(string(document), "98765") {
+		t.Fatalf("workspace export disclosed unproven provider evidence: %s", document)
+	}
+	var sections map[string]any
+	if err := json.Unmarshal(document, &sections); err != nil {
+		t.Fatal(err)
+	}
+	assertHeldRefundExport(t, sections, reference, amount)
+	limited := portability.NewService(f.db, driver, f.auth, 1, 4<<20, nil)
+	limited.AddSource(f.service)
+	if partial, err := limited.Export(ctx, f.actor, f.workspace, identity.AuditContext{}); !errors.Is(err, portability.ErrLimit) || len(partial) != 0 {
+		t.Fatalf("limited held refund export returned partial data: %s %v", partial, err)
+	}
+}
+
+func assertHeldRefundExport(t *testing.T, sections map[string]any, reference, amount string) {
+	t.Helper()
+	encoded, err := json.Marshal(sections["financeProviderRefunds"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var refunds []map[string]any
+	if err := json.Unmarshal(encoded, &refunds); err != nil {
+		t.Fatal(err)
+	}
+	for _, refund := range refunds {
+		if refund["reference"] != reference {
+			continue
+		}
+		if refund["reconciliationRequired"] != true || refund["amountMinor"] != amount || refund["currency"] != "USD" {
+			t.Fatalf("held refund history missing or incorrect: %v", refund)
+		}
+		for _, field := range []string{"id", "collectionId", "effectiveOn", "reason", "createdBy", "createdAt"} {
+			value, ok := refund[field].(string)
+			if !ok || value == "" {
+				t.Fatalf("held refund missing %s: %v", field, refund)
+			}
+		}
+		if _, ok := refund["accountId"]; ok {
+			t.Fatalf("held refund exposed uncertain account: %v", refund)
+		}
+		if _, ok := refund["movementId"]; ok {
+			t.Fatalf("held refund exposed uncertain movement: %v", refund)
+		}
+		return
+	}
+	t.Fatalf("held refund %q missing: %s", reference, encoded)
 }
