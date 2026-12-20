@@ -2277,6 +2277,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspaceId}/finance/closing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        /** @description Read an authorized account closing with inclusive workspace-local dates, or use choices=1 to list account identities without balances after checking complete source access. Obligations are withheld when complete source access cannot be verified. */
+        get: operations["getFinanceClosing"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{workspaceId}/finance/position": {
         parameters: {
             query?: never;
@@ -6143,6 +6162,82 @@ export interface components {
             reviewToken: string;
         } | {
             payableId: string;
+        };
+        FinanceClosing: {
+            /** @description Authorized account and original opening; the cutoff balance is in closing. */
+            account: {
+                id: string;
+                name: string;
+                currency: string;
+                openingAmountMinor: string;
+                /** Format: date */
+                openingOn: string;
+                openingReference: string;
+                createdBy: string;
+                createdAt: string;
+                archived: boolean;
+                revision: number;
+            };
+            /** @enum {string} */
+            period: "day" | "seven" | "fifteen" | "month" | "custom";
+            /** Format: date */
+            start: string;
+            /** Format: date */
+            end: string;
+            decimals: number;
+            locale: string;
+            opening: components["schemas"]["FinanceClosingRow"];
+            receipts: components["schemas"]["FinanceClosingRow"];
+            payments: components["schemas"]["FinanceClosingRow"];
+            transfers: components["schemas"]["FinanceClosingRow"];
+            closing: components["schemas"]["FinanceClosingRow"];
+            obligations: {
+                /** @enum {string} */
+                status: "available" | "restricted" | "unresolved";
+                currencies: {
+                    currency: string;
+                    decimals: number;
+                    receivables: components["schemas"]["FinanceClosingObligations"];
+                    payables: components["schemas"]["FinanceClosingObligations"];
+                }[];
+            };
+        };
+        FinanceClosingRow: {
+            /** @description Signed exact minor units. */
+            amountMinor: string;
+            sources: {
+                id: string;
+                accountId: string;
+                amountMinor: string;
+                /** Format: date */
+                effectiveOn: string;
+                sourceType: string;
+                sourceId: string;
+                createdBy: string;
+                createdAt: string;
+                corrected: boolean;
+                description?: string;
+                reason?: string;
+                transactionId?: string;
+                settlementId?: string;
+                transferId?: string;
+                counterpartAccountId?: string;
+                counterpartMovementId?: string;
+                originalMovementId?: string;
+            }[];
+        };
+        FinanceClosingObligations: {
+            amountMinor: string;
+            sources: {
+                id: string;
+                name: string;
+                /** Format: date */
+                date?: string;
+                amountMinor: string;
+                documentNumber?: string;
+                direction?: string;
+                classification?: string;
+            }[];
         };
         FinancePosition: {
             /** Format: date */
@@ -13923,6 +14018,53 @@ export interface operations {
                 };
             };
             400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getFinanceClosing: {
+        parameters: {
+            query?: {
+                choices?: "1";
+                page?: number;
+                archived?: "1";
+                /** @description Required unless choices=1. */
+                accountId?: string;
+                /** @description Required unless choices=1. */
+                period?: "day" | "seven" | "fifteen" | "month" | "custom";
+                start?: string;
+                end?: string;
+            };
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Account closing and authorized sources, or a page of account choices */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceClosing"] | {
+                        accounts: {
+                            id: string;
+                            name: string;
+                            currency: string;
+                            archived: boolean;
+                        }[];
+                        hasNext: boolean;
+                        locale: string;
+                    };
+                };
+            };
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];

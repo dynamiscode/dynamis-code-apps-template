@@ -81,6 +81,19 @@ func (s *Service) Report(ctx context.Context, actor identity.Principal, workspac
 		return report, err
 	}
 	defer tx.Rollback()
+	report, err = s.reportInTx(ctx, tx, actor, workspace, asOf)
+	if err != nil {
+		return PositionReport{}, err
+	}
+	if err = tx.Commit(); err != nil {
+		return PositionReport{}, err
+	}
+	return report, nil
+}
+
+func (s *Service) reportInTx(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspace identity.WorkspaceID, asOf string) (PositionReport, error) {
+	var report PositionReport
+	var err error
 	if err = s.receivableAccess(ctx, tx, actor, workspace, "finance_accounts:read"); err != nil {
 		return report, err
 	}
@@ -601,8 +614,5 @@ func (s *Service) Report(ctx context.Context, actor identity.Principal, workspac
 		report.Currencies = append(report.Currencies, *g)
 	}
 	sort.Slice(report.Currencies, func(i, j int) bool { return report.Currencies[i].Currency < report.Currencies[j].Currency })
-	if err = tx.Commit(); err != nil {
-		return PositionReport{}, err
-	}
 	return report, nil
 }

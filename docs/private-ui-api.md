@@ -97,6 +97,8 @@ Conversation retention and recovery contract (DCS-498): private assistant conver
 
 Financial position contract (DCS-451): the browser reads `GET /_internal/ui/v1/workspaces/{workspaceId}/finance/position` with an optional workspace-local `asOf` date. The response groups account balances, open receivables, payables, and outstanding debt principal by currency. Go denies the report when it cannot verify access to every required source. It returns 409 without amounts when historical corrections lack an effective date or the position cannot be established safely. Authorized owners and administrators can resolve a missing correction date from the source record's history with a reason. The report is not an audited balance sheet or a period cash-flow report.
 
+Cash closing contract (DCS-463): `GET /_internal/ui/v1/workspaces/{workspaceId}/finance/closing` takes an account and a day, seven-day, fifteen-day, month-to-date, or inclusive custom period. The workspace-local end defaults to today. The response separates signed account movements and their sources from workspace-wide obligations; obligations are withheld when complete source access cannot be verified. Invalid ranges return 422, and unresolved historical source dates return 409 without amounts. The report is not proof of bank settlement or an audited statement.
+
 ## Return JSON and preserve Go errors
 
 Use JSON for successful resource responses and `application/problem+json` for errors. Reuse RFC 9457 Problem Details with the existing `type`, `status`, `detail`, `instance`, `code`, and `requestId` fields. The BFF preserves Go's status and problem body.

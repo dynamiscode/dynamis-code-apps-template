@@ -14,6 +14,7 @@ import (
 	"example.com/dynamis-code/apps-template/internal/clients"
 	"example.com/dynamis-code/apps-template/internal/engagement"
 	"example.com/dynamis-code/apps-template/internal/files"
+	"example.com/dynamis-code/apps-template/internal/finance"
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
 	"example.com/dynamis-code/apps-template/internal/platform/database"
@@ -99,10 +100,14 @@ func seed() error {
 		}
 		stages = append(stages, s)
 	}
+	var closingClient int64
 	for i := 1; i <= 26; i++ {
 		c, e := cs.Create(ctx, actor, owner.WorkspaceID, clients.Input{DisplayName: fmt.Sprintf("Fixture client %02d", i)}, identity.AuditContext{})
 		if e != nil {
 			return e
+		}
+		if i == 1 {
+			closingClient = int64(c.ID)
 		}
 		visible := i <= 13
 		stage := stages[1]
@@ -139,6 +144,9 @@ func seed() error {
 			return e
 		}
 	}
+	if err := seedClosing(ctx, finance.NewService(db, auth), ts, actor, owner.WorkspaceID, closingClient); err != nil {
+		return fmt.Errorf("closing fixture: %w", err)
+	}
 	store, err := files.NewStore(ctx, config.Storage{LocalPath: os.Getenv("STORAGE_LOCAL_PATH")}, nil)
 	if err != nil {
 		return err
@@ -153,4 +161,51 @@ func seed() error {
 		return fmt.Errorf("invite fixture: %w", err)
 	}
 	return json.NewEncoder(os.Stdout).Encode(map[string]int64{"workspaceId": int64(owner.WorkspaceID)})
+}
+
+func seedClosing(ctx context.Context, s *finance.Service, ts *transactions.Service, actor identity.Principal, workspace identity.WorkspaceID, client int64) error {
+	bank, err := s.Create(ctx, actor, workspace, finance.CreateInput{Name: "Fixture bank", Currency: "USD", OpeningAmount: "5150.00", Locale: "en", OpeningOn: "2021-01-01", OpeningReference: "Opening statement", OperationKey: "closing-bank"})
+	if err != nil {
+		return err
+	}
+	cash, err := s.Create(ctx, actor, workspace, finance.CreateInput{Name: "Fixture cash", Currency: "USD", OpeningAmount: "0.00", Locale: "en", OpeningOn: "2021-01-01", OpeningReference: "Opening count", OperationKey: "closing-cash"})
+	if err != nil {
+		return err
+	}
+	receivable, err := s.CreateReceivable(ctx, actor, workspace, finance.ReceivableInput{ClientID: client, Amount: "80.00", Currency: "USD", Locale: "en", IssueOn: "2021-11-01", Reason: "Synthetic agreement", OperationKey: "closing-receivable"})
+	if err != nil {
+		return err
+	}
+	collection, err := s.IdentifyProviderCollection(ctx, actor, workspace, finance.ProviderCollectionInput{ReceivableID: receivable.ID, Amount: "80.00", Currency: "USD", Locale: "en", CollectedOn: "2021-11-29", Provider: "manual", ProviderReference: "synthetic-collection", Reason: "Synthetic collection", OperationKey: "closing-collection"})
+	if err != nil {
+		return err
+	}
+	if _, err = s.SettleProviderCollections(ctx, actor, workspace, finance.ProviderSettlementInput{AccountID: bank.ID, ExpectedRevision: bank.Revision, CollectionIDs: []int64{collection.ID}, SettledOn: "2021-11-30", Amount: "80.00", Currency: "USD", Locale: "en", Reference: "Synthetic deposit", Reason: "Synthetic settlement", OperationKey: "closing-settlement"}); err != nil {
+		return err
+	}
+	supplier, err := s.CreateSupplier(ctx, actor, workspace, finance.SupplierInput{Name: "Fixture supplier"})
+	if err != nil {
+		return err
+	}
+	category, err := ts.ChangeCategory(ctx, actor, workspace, 0, "Fixture supplies", false)
+	if err != nil {
+		return err
+	}
+	bill, err := s.CreatePayable(ctx, actor, workspace, finance.PayableInput{SupplierID: supplier.ID, Amount: "100.00", Currency: "USD", Locale: "en", EffectiveOn: "2021-11-30", DueOn: "2021-12-01", Reason: "Synthetic bill", CategoryID: category.ID.String(), OperationKey: "closing-bill"})
+	if err != nil {
+		return err
+	}
+	bank, _, err = s.Get(ctx, actor, workspace, bank.ID)
+	if err != nil {
+		return err
+	}
+	if _, err = s.PayPayable(ctx, actor, workspace, finance.PayablePaymentInput{PayableID: bill.ID, AccountID: bank.ID, Amount: "100.00", Currency: "USD", Locale: "en", EffectiveOn: "2021-12-01", CategoryID: category.ID.String(), MethodID: "cash", Reason: "Synthetic payment", OperationKey: "closing-payment", ExpectedOutstandingMinor: "10000", ExpectedAccountBalanceMinor: fmt.Sprint(bank.BalanceMinor), ExpectedAccountRevision: fmt.Sprint(bank.Revision)}); err != nil {
+		return err
+	}
+	bank, _, err = s.Get(ctx, actor, workspace, bank.ID)
+	if err != nil {
+		return err
+	}
+	_, err = s.Transfer(ctx, actor, workspace, finance.TransferInput{AccountID: bank.ID, DestinationAccountID: cash.ID, Amount: "200.00", Locale: "en", EffectiveOn: "2021-12-01", Reason: "Synthetic transfer", OperationKey: "closing-transfer", ExpectedBalanceMinor: fmt.Sprint(bank.BalanceMinor), ExpectedRevision: fmt.Sprint(bank.Revision), ExpectedDestinationBalanceMinor: fmt.Sprint(cash.BalanceMinor), ExpectedDestinationRevision: fmt.Sprint(cash.Revision)})
+	return err
 }

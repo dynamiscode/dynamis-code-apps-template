@@ -1732,3 +1732,88 @@ test('SSR supplier read only and denied generated-finance', { timeout: 900_000 }
     }
   }, true)
 })
+
+for (const app of ['root', 'generated-finance']) {
+  test(`cash closing preserves account and period without JavaScript ${app}`, { timeout: 900_000 }, async () => {
+    await appFixture(app, false, async (origin, db) => {
+      const workspace = workspaceId(db)
+      const [context, page] = await openPage(390, 844)
+      try {
+        await signIn(page, origin)
+        await nativeMode(context, page, 'no-javascript', origin)
+        await createAccount(page, origin, workspace, { name: 'Closing bank', amount: '5230.00', date: '2020-01-01' })
+        const accountId = new URL(page.url()).pathname.split('/').pop()
+        const base = `${origin}/workspaces/${workspace}/finance`
+        await go(page, `${base}/closing`)
+        await page.locator('select[name="accountId"]').selectOption(accountId)
+        await page.locator('select[name="period"]').selectOption('month')
+        await page.locator('input[name="end"]').fill('2020-11-30')
+        await page.getByRole('button', { name: 'Show closing' }).focus()
+        await page.keyboard.press('Enter')
+        await page.getByRole('heading', { name: 'Cash closing' }).waitFor()
+        assert.match(await page.locator('body').innerText(), /5230\.00/)
+        await page.locator('#opening-sources a').first().click()
+        await page.getByRole('link', { name: 'Back to cash closing' }).click()
+        assert.equal(await page.locator('select[name="accountId"]').inputValue(), accountId)
+        assert.equal(await page.locator('select[name="period"]').inputValue(), 'month')
+        assert.equal(await page.locator('input[name="end"]').inputValue(), '2020-11-30')
+        await page.locator('select[name="period"]').selectOption('custom')
+        await page.locator('input[name="start"]').fill('2020-12-02')
+        await page.locator('input[name="end"]').fill('2020-12-01')
+        await page.getByRole('button', { name: 'Show closing' }).click()
+        assert.match(await page.locator('[role="alert"]').innerText(), /start must not be after the end/)
+        assert.equal(await page.locator('select[name="accountId"]').inputValue(), accountId)
+        await createAccount(page, origin, workspace, { name: 'Safe cash', amount: '17.00', date: '2020-01-01' })
+        const safeAccountId = new URL(page.url()).pathname.split('/').pop()
+        const user = get(db, 'SELECT id FROM users WHERE email=?', owner).id
+        const client = run(db, "INSERT INTO clients(workspace_id,created_by_user_id,display_name,version,created_at,updated_at) VALUES(?,?,'Closing safety client',1,'2020','2020')", workspace, user).lastInsertRowid
+        await go(page, `${base}/receivables/new?clientId=${client}`)
+        await page.locator('#amount').fill('100.00')
+        await page.locator('#currency').fill('USD')
+        await page.locator('#issue').fill('2020-01-01')
+        await page.locator('#reason').fill('Historical')
+        await page.locator('form:has(input[name="clientId"]) button[type="submit"]').click()
+        await wait(page, `document.body.textContent.includes('Receivable saved.')`, 'receivable creation failed')
+        const detail = page.url().split('?')[0]
+        const fixture = new DatabaseSync(db)
+        try {
+          const account = fixture.prepare('SELECT id FROM finance_accounts WHERE workspace_id=? AND name=?').get(workspace, 'Closing bank').id
+          const receivable = fixture.prepare('SELECT id FROM finance_receivables WHERE workspace_id=? AND client_id=?').get(workspace, client).id
+          const settlement = fixture.prepare("INSERT INTO finance_provider_settlements(workspace_id,account_id,gross_minor,fee_minor,adjustment_minor,adjustment_reason,net_minor,currency,settled_on,reference,reason,operation_key,request_hash,created_by,created_at) VALUES(?,?,1000,0,0,'',1000,'USD','2020-01-02','Synthetic','Historical','closing-held-deposit','hash',?,'2020') RETURNING id").get(workspace, account, user).id
+          fixture.prepare("INSERT INTO finance_provider_collections(workspace_id,receivable_id,amount_minor,currency,collected_on,provider,provider_account,provider_environment,provider_object_type,provider_reference,reason,settlement_id,operation_key,request_hash,created_by,created_at) VALUES(?,?,1000,'USD','2020-01-01','stripe','acct_test','test','payment_intent','pi_closing','Historical',?,'closing-held-collection','hash',?,'2020')").run(workspace, receivable, settlement, user)
+          const movement = fixture.prepare("INSERT INTO finance_account_movements(workspace_id,account_id,amount_minor,effective_on,source_type,source_id,created_by,created_at,operation_key) VALUES(?,?,1000,'2020-01-02','provider_settlement',?,?,'2020','closing-held-movement') RETURNING id").get(workspace, account, String(settlement), user).id
+          fixture.prepare('UPDATE finance_provider_settlements SET movement_id=? WHERE workspace_id=? AND id=?').run(movement, workspace, settlement)
+        } finally { fixture.close() }
+        await go(page, `${base}/closing?accountId=${safeAccountId}&period=day&end=2020-11-30`)
+        assert.match(await page.locator('body').innerText(), /17\.00/)
+        assert.match(await page.locator('body').innerText(), /Historical obligations require reconciliation/)
+        await page.locator('select[name="accountId"]').selectOption(accountId)
+        await page.getByRole('button', { name: 'Show closing' }).focus()
+        await page.keyboard.press('Enter')
+        assert.match(await page.locator('[role="alert"]').innerText(), /reconciliation/i)
+        assert.doesNotMatch(await page.locator('body').innerText(), /5230\.00/)
+        await assertNoOverflow(page)
+        const [deniedContext, deniedPage] = await openPage(390, 844)
+        try {
+          await signIn(deniedPage, origin, member)
+          await nativeMode(deniedContext, deniedPage, 'no-javascript', origin)
+          await go(deniedPage, `${base}/closing?accountId=${safeAccountId}&period=day&end=2020-11-30`)
+          assert.doesNotMatch(await deniedPage.locator('body').innerText(), /17\.00|Safe cash/)
+        } finally { await deniedContext.close() }
+        await go(page, detail)
+        await page.getByText('Review evidence', { exact: true }).click()
+        await page.getByLabel('Evidence amount (USD)').fill('10.00')
+        await page.locator('input[name="evidenceReference"]').fill('Statement')
+        await page.locator('input[name="reason"]').fill('Reviewed')
+        await page.locator('input[name="attested"]').check()
+        await page.getByRole('button', { name: 'Preview review' }).click()
+        await page.getByRole('button', { name: 'Confirm evidence review' }).click()
+        await wait(page, `document.body.textContent.includes('Collection evidence reviewed.')`, 'review confirmation missing')
+        await go(page, `${base}/closing?accountId=${accountId}&period=day&end=2020-11-30`)
+        assert.match(await page.locator('body').innerText(), /5240\.00/)
+      } finally {
+        await context.close()
+      }
+    }, true)
+  })
+}

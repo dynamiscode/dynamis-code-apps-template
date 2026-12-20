@@ -6,9 +6,11 @@ import { handleTransferForm } from '../../../../../server/finance-transfers'
 import { throwSignedOut } from '../../../../../lib/auth-redirects'
 import { buttonVariants } from '../../../../../components/ui/button'
 import { Input } from '../../../../../components/ui/input'
+import { closingSearch, ClosingReturn } from '../../../../../components/finance-closing-return'
+import { useLocale } from '../../../../../lib/locale'
 
 export const Route = createFileRoute('/workspaces/$workspaceId/finance/accounts/$accountId')({
-  validateSearch: z.object({ positionAsOf: z.string().optional().catch(undefined), archived: z.union([z.string(), z.number()]).transform(String).optional().catch(undefined), saved: z.union([z.string(), z.number()]).transform(String).optional().catch(undefined), movementSaved: z.union([z.string(), z.number()]).transform(String).optional().catch(undefined), page: z.coerce.number().int().min(1).max(10000).optional().catch(undefined) }),
+  validateSearch: z.object({ ...closingSearch, positionAsOf: z.string().optional().catch(undefined), archived: z.union([z.string(), z.number()]).transform(String).optional().catch(undefined), saved: z.union([z.string(), z.number()]).transform(String).optional().catch(undefined), movementSaved: z.union([z.string(), z.number()]).transform(String).optional().catch(undefined), page: z.coerce.number().int().min(1).max(10000).optional().catch(undefined) }),
   server: { handlers: { POST: async ({ request, params }) => {
     const form = await request.clone().formData()
     return form.has('transferAction') ? handleTransferForm(request, params.workspaceId, params.accountId) : form.has('movementAction') ? handleMovementForm(request, params.workspaceId, params.accountId) : handleFinanceForm(request, params.workspaceId, params.accountId)
@@ -28,14 +30,15 @@ function AccountPage() {
   const result = Route.useLoaderData()
   const { workspaceId } = Route.useParams()
   const search = Route.useSearch()
+  const pageLocale = useLocale()
   const params = new URLSearchParams()
   if (search.archived === '1') params.set('archived', '1')
   if ((search.page ?? 1) > 1) params.set('page', String(search.page))
   const back = `/workspaces/${encodeURIComponent(workspaceId)}/finance/accounts${params.toString() ? `?${params}` : ''}`
-  if (result.status !== 'ok') return <div><h1>Account unavailable</h1><p>You cannot view this account, or it does not exist.</p><a href={back}>Back to accounts</a></div>
+  if (result.status !== 'ok') return <div><h1>{pageLocale === 'es' ? 'Cuenta no disponible' : 'Account unavailable'}</h1><p>{pageLocale === 'es' ? 'No puedes ver esta cuenta o no existe.' : 'You cannot view this account, or it does not exist.'}</p><a href={back}>{pageLocale === 'es' ? 'Volver a cuentas' : 'Back to accounts'}</a><ClosingReturn workspaceId={workspaceId} search={search} locale={pageLocale}/></div>
   const { account, movements, canUpdate, canRecord, canCorrect, canTransfer, canCorrectTransfer, locale } = result.data
   const es = locale === 'es'
-  return <div className="space-y-6"><a href={back}>{es ? 'Volver a cuentas' : 'Back to accounts'}</a>{search.positionAsOf && <p><a href={`/workspaces/${encodeURIComponent(workspaceId)}/finance/position?${new URLSearchParams({ asOf: search.positionAsOf })}`}>{es ? 'Volver a situación financiera' : 'Back to financial position'}</a></p>}<h1 className="text-2xl font-bold">{account.name}</h1>
+  return <div className="space-y-6"><a href={back}>{es ? 'Volver a cuentas' : 'Back to accounts'}</a><ClosingReturn workspaceId={workspaceId} search={search} locale={locale}/>{search.positionAsOf && <p><a href={`/workspaces/${encodeURIComponent(workspaceId)}/finance/position?${new URLSearchParams({ asOf: search.positionAsOf })}`}>{es ? 'Volver a situación financiera' : 'Back to financial position'}</a></p>}<h1 className="text-2xl font-bold">{account.name}</h1>
     {search.saved === '1' && <p role="status">{es ? 'Cuenta guardada.' : 'Account saved.'}</p>}
     {search.movementSaved === '1' && <p role="status">{es ? 'Movimiento guardado.' : 'Movement saved.'}</p>}
     {canRecord && result.csrf && <form method="post" className="flex flex-wrap gap-2"><input type="hidden" name="csrf" value={result.csrf}/><input type="hidden" name="returnArchived" value={search.archived === '1' ? '1' : ''}/><input type="hidden" name="returnPage" value={search.page ?? 1}/><button className={buttonVariants()} name="movementAction" value="start-in">{es ? 'Registrar ingreso' : 'Record money in'}</button><button className={buttonVariants()} name="movementAction" value="start-out">{es ? 'Registrar gasto' : 'Record money out'}</button></form>}

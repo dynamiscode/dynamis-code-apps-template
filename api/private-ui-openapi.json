@@ -5172,6 +5172,115 @@
           }
         ]
       },
+      "FinanceClosing": {
+        "type": "object",
+        "required": ["account", "period", "start", "end", "decimals", "opening", "receipts", "payments", "transfers", "closing", "obligations", "locale"],
+        "properties": {
+          "account": {
+            "type": "object",
+            "description": "Authorized account and original opening; the cutoff balance is in closing.",
+            "required": ["id", "name", "currency", "openingAmountMinor", "openingOn", "openingReference", "createdBy", "createdAt", "archived", "revision"],
+            "properties": {
+              "id": { "type": "string" },
+              "name": { "type": "string" },
+              "currency": { "type": "string" },
+              "openingAmountMinor": { "type": "string", "pattern": "^-?[0-9]+$" },
+              "openingOn": { "type": "string", "format": "date" },
+              "openingReference": { "type": "string" },
+              "createdBy": { "type": "string" },
+              "createdAt": { "type": "string" },
+              "archived": { "type": "boolean" },
+              "revision": { "type": "integer" }
+            }
+          },
+          "period": { "type": "string", "enum": ["day", "seven", "fifteen", "month", "custom"] },
+          "start": { "type": "string", "format": "date" },
+          "end": { "type": "string", "format": "date" },
+          "decimals": { "type": "integer" },
+          "locale": { "type": "string" },
+          "opening": { "$ref": "#/components/schemas/FinanceClosingRow" },
+          "receipts": { "$ref": "#/components/schemas/FinanceClosingRow" },
+          "payments": { "$ref": "#/components/schemas/FinanceClosingRow" },
+          "transfers": { "$ref": "#/components/schemas/FinanceClosingRow" },
+          "closing": { "$ref": "#/components/schemas/FinanceClosingRow" },
+          "obligations": {
+            "type": "object",
+            "required": ["status", "currencies"],
+            "properties": {
+              "status": { "type": "string", "enum": ["available", "restricted", "unresolved"] },
+              "currencies": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["currency", "decimals", "receivables", "payables"],
+                  "properties": {
+                    "currency": { "type": "string" },
+                    "decimals": { "type": "integer" },
+                    "receivables": { "$ref": "#/components/schemas/FinanceClosingObligations" },
+                    "payables": { "$ref": "#/components/schemas/FinanceClosingObligations" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "FinanceClosingRow": {
+        "type": "object",
+        "required": ["amountMinor", "sources"],
+        "properties": {
+          "amountMinor": { "type": "string", "pattern": "^-?[0-9]+$", "description": "Signed exact minor units." },
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["id", "accountId", "amountMinor", "effectiveOn", "sourceType", "sourceId", "createdBy", "createdAt", "corrected"],
+              "properties": {
+                "id": { "type": "string" },
+                "accountId": { "type": "string" },
+                "amountMinor": { "type": "string", "pattern": "^-?[0-9]+$" },
+                "effectiveOn": { "type": "string", "format": "date" },
+                "sourceType": { "type": "string" },
+                "sourceId": { "type": "string" },
+                "createdBy": { "type": "string" },
+                "createdAt": { "type": "string" },
+                "corrected": { "type": "boolean" },
+                "description": { "type": "string" },
+                "reason": { "type": "string" },
+                "transactionId": { "type": "string" },
+                "settlementId": { "type": "string" },
+                "transferId": { "type": "string" },
+                "counterpartAccountId": { "type": "string" },
+                "counterpartMovementId": { "type": "string" },
+                "originalMovementId": { "type": "string" }
+              }
+            }
+          }
+        }
+      },
+      "FinanceClosingObligations": {
+        "type": "object",
+        "required": ["amountMinor", "sources"],
+        "properties": {
+          "amountMinor": { "type": "string", "pattern": "^-?[0-9]+$" },
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["id", "name", "amountMinor"],
+              "properties": {
+                "id": { "type": "string" },
+                "name": { "type": "string" },
+                "date": { "type": "string", "format": "date" },
+                "amountMinor": { "type": "string", "pattern": "^-?[0-9]+$" },
+                "documentNumber": { "type": "string" },
+                "direction": { "type": "string" },
+                "classification": { "type": "string" }
+              }
+            }
+          }
+        }
+      },
       "FinancePosition": {
         "type": "object",
         "required": ["asOf", "locale", "currencies"],
@@ -24966,6 +25075,42 @@
         "responses": {
           "200": { "description": "Conversion review token or created supplier bill", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ConvertFinanceExpectedExpenseResult" } } } },
           "400": { "$ref": "#/components/responses/Problem" },
+          "401": { "$ref": "#/components/responses/Problem" },
+          "403": { "$ref": "#/components/responses/Problem" },
+          "404": { "$ref": "#/components/responses/Problem" },
+          "409": { "$ref": "#/components/responses/Problem" },
+          "422": { "$ref": "#/components/responses/Problem" },
+          "500": { "$ref": "#/components/responses/Problem" }
+        },
+        "security": [{ "ServiceCredential": [], "SessionCookie": [] }]
+      }
+    },
+    "/workspaces/{workspaceId}/finance/closing": {
+      "parameters": [
+        { "in": "path", "name": "workspaceId", "required": true, "schema": { "minimum": 1, "type": "integer" } }
+      ],
+      "get": {
+        "description": "Read an authorized account closing with inclusive workspace-local dates, or use choices=1 to list account identities without balances after checking complete source access. Obligations are withheld when complete source access cannot be verified.",
+        "operationId": "getFinanceClosing",
+        "parameters": [
+          { "in": "query", "name": "choices", "schema": { "type": "string", "enum": ["1"] } },
+          { "in": "query", "name": "page", "schema": { "type": "integer", "minimum": 1, "maximum": 10000 } },
+          { "in": "query", "name": "archived", "schema": { "type": "string", "enum": ["1"] } },
+          { "in": "query", "name": "accountId", "description": "Required unless choices=1.", "schema": { "type": "string" } },
+          { "in": "query", "name": "period", "description": "Required unless choices=1.", "schema": { "type": "string", "enum": ["day", "seven", "fifteen", "month", "custom"] } },
+          { "in": "query", "name": "start", "schema": { "type": "string", "format": "date" } },
+          { "in": "query", "name": "end", "schema": { "type": "string", "format": "date" } }
+        ],
+        "responses": {
+          "200": { "description": "Account closing and authorized sources, or a page of account choices", "content": { "application/json": { "schema": { "oneOf": [
+            { "$ref": "#/components/schemas/FinanceClosing" },
+            { "type": "object", "required": ["accounts", "hasNext", "locale"], "properties": {
+              "accounts": { "type": "array", "items": { "type": "object", "required": ["id", "name", "currency", "archived"], "properties": {
+                "id": { "type": "string" }, "name": { "type": "string" }, "currency": { "type": "string" }, "archived": { "type": "boolean" }
+              } } },
+              "hasNext": { "type": "boolean" }, "locale": { "type": "string" }
+            } }
+          ] } } } },
           "401": { "$ref": "#/components/responses/Problem" },
           "403": { "$ref": "#/components/responses/Problem" },
           "404": { "$ref": "#/components/responses/Problem" },

@@ -65,6 +65,7 @@ import { Route as WorkspacesWorkspaceIdEngagementsNewRouteImport } from './route
 import { Route as WorkspacesWorkspaceIdFilesIndexRouteImport } from './routes/workspaces/$workspaceId/files/index'
 import { Route as WorkspacesWorkspaceIdFilesActionsRouteImport } from './routes/workspaces/$workspaceId/files/actions'
 import { Route as WorkspacesWorkspaceIdFinanceIndexRouteImport } from './routes/workspaces/$workspaceId/finance/index'
+import { Route as WorkspacesWorkspaceIdFinanceClosingRouteImport } from './routes/workspaces/$workspaceId/finance/closing'
 import { Route as WorkspacesWorkspaceIdFinancePositionRouteImport } from './routes/workspaces/$workspaceId/finance/position'
 import { Route as WorkspacesWorkspaceIdReviewCasesIndexRouteImport } from './routes/workspaces/$workspaceId/review-cases/index'
 import { Route as WorkspacesWorkspaceIdReviewCasesCaseIdRouteImport } from './routes/workspaces/$workspaceId/review-cases/$caseId'
@@ -452,6 +453,12 @@ const WorkspacesWorkspaceIdFinanceIndexRoute =
   WorkspacesWorkspaceIdFinanceIndexRouteImport.update({
     id: '/finance/',
     path: '/finance/',
+    getParentRoute: () => WorkspacesWorkspaceIdRouteRoute,
+  } as any)
+const WorkspacesWorkspaceIdFinanceClosingRoute =
+  WorkspacesWorkspaceIdFinanceClosingRouteImport.update({
+    id: '/finance/closing',
+    path: '/finance/closing',
     getParentRoute: () => WorkspacesWorkspaceIdRouteRoute,
   } as any)
 const WorkspacesWorkspaceIdFinancePositionRoute =
@@ -1002,6 +1009,7 @@ export interface FileRoutesByFullPath {
   '/workspaces/$workspaceId/engagements/board': typeof WorkspacesWorkspaceIdEngagementsBoardRoute
   '/workspaces/$workspaceId/engagements/new': typeof WorkspacesWorkspaceIdEngagementsNewRoute
   '/workspaces/$workspaceId/files/actions': typeof WorkspacesWorkspaceIdFilesActionsRoute
+  '/workspaces/$workspaceId/finance/closing': typeof WorkspacesWorkspaceIdFinanceClosingRoute
   '/workspaces/$workspaceId/finance/position': typeof WorkspacesWorkspaceIdFinancePositionRoute
   '/workspaces/$workspaceId/review-cases/$caseId': typeof WorkspacesWorkspaceIdReviewCasesCaseIdRoute
   '/workspaces/$workspaceId/review-cases/new': typeof WorkspacesWorkspaceIdReviewCasesNewRoute
@@ -1130,6 +1138,7 @@ export interface FileRoutesByTo {
   '/workspaces/$workspaceId/engagements/board': typeof WorkspacesWorkspaceIdEngagementsBoardRoute
   '/workspaces/$workspaceId/engagements/new': typeof WorkspacesWorkspaceIdEngagementsNewRoute
   '/workspaces/$workspaceId/files/actions': typeof WorkspacesWorkspaceIdFilesActionsRoute
+  '/workspaces/$workspaceId/finance/closing': typeof WorkspacesWorkspaceIdFinanceClosingRoute
   '/workspaces/$workspaceId/finance/position': typeof WorkspacesWorkspaceIdFinancePositionRoute
   '/workspaces/$workspaceId/review-cases/$caseId': typeof WorkspacesWorkspaceIdReviewCasesCaseIdRoute
   '/workspaces/$workspaceId/review-cases/new': typeof WorkspacesWorkspaceIdReviewCasesNewRoute
@@ -1266,6 +1275,7 @@ export interface FileRoutesById {
   '/workspaces/$workspaceId/engagements/board': typeof WorkspacesWorkspaceIdEngagementsBoardRoute
   '/workspaces/$workspaceId/engagements/new': typeof WorkspacesWorkspaceIdEngagementsNewRoute
   '/workspaces/$workspaceId/files/actions': typeof WorkspacesWorkspaceIdFilesActionsRoute
+  '/workspaces/$workspaceId/finance/closing': typeof WorkspacesWorkspaceIdFinanceClosingRoute
   '/workspaces/$workspaceId/finance/position': typeof WorkspacesWorkspaceIdFinancePositionRoute
   '/workspaces/$workspaceId/review-cases/$caseId': typeof WorkspacesWorkspaceIdReviewCasesCaseIdRoute
   '/workspaces/$workspaceId/review-cases/new': typeof WorkspacesWorkspaceIdReviewCasesNewRoute
@@ -1404,6 +1414,7 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/engagements/board'
     | '/workspaces/$workspaceId/engagements/new'
     | '/workspaces/$workspaceId/files/actions'
+    | '/workspaces/$workspaceId/finance/closing'
     | '/workspaces/$workspaceId/finance/position'
     | '/workspaces/$workspaceId/review-cases/$caseId'
     | '/workspaces/$workspaceId/review-cases/new'
@@ -1532,6 +1543,7 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/engagements/board'
     | '/workspaces/$workspaceId/engagements/new'
     | '/workspaces/$workspaceId/files/actions'
+    | '/workspaces/$workspaceId/finance/closing'
     | '/workspaces/$workspaceId/finance/position'
     | '/workspaces/$workspaceId/review-cases/$caseId'
     | '/workspaces/$workspaceId/review-cases/new'
@@ -1667,6 +1679,7 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/engagements/board'
     | '/workspaces/$workspaceId/engagements/new'
     | '/workspaces/$workspaceId/files/actions'
+    | '/workspaces/$workspaceId/finance/closing'
     | '/workspaces/$workspaceId/finance/position'
     | '/workspaces/$workspaceId/review-cases/$caseId'
     | '/workspaces/$workspaceId/review-cases/new'
@@ -2170,6 +2183,13 @@ declare module '@tanstack/react-router' {
       path: '/finance'
       fullPath: '/workspaces/$workspaceId/finance/'
       preLoaderRoute: typeof WorkspacesWorkspaceIdFinanceIndexRouteImport
+      parentRoute: typeof WorkspacesWorkspaceIdRouteRoute
+    }
+    '/workspaces/$workspaceId/finance/closing': {
+      id: '/workspaces/$workspaceId/finance/closing'
+      path: '/finance/closing'
+      fullPath: '/workspaces/$workspaceId/finance/closing'
+      preLoaderRoute: typeof WorkspacesWorkspaceIdFinanceClosingRouteImport
       parentRoute: typeof WorkspacesWorkspaceIdRouteRoute
     }
     '/workspaces/$workspaceId/finance/position': {
@@ -3048,6 +3068,7 @@ interface WorkspacesWorkspaceIdRouteRouteChildren {
   WorkspacesWorkspaceIdAssistantStreamRoute: typeof WorkspacesWorkspaceIdAssistantStreamRoute
   WorkspacesWorkspaceIdClientsEventsRoute: typeof WorkspacesWorkspaceIdClientsEventsRoute
   WorkspacesWorkspaceIdFilesActionsRoute: typeof WorkspacesWorkspaceIdFilesActionsRoute
+  WorkspacesWorkspaceIdFinanceClosingRoute: typeof WorkspacesWorkspaceIdFinanceClosingRoute
   WorkspacesWorkspaceIdFinancePositionRoute: typeof WorkspacesWorkspaceIdFinancePositionRoute
   WorkspacesWorkspaceIdFilesIndexRoute: typeof WorkspacesWorkspaceIdFilesIndexRoute
   WorkspacesWorkspaceIdFinanceIndexRoute: typeof WorkspacesWorkspaceIdFinanceIndexRoute
@@ -3104,6 +3125,8 @@ const WorkspacesWorkspaceIdRouteRouteChildren: WorkspacesWorkspaceIdRouteRouteCh
       WorkspacesWorkspaceIdClientsEventsRoute,
     WorkspacesWorkspaceIdFilesActionsRoute:
       WorkspacesWorkspaceIdFilesActionsRoute,
+    WorkspacesWorkspaceIdFinanceClosingRoute:
+      WorkspacesWorkspaceIdFinanceClosingRoute,
     WorkspacesWorkspaceIdFinancePositionRoute:
       WorkspacesWorkspaceIdFinancePositionRoute,
     WorkspacesWorkspaceIdFilesIndexRoute: WorkspacesWorkspaceIdFilesIndexRoute,

@@ -105,6 +105,14 @@ func testHeldHistoricalSettlement(t *testing.T, f receiptFixture) {
 	if _, _, err = f.service.Get(ctx, f.actor, f.workspace, third.ID); !errors.Is(err, ErrConflict) {
 		t.Fatalf("second transfer destination exposed disputed balance: %v", err)
 	}
+	for _, account := range []AccountID{f.account.ID, destination.ID, third.ID} {
+		for _, end := range []string{"2020-12-31", "2021-02-01"} {
+			report, err := f.service.Closing(ctx, f.actor, f.workspace, account, "day", "", end)
+			if !errors.Is(err, ErrConflict) || report.Closing.AmountMinor != 0 || len(report.Closing.Sources) != 0 {
+				t.Fatalf("held historical closing disclosed totals: %+v %v", report, err)
+			}
+		}
+	}
 	direct.AccountID, direct.ExpectedBalanceMinor, direct.OperationKey = destination.ID, "400", "held-destination-direct"
 	if _, err = f.service.RecordDirect(ctx, f.actor, f.workspace, direct); !errors.Is(err, ErrConflict) {
 		t.Fatalf("transfer destination authorized dependent movement: %v", err)
@@ -199,8 +207,35 @@ func testHeldHistoricalSettlement(t *testing.T, f receiptFixture) {
 		t.Fatalf("movement export omitted status or safe opening amount: %+v", exportedMovements)
 	}
 	input := StripeCollectionAttestation{Amount: "10.00", Currency: "USD", Locale: "en", EvidenceReference: "Statement", Reason: "Reviewed", Attested: true, OperationKey: "settled-review"}
-	if err = f.service.AttestStripeCollection(ctx, f.actor, f.workspace, collection, input); err != nil {
-		t.Fatalf("settled evidence review: %v", err)
+	type closingResult struct {
+		report ClosingReport
+		err    error
+	}
+	raced := make(chan closingResult, 1)
+	go func() {
+		report, err := f.service.Closing(ctx, f.actor, f.workspace, third.ID, "day", "", "2021-02-01")
+		raced <- closingResult{report, err}
+	}()
+	err = f.service.AttestStripeCollection(ctx, f.actor, f.workspace, collection, input)
+	result := <-raced
+	var state interface{ SQLState() string }
+	if err != nil {
+		if !errors.As(err, &state) || state.SQLState() != "40001" {
+			t.Fatalf("settled evidence review: %v", err)
+		}
+		if err = f.service.AttestStripeCollection(ctx, f.actor, f.workspace, collection, input); err != nil {
+			t.Fatalf("retry settled evidence review: %v", err)
+		}
+	}
+	state = nil
+	if result.err != nil && !errors.Is(result.err, ErrConflict) && !(errors.As(result.err, &state) && state.SQLState() == "40001") {
+		t.Fatalf("closing race failed: %v", result.err)
+	}
+	if result.err == nil && result.report.Closing.AmountMinor != 100 {
+		t.Fatalf("closing race returned an inconsistent balance: %+v", result.report)
+	}
+	if report, err := f.service.Closing(ctx, f.actor, f.workspace, third.ID, "day", "", "2021-02-01"); err != nil || report.Closing.AmountMinor != 100 {
+		t.Fatalf("review did not restore closing: %+v %v", report, err)
 	}
 	var attestations []map[string]any
 	if err = json.Unmarshal(export()["financeStripeCollectionAttestations"], &attestations); err != nil || len(attestations) != 1 || attestations[0]["evidenceReference"] != "Statement" || attestations[0]["reason"] != "Reviewed" {
