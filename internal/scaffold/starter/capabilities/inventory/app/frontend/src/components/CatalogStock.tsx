@@ -51,6 +51,9 @@ export function CatalogStock({ view, entryId, archived, csrf, locale, basePath, 
     {stock && view.canConsume && !archived ? <form method="post" action={basePath} className="mt-3">
       {fields}<button name="action" value="consumption-start" className={buttonVariants({ variant: 'secondary', className: 'min-h-11 w-fit' })}>{es ? 'Registrar o corregir consumo' : 'Record or correct consumption'}</button>
     </form> : null}
+    {stock && view.saleHistory?.canSell && !archived ? <form method="post" action={basePath} className="mt-3">
+      {fields}<button name="action" value="sale-start" className={buttonVariants({ variant: 'secondary', className: 'min-h-11 w-fit' })}>{es ? 'Registrar venta' : 'Record sale'}</button>
+    </form> : null}
     {stock && view.canAdjust && !archived ? <details className="mt-3">
       <summary className={buttonVariants({ variant: 'secondary', className: 'min-h-11 w-fit cursor-pointer' })}>{labels.adjust}</summary>
       <form method="post" action={basePath} className="mt-3 flex max-w-md flex-col gap-3">
@@ -61,7 +64,20 @@ export function CatalogStock({ view, entryId, archived, csrf, locale, basePath, 
         <button type="submit" className={buttonVariants({ className: 'min-h-11 w-fit' })}>{labels.review}</button>
       </form>
     </details> : null}
-    {stock ? <><h4 className="mt-4 font-semibold">{labels.history}</h4>{view.movements.length ? <ul className="mt-2 space-y-2">{view.movements.map((movement) => <li key={movement.id}><time dateTime={movement.effectiveOn}>{movement.effectiveOn}</time> — {movement.quantity > 0 ? '+' : ''}{movement.quantity} {stock.unit}{movement.reason ? ` — ${movement.reason}` : ''}</li>)}</ul> : <p>{labels.empty}</p>}</> : null}
+    {stock ? <><h4 className="mt-4 font-semibold">{labels.history}</h4>{view.movements.length ? <ul className="mt-2 space-y-2">{view.movements.map((movement) => <li key={movement.id} id={`movement-${movement.id}`}><time dateTime={movement.effectiveOn}>{movement.effectiveOn}</time> — {movement.quantity > 0 ? '+' : ''}{movement.quantity} {stock.unit}{movement.reason ? ` — ${movement.reason}` : ''}</li>)}</ul> : <p>{labels.empty}</p>}</> : null}
+    {stock && view.saleHistory ? <section aria-label={es ? 'Ventas' : 'Sales'}>
+      <h4 className="mt-4 font-semibold">{es ? 'Ventas' : 'Sales'}</h4>
+      {view.saleHistory.sales.length ? <ul className="mt-2 space-y-4">{view.saleHistory.sales.map(sale => {
+        const digits = sale.agreedPriceMinor.padStart(sale.currencyDecimals + 1, '0')
+        const amount = sale.currencyDecimals ? `${digits.slice(0, -sale.currencyDecimals)}.${digits.slice(-sale.currencyDecimals)}` : digits
+        const corrected = view.saleHistory?.sales.some(candidate => candidate.correctionOf === sale.id)
+        return <li key={sale.id} id={`sale-${sale.id}`}>
+          <p><time dateTime={sale.effectiveOn}>{sale.effectiveOn}</time> — {sale.quantity} {stock.unit} — {amount} {sale.currency}</p>
+          <p>{sale.correctionOf ? (es ? 'Cancelación compensatoria' : 'Compensating cancellation') : corrected ? (es ? 'Cancelada' : 'Canceled') : (es ? 'Venta' : 'Sale')} · <a href={`#movement-${sale.movementId}`}>{es ? 'Ver movimiento' : 'View movement'}</a></p>
+          {view.saleHistory?.canCorrect && !sale.correctionOf && !corrected ? <form method="post" action={basePath}>{fields}<input type="hidden" name="saleId" value={sale.id} /><button name="action" value="sale-correction-start" className={buttonVariants({ variant: 'secondary', className: 'min-h-11 w-fit' })}>{es ? 'Cancelar venta' : 'Cancel sale'}</button></form> : null}
+        </li>
+      })}</ul> : <p>{es ? 'Aún no hay ventas.' : 'No sales yet.'}</p>}
+    </section> : null}
     {stock && view.canReadPurchases ? <section aria-label={es ? 'Compras' : 'Purchases'}>
       <h4 className="mt-4 font-semibold">{es ? 'Compras' : 'Purchases'}</h4>
       {view.purchases.length ? <ul className="mt-2 space-y-4">{view.purchases.map(purchase => {

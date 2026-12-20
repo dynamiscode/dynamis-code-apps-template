@@ -1530,6 +1530,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspaceId}/catalog/{entryId}/sales": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: string;
+                entryId: string;
+            };
+            cookie?: never;
+        };
+        /** @description List authorized sale and compensating stock movement history. */
+        get: operations["inventorySaleHistory"];
+        put?: never;
+        /** @description Atomically record a sale and FIFO stock cost allocation. No receipt is created. */
+        post: operations["createInventorySale"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/catalog/{entryId}/sales/{saleId}/corrections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Cancel a sale by returning its original FIFO allocations. */
+        post: operations["correctInventorySale"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{workspaceId}/catalog/{entryId}/purchases": {
         parameters: {
             query?: never;
@@ -4879,6 +4917,21 @@ export interface components {
                 /** Format: int64 */
                 revision: number;
             };
+        };
+        InventorySale: {
+            id: string;
+            movementId: string;
+            correctionOf: string;
+            priceId: string;
+            /** Format: int64 */
+            quantity: number;
+            listedPriceMinor: string | null;
+            agreedPriceMinor: string;
+            currency: string;
+            currencyDecimals: number;
+            /** Format: date */
+            effectiveOn: string;
+            reason: string;
         };
         InventoryLotSourceInput: {
             /** Format: int64 */
@@ -9036,6 +9089,26 @@ export interface components {
         };
     };
     responses: {
+        /** @description Sale or correction recorded */
+        InventorySaleResult: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": {
+                    sale: components["schemas"]["InventorySale"];
+                    stock: {
+                        unit: string;
+                        /** Format: int64 */
+                        quantity: number;
+                        /** Format: int64 */
+                        threshold: number | null;
+                        /** Format: int64 */
+                        revision: number;
+                    };
+                };
+            };
+        };
         /** @description RFC 9457 problem details */
         Problem: {
             headers: {
@@ -12540,6 +12613,117 @@ export interface operations {
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    inventorySaleHistory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: string;
+                entryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Sale history */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        canSell: boolean;
+                        canCorrect: boolean;
+                        sales: components["schemas"]["InventorySale"][];
+                    };
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    createInventorySale: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: string;
+                entryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    priceId: string;
+                    /** Format: int64 */
+                    quantity: number;
+                    agreedPrice: string;
+                    currency: string;
+                    /** Format: date */
+                    effectiveOn: string;
+                    reason?: string;
+                    operationKey: string;
+                    /** Format: int64 */
+                    expectedRevision: number;
+                    /** Format: int64 */
+                    expectedPriceRevision: number;
+                };
+            };
+        };
+        responses: {
+            200: components["responses"]["InventorySaleResult"];
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    correctInventorySale: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: string;
+                entryId: string;
+                saleId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: date */
+                    effectiveOn: string;
+                    reason: string;
+                    operationKey: string;
+                    /** Format: int64 */
+                    expectedRevision: number;
+                };
+            };
+        };
+        responses: {
+            200: components["responses"]["InventorySaleResult"];
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
         };
     };

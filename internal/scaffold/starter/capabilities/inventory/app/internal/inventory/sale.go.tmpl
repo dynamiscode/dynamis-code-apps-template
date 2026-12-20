@@ -18,7 +18,7 @@ import (
 )
 
 type SaleInput struct {
-	PriceID, Quantity, ExpectedRevision                              int64
+	PriceID, Quantity, ExpectedRevision, ExpectedPriceRevision       int64
 	AgreedPrice, Currency, Locale, EffectiveOn, Reason, OperationKey string
 }
 
@@ -53,7 +53,7 @@ func (s *Service) RecordSale(ctx context.Context, actor identity.Principal, work
 	in.OperationKey = strings.TrimSpace(in.OperationKey)
 	in.Reason = strings.TrimSpace(in.Reason)
 	amount, err := transactions.ParseAmount(in.AgreedPrice, in.Currency, in.Locale)
-	if err != nil || amount < 0 || in.Quantity <= 0 || (amount > 0 && in.Quantity > math.MaxInt64/amount) || in.PriceID <= 0 || in.ExpectedRevision <= 0 || !validDate(in.EffectiveOn) || !validText(in.OperationKey, 200) || (in.Reason != "" && !validText(in.Reason, 1000)) {
+	if err != nil || amount < 0 || in.Quantity <= 0 || (amount > 0 && in.Quantity > math.MaxInt64/amount) || in.PriceID <= 0 || in.ExpectedRevision <= 0 || in.ExpectedPriceRevision <= 0 || !validDate(in.EffectiveOn) || !validText(in.OperationKey, 200) || (in.Reason != "" && !validText(in.Reason, 1000)) {
 		return Sale{}, ErrInvalidInput
 	}
 	in.AgreedPrice, in.Locale = "", ""
@@ -85,7 +85,7 @@ func (s *Service) recordSale(ctx context.Context, actor identity.Principal, work
 		return Sale{}, err
 	}
 	defer tx.Rollback()
-	if err = s.authorize(ctx, tx, actor, workspace, "inventory:read", "inventory:update", "catalog_entries:read", "currencies:read"); err != nil {
+	if err = s.authorize(ctx, tx, actor, workspace, "inventory:read", "inventory:update", "catalog_entries:read", "prices:read", "currencies:read"); err != nil {
 		return Sale{}, err
 	}
 	var oldHash, body string
@@ -107,9 +107,17 @@ func (s *Service) recordSale(ctx context.Context, actor identity.Principal, work
 	if err = entryExists(ctx, tx, workspace, entry, true); err != nil {
 		return Sale{}, err
 	}
+	day, err := today(ctx, tx, workspace)
+	if err != nil {
+		return Sale{}, err
+	}
+	if in.EffectiveOn < day && !validText(in.Reason, 1000) {
+		return Sale{}, ErrInvalidInput
+	}
 	var mode, currency string
 	var listed sql.NullString
-	err = tx.QueryRowContext(ctx, `SELECT p.mode,p.amount,p.currency FROM catalog_prices p JOIN catalog_entries e ON e.id=p.entry_id WHERE e.workspace_id=$1 AND e.id=$2 AND p.id=$3`, workspace, entry, in.PriceID).Scan(&mode, &listed, &currency)
+	var priceRevision int64
+	err = tx.QueryRowContext(ctx, `SELECT p.mode,p.amount,p.currency,r.revision FROM catalog_prices p JOIN catalog_entries e ON e.id=p.entry_id JOIN catalog_price_revision_seeds r ON r.price_id=p.id WHERE e.workspace_id=$1 AND e.id=$2 AND p.id=$3`, workspace, entry, in.PriceID).Scan(&mode, &listed, &currency, &priceRevision)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Sale{}, ErrInvalidInput
 	}
@@ -118,6 +126,9 @@ func (s *Service) recordSale(ctx context.Context, actor identity.Principal, work
 	}
 	if currency != in.Currency {
 		return Sale{}, ErrInvalidInput
+	}
+	if priceRevision != in.ExpectedPriceRevision {
+		return Sale{}, ErrConflict
 	}
 	currencies, err := workspacecurrency.List(ctx, tx, workspace)
 	if err != nil {

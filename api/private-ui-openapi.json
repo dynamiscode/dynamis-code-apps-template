@@ -1,6 +1,16 @@
 {
   "components": {
     "responses": {
+      "InventorySaleResult": {
+        "description": "Sale or correction recorded",
+        "content": { "application/json": { "schema": { "type": "object", "required": ["sale", "stock"], "properties": {
+          "sale": { "$ref": "#/components/schemas/InventorySale" },
+          "stock": { "type": "object", "required": ["unit", "quantity", "threshold", "revision"], "properties": {
+            "unit": { "type": "string" }, "quantity": { "type": "integer", "format": "int64" },
+            "threshold": { "type": ["integer", "null"], "format": "int64" }, "revision": { "type": "integer", "format": "int64" }
+          } }
+        } } } }
+      },
       "Problem": {
         "content": {
           "application/problem+json": {
@@ -41,6 +51,17 @@
           "classification": { "type": "string" },
           "amounts": { "type": "array", "items": { "type": "object", "required": ["currency", "amountMinor"], "properties": { "currency": { "type": "string" }, "amountMinor": { "type": "string" } } } },
           "stock": { "type": "object", "required": ["unit", "quantity", "threshold", "revision"], "properties": { "unit": { "type": "string" }, "quantity": { "type": "integer", "format": "int64" }, "threshold": { "type": ["integer", "null"], "format": "int64" }, "revision": { "type": "integer", "format": "int64" } } }
+        }
+      },
+      "InventorySale": {
+        "type": "object",
+        "required": ["id", "movementId", "correctionOf", "priceId", "quantity", "listedPriceMinor", "agreedPriceMinor", "currency", "currencyDecimals", "effectiveOn", "reason"],
+        "properties": {
+          "id": { "type": "string" }, "movementId": { "type": "string" }, "correctionOf": { "type": "string" },
+          "priceId": { "type": "string" }, "quantity": { "type": "integer", "format": "int64" },
+          "listedPriceMinor": { "type": ["string", "null"] }, "agreedPriceMinor": { "type": "string" },
+          "currency": { "type": "string" }, "currencyDecimals": { "type": "integer" },
+          "effectiveOn": { "type": "string", "format": "date" }, "reason": { "type": "string" }
         }
       },
       "InventoryLotSourceInput": {
@@ -20545,6 +20566,75 @@
         "security": [
           { "ServiceCredential": [], "SessionCookie": [] }
         ]
+      }
+    },
+    "/workspaces/{workspaceId}/catalog/{entryId}/sales": {
+      "parameters": [
+        { "in": "path", "name": "workspaceId", "required": true, "schema": { "type": "string" } },
+        { "in": "path", "name": "entryId", "required": true, "schema": { "type": "string" } }
+      ],
+      "get": {
+        "operationId": "inventorySaleHistory",
+        "description": "List authorized sale and compensating stock movement history.",
+        "responses": {
+          "200": { "description": "Sale history", "content": { "application/json": { "schema": { "type": "object", "required": ["sales", "canSell", "canCorrect"], "properties": {
+            "canSell": { "type": "boolean" }, "canCorrect": { "type": "boolean" },
+            "sales": { "type": "array", "items": { "$ref": "#/components/schemas/InventorySale" } }
+          } } } } },
+          "401": { "$ref": "#/components/responses/Problem" }, "403": { "$ref": "#/components/responses/Problem" },
+          "404": { "$ref": "#/components/responses/Problem" }, "500": { "$ref": "#/components/responses/Problem" }
+        },
+        "security": [{ "ServiceCredential": [], "SessionCookie": [] }]
+      },
+      "post": {
+        "operationId": "createInventorySale",
+        "description": "Atomically record a sale and FIFO stock cost allocation. No receipt is created.",
+        "parameters": [
+          { "in": "header", "name": "Origin", "required": true, "schema": { "type": "string" } },
+          { "in": "header", "name": "X-CSRF-Token", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "additionalProperties": false,
+          "required": ["priceId", "quantity", "agreedPrice", "currency", "effectiveOn", "operationKey", "expectedRevision", "expectedPriceRevision"],
+          "properties": {
+            "priceId": { "type": "string" }, "quantity": { "type": "integer", "format": "int64", "minimum": 1 },
+            "agreedPrice": { "type": "string" }, "currency": { "type": "string" }, "effectiveOn": { "type": "string", "format": "date" },
+            "reason": { "type": "string" }, "operationKey": { "type": "string" }, "expectedRevision": { "type": "integer", "format": "int64", "minimum": 1 }, "expectedPriceRevision": { "type": "integer", "format": "int64", "minimum": 1 }
+          }
+        } } } },
+        "responses": {
+          "200": { "$ref": "#/components/responses/InventorySaleResult" }, "400": { "$ref": "#/components/responses/Problem" },
+          "401": { "$ref": "#/components/responses/Problem" }, "403": { "$ref": "#/components/responses/Problem" },
+          "404": { "$ref": "#/components/responses/Problem" }, "409": { "$ref": "#/components/responses/Problem" },
+          "422": { "$ref": "#/components/responses/Problem" }, "500": { "$ref": "#/components/responses/Problem" }
+        },
+        "security": [{ "ServiceCredential": [], "SessionCookie": [] }]
+      }
+    },
+    "/workspaces/{workspaceId}/catalog/{entryId}/sales/{saleId}/corrections": {
+      "post": {
+        "operationId": "correctInventorySale",
+        "description": "Cancel a sale by returning its original FIFO allocations.",
+        "parameters": [
+          { "in": "path", "name": "workspaceId", "required": true, "schema": { "type": "string" } },
+          { "in": "path", "name": "entryId", "required": true, "schema": { "type": "string" } },
+          { "in": "path", "name": "saleId", "required": true, "schema": { "type": "string" } },
+          { "in": "header", "name": "Origin", "required": true, "schema": { "type": "string" } },
+          { "in": "header", "name": "X-CSRF-Token", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "additionalProperties": false,
+          "required": ["effectiveOn", "reason", "operationKey", "expectedRevision"],
+          "properties": {
+            "effectiveOn": { "type": "string", "format": "date" }, "reason": { "type": "string" },
+            "operationKey": { "type": "string" }, "expectedRevision": { "type": "integer", "format": "int64", "minimum": 1 }
+          }
+        } } } },
+        "responses": {
+          "200": { "$ref": "#/components/responses/InventorySaleResult" }, "400": { "$ref": "#/components/responses/Problem" },
+          "401": { "$ref": "#/components/responses/Problem" }, "403": { "$ref": "#/components/responses/Problem" },
+          "404": { "$ref": "#/components/responses/Problem" }, "409": { "$ref": "#/components/responses/Problem" },
+          "422": { "$ref": "#/components/responses/Problem" }, "500": { "$ref": "#/components/responses/Problem" }
+        },
+        "security": [{ "ServiceCredential": [], "SessionCookie": [] }]
       }
     },
     "/workspaces/{workspaceId}/catalog/{entryId}/purchases": {

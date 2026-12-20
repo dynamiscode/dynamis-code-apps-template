@@ -34,7 +34,7 @@ func (s *Service) saleExportSource(ctx context.Context, tx *sql.Tx, actor identi
 	if correction.Valid && !originalMovement.Valid {
 		return 0, false, identity.ErrForbidden
 	}
-	if err = s.authorize(ctx, tx, actor, workspace, "inventory:read", "catalog_entries:read", "currencies:read", "members:read"); err != nil {
+	if err = s.authorize(ctx, tx, actor, workspace, "inventory:read", "catalog_entries:read", "prices:read", "currencies:read", "members:read"); err != nil {
 		return 0, false, err
 	}
 	if correction.Valid {
@@ -78,7 +78,7 @@ func (s *Service) exportSales(ctx context.Context, tx *sql.Tx, actor identity.Pr
 		return nil, 0, err
 	}
 	if len(sales) > 0 {
-		if err = s.authorize(ctx, tx, actor, workspace, "inventory:read", "catalog_entries:read", "currencies:read", "members:read"); err != nil {
+		if err = s.authorize(ctx, tx, actor, workspace, "inventory:read", "catalog_entries:read", "prices:read", "currencies:read", "members:read"); err != nil {
 			return nil, 0, err
 		}
 	}

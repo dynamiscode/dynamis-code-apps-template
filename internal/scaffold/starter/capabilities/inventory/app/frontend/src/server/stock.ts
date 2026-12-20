@@ -7,6 +7,7 @@ export type StockView = {
   canAdjust: boolean
   canConsume?: boolean
   uncostedQuantity?: number
+  saleHistory?: { canSell: boolean; canCorrect: boolean; sales: { id: string; movementId: string; correctionOf: string; quantity: number; agreedPriceMinor: string; currency: string; currencyDecimals: number; effectiveOn: string; reason: string }[] }
   canPurchase: boolean
   canReadPurchases: boolean
   purchases: { id: string; quantity: number; unitCostMinor: string; currency: string; currencyDecimals: number; effectiveOn: string; supplierId: string; supplierName: string; reference: string; payableId: string; accountId: string; accountMovementId: string }[]
@@ -31,6 +32,12 @@ export const loadStock = createServerFn({ method: 'GET' }).middleware([sessionMi
         const result: unknown = await costs.json().catch(() => null)
         if (result && typeof result === 'object' && 'uncostedQuantity' in result && typeof result.uncostedQuantity === 'number' && Number.isSafeInteger(result.uncostedQuantity) && result.uncostedQuantity >= 0) view.uncostedQuantity = result.uncostedQuantity
       }
+    }
+    if (view.stock) {
+      const sales = await fetchAuthed(context, {
+        path: `/_internal/ui/v1/workspaces/${data.workspaceId}/catalog/${encodeURIComponent(data.entryId)}/sales`, method: 'GET',
+      }).catch(() => null)
+      if (sales?.ok) view.saleHistory = await sales.json()
     }
     return view
   })

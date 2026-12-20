@@ -55,7 +55,7 @@ func (s *Service) correctSale(ctx context.Context, actor identity.Principal, wor
 	if err = s.adjustmentAccess(ctx, tx, actor, workspace); err != nil {
 		return Sale{}, err
 	}
-	if err = s.authorize(ctx, tx, actor, workspace, "currencies:read"); err != nil {
+	if err = s.authorize(ctx, tx, actor, workspace, "prices:read", "currencies:read"); err != nil {
 		return Sale{}, err
 	}
 	var oldHash, body string

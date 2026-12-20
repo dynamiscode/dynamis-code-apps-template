@@ -134,9 +134,18 @@ func exportedAllocationLot(sections map[string]any, a allocationExport) bool {
 		if !ok {
 			return false
 		}
+		lots, ok := sections["inventoryPurchaseLots"].([]purchaseLotExport)
+		if !ok {
+			return false
+		}
 		for _, p := range purchases {
-			if p.ID == a.LotID && p.EntryID == a.EntryID && p.MovementID == a.SourceMovementID && p.UnitCostMinor == a.UnitCostMinor && p.Currency == a.Currency && p.EffectiveOn <= a.EffectiveOn {
-				return true
+			if p.ID != a.LotID || p.EntryID != a.EntryID || p.MovementID != a.SourceMovementID || p.UnitCostMinor != a.UnitCostMinor || p.Currency != a.Currency || p.EffectiveOn > a.EffectiveOn {
+				continue
+			}
+			for _, lot := range lots {
+				if lot.PurchaseID == p.ID && lot.EntryID == p.EntryID && lot.RecordedOrder == a.RecordedOrder && lot.UnitCostMinor == p.UnitCostMinor && lot.Currency == p.Currency && lot.EffectiveOn == p.EffectiveOn && lot.Quantity == p.Quantity {
+					return true
+				}
 			}
 		}
 		return false
