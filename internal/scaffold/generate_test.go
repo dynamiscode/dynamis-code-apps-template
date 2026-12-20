@@ -164,7 +164,7 @@ func TestGeneratedCatalogRegistrationSelectsOneScheduleListAdapter(t *testing.T)
 		data := templateDataFor(Input{Module: "example.com/test"}, selected)
 		t.Run(selected.String(), func(t *testing.T) {
 			destination := t.TempDir()
-			if err := writeAsset(destination, "modules.go.tmpl", content, data); err != nil {
+			if err := writeAsset(destination, "modules.go.tmpl", content, data, 0o640); err != nil {
 				t.Fatal(err)
 			}
 			file := parseGeneratedGo(t, destination, "modules.go")
@@ -244,7 +244,9 @@ func TestGenerateCreatesIndependentServicesAndRecordsSelection(t *testing.T) {
 		"go.mod", "cmd/server/main.go", "frontend/package.json", "frontend/package-lock.json",
 		"frontend/.gitignore", "frontend/src/routes/__root.tsx", "frontend/src/routes/index.tsx",
 		"Dockerfile.backend", "Dockerfile.frontend", "Dockerfile.edge", ".dockerignore", ".gitignore", "Caddyfile", "compose.yaml",
-		"capabilities/manifest.json", "template.lock",
+		"capabilities/manifest.json", "template.lock", "VERSION", "CHANGELOG.md",
+		".github/workflows/ci.yml", ".github/workflows/propose-release.yml", ".github/workflows/publish-release.yml",
+		".release/authorize.py", ".release/proposal.py", ".release/publish.py", ".release/registry.sh", ".release/smoke.sh",
 	} {
 		if _, err := os.Stat(filepath.Join(destination, path)); err != nil {
 			t.Errorf("generated file %s: %v", path, err)
@@ -258,6 +260,9 @@ func TestGenerateCreatesIndependentServicesAndRecordsSelection(t *testing.T) {
 		"cmd/dbtool",
 		"cmd/demo",
 		"cmd/maintain",
+		"Dockerfile.assistant-worker",
+		"compose.ai.yaml",
+		"compose.ai-services.yaml",
 		"go.work",
 		"internal/appmodules/root",
 		"internal/appmodules/rootweb",
@@ -291,6 +296,24 @@ func TestGenerateCreatesIndependentServicesAndRecordsSelection(t *testing.T) {
 		}
 	}
 }
+
+func TestGenerateAIIncludesWorkerDeployment(t *testing.T) {
+	destination := filepath.Join(t.TempDir(), "ledger")
+	input := validInput(destination)
+	input.Capabilities = append(input.Capabilities, CapabilityAI)
+	if err := Generate(context.Background(), input); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{
+		"Dockerfile.assistant-worker", "compose.ai.yaml", "compose.ai-services.yaml", "cmd/assistant-worker/main.go",
+		"deploy/ai/temporal-schema.sh", "deploy/ai/temporal-namespace.sh", "deploy/ai/temporal-dynamicconfig.yaml",
+	} {
+		if _, err := os.Stat(filepath.Join(destination, path)); err != nil {
+			t.Errorf("AI deployment file %s: %v", path, err)
+		}
+	}
+}
+
 func TestGenerateComposesOnlySelectedBackendModules(t *testing.T) {
 	capabilityTrees := []struct {
 		id   CapabilityID

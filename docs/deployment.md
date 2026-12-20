@@ -198,18 +198,35 @@ object bytes go to one private bucket. Variables are described in
    `AWS_ACCESS_KEY_ID` are all set. Record the result as a dated section in the
    object-storage conformance evidence in [capabilities](capabilities.md).
 
-## AI assistant deployment verification
+## Optional AI Compose profile
 
-The optional AI capability includes `cmd/assistant-verify`, an operator-run
-harness and checklist for preparing and collecting the non-secret deployment
-and provider evidence required by DCS-504. It never accepts release evidence,
-never opens the real-user activation gate, and keeps `AI_ACTIVATION_VERIFIED=false`
-by default. The worker, Temporal Server, Temporal schema tool, dedicated
-Temporal namespace, and separate Temporal PostgreSQL database are deployed as
-separate services; see [AI deployment verification](ai-deployment-verification.md)
-for the command, flags, operator-supplied non-secret values, and runbook.
-Deployments that omit the AI capability do not include the command or those
-dependencies.
+The default Compose stack does not start AI services. Use the optional `ai`
+profile to run the assistant worker, Temporal Server, matching schema and
+namespace setup jobs, and a dedicated PostgreSQL instance for Temporal. The
+application can still use SQLite. The worker and Temporal stack do not publish
+host ports.
+
+Set `ASSISTANT_WORKER_SERVICE_CREDENTIAL` and a random hex
+`TEMPORAL_POSTGRES_PASSWORD` in your deployment secret store before starting
+the profile. Use a disposable database and provider project for verification.
+From the template checkout, run:
+
+```sh
+export ASSISTANT_BACKEND_URL=http://app:8080
+docker compose -f compose.yaml -f compose.ai.yaml --profile ai up --build --wait
+```
+
+For a generated app that selected `AI`, use `http://go:8081` instead. The
+worker builds from `Dockerfile.assistant-worker`. To use a published worker,
+set `ASSISTANT_WORKER_IMAGE` to its digest reference from the same release
+manifest as the backend, and start with `--no-build` after configuring the base
+service images.
+
+Keep `AI_ACTIVATION_VERIFIED=false` until DCS-504 accepts the deployment and
+provider evidence. Starting the profile does not activate AI for real users.
+Use [AI deployment verification](ai-deployment-verification.md) to check
+namespace separation, database recovery, and provider configuration. The
+`cmd/assistant-verify` command is an operator tool, not a service.
 
 ## Runtime contract
 

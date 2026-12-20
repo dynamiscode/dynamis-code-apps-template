@@ -53,7 +53,21 @@ frontend as the deliberate public entry with its TLS configuration.
 Inject unique `GO_UI_SERVICE_TOKEN` and `PUBLIC_LIMIT_HMAC_SECRET` values at
 runtime; both are server-only and must not be baked into either image or
 browser assets.
+{{if .AI}}
+## Run the optional AI profile
 
+Set `ASSISTANT_WORKER_SERVICE_CREDENTIAL` and a random hex
+`TEMPORAL_POSTGRES_PASSWORD` in your deployment secret store. Set
+`ASSISTANT_BACKEND_URL` to `http://go:8081` and start the stack:
+
+```sh
+docker compose -f compose.yaml -f compose.ai.yaml --profile ai up --build --wait
+```
+
+Keep `AI_ACTIVATION_VERIFIED=false` until the deployment and provider review
+passes. Use the [AI deployment verification runbook](https://github.com/dynamiscode/dynamis-code-apps-template/blob/main/docs/ai-deployment-verification.md).
+
+{{end -}}
 ## Run the Go service
 
 ```sh

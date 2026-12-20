@@ -1,2 +1,13 @@
-# Default review owner. Replace with a verified maintainer team when one exists.
-* @davidlondono
+# Default review owner for release-critical files. Replace with a verified maintainer team when one exists.
+/.github/CODEOWNERS @davidlondono
+/.github/workflows/ @davidlondono
+/.release/ @davidlondono
+/VERSION @davidlondono
+/CHANGELOG.md @davidlondono
+/Dockerfile @davidlondono
+/Dockerfile.assistant-worker @davidlondono
+/compose.ai*.yaml @davidlondono
+/deploy/ai/ @davidlondono
+/frontend/Dockerfile @davidlondono
+/release_assets.go @davidlondono
+/internal/scaffold/starter/base/.github/ @davidlondono

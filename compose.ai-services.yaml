@@ -1,0 +1,126 @@
+x-temporal-admin-image: &temporal-admin-image temporalio/admin-tools:1.32.2@sha256:4a95866efba29d7e17ab012df5232795e8b0ad0f7d5f9d1ec4df321f7792a754
+
+services:
+  assistant-worker:
+    profiles: [ai]
+    image: ${ASSISTANT_WORKER_IMAGE:-dynamis-code-assistant-worker:${VERSION:-dev}}
+    build:
+      context: .
+      dockerfile: Dockerfile.assistant-worker
+      args:
+        VERSION: ${VERSION:-dev}
+        VCS_REF: ${VCS_REF:-unknown}
+        CREATED: ${CREATED:-unknown}
+        SOURCE: ${SOURCE:-local}
+    environment:
+      # The worker appends /worker/runs to the private UI API base.
+      ASSISTANT_BACKEND_URL: ${ASSISTANT_BACKEND_URL:?Set the ASSISTANT_BACKEND_URL origin for the AI profile}/_internal/ui/v1
+      ASSISTANT_WORKER_SERVICE_CREDENTIAL: ${ASSISTANT_WORKER_SERVICE_CREDENTIAL:?Set ASSISTANT_WORKER_SERVICE_CREDENTIAL for the AI profile}
+      ASSISTANT_WORKER_LISTEN_ADDR: 0.0.0.0:8090
+      TEMPORAL_ADDRESS: temporal:7233
+      TEMPORAL_NAMESPACE: ${AI_TEMPORAL_NAMESPACE:-assistant}
+      TEMPORAL_TASK_QUEUE: ${TEMPORAL_TASK_QUEUE:-assistant-runs}
+    networks:
+      - ai-backend
+      - ai-temporal
+      - ai-outbound
+    depends_on:
+      temporal:
+        condition: service_healthy
+      temporal-namespace:
+        condition: service_completed_successfully
+    init: true
+    stop_grace_period: 20s
+    restart: unless-stopped
+
+  temporal-postgres:
+    profiles: [ai]
+    image: postgres:16.14-alpine@sha256:57c72fd2a128e416c7fcc499958864df5301e940bca0a56f58fddf30ffc07777
+    environment:
+      POSTGRES_USER: temporal
+      POSTGRES_DB: postgres
+      POSTGRES_PASSWORD: ${TEMPORAL_POSTGRES_PASSWORD:?Set TEMPORAL_POSTGRES_PASSWORD for the AI profile}
+    networks:
+      - ai-db
+    volumes:
+      - temporal-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, temporal, -d, postgres]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  temporal-schema:
+    profiles: [ai]
+    image: *temporal-admin-image
+    entrypoint: [timeout, -k, "5", "120", /bin/sh, /bootstrap.sh]
+    command: []
+    environment:
+      SQL_HOST: temporal-postgres
+      SQL_PORT: "5432"
+      SQL_USER: temporal
+      SQL_PASSWORD: ${TEMPORAL_POSTGRES_PASSWORD:?Set TEMPORAL_POSTGRES_PASSWORD for the AI profile}
+      SQL_PLUGIN: postgres12
+    networks:
+      - ai-db
+    volumes:
+      - ./deploy/ai/temporal-schema.sh:/bootstrap.sh:ro
+    depends_on:
+      temporal-postgres:
+        condition: service_healthy
+
+  temporal:
+    profiles: [ai]
+    image: temporalio/server:1.32.2@sha256:7bf69188a6232fea14869b9cef3d94aa82a1601d99517f7e86c71f22da4e0670
+    environment:
+      DB: postgres12
+      POSTGRES_SEEDS: temporal-postgres
+      POSTGRES_USER: temporal
+      POSTGRES_PWD: ${TEMPORAL_POSTGRES_PASSWORD:?Set TEMPORAL_POSTGRES_PASSWORD for the AI profile}
+      DBNAME: temporal
+      VISIBILITY_DBNAME: temporal_visibility
+      BIND_ON_IP: 0.0.0.0
+      DYNAMIC_CONFIG_FILE_PATH: /etc/temporal/dynamicconfig.yaml
+    networks:
+      - ai-temporal
+      - ai-db
+    volumes:
+      - ./deploy/ai/temporal-dynamicconfig.yaml:/etc/temporal/dynamicconfig.yaml:ro
+    depends_on:
+      temporal-schema:
+        condition: service_completed_successfully
+    healthcheck:
+      test: [CMD, wget, -q, -T, "2", -O, /dev/null, "http://127.0.0.1:7243/api/v1/namespaces?pageSize=1"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  temporal-namespace:
+    profiles: [ai]
+    image: *temporal-admin-image
+    entrypoint: [timeout, -k, "5", "45", /bin/sh, /bootstrap.sh]
+    command: []
+    environment:
+      TEMPORAL_ADDRESS: temporal:7233
+      TEMPORAL_NAMESPACE: ${AI_TEMPORAL_NAMESPACE:-assistant}
+    networks:
+      - ai-temporal
+    volumes:
+      - ./deploy/ai/temporal-namespace.sh:/bootstrap.sh:ro
+    depends_on:
+      temporal:
+        condition: service_healthy
+
+networks:
+  ai-backend:
+    internal: true
+  ai-temporal:
+    internal: true
+  ai-db:
+    internal: true
+  ai-outbound: {}
+
+volumes:
+  temporal-postgres-data:

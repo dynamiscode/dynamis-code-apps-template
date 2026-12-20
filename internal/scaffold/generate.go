@@ -14,6 +14,8 @@ import (
 	"strings"
 	"text/template"
 	"time"
+
+	releaseassets "example.com/dynamis-code/apps-template"
 )
 
 //go:embed all:starter/**
@@ -174,27 +176,20 @@ func assetTreesFor(selected selection) []string {
 
 func materialize(ctx context.Context, destination string, input Input, selected selection) error {
 	data := templateDataFor(input, selected)
-	if err := fs.WalkDir(starter, "starter/base", func(source string, entry fs.DirEntry, walkErr error) error {
-		if walkErr != nil {
-			return walkErr
-		}
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		if entry.IsDir() {
-			return nil
-		}
-		content, err := starter.ReadFile(source)
-		if err != nil {
-			return err
-		}
-		target := strings.TrimPrefix(source, "starter/base/")
-		return writeAsset(destination, target, content, data)
-	}); err != nil {
+	if err := copyAssetTree(ctx, starter, destination, "starter/base", data, 0o640); err != nil {
 		return err
 	}
+	if err := copyAssetTree(ctx, releaseassets.ReleaseAssets, destination, ".", data, 0o640); err != nil {
+		return err
+	}
+	if data.AI {
+		// Temporal containers mount static profile assets under a different UID.
+		if err := copyAssetTree(ctx, releaseassets.AIDeploymentAssets, destination, ".", data, 0o644); err != nil {
+			return err
+		}
+	}
 	for _, sourceRoot := range assetTreesFor(selected) {
-		if err := copyStarterTree(ctx, destination, sourceRoot, data); err != nil {
+		if err := copyAssetTree(ctx, starter, destination, sourceRoot, data, 0o640); err != nil {
 			return err
 		}
 	}
@@ -212,8 +207,8 @@ func materialize(ctx context.Context, destination string, input Input, selected 
 	return writeJSON(filepath.Join(destination, "template.lock"), lock)
 }
 
-func copyStarterTree(ctx context.Context, destination, sourceRoot string, data templateData) error {
-	return fs.WalkDir(starter, sourceRoot, func(source string, entry fs.DirEntry, walkErr error) error {
+func copyAssetTree(ctx context.Context, assets fs.FS, destination, sourceRoot string, data templateData, mode fs.FileMode) error {
+	return fs.WalkDir(assets, sourceRoot, func(source string, entry fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
 		}
@@ -223,16 +218,16 @@ func copyStarterTree(ctx context.Context, destination, sourceRoot string, data t
 		if entry.IsDir() {
 			return nil
 		}
-		content, err := starter.ReadFile(source)
+		content, err := fs.ReadFile(assets, source)
 		if err != nil {
 			return err
 		}
 		target := strings.TrimPrefix(source, sourceRoot+"/")
-		return writeAsset(destination, target, content, data)
+		return writeAsset(destination, target, content, data, mode)
 	})
 }
 
-func writeAsset(root, target string, content []byte, data templateData) error {
+func writeAsset(root, target string, content []byte, data templateData, mode fs.FileMode) error {
 	text := string(content)
 	if strings.HasSuffix(target, ".tmpl") {
 		tmpl, err := template.New(filepath.Base(target)).Option("missingkey=error").Parse(text)
@@ -250,7 +245,7 @@ func writeAsset(root, target string, content []byte, data templateData) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
 		return err
 	}
-	return os.WriteFile(path, []byte(text), 0o640)
+	return os.WriteFile(path, []byte(text), mode)
 }
 
 func writeJSON(path string, value any) error {
