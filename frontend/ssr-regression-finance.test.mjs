@@ -2913,6 +2913,52 @@ for (const fixture of [
           assert.equal(await memberPage.getByRole('link', { name: 'Download CSV' }).count(), 0)
           assert.doesNotMatch(await memberPage.locator('body').innerText(), /Report supplier|11\.25/)
           await assertNoOverflow(memberPage, 'denied report overflowed')
+          assert.equal(await memberPage.getByRole('link', { name: 'Reports', exact: true }).count(), 0, 'restricted member saw Reports navigation')
+
+          setGrants(db, workspace, [
+            { Permission: 'workspace:read' },
+            { Permission: 'payables:read' },
+            { Permission: 'suppliers:read' },
+            { Permission: 'currencies:read' },
+            { Permission: 'expense_categories:read' },
+          ])
+          await go(memberPage, `${origin}/workspaces/${workspace}`)
+          const reportsLink = memberPage.getByRole('link', { name: 'Reports', exact: true })
+          await reportsLink.waitFor({ state: 'visible', timeout: 15000 })
+          assert.equal(await reportsLink.count(), 1, 'payables reader saw duplicate Reports navigation')
+          await reportsLink.click()
+          await wait(memberPage, `location.pathname.includes('/finance/reports') && document.body.textContent.includes('Supplier bills')`, 'payables reader could not navigate to reports', 15000)
+          assert.equal(await memberPage.getByRole('link', { name: 'Payments', exact: true }).count(), 0, 'payables reader saw unauthorized Payments tab')
+          await memberPage.getByRole('link', { name: 'Supplier bills', exact: true }).click()
+          await wait(memberPage, `location.search.includes('report=supplier-bills') && document.body.textContent.includes('Authorized rows: 55') && document.body.textContent.includes('Report supplier')`, 'payables reader supplier bills missing', 15000)
+          const [payablesDownload] = await Promise.all([
+            memberPage.waitForEvent('download'),
+            memberPage.getByRole('link', { name: 'Download CSV' }).click(),
+          ])
+          assert.equal(payablesDownload.suggestedFilename(), 'supplier-bills.csv')
+          const payablesCSV = await readFile(await payablesDownload.path(), 'utf8')
+          const payablesParsed = parseReportCSV(payablesCSV)
+          assert.equal(payablesParsed.length, 56, 'payables reader CSV omitted authorized rows')
+          assert.equal(payablesParsed[1][3], "'=SUM(A1)")
+          assert.equal(payablesParsed[1][8], '11.25')
+          await go(memberPage, `${base}?report=payments`)
+          await wait(memberPage, `document.body.textContent.includes('Access limited.')`, 'payables reader payments report was not denied', 15000)
+          assert.equal(await memberPage.getByRole('link', { name: 'Download CSV' }).count(), 0, 'payables reader saw payments CSV download')
+
+          setGrants(db, workspace, [
+            { Permission: 'workspace:read' },
+            { Permission: 'finance_accounts:read' },
+            { Permission: 'currencies:read' },
+          ])
+          await go(memberPage, `${origin}/workspaces/${workspace}`)
+          await memberPage.getByRole('link', { name: 'Reports', exact: true }).waitFor({ state: 'visible', timeout: 15000 })
+          await go(memberPage, `${base}?report=supplier-bills`)
+          await wait(memberPage, `document.body.textContent.includes('Access limited.')`, 'accounts reader supplier bills was not denied', 15000)
+          assert.equal(await memberPage.getByRole('link', { name: 'Download CSV' }).count(), 0, 'accounts reader saw supplier bills CSV download')
+          assert.equal(await memberPage.getByRole('link', { name: 'Supplier bills', exact: true }).count(), 0, 'accounts reader saw Supplier bills tab')
+          assert.doesNotMatch(await memberPage.locator('body').innerText(), /Report supplier|11\.25/, 'accounts reader saw supplier bill data')
+          await go(memberPage, `${origin}/workspaces/${workspace}/finance/reports/download?report=supplier-bills`)
+          await wait(memberPage, `document.body.textContent.includes('The CSV export is unavailable because access changed')`, 'accounts reader export denial missing', 15000)
         } finally {
           await memberContext.close()
         }
