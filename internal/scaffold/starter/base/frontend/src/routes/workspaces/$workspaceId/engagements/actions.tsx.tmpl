@@ -325,13 +325,22 @@ function DueActionsPage() {
         ) : (
           <ul className="flex flex-col">
             {queue.entries.map((entry) => {
-              const detailHref = `${engagementsHref}/${encodeURIComponent(entry.engagementId)}`
+              const detailHref = actionQueueSource(
+                `${engagementsHref}/${encodeURIComponent(entry.engagementId)}`,
+                params.workspaceId,
+                'actions',
+                hrefFor({}),
+              )
               const isCompleted = entry.historyId !== 0
               return (
                 <li key={`${entry.engagementId}:${entry.historyId}`} className="border-b border-border py-4">
-                  <a className={buttonVariants({ variant: 'outline', className: 'h-auto min-h-11 whitespace-normal' })} href={detailHref}>
-                    {entry.actionText}
-                  </a>
+                  {detailHref ? (
+                    <a className={buttonVariants({ variant: 'outline', className: 'h-auto min-h-11 whitespace-normal' })} href={detailHref}>
+                      {entry.actionText}
+                    </a>
+                  ) : (
+                    <span>{labels.notAvailable}</span>
+                  )}
                   <p className="mt-2 text-sm">
                     {labels.client}: {entry.clientName || '—'} · {labels.engagement}:{' '}
                     {entry.engagementName}

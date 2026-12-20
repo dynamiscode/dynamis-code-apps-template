@@ -14,6 +14,7 @@ import { applyWorkspaceTerms } from '../../../../lib/workspace-terms'
 import { RoutePending, RouteError } from '../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../lib/status-screen'
 import { throwSignedOut } from '../../../../lib/auth-redirects'
+import { actionQueueReturn } from '../../../../lib/action-queue-return'
 
 // catch+prefault: missing/invalid -> 1 (key always present, as manual validator).
 // coerce mirrors manual Number(value) (incl. bool/array string edges).
@@ -22,6 +23,7 @@ const engagementDetailSearchSchema = z.object({
   activity_page: pageParam,
   agreement_page: pageParam,
   list: z.string().optional().catch(undefined),
+  returnTo: z.string().optional().catch(undefined),
 })
 
 const NOTES_LABELS = createLabels({
@@ -62,10 +64,12 @@ const NOT_FOUND_LABELS = createLabels({
   notFound: 'Engagement not found.',
   notFoundBody: 'The requested engagement was not found.',
   back: 'Back to engagements',
+  back_to_action_queue: 'Back to action queue',
 }, {
   notFound: 'Gestión no encontrada.',
   notFoundBody: 'No se encontró la gestión solicitada.',
   back: 'Volver a gestiones',
+  back_to_action_queue: 'Volver a la cola de acciones',
 })
 
 // ROUTER-16 (board/transactions pattern): outlet-local skeleton; the root
@@ -81,6 +85,7 @@ const DETAIL_LABELS = createLabels({
   unable_to_save_try_again: "Unable to save. Try again.",
   unassigned: "Unassigned",
   back_to_engagements: "Back to engagements",
+  back_to_action_queue: "Back to action queue",
   engagement_saved: "Engagement saved.",
   reload_current_values: "Reload current values",
   edit_name: "Edit name",
@@ -134,6 +139,7 @@ const DETAIL_LABELS = createLabels({
   unable_to_save_try_again: "No se pudo guardar. Inténtalo de nuevo.",
   unassigned: "Sin asignar",
   back_to_engagements: "Volver a gestiones",
+  back_to_action_queue: "Volver a la cola de acciones",
   engagement_saved: "Gestión guardada.",
   reload_current_values: "Recargar valores actuales",
   edit_name: "Editar nombre",
@@ -184,7 +190,7 @@ export const Route = createFileRoute('/workspaces/$workspaceId/engagements/$enga
   server: { handlers: { POST: ({ request, params }) => handleEngagementDetailPost(request, params.workspaceId, params.engagementId) } },
   validateSearch: engagementDetailSearchSchema,
   loaderDeps: ({ search }) => search,
-  loader: async ({ params, deps, context }: { params: { workspaceId: string; engagementId: string }; deps: { activity_page: number; agreement_page: number }; context: { queryClient: QueryClient } }) => {
+  loader: async ({ params, deps, context }: { params: { workspaceId: string; engagementId: string }; deps: { activity_page: number; agreement_page: number; list?: string; returnTo?: string }; context: { queryClient: QueryClient } }) => {
     // QUERY-10/17: mandatory awaited query() prefetch (no .catch noop);
     // engagement detail is critical page data and a failed load
     // propagates to the error boundary as before. The suspense read in
@@ -194,7 +200,15 @@ export const Route = createFileRoute('/workspaces/$workspaceId/engagements/$enga
     const result = await context.queryClient.query(
       engagementDetailOptions({ workspaceId: Number(params.workspaceId), engagementId: params.engagementId, activityPage: deps.activity_page, agreementPage: deps.agreement_page }),
     )
-    if (result.status === 'signed-out') throwSignedOut({ returnTo: `/workspaces/${params.workspaceId}/engagements/${params.engagementId}` })
+    if (result.status === 'signed-out') {
+      const query = new URLSearchParams()
+      if (deps.activity_page > 1) query.set('activity_page', String(deps.activity_page))
+      if (deps.agreement_page > 1) query.set('agreement_page', String(deps.agreement_page))
+      if (deps.list) query.set('list', deps.list)
+      if (deps.returnTo) query.set('returnTo', deps.returnTo)
+      const suffix = query.toString() ? `?${query}` : ''
+      throwSignedOut({ returnTo: `/workspaces/${encodeURIComponent(params.workspaceId)}/engagements/${encodeURIComponent(params.engagementId)}${suffix}` })
+    }
     // loadEngagementDetail collapses 403/404 to 'denied'; both surface as not-found.
     if (result.status === 'denied') throw notFound()
     return result
@@ -204,10 +218,13 @@ export const Route = createFileRoute('/workspaces/$workspaceId/engagements/$enga
   component: EngagementDetailPage,
   notFoundComponent: () => {
     const params = Route.useParams()
+    const search = Route.useSearch()
     const labels = useLabels(NOT_FOUND_LABELS)
+    const queueReturn = actionQueueReturn(search.returnTo, params.workspaceId)
     return (
       <DeniedScreen title={labels.notFound} body={labels.notFoundBody}>
         <p className="mt-4"><Link className="underline underline-offset-2" to="/workspaces/$workspaceId/engagements" params={{ workspaceId: params.workspaceId }}>{labels.back}</Link></p>
+        {queueReturn ? <p className="mt-2"><a className="underline underline-offset-2" href={queueReturn}>{labels.back_to_action_queue}</a></p> : null}
       </DeniedScreen>
     )
   },
@@ -217,6 +234,7 @@ function EngagementDetailPage() {
   const loaderData = Route.useLoaderData()
   const params = Route.useParams()
   const search = Route.useSearch()
+  const queueReturn = actionQueueReturn(search.returnTo, params.workspaceId)
   // QUERY-10: useSuspenseQuery over the same options the loader prefetched
   // via queryClient.query (mandatory, awaited). Hydration-safe by
   // construction: on SSR the loader await fills the dehydrated entry before
@@ -294,7 +312,12 @@ function EngagementDetailPage() {
     <section className="relative overflow-hidden rounded-2xl bg-hero-bg p-6 text-hero-text sm:p-8">
       <div aria-hidden className="absolute -right-20 -top-24 size-80 rounded-full bg-hero-glow" />
       <div className="relative flex flex-col gap-2">
-        <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-hero-accent"><Link className="underline underline-offset-2" to="/workspaces/$workspaceId/engagements" params={{ workspaceId: params.workspaceId }}>{labels.back_to_engagements}</Link><span aria-hidden>·</span><a className="underline underline-offset-2" href={`/workspaces/${encodeURIComponent(params.workspaceId)}/clients/${encodeURIComponent(String(item.clientId))}${search.list ? `?${new URLSearchParams({ list: search.list })}` : ''}`}>{item.clientName}</a></p>
+        <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-hero-accent">
+          <Link className="underline underline-offset-2" to="/workspaces/$workspaceId/engagements" params={{ workspaceId: params.workspaceId }}>{labels.back_to_engagements}</Link>
+          {queueReturn ? <><span aria-hidden>·</span><a className="underline underline-offset-2" href={queueReturn}>{labels.back_to_action_queue}</a></> : null}
+          <span aria-hidden>·</span>
+          <a className="underline underline-offset-2" href={`/workspaces/${encodeURIComponent(params.workspaceId)}/clients/${encodeURIComponent(String(item.clientId))}${search.list ? `?${new URLSearchParams({ list: search.list })}` : ''}`}>{item.clientName}</a>
+        </p>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex min-w-0 flex-col gap-2">
             <h1 className="break-words text-3xl font-semibold tracking-tight sm:text-4xl">{item.name}</h1>

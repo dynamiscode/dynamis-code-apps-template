@@ -10,6 +10,7 @@ import { useState, type FormEvent } from 'react'
 import { createFileRoute, redirect, useRouter } from '@tanstack/react-router'
 import { handleEngagementDetailPost, loadEngagementDetail, mutateEngagementDetail } from '../../../../server/engagement-detail'
 import { EngagementNotesDisplay, EngagementNotesInput } from '../../../../components/engagement-notes'
+import { actionQueueReturn } from '../../../../lib/action-queue-return'
 
 const page = (value: unknown) => {
   const n = Number(value)
@@ -18,13 +19,21 @@ const page = (value: unknown) => {
 
 export const Route = createFileRoute('/workspaces/$workspaceId/engagements/$engagementId')({
   server: { handlers: { POST: ({ request, params }) => handleEngagementDetailPost(request, params.workspaceId, params.engagementId) } },
-  validateSearch: (search: Record<string, unknown>) => ({ activity_page: page(search.activity_page), agreement_page: page(search.agreement_page), list: typeof search.list === 'string' ? search.list : undefined }),
+  validateSearch: (search: Record<string, unknown>) => ({ activity_page: page(search.activity_page), agreement_page: page(search.agreement_page), list: typeof search.list === 'string' ? search.list : undefined, returnTo: typeof search.returnTo === 'string' ? search.returnTo : undefined }),
   loaderDeps: ({ search }) => search,
   loader: async ({ params, deps }) => {
     const workspaceId = Number(params.workspaceId)
     if (!Number.isInteger(workspaceId) || workspaceId <= 0 || !params.engagementId) return { status: 'denied' as const }
     const result = await loadEngagementDetail({ data: { workspaceId, engagementId: params.engagementId, activityPage: deps.activity_page, agreementPage: deps.agreement_page } })
-    if (result.status === 'signed-out') throw redirect({ href: `/login?return_to=${encodeURIComponent(`/workspaces/${params.workspaceId}/engagements/${params.engagementId}`)}` })
+    if (result.status === 'signed-out') {
+      const query = new URLSearchParams()
+      if (deps.activity_page > 1) query.set('activity_page', String(deps.activity_page))
+      if (deps.agreement_page > 1) query.set('agreement_page', String(deps.agreement_page))
+      if (deps.list) query.set('list', deps.list)
+      if (deps.returnTo) query.set('returnTo', deps.returnTo)
+      const suffix = query.toString() ? `?${query}` : ''
+      throw redirect({ href: `/login?return_to=${encodeURIComponent(`/workspaces/${params.workspaceId}/engagements/${params.engagementId}${suffix}`)}` })
+    }
     return result
   },
   component: EngagementDetailPage,
@@ -34,6 +43,7 @@ function EngagementDetailPage() {
   const data = Route.useLoaderData()
   const params = Route.useParams()
   const search = Route.useSearch()
+  const queueReturn = actionQueueReturn(search.returnTo, params.workspaceId)
   const shell = Route.useRouteContext().shell
   const financeEnabled = shell?.workspaces.some((workspace) => String(workspace.id) === params.workspaceId && workspace.features?.includes('finance') && workspace.permissions?.includes('finance_accounts:read')) ?? false
   const router = useRouter()
@@ -68,6 +78,7 @@ function EngagementDetailPage() {
   const offeringSection = offering ? <section><h2>{t('Offering request', 'Solicitud sobre una oferta')}</h2><p>{offering.name} — {offering.variant}</p><p>{offering.mode === 'manual' ? t('Price on request', 'Precio a consultar') : offering.amount === null ? t('Price unavailable', 'Precio no disponible') : `${offering.amount} ${offering.currency}`}</p>{offering.eligibility ? <p>{offering.eligibility}</p> : null}<p>{offering.recordedAt}</p><p>{t('Informational snapshot; not a purchase or binding price.', 'Información registrada; no es una compra ni un precio vinculante.')}</p></section> : null
   return <div className="space-y-4 min-w-0">
     <a className="underline underline-offset-4" href={`/workspaces/${params.workspaceId}/engagements`}>{t('Back to engagements', 'Volver a gestiones')}</a>
+    {queueReturn && <p><a className="underline underline-offset-4" href={queueReturn}>{t('Back to action queue', 'Volver a la cola de acciones')}</a></p>}
     <p><a className="underline underline-offset-4" href={`/workspaces/${params.workspaceId}/clients/${item.clientId}${search.list ? `?${new URLSearchParams({ list: search.list })}` : ''}`}>{item.clientName}</a></p>
     {financeEnabled && <p><a href={`/workspaces/${encodeURIComponent(params.workspaceId)}/finance/receivables?clientId=${encodeURIComponent(String(item.clientId))}&engagementId=${encodeURIComponent(params.engagementId)}`}>{t('Receivables for this engagement', 'Cuentas por cobrar de esta gestión')}</a></p>}
     <h1>{item.name}</h1>

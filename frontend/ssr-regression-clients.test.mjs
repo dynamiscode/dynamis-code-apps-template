@@ -816,3 +816,47 @@ test('action queue categories retain filters and safe return navigation without 
     }
   }, true)
 })
+
+test('due action returns to the filtered action queue and rejects external return targets without JavaScript', { timeout: 900_000 }, async () => {
+  await appFixture('root', false, async (origin, dbPath) => {
+    const { workspace, ownerID } = withDb(dbPath, db => {
+      const user = db.prepare('SELECT id FROM users WHERE email = ?').get(owner).id
+      const workspace = db.prepare('SELECT workspace_id AS id FROM workspace_members WHERE user_id = ?').get(user).id
+      runSql(db, 'UPDATE workspaces SET time_zone = ? WHERE id = ?', 'UTC', workspace)
+      const stage = db.prepare(`SELECT id FROM engagement_stages WHERE workspace_id = ? AND kind = 'open' ORDER BY position LIMIT 1`).get(workspace)?.id
+        ?? insertId(db, `INSERT INTO engagement_stages (workspace_id, name, kind, position) VALUES (?, 'Open', 'open', 1) RETURNING id`, workspace)
+      const client = insertId(db, `INSERT INTO clients (workspace_id, created_by_user_id, display_name, version, created_at, updated_at) VALUES (?, ?, 'Queue action client', 1, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z') RETURNING id`, workspace, user)
+      const today = new Date().toISOString().slice(0, 10)
+      for (let index = 1; index <= 21; index += 1) {
+        const engagement = insertId(db, `INSERT INTO engagements (workspace_id, client_id, stage_id, name, notes) VALUES (?, ?, ?, ?, '') RETURNING id`, workspace, client, stage, `Queue engagement ${index}`)
+        runSql(db, `INSERT INTO engagement_next_actions (workspace_id, engagement_id, action_text, due_date, owner_id, version) VALUES (?, ?, ?, ?, ?, 1)`, workspace, engagement, `Queue due action ${index}`, today, user)
+      }
+      return { workspace, ownerID: user }
+    })
+    const [context, page] = await openTab(origin, owner)
+    try {
+      const queuePath = `/workspaces/${workspace}/engagements/actions?filter=today&owner=${encodeKey('user', ownerID)}&category=actions&page=2`
+      await page.goto(`${origin}${queuePath}`)
+      const action = page.getByRole('link', { name: 'Queue due action 21', exact: true })
+      await waitVisible(page, action)
+      const detailHref = await action.getAttribute('href')
+      assert.ok(detailHref, 'due action detail link missing')
+      const detailUrl = new URL(detailHref, origin)
+      assert.equal(detailUrl.searchParams.get('returnTo'), queuePath)
+      await action.click()
+      await wait(page, `location.pathname === ${JSON.stringify(detailUrl.pathname)} && document.body.innerText.includes('Queue engagement 21')`, 'due action detail did not open')
+      const back = page.getByRole('link', { name: 'Back to action queue', exact: true })
+      await waitVisible(page, back)
+      assert.equal(await back.getAttribute('href'), queuePath)
+      await back.click()
+      await wait(page, `location.pathname + location.search === ${JSON.stringify(queuePath)}`, 'queue return did not preserve filters and page')
+      await waitVisible(page, page.getByRole('link', { name: 'Queue due action 21', exact: true }))
+      await page.goto(`${origin}${detailUrl.pathname}?returnTo=${encodeURIComponent('//evil.example/workspaces/1/engagements/actions')}`)
+      await wait(page, `document.body.innerText.includes('Queue engagement 21')`, 'engagement detail unavailable')
+      assert.equal(await page.getByRole('link', { name: 'Back to action queue', exact: true }).count(), 0, 'unsafe external returnTo was accepted')
+      await assertNoOverflow(page, 'due action queue return overflowed narrow viewport')
+    } finally {
+      await context.close()
+    }
+  }, true)
+})
