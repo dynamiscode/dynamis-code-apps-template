@@ -82,9 +82,36 @@ func testHeldHistoricalSettlement(t *testing.T, f receiptFixture) {
 	if _, _, err = f.service.Get(ctx, f.actor, f.workspace, destination.ID); !errors.Is(err, ErrConflict) {
 		t.Fatalf("transfer destination exposed disputed balance: %v", err)
 	}
-	direct.AccountID, direct.ExpectedBalanceMinor, direct.OperationKey = destination.ID, "500", "held-destination-direct"
+	third, err := f.service.Create(ctx, f.actor, f.workspace, CreateInput{Name: "Third", Currency: "USD", OpeningAmount: "0", Locale: "en", OpeningOn: "2020-01-01", OpeningReference: "Opening", OperationKey: "third"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var second, secondSource, secondDestination int64
+	err = f.db.QueryRowContext(ctx, `INSERT INTO finance_transfers(workspace_id,source_account_id,destination_account_id,amount_minor,effective_on,operation_key,request_hash,reason,created_by,created_at) VALUES($1,$2,$3,100,'2021-01-04','historical-transfer-two','hash','Historical',$4,'2021') RETURNING id`, f.workspace, destination.ID, third.ID, f.actor.UserID).Scan(&second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = f.db.QueryRowContext(ctx, `INSERT INTO finance_account_movements(workspace_id,account_id,amount_minor,effective_on,source_type,source_id,created_by,created_at,operation_key) VALUES($1,$2,-100,'2021-01-04','transfer',$3,$4,'2021','historical-transfer-two') RETURNING id`, f.workspace, destination.ID, strconv.FormatInt(second, 10), f.actor.UserID).Scan(&secondSource)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = f.db.QueryRowContext(ctx, `INSERT INTO finance_account_movements(workspace_id,account_id,amount_minor,effective_on,source_type,source_id,created_by,created_at,operation_key) VALUES($1,$2,100,'2021-01-04','transfer',$3,$4,'2021','historical-transfer-two-destination') RETURNING id`, f.workspace, third.ID, strconv.FormatInt(second, 10), f.actor.UserID).Scan(&secondDestination)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = f.db.ExecContext(ctx, `UPDATE finance_transfers SET source_movement_id=$1,destination_movement_id=$2 WHERE workspace_id=$3 AND id=$4`, secondSource, secondDestination, f.workspace, second); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err = f.service.Get(ctx, f.actor, f.workspace, third.ID); !errors.Is(err, ErrConflict) {
+		t.Fatalf("second transfer destination exposed disputed balance: %v", err)
+	}
+	direct.AccountID, direct.ExpectedBalanceMinor, direct.OperationKey = destination.ID, "400", "held-destination-direct"
 	if _, err = f.service.RecordDirect(ctx, f.actor, f.workspace, direct); !errors.Is(err, ErrConflict) {
 		t.Fatalf("transfer destination authorized dependent movement: %v", err)
+	}
+	safe, err := f.service.Create(ctx, f.actor, f.workspace, CreateInput{Name: "Safe", Currency: "USD", OpeningAmount: "12.34", Locale: "en", OpeningOn: "2020-01-01", OpeningReference: "Opening", OperationKey: "safe"})
+	if err != nil {
+		t.Fatal(err)
 	}
 	export := func() map[string]json.RawMessage {
 		tx, err := f.db.BeginTx(ctx, nil)
@@ -106,8 +133,45 @@ func testHeldHistoricalSettlement(t *testing.T, f receiptFixture) {
 		}
 		return result
 	}
+	if _, err = f.db.ExecContext(ctx, `UPDATE finance_accounts SET opening_amount_minor=$1 WHERE workspace_id=$2 AND id=$3`, int64(9223372036854775807), f.workspace, f.account.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = f.db.ExecContext(ctx, `UPDATE finance_account_movements SET amount_minor=$1 WHERE workspace_id=$2 AND account_id=$3 AND source_type='opening'`, int64(9223372036854775807), f.workspace, f.account.ID); err != nil {
+		t.Fatal(err)
+	}
+	sections := export()
+	if _, err = f.db.ExecContext(ctx, `UPDATE finance_accounts SET opening_amount_minor=$1 WHERE workspace_id=$2 AND id=$3`, f.account.OpeningAmountMinor, f.workspace, f.account.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = f.db.ExecContext(ctx, `UPDATE finance_account_movements SET amount_minor=$1 WHERE workspace_id=$2 AND account_id=$3 AND source_type='opening'`, f.account.OpeningAmountMinor, f.workspace, f.account.ID); err != nil {
+		t.Fatal(err)
+	}
+	var exportedAccounts []struct {
+		ID                     string          `json:"id"`
+		BalanceMinor           json.RawMessage `json:"balanceMinor"`
+		ReconciliationRequired bool            `json:"reconciliationRequired"`
+	}
+	if err = json.Unmarshal(sections["financeAccounts"], &exportedAccounts); err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]bool{}
+	for _, account := range exportedAccounts {
+		seen[account.ID] = true
+		if account.ID == safe.ID.String() {
+			if account.ReconciliationRequired || string(account.BalanceMinor) != `"1234"` {
+				t.Fatalf("safe account export: %+v", account)
+			}
+		} else if !account.ReconciliationRequired || account.BalanceMinor != nil {
+			t.Fatalf("held account exported balance: %+v", account)
+		}
+	}
+	for _, id := range []AccountID{f.account.ID, destination.ID, third.ID, safe.ID} {
+		if !seen[id.String()] {
+			t.Fatalf("account %v missing from export", id)
+		}
+	}
 	var held []map[string]any
-	if err = json.Unmarshal(export()["financeProviderSettlements"], &held); err != nil || len(held) != 1 || held[0]["reconciliationRequired"] != true {
+	if err = json.Unmarshal(sections["financeProviderSettlements"], &held); err != nil || len(held) != 1 || held[0]["reconciliationRequired"] != true {
 		t.Fatalf("held settlement export: %+v %v", held, err)
 	}
 	for _, key := range []string{"grossMinor", "feeMinor", "adjustmentMinor", "netMinor"} {
@@ -147,7 +211,11 @@ func testHeldHistoricalSettlement(t *testing.T, f receiptFixture) {
 		t.Fatalf("review did not preserve account history: %+v %v", account, err)
 	}
 	destination, _, err = f.service.Get(ctx, f.actor, f.workspace, destination.ID)
-	if err != nil || destination.BalanceMinor != 500 {
+	if err != nil || destination.BalanceMinor != 400 {
 		t.Fatalf("review did not restore transfer destination: %+v %v", destination, err)
+	}
+	third, _, err = f.service.Get(ctx, f.actor, f.workspace, third.ID)
+	if err != nil || third.BalanceMinor != 100 {
+		t.Fatalf("review did not restore second transfer destination: %+v %v", third, err)
 	}
 }

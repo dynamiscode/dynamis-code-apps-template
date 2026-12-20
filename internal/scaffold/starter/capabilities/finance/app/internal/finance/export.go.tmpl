@@ -64,13 +64,13 @@ func (s *Service) exportAccounts(ctx context.Context, tx *sql.Tx, actor identity
 	accounts := []exportedAccount{}
 	movements := []exportedMovement{}
 	revisions := []accountRevision{}
-	rows, err := tx.QueryContext(ctx, `SELECT `+accountFields+` FROM finance_accounts a WHERE a.workspace_id = $1 ORDER BY a.id LIMIT $2`, workspace, limit, today)
+	rows, err := tx.QueryContext(ctx, `SELECT a.id, a.name, a.currency, a.opening_amount_minor, a.opening_on, a.opening_reference, a.created_by, a.created_at, a.archived, a.revision FROM finance_accounts a WHERE a.workspace_id = $1 ORDER BY a.id LIMIT $2`, workspace, limit)
 	if err != nil {
 		return nil, 0, err
 	}
 	for rows.Next() {
-		value, err := scanAccount(rows)
-		if err != nil {
+		var value Account
+		if err := rows.Scan(&value.ID, &value.Name, &value.Currency, &value.OpeningAmountMinor, &value.OpeningOn, &value.OpeningReference, &value.CreatedBy, &value.CreatedAt, &value.Archived, &value.Revision); err != nil {
 			rows.Close()
 			return nil, 0, err
 		}
@@ -90,6 +90,9 @@ func (s *Service) exportAccounts(ctx context.Context, tx *sql.Tx, actor identity
 		}
 		accounts[i].ReconciliationRequired = errors.Is(err, ErrConflict)
 		if !accounts[i].ReconciliationRequired {
+			if err := tx.QueryRowContext(ctx, `SELECT COALESCE(SUM(amount_minor),0) FROM finance_account_movements WHERE workspace_id = $1 AND account_id = $2 AND effective_on <= $3`, workspace, accounts[i].ID, today).Scan(&accounts[i].Account.BalanceMinor); err != nil {
+				return nil, 0, err
+			}
 			accounts[i].BalanceMinor = &accounts[i].Account.BalanceMinor
 		}
 	}
