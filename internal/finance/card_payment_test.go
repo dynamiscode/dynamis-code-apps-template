@@ -77,6 +77,29 @@ func testCardPayment(t *testing.T, db *sql.DB, driver config.DatabaseDriver) {
 	}
 	assertState(10003, 8002, 1, 0)
 
+	lowBank, err := s.Create(ctx, actor, owner.WorkspaceID, CreateInput{Name: "Low bank", Currency: "USD", OpeningAmount: "10.00", Locale: "en", OpeningOn: "2020-01-01", OpeningReference: "Opening", OperationKey: "low-bank"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	insufficient := input
+	insufficient.AccountID = int64(lowBank.ID)
+	insufficient.ExpectedAccountBalanceMinor = "1000"
+	insufficient.OperationKey = "insufficient-bank-only"
+	if _, err := s.PayCard(ctx, actor, owner.WorkspaceID, card.ID, insufficient); !errors.Is(err, ErrConflict) {
+		t.Fatalf("insufficient bank with sufficient liability: %v", err)
+	}
+	lowAfter, lowMovements, err := s.Get(ctx, actor, owner.WorkspaceID, lowBank.ID)
+	if err != nil || lowAfter.BalanceMinor != 1000 || len(lowMovements) != 1 {
+		t.Fatalf("insufficient payment changed bank: %+v %+v %v", lowAfter, lowMovements, err)
+	}
+	zero := input
+	zero.Amount = "0"
+	zero.OperationKey = "zero"
+	if _, err := s.PayCard(ctx, actor, owner.WorkspaceID, card.ID, zero); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("zero payment: %v", err)
+	}
+	assertState(10003, 8002, 1, 0)
+
 	for _, tc := range []struct {
 		name  string
 		input CardPaymentInput
@@ -214,10 +237,47 @@ func testCardPayment(t *testing.T, db *sql.DB, driver config.DatabaseDriver) {
 	}
 	assertState(4002, 2001, 3, 2)
 
+	sameKey := input
+	sameKey.Amount = "1.00"
+	sameKey.ExpectedAccountBalanceMinor = "4002"
+	sameKey.ExpectedAccountRevision = "5"
+	sameKey.Revision = 3
+	sameKey.OperationKey = "same-key-race"
+	type paymentResult struct {
+		preview CardPaymentPreview
+		err     error
+	}
+	sameStart := make(chan struct{})
+	sameResults := make(chan paymentResult, 2)
+	for range 2 {
+		go func() {
+			<-sameStart
+			result, err := s.PayCard(ctx, actor, owner.WorkspaceID, card.ID, sameKey)
+			sameResults <- paymentResult{result, err}
+		}()
+	}
+	close(sameStart)
+	first, second := <-sameResults, <-sameResults
+	if first.err != nil || second.err != nil || first.preview != second.preview || first.preview.CardAfter != 1901 {
+		t.Fatalf("same-key payment race: %+v %+v", first, second)
+	}
+	assertState(3902, 1901, 4, 3)
+
+	payoff := input
+	payoff.Amount = "19.01"
+	payoff.ExpectedAccountBalanceMinor = "3902"
+	payoff.ExpectedAccountRevision = "6"
+	payoff.Revision = 4
+	payoff.OperationKey = "exact-payoff"
+	if result, err := s.PayCard(ctx, actor, owner.WorkspaceID, card.ID, payoff); err != nil || result.CardAfter != 0 || result.AccountAfter != 2001 {
+		t.Fatalf("exact payoff: %+v %v", result, err)
+	}
+	assertState(2001, 0, 5, 4)
+
 	// A fresh service must replay the original result even after later changes.
 	replayed, err := NewService(db, auth).PayCard(ctx, actor, owner.WorkspaceID, card.ID, input)
 	if err != nil || replayed != paid {
 		t.Fatalf("durable replay: %+v %v", replayed, err)
 	}
-	assertState(4002, 2001, 3, 2)
+	assertState(2001, 0, 5, 4)
 }

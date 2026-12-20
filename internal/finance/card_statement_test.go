@@ -225,6 +225,18 @@ func testCardStatements(t *testing.T, db *sql.DB, driver config.DatabaseDriver) 
 	if err != nil || !reflect.DeepEqual(feeReplay, feeConfirmed) {
 		t.Fatalf("archived category replay: %+v %v", feeReplay, err)
 	}
+	archived := positive
+	archived.OperationKey = "archived-category-fresh"
+	archived.StatementOn = "2021-03-01"
+	archived.IssuerBalance = "110.00"
+	archived.Revision = 3
+	if _, err := s.ConfirmCardStatement(ctx, actor, owner.WorkspaceID, card.ID, archived); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("fresh statement with archived category: %v", err)
+	}
+	archivedHistory, err := s.ListCardStatements(ctx, actor, owner.WorkspaceID, card.ID)
+	if err != nil || len(archivedHistory) != 2 {
+		t.Fatalf("archived category changed history: %+v %v", archivedHistory, err)
+	}
 	beforeFee, err := s.Report(ctx, actor, owner.WorkspaceID, "2021-01-31")
 	if err != nil || len(beforeFee.Currencies) != 1 || len(beforeFee.Currencies[0].CardExpenses) != 0 {
 		t.Fatalf("position before fee: %+v %v", beforeFee, err)
@@ -316,5 +328,78 @@ func testCardStatements(t *testing.T, db *sql.DB, driver config.DatabaseDriver) 
 	raceHistory, err := s.ListCardStatements(ctx, actor, owner.WorkspaceID, raceCard.ID)
 	if err != nil || len(raceHistory) != 1 {
 		t.Fatalf("concurrent history: %+v %v", raceHistory, err)
+	}
+
+	bank, err := s.Create(ctx, actor, owner.WorkspaceID, CreateInput{Name: "Statement bank", Currency: "USD", OpeningAmount: "100.00", Locale: "en", OpeningOn: "2020-01-01", OpeningReference: "Opening", OperationKey: "statement-bank"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	payment := CardPaymentInput{AccountID: int64(bank.ID), Amount: "2.00", Locale: "en", EffectiveOn: "2021-01-01", Reference: "Payment", Reason: "Historical", OperationKey: "boundary-payment", ExpectedAccountBalanceMinor: "10000", ExpectedAccountRevision: "1", Revision: 2}
+	for _, date := range []string{"2020-12-31", "2021-01-01"} {
+		payment.EffectiveOn = date
+		if _, err := s.PayCard(ctx, actor, owner.WorkspaceID, raceCard.ID, payment); !errors.Is(err, ErrConflict) {
+			t.Fatalf("payment on %s after statement: %v", date, err)
+		}
+	}
+	payment.EffectiveOn = "2021-01-02"
+	if result, err := s.PayCard(ctx, actor, owner.WorkspaceID, raceCard.ID, payment); err != nil || result.CardAfter != 800 || result.AccountAfter != 9800 {
+		t.Fatalf("payment after statement: %+v %v", result, err)
+	}
+	paymentHistory, err := s.ListCardPayments(ctx, actor, owner.WorkspaceID, raceCard.ID)
+	if err != nil || len(paymentHistory) != 1 || paymentHistory[0].EffectiveOn != "2021-01-02" {
+		t.Fatalf("boundary payment history: %+v %v", paymentHistory, err)
+	}
+
+	concurrentCard, err := s.CreateCard(ctx, actor, owner.WorkspaceID, CardCreateInput{Name: "Payment race card", Currency: "USD", Amount: "10.00", Locale: "en", OpeningOn: "2020-01-01", Reference: "Opening", Reason: "Opening", Attested: true, OperationKey: "payment-race-card"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	concurrentPayment := payment
+	concurrentPayment.OperationKey = "payment-statement-race"
+	concurrentPayment.EffectiveOn = "2021-02-01"
+	concurrentPayment.ExpectedAccountBalanceMinor = "9800"
+	concurrentPayment.ExpectedAccountRevision = "2"
+	concurrentPayment.Revision = 1
+	concurrentStatement := CardStatementInput{StatementOn: "2021-02-01", IssuerBalance: "10.00", AvailableCredit: "20.00", Reference: "Race", OperationKey: "statement-payment-race", Locale: "en", Revision: 1}
+	concurrentStart := make(chan struct{})
+	concurrentResults := make(chan error, 2)
+	go func() {
+		<-concurrentStart
+		_, err := s.PayCard(ctx, actor, owner.WorkspaceID, concurrentCard.ID, concurrentPayment)
+		concurrentResults <- err
+	}()
+	go func() {
+		<-concurrentStart
+		_, err := s.ConfirmCardStatement(ctx, actor, owner.WorkspaceID, concurrentCard.ID, concurrentStatement)
+		concurrentResults <- err
+	}()
+	close(concurrentStart)
+	successes = 0
+	for range 2 {
+		err := <-concurrentResults
+		if err == nil {
+			successes++
+		} else if !errors.Is(err, ErrConflict) {
+			t.Fatalf("payment versus statement race: %v", err)
+		}
+	}
+	if successes != 1 {
+		t.Fatalf("payment versus statement successes: %d", successes)
+	}
+	concurrentPayments, err := s.ListCardPayments(ctx, actor, owner.WorkspaceID, concurrentCard.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	concurrentStatements, err := s.ListCardStatements(ctx, actor, owner.WorkspaceID, concurrentCard.ID)
+	if err != nil || len(concurrentPayments)+len(concurrentStatements) != 1 {
+		t.Fatalf("payment versus statement history: %+v %+v %v", concurrentPayments, concurrentStatements, err)
+	}
+	concurrentDetail, _, err := s.GetCard(ctx, actor, owner.WorkspaceID, concurrentCard.ID)
+	if err != nil || concurrentDetail.Revision != 2 || concurrentDetail.CurrentLiabilityMinor != 1000-int64(len(concurrentPayments))*200 {
+		t.Fatalf("payment versus statement card: %+v %v", concurrentDetail, err)
+	}
+	bankAfter, _, err := s.Get(ctx, actor, owner.WorkspaceID, bank.ID)
+	if err != nil || bankAfter.BalanceMinor != 9800-int64(len(concurrentPayments))*200 {
+		t.Fatalf("payment versus statement bank: %+v %v", bankAfter, err)
 	}
 }

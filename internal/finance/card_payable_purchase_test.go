@@ -75,6 +75,24 @@ func testCardPayablePurchase(t *testing.T, db *sql.DB, driver config.DatabaseDri
 	if _, err = s.PurchasePayableWithCard(ctx, actor, owner.WorkspaceID, wrongCurrency); !errors.Is(err, ErrConflict) {
 		t.Fatalf("implicit FX: %v", err)
 	}
+	statement := CardStatementInput{StatementOn: "2021-01-31", IssuerBalance: "10.00", AvailableCredit: "100.00", Reference: "Statement", OperationKey: "purchase-boundary-statement", Locale: "en", Revision: 1}
+	if _, err := s.ConfirmCardStatement(ctx, actor, owner.WorkspaceID, card.ID, statement); err != nil {
+		t.Fatalf("confirm purchase boundary statement: %v", err)
+	}
+	for _, date := range []string{"2021-01-30", "2021-01-31"} {
+		blocked := in
+		blocked.EffectiveOn = date
+		blocked.ExpectedCardRevision = 2
+		blocked.OperationKey = "blocked-purchase-" + date
+		if _, err := s.PurchasePayableWithCard(ctx, actor, owner.WorkspaceID, blocked); !errors.Is(err, ErrConflict) {
+			t.Fatalf("purchase on %s after statement: %v", date, err)
+		}
+	}
+	blockedHistory, err := s.ListPayableCardPurchases(ctx, actor, owner.WorkspaceID, bill.ID)
+	if err != nil || len(blockedHistory) != 0 {
+		t.Fatalf("blocked purchase history: %+v %v", blockedHistory, err)
+	}
+	in.ExpectedCardRevision = 2
 	paid, err := s.PurchasePayableWithCard(ctx, actor, owner.WorkspaceID, in)
 	if err != nil || paid.OutstandingMinor != 0 || paid.AmountMinor != 5000 {
 		t.Fatalf("purchase: %+v %v", paid, err)
@@ -84,7 +102,7 @@ func testCardPayablePurchase(t *testing.T, db *sql.DB, driver config.DatabaseDri
 		t.Fatalf("replay: %+v %v", replay, err)
 	}
 	detail, _, err := s.GetCard(ctx, actor, owner.WorkspaceID, card.ID)
-	if err != nil || detail.CurrentLiabilityMinor != 6000 || detail.Revision != 2 {
+	if err != nil || detail.CurrentLiabilityMinor != 6000 || detail.Revision != 3 {
 		t.Fatalf("liability: %+v %v", detail, err)
 	}
 	history, err := s.ListPayableCardPurchases(ctx, actor, owner.WorkspaceID, bill.ID)
@@ -102,17 +120,17 @@ func testCardPayablePurchase(t *testing.T, db *sql.DB, driver config.DatabaseDri
 	duplicate := in
 	duplicate.PayableID = another.ID
 	duplicate.OperationKey = "duplicate"
-	duplicate.ExpectedCardRevision = 2
+	duplicate.ExpectedCardRevision = 3
 	if _, err = s.PurchasePayableWithCard(ctx, actor, owner.WorkspaceID, duplicate); !errors.Is(err, ErrConflict) {
 		t.Fatalf("duplicate reference: %v", err)
 	}
-	correction := CardPayablePurchaseCorrection{EffectiveOn: "2021-03-01", Reason: "Reversed", OperationKey: "reverse", ExpectedOutstandingMinor: "0", ExpectedCardRevision: 2}
+	correction := CardPayablePurchaseCorrection{EffectiveOn: "2021-03-01", Reason: "Reversed", OperationKey: "reverse", ExpectedOutstandingMinor: "0", ExpectedCardRevision: 3}
 	corrected, err := s.CorrectCardPayablePurchase(ctx, actor, owner.WorkspaceID, history[0].ID, correction)
 	if err != nil || corrected.OutstandingMinor != 5000 {
 		t.Fatalf("correction: %+v %v", corrected, err)
 	}
 	detail, _, err = s.GetCard(ctx, actor, owner.WorkspaceID, card.ID)
-	if err != nil || detail.CurrentLiabilityMinor != 1000 || detail.Revision != 3 {
+	if err != nil || detail.CurrentLiabilityMinor != 1000 || detail.Revision != 4 {
 		t.Fatalf("corrected liability: %+v %v", detail, err)
 	}
 	history, err = s.ListPayableCardPurchases(ctx, actor, owner.WorkspaceID, bill.ID)
@@ -187,7 +205,7 @@ func testCardPayablePurchase(t *testing.T, db *sql.DB, driver config.DatabaseDri
 	firstRace := in
 	firstRace.PayableID = another.ID
 	firstRace.CardID = card.ID
-	firstRace.ExpectedCardRevision = 3
+	firstRace.ExpectedCardRevision = 4
 	firstRace.Reference = "race-1"
 	firstRace.OperationKey = "race-1"
 	secondRace := firstRace

@@ -8,7 +8,7 @@ import { SECURITY_HEADERS, checkOrigin, escapeHTML, hiddenField, parseWorkspaceP
 
 export type FinanceCard = { id: string; name: string; currency: string; openingOn: string; openingAmount: string; currentLiability: string; liabilityAsOf: string; openingReference: string; openingReason: string; createdAt: string; revision: number; evidenceAvailable?: boolean }
 type CardList = { cards: FinanceCard[]; canCreate: boolean; locale: string }
-type CardDetail = { card: FinanceCard; corrections: { id: string; amount: string; effectiveOn: string; reason: string; createdAt: string }[]; cardPurchases?: { id: string; payableId: string; reference: string; amount: string; currency: string; effectiveOn: string; corrected: boolean; correctionOn?: string; correctionReason?: string }[]; payments?: { id: string; accountId: string; amount: string; currency: string; effectiveOn: string; reference: string; reason: string; createdAt: string }[]; statements?: { id: string; statementOn: string; calculatedBalance: string; issuerBalance: string; difference: string; availableCredit: string; annualRate: string; minimumPayment: string | null; dueOn: string; reference: string; adjustmentType: string; reason: string; createdAt: string }[]; canCorrect: boolean; canPay: boolean; canConfirmStatement: boolean; locale: string }
+type CardDetail = { card: FinanceCard; corrections: { id: string; amount: string; effectiveOn: string; reason: string; createdAt: string }[]; cardPurchases?: { id: string; payableId: string; reference: string; amount: string; currency: string; effectiveOn: string; corrected: boolean; correctionOn?: string; correctionReason?: string }[]; payments?: { id: string; accountId: string; amount: string; currency: string; effectiveOn: string; reference: string; reason: string; createdAt: string }[]; statements?: { id: string; statementOn: string; calculatedBalance: string; issuerBalance: string; difference: string; availableCredit: string; annualRate: string; minimumPayment: string | null; dueOn: string; reference: string; adjustmentType: string; categoryId: string; classification: string; reason: string; createdAt: string }[]; canCorrect: boolean; canPay: boolean; canConfirmStatement: boolean; locale: string }
 const base = (workspace: number) => `/_internal/ui/v1/workspaces/${workspace}/finance/cards`
 
 export const loadCardList = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
@@ -22,7 +22,22 @@ export const loadCardDetail = createServerFn({ method: 'GET' }).middleware([sess
   .validator((input: { workspaceId: number; cardId: string }) => input)
   .handler(async ({ data, context }) => {
     const result = await loadAuthedGet<CardDetail>(context, { path: `${base(data.workspaceId)}/${encodeURIComponent(data.cardId)}`, deniedStatuses: [403, 404], errorMessage: 'Unable to load card' }, { onUnauthorized: () => clearSessionCookies() })
-    return result.status === 'ok' ? { status: 'ok' as const, data: result.data, csrf: context.csrfCookie, operationKey: crypto.randomUUID(), paymentKey: crypto.randomUUID(), statementKey: crypto.randomUUID() } : result
+    if (result.status !== 'ok') return result
+    let categories: { id: string; name: string; archived: boolean }[] | null = null
+    if (result.data.canConfirmStatement || result.data.statements?.some(statement => statement.categoryId)) {
+      try {
+        const response = await fetchAuthed(context, { path: `/_internal/ui/v1/workspaces/${data.workspaceId}/settings/transactions/categories`, method: 'GET' })
+        if (response.status === 401) {
+          clearSessionCookies()
+          return { status: 'signed-out' as const }
+        }
+        if (response.ok) {
+          const parsed = z.object({ categories: z.array(z.object({ id: z.string(), name: z.string(), archived: z.boolean() })) }).safeParse(await response.json())
+          if (parsed.success) categories = parsed.data.categories
+        }
+      } catch { /* The card remains available without category names. */ }
+    }
+    return { status: 'ok' as const, data: result.data, categories, csrf: context.csrfCookie, operationKey: crypto.randomUUID(), paymentKey: crypto.randomUUID(), statementKey: crypto.randomUUID() }
   })
 
 export const handleCardForm = createServerOnlyFn(async (request: Request, workspace: string, cardId?: string): Promise<Response> => {
