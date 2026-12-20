@@ -46,27 +46,31 @@ type saleReceiptExport struct {
 	CreatedAt        string               `json:"createdAt"`
 }
 
-// saleExportSource recognizes only explicit, same-workspace sale movement links.
-func (s *Service) saleExportSource(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspace identity.WorkspaceID, entry catalog.EntryID, movementID int64) (int64, bool, error) {
+// saleExportSource reads a sale by its explicit persisted source link.
+func (s *Service) saleExportSource(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspace identity.WorkspaceID, entry catalog.EntryID, saleID int64) (costSourceLink, bool, error) {
+	var link costSourceLink
 	var correction sql.NullInt64
 	var originalMovement sql.NullInt64
-	err := tx.QueryRowContext(ctx, `SELECT s.correction_of,o.movement_id FROM inventory_sales s LEFT JOIN inventory_sales o ON o.workspace_id=s.workspace_id AND o.entry_id=s.entry_id AND o.id=s.correction_of AND o.correction_of IS NULL WHERE s.workspace_id=$1 AND s.entry_id=$2 AND s.movement_id=$3`, workspace, entry, movementID).Scan(&correction, &originalMovement)
+	err := tx.QueryRowContext(ctx, `SELECT s.movement_id,s.correction_of,o.movement_id FROM inventory_sales s LEFT JOIN inventory_sales o ON o.workspace_id=s.workspace_id AND o.entry_id=s.entry_id AND o.id=s.correction_of AND o.correction_of IS NULL WHERE s.workspace_id=$1 AND s.entry_id=$2 AND s.id=$3`, workspace, entry, saleID).Scan(&link.movementID, &correction, &originalMovement)
 	if errors.Is(err, sql.ErrNoRows) {
-		return 0, false, nil
+		return costSourceLink{}, false, nil
 	}
 	if err != nil {
-		return 0, false, err
+		return costSourceLink{}, false, err
 	}
 	if correction.Valid && !originalMovement.Valid {
-		return 0, false, identity.ErrForbidden
+		return costSourceLink{}, false, identity.ErrForbidden
 	}
 	if err = s.authorize(ctx, tx, actor, workspace, "inventory:read", "catalog_entries:read", "prices:read", "currencies:read", "members:read"); err != nil {
-		return 0, false, err
+		return costSourceLink{}, false, err
 	}
+	link.kind = "sale"
+	link.id = saleID
 	if correction.Valid {
-		return originalMovement.Int64, true, nil
+		link.originalID = correction.Int64
+		link.originalMovementID = originalMovement.Int64
 	}
-	return 0, true, nil
+	return link, true, nil
 }
 
 func validateSaleExportRows(ctx context.Context, tx *sql.Tx, workspace identity.WorkspaceID) error {
@@ -76,8 +80,8 @@ func validateSaleExportRows(ctx context.Context, tx *sql.Tx, workspace identity.
 		JOIN inventory_movements m ON m.workspace_id=s.workspace_id AND m.entry_id=s.entry_id AND m.id=s.movement_id
 		LEFT JOIN inventory_sales o ON o.workspace_id=s.workspace_id AND o.entry_id=s.entry_id AND o.id=s.correction_of AND o.correction_of IS NULL
 		WHERE s.workspace_id=$1 AND (
-			(s.correction_of IS NULL AND (m.quantity<>-s.quantity OR s.quantity<>(SELECT COALESCE(SUM(a.quantity),0) FROM inventory_cost_allocations a WHERE a.workspace_id=s.workspace_id AND a.entry_id=s.entry_id AND a.movement_id=s.movement_id)))
-			OR (s.correction_of IS NOT NULL AND (o.id IS NULL OR m.quantity<>s.quantity OR s.quantity<>(SELECT COALESCE(SUM(r.quantity),0) FROM inventory_cost_returns r WHERE r.workspace_id=s.workspace_id AND r.entry_id=s.entry_id AND r.movement_id=s.movement_id) OR EXISTS (SELECT 1 FROM inventory_cost_returns r JOIN inventory_cost_allocations a ON a.workspace_id=r.workspace_id AND a.entry_id=r.entry_id AND a.id=r.allocation_id WHERE r.workspace_id=s.workspace_id AND r.entry_id=s.entry_id AND r.movement_id=s.movement_id AND a.movement_id<>o.movement_id)))
+			(s.correction_of IS NULL AND (m.quantity<>-s.quantity OR s.quantity<>(SELECT COALESCE(SUM(a.quantity),0) FROM inventory_cost_allocations a WHERE a.workspace_id=s.workspace_id AND a.entry_id=s.entry_id AND a.movement_id=s.movement_id) OR EXISTS (SELECT 1 FROM inventory_cost_allocations a WHERE a.workspace_id=s.workspace_id AND a.entry_id=s.entry_id AND a.movement_id=s.movement_id AND (COALESCE(a.source_type,'')<>'sale' OR COALESCE(a.source_id,0)<>s.id))))
+			OR (s.correction_of IS NOT NULL AND (o.id IS NULL OR m.quantity<>s.quantity OR s.quantity<>(SELECT COALESCE(SUM(r.quantity),0) FROM inventory_cost_returns r WHERE r.workspace_id=s.workspace_id AND r.entry_id=s.entry_id AND r.movement_id=s.movement_id) OR EXISTS (SELECT 1 FROM inventory_cost_returns r JOIN inventory_cost_allocations a ON a.workspace_id=r.workspace_id AND a.entry_id=r.entry_id AND a.id=r.allocation_id WHERE r.workspace_id=s.workspace_id AND r.entry_id=s.entry_id AND r.movement_id=s.movement_id AND (a.movement_id<>o.movement_id OR COALESCE(a.source_type,'')<>'sale' OR COALESCE(a.source_id,0)<>s.correction_of)) OR EXISTS (SELECT 1 FROM inventory_cost_returns r WHERE r.workspace_id=s.workspace_id AND r.entry_id=s.entry_id AND r.movement_id=s.movement_id AND (COALESCE(r.source_type,'')<>'sale' OR COALESCE(r.source_id,0)<>s.id))))
 			OR (SELECT COUNT(*) FROM inventory_sale_costs c WHERE c.workspace_id=s.workspace_id AND c.sale_id=s.id) <> (
 				SELECT COUNT(*) FROM (
 					SELECT a.currency FROM inventory_cost_allocations a WHERE s.correction_of IS NULL AND a.workspace_id=s.workspace_id AND a.entry_id=s.entry_id AND a.movement_id=s.movement_id GROUP BY a.currency

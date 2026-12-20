@@ -203,6 +203,20 @@ func ReturnCostAllocationsInTx(ctx context.Context, tx *sql.Tx, workspace identi
 	return
 }
 
+// linkCostMovementSource links new allocations or returns to their authoritative source record.
+func linkCostMovementSource(ctx context.Context, tx *sql.Tx, workspace identity.WorkspaceID, entry catalog.EntryID, movementID int64, sourceType string, sourceID int64) error {
+	if movementID <= 0 || sourceID <= 0 || (sourceType != "sale" && sourceType != "consumption") {
+		return ErrInvalidInput
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE inventory_cost_allocations SET source_type=$1,source_id=$2 WHERE workspace_id=$3 AND entry_id=$4 AND movement_id=$5 AND source_type IS NULL AND source_id IS NULL`, sourceType, sourceID, workspace, entry, movementID); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE inventory_cost_returns SET source_type=$1,source_id=$2 WHERE workspace_id=$3 AND entry_id=$4 AND movement_id=$5 AND source_type IS NULL AND source_id IS NULL`, sourceType, sourceID, workspace, entry, movementID); err != nil {
+		return err
+	}
+	return nil
+}
+
 func checkCostMovementDay(ctx context.Context, tx *sql.Tx, workspace identity.WorkspaceID, entry catalog.EntryID, effective string) error {
 	var ambiguous bool
 	err := tx.QueryRowContext(ctx, `SELECT EXISTS(

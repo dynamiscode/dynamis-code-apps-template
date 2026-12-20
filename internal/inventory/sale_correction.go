@@ -180,6 +180,9 @@ func (s *Service) correctSale(ctx context.Context, actor identity.Principal, wor
 	if err != nil {
 		return Sale{}, err
 	}
+	if err = linkCostMovementSource(ctx, tx, workspace, entry, movement, "sale", result.ID); err != nil {
+		return Sale{}, err
+	}
 	for _, cost := range costs {
 		if _, err = tx.ExecContext(ctx, `INSERT INTO inventory_sale_costs(workspace_id,sale_id,currency,amount_minor) VALUES($1,$2,$3,$4)`, workspace, result.ID, cost.Currency, cost.AmountMinor); err != nil {
 			return Sale{}, err

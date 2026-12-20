@@ -304,6 +304,9 @@ func (s *Service) consume(ctx context.Context, actor identity.Principal, workspa
 	if err != nil {
 		return Consumption{}, err
 	}
+	if err = linkCostMovementSource(ctx, tx, workspace, entry, movement, "consumption", result.ID); err != nil {
+		return Consumption{}, err
+	}
 	for _, a := range amounts {
 		if _, err = tx.ExecContext(ctx, `INSERT INTO inventory_consumption_amounts(workspace_id,consumption_id,currency,amount_minor) VALUES($1,$2,$3,$4)`, workspace, result.ID, a.Currency, a.AmountMinor); err != nil {
 			return Consumption{}, err

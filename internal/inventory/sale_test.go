@@ -95,6 +95,14 @@ func testSale(t *testing.T, db *sql.DB, driver config.DatabaseDriver) {
 	if err != nil || correction.Stock.Quantity != 1 || correction.CorrectionOf != sale.ID {
 		t.Fatalf("correction: %+v %v", correction, err)
 	}
+	var allocationSourceType, returnSourceType string
+	var allocationSourceID, returnSourceID int64
+	if err = db.QueryRowContext(ctx, `SELECT source_type,source_id FROM inventory_cost_allocations WHERE workspace_id=$1 AND entry_id=$2 AND movement_id=$3`, owner.WorkspaceID, entry, sale.MovementID).Scan(&allocationSourceType, &allocationSourceID); err != nil || allocationSourceType != "sale" || allocationSourceID != sale.ID {
+		t.Fatalf("allocation source link: %q %d %v", allocationSourceType, allocationSourceID, err)
+	}
+	if err = db.QueryRowContext(ctx, `SELECT source_type,source_id FROM inventory_cost_returns WHERE workspace_id=$1 AND entry_id=$2 AND movement_id=$3`, owner.WorkspaceID, entry, correction.MovementID).Scan(&returnSourceType, &returnSourceID); err != nil || returnSourceType != "sale" || returnSourceID != correction.ID {
+		t.Fatalf("return source link: %q %d %v", returnSourceType, returnSourceID, err)
+	}
 	other, err := auth.CreateWorkspace(ctx, actor, identity.WorkspaceCreateInput{Name: "Other sales"}, identity.AuditContext{})
 	if err != nil {
 		t.Fatal(err)
@@ -142,19 +150,19 @@ func testSale(t *testing.T, db *sql.DB, driver config.DatabaseDriver) {
 		t.Fatal(err)
 	}
 	defer tx.Rollback()
-	original, found, err := s.saleExportSource(ctx, tx, actor, owner.WorkspaceID, entry, sale.MovementID)
-	if err != nil || !found || original != 0 {
-		t.Fatalf("sale source: %d %v %v", original, found, err)
+	original, found, err := s.saleExportSource(ctx, tx, actor, owner.WorkspaceID, entry, sale.ID)
+	if err != nil || !found || original.kind != "sale" || original.id != sale.ID || original.movementID != sale.MovementID || original.originalID != 0 || original.originalMovementID != 0 {
+		t.Fatalf("sale source: %+v %v %v", original, found, err)
 	}
-	original, found, err = s.saleExportSource(ctx, tx, actor, owner.WorkspaceID, entry, correction.MovementID)
-	if err != nil || !found || original != sale.MovementID {
-		t.Fatalf("correction source: %d %v %v", original, found, err)
+	original, found, err = s.saleExportSource(ctx, tx, actor, owner.WorkspaceID, entry, correction.ID)
+	if err != nil || !found || original.kind != "sale" || original.id != correction.ID || original.movementID != correction.MovementID || original.originalID != sale.ID || original.originalMovementID != sale.MovementID {
+		t.Fatalf("correction source: %+v %v %v", original, found, err)
 	}
-	_, found, err = s.saleExportSource(ctx, tx, actor, owner.WorkspaceID+1, entry, sale.MovementID)
+	_, found, err = s.saleExportSource(ctx, tx, actor, owner.WorkspaceID+1, entry, sale.ID)
 	if err != nil || found {
 		t.Fatalf("cross-workspace source: %v %v", found, err)
 	}
-	_, _, err = s.saleExportSource(ctx, tx, reader, owner.WorkspaceID, entry, sale.MovementID)
+	_, _, err = s.saleExportSource(ctx, tx, reader, owner.WorkspaceID, entry, sale.ID)
 	if !errors.Is(err, identity.ErrForbidden) {
 		t.Fatalf("source without prices access: %v", err)
 	}
@@ -167,7 +175,7 @@ func testSale(t *testing.T, db *sql.DB, driver config.DatabaseDriver) {
 		t.Fatalf("authorized sale export: %v %v", sections, err)
 	}
 	raw, err := json.Marshal(sections)
-	if err != nil || !strings.Contains(string(raw), `"inventorySales"`) || !strings.Contains(string(raw), `"inventoryCostAllocations"`) || !strings.Contains(string(raw), `"inventoryCostReturns"`) || strings.Contains(string(raw), "other-tenant-marker") || strings.Contains(string(raw), "other-secret-reference") {
+	if err != nil || !strings.Contains(string(raw), `"inventorySales"`) || !strings.Contains(string(raw), `"inventoryCostAllocations"`) || !strings.Contains(string(raw), `"inventoryCostReturns"`) || !strings.Contains(string(raw), `"sourceType":"sale"`) || strings.Contains(string(raw), "other-tenant-marker") || strings.Contains(string(raw), "other-secret-reference") {
 		t.Fatalf("sale export: %s %v", raw, err)
 	}
 	bounded, boundedCount, err := s.ExportSection(ctx, tx, actor, owner.WorkspaceID, count)
@@ -177,6 +185,24 @@ func testSale(t *testing.T, db *sql.DB, driver config.DatabaseDriver) {
 	denied, _, err := s.ExportSection(ctx, tx, reader, owner.WorkspaceID, 1000)
 	if !errors.Is(err, identity.ErrForbidden) || denied != nil {
 		t.Fatalf("denied sale export: %v %v", denied, err)
+	}
+	if _, err = tx.ExecContext(ctx, `UPDATE inventory_cost_allocations SET source_type=NULL,source_id=NULL WHERE workspace_id=$1 AND entry_id=$2 AND movement_id=$3`, owner.WorkspaceID, entry, sale.MovementID); err != nil {
+		t.Fatal(err)
+	}
+	if legacy, _, err := s.ExportSection(ctx, tx, actor, owner.WorkspaceID, 1000); !errors.Is(err, identity.ErrForbidden) || legacy != nil {
+		t.Fatalf("legacy allocation source link must deny export: %v %v", legacy, err)
+	}
+	if _, err = tx.ExecContext(ctx, `UPDATE inventory_cost_allocations SET source_type='sale',source_id=$4 WHERE workspace_id=$1 AND entry_id=$2 AND movement_id=$3`, owner.WorkspaceID, entry, sale.MovementID, sale.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = tx.ExecContext(ctx, `UPDATE inventory_cost_returns SET source_type='other' WHERE workspace_id=$1 AND movement_id=$2`, owner.WorkspaceID, correction.MovementID); err != nil {
+		t.Fatal(err)
+	}
+	if unknown, _, err := s.ExportSection(ctx, tx, actor, owner.WorkspaceID, 1000); !errors.Is(err, identity.ErrForbidden) || unknown != nil {
+		t.Fatalf("unknown return source link must deny export: %v %v", unknown, err)
+	}
+	if _, err = tx.ExecContext(ctx, `UPDATE inventory_cost_returns SET source_type='sale' WHERE workspace_id=$1 AND movement_id=$2`, owner.WorkspaceID, correction.MovementID); err != nil {
+		t.Fatal(err)
 	}
 	if _, err = tx.ExecContext(ctx, `DELETE FROM inventory_cost_returns WHERE workspace_id=$1 AND movement_id=$2`, owner.WorkspaceID, correction.MovementID); err != nil {
 		t.Fatal(err)

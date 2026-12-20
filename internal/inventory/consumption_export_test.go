@@ -79,6 +79,14 @@ func testConsumptionExport(t *testing.T, db *sql.DB, driver config.DatabaseDrive
 	if err != nil {
 		t.Fatal(err)
 	}
+	var allocationSourceType, returnSourceType string
+	var allocationSourceID, returnSourceID int64
+	if err = db.QueryRowContext(ctx, `SELECT source_type,source_id FROM inventory_cost_allocations WHERE workspace_id=$1 AND entry_id=$2 AND movement_id=$3`, owner.WorkspaceID, first.EntryID, first.MovementID).Scan(&allocationSourceType, &allocationSourceID); err != nil || allocationSourceType != "consumption" || allocationSourceID != first.ID {
+		t.Fatalf("allocation source link: %q %d %v", allocationSourceType, allocationSourceID, err)
+	}
+	if err = db.QueryRowContext(ctx, `SELECT source_type,source_id FROM inventory_cost_returns WHERE workspace_id=$1 AND entry_id=$2 AND movement_id=$3`, owner.WorkspaceID, first.EntryID, correction.MovementID).Scan(&returnSourceType, &returnSourceID); err != nil || returnSourceType != "consumption" || returnSourceID != correction.ID {
+		t.Fatalf("return source link: %q %d %v", returnSourceType, returnSourceID, err)
+	}
 	other, err := auth.CreateWorkspace(ctx, actor, identity.WorkspaceCreateInput{Name: "Other"}, identity.AuditContext{})
 	if err != nil {
 		t.Fatal(err)
@@ -112,6 +120,9 @@ func testConsumptionExport(t *testing.T, db *sql.DB, driver config.DatabaseDrive
 	}
 	if len(result.Consumptions) != 2 || result.Consumptions[0].ID != first.ID || result.Consumptions[1].ID != correction.ID || result.Consumptions[1].CorrectionOf == nil || *result.Consumptions[1].CorrectionOf != first.ID || len(result.Amounts) != 2 || result.Amounts[0].AmountMinor != "250" || len(result.Allocations) != 1 || result.Allocations[0].MovementID != first.MovementID || len(result.Returns) != 1 || result.Returns[0].MovementID != correction.MovementID {
 		t.Fatalf("export missing source history: %s", document)
+	}
+	if !strings.Contains(string(document), `"sourceType":"consumption"`) {
+		t.Fatalf("export missing persisted source links: %s", document)
 	}
 	if strings.Contains(string(document), "Other private item") || strings.Contains(string(document), "private-consumption-operation") || strings.Contains(string(document), "private-correction-operation") {
 		t.Fatalf("export leaked unrelated or replay data: %s", document)
@@ -158,6 +169,19 @@ func testConsumptionExport(t *testing.T, db *sql.DB, driver config.DatabaseDrive
 	tx.Rollback()
 	if !errors.Is(e, identity.ErrForbidden) || sections != nil {
 		t.Fatalf("denied source export returned partial data: %v %v", sections, e)
+	}
+	tx, err = db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = tx.ExecContext(ctx, `UPDATE inventory_cost_allocations SET source_type=NULL,source_id=NULL WHERE workspace_id=$1 AND entry_id=$2 AND movement_id=$3`, owner.WorkspaceID, first.EntryID, first.MovementID); err != nil {
+		tx.Rollback()
+		t.Fatal(err)
+	}
+	legacySections, _, legacyErr := s.ExportSection(ctx, tx, actor, owner.WorkspaceID, 1000)
+	tx.Rollback()
+	if !errors.Is(legacyErr, identity.ErrForbidden) || legacySections != nil {
+		t.Fatalf("legacy consumption source link must deny export: %v %v", legacySections, legacyErr)
 	}
 
 	report := finance.NewService(db, auth)

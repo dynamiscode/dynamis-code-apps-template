@@ -11,27 +11,31 @@ import (
 	"{{.Module}}/internal/transactions"
 )
 
-func (s *Service) consumptionExportSource(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspace identity.WorkspaceID, entry catalog.EntryID, movementID int64) (int64, bool, error) {
+func (s *Service) consumptionExportSource(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspace identity.WorkspaceID, entry catalog.EntryID, consumptionID int64) (costSourceLink, bool, error) {
+	var link costSourceLink
 	var correction, originalMovement, originalCorrection, originalEntry sql.NullInt64
-	err := tx.QueryRowContext(ctx, `SELECT c.correction_of,o.movement_id,o.correction_of,o.entry_id
+	err := tx.QueryRowContext(ctx, `SELECT c.movement_id,c.correction_of,o.movement_id,o.correction_of,o.entry_id
 		FROM inventory_consumptions c LEFT JOIN inventory_consumptions o ON o.workspace_id=c.workspace_id AND o.id=c.correction_of
-		WHERE c.workspace_id=$1 AND c.entry_id=$2 AND c.movement_id=$3`, workspace, entry, movementID).Scan(&correction, &originalMovement, &originalCorrection, &originalEntry)
+		WHERE c.workspace_id=$1 AND c.entry_id=$2 AND c.id=$3`, workspace, entry, consumptionID).Scan(&link.movementID, &correction, &originalMovement, &originalCorrection, &originalEntry)
 	if errors.Is(err, sql.ErrNoRows) {
-		return 0, false, nil
+		return costSourceLink{}, false, nil
 	}
 	if err != nil {
-		return 0, false, err
+		return costSourceLink{}, false, err
 	}
 	if err = s.authorize(ctx, tx, actor, workspace, "inventory:read", "catalog_entries:read", "transactions:read", "expense_categories:read", "currencies:read"); err != nil {
-		return 0, false, err
+		return costSourceLink{}, false, err
 	}
+	link.kind = "consumption"
+	link.id = consumptionID
 	if correction.Valid {
 		if !originalMovement.Valid || originalMovement.Int64 <= 0 || originalCorrection.Valid || !originalEntry.Valid || originalEntry.Int64 != int64(entry) {
-			return 0, false, identity.ErrForbidden
+			return costSourceLink{}, false, identity.ErrForbidden
 		}
-		return originalMovement.Int64, true, nil
+		link.originalID = correction.Int64
+		link.originalMovementID = originalMovement.Int64
 	}
-	return 0, true, nil
+	return link, true, nil
 }
 
 type consumptionExport struct {
@@ -157,13 +161,13 @@ func validateConsumptionExports(ctx context.Context, tx *sql.Tx, workspace ident
 		}
 		if correction {
 			for _, r := range returns {
-				if r.MovementID == record.MovementID && (r.EntryID != record.EntryID || r.EffectiveOn != record.EffectiveOn || !add(r.Quantity, r.UnitCostMinor, r.Currency)) {
+				if r.MovementID == record.MovementID && (r.EntryID != record.EntryID || r.EffectiveOn != record.EffectiveOn || r.SourceType != "consumption" || r.SourceID != record.ID || r.allocationSourceType != "consumption" || r.allocationSourceID != *record.CorrectionOf || !add(r.Quantity, r.UnitCostMinor, r.Currency)) {
 					return identity.ErrForbidden
 				}
 			}
 		} else {
 			for _, a := range allocations {
-				if a.MovementID == record.MovementID && (a.EntryID != record.EntryID || a.EffectiveOn != record.EffectiveOn || !add(a.Quantity, a.UnitCostMinor, a.Currency)) {
+				if a.MovementID == record.MovementID && (a.EntryID != record.EntryID || a.EffectiveOn != record.EffectiveOn || a.SourceType != "consumption" || a.SourceID != record.ID || !add(a.Quantity, a.UnitCostMinor, a.Currency)) {
 					return identity.ErrForbidden
 				}
 			}

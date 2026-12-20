@@ -102,8 +102,8 @@ func consumptionPositionAmounts(ctx context.Context, tx *sql.Tx, workspace ident
 	if record.quantity <= 0 || movementDate != record.date || (record.classification != "fixed" && record.classification != "variable") {
 		return nil, ErrPositionUnresolved
 	}
-	query := `SELECT quantity,unit_cost_minor,currency FROM inventory_cost_allocations WHERE workspace_id=$1 AND entry_id=$2 AND movement_id=$3`
-	args := []any{workspace, record.entry, record.movement}
+	query := `SELECT quantity,unit_cost_minor,currency FROM inventory_cost_allocations WHERE workspace_id=$1 AND entry_id=$2 AND movement_id=$3 AND source_type='consumption' AND source_id=$4`
+	args := []any{workspace, record.entry, record.movement, record.id}
 	if record.correction.Valid {
 		var originalMovement, originalEntry, originalCategory, originalQuantity int64
 		var originalDate, originalClassification string
@@ -112,14 +112,14 @@ func consumptionPositionAmounts(ctx context.Context, tx *sql.Tx, workspace ident
 			return nil, ErrPositionUnresolved
 		}
 		var incomplete bool
-		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM inventory_cost_allocations a WHERE a.workspace_id=$1 AND a.entry_id=$2 AND a.movement_id=$3 AND NOT EXISTS(SELECT 1 FROM inventory_cost_returns r WHERE r.workspace_id=a.workspace_id AND r.entry_id=a.entry_id AND r.allocation_id=a.id AND r.movement_id=$4 AND r.quantity=a.quantity AND r.unit_cost_minor=a.unit_cost_minor AND r.currency=a.currency AND r.effective_on=$5))`, workspace, record.entry, originalMovement, record.movement, record.date).Scan(&incomplete); err != nil {
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM inventory_cost_allocations a WHERE a.workspace_id=$1 AND a.entry_id=$2 AND a.movement_id=$3 AND (COALESCE(a.source_type,'')<>'consumption' OR COALESCE(a.source_id,0)<>$6 OR NOT EXISTS(SELECT 1 FROM inventory_cost_returns r WHERE r.workspace_id=a.workspace_id AND r.entry_id=a.entry_id AND r.allocation_id=a.id AND r.movement_id=$4 AND r.quantity=a.quantity AND r.unit_cost_minor=a.unit_cost_minor AND r.currency=a.currency AND r.effective_on=$5 AND r.source_type='consumption' AND r.source_id=$7)))`, workspace, record.entry, originalMovement, record.movement, record.date, record.correction.Int64, record.id).Scan(&incomplete); err != nil {
 			return nil, err
 		}
 		if incomplete {
 			return nil, ErrPositionUnresolved
 		}
-		query = `SELECT r.quantity,r.unit_cost_minor,r.currency FROM inventory_cost_returns r JOIN inventory_cost_allocations a ON a.workspace_id=r.workspace_id AND a.entry_id=r.entry_id AND a.id=r.allocation_id WHERE r.workspace_id=$1 AND r.entry_id=$2 AND r.movement_id=$3 AND a.movement_id=$4 AND r.effective_on=$5`
-		args = append(args, originalMovement, record.date)
+		query = `SELECT r.quantity,r.unit_cost_minor,r.currency FROM inventory_cost_returns r JOIN inventory_cost_allocations a ON a.workspace_id=r.workspace_id AND a.entry_id=r.entry_id AND a.id=r.allocation_id WHERE r.workspace_id=$1 AND r.entry_id=$2 AND r.movement_id=$3 AND a.movement_id=$4 AND r.effective_on=$5 AND r.source_type='consumption' AND r.source_id=$6 AND a.source_type='consumption' AND a.source_id=$7`
+		args = []any{workspace, record.entry, record.movement, originalMovement, record.date, record.id, record.correction.Int64}
 	} else if movementQuantity != -record.quantity {
 		return nil, ErrPositionUnresolved
 	}
