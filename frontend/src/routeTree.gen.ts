@@ -66,6 +66,7 @@ import { Route as WorkspacesWorkspaceIdFilesIndexRouteImport } from './routes/wo
 import { Route as WorkspacesWorkspaceIdFilesActionsRouteImport } from './routes/workspaces/$workspaceId/files/actions'
 import { Route as WorkspacesWorkspaceIdFinanceIndexRouteImport } from './routes/workspaces/$workspaceId/finance/index'
 import { Route as WorkspacesWorkspaceIdFinanceClosingRouteImport } from './routes/workspaces/$workspaceId/finance/closing'
+import { Route as WorkspacesWorkspaceIdFinanceComparisonRouteImport } from './routes/workspaces/$workspaceId/finance/comparison'
 import { Route as WorkspacesWorkspaceIdFinanceObligationsRouteImport } from './routes/workspaces/$workspaceId/finance/obligations'
 import { Route as WorkspacesWorkspaceIdFinancePositionRouteImport } from './routes/workspaces/$workspaceId/finance/position'
 import { Route as WorkspacesWorkspaceIdFinanceReportsRouteImport } from './routes/workspaces/$workspaceId/finance/reports'
@@ -462,6 +463,12 @@ const WorkspacesWorkspaceIdFinanceClosingRoute =
   WorkspacesWorkspaceIdFinanceClosingRouteImport.update({
     id: '/finance/closing',
     path: '/finance/closing',
+    getParentRoute: () => WorkspacesWorkspaceIdRouteRoute,
+  } as any)
+const WorkspacesWorkspaceIdFinanceComparisonRoute =
+  WorkspacesWorkspaceIdFinanceComparisonRouteImport.update({
+    id: '/finance/comparison',
+    path: '/finance/comparison',
     getParentRoute: () => WorkspacesWorkspaceIdRouteRoute,
   } as any)
 const WorkspacesWorkspaceIdFinanceObligationsRoute =
@@ -1031,6 +1038,7 @@ export interface FileRoutesByFullPath {
   '/workspaces/$workspaceId/engagements/new': typeof WorkspacesWorkspaceIdEngagementsNewRoute
   '/workspaces/$workspaceId/files/actions': typeof WorkspacesWorkspaceIdFilesActionsRoute
   '/workspaces/$workspaceId/finance/closing': typeof WorkspacesWorkspaceIdFinanceClosingRoute
+  '/workspaces/$workspaceId/finance/comparison': typeof WorkspacesWorkspaceIdFinanceComparisonRoute
   '/workspaces/$workspaceId/finance/obligations': typeof WorkspacesWorkspaceIdFinanceObligationsRoute
   '/workspaces/$workspaceId/finance/position': typeof WorkspacesWorkspaceIdFinancePositionRoute
   '/workspaces/$workspaceId/finance/reports': typeof WorkspacesWorkspaceIdFinanceReportsRoute
@@ -1163,6 +1171,7 @@ export interface FileRoutesByTo {
   '/workspaces/$workspaceId/engagements/new': typeof WorkspacesWorkspaceIdEngagementsNewRoute
   '/workspaces/$workspaceId/files/actions': typeof WorkspacesWorkspaceIdFilesActionsRoute
   '/workspaces/$workspaceId/finance/closing': typeof WorkspacesWorkspaceIdFinanceClosingRoute
+  '/workspaces/$workspaceId/finance/comparison': typeof WorkspacesWorkspaceIdFinanceComparisonRoute
   '/workspaces/$workspaceId/finance/obligations': typeof WorkspacesWorkspaceIdFinanceObligationsRoute
   '/workspaces/$workspaceId/finance/position': typeof WorkspacesWorkspaceIdFinancePositionRoute
   '/workspaces/$workspaceId/finance/reports': typeof WorkspacesWorkspaceIdFinanceReportsRoute
@@ -1303,6 +1312,7 @@ export interface FileRoutesById {
   '/workspaces/$workspaceId/engagements/new': typeof WorkspacesWorkspaceIdEngagementsNewRoute
   '/workspaces/$workspaceId/files/actions': typeof WorkspacesWorkspaceIdFilesActionsRoute
   '/workspaces/$workspaceId/finance/closing': typeof WorkspacesWorkspaceIdFinanceClosingRoute
+  '/workspaces/$workspaceId/finance/comparison': typeof WorkspacesWorkspaceIdFinanceComparisonRoute
   '/workspaces/$workspaceId/finance/obligations': typeof WorkspacesWorkspaceIdFinanceObligationsRoute
   '/workspaces/$workspaceId/finance/position': typeof WorkspacesWorkspaceIdFinancePositionRoute
   '/workspaces/$workspaceId/finance/reports': typeof WorkspacesWorkspaceIdFinanceReportsRoute
@@ -1445,6 +1455,7 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/engagements/new'
     | '/workspaces/$workspaceId/files/actions'
     | '/workspaces/$workspaceId/finance/closing'
+    | '/workspaces/$workspaceId/finance/comparison'
     | '/workspaces/$workspaceId/finance/obligations'
     | '/workspaces/$workspaceId/finance/position'
     | '/workspaces/$workspaceId/finance/reports'
@@ -1577,6 +1588,7 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/engagements/new'
     | '/workspaces/$workspaceId/files/actions'
     | '/workspaces/$workspaceId/finance/closing'
+    | '/workspaces/$workspaceId/finance/comparison'
     | '/workspaces/$workspaceId/finance/obligations'
     | '/workspaces/$workspaceId/finance/position'
     | '/workspaces/$workspaceId/finance/reports'
@@ -1716,6 +1728,7 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/engagements/new'
     | '/workspaces/$workspaceId/files/actions'
     | '/workspaces/$workspaceId/finance/closing'
+    | '/workspaces/$workspaceId/finance/comparison'
     | '/workspaces/$workspaceId/finance/obligations'
     | '/workspaces/$workspaceId/finance/position'
     | '/workspaces/$workspaceId/finance/reports'
@@ -2229,6 +2242,13 @@ declare module '@tanstack/react-router' {
       path: '/finance/closing'
       fullPath: '/workspaces/$workspaceId/finance/closing'
       preLoaderRoute: typeof WorkspacesWorkspaceIdFinanceClosingRouteImport
+      parentRoute: typeof WorkspacesWorkspaceIdRouteRoute
+    }
+    '/workspaces/$workspaceId/finance/comparison': {
+      id: '/workspaces/$workspaceId/finance/comparison'
+      path: '/finance/comparison'
+      fullPath: '/workspaces/$workspaceId/finance/comparison'
+      preLoaderRoute: typeof WorkspacesWorkspaceIdFinanceComparisonRouteImport
       parentRoute: typeof WorkspacesWorkspaceIdRouteRoute
     }
     '/workspaces/$workspaceId/finance/obligations': {
@@ -3129,6 +3149,7 @@ interface WorkspacesWorkspaceIdRouteRouteChildren {
   WorkspacesWorkspaceIdClientsEventsRoute: typeof WorkspacesWorkspaceIdClientsEventsRoute
   WorkspacesWorkspaceIdFilesActionsRoute: typeof WorkspacesWorkspaceIdFilesActionsRoute
   WorkspacesWorkspaceIdFinanceClosingRoute: typeof WorkspacesWorkspaceIdFinanceClosingRoute
+  WorkspacesWorkspaceIdFinanceComparisonRoute: typeof WorkspacesWorkspaceIdFinanceComparisonRoute
   WorkspacesWorkspaceIdFinanceObligationsRoute: typeof WorkspacesWorkspaceIdFinanceObligationsRoute
   WorkspacesWorkspaceIdFinancePositionRoute: typeof WorkspacesWorkspaceIdFinancePositionRoute
   WorkspacesWorkspaceIdFinanceReportsRoute: typeof WorkspacesWorkspaceIdFinanceReportsRoute
@@ -3190,6 +3211,8 @@ const WorkspacesWorkspaceIdRouteRouteChildren: WorkspacesWorkspaceIdRouteRouteCh
       WorkspacesWorkspaceIdFilesActionsRoute,
     WorkspacesWorkspaceIdFinanceClosingRoute:
       WorkspacesWorkspaceIdFinanceClosingRoute,
+    WorkspacesWorkspaceIdFinanceComparisonRoute:
+      WorkspacesWorkspaceIdFinanceComparisonRoute,
     WorkspacesWorkspaceIdFinanceObligationsRoute:
       WorkspacesWorkspaceIdFinanceObligationsRoute,
     WorkspacesWorkspaceIdFinancePositionRoute:

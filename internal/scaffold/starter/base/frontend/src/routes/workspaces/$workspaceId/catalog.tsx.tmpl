@@ -1,8 +1,10 @@
 {{if .Inventory}}import { CatalogStock } from '../../../components/CatalogStock'
 import { loadStock } from '../../../server/stock'
 {{end}}
-{{if .Finance}}import { FinanceReportReturn } from '../../../components/finance-report-return'
-{{end}}import { FilterPanel } from '../../../components/FilterPanel'
+{{if .Finance}}import { ComparisonReturn } from '../../../components/finance-comparison-return'
+import { FinanceReportReturn } from '../../../components/finance-report-return'
+{{end}}
+import { FilterPanel } from '../../../components/FilterPanel'
 import { FilterActions, FilterCondition } from '../../../components/FilterCondition'
 import { Combobox } from '../../../components/ui/combobox'
 import { Select } from '../../../components/ui/select'
@@ -42,6 +44,14 @@ type CatalogSearch = {
   direction?: string
   created?: string
   stockSaved?: string
+  comparisonPeriod?: string
+  comparisonStart?: string
+  comparisonEnd?: string
+  comparisonCurrency?: string
+  closingAccount?: string
+  closingPeriod?: string
+  closingStart?: string
+  closingEnd?: string
   reportReturn?: string
 }
 
@@ -143,6 +153,14 @@ export const Route = createFileRoute('/workspaces/$workspaceId/catalog')({
       direction: text(search.direction),
       created: text(search.created),
       stockSaved: text(search.stockSaved),
+      comparisonPeriod: text(search.comparisonPeriod),
+      comparisonStart: text(search.comparisonStart),
+      comparisonEnd: text(search.comparisonEnd),
+      comparisonCurrency: text(search.comparisonCurrency),
+      closingAccount: text(search.closingAccount),
+      closingPeriod: text(search.closingPeriod),
+      closingStart: text(search.closingStart),
+      closingEnd: text(search.closingEnd),
       reportReturn: text(search.reportReturn),
     }
   },
@@ -549,6 +567,7 @@ function CatalogPage() {
       {search.entry ? (
         <p><a href={basePath} className="text-primary underline underline-offset-4">{labels.back}</a></p>
       ) : null}
+      {{if .Finance}}<ComparisonReturn workspaceId={params.workspaceId} search={search} locale={locale} />{{end}}
 
       <div className="feature-list-heading flex flex-wrap items-start justify-between gap-3">
         <h1 className="text-2xl font-bold">{search.entry && detailEntry ? detailEntry.name : labels.title}</h1>

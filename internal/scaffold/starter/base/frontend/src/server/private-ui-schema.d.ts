@@ -2476,6 +2476,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspaceId}/finance/comparison": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        /** @description Compare effective-dated management-recognized results with actual account cash flow for identical inclusive workspace-local dates and a single currency at a time. Incomplete source access or unresolved historical corrections return a status without amounts. */
+        get: operations["getFinanceComparison"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{workspaceId}/finance/closing": {
         parameters: {
             query?: never;
@@ -6736,6 +6755,65 @@ export interface components {
             reviewToken: string;
         } | {
             payableId: string;
+        };
+        FinanceComparison: {
+            /** @enum {string} */
+            status: "available" | "restricted" | "unresolved";
+            /** @enum {string} */
+            period: "day" | "seven" | "fifteen" | "month" | "custom";
+            /** Format: date */
+            start: string;
+            /** Format: date */
+            end: string;
+            /** @description Optional requested currency filter. */
+            currency?: string;
+            locale: string;
+            currencies: components["schemas"]["FinanceComparisonCurrency"][];
+        };
+        FinanceComparisonCurrency: {
+            currency: string;
+            decimals: number;
+            recognized: components["schemas"]["FinanceComparisonRecognized"];
+            cashFlow: components["schemas"]["FinanceComparisonCashFlow"];
+        };
+        FinanceComparisonRecognized: {
+            sales: components["schemas"]["FinanceComparisonRow"];
+            fixedExpenses: components["schemas"]["FinanceComparisonRow"];
+            variableExpenses: components["schemas"]["FinanceComparisonRow"];
+            /** @description Inventory cost recognized on sale; non-sale consumption and fees carry fixed/variable classification. */
+            otherCosts: components["schemas"]["FinanceComparisonRow"];
+            totalExpenses: components["schemas"]["FinanceComparisonRow"];
+            operatingResult: components["schemas"]["FinanceComparisonRow"];
+        };
+        FinanceComparisonCashFlow: {
+            receipts: components["schemas"]["FinanceComparisonRow"];
+            /** @description Signed outflows; payments are negative and net equals receipts plus payments. */
+            payments: components["schemas"]["FinanceComparisonRow"];
+            net: components["schemas"]["FinanceComparisonRow"];
+        };
+        FinanceComparisonRow: {
+            amountMinor: string;
+            sources: components["schemas"]["FinanceComparisonSource"][];
+        };
+        FinanceComparisonSource: {
+            id: string;
+            kind: string;
+            name?: string;
+            /** Format: date */
+            effectiveOn: string;
+            amountMinor: string;
+            currency?: string;
+            classification?: string;
+            reference?: string;
+            reason?: string;
+            documentNumber?: string;
+            corrected?: boolean;
+            entryId?: string;
+            parentId?: string;
+            sourceId?: string;
+            accountId?: string;
+            movementId?: string;
+            transactionId?: string;
         };
         FinanceClosing: {
             /** @description Authorized account and original opening; the cutoff balance is in closing. */
@@ -15328,6 +15406,39 @@ export interface operations {
                 };
             };
             400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getFinanceComparison: {
+        parameters: {
+            query: {
+                period: "day" | "seven" | "fifteen" | "month" | "custom";
+                start?: string;
+                end?: string;
+                currency?: string;
+            };
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Recognized results and actual cash flow grouped by currency */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceComparison"];
+                };
+            };
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];

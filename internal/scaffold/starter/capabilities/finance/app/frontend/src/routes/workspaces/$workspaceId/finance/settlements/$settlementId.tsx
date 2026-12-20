@@ -4,19 +4,20 @@ import { loadProviderSettlement } from '../../../../../server/finance-provider-s
 import { throwSignedOut } from '../../../../../lib/auth-redirects'
 import { useLocale } from '../../../../../lib/locale'
 import { FinanceEvidence } from '../../../../../components/FinanceEvidence'
+import { comparisonSearch, ComparisonReturn } from '../../../../../components/finance-comparison-return'
 import { FinanceReportReturn } from '../../../../../components/finance-report-return'
 
 export const Route = createFileRoute('/workspaces/$workspaceId/finance/settlements/$settlementId')({
- validateSearch:z.object({positionAsOf:z.string().optional().catch(undefined),reportReturn:z.string().optional().catch(undefined)}),
+ validateSearch:z.object({positionAsOf:z.string().optional().catch(undefined),reportReturn:z.string().optional().catch(undefined),...comparisonSearch}),
  loader:async ({params})=>{const workspaceId=Number(params.workspaceId);if(!Number.isSafeInteger(workspaceId)||workspaceId<1)return {status:'denied' as const};const result=await loadProviderSettlement({data:{workspaceId,id:params.settlementId}});if(result.status==='signed-out')throwSignedOut({returnTo:`/workspaces/${encodeURIComponent(params.workspaceId)}/finance/settlements/${encodeURIComponent(params.settlementId)}`});return result},
  component:SettlementPage,
 })
 function SettlementPage(){
  const result=Route.useLoaderData();const {workspaceId}=Route.useParams();const search=Route.useSearch();const locale=useLocale();const t=(en:string,es:string)=>locale==='es'?es:en
  const base=`/workspaces/${encodeURIComponent(workspaceId)}/finance`
- if(result.status!=='ok')return <div><h1>{t('Settlement unavailable','Liquidación no disponible')}</h1><p>{t('This settlement or its sources are unavailable.','Esta liquidación o sus fuentes no están disponibles.')}</p><FinanceReportReturn workspaceId={workspaceId} reportReturn={search.reportReturn} locale={locale}/></div>
+ if(result.status!=='ok')return <div><h1>{t('Settlement unavailable','Liquidación no disponible')}</h1><p>{t('This settlement or its sources are unavailable.','Esta liquidación o sus fuentes no están disponibles.')}</p><FinanceReportReturn workspaceId={workspaceId} reportReturn={search.reportReturn} locale={locale}/><ComparisonReturn workspaceId={workspaceId} search={search} locale={locale}/></div>
  const s=result.data
- const reportReturnLink=<FinanceReportReturn workspaceId={workspaceId} reportReturn={search.reportReturn} locale={locale}/>
+ const reportReturnLink=<><ComparisonReturn workspaceId={workspaceId} search={search} locale={locale}/><FinanceReportReturn workspaceId={workspaceId} reportReturn={search.reportReturn} locale={locale}/></>
  const positionQuery=search.positionAsOf?`?${new URLSearchParams({positionAsOf:search.positionAsOf})}`:''
  const accountPath=`${base}/accounts/${encodeURIComponent(s.accountId)}${positionQuery}`
  const receivableHref=(receivableId:string)=>`${base}/receivables/${encodeURIComponent(receivableId)}${positionQuery}`

@@ -14,6 +14,7 @@ type financePositionService interface {
 	Report(context.Context, identity.Principal, identity.WorkspaceID, string) (finance.PositionReport, error)
 	Closing(context.Context, identity.Principal, identity.WorkspaceID, finance.AccountID, string, string, string) (finance.ClosingReport, error)
 	ClosingAccountChoices(context.Context, identity.Principal, identity.WorkspaceID, bool, int) ([]finance.ClosingAccountChoice, error)
+	Comparison(context.Context, identity.Principal, identity.WorkspaceID, string, string, string, string) (finance.ComparisonReport, error)
 	Obligations(context.Context, identity.Principal, identity.WorkspaceID, string) (finance.ObligationsReport, error)
 }
 

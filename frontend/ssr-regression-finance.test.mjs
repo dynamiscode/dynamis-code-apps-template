@@ -2920,3 +2920,106 @@ for (const fixture of [
     })
   })
 }
+
+for (const app of ['root', 'generated-finance']) {
+  test(`SSR comparison recognized results, cash flow and return states ${app}`, { timeout: 900_000 }, async () => {
+    let backendURL
+    await appFixture(app, false, async (origin, db) => {
+      const workspace = workspaceId(db)
+      const [context, page] = await openPage(390, 844)
+      const [memberContext, memberPage] = await openPage(360, 844)
+      try {
+        await signIn(page, origin)
+        await nativeMode(context, page, 'no-javascript', origin)
+        const base = `${origin}/workspaces/${workspace}/finance`
+        await createAccount(page, origin, workspace, { name: 'Comparison bank', amount: '5000.00', date: '2020-01-01' })
+        const accountId = new URL(page.url()).pathname.split('/').pop()
+
+        const categoryId = get(db, `INSERT INTO transactions_expense_categories(workspace_id,name) VALUES (?,'Comparison supplies') RETURNING id`, workspace).id
+        const categoryKey = encodeKey('transactions_category', categoryId)
+        const supplierResponse = await privateApi(context, origin, backendURL, workspace, '/finance/suppliers', 'POST', { name: 'Comparison supplier' })
+        assert.equal(supplierResponse.status, 201, supplierResponse.text)
+        const supplierId = supplierResponse.json().id
+        const createBill = async (amount, effectiveOn, key, classification) => {
+          const response = await privateApi(context, origin, backendURL, workspace, '/finance/payables', 'POST', { supplierId, categoryId: categoryKey, amount, currency: 'USD', effectiveOn, dueOn: '2020-01-31', reason: 'Historical bill', operationKey: key })
+          assert.equal(response.status, 201, response.text)
+          const billId = response.json().id
+          run(db, `UPDATE finance_payables SET classification=? WHERE workspace_id=? AND id=?`, classification, workspace, Number(billId))
+          return billId
+        }
+        const fixedBillId = await createBill('400.00', '2020-01-05', 'comparison-fixed-bill', 'fixed')
+        await createBill('150.00', '2020-01-06', 'comparison-variable-bill', 'variable')
+        const accountState = get(db, `SELECT a.id, a.revision, COALESCE((SELECT SUM(m.amount_minor) FROM finance_account_movements m WHERE m.workspace_id=a.workspace_id AND m.account_id=a.id),0) AS balance FROM finance_accounts a WHERE a.workspace_id=? AND a.name='Comparison bank'`, workspace)
+        const payment = await privateApi(context, origin, backendURL, workspace, `/finance/payables/${fixedBillId}/payments`, 'POST', { accountId, amount: '100.00', currency: 'USD', effectiveOn: '2020-01-10', categoryId: categoryKey, methodId: 'cash', reason: 'Historical payment', operationKey: 'comparison-payment', expectedOutstandingMinor: '40000', expectedAccountBalanceMinor: String(accountState.balance), expectedAccountRevision: String(accountState.revision) })
+        assert.equal(payment.status, 201, payment.text)
+
+        await go(page, `${base}/closing?accountId=${accountId}&period=month&end=2020-01-31`)
+        await wait(page, `document.body.textContent.includes('Cash closing') && document.body.textContent.includes('4900.00')`, 'closing page did not load')
+        await page.getByRole('link', { name: 'Compare recognized results and cash flow' }).click()
+        await wait(page, `document.body.textContent.includes('Recognized results and cash flow') && document.body.textContent.includes('Fixed expenses') && document.body.textContent.includes('400.00') && document.body.textContent.includes('150.00') && document.body.textContent.includes('550.00') && document.body.textContent.includes('100.00')`, 'comparison totals missing')
+        const url = new URL(page.url())
+        assert.equal(url.pathname, `/workspaces/${workspace}/finance/comparison`)
+        assert.equal(url.searchParams.get('period'), 'month')
+        assert.equal(url.searchParams.get('end'), '2020-01-31')
+        assert.equal(url.searchParams.get('currency'), 'USD')
+        assert.equal(url.searchParams.get('closingAccount'), accountId)
+        const text = await page.locator('body').innerText()
+        for (const label of ['Recognized results', 'Actual cash flow', 'Sales', 'Fixed expenses', 'Variable expenses', 'Other costs', 'Operating result', 'Receipts', 'Payments (outflows)', 'Net cash flow']) assert.ok(text.includes(label), `missing comparison label ${label}`)
+        assert.match(text, /not a certified income statement/, 'basis disclaimer missing')
+        assert.match(text, /2020-01-01.*2020-01-31/, 'inclusive period missing')
+        assert.match(text, /-550\.00\s+USD/, 'operating result missing')
+        assert.match(text, /-100\.00\s+USD/, 'cash outflow missing')
+        assert.match(text, /-100\.00\s+USD/, 'net cash flow missing')
+
+        await page.locator('#recognized-USD-fixedExpenses-sources a').first().click()
+        await wait(page, `document.body.textContent.includes('Supplier bill') && document.body.textContent.includes('Comparison supplier')`, 'bill source drill-down failed')
+        await page.getByRole('link', { name: 'Back to comparison' }).click()
+        await wait(page, `document.body.textContent.includes('Recognized results and cash flow') && document.body.textContent.includes('550.00')`, 'return to comparison from bill failed')
+        assert.equal(new URL(page.url()).searchParams.get('period'), 'month')
+        assert.equal(new URL(page.url()).searchParams.get('end'), '2020-01-31')
+        assert.equal(new URL(page.url()).searchParams.get('currency'), 'USD')
+
+        await page.locator('#cash-USD-payments-sources a').first().click()
+        await wait(page, `document.body.textContent.includes('Comparison bank') && document.body.textContent.includes('Movements')`, 'account cash source drill-down failed')
+        await page.getByRole('link', { name: 'Back to comparison' }).click()
+        await wait(page, `document.body.textContent.includes('Recognized results and cash flow') && document.body.textContent.includes('100.00')`, 'return to comparison from account failed')
+        assert.equal(new URL(page.url()).searchParams.get('period'), 'month')
+        assert.equal(new URL(page.url()).searchParams.get('end'), '2020-01-31')
+        assert.equal(new URL(page.url()).searchParams.get('currency'), 'USD')
+
+        await page.getByRole('link', { name: 'Back to cash closing' }).click()
+        await wait(page, `document.body.textContent.includes('Cash closing') && document.querySelector('select[name="period"]')?.value === 'month' && document.querySelector('input[name="end"]')?.value === '2020-01-31'`, 'return to closing lost the period')
+        assert.equal(new URL(page.url()).searchParams.get('accountId'), accountId)
+
+        await go(page, `${base}/comparison?period=month&end=2020-02-29&currency=USD`)
+        await wait(page, `document.body.textContent.includes('No recognized results or cash movement for this period and currency.')`, 'empty comparison state missing')
+        await go(page, `${base}/comparison?period=custom&start=2020-02-02&end=2020-02-01&currency=USD`)
+        await wait(page, `document.body.textContent.includes('Check the period and dates.')`, 'invalid comparison range missing')
+        await go(page, `${base}/comparison?period=month&end=2020-01-31&currency=USD`)
+        await wait(page, `document.body.textContent.includes('550.00')`, 'comparison did not reload')
+        await page.locator('input[name="end"]').fill('2020-01-31')
+        await page.getByRole('button', { name: 'Show comparison' }).focus()
+        await page.keyboard.press('Enter')
+        await wait(page, `document.body.textContent.includes('550.00')`, 'keyboard comparison submission failed')
+        await assertNoOverflow(page, 'comparison overflows at 390px')
+
+        setGrants(db, workspace, [{ Permission: 'workspace:read' }, { Permission: 'finance_accounts:read' }, { Permission: 'currencies:read' }])
+        await signIn(memberPage, origin, member)
+        await nativeMode(memberContext, memberPage, 'no-javascript', origin)
+        await go(memberPage, `${base}/comparison?period=month&end=2020-01-31&currency=USD`)
+        await wait(memberPage, `document.body.textContent.includes('Access limited')`, 'restricted comparison state missing')
+        const restrictedText = await memberPage.locator('body').innerText()
+        assert.doesNotMatch(restrictedText, /550\.00|400\.00|150\.00|100\.00|Comparison supplier|Comparison bank/)
+        await assertNoOverflow(memberPage, 'restricted comparison overflows')
+      } finally {
+        await memberContext.close()
+        await context.close()
+      }
+    }, true, {
+      wrapBackend(backend) {
+        backendURL = backend
+        return backend
+      },
+    })
+  })
+}

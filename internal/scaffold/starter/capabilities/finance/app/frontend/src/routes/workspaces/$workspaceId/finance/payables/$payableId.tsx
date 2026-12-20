@@ -9,12 +9,13 @@ import { throwSignedOut } from '../../../../../lib/auth-redirects'
 import { buttonVariants } from '../../../../../components/ui/button'
 import { Input } from '../../../../../components/ui/input'
 import { closingSearch, ClosingReturn } from '../../../../../components/finance-closing-return'
+import { comparisonSearch, ComparisonReturn } from '../../../../../components/finance-comparison-return'
 import { FinanceEvidence } from '../../../../../components/FinanceEvidence'
 import { obligationsSearch, ObligationsReturn } from '../../../../../components/finance-obligations-return'
 import { useLocale } from '../../../../../lib/locale'
 
 export const Route = createFileRoute('/workspaces/$workspaceId/finance/payables/$payableId')({
-  validateSearch: z.object({ ...closingSearch, ...obligationsSearch, saved: z.union([z.string(), z.number()]).transform(String).optional().catch(undefined), positionAsOf: z.string().optional().catch(undefined) }),
+  validateSearch: z.object({ ...closingSearch, ...comparisonSearch, ...obligationsSearch, saved: z.union([z.string(), z.number()]).transform(String).optional().catch(undefined), positionAsOf: z.string().optional().catch(undefined) }),
   server: { handlers: { POST: async ({ request, params }) => {
     let kind: FormDataEntryValue | null
     try { kind = (await request.clone().formData()).get('kind') } catch { return new Response('Invalid request.', { status: 400 }) }
@@ -37,7 +38,7 @@ function Page() {
   const search = Route.useSearch()
   const pageLocale = useLocale()
   const back = `/workspaces/${encodeURIComponent(workspaceId)}/finance/payables`
-  const closingBack = <ClosingReturn workspaceId={workspaceId} search={search} locale={pageLocale}/>
+  const closingBack = <><ClosingReturn workspaceId={workspaceId} search={search} locale={pageLocale}/><ComparisonReturn workspaceId={workspaceId} search={search} locale={pageLocale}/></>
   if (result.status !== 'ok') return <div><h1>{pageLocale === 'es' ? 'Factura no disponible' : 'Bill unavailable'}</h1><p>{pageLocale === 'es' ? 'No puedes ver esta factura o no existe.' : 'You cannot view this bill, or it does not exist.'}</p><a href={back}>{pageLocale === 'es' ? 'Volver a cuentas por pagar' : 'Back to payables'}</a>{closingBack}<ObligationsReturn workspaceId={workspaceId} search={search} locale={pageLocale}/></div>
   const { payable, payments, locale } = result.data
   const originalBill = result.data.revisions.find(revision => revision.revision === 1)

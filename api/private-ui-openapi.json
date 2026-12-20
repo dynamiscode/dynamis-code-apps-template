@@ -5259,6 +5259,81 @@
           }
         ]
       },
+      "FinanceComparison": {
+        "type": "object",
+        "required": ["status", "period", "start", "end", "currencies", "locale"],
+        "properties": {
+          "status": { "type": "string", "enum": ["available", "restricted", "unresolved"] },
+          "period": { "type": "string", "enum": ["day", "seven", "fifteen", "month", "custom"] },
+          "start": { "type": "string", "format": "date" },
+          "end": { "type": "string", "format": "date" },
+          "currency": { "type": "string", "description": "Optional requested currency filter." },
+          "locale": { "type": "string" },
+          "currencies": { "type": "array", "items": { "$ref": "#/components/schemas/FinanceComparisonCurrency" } }
+        }
+      },
+      "FinanceComparisonCurrency": {
+        "type": "object",
+        "required": ["currency", "decimals", "recognized", "cashFlow"],
+        "properties": {
+          "currency": { "type": "string" },
+          "decimals": { "type": "integer" },
+          "recognized": { "$ref": "#/components/schemas/FinanceComparisonRecognized" },
+          "cashFlow": { "$ref": "#/components/schemas/FinanceComparisonCashFlow" }
+        }
+      },
+      "FinanceComparisonRecognized": {
+        "type": "object",
+        "required": ["sales", "fixedExpenses", "variableExpenses", "otherCosts", "totalExpenses", "operatingResult"],
+        "properties": {
+          "sales": { "$ref": "#/components/schemas/FinanceComparisonRow" },
+          "fixedExpenses": { "$ref": "#/components/schemas/FinanceComparisonRow" },
+          "variableExpenses": { "$ref": "#/components/schemas/FinanceComparisonRow" },
+          "otherCosts": { "$ref": "#/components/schemas/FinanceComparisonRow", "description": "Inventory cost recognized on sale; non-sale consumption and fees carry fixed/variable classification." },
+          "totalExpenses": { "$ref": "#/components/schemas/FinanceComparisonRow" },
+          "operatingResult": { "$ref": "#/components/schemas/FinanceComparisonRow" }
+        }
+      },
+      "FinanceComparisonCashFlow": {
+        "type": "object",
+        "required": ["receipts", "payments", "net"],
+        "properties": {
+          "receipts": { "$ref": "#/components/schemas/FinanceComparisonRow" },
+          "payments": { "$ref": "#/components/schemas/FinanceComparisonRow", "description": "Signed outflows; payments are negative and net equals receipts plus payments." },
+          "net": { "$ref": "#/components/schemas/FinanceComparisonRow" }
+        }
+      },
+      "FinanceComparisonRow": {
+        "type": "object",
+        "required": ["amountMinor", "sources"],
+        "properties": {
+          "amountMinor": { "type": "string", "pattern": "^-?[0-9]+$" },
+          "sources": { "type": "array", "items": { "$ref": "#/components/schemas/FinanceComparisonSource" } }
+        }
+      },
+      "FinanceComparisonSource": {
+        "type": "object",
+        "required": ["id", "kind", "effectiveOn", "amountMinor"],
+        "properties": {
+          "id": { "type": "string" },
+          "kind": { "type": "string" },
+          "name": { "type": "string" },
+          "effectiveOn": { "type": "string", "format": "date" },
+          "amountMinor": { "type": "string", "pattern": "^-?[0-9]+$" },
+          "currency": { "type": "string" },
+          "classification": { "type": "string" },
+          "reference": { "type": "string" },
+          "reason": { "type": "string" },
+          "documentNumber": { "type": "string" },
+          "corrected": { "type": "boolean" },
+          "entryId": { "type": "string" },
+          "parentId": { "type": "string" },
+          "sourceId": { "type": "string" },
+          "accountId": { "type": "string" },
+          "movementId": { "type": "string" },
+          "transactionId": { "type": "string" }
+        }
+      },
       "FinanceClosing": {
         "type": "object",
         "required": ["account", "period", "start", "end", "decimals", "opening", "receipts", "payments", "transfers", "closing", "obligations", "locale"],
@@ -25611,6 +25686,31 @@
         "responses": {
           "200": { "description": "Conversion review token or created supplier bill", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ConvertFinanceExpectedExpenseResult" } } } },
           "400": { "$ref": "#/components/responses/Problem" },
+          "401": { "$ref": "#/components/responses/Problem" },
+          "403": { "$ref": "#/components/responses/Problem" },
+          "404": { "$ref": "#/components/responses/Problem" },
+          "409": { "$ref": "#/components/responses/Problem" },
+          "422": { "$ref": "#/components/responses/Problem" },
+          "500": { "$ref": "#/components/responses/Problem" }
+        },
+        "security": [{ "ServiceCredential": [], "SessionCookie": [] }]
+      }
+    },
+    "/workspaces/{workspaceId}/finance/comparison": {
+      "parameters": [
+        { "in": "path", "name": "workspaceId", "required": true, "schema": { "minimum": 1, "type": "integer" } }
+      ],
+      "get": {
+        "description": "Compare effective-dated management-recognized results with actual account cash flow for identical inclusive workspace-local dates and a single currency at a time. Incomplete source access or unresolved historical corrections return a status without amounts.",
+        "operationId": "getFinanceComparison",
+        "parameters": [
+          { "in": "query", "name": "period", "required": true, "schema": { "type": "string", "enum": ["day", "seven", "fifteen", "month", "custom"] } },
+          { "in": "query", "name": "start", "schema": { "type": "string", "format": "date" } },
+          { "in": "query", "name": "end", "schema": { "type": "string", "format": "date" } },
+          { "in": "query", "name": "currency", "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "Recognized results and actual cash flow grouped by currency", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/FinanceComparison" } } } },
           "401": { "$ref": "#/components/responses/Problem" },
           "403": { "$ref": "#/components/responses/Problem" },
           "404": { "$ref": "#/components/responses/Problem" },

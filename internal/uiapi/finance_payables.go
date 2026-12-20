@@ -208,6 +208,7 @@ type payableRequest struct {
 	DueOn                       string `json:"dueOn"`
 	Reason                      string `json:"reason"`
 	CategoryID                  string `json:"categoryId"`
+	Classification              string `json:"classification"`
 	MethodID                    string `json:"methodId"`
 	OperationKey                string `json:"operationKey"`
 	ExpectedOutstandingMinor    string `json:"expectedOutstandingMinor"`
@@ -231,7 +232,7 @@ func (h *Handler) createPayable(w http.ResponseWriter, r *http.Request) {
 		h.financeError(w, r, finance.ErrInvalidInput)
 		return
 	}
-	p, err := h.payables.CreatePayable(r.Context(), actor, workspace, finance.PayableInput{SupplierID: supplier, Amount: b.Amount, Currency: b.Currency, Locale: txnLocale(h, r, session, workspace), EffectiveOn: b.EffectiveOn, DueOn: b.DueOn, Reason: b.Reason, CategoryID: b.CategoryID, OperationKey: b.OperationKey})
+	p, err := h.payables.CreatePayable(r.Context(), actor, workspace, finance.PayableInput{SupplierID: supplier, Amount: b.Amount, Currency: b.Currency, Locale: txnLocale(h, r, session, workspace), EffectiveOn: b.EffectiveOn, DueOn: b.DueOn, Reason: b.Reason, CategoryID: b.CategoryID, Classification: b.Classification, OperationKey: b.OperationKey})
 	if err != nil {
 		h.financeError(w, r, err)
 		return

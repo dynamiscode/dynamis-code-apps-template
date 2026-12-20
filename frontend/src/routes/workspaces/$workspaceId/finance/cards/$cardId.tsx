@@ -7,9 +7,10 @@ import { buttonVariants } from '../../../../../components/ui/button'
 import { Input } from '../../../../../components/ui/input'
 import { FinanceEvidence } from '../../../../../components/FinanceEvidence'
 import { obligationsSearch, ObligationsReturn } from '../../../../../components/finance-obligations-return'
+import { comparisonSearch, ComparisonReturn } from '../../../../../components/finance-comparison-return'
 
 export const Route = createFileRoute('/workspaces/$workspaceId/finance/cards/$cardId')({
-  validateSearch: z.object({ ...obligationsSearch, saved: z.union([z.string(), z.number()]).transform(String).optional().catch(undefined), positionAsOf: z.string().optional().catch(undefined) }),
+  validateSearch: z.object({ ...obligationsSearch, ...comparisonSearch, saved: z.union([z.string(), z.number()]).transform(String).optional().catch(undefined), positionAsOf: z.string().optional().catch(undefined) }),
   server: { handlers: { POST: async ({ request, params }) => {
     let kind: FormDataEntryValue | null = null
     try { kind = (await request.clone().formData()).get('kind') } catch { /* The handler returns a bad request. */ }
@@ -37,7 +38,7 @@ function CardPage() {
   const positionQuery = search.positionAsOf ? `?${new URLSearchParams({ positionAsOf: search.positionAsOf })}` : ''
   const accountHref = (accountId: string, movementId?: string) => `/workspaces/${encodeURIComponent(workspaceId)}/finance/accounts/${encodeURIComponent(accountId)}${positionQuery}${movementId ? `#movement-${encodeURIComponent(movementId)}` : ''}`
   const payableHref = (payableId: string) => `/workspaces/${encodeURIComponent(workspaceId)}/finance/payables/${encodeURIComponent(payableId)}${positionQuery}`
-  return <div className="space-y-6"><a href={back}>{es ? 'Volver a tarjetas' : 'Back to cards'}</a><ObligationsReturn workspaceId={workspaceId} search={search} locale={locale}/>{search.positionAsOf && <p><a href={`/workspaces/${encodeURIComponent(workspaceId)}/finance/position?${new URLSearchParams({ asOf: search.positionAsOf })}`}>{es ? 'Volver a situación financiera' : 'Back to financial position'}</a></p>}<h1 className="text-2xl font-bold">{card.name}</h1>
+  return <div className="space-y-6"><a href={back}>{es ? 'Volver a tarjetas' : 'Back to cards'}</a><ComparisonReturn workspaceId={workspaceId} search={search} locale={locale}/><ObligationsReturn workspaceId={workspaceId} search={search} locale={locale}/>{search.positionAsOf && <p><a href={`/workspaces/${encodeURIComponent(workspaceId)}/finance/position?${new URLSearchParams({ asOf: search.positionAsOf })}`}>{es ? 'Volver a situación financiera' : 'Back to financial position'}</a></p>}<h1 className="text-2xl font-bold">{card.name}</h1>
     {search.saved === '1' && <p role="status">{es ? 'Tarjeta guardada.' : 'Card saved.'}</p>}
     {search.saved === 'payment' && <p role="status">{es ? 'Pago registrado. Esto no confirma la liquidación bancaria. Puedes comparar un extracto por separado; cancelar o salir no revierte el pago.' : 'Payment recorded. This does not confirm bank settlement. You can compare a statement separately; canceling or leaving will not reverse the payment.'}</p>}
     {search.saved === 'statement' && <p role="status">{es ? 'Comparación de extracto registrada.' : 'Statement comparison recorded.'}</p>}

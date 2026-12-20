@@ -30,6 +30,7 @@ function Page() {
       <label>{t('Amount', 'Importe')} <input name="amount" inputMode="decimal" required/></label>
       <label>{t('Currency', 'Moneda')} <select name="currency" required><option value="">{t('Select currency', 'Selecciona moneda')}</option>{result.currencies.map(c => <option key={c.Code} value={c.Code}>{c.Code}</option>)}</select></label>
       <label>{t('Expense category', 'Categoría de gasto')} <select name="categoryId" required><option value="">{t('Select category', 'Selecciona categoría')}</option>{result.categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+      <label>{t('Classification', 'Clasificación')} <select name="classification" defaultValue="variable"><option value="fixed">{t('Fixed', 'Fijo')}</option><option value="variable">{t('Variable', 'Variable')}</option></select></label>
       <label>{t('Effective date', 'Fecha efectiva')} <input name="effectiveOn" type="date" required/></label><label>{t('Due date', 'Vencimiento')} <input name="dueOn" type="date" required/></label><label>{t('Reason for backdating', 'Motivo de fecha anterior')} <input name="reason"/></label><button type="submit">{t('Save bill', 'Guardar factura')}</button>
     </form></div>
 }

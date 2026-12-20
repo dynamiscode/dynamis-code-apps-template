@@ -1,4 +1,5 @@
 import { CatalogStock } from '../../../components/CatalogStock'
+import { comparisonSearch, ComparisonReturn } from '../../../components/finance-comparison-return'
 import { loadStock } from '../../../server/stock'
 import { FilterPanel } from '../../../components/FilterPanel'
 import { FilterActions, FilterCondition } from '../../../components/FilterCondition'
@@ -97,6 +98,7 @@ const catalogTextParam = z
   .prefault(undefined)
 
 const catalogSearchSchema = z.object({
+  ...comparisonSearch,
   includeArchived: catalogTextParam,
   entry: catalogTextParam,
   create: catalogTextParam,
@@ -1106,6 +1108,7 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
       {search.entry ? (
         <p><a href={basePath} className="text-primary underline underline-offset-4 hover:text-primary/80">{labels.back}</a></p>
       ) : null}
+      <ComparisonReturn workspaceId={params.workspaceId} search={search} locale={locale} />
 
       <PageHeader
         title={search.entry && detailEntry ? detailEntry.name : labels.title}

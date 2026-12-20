@@ -31,8 +31,8 @@ type Payable struct {
 	InventoryPurchase bool                    `json:"-"`
 }
 type PayableInput struct {
-	SupplierID                                                                     SupplierID
-	Amount, Currency, Locale, EffectiveOn, DueOn, Reason, OperationKey, CategoryID string
+	SupplierID                                                                                     SupplierID
+	Amount, Currency, Locale, EffectiveOn, DueOn, Reason, OperationKey, CategoryID, Classification string
 }
 type PayablePaymentInput struct {
 	PayableID                                                                                                                                                         int64
@@ -207,6 +207,10 @@ func (s *Service) createPayable(ctx context.Context, actor identity.Principal, w
 	input.Currency = strings.ToUpper(strings.TrimSpace(input.Currency))
 	input.OperationKey = strings.TrimSpace(input.OperationKey)
 	input.Reason = strings.TrimSpace(input.Reason)
+	input.Classification = strings.TrimSpace(input.Classification)
+	if input.Classification != "" && input.Classification != "fixed" && input.Classification != "variable" {
+		return Payable{}, ErrInvalidInput
+	}
 	amount, err := validateReceivable(input.Amount, input.Currency, input.Locale, input.EffectiveOn, input.DueOn, input.OperationKey)
 	category, categoryErr := transactions.ParseCategoryID(input.CategoryID)
 	if err != nil || categoryErr != nil || input.DueOn == "" || input.SupplierID <= 0 || !validText(input.Reason, 1000) {
@@ -270,7 +274,7 @@ func (s *Service) createPayable(ctx context.Context, actor identity.Principal, w
 	now := time.Now().UTC()
 	created := now.Format(time.RFC3339Nano)
 	var id int64
-	err = tx.QueryRowContext(ctx, `INSERT INTO finance_payables(workspace_id,supplier_id,category_id,amount_minor,currency,effective_on,due_on,created_by,created_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`, workspace, input.SupplierID, category, amount, input.Currency, input.EffectiveOn, input.DueOn, actor.UserID, created).Scan(&id)
+	err = tx.QueryRowContext(ctx, `INSERT INTO finance_payables(workspace_id,supplier_id,category_id,amount_minor,currency,effective_on,due_on,classification,created_by,created_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`, workspace, input.SupplierID, category, amount, input.Currency, input.EffectiveOn, input.DueOn, input.Classification, actor.UserID, created).Scan(&id)
 	if err != nil {
 		return Payable{}, err
 	}
