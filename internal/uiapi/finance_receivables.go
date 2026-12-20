@@ -25,20 +25,21 @@ type receivableService interface {
 func WithReceivables(s receivableService) Option { return func(h *Handler) { h.receivables = s } }
 
 type receivableView struct {
-	ID           string `json:"id"`
-	ClientID     int64  `json:"clientId"`
-	EngagementID *int64 `json:"engagementId"`
-	Amount       string `json:"amount"`
-	Currency     string `json:"currency"`
-	IssueOn      string `json:"issueOn"`
-	DueOn        string `json:"dueOn"`
-	Status       string `json:"status"`
-	AsOf         string `json:"asOf"`
-	Revision     int64  `json:"revision"`
+	ID                     string `json:"id"`
+	ClientID               int64  `json:"clientId"`
+	EngagementID           *int64 `json:"engagementId"`
+	Amount                 string `json:"amount"`
+	Currency               string `json:"currency"`
+	IssueOn                string `json:"issueOn"`
+	DueOn                  string `json:"dueOn"`
+	Status                 string `json:"status"`
+	AsOf                   string `json:"asOf"`
+	Revision               int64  `json:"revision"`
+	ReconciliationRequired bool   `json:"reconciliationRequired"`
 }
 
 func receivableJSON(v finance.Receivable, locale string) receivableView {
-	return receivableView{v.ID.String(), v.ClientID, v.EngagementID, transactions.FormatAmount(v.AmountMinor, v.Currency, locale), v.Currency, v.IssueOn, v.DueOn, v.Status, v.AsOf, v.Revision}
+	return receivableView{v.ID.String(), v.ClientID, v.EngagementID, transactions.FormatAmount(v.AmountMinor, v.Currency, locale), v.Currency, v.IssueOn, v.DueOn, v.Status, v.AsOf, v.Revision, v.ReconciliationRequired}
 }
 func (h *Handler) receivableError(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
@@ -140,7 +141,7 @@ func (h *Handler) receivableDetail(w http.ResponseWriter, r *http.Request) {
 	for _, revision := range history {
 		revisions = append(revisions, revisionView{ReceivableRevision: revision, AmountMinor: strconv.FormatInt(revision.AmountMinor, 10)})
 	}
-	writeJSON(w, 200, map[string]any{"receivable": receivableJSON(v, txnLocale(h, r, session, workspace)), "history": revisions, "canUpdate": canUpdate, "locale": txnLocale(h, r, session, workspace)})
+	writeJSON(w, 200, map[string]any{"receivable": receivableJSON(v, txnLocale(h, r, session, workspace)), "history": revisions, "canUpdate": canUpdate && !v.ReconciliationRequired, "locale": txnLocale(h, r, session, workspace)})
 }
 
 type receivableRequest struct {

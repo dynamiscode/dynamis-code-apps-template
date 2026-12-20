@@ -108,6 +108,9 @@ func (s *Service) correctDirect(ctx context.Context, actor identity.Principal, w
 	if !errors.Is(err, sql.ErrNoRows) {
 		return DirectResult{}, err
 	}
+	if err := requireAccountStripeEvidence(ctx, tx, workspace, int64(input.AccountID)); err != nil {
+		return DirectResult{}, err
+	}
 	if err := s.authorizeMovementDebts(ctx, tx, actor, workspace, input.MovementID); err != nil {
 		return DirectResult{}, err
 	}

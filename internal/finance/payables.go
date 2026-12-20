@@ -410,6 +410,9 @@ func (s *Service) payPayable(ctx context.Context, actor identity.Principal, work
 	if err != nil {
 		return p, err
 	}
+	if err = requireAccountStripeEvidence(ctx, tx, workspace, int64(input.AccountID)); err != nil {
+		return Payable{}, err
+	}
 	var currentBalance int64
 	if err = tx.QueryRowContext(ctx, `SELECT COALESCE(SUM(amount_minor),0) FROM finance_account_movements WHERE workspace_id=$1 AND account_id=$2 AND effective_on<=$3`, workspace, input.AccountID, today).Scan(&currentBalance); err != nil {
 		return Payable{}, err
@@ -676,6 +679,9 @@ func (s *Service) CorrectPayablePayment(ctx context.Context, actor identity.Prin
 		p, err := payableRead(ctx, tx, workspace, id, today)
 		if err != nil {
 			return p, err
+		}
+		if err = requireAccountStripeEvidence(ctx, tx, workspace, accountID); err != nil {
+			return Payable{}, err
 		}
 		var currentBalance int64
 		if err = tx.QueryRowContext(ctx, `SELECT COALESCE(SUM(amount_minor),0) FROM finance_account_movements WHERE workspace_id=$1 AND account_id=$2 AND effective_on<=$3`, workspace, accountID, today).Scan(&currentBalance); err != nil {

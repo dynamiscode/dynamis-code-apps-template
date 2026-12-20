@@ -287,6 +287,12 @@ func (s *Service) recordReceipt(ctx context.Context, actor identity.Principal, w
 	if !errors.Is(err, sql.ErrNoRows) {
 		return Receipt{}, err
 	}
+	if err = requireAccountStripeEvidence(ctx, tx, workspace, int64(input.AccountID)); err != nil {
+		return Receipt{}, err
+	}
+	if err = requireStripeCollectionEvidence(ctx, tx, workspace, input.ReceivableID); err != nil {
+		return Receipt{}, err
+	}
 	if archived || revision != revisionExpected || receivable.Status == "canceled" {
 		return Receipt{}, ErrConflict
 	}
@@ -479,6 +485,12 @@ func (s *Service) correctReceipt(ctx context.Context, actor identity.Principal, 
 		return r, nil
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
+		return Receipt{}, err
+	}
+	if err = requireAccountStripeEvidence(ctx, tx, workspace, int64(original.AccountID)); err != nil {
+		return Receipt{}, err
+	}
+	if err = requireStripeCollectionEvidence(ctx, tx, workspace, original.ReceivableID); err != nil {
 		return Receipt{}, err
 	}
 	if original.CorrectionOf != nil || original.AmountMinor <= 0 || input.EffectiveOn < original.EffectiveOn {

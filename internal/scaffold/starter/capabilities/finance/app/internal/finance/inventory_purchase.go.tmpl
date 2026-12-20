@@ -134,6 +134,9 @@ func (s *Service) CreateInventoryPayableInTx(ctx context.Context, tx *sql.Tx, ac
 	if err = s.requireKnownSources(ctx, tx, actor, workspace, int64(in.AccountID)); err != nil {
 		return 0, 0, err
 	}
+	if err = requireAccountStripeEvidence(ctx, tx, workspace, int64(in.AccountID)); err != nil {
+		return 0, 0, err
+	}
 	if archived || accountCurrency != in.Currency {
 		return 0, 0, ErrConflict
 	}

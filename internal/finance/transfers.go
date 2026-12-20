@@ -159,6 +159,11 @@ func (s *Service) transfer(ctx context.Context, actor identity.Principal, worksp
 	if !errors.Is(err, sql.ErrNoRows) {
 		return TransferResult{}, err
 	}
+	for _, id := range []AccountID{input.AccountID, input.DestinationAccountID} {
+		if err := requireAccountStripeEvidence(ctx, tx, workspace, int64(id)); err != nil {
+			return TransferResult{}, err
+		}
+	}
 	var used bool
 	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM finance_account_movements WHERE workspace_id=$1 AND operation_key=$2)`, workspace, input.OperationKey).Scan(&used); err != nil {
 		return TransferResult{}, err

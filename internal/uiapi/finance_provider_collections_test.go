@@ -123,7 +123,7 @@ func TestProviderCollectionAPIIsolationAndConflict(t *testing.T) {
 	if r := send("GET", otherReview, "", session.Secret, ""); r.Code != http.StatusNotFound && r.Code != http.StatusForbidden {
 		t.Fatalf("cross-workspace provider review: %d %s", r.Code, r.Body.String())
 	}
-	if _, err := db.ExecContext(ctx, `INSERT INTO finance_stripe_events(workspace_id,stripe_account_id,environment,event_id,event_type,object_type,object_id,event_created,received_at) VALUES($1,'acct_test','test','evt_api','payment_intent.succeeded','payment_intent','pi_api','2021','2021')`, owner.WorkspaceID); err != nil {
+	if _, err := db.ExecContext(ctx, `INSERT INTO finance_stripe_events(workspace_id,stripe_account_id,environment,event_id,event_type,object_type,object_id,event_created,received_at,received_amount_minor,received_currency,received_status) VALUES($1,'acct_test','test','evt_api','payment_intent.succeeded','payment_intent','pi_api','2021','2021',1000,'usd','succeeded')`, owner.WorkspaceID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.ExecContext(ctx, `INSERT INTO finance_stripe_object_reviews(workspace_id,stripe_account_id,environment,object_type,object_id,amount_minor,currency,provider_status,reconciliation_status,original_event_id,latest_event_id,created_at,updated_at) VALUES($1,'acct_test','test','payment_intent','pi_api',1000,'usd','succeeded','reviewed','evt_api','evt_api','2021','2021')`, owner.WorkspaceID); err != nil {
@@ -175,5 +175,30 @@ func TestProviderCollectionAPIIsolationAndConflict(t *testing.T) {
 	otherSettlement := fmt.Sprintf("%s/workspaces/%d/finance/provider-settlements/%s", prefix, other, result.ID)
 	if r := send("GET", otherSettlement, "", session.Secret, ""); r.Code != http.StatusNotFound && r.Code != http.StatusForbidden {
 		t.Fatalf("cross-workspace settlement: %d %s", r.Code, r.Body.String())
+	}
+
+	legacyReceivable, err := service.CreateReceivable(ctx, actor, owner.WorkspaceID, finance.ReceivableInput{ClientID: client, Amount: "10.00", Currency: "USD", Locale: "en", IssueOn: "2020-01-01", Reason: "Historical agreement", OperationKey: "legacy-api-receivable"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var legacyID int64
+	err = db.QueryRowContext(ctx, `INSERT INTO finance_provider_collections(workspace_id,receivable_id,amount_minor,currency,collected_on,provider,provider_account,provider_environment,provider_object_type,provider_reference,reason,operation_key,request_hash,created_by,created_at) VALUES($1,$2,1000,'USD','2021-01-01','stripe','acct_test','test','payment_intent','pi_legacy_api','Historical','legacy-api','hash',$3,'2021') RETURNING id`, owner.WorkspaceID, legacyReceivable.ID, owner.UserID).Scan(&legacyID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	attestPath := fmt.Sprintf("%s/provider-collections/%d/attestation", root, legacyID)
+	attestation := `{"amount":"10.00","currency":"USD","evidenceReference":"Statement","reason":"Reviewed","attested":true,"operationKey":"attest-api"}`
+	if r := send("POST", attestPath, attestation, session.Secret, ""); r.Code != http.StatusForbidden {
+		t.Fatalf("attestation without CSRF: %d %s", r.Code, r.Body.String())
+	}
+	otherAttest := fmt.Sprintf("%s/workspaces/%d/finance/provider-collections/%d/attestation", prefix, other, legacyID)
+	if r := send("POST", otherAttest, attestation, session.Secret, session.CSRFSecret); r.Code != http.StatusNotFound && r.Code != http.StatusForbidden {
+		t.Fatalf("cross-workspace attestation: %d %s", r.Code, r.Body.String())
+	}
+	if r := send("POST", attestPath, strings.Replace(attestation, "10.00", "9.99", 1), session.Secret, session.CSRFSecret); r.Code != http.StatusConflict {
+		t.Fatalf("mismatched attestation: %d %s", r.Code, r.Body.String())
+	}
+	if r := send("POST", attestPath, attestation, session.Secret, session.CSRFSecret); r.Code != http.StatusOK {
+		t.Fatalf("matching attestation: %d %s", r.Code, r.Body.String())
 	}
 }

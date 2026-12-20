@@ -50,8 +50,19 @@ func (s *Service) exportAccounts(ctx context.Context, tx *sql.Tx, actor identity
 	if err != nil {
 		return nil, 0, err
 	}
-	accounts := []Account{}
-	movements := []Movement{}
+	type exportedAccount struct {
+		Account
+		BalanceMinor           *int64 `json:"balanceMinor,string,omitempty"`
+		ReconciliationRequired bool   `json:"reconciliationRequired"`
+	}
+	type movementFields Movement
+	type exportedMovement struct {
+		movementFields
+		AmountMinor            *int64 `json:"amountMinor,string,omitempty"`
+		ReconciliationRequired bool   `json:"reconciliationRequired"`
+	}
+	accounts := []exportedAccount{}
+	movements := []exportedMovement{}
 	revisions := []accountRevision{}
 	rows, err := tx.QueryContext(ctx, `SELECT `+accountFields+` FROM finance_accounts a WHERE a.workspace_id = $1 ORDER BY a.id LIMIT $2`, workspace, limit, today)
 	if err != nil {
@@ -63,7 +74,7 @@ func (s *Service) exportAccounts(ctx context.Context, tx *sql.Tx, actor identity
 			rows.Close()
 			return nil, 0, err
 		}
-		accounts = append(accounts, value)
+		accounts = append(accounts, exportedAccount{Account: value})
 	}
 	if err := rows.Err(); err != nil {
 		rows.Close()
@@ -71,6 +82,16 @@ func (s *Service) exportAccounts(ctx context.Context, tx *sql.Tx, actor identity
 	}
 	if err := rows.Close(); err != nil {
 		return nil, 0, err
+	}
+	for i := range accounts {
+		err := requireAccountStripeEvidence(ctx, tx, workspace, int64(accounts[i].ID))
+		if err != nil && !errors.Is(err, ErrConflict) {
+			return nil, 0, err
+		}
+		accounts[i].ReconciliationRequired = errors.Is(err, ErrConflict)
+		if !accounts[i].ReconciliationRequired {
+			accounts[i].BalanceMinor = &accounts[i].Account.BalanceMinor
+		}
 	}
 	if len(accounts) >= limit {
 		return nil, len(accounts), nil
@@ -85,7 +106,7 @@ func (s *Service) exportAccounts(ctx context.Context, tx *sql.Tx, actor identity
 			rows.Close()
 			return nil, 0, err
 		}
-		movements = append(movements, value)
+		movements = append(movements, exportedMovement{movementFields: movementFields(value)})
 	}
 	if err := rows.Err(); err != nil {
 		rows.Close()
@@ -93,6 +114,41 @@ func (s *Service) exportAccounts(ctx context.Context, tx *sql.Tx, actor identity
 	}
 	if err := rows.Close(); err != nil {
 		return nil, 0, err
+	}
+	for i := range movements {
+		movement := &movements[i]
+		if movement.SourceType == "provider_settlement" {
+			rows, err := tx.QueryContext(ctx, `SELECT DISTINCT c.receivable_id FROM finance_provider_collections c JOIN finance_provider_settlements s ON s.workspace_id=c.workspace_id AND s.id=c.settlement_id WHERE s.workspace_id=$1 AND s.movement_id=$2`, workspace, movement.ID)
+			if err != nil {
+				return nil, 0, err
+			}
+			var receivableIDs []ReceivableID
+			for rows.Next() {
+				var id ReceivableID
+				if err := rows.Scan(&id); err != nil {
+					rows.Close()
+					return nil, 0, err
+				}
+				receivableIDs = append(receivableIDs, id)
+			}
+			if err := rows.Err(); err != nil {
+				rows.Close()
+				return nil, 0, err
+			}
+			if err := rows.Close(); err != nil {
+				return nil, 0, err
+			}
+			for _, id := range receivableIDs {
+				err := requireStripeCollectionEvidence(ctx, tx, workspace, id)
+				if err != nil && !errors.Is(err, ErrConflict) {
+					return nil, 0, err
+				}
+				movement.ReconciliationRequired = movement.ReconciliationRequired || errors.Is(err, ErrConflict)
+			}
+		}
+		if !movement.ReconciliationRequired {
+			movement.AmountMinor = &movement.movementFields.AmountMinor
+		}
 	}
 	if len(accounts)+len(movements) >= limit {
 		return nil, len(accounts) + len(movements), nil
@@ -175,6 +231,9 @@ func (s *Service) exportAccounts(ctx context.Context, tx *sql.Tx, actor identity
 		}
 		for i := range receivables {
 			if err := s.receivableApplyBalance(ctx, tx, actor, workspace, &receivables[i]); err != nil {
+				return nil, 0, err
+			}
+			if err := markReceivableReconciliation(ctx, tx, workspace, &receivables[i]); err != nil {
 				return nil, 0, err
 			}
 		}

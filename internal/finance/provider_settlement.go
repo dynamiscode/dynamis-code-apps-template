@@ -19,20 +19,21 @@ type ProviderCollectionInput struct {
 	Amount, Currency, Locale, CollectedOn, Provider, ProviderAccount, ProviderEnvironment, ProviderObjectType, ProviderReference, Reason, OperationKey string
 }
 type ProviderCollection struct {
-	ID                  int64           `json:"id,string"`
-	ReceivableID        ReceivableID    `json:"receivableId"`
-	AmountMinor         int64           `json:"amountMinor,string"`
-	Currency            string          `json:"currency"`
-	CollectedOn         string          `json:"collectedOn"`
-	Provider            string          `json:"provider"`
-	ProviderAccount     string          `json:"providerAccount"`
-	ProviderEnvironment string          `json:"providerEnvironment"`
-	ProviderObjectType  string          `json:"providerObjectType"`
-	ProviderReference   string          `json:"providerReference"`
-	Reason              string          `json:"reason"`
-	SettlementID        *int64          `json:"settlementId,string,omitempty"`
-	CreatedBy           identity.UserID `json:"createdBy"`
-	CreatedAt           string          `json:"createdAt"`
+	ID                     int64           `json:"id,string"`
+	ReceivableID           ReceivableID    `json:"receivableId"`
+	AmountMinor            int64           `json:"amountMinor,string"`
+	Currency               string          `json:"currency"`
+	CollectedOn            string          `json:"collectedOn"`
+	Provider               string          `json:"provider"`
+	ProviderAccount        string          `json:"providerAccount"`
+	ProviderEnvironment    string          `json:"providerEnvironment"`
+	ProviderObjectType     string          `json:"providerObjectType"`
+	ProviderReference      string          `json:"providerReference"`
+	Reason                 string          `json:"reason"`
+	SettlementID           *int64          `json:"settlementId,string,omitempty"`
+	CreatedBy              identity.UserID `json:"createdBy"`
+	CreatedAt              string          `json:"createdAt"`
+	ReconciliationRequired bool            `json:"reconciliationRequired"`
 }
 type ProviderSettlementLineInput struct {
 	Kind, Amount, Category, Classification, Reference string
@@ -54,22 +55,23 @@ type ProviderSettlementInput struct {
 	SettledOn, Fee, Adjustment, AdjustmentReason, Amount, Currency, Locale, Reference, Reason, OperationKey string
 }
 type ProviderSettlement struct {
-	ID               int64                    `json:"id,string"`
-	AccountID        AccountID                `json:"accountId"`
-	MovementID       MovementID               `json:"movementId"`
-	GrossMinor       int64                    `json:"grossMinor,string"`
-	FeeMinor         int64                    `json:"feeMinor,string"`
-	AdjustmentMinor  int64                    `json:"adjustmentMinor,string"`
-	NetMinor         int64                    `json:"netMinor,string"`
-	Currency         string                   `json:"currency"`
-	SettledOn        string                   `json:"settledOn"`
-	Reference        string                   `json:"reference"`
-	Reason           string                   `json:"reason"`
-	AdjustmentReason string                   `json:"adjustmentReason"`
-	CollectionIDs    []int64                  `json:"collectionIds"`
-	Lines            []ProviderSettlementLine `json:"lines"`
-	CreatedBy        identity.UserID          `json:"createdBy"`
-	CreatedAt        string                   `json:"createdAt"`
+	ID                     int64                    `json:"id,string"`
+	AccountID              AccountID                `json:"accountId"`
+	MovementID             MovementID               `json:"movementId"`
+	GrossMinor             int64                    `json:"grossMinor,string"`
+	FeeMinor               int64                    `json:"feeMinor,string"`
+	AdjustmentMinor        int64                    `json:"adjustmentMinor,string"`
+	NetMinor               int64                    `json:"netMinor,string"`
+	Currency               string                   `json:"currency"`
+	SettledOn              string                   `json:"settledOn"`
+	Reference              string                   `json:"reference"`
+	Reason                 string                   `json:"reason"`
+	AdjustmentReason       string                   `json:"adjustmentReason"`
+	CollectionIDs          []int64                  `json:"collectionIds"`
+	Lines                  []ProviderSettlementLine `json:"lines"`
+	CreatedBy              identity.UserID          `json:"createdBy"`
+	CreatedAt              string                   `json:"createdAt"`
+	ReconciliationRequired bool                     `json:"reconciliationRequired"`
 }
 
 const providerCollectionFields = `id,receivable_id,amount_minor,currency,collected_on,provider,provider_account,provider_environment,provider_object_type,provider_reference,reason,settlement_id,created_by,created_at`
@@ -108,6 +110,50 @@ func (s *Service) providerReceivable(ctx context.Context, tx *sql.Tx, actor iden
 	}
 	return r, nil
 }
+func requireStripeCollectionEvidence(ctx context.Context, tx *sql.Tx, workspace identity.WorkspaceID, id ReceivableID) error {
+	var held bool
+	err := tx.QueryRowContext(ctx, `SELECT EXISTS (
+		SELECT 1 FROM finance_provider_collections c
+		WHERE c.workspace_id=$1 AND c.receivable_id=$2 AND c.provider='stripe' AND (
+			NOT EXISTS (
+				SELECT 1 FROM finance_stripe_events e
+				WHERE e.workspace_id=c.workspace_id AND e.stripe_account_id=c.provider_account
+				AND e.environment=c.provider_environment AND e.event_id=c.stripe_evidence_event_id
+				AND e.object_type=c.provider_object_type AND e.object_id=c.provider_reference
+				AND e.event_type='payment_intent.succeeded' AND e.received_amount_minor=c.amount_minor
+				AND UPPER(e.received_currency)=c.currency AND e.received_status='succeeded'
+			) AND (c.stripe_evidence_event_id IS NOT NULL OR NOT EXISTS (
+				SELECT 1 FROM finance_stripe_collection_attestations a
+				WHERE a.workspace_id=c.workspace_id AND a.collection_id=c.id AND a.amount_minor=c.amount_minor
+			))
+			OR EXISTS (
+				SELECT 1 FROM finance_stripe_events e
+				WHERE e.workspace_id=c.workspace_id AND e.stripe_account_id=c.provider_account
+				AND e.environment=c.provider_environment AND e.object_type=c.provider_object_type
+				AND e.object_id=c.provider_reference AND (
+					(e.received_amount_minor IS NOT NULL AND e.received_amount_minor<>c.amount_minor)
+					OR (e.received_currency IS NOT NULL AND UPPER(e.received_currency)<>c.currency)
+					OR (e.received_status IS NOT NULL AND e.received_status<>'succeeded')
+					OR (e.id>COALESCE(
+						(SELECT MAX(a.evidence_event_row_id) FROM finance_stripe_collection_attestations a
+						 WHERE a.workspace_id=c.workspace_id AND a.collection_id=c.id AND a.amount_minor=c.amount_minor),
+						(SELECT f.id FROM finance_stripe_events f WHERE f.workspace_id=c.workspace_id
+						 AND f.stripe_account_id=c.provider_account AND f.environment=c.provider_environment
+						 AND f.event_id=c.stripe_evidence_event_id),0)
+						AND (e.received_amount_minor IS NULL OR e.received_currency IS NULL OR e.received_status IS NULL))
+				)
+			)
+		)
+	)`, workspace, id).Scan(&held)
+	if err != nil {
+		return err
+	}
+	if held {
+		return ErrConflict
+	}
+	return nil
+}
+
 func retryProvider[T any](ctx context.Context, f func() (T, error)) (T, error) {
 	for attempt := 0; ; attempt++ {
 		v, err := f()
@@ -181,9 +227,17 @@ func (s *Service) identifyProviderCollection(ctx context.Context, actor identity
 		if e != nil {
 			return c, e
 		}
+		e = requireStripeCollectionEvidence(ctx, tx, workspace, c.ReceivableID)
+		if e != nil && !errors.Is(e, ErrConflict) {
+			return c, e
+		}
+		c.ReconciliationRequired = errors.Is(e, ErrConflict)
 		return c, tx.Commit()
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
+		return ProviderCollection{}, err
+	}
+	if err = requireStripeCollectionEvidence(ctx, tx, workspace, input.ReceivableID); err != nil {
 		return ProviderCollection{}, err
 	}
 	today, err := workspaceToday(ctx, tx, workspace)
@@ -201,13 +255,30 @@ func (s *Service) identifyProviderCollection(ctx context.Context, actor identity
 	if unresolved {
 		return ProviderCollection{}, ErrConflict
 	}
+	var evidenceEvent sql.NullString
 	if input.Provider == "stripe" {
-		var eligible bool
-		err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM finance_stripe_object_reviews WHERE workspace_id=$1 AND stripe_account_id=$2 AND environment=$3 AND object_type=$4 AND object_id=$5 AND amount_minor=$6 AND UPPER(currency)=$7 AND provider_status='succeeded' AND reconciliation_status='reviewed')`, workspace, input.ProviderAccount, input.ProviderEnvironment, input.ProviderObjectType, input.ProviderReference, amount, input.Currency).Scan(&eligible)
+		err = tx.QueryRowContext(ctx, `SELECT e.event_id FROM finance_stripe_object_reviews r
+			JOIN finance_stripe_events e ON e.workspace_id=r.workspace_id AND e.stripe_account_id=r.stripe_account_id AND e.environment=r.environment AND e.event_id=r.latest_event_id
+			WHERE r.workspace_id=$1 AND r.stripe_account_id=$2 AND r.environment=$3 AND r.object_type=$4 AND r.object_id=$5
+			AND r.reconciliation_status='reviewed' AND r.provider_status='succeeded'
+			AND e.object_type=r.object_type AND e.object_id=r.object_id AND e.event_type='payment_intent.succeeded'
+			AND e.received_amount_minor=$6 AND UPPER(e.received_currency)=$7 AND e.received_status='succeeded'`,
+			workspace, input.ProviderAccount, input.ProviderEnvironment, input.ProviderObjectType, input.ProviderReference, amount, input.Currency).Scan(&evidenceEvent)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ProviderCollection{}, ErrConflict
+		}
 		if err != nil {
 			return ProviderCollection{}, err
 		}
-		if !eligible {
+		var ambiguous bool
+		err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM finance_stripe_events
+			WHERE workspace_id=$1 AND stripe_account_id=$2 AND environment=$3 AND object_type=$4 AND object_id=$5
+			AND (received_amount_minor IS NULL OR received_amount_minor<>$6 OR received_currency IS NULL OR UPPER(received_currency)<>$7 OR received_status IS NULL OR received_status<>'succeeded'))`,
+			workspace, input.ProviderAccount, input.ProviderEnvironment, input.ProviderObjectType, input.ProviderReference, amount, input.Currency).Scan(&ambiguous)
+		if err != nil {
+			return ProviderCollection{}, err
+		}
+		if ambiguous {
 			return ProviderCollection{}, ErrConflict
 		}
 	}
@@ -229,8 +300,11 @@ func (s *Service) identifyProviderCollection(ctx context.Context, actor identity
 	now := time.Now().UTC()
 	created := now.Format(time.RFC3339Nano)
 	var id int64
-	err = tx.QueryRowContext(ctx, `INSERT INTO finance_provider_collections(workspace_id,receivable_id,amount_minor,currency,collected_on,provider,provider_account,provider_environment,provider_object_type,provider_reference,reason,operation_key,request_hash,created_by,created_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING id`, workspace, input.ReceivableID, amount, input.Currency, input.CollectedOn, input.Provider, input.ProviderAccount, input.ProviderEnvironment, input.ProviderObjectType, input.ProviderReference, input.Reason, input.OperationKey, hash, actor.UserID, created).Scan(&id)
+	err = tx.QueryRowContext(ctx, `INSERT INTO finance_provider_collections(workspace_id,receivable_id,amount_minor,currency,collected_on,provider,provider_account,provider_environment,provider_object_type,provider_reference,reason,operation_key,request_hash,created_by,created_at,stripe_evidence_event_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING id`, workspace, input.ReceivableID, amount, input.Currency, input.CollectedOn, input.Provider, input.ProviderAccount, input.ProviderEnvironment, input.ProviderObjectType, input.ProviderReference, input.Reason, input.OperationKey, hash, actor.UserID, created, evidenceEvent).Scan(&id)
 	if err != nil {
+		return ProviderCollection{}, err
+	}
+	if err = requireStripeCollectionEvidence(ctx, tx, workspace, input.ReceivableID); err != nil {
 		return ProviderCollection{}, err
 	}
 	var invalid bool
@@ -297,10 +371,15 @@ func (s *Service) ListProviderCollectionsPage(ctx context.Context, actor identit
 	if err != nil {
 		return nil, err
 	}
-	for _, c := range result {
-		if _, err = s.providerReceivable(ctx, tx, actor, workspace, c.ReceivableID); err != nil {
+	for i := range result {
+		if _, err = s.providerReceivable(ctx, tx, actor, workspace, result[i].ReceivableID); err != nil {
 			return nil, err
 		}
+		err = requireStripeCollectionEvidence(ctx, tx, workspace, result[i].ReceivableID)
+		if err != nil && !errors.Is(err, ErrConflict) {
+			return nil, err
+		}
+		result[i].ReconciliationRequired = errors.Is(err, ErrConflict)
 	}
 	return result, tx.Commit()
 }
@@ -324,6 +403,11 @@ func (s *Service) GetProviderCollection(ctx context.Context, actor identity.Prin
 	if _, err = s.providerReceivable(ctx, tx, actor, workspace, c.ReceivableID); err != nil {
 		return ProviderCollection{}, err
 	}
+	err = requireStripeCollectionEvidence(ctx, tx, workspace, c.ReceivableID)
+	if err != nil && !errors.Is(err, ErrConflict) {
+		return ProviderCollection{}, err
+	}
+	c.ReconciliationRequired = errors.Is(err, ErrConflict)
 	return c, tx.Commit()
 }
 func (s *Service) GetProviderCollectionsByIDs(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, ids []int64) ([]ProviderCollection, error) {
@@ -355,6 +439,11 @@ func (s *Service) GetProviderCollectionsByIDs(ctx context.Context, actor identit
 		if c.SettlementID != nil {
 			return nil, ErrConflict
 		}
+		e = requireStripeCollectionEvidence(ctx, tx, workspace, c.ReceivableID)
+		if e != nil && !errors.Is(e, ErrConflict) {
+			return nil, e
+		}
+		c.ReconciliationRequired = errors.Is(e, ErrConflict)
 		result = append(result, c)
 	}
 	return result, tx.Commit()
@@ -499,10 +588,18 @@ func (s *Service) settleProviderCollections(ctx context.Context, actor identity.
 			if _, e = s.providerReceivable(ctx, tx, actor, workspace, rid); e != nil {
 				return ProviderSettlement{}, e
 			}
+			e = requireStripeCollectionEvidence(ctx, tx, workspace, rid)
+			if e != nil && !errors.Is(e, ErrConflict) {
+				return ProviderSettlement{}, e
+			}
+			result.ReconciliationRequired = result.ReconciliationRequired || errors.Is(e, ErrConflict)
 		}
 		return result, tx.Commit()
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
+		return ProviderSettlement{}, err
+	}
+	if err = requireAccountStripeEvidence(ctx, tx, workspace, int64(input.AccountID)); err != nil {
 		return ProviderSettlement{}, err
 	}
 	categoryIDs := make([]int64, 0, len(lines))
@@ -570,6 +667,9 @@ func (s *Service) settleProviderCollections(ctx context.Context, actor identity.
 			return ProviderSettlement{}, err
 		}
 		if _, err = s.providerReceivable(ctx, tx, actor, workspace, ReceivableID(rid)); err != nil {
+			return ProviderSettlement{}, err
+		}
+		if err = requireStripeCollectionEvidence(ctx, tx, workspace, ReceivableID(rid)); err != nil {
 			return ProviderSettlement{}, err
 		}
 	}
@@ -693,10 +793,16 @@ func (s *Service) GetProviderSettlement(ctx context.Context, actor identity.Prin
 	if err != nil {
 		return ProviderSettlement{}, nil, err
 	}
-	for _, c := range collections {
-		if _, err = s.providerReceivable(ctx, tx, actor, workspace, c.ReceivableID); err != nil {
+	for i := range collections {
+		if _, err = s.providerReceivable(ctx, tx, actor, workspace, collections[i].ReceivableID); err != nil {
 			return ProviderSettlement{}, nil, err
 		}
+		err = requireStripeCollectionEvidence(ctx, tx, workspace, collections[i].ReceivableID)
+		if err != nil && !errors.Is(err, ErrConflict) {
+			return ProviderSettlement{}, nil, err
+		}
+		collections[i].ReconciliationRequired = errors.Is(err, ErrConflict)
+		result.ReconciliationRequired = result.ReconciliationRequired || collections[i].ReconciliationRequired
 	}
 	if err = tx.Commit(); err != nil {
 		return ProviderSettlement{}, nil, err

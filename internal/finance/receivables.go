@@ -27,21 +27,36 @@ func ParseReceivableID(value string) (ReceivableID, error) {
 }
 
 type Receivable struct {
-	ID               ReceivableID    `json:"id"`
-	ClientID         int64           `json:"clientId"`
-	EngagementID     *int64          `json:"engagementId,omitempty"`
-	AmountMinor      int64           `json:"amountMinor,string"`
-	AppliedMinor     int64           `json:"appliedMinor,string"`
-	OutstandingMinor int64           `json:"outstandingMinor,string"`
-	Currency         string          `json:"currency"`
-	IssueOn          string          `json:"issueOn"`
-	DueOn            string          `json:"dueOn"`
-	Status           string          `json:"status"`
-	AsOf             string          `json:"asOf"`
-	Revision         int64           `json:"revision"`
-	CreatedBy        identity.UserID `json:"createdBy"`
-	CreatedAt        string          `json:"createdAt"`
+	ID                     ReceivableID    `json:"id"`
+	ClientID               int64           `json:"clientId"`
+	EngagementID           *int64          `json:"engagementId,omitempty"`
+	AmountMinor            int64           `json:"amountMinor,string"`
+	AppliedMinor           int64           `json:"appliedMinor,string"`
+	OutstandingMinor       int64           `json:"outstandingMinor,string"`
+	Currency               string          `json:"currency"`
+	IssueOn                string          `json:"issueOn"`
+	DueOn                  string          `json:"dueOn"`
+	Status                 string          `json:"status"`
+	AsOf                   string          `json:"asOf"`
+	Revision               int64           `json:"revision"`
+	CreatedBy              identity.UserID `json:"createdBy"`
+	CreatedAt              string          `json:"createdAt"`
+	ReconciliationRequired bool            `json:"reconciliationRequired"`
 }
+
+func (r Receivable) MarshalJSON() ([]byte, error) {
+	type receivableJSON Receivable
+	var applied, outstanding *int64
+	if !r.ReconciliationRequired {
+		applied, outstanding = &r.AppliedMinor, &r.OutstandingMinor
+	}
+	return json.Marshal(struct {
+		receivableJSON
+		AppliedMinor     *int64 `json:"appliedMinor,string,omitempty"`
+		OutstandingMinor *int64 `json:"outstandingMinor,string,omitempty"`
+	}{receivableJSON: receivableJSON(r), AppliedMinor: applied, OutstandingMinor: outstanding})
+}
+
 type ReceivableRevision struct {
 	CorrectionOn *string         `json:"correctionOn"`
 	Revision     int64           `json:"revision"`
@@ -306,6 +321,18 @@ func receivableSnapshot(r Receivable, revision int64, amount int64, code, issue,
 	receivableBalanceStatus(&r, canceled)
 	return r
 }
+func markReceivableReconciliation(ctx context.Context, tx *sql.Tx, workspace identity.WorkspaceID, r *Receivable) error {
+	err := requireStripeCollectionEvidence(ctx, tx, workspace, r.ID)
+	if errors.Is(err, ErrConflict) {
+		r.ReconciliationRequired = true
+		r.Status = "unknown"
+		r.AppliedMinor = 0
+		r.OutstandingMinor = 0
+		return nil
+	}
+	return err
+}
+
 func retryReceivable(ctx context.Context, f func() (Receivable, error)) (Receivable, error) {
 	for attempt := 0; ; attempt++ {
 		r, err := f()
@@ -379,10 +406,14 @@ func (s *Service) createReceivable(ctx context.Context, actor identity.Principal
 		if rev != 1 || by != actor.UserID || r.ClientID != input.ClientID || !sameNullable(r.EngagementID, input.EngagementID) || oldAmount != amount || oldCurrency != input.Currency || oldIssue != input.IssueOn || oldDue != input.DueOn || oldReason != input.Reason {
 			return Receivable{}, ErrConflict
 		}
+		r = receivableSnapshot(r, 1, oldAmount, oldCurrency, oldIssue, oldDue, false)
+		if err := markReceivableReconciliation(ctx, tx, workspace, &r); err != nil {
+			return Receivable{}, err
+		}
 		if err := tx.Commit(); err != nil {
 			return Receivable{}, err
 		}
-		return receivableSnapshot(r, 1, oldAmount, oldCurrency, oldIssue, oldDue, false), nil
+		return r, nil
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
 		return Receivable{}, err
@@ -420,7 +451,7 @@ func (s *Service) ListReceivables(ctx context.Context, actor identity.Principal,
 	return s.ListReceivablesFiltered(ctx, actor, workspace, asOf, page, 0, 0, "")
 }
 func (s *Service) ListReceivablesFiltered(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, asOf string, page int, clientID, engagementID int64, status string) ([]Receivable, error) {
-	if page < 1 || page > 10000 || clientID < 0 || engagementID < 0 || (status != "" && status != "open" && status != "due" && status != "overdue" && status != "canceled" && status != "partial" && status != "paid") {
+	if page < 1 || page > 10000 || clientID < 0 || engagementID < 0 || (status != "" && status != "open" && status != "due" && status != "overdue" && status != "canceled" && status != "partial" && status != "paid" && status != "unknown") {
 		return nil, ErrInvalidInput
 	}
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
@@ -446,6 +477,42 @@ func (s *Service) ListReceivablesFiltered(ctx context.Context, actor identity.Pr
 	args := append(scope, clientID, engagementID, status, asOf, (page-1)*50, all, own)
 	preflightScope := strings.NewReplacer("$12", "$9", "$13", "$10").Replace(receivableTransactionsVisible)
 	preflightArgs := append(scope, clientID, engagementID, all, own)
+	heldRows, err := tx.QueryContext(ctx, `SELECT DISTINCT r.id FROM finance_receivables r JOIN finance_provider_collections c ON c.workspace_id=r.workspace_id AND c.receivable_id=r.id WHERE r.workspace_id=$1 AND `+receivableVisible+` AND `+preflightScope+` AND ($7=0 OR r.client_id=$7) AND ($8=0 OR r.engagement_id=$8)`, preflightArgs...)
+	if err != nil {
+		return nil, err
+	}
+	var heldIDs []ReceivableID
+	for heldRows.Next() {
+		var id ReceivableID
+		if err := heldRows.Scan(&id); err != nil {
+			heldRows.Close()
+			return nil, err
+		}
+		heldIDs = append(heldIDs, id)
+	}
+	if err := heldRows.Err(); err != nil {
+		heldRows.Close()
+		return nil, err
+	}
+	if err := heldRows.Close(); err != nil {
+		return nil, err
+	}
+	held := make(map[ReceivableID]bool)
+	var heldLiterals []string
+	for _, id := range heldIDs {
+		err := requireStripeCollectionEvidence(ctx, tx, workspace, id)
+		if err != nil && !errors.Is(err, ErrConflict) {
+			return nil, err
+		}
+		if errors.Is(err, ErrConflict) {
+			held[id] = true
+			heldLiterals = append(heldLiterals, strconv.FormatInt(int64(id), 10))
+		}
+	}
+	heldCondition := "1=0"
+	if len(heldLiterals) > 0 {
+		heldCondition = "r.id IN (" + strings.Join(heldLiterals, ",") + ")"
+	}
 	preflight, err := tx.QueryContext(ctx, `SELECT DISTINCT d.account_id FROM finance_receivables r JOIN finance_receipt_allocations a ON a.workspace_id=r.workspace_id AND a.receivable_id=r.id JOIN finance_direct_movements d ON d.workspace_id=a.workspace_id AND d.id=a.direct_id WHERE r.workspace_id=$1 AND `+receivableVisible+` AND `+preflightScope+` AND ($7=0 OR r.client_id=$7) AND ($8=0 OR r.engagement_id=$8)
 		UNION SELECT s.account_id FROM finance_receivables r JOIN finance_provider_collections c ON c.workspace_id=r.workspace_id AND c.receivable_id=r.id JOIN finance_provider_settlements s ON s.workspace_id=c.workspace_id AND s.id=c.settlement_id WHERE r.workspace_id=$1 AND `+receivableVisible+` AND `+preflightScope+` AND ($7=0 OR r.client_id=$7) AND ($8=0 OR r.engagement_id=$8)`, preflightArgs...)
 	if err != nil {
@@ -472,7 +539,7 @@ func (s *Service) ListReceivablesFiltered(ctx context.Context, actor identity.Pr
 			return nil, err
 		}
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT `+receivableFields+` FROM finance_receivables r WHERE r.workspace_id=$1 AND `+receivableVisible+` AND `+receivableTransactionsVisible+` AND ($7=0 OR client_id=$7) AND ($8=0 OR engagement_id=$8) AND ($9='' OR $9=CASE WHEN canceled THEN 'canceled' WHEN COALESCE((SELECT SUM(a.amount_minor) FROM finance_receipt_allocations a WHERE a.workspace_id=r.workspace_id AND a.receivable_id=r.id AND a.effective_on<=$10),0)+COALESCE((SELECT SUM(c.amount_minor) FROM finance_provider_collections c WHERE c.workspace_id=r.workspace_id AND c.receivable_id=r.id AND c.collected_on<=$10),0)>=r.amount_minor THEN 'paid' WHEN COALESCE((SELECT SUM(a.amount_minor) FROM finance_receipt_allocations a WHERE a.workspace_id=r.workspace_id AND a.receivable_id=r.id AND a.effective_on<=$10),0)+COALESCE((SELECT SUM(c.amount_minor) FROM finance_provider_collections c WHERE c.workspace_id=r.workspace_id AND c.receivable_id=r.id AND c.collected_on<=$10),0)>0 THEN 'partial' WHEN due_on<>'' AND due_on=$10 THEN 'due' WHEN due_on<>'' AND due_on<$10 THEN 'overdue' ELSE 'open' END) ORDER BY id DESC LIMIT 51 OFFSET $11`, args...)
+	rows, err := tx.QueryContext(ctx, `SELECT `+receivableFields+` FROM finance_receivables r WHERE r.workspace_id=$1 AND `+receivableVisible+` AND `+receivableTransactionsVisible+` AND ($7=0 OR client_id=$7) AND ($8=0 OR engagement_id=$8) 	AND ($9='' OR $9=CASE WHEN `+heldCondition+` THEN 'unknown' WHEN canceled THEN 'canceled' WHEN COALESCE((SELECT SUM(a.amount_minor) FROM finance_receipt_allocations a WHERE a.workspace_id=r.workspace_id AND a.receivable_id=r.id AND a.effective_on<=$10),0)+COALESCE((SELECT SUM(c.amount_minor) FROM finance_provider_collections c WHERE c.workspace_id=r.workspace_id AND c.receivable_id=r.id AND c.collected_on<=$10),0)>=r.amount_minor THEN 'paid' WHEN COALESCE((SELECT SUM(a.amount_minor) FROM finance_receipt_allocations a WHERE a.workspace_id=r.workspace_id AND a.receivable_id=r.id AND a.effective_on<=$10),0)+COALESCE((SELECT SUM(c.amount_minor) FROM finance_provider_collections c WHERE c.workspace_id=r.workspace_id AND c.receivable_id=r.id AND c.collected_on<=$10),0)>0 THEN 'partial' WHEN due_on<>'' AND due_on=$10 THEN 'due' WHEN due_on<>'' AND due_on<$10 THEN 'overdue' ELSE 'open' END) ORDER BY id DESC LIMIT 51 OFFSET $11`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -494,6 +561,12 @@ func (s *Service) ListReceivablesFiltered(ctx context.Context, actor identity.Pr
 	for i := range result {
 		if err := s.receivableApplyBalance(ctx, tx, actor, workspace, &result[i]); err != nil {
 			return nil, err
+		}
+		if held[result[i].ID] {
+			result[i].ReconciliationRequired = true
+			result[i].Status = "unknown"
+			result[i].AppliedMinor = 0
+			result[i].OutstandingMinor = 0
 		}
 	}
 	if err := tx.Commit(); err != nil {
@@ -530,6 +603,9 @@ func (s *Service) GetReceivable(ctx context.Context, actor identity.Principal, w
 		return Receivable{}, nil, identity.ErrNotFound
 	}
 	if err := s.receivableApplyBalance(ctx, tx, actor, workspace, &r); err != nil {
+		return Receivable{}, nil, err
+	}
+	if err := markReceivableReconciliation(ctx, tx, workspace, &r); err != nil {
 		return Receivable{}, nil, err
 	}
 	rows, err := tx.QueryContext(ctx, `SELECT revision,amount_minor,currency,issue_on,due_on,reason,canceled,created_by,created_at,correction_on FROM finance_receivable_revisions WHERE workspace_id=$1 AND receivable_id=$2 ORDER BY revision`, workspace, id)
@@ -609,6 +685,13 @@ func (s *Service) ResolveReceivableCorrectionDate(ctx context.Context, actor ide
 			return tx.Commit()
 		}
 		return ErrConflict
+	}
+	var locked int64
+	if err := tx.QueryRowContext(ctx, `UPDATE finance_receivables SET revision=revision WHERE workspace_id=$1 AND id=$2 RETURNING id`, workspace, id).Scan(&locked); err != nil {
+		return err
+	}
+	if err := requireStripeCollectionEvidence(ctx, tx, workspace, id); err != nil {
+		return err
 	}
 	if err := tx.QueryRowContext(ctx, `SELECT issue_on FROM finance_receivable_revisions WHERE workspace_id=$1 AND receivable_id=$2 AND revision=1`, workspace, id).Scan(&originalIssue); err != nil {
 		return err
@@ -701,12 +784,23 @@ func (s *Service) correctReceivable(ctx context.Context, actor identity.Principa
 		if prevID != id || rev != input.ExpectedRevision+1 || prevAmount != amount || code != input.Currency || issue != input.IssueOn || due != input.DueOn || canceled != input.Cancel || reason != input.Reason || by != actor.UserID || !correctionOn.Valid || correctionOn.String != input.CorrectionOn {
 			return Receivable{}, ErrConflict
 		}
+		r = receivableSnapshot(r, rev, prevAmount, code, issue, due, canceled)
+		if err := markReceivableReconciliation(ctx, tx, workspace, &r); err != nil {
+			return Receivable{}, err
+		}
 		if err := tx.Commit(); err != nil {
 			return Receivable{}, err
 		}
-		return receivableSnapshot(r, rev, prevAmount, code, issue, due, canceled), nil
+		return r, nil
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
+		return Receivable{}, err
+	}
+	var locked int64
+	if err := tx.QueryRowContext(ctx, `UPDATE finance_receivables SET revision=revision WHERE workspace_id=$1 AND id=$2 RETURNING id`, workspace, id).Scan(&locked); err != nil {
+		return Receivable{}, err
+	}
+	if err := requireStripeCollectionEvidence(ctx, tx, workspace, id); err != nil {
 		return Receivable{}, err
 	}
 	if r.Revision != input.ExpectedRevision || r.Status == "canceled" {

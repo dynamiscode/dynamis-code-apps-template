@@ -25,6 +25,7 @@ type StripeSnapshot struct {
 	ObjectType     string
 	Status         string
 	Amount         *int64
+	AmountReceived *int64
 	Currency       string
 	PaymentIntent  string
 	Charge         string
@@ -112,13 +113,14 @@ func decodeStripeSnapshot(body []byte) (StripeSnapshot, error) {
 		APIVersion string `json:"api_version"`
 		Data       struct {
 			Object struct {
-				ID            string          `json:"id"`
-				Object        string          `json:"object"`
-				Status        string          `json:"status"`
-				Amount        *int64          `json:"amount"`
-				Currency      string          `json:"currency"`
-				PaymentIntent stripeReference `json:"payment_intent"`
-				Charge        stripeReference `json:"charge"`
+				ID             string          `json:"id"`
+				Object         string          `json:"object"`
+				Status         string          `json:"status"`
+				Amount         *int64          `json:"amount"`
+				AmountReceived json.RawMessage `json:"amount_received"`
+				Currency       string          `json:"currency"`
+				PaymentIntent  stripeReference `json:"payment_intent"`
+				Charge         stripeReference `json:"charge"`
 			} `json:"object"`
 		} `json:"data"`
 	}
@@ -132,11 +134,18 @@ func decodeStripeSnapshot(body []byte) (StripeSnapshot, error) {
 		return StripeSnapshot{}, errors.New("incomplete Stripe snapshot event")
 	}
 	o := event.Data.Object
+	var amountReceived *int64
+	if (o.Object == "payment_intent" || event.Type == "payment_intent.succeeded") && len(o.AmountReceived) > 0 {
+		if err := json.Unmarshal(o.AmountReceived, &amountReceived); err != nil {
+			return StripeSnapshot{}, errors.New("invalid Stripe snapshot JSON")
+		}
+	}
 	result := StripeSnapshot{
 		EventID: event.ID, EventType: event.Type, Account: event.Account,
 		APIVersion: event.APIVersion,
 		ObjectID:   o.ID, ObjectType: o.Object, Status: o.Status, Amount: o.Amount,
-		Currency: o.Currency, PaymentIntent: string(o.PaymentIntent), Charge: string(o.Charge),
+		AmountReceived: amountReceived,
+		Currency:       o.Currency, PaymentIntent: string(o.PaymentIntent), Charge: string(o.Charge),
 	}
 	result.Livemode = *event.Livemode
 	result.Created = *event.Created
@@ -151,7 +160,8 @@ func decodeStripeSnapshot(body []byte) (StripeSnapshot, error) {
 	}
 	result.RequiresReview = expectedObject == "" || o.Object != expectedObject || o.ID == "" ||
 		o.Status == "" || o.Amount == nil || o.Currency == "" || expectedObject == "dispute"
-	if expectedObject == "payment_intent" && o.Status != "succeeded" {
+	if expectedObject == "payment_intent" && (o.Status != "succeeded" ||
+		o.Amount == nil || *o.Amount <= 0 || amountReceived == nil || *amountReceived <= 0 || *amountReceived > *o.Amount) {
 		result.RequiresReview = true
 	}
 	if expectedObject == "refund" {

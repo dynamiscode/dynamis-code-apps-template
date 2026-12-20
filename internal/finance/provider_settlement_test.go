@@ -38,7 +38,7 @@ func testProviderSettlement(t *testing.T, f receiptFixture) {
 	if _, err = f.service.IdentifyProviderCollection(ctx, f.actor, f.workspace, stripe); !errors.Is(err, ErrConflict) {
 		t.Fatalf("unverified Stripe collection: %v", err)
 	}
-	_, err = f.db.ExecContext(ctx, `INSERT INTO finance_stripe_events(workspace_id,stripe_account_id,environment,event_id,event_type,object_type,object_id,event_created,received_at) VALUES($1,'acct_test','test','evt_1','payment_intent.succeeded','payment_intent','pi_123','2021','2021')`, f.workspace)
+	_, err = f.db.ExecContext(ctx, `INSERT INTO finance_stripe_events(workspace_id,stripe_account_id,environment,event_id,event_type,object_type,object_id,event_created,received_at,received_amount_minor,received_currency,received_status) VALUES($1,'acct_test','test','evt_1','payment_intent.succeeded','payment_intent','pi_123','2021','2021',1000,'usd','succeeded')`, f.workspace)
 	if err != nil {
 		t.Fatal(err)
 	}

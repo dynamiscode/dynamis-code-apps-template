@@ -10,6 +10,7 @@ import (
 
 	"example.com/dynamis-code/apps-template/internal/finance"
 	"example.com/dynamis-code/apps-template/internal/identity"
+	platformid "example.com/dynamis-code/apps-template/internal/platform/id"
 	"example.com/dynamis-code/apps-template/internal/transactions"
 )
 
@@ -117,7 +118,7 @@ func (h *Handler) providerCollections(w http.ResponseWriter, r *http.Request) {
 		if item.SettlementID != nil {
 			settlement = strconv.FormatInt(*item.SettlementID, 10)
 		}
-		views = append(views, map[string]any{"id": strconv.FormatInt(item.ID, 10), "receivableId": item.ReceivableID.String(), "amount": transactions.FormatAmount(item.AmountMinor, item.Currency, locale), "amountMinor": strconv.FormatInt(item.AmountMinor, 10), "currency": item.Currency, "collectedOn": item.CollectedOn, "provider": item.Provider, "providerReference": item.ProviderReference, "providerAccount": item.ProviderAccount, "providerEnvironment": item.ProviderEnvironment, "providerObjectType": item.ProviderObjectType, "reason": item.Reason, "settlementId": settlement, "createdAt": item.CreatedAt})
+		views = append(views, map[string]any{"id": strconv.FormatInt(item.ID, 10), "receivableId": item.ReceivableID.String(), "amount": transactions.FormatAmount(item.AmountMinor, item.Currency, locale), "amountMinor": strconv.FormatInt(item.AmountMinor, 10), "currency": item.Currency, "collectedOn": item.CollectedOn, "provider": item.Provider, "providerReference": item.ProviderReference, "providerAccount": item.ProviderAccount, "providerEnvironment": item.ProviderEnvironment, "providerObjectType": item.ProviderObjectType, "reason": item.Reason, "settlementId": settlement, "reconciliationRequired": item.ReconciliationRequired, "createdAt": item.CreatedAt})
 	}
 	nextCursor := ""
 	if len(items) == 100 && len(r.URL.Query()["id"]) == 0 {
@@ -125,7 +126,7 @@ func (h *Handler) providerCollections(w http.ResponseWriter, r *http.Request) {
 	}
 	_, updateErr := h.identity.Authorize(r.Context(), session.UserID, workspace, "finance_accounts:update")
 	_, createErr := h.identity.Authorize(r.Context(), session.UserID, workspace, "transactions:create")
-	writeJSON(w, http.StatusOK, map[string]any{"collections": views, "canIdentify": updateErr == nil, "canSettle": updateErr == nil && createErr == nil, "nextCursor": nextCursor})
+	writeJSON(w, http.StatusOK, map[string]any{"collections": views, "canIdentify": updateErr == nil, "canSettle": updateErr == nil && createErr == nil, "canAttest": updateErr == nil && (actor.Role == identity.Owner || actor.Role == identity.Admin), "nextCursor": nextCursor})
 }
 
 func (h *Handler) identifyProviderCollection(w http.ResponseWriter, r *http.Request) {
@@ -202,6 +203,51 @@ func (h *Handler) providerCollectionReview(w http.ResponseWriter, r *http.Reques
 	writeJSON(w, http.StatusOK, map[string]any{"status": "matched", "providerStatus": review.ProviderStatus, "reconciliationStatus": review.ReconciliationStatus})
 }
 
+func (h *Handler) attestStripeCollection(w http.ResponseWriter, r *http.Request) {
+	session, actor, workspace, ok := h.txnMutationActor(w, r, "finance_accounts:update")
+	if !ok {
+		return
+	}
+	id, err := strconv.ParseInt(r.PathValue("collectionId"), 10, 64)
+	if err != nil || id <= 0 {
+		h.receivableError(w, r, finance.ErrInvalidInput)
+		return
+	}
+	var b struct {
+		Amount            string `json:"amount"`
+		Currency          string `json:"currency"`
+		EvidenceReference string `json:"evidenceReference"`
+		Reason            string `json:"reason"`
+		OperationKey      string `json:"operationKey"`
+		FileID            string `json:"fileId"`
+		Attested          bool   `json:"attested"`
+	}
+	if !decodeTxnBody(w, r, &b) {
+		return
+	}
+	var fileID int64
+	if b.FileID != "" {
+		fileID, err = platformid.DecodeKey(platformid.TypeFile, b.FileID)
+		if err != nil {
+			h.receivableError(w, r, finance.ErrInvalidInput)
+			return
+		}
+	}
+	service, ok := h.receivables.(interface {
+		AttestStripeCollection(context.Context, identity.Principal, identity.WorkspaceID, int64, finance.StripeCollectionAttestation) error
+	})
+	if !ok {
+		h.receivableError(w, r, identity.ErrNotFound)
+		return
+	}
+	err = service.AttestStripeCollection(r.Context(), actor, workspace, id, finance.StripeCollectionAttestation{Amount: b.Amount, Currency: b.Currency, Locale: txnLocale(h, r, session, workspace), EvidenceReference: b.EvidenceReference, Reason: b.Reason, OperationKey: b.OperationKey, FileID: fileID, Attested: b.Attested})
+	if err != nil {
+		h.receivableError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"status": "attested"})
+}
+
 func (h *Handler) providerSettlement(w http.ResponseWriter, r *http.Request) {
 	workspace, ok := txnWorkspaceID(w, r)
 	if !ok {
@@ -237,9 +283,13 @@ func (h *Handler) providerSettlement(w http.ResponseWriter, r *http.Request) {
 	}
 	items := make([]map[string]any, 0, len(collections))
 	for _, item := range collections {
-		items = append(items, map[string]any{"id": strconv.FormatInt(item.ID, 10), "receivableId": item.ReceivableID.String(), "amount": transactions.FormatAmount(item.AmountMinor, item.Currency, locale), "currency": item.Currency, "collectedOn": item.CollectedOn, "provider": item.Provider, "providerReference": item.ProviderReference, "providerAccount": item.ProviderAccount, "providerEnvironment": item.ProviderEnvironment, "providerObjectType": item.ProviderObjectType})
+		items = append(items, map[string]any{"id": strconv.FormatInt(item.ID, 10), "receivableId": item.ReceivableID.String(), "amount": transactions.FormatAmount(item.AmountMinor, item.Currency, locale), "currency": item.Currency, "collectedOn": item.CollectedOn, "provider": item.Provider, "providerReference": item.ProviderReference, "providerAccount": item.ProviderAccount, "providerEnvironment": item.ProviderEnvironment, "providerObjectType": item.ProviderObjectType, "reconciliationRequired": item.ReconciliationRequired})
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"id": strconv.FormatInt(settlement.ID, 10), "accountId": settlement.AccountID.String(), "movementId": settlement.MovementID.String(), "gross": transactions.FormatAmount(settlement.GrossMinor, settlement.Currency, locale), "fee": transactions.FormatAmount(settlement.FeeMinor, settlement.Currency, locale), "adjustment": transactions.FormatAmount(settlement.AdjustmentMinor, settlement.Currency, locale), "net": transactions.FormatAmount(settlement.NetMinor, settlement.Currency, locale), "currency": settlement.Currency, "settledOn": settlement.SettledOn, "reference": settlement.Reference, "reason": settlement.Reason, "createdAt": settlement.CreatedAt, "lines": lines, "collections": items})
+	result := map[string]any{"id": strconv.FormatInt(settlement.ID, 10), "accountId": settlement.AccountID.String(), "movementId": settlement.MovementID.String(), "gross": transactions.FormatAmount(settlement.GrossMinor, settlement.Currency, locale), "fee": transactions.FormatAmount(settlement.FeeMinor, settlement.Currency, locale), "adjustment": transactions.FormatAmount(settlement.AdjustmentMinor, settlement.Currency, locale), "net": transactions.FormatAmount(settlement.NetMinor, settlement.Currency, locale), "currency": settlement.Currency, "settledOn": settlement.SettledOn, "reference": settlement.Reference, "reason": settlement.Reason, "createdAt": settlement.CreatedAt, "reconciliationRequired": settlement.ReconciliationRequired, "lines": lines, "collections": items}
+	if settlement.ReconciliationRequired {
+		result["gross"], result["fee"], result["adjustment"], result["net"] = nil, nil, nil, nil
+	}
+	writeJSON(w, http.StatusOK, result)
 }
 
 func (h *Handler) previewProviderSettlement(w http.ResponseWriter, r *http.Request) {
@@ -282,6 +332,10 @@ func (h *Handler) previewProviderSettlement(w http.ResponseWriter, r *http.Reque
 	}
 	var gross, fee, adjustment int64
 	for _, c := range collections {
+		if c.ReconciliationRequired {
+			h.receivableError(w, r, finance.ErrConflict)
+			return
+		}
 		if c.Currency != b.Currency {
 			h.receivableError(w, r, finance.ErrInvalidInput)
 			return

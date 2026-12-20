@@ -137,6 +137,9 @@ func (s *Service) recordDirect(ctx context.Context, actor identity.Principal, wo
 	if !errors.Is(err, sql.ErrNoRows) {
 		return DirectResult{}, err
 	}
+	if err := requireAccountStripeEvidence(ctx, tx, workspace, int64(input.AccountID)); err != nil {
+		return DirectResult{}, err
+	}
 	if archived || revision != expectedRevision {
 		return DirectResult{}, ErrConflict
 	}

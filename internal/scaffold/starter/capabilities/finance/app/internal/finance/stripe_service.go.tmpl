@@ -357,9 +357,11 @@ func (s *StripeService) Ingest(ctx context.Context, endpointToken, signature str
 		return ErrStripeInvalid
 	}
 	objectType, objectID := event.ObjectType, event.ObjectID
+	receivedCurrency, receivedStatus := event.Currency, event.Status
+	incompletePayment := event.RequiresReview && event.EventType == "payment_intent.succeeded" && event.ObjectType == "payment_intent" && strings.HasPrefix(event.ObjectID, "pi_")
 	dispute := (event.EventType == "charge.dispute.created" || event.EventType == "charge.dispute.closed") && event.ObjectType == "dispute" && strings.HasPrefix(event.ObjectID, "dp_") && event.Status != "" && event.Amount != nil && event.Currency != ""
 	// Unrecognized or incomplete snapshots must not replace known object evidence.
-	if (event.RequiresReview && !dispute) || (event.ObjectType == "refund" && !strings.HasPrefix(event.ObjectID, "re_")) {
+	if (event.RequiresReview && !dispute && !incompletePayment) || (event.ObjectType == "refund" && !strings.HasPrefix(event.ObjectID, "re_")) {
 		event.ObjectType = "event"
 		event.ObjectID = event.EventID
 		event.Status = "unknown"
@@ -367,8 +369,11 @@ func (s *StripeService) Ingest(ctx context.Context, endpointToken, signature str
 		event.Currency = ""
 		event.PaymentIntent = ""
 		event.Charge = ""
-	} else if dispute {
+	} else if dispute || incompletePayment {
 		event.Status = "unknown"
+	}
+	if objectType == "payment_intent" && event.RequiresReview {
+		receivedStatus = ""
 	}
 	refundUnknown := false
 	if event.ObjectType == "refund" {
@@ -397,6 +402,13 @@ func (s *StripeService) Ingest(ctx context.Context, endpointToken, signature str
 	if event.Status == "" {
 		event.Status = "unknown"
 	}
+	_, err = retryProvider(ctx, func() (struct{}, error) {
+		return struct{}{}, s.persistStripeEvent(ctx, c, event, objectType, objectID, receivedCurrency, receivedStatus, refundUnknown || incompletePayment)
+	})
+	return err
+}
+
+func (s *StripeService) persistStripeEvent(ctx context.Context, c stripeConnectionSecret, event StripeSnapshot, objectType, objectID, receivedCurrency, receivedStatus string, preserveReviewEvidence bool) error {
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil {
 		return err
@@ -423,9 +435,34 @@ func (s *StripeService) Ingest(ctx context.Context, endpointToken, signature str
 	if n != 1 {
 		return ErrConflict
 	}
+	if objectType == "payment_intent" {
+		rows, e := tx.QueryContext(ctx, `SELECT DISTINCT receivable_id FROM finance_provider_collections WHERE workspace_id=$1 AND provider='stripe' AND provider_account=$2 AND provider_environment=$3 AND provider_object_type=$4 AND provider_reference=$5 ORDER BY receivable_id`, c.workspace, c.account, c.environment, objectType, objectID)
+		if e != nil {
+			return e
+		}
+		var ids []int64
+		for rows.Next() {
+			var id int64
+			if e = rows.Scan(&id); e != nil {
+				rows.Close()
+				return e
+			}
+			ids = append(ids, id)
+		}
+		e = rows.Err()
+		rows.Close()
+		if e != nil {
+			return e
+		}
+		for _, id := range ids {
+			if _, e = tx.ExecContext(ctx, `UPDATE finance_receivables SET revision=revision WHERE workspace_id=$1 AND id=$2`, c.workspace, id); e != nil {
+				return e
+			}
+		}
+	}
 	now := stripeNow()
 	created := time.Unix(event.Created, 0).UTC().Format(time.RFC3339)
-	result, err = tx.ExecContext(ctx, `INSERT INTO finance_stripe_events (workspace_id,stripe_account_id,environment,event_id,event_type,object_type,object_id,event_created,received_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT (stripe_account_id,environment,event_id) DO NOTHING`, c.workspace, c.account, c.environment, event.EventID, event.EventType, objectType, objectID, created, now)
+	result, err = tx.ExecContext(ctx, `INSERT INTO finance_stripe_events (workspace_id,stripe_account_id,environment,event_id,event_type,object_type,object_id,event_created,received_at,received_amount_minor,received_currency,received_status) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,NULLIF($11,''),NULLIF($12,'')) ON CONFLICT (stripe_account_id,environment,event_id) DO NOTHING`, c.workspace, c.account, c.environment, event.EventID, event.EventType, objectType, objectID, created, now, event.AmountReceived, receivedCurrency, receivedStatus)
 	if err != nil {
 		return err
 	}
@@ -436,7 +473,7 @@ func (s *StripeService) Ingest(ctx context.Context, endpointToken, signature str
 	if n == 0 {
 		return tx.Commit()
 	}
-	_, err = tx.ExecContext(ctx, `INSERT INTO finance_stripe_object_reviews (workspace_id,stripe_account_id,environment,object_type,object_id,amount_minor,currency,payment_intent_id,charge_id,provider_status,reconciliation_status,original_event_id,latest_event_id,created_at,updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'unknown',$11,$11,$12,$12) ON CONFLICT (workspace_id,stripe_account_id,environment,object_type,object_id) DO UPDATE SET amount_minor=CASE WHEN $13 THEN finance_stripe_object_reviews.amount_minor ELSE excluded.amount_minor END,currency=CASE WHEN $13 THEN finance_stripe_object_reviews.currency ELSE excluded.currency END,payment_intent_id=CASE WHEN $13 THEN finance_stripe_object_reviews.payment_intent_id ELSE excluded.payment_intent_id END,charge_id=CASE WHEN $13 THEN finance_stripe_object_reviews.charge_id ELSE excluded.charge_id END,provider_status=excluded.provider_status,reconciliation_status='unknown',latest_event_id=excluded.latest_event_id,reviewed_by=NULL,reviewed_at=NULL,review_note='',updated_at=excluded.updated_at`, c.workspace, c.account, c.environment, event.ObjectType, event.ObjectID, event.Amount, event.Currency, event.PaymentIntent, event.Charge, event.Status, event.EventID, now, refundUnknown)
+	_, err = tx.ExecContext(ctx, `INSERT INTO finance_stripe_object_reviews (workspace_id,stripe_account_id,environment,object_type,object_id,amount_minor,currency,payment_intent_id,charge_id,provider_status,reconciliation_status,original_event_id,latest_event_id,created_at,updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'unknown',$11,$11,$12,$12) ON CONFLICT (workspace_id,stripe_account_id,environment,object_type,object_id) DO UPDATE SET amount_minor=CASE WHEN $13 THEN finance_stripe_object_reviews.amount_minor ELSE excluded.amount_minor END,currency=CASE WHEN $13 THEN finance_stripe_object_reviews.currency ELSE excluded.currency END,payment_intent_id=CASE WHEN $13 THEN finance_stripe_object_reviews.payment_intent_id ELSE excluded.payment_intent_id END,charge_id=CASE WHEN $13 THEN finance_stripe_object_reviews.charge_id ELSE excluded.charge_id END,provider_status=excluded.provider_status,reconciliation_status='unknown',latest_event_id=excluded.latest_event_id,reviewed_by=NULL,reviewed_at=NULL,review_note='',updated_at=excluded.updated_at`, c.workspace, c.account, c.environment, event.ObjectType, event.ObjectID, event.Amount, event.Currency, event.PaymentIntent, event.Charge, event.Status, event.EventID, now, preserveReviewEvidence)
 	if err != nil {
 		return err
 	}

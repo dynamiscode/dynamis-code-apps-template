@@ -360,6 +360,7 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/finance/receivables/{receivableId}/collection", h.scheduleCollection)
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/finance/provider-collections", h.providerCollections)
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/finance/provider-collections/{collectionId}/review", h.providerCollectionReview)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/finance/provider-collections/{collectionId}/attestation", h.attestStripeCollection)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/finance/provider-settlements", h.settleProviderCollections)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/finance/provider-settlements/preview", h.previewProviderSettlement)
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/finance/provider-settlements/{settlementId}", h.providerSettlement)

@@ -2314,6 +2314,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspaceId}/finance/provider-collections/{collectionId}/attestation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                collectionId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["attestStripeCollection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{workspaceId}/finance/provider-collections/{collectionId}/review": {
         parameters: {
             query?: never;
@@ -2426,6 +2445,26 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["settleProviderCollections"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/finance/receivables/{receivableId}/receipts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                receivableId: string;
+            };
+            cookie?: never;
+        };
+        /** @description Receipt context. Outstanding amounts are null and receipt actions unavailable when reconciliation is required. Preview requests return 409 while held. */
+        get: operations["getReceivableReceipts"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -4540,6 +4579,7 @@ export interface components {
         ProviderCollections: {
             canIdentify: boolean;
             canSettle: boolean;
+            canAttest: boolean;
             nextCursor: string;
             collections: {
                 id: string;
@@ -4555,6 +4595,7 @@ export interface components {
                 providerObjectType: string;
                 reason: string;
                 settlementId: string | null;
+                reconciliationRequired: boolean;
                 createdAt: string;
             }[];
         };
@@ -13637,6 +13678,51 @@ export interface operations {
             500: components["responses"]["Problem"];
         };
     };
+    attestStripeCollection: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                collectionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    amount: string;
+                    currency: string;
+                    evidenceReference: string;
+                    reason: string;
+                    operationKey: string;
+                    fileId?: string;
+                    attested: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Evidence reviewed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status: "attested";
+                    };
+                };
+            };
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+        };
+    };
     getProviderCollectionReview: {
         parameters: {
             query?: never;
@@ -13780,7 +13866,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Settlement and its authorized source collections */
+            /** @description Settlement and its authorized source collections; totals are null while reconciliation is required */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -13790,14 +13876,15 @@ export interface operations {
                         id: string;
                         accountId: string;
                         movementId: string;
-                        gross: string;
-                        fee: string;
-                        adjustment: string;
-                        net: string;
+                        gross: string | null;
+                        fee: string | null;
+                        adjustment: string | null;
+                        net: string | null;
                         currency: string;
                         settledOn: string;
                         reference: string;
                         createdAt: string;
+                        reconciliationRequired: boolean;
                         lines: {
                             kind?: string;
                             amount?: string;
@@ -13806,7 +13893,9 @@ export interface operations {
                             classification?: string;
                             reference?: string;
                         }[];
-                        collections: Record<string, never>[];
+                        collections: {
+                            reconciliationRequired: boolean;
+                        }[];
                     };
                 };
             };
@@ -13915,6 +14004,71 @@ export interface operations {
                 };
             };
             403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+        };
+    };
+    getReceivableReceipts: {
+        parameters: {
+            query?: {
+                asOf?: string;
+                accountId?: string;
+                preview?: "record" | "correct";
+                amount?: string;
+                receiptId?: string;
+                effectiveOn?: string;
+            };
+            header?: never;
+            path: {
+                workspaceId: number;
+                receivableId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Authorized receipt context */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        receipts: {
+                            id: string;
+                            accountId: string;
+                            amount: string;
+                            amountMinor: string;
+                            currency: string;
+                            effectiveOn: string;
+                            paymentMethod: string;
+                            reference: string;
+                            correctionOf: string | null;
+                            reason: string;
+                            createdAt: string;
+                        }[];
+                        outstanding: string | null;
+                        outstandingMinor: string | null;
+                        reconciliationRequired: boolean;
+                        resultingOutstanding?: string;
+                        currency: string;
+                        canRecord: boolean;
+                        canCorrect: boolean;
+                        account?: {
+                            id: string;
+                            name: string;
+                            currency: string;
+                            balance: string;
+                            balanceMinor: string;
+                            movementVersion: string;
+                            archived: boolean;
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
         };

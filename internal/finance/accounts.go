@@ -208,6 +208,9 @@ func (s *Service) create(ctx context.Context, actor identity.Principal, workspac
 			if err := s.requireKnownSources(ctx, tx, actor, workspace, int64(existing.ID)); err != nil {
 				return Account{}, err
 			}
+			if err := requireAccountStripeEvidence(ctx, tx, workspace, int64(existing.ID)); err != nil {
+				return Account{}, err
+			}
 			existing, err = scanAccount(tx.QueryRowContext(ctx, `SELECT `+accountFields+` FROM finance_accounts a WHERE a.workspace_id = $1 AND a.id = $2`, workspace, existing.ID, today))
 			if err != nil {
 				return Account{}, err
@@ -611,6 +614,43 @@ func (s *Service) requireAccountSources(ctx context.Context, tx *sql.Tx, actor i
 	return nil
 }
 
+func requireAccountStripeEvidence(ctx context.Context, tx *sql.Tx, workspace identity.WorkspaceID, accountID int64) error {
+	rows, err := tx.QueryContext(ctx, `WITH RECURSIVE related(id) AS (
+		SELECT CAST($2 AS BIGINT)
+		UNION
+		SELECT CASE WHEN t.source_account_id=related.id THEN t.destination_account_id ELSE t.source_account_id END
+		FROM finance_transfers t JOIN related ON t.source_account_id=related.id OR t.destination_account_id=related.id
+		WHERE t.workspace_id=$1
+	) SELECT DISTINCT c.receivable_id FROM finance_provider_collections c
+	JOIN finance_provider_settlements s ON s.workspace_id=c.workspace_id AND s.id=c.settlement_id
+	WHERE c.workspace_id=$1 AND ($2=0 OR s.account_id IN (SELECT id FROM related))`, workspace, accountID)
+	if err != nil {
+		return err
+	}
+	var ids []ReceivableID
+	for rows.Next() {
+		var id ReceivableID
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return err
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return err
+	}
+	if err := rows.Close(); err != nil {
+		return err
+	}
+	for _, id := range ids {
+		if err := requireStripeCollectionEvidence(ctx, tx, workspace, id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (s *Service) List(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, archived bool, page int) ([]Account, error) {
 	if page < 1 || page > 10000 {
 		return nil, ErrInvalidInput
@@ -624,6 +664,9 @@ func (s *Service) List(ctx context.Context, actor identity.Principal, workspace 
 		return nil, err
 	}
 	if err := s.requireKnownSources(ctx, tx, actor, workspace, 0); err != nil {
+		return nil, err
+	}
+	if err := requireAccountStripeEvidence(ctx, tx, workspace, 0); err != nil {
 		return nil, err
 	}
 	today, err := workspaceToday(ctx, tx, workspace)
@@ -666,6 +709,9 @@ func (s *Service) Get(ctx context.Context, actor identity.Principal, workspace i
 		return Account{}, nil, err
 	}
 	if err := s.requireKnownSources(ctx, tx, actor, workspace, int64(id)); err != nil {
+		return Account{}, nil, err
+	}
+	if err := requireAccountStripeEvidence(ctx, tx, workspace, int64(id)); err != nil {
 		return Account{}, nil, err
 	}
 	today, err := workspaceToday(ctx, tx, workspace)

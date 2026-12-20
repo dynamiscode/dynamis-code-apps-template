@@ -117,6 +117,31 @@ func (s *Service) Report(ctx context.Context, actor identity.Principal, workspac
 	if hidden {
 		return report, identity.ErrForbidden
 	}
+	heldRows, err := tx.QueryContext(ctx, `SELECT DISTINCT receivable_id FROM finance_provider_collections WHERE workspace_id=$1`, workspace)
+	if err != nil {
+		return report, err
+	}
+	var heldIDs []ReceivableID
+	for heldRows.Next() {
+		var id ReceivableID
+		if err = heldRows.Scan(&id); err != nil {
+			heldRows.Close()
+			return report, err
+		}
+		heldIDs = append(heldIDs, id)
+	}
+	if err = heldRows.Err(); err != nil {
+		heldRows.Close()
+		return report, err
+	}
+	if err = heldRows.Close(); err != nil {
+		return report, err
+	}
+	for _, id := range heldIDs {
+		if err = requireStripeCollectionEvidence(ctx, tx, workspace, id); err != nil {
+			return report, err
+		}
+	}
 	authRows, err := tx.QueryContext(ctx, `SELECT id FROM finance_payables WHERE workspace_id=$1 ORDER BY id`, workspace)
 	if err != nil {
 		return report, err

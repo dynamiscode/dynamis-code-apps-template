@@ -7,14 +7,29 @@ type Props = { history: ProviderCollections | null; pending: ProviderCollections
 
 export function ProviderCollectionsSection({history,pending,categories,canReadStripe,csrf,operationKey,locale,currency,workspaceId,saved,mode,account,identifyHref,settleHref,returnHref}:Props) {
  const t = (en:string,es:string) => locale === 'es' ? es : en
- const eligible = pending?.collections.filter(c=>c.currency===currency && c.settlementId===null) ?? []
+ const eligible = pending?.collections.filter(c=>c.currency===currency && c.settlementId===null && !c.reconciliationRequired) ?? []
  return <section className="space-y-4">
   {mode&&<a href={returnHref}>{t('Cancel and return to receivable','Cancelar y volver a la cuenta por cobrar')}</a>}
   <h2>{mode==='identify'?t('Identify a collection','Identificar un cobro'):mode==='settle'?t('Settle collections in a bank account','Liquidar cobros en una cuenta bancaria'):t('Provider and manual collections','Cobros de proveedor y manuales')}</h2>
   <p>{t('Identify money collected before recording its bank settlement. No charge is initiated.','Identifica el dinero cobrado antes de registrar su liquidación bancaria. No se inicia ningún cargo.')}</p>
   {saved==='provider-collection'&&<p role="status">{t('Collection identified.','Cobro identificado.')}</p>}
   {saved==='provider-settlement'&&<p role="status">{t('Bank settlement recorded.','Liquidación bancaria registrada.')}</p>}
-  {!mode&&(!history?<p role="alert">{t('Collection history is unavailable.','El historial de cobros no está disponible.')}</p>:history.collections.length===0?<p>{t('No collections identified.','No hay cobros identificados.')}</p>:<ul>{history.collections.map(c=><li key={c.id}>{c.amount} · {c.collectedOn} · {c.provider} · {c.providerReference} {c.providerAccount && `· ${c.providerAccount} · ${c.providerEnvironment} · ${c.providerObjectType}`} {c.reason && `· ${t('Reason','Motivo')}: ${c.reason}`} · {c.settlementId ? <a href={`/workspaces/${encodeURIComponent(workspaceId)}/finance/settlements/${encodeURIComponent(c.settlementId)}`}>{t('Settlement','Liquidación')} {c.settlementId}</a> : t('In transit','En tránsito')}</li>)}</ul>)}
+  {saved==='provider-attestation'&&<p role="status">{t('Collection evidence reviewed.','Evidencia del cobro revisada.')}</p>}
+  {!mode&&(!history?<p role="alert">{t('Collection history is unavailable.','El historial de cobros no está disponible.')}</p>:history.collections.length===0?<p>{t('No collections identified.','No hay cobros identificados.')}</p>:<ul>{history.collections.map(c=><li key={c.id}>{c.amount} · {c.collectedOn} · {c.provider} · {c.providerReference} {c.providerAccount && `· ${c.providerAccount} · ${c.providerEnvironment} · ${c.providerObjectType}`} {c.reason && `· ${t('Reason','Motivo')}: ${c.reason}`} · {c.reconciliationRequired ? t('Reconciliation required','Requiere conciliación') : c.settlementId ? <a href={`/workspaces/${encodeURIComponent(workspaceId)}/finance/settlements/${encodeURIComponent(c.settlementId)}`}>{t('Settlement','Liquidación')} {c.settlementId}</a> : t('In transit','En tránsito')}</li>)}</ul>)}
+  {!mode&&history?.collections.filter(c=>c.provider==='stripe'&&c.reconciliationRequired).map(c=><div key={`hold-${c.id}`} className="space-y-2">
+   <p role="status">{c.settlementId ? t('Reconciliation required for a settled collection','Se requiere conciliación para un cobro liquidado') : t('Reconciliation required; settlement is on hold','Se requiere conciliación; la liquidación está retenida')}: {c.providerReference} · {c.amount}</p>
+   {history.canAttest&&csrf&&<details><summary>{t('Review evidence','Revisar evidencia')}</summary><form method="post" action={returnHref} className="space-y-3">
+    <input type="hidden" name="csrf" value={csrf}/><input type="hidden" name="locale" value={locale}/><input type="hidden" name="operationKey" value={`${operationKey}-attest-${c.id}`}/><input type="hidden" name="providerAction" value="attest"/><input type="hidden" name="providerReview" value="1"/><input type="hidden" name="collectionId" value={c.id}/><input type="hidden" name="currency" value={c.currency}/>
+    <p>{t('Review evidence for the original collection amount. A different amount or conflicting provider evidence remains on hold.','Revisa la evidencia por el importe original del cobro. Un importe diferente o evidencia contradictoria mantiene la retención.')}</p>
+    <label className="block space-y-1">{t('Evidence amount','Importe comprobado')} ({c.currency}) <Input name="amount" inputMode="decimal" required/></label>
+    <label className="block space-y-1">{t('Evidence reference','Referencia de la evidencia')} <Input name="evidenceReference" required maxLength={1000}/></label>
+    <label className="block space-y-1">{t('Reason for review','Motivo de la revisión')} <Input name="reason" required maxLength={1000}/></label>
+    <label className="block space-y-1">{t('Existing evidence file ID (optional)','ID del archivo de evidencia existente (opcional)')} <Input name="fileId" pattern="[23456789abcdefghjkmnpqrstuvwxyz]+"/></label>
+    <p><a href={`/workspaces/${encodeURIComponent(workspaceId)}/files`} target="_blank" rel="noreferrer">{t('Find an accessible file','Buscar un archivo accesible')}</a> {t('and copy its ID from the file URL.','y copia su ID de la URL del archivo.')}</p>
+    <label className="block"><input type="checkbox" name="attested" value="1" required/> {t('I attest that I reviewed the evidence and the amount matches the collection.','Declaro que revisé la evidencia y el importe coincide con el cobro.')}</label>
+    <button className={buttonVariants()} type="submit">{t('Preview review','Vista previa de revisión')}</button>
+   </form></details>}
+  </div>)}
   {!mode&&history?.canIdentify&&csrf&&<p><a href={identifyHref}>{t('Identify a collection','Identificar un cobro')}</a></p>}
   {!mode&&pending?.canSettle&&csrf&&<p><a href={settleHref}>{t('Settle collections','Liquidar cobros')}</a></p>}
   {mode==='identify'&&history?.canIdentify&&csrf&&<form method="post" className="space-y-3">

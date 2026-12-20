@@ -318,6 +318,9 @@ func (s *Service) checkDebtMovement(ctx context.Context, tx *sql.Tx, actor ident
 	if err := s.requireKnownSources(ctx, tx, actor, workspace, int64(account)); err != nil {
 		return err
 	}
+	if err := requireAccountStripeEvidence(ctx, tx, workspace, int64(account)); err != nil {
+		return err
+	}
 	if err := s.authorizeMovementDebts(ctx, tx, actor, workspace, movement); err != nil {
 		return err
 	}

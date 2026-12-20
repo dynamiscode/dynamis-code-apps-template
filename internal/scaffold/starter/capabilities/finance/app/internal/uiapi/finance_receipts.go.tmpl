@@ -52,7 +52,13 @@ func (h *Handler) receiptsContext(w http.ResponseWriter, r *http.Request) {
  _, voidErr := h.identity.Authorize(r.Context(), session.UserID, workspace, "transactions:void")
  _, methodErr := h.identity.Authorize(r.Context(), session.UserID, workspace, "payment_methods:read")
  _, currencyErr := h.identity.Authorize(r.Context(), session.UserID, workspace, "currencies:read")
- result := map[string]any{"receipts":views,"outstandingMinor":strconv.FormatInt(outstanding,10),"outstanding":transactions.FormatAmount(outstanding,receivable.Currency,locale),"currency":receivable.Currency,"canRecord":updateErr == nil && createErr == nil && readErr == nil && methodErr == nil && currencyErr == nil && receivable.Status != "canceled","canCorrect":updateErr == nil && voidErr == nil && readErr == nil && (actor.Role == identity.Owner || actor.Role == identity.Admin)}
+ result := map[string]any{"receipts":views,"outstandingMinor":nil,"outstanding":nil,"currency":receivable.Currency,"reconciliationRequired":receivable.ReconciliationRequired,"canRecord":!receivable.ReconciliationRequired && updateErr == nil && createErr == nil && readErr == nil && methodErr == nil && currencyErr == nil && receivable.Status != "canceled","canCorrect":!receivable.ReconciliationRequired && updateErr == nil && voidErr == nil && readErr == nil && (actor.Role == identity.Owner || actor.Role == identity.Admin)}
+ if receivable.ReconciliationRequired {
+  if r.URL.Query().Get("preview") != "" { h.receivableError(w,r,finance.ErrConflict); return }
+ } else {
+  result["outstandingMinor"] = strconv.FormatInt(outstanding,10)
+  result["outstanding"] = transactions.FormatAmount(outstanding,receivable.Currency,locale)
+ }
  if raw := r.URL.Query().Get("accountId"); raw != "" {
   accountID, err := finance.ParseAccountID(raw); if err != nil || h.financeAccounts == nil { h.financeError(w,r,finance.ErrInvalidInput); return }
   account, _, err := h.financeAccounts.Get(r.Context(),actor,workspace,accountID); if err != nil { h.financeError(w,r,err); return }
