@@ -52,6 +52,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspaceId}/finance/payables/{payableId}/card-purchases/{purchaseId}/credits/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["previewFinancePayableCardPurchaseCredit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/finance/payables/{payableId}/card-purchases/{purchaseId}/credits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createFinancePayableCardPurchaseCredit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{workspaceId}/finance/cards": {
         parameters: {
             query?: never;
@@ -5030,6 +5062,9 @@ export interface components {
             cardId: string;
             payableId: string;
             amount: string;
+            amountMinor: string;
+            creditableMinor: string;
+            creditable: string;
             currency: string;
             /** Format: date */
             effectiveOn: string;
@@ -5037,9 +5072,27 @@ export interface components {
             reason: string;
             createdAt: string;
             corrected: boolean;
+            hasCredits: boolean;
             /** Format: date */
             correctionOn?: string;
             correctionReason?: string;
+        };
+        FinancePayableCardCredit: {
+            id: string;
+            cardId: string;
+            purchaseId: string;
+            payableId: string;
+            supplierId: string;
+            amount: string;
+            amountMinor: string;
+            currency: string;
+            /** Format: date */
+            effectiveOn: string;
+            reference: string;
+            reason: string;
+            /** @enum {string} */
+            status: "applied" | "pending_review";
+            createdAt: string;
         };
         FinancePayableDetail: {
             payable: {
@@ -5087,6 +5140,7 @@ export interface components {
                 correctionReason?: string;
             }[];
             cardPurchases: components["schemas"]["FinancePayableCardPurchase"][];
+            cardCredits: components["schemas"]["FinancePayableCardCredit"][];
             revisions: {
                 /** Format: int64 */
                 revision: number;
@@ -9291,6 +9345,122 @@ export interface operations {
             500: components["responses"]["Problem"];
         };
     };
+    previewFinancePayableCardPurchaseCredit: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                payableId: string;
+                purchaseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    amount: string;
+                    /** Format: date */
+                    effectiveOn: string;
+                    reference: string;
+                    reason?: string;
+                    operationKey: string;
+                    expectedCreditableMinor: string;
+                    /** Format: int64 */
+                    expectedCardRevision: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Credit preview; applied credits reduce card liability and expense, while excess or inventory-linked credits are held for review */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        amount: string;
+                        amountMinor: string;
+                        currency: string;
+                        /** Format: date */
+                        effectiveOn: string;
+                        reference: string;
+                        reason: string;
+                        /** @enum {string} */
+                        status: "applied" | "pending_review";
+                        creditableBefore: string;
+                        creditableBeforeMinor: string;
+                        creditableAfter: string;
+                        creditableAfterMinor: string;
+                        cardBefore: string;
+                        cardBeforeMinor: string;
+                        cardAfter: string;
+                        cardAfterMinor: string;
+                        expenseReduction: string;
+                        expenseReductionMinor: string;
+                    };
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    createFinancePayableCardPurchaseCredit: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                payableId: string;
+                purchaseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    amount: string;
+                    /** Format: date */
+                    effectiveOn: string;
+                    reference: string;
+                    reason?: string;
+                    operationKey: string;
+                    expectedCreditableMinor: string;
+                    /** Format: int64 */
+                    expectedCardRevision: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Card purchase credit recorded */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinancePayableCardCredit"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
     listFinanceCards: {
         parameters: {
             query?: never;
@@ -9394,6 +9564,7 @@ export interface operations {
                         payments: components["schemas"]["FinanceCardPayment"][];
                         statements: components["schemas"]["FinanceCardStatement"][];
                         cardPurchases?: components["schemas"]["FinancePayableCardPurchase"][];
+                        cardCredits?: components["schemas"]["FinancePayableCardCredit"][];
                         canCorrect: boolean;
                         /** @description Card update access; account access is checked on submission. */
                         canPay: boolean;

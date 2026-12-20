@@ -406,7 +406,7 @@ func (s *Service) reportInTx(ctx context.Context, tx *sql.Tx, actor identity.Pri
 			}
 			g.CardExpenses = append(g.CardExpenses, cardExpenses...)
 		}
-		rows, err = tx.QueryContext(ctx, `SELECT amount FROM (SELECT amount_minor AS amount FROM finance_card_corrections WHERE workspace_id=$1 AND card_id=$2 AND effective_on<=$3 UNION ALL SELECT CASE WHEN correction_of IS NULL THEN amount_minor ELSE -amount_minor END FROM finance_card_payable_purchases WHERE workspace_id=$1 AND card_id=$2 AND effective_on<=$3 UNION ALL SELECT -amount_minor FROM finance_card_payments WHERE workspace_id=$1 AND card_id=$2 AND effective_on<=$3 UNION ALL SELECT amount_minor FROM finance_card_statement_adjustments WHERE workspace_id=$1 AND card_id=$2 AND effective_on<=$3) events`, workspace, card.id, asOf)
+		rows, err = tx.QueryContext(ctx, `SELECT amount FROM (SELECT amount_minor AS amount FROM finance_card_corrections WHERE workspace_id=$1 AND card_id=$2 AND effective_on<=$3 UNION ALL SELECT CASE WHEN correction_of IS NULL THEN amount_minor ELSE -amount_minor END FROM finance_card_payable_purchases WHERE workspace_id=$1 AND card_id=$2 AND effective_on<=$3 UNION ALL SELECT -amount_minor FROM finance_card_payable_credits WHERE workspace_id=$1 AND card_id=$2 AND status='applied' AND effective_on<=$3 UNION ALL SELECT -amount_minor FROM finance_card_payments WHERE workspace_id=$1 AND card_id=$2 AND effective_on<=$3 UNION ALL SELECT amount_minor FROM finance_card_statement_adjustments WHERE workspace_id=$1 AND card_id=$2 AND effective_on<=$3) events`, workspace, card.id, asOf)
 		if err != nil {
 			return report, err
 		}
@@ -515,7 +515,15 @@ func (s *Service) reportInTx(ctx context.Context, tx *sql.Tx, actor identity.Pri
 				return PositionReport{}, ErrPositionUnresolved
 			}
 			if q.kind == "payable" && !purchasePayables[o.id] && (o.classification == "fixed" || o.classification == "variable") {
-				if o.amount > registered {
+				var cardCredits int64
+				if err = tx.QueryRowContext(ctx, `SELECT COALESCE(SUM(c.amount_minor),0) FROM finance_card_payable_credits c JOIN finance_card_payable_purchases p ON p.workspace_id=c.workspace_id AND p.id=c.purchase_id WHERE c.workspace_id=$1 AND p.payable_id=$2 AND c.status='applied' AND c.effective_on<=$3`, workspace, o.id, asOf).Scan(&cardCredits); err != nil {
+					return PositionReport{}, err
+				}
+				registered, err = positionAdd(registered, -cardCredits)
+				if err != nil {
+					return PositionReport{}, err
+				}
+				if registered < 0 || o.amount > registered {
 					return PositionReport{}, ErrPositionUnresolved
 				}
 				g := groups[o.code]

@@ -62,7 +62,7 @@ func cardCorrectionCalculation(ctx context.Context, tx *sql.Tx, workspace identi
 	if err := cardStatementBoundary(ctx, tx, workspace, card.ID, input.EffectiveOn); err != nil {
 		return CardCorrectionPreview{}, err
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT amount,effective_on FROM (SELECT amount_minor AS amount,effective_on FROM finance_card_corrections WHERE workspace_id=$1 AND card_id=$2 UNION ALL SELECT CASE WHEN correction_of IS NULL THEN amount_minor ELSE -amount_minor END,effective_on FROM finance_card_payable_purchases WHERE workspace_id=$1 AND card_id=$2 UNION ALL SELECT -amount_minor,effective_on FROM finance_card_payments WHERE workspace_id=$1 AND card_id=$2 UNION ALL SELECT amount_minor,effective_on FROM finance_card_statement_adjustments WHERE workspace_id=$1 AND card_id=$2) events ORDER BY effective_on`, workspace, card.ID)
+	rows, err := tx.QueryContext(ctx, `SELECT amount,effective_on FROM (SELECT amount_minor AS amount,effective_on FROM finance_card_corrections WHERE workspace_id=$1 AND card_id=$2 UNION ALL SELECT CASE WHEN correction_of IS NULL THEN amount_minor ELSE -amount_minor END,effective_on FROM finance_card_payable_purchases WHERE workspace_id=$1 AND card_id=$2 UNION ALL SELECT -amount_minor,effective_on FROM finance_card_payable_credits WHERE workspace_id=$1 AND card_id=$2 AND status='applied' UNION ALL SELECT -amount_minor,effective_on FROM finance_card_payments WHERE workspace_id=$1 AND card_id=$2 UNION ALL SELECT amount_minor,effective_on FROM finance_card_statement_adjustments WHERE workspace_id=$1 AND card_id=$2) events ORDER BY effective_on`, workspace, card.ID)
 	if err != nil {
 		return CardCorrectionPreview{}, err
 	}

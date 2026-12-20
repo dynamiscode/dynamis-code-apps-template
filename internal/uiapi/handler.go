@@ -346,6 +346,8 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/finance/payables/{payableId}/payments", h.payPayable)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/finance/payables/{payableId}/card-purchases", h.purchasePayableWithCard)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/finance/payables/{payableId}/card-purchases/{purchaseId}/corrections", h.correctCardPayablePurchase)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/finance/payables/{payableId}/card-purchases/{purchaseId}/credits", h.creditCardPurchase)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/finance/payables/{payableId}/card-purchases/{purchaseId}/credits/preview", h.previewCardPurchaseCredit)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/finance/payables/{payableId}/credits", h.creditPayable)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/finance/payables/{payableId}/credits/{creditId}/corrections", h.correctPayableCredit)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/finance/payables/{payableId}/payments/{paymentId}/corrections", h.correctPayablePayment)

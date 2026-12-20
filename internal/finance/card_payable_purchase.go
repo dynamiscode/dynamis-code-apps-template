@@ -26,9 +26,10 @@ type CardPayablePurchaseCorrection struct {
 
 type CardPayablePurchase struct {
 	ID, CardID, PayableID, AmountMinor                  int64
+	CreditableMinor                                     int64
 	Currency, EffectiveOn, Reference, Reason, CreatedAt string
 	CorrectionOn, CorrectionReason                      string
-	Corrected                                           bool
+	Corrected, HasCredits                               bool
 }
 
 func (s *Service) PurchasePayableWithCard(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, input CardPayablePurchaseInput) (Payable, error) {
@@ -164,8 +165,8 @@ func (s *Service) CorrectCardPayablePurchase(ctx context.Context, actor identity
 		}
 		var pID, cardID, amount int64
 		var currency, date, ref string
-		var corrected bool
-		err = tx.QueryRowContext(ctx, `SELECT p.payable_id,p.card_id,p.amount_minor,p.currency,p.effective_on,p.reference,EXISTS(SELECT 1 FROM finance_card_payable_purchases c WHERE c.workspace_id=p.workspace_id AND c.correction_of=p.id) FROM finance_card_payable_purchases p WHERE p.workspace_id=$1 AND p.id=$2 AND p.correction_of IS NULL`, workspace, purchaseID).Scan(&pID, &cardID, &amount, &currency, &date, &ref, &corrected)
+		var corrected, hasCredits bool
+		err = tx.QueryRowContext(ctx, `SELECT p.payable_id,p.card_id,p.amount_minor,p.currency,p.effective_on,p.reference,EXISTS(SELECT 1 FROM finance_card_payable_purchases c WHERE c.workspace_id=p.workspace_id AND c.correction_of=p.id),EXISTS(SELECT 1 FROM finance_card_payable_credits c WHERE c.workspace_id=p.workspace_id AND c.purchase_id=p.id) FROM finance_card_payable_purchases p WHERE p.workspace_id=$1 AND p.id=$2 AND p.correction_of IS NULL`, workspace, purchaseID).Scan(&pID, &cardID, &amount, &currency, &date, &ref, &corrected, &hasCredits)
 		if errors.Is(err, sql.ErrNoRows) {
 			return Payable{}, identity.ErrNotFound
 		}
@@ -197,11 +198,14 @@ func (s *Service) CorrectCardPayablePurchase(ctx context.Context, actor identity
 		if err != nil {
 			return Payable{}, err
 		}
+		if err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM finance_card_payable_credits WHERE workspace_id=$1 AND purchase_id=$2)`, workspace, purchaseID).Scan(&hasCredits); err != nil {
+			return Payable{}, err
+		}
 		p, err := payableRead(ctx, tx, workspace, pID, today)
 		if err != nil {
 			return p, err
 		}
-		if corrected || p.Status == "canceled" || p.OutstandingMinor != expected || card.Revision != input.ExpectedCardRevision {
+		if corrected || hasCredits || p.Status == "canceled" || p.OutstandingMinor != expected || card.Revision != input.ExpectedCardRevision {
 			return Payable{}, ErrConflict
 		}
 		if input.EffectiveOn < date || input.EffectiveOn > today {
@@ -253,7 +257,7 @@ func validateCardPurchaseTimeline(ctx context.Context, tx *sql.Tx, workspace ide
 	if err := tx.QueryRowContext(ctx, `SELECT opening_amount_minor FROM finance_cards WHERE workspace_id=$1 AND id=$2`, workspace, cardID).Scan(&opening); err != nil {
 		return err
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT effective_on,amount FROM (SELECT effective_on,amount_minor AS amount FROM finance_card_corrections WHERE workspace_id=$1 AND card_id=$2 UNION ALL SELECT effective_on,CASE WHEN correction_of IS NULL THEN amount_minor ELSE -amount_minor END FROM finance_card_payable_purchases WHERE workspace_id=$1 AND card_id=$2 UNION ALL SELECT effective_on,-amount_minor FROM finance_card_payments WHERE workspace_id=$1 AND card_id=$2 UNION ALL SELECT effective_on,amount_minor FROM finance_card_statement_adjustments WHERE workspace_id=$1 AND card_id=$2) events ORDER BY effective_on`, workspace, cardID)
+	rows, err := tx.QueryContext(ctx, `SELECT effective_on,amount FROM (SELECT effective_on,amount_minor AS amount FROM finance_card_corrections WHERE workspace_id=$1 AND card_id=$2 UNION ALL SELECT effective_on,CASE WHEN correction_of IS NULL THEN amount_minor ELSE -amount_minor END FROM finance_card_payable_purchases WHERE workspace_id=$1 AND card_id=$2 UNION ALL SELECT effective_on,-amount_minor FROM finance_card_payable_credits WHERE workspace_id=$1 AND card_id=$2 AND status='applied' UNION ALL SELECT effective_on,-amount_minor FROM finance_card_payments WHERE workspace_id=$1 AND card_id=$2 UNION ALL SELECT effective_on,amount_minor FROM finance_card_statement_adjustments WHERE workspace_id=$1 AND card_id=$2) events ORDER BY effective_on`, workspace, cardID)
 	if err != nil {
 		return err
 	}
@@ -299,14 +303,14 @@ func (s *Service) ListCardPayablePurchases(ctx context.Context, actor identity.P
 	if err = s.cardPurchaseReadAccess(ctx, tx, actor, workspace, cardID); err != nil {
 		return nil, err
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT p.id,p.card_id,p.payable_id,p.amount_minor,p.currency,p.effective_on,p.reference,p.reason,p.created_at,c.id IS NOT NULL,COALESCE(c.effective_on,''),COALESCE(c.reason,'') FROM finance_card_payable_purchases p LEFT JOIN finance_card_payable_purchases c ON c.workspace_id=p.workspace_id AND c.correction_of=p.id WHERE p.workspace_id=$1 AND p.card_id=$2 AND p.correction_of IS NULL ORDER BY p.id`, workspace, cardID)
+	rows, err := tx.QueryContext(ctx, `SELECT p.id,p.card_id,p.payable_id,p.amount_minor,p.currency,p.effective_on,p.reference,p.reason,p.created_at,c.id IS NOT NULL,COALESCE(c.effective_on,''),COALESCE(c.reason,''),p.amount_minor-COALESCE((SELECT SUM(x.amount_minor) FROM finance_card_payable_credits x WHERE x.workspace_id=p.workspace_id AND x.purchase_id=p.id),0),EXISTS(SELECT 1 FROM finance_card_payable_credits x WHERE x.workspace_id=p.workspace_id AND x.purchase_id=p.id) FROM finance_card_payable_purchases p LEFT JOIN finance_card_payable_purchases c ON c.workspace_id=p.workspace_id AND c.correction_of=p.id WHERE p.workspace_id=$1 AND p.card_id=$2 AND p.correction_of IS NULL ORDER BY p.id`, workspace, cardID)
 	if err != nil {
 		return nil, err
 	}
 	out := []CardPayablePurchase{}
 	for rows.Next() {
 		var p CardPayablePurchase
-		if err = rows.Scan(&p.ID, &p.CardID, &p.PayableID, &p.AmountMinor, &p.Currency, &p.EffectiveOn, &p.Reference, &p.Reason, &p.CreatedAt, &p.Corrected, &p.CorrectionOn, &p.CorrectionReason); err != nil {
+		if err = rows.Scan(&p.ID, &p.CardID, &p.PayableID, &p.AmountMinor, &p.Currency, &p.EffectiveOn, &p.Reference, &p.Reason, &p.CreatedAt, &p.Corrected, &p.CorrectionOn, &p.CorrectionReason, &p.CreditableMinor, &p.HasCredits); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -340,7 +344,7 @@ func (s *Service) setCardLiability(ctx context.Context, tx *sql.Tx, actor identi
 	if card.OpeningOn <= today {
 		total.SetInt64(card.OpeningAmountMinor)
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT amount FROM (SELECT amount_minor AS amount FROM finance_card_corrections WHERE workspace_id=$1 AND card_id=$2 AND effective_on<=$3 UNION ALL SELECT CASE WHEN correction_of IS NULL THEN amount_minor ELSE -amount_minor END FROM finance_card_payable_purchases WHERE workspace_id=$1 AND card_id=$2 AND effective_on<=$3 UNION ALL SELECT -amount_minor FROM finance_card_payments WHERE workspace_id=$1 AND card_id=$2 AND effective_on<=$3 UNION ALL SELECT amount_minor FROM finance_card_statement_adjustments WHERE workspace_id=$1 AND card_id=$2 AND effective_on<=$3) events`, workspace, card.ID, today)
+	rows, err := tx.QueryContext(ctx, `SELECT amount FROM (SELECT amount_minor AS amount FROM finance_card_corrections WHERE workspace_id=$1 AND card_id=$2 AND effective_on<=$3 UNION ALL SELECT CASE WHEN correction_of IS NULL THEN amount_minor ELSE -amount_minor END FROM finance_card_payable_purchases WHERE workspace_id=$1 AND card_id=$2 AND effective_on<=$3 UNION ALL SELECT -amount_minor FROM finance_card_payable_credits WHERE workspace_id=$1 AND card_id=$2 AND status='applied' AND effective_on<=$3 UNION ALL SELECT -amount_minor FROM finance_card_payments WHERE workspace_id=$1 AND card_id=$2 AND effective_on<=$3 UNION ALL SELECT amount_minor FROM finance_card_statement_adjustments WHERE workspace_id=$1 AND card_id=$2 AND effective_on<=$3) events`, workspace, card.ID, today)
 	if err != nil {
 		return err
 	}
@@ -480,14 +484,14 @@ func (s *Service) ListPayableCardPurchases(ctx context.Context, actor identity.P
 	if err = s.payableRelatedAccess(ctx, tx, actor, workspace, payableID); err != nil {
 		return nil, err
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT p.id,p.card_id,p.payable_id,p.amount_minor,p.currency,p.effective_on,p.reference,p.reason,p.created_at,c.id IS NOT NULL,COALESCE(c.effective_on,''),COALESCE(c.reason,'') FROM finance_card_payable_purchases p LEFT JOIN finance_card_payable_purchases c ON c.workspace_id=p.workspace_id AND c.correction_of=p.id WHERE p.workspace_id=$1 AND p.payable_id=$2 AND p.correction_of IS NULL ORDER BY p.id`, workspace, payableID)
+	rows, err := tx.QueryContext(ctx, `SELECT p.id,p.card_id,p.payable_id,p.amount_minor,p.currency,p.effective_on,p.reference,p.reason,p.created_at,c.id IS NOT NULL,COALESCE(c.effective_on,''),COALESCE(c.reason,''),p.amount_minor-COALESCE((SELECT SUM(x.amount_minor) FROM finance_card_payable_credits x WHERE x.workspace_id=p.workspace_id AND x.purchase_id=p.id),0),EXISTS(SELECT 1 FROM finance_card_payable_credits x WHERE x.workspace_id=p.workspace_id AND x.purchase_id=p.id) FROM finance_card_payable_purchases p LEFT JOIN finance_card_payable_purchases c ON c.workspace_id=p.workspace_id AND c.correction_of=p.id WHERE p.workspace_id=$1 AND p.payable_id=$2 AND p.correction_of IS NULL ORDER BY p.id`, workspace, payableID)
 	if err != nil {
 		return nil, err
 	}
 	out := []CardPayablePurchase{}
 	for rows.Next() {
 		var p CardPayablePurchase
-		if err = rows.Scan(&p.ID, &p.CardID, &p.PayableID, &p.AmountMinor, &p.Currency, &p.EffectiveOn, &p.Reference, &p.Reason, &p.CreatedAt, &p.Corrected, &p.CorrectionOn, &p.CorrectionReason); err != nil {
+		if err = rows.Scan(&p.ID, &p.CardID, &p.PayableID, &p.AmountMinor, &p.Currency, &p.EffectiveOn, &p.Reference, &p.Reason, &p.CreatedAt, &p.Corrected, &p.CorrectionOn, &p.CorrectionReason, &p.CreditableMinor, &p.HasCredits); err != nil {
 			rows.Close()
 			return nil, err
 		}

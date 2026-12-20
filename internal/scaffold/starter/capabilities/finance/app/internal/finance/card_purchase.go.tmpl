@@ -9,10 +9,11 @@ import (
 )
 
 type CardPurchaseTarget struct {
-	ID        int64
-	Currency  string
-	OpeningOn string
-	Revision  int64
+	ID                 int64
+	Currency           string
+	OpeningOn          string
+	OpeningAmountMinor int64
+	Revision           int64
 }
 
 // CardForPurchaseInTx exposes only the card fields needed to validate a future purchase.
@@ -36,7 +37,7 @@ func (s *Service) CardForPurchaseInTx(ctx context.Context, tx *sql.Tx, actor ide
 	}
 	var target CardPurchaseTarget
 	var createdBy identity.UserID
-	err := tx.QueryRowContext(ctx, `SELECT id,currency,opening_on,revision,created_by FROM finance_cards WHERE workspace_id=$1 AND id=$2`, workspace, id).Scan(&target.ID, &target.Currency, &target.OpeningOn, &target.Revision, &createdBy)
+	err := tx.QueryRowContext(ctx, `SELECT id,currency,opening_on,opening_amount_minor,revision,created_by FROM finance_cards WHERE workspace_id=$1 AND id=$2`, workspace, id).Scan(&target.ID, &target.Currency, &target.OpeningOn, &target.OpeningAmountMinor, &target.Revision, &createdBy)
 	if errors.Is(err, sql.ErrNoRows) {
 		return CardPurchaseTarget{}, identity.ErrNotFound
 	}

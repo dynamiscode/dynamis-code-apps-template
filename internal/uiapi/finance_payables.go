@@ -16,6 +16,7 @@ type payableService interface {
 	GetPayable(context.Context, identity.Principal, identity.WorkspaceID, int64) (finance.Payable, []finance.PayablePayment, error)
 	PayableHistory(context.Context, identity.Principal, identity.WorkspaceID, int64) ([]finance.PayableRevision, error)
 	PayableCredits(context.Context, identity.Principal, identity.WorkspaceID, int64) ([]finance.PayableCredit, error)
+	CardPurchaseCredits(context.Context, identity.Principal, identity.WorkspaceID, int64) ([]finance.CardPurchaseCredit, error)
 	CreditPayable(context.Context, identity.Principal, identity.WorkspaceID, int64, finance.PayableCreditInput) (finance.Payable, error)
 	CorrectPayableCredit(context.Context, identity.Principal, identity.WorkspaceID, int64, int64, finance.PayableCreditCorrection) (finance.Payable, error)
 	CanCorrectReceivable(context.Context, identity.Principal, identity.WorkspaceID) (bool, error)
@@ -169,6 +170,7 @@ func (h *Handler) payableDetail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	cardPurchases := []cardPayablePurchaseView{}
+	cardCredits := []cardPurchaseCreditView{}
 	_, cardReadErr := h.identity.Authorize(r.Context(), session.UserID, workspace, "finance_accounts:read")
 	cardService, hasCardService := h.payables.(cardPayableService)
 	if hasCardService && cardReadErr == nil {
@@ -181,7 +183,17 @@ func (h *Handler) payableDetail(w http.ResponseWriter, r *http.Request) {
 			cardPurchases = append(cardPurchases, cardPayablePurchaseJSON(item, locale))
 		}
 	}
-	writeJSON(w, 200, map[string]any{"payable": payableJSON(p, locale), "payments": history, "credits": creditHistory, "cardPurchases": cardPurchases, "revisions": revisionHistory, "inventoryPurchase": p.InventoryPurchase && inventoryAuthorized, "canPay": payErr == nil && accountErr == nil, "canCardPurchase": hasCardService && cardReadErr == nil && payErr == nil && accountErr == nil, "canCredit": payErr == nil && (!p.InventoryPurchase || inventoryAuthorized), "canCorrect": canCorrect && correctionErr == nil, "locale": locale})
+	if cardReadErr == nil {
+		items, listErr := h.payables.CardPurchaseCredits(r.Context(), actor, workspace, id)
+		if listErr != nil {
+			h.financeError(w, r, listErr)
+			return
+		}
+		for _, item := range items {
+			cardCredits = append(cardCredits, cardPurchaseCreditJSON(item, locale))
+		}
+	}
+	writeJSON(w, 200, map[string]any{"payable": payableJSON(p, locale), "payments": history, "credits": creditHistory, "cardPurchases": cardPurchases, "cardCredits": cardCredits, "revisions": revisionHistory, "inventoryPurchase": p.InventoryPurchase && inventoryAuthorized, "canPay": payErr == nil && accountErr == nil, "canCardPurchase": hasCardService && cardReadErr == nil && payErr == nil && accountErr == nil, "canCredit": payErr == nil && (!p.InventoryPurchase || inventoryAuthorized), "canCorrect": canCorrect && correctionErr == nil, "locale": locale})
 }
 
 type payableRequest struct {

@@ -177,6 +177,51 @@ func (s *Service) exportCards(ctx context.Context, tx *sql.Tx, actor identity.Pr
 			return nil, 0, err
 		}
 	}
+	type creditExport struct {
+		ID          int64           `json:"id"`
+		CardID      int64           `json:"cardId"`
+		PurchaseID  int64           `json:"purchaseId"`
+		PayableID   int64           `json:"payableId"`
+		SupplierID  int64           `json:"supplierId"`
+		Reference   string          `json:"reference"`
+		AmountMinor int64           `json:"amountMinor,string"`
+		Currency    string          `json:"currency"`
+		EffectiveOn string          `json:"effectiveOn"`
+		Status      string          `json:"status"`
+		Reason      string          `json:"reason"`
+		CreatedBy   identity.UserID `json:"createdBy"`
+		CreatedAt   string          `json:"createdAt"`
+	}
+	credits := []creditExport{}
+	rows, err = tx.QueryContext(ctx, `SELECT id,card_id,purchase_id,payable_id,supplier_id,reference,amount_minor,currency,effective_on,status,reason,created_by,created_at FROM finance_card_payable_credits WHERE workspace_id=$1 ORDER BY id LIMIT $2`, workspace, limit-count)
+	if err != nil {
+		return nil, 0, err
+	}
+	for rows.Next() {
+		var credit creditExport
+		if err = rows.Scan(&credit.ID, &credit.CardID, &credit.PurchaseID, &credit.PayableID, &credit.SupplierID, &credit.Reference, &credit.AmountMinor, &credit.Currency, &credit.EffectiveOn, &credit.Status, &credit.Reason, &credit.CreatedBy, &credit.CreatedAt); err != nil {
+			rows.Close()
+			return nil, 0, err
+		}
+		credits = append(credits, credit)
+	}
+	if err = rows.Err(); err != nil {
+		rows.Close()
+		return nil, 0, err
+	}
+	if err = rows.Close(); err != nil {
+		return nil, 0, err
+	}
+	count += len(credits)
+	if count >= limit {
+		return nil, count, nil
+	}
+	for _, credit := range credits {
+		if err = s.payableRelatedAccess(ctx, tx, actor, workspace, credit.PayableID); err != nil {
+			return nil, 0, err
+		}
+	}
 	sections["financeCardPayablePurchases"] = purchases
+	sections["financeCardPayableCredits"] = credits
 	return sections, count, nil
 }

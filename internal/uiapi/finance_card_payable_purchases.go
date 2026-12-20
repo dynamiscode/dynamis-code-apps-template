@@ -22,18 +22,22 @@ type cardPayablePurchaseView struct {
 	CardID           string `json:"cardId"`
 	PayableID        string `json:"payableId"`
 	Amount           string `json:"amount"`
+	AmountMinor      string `json:"amountMinor"`
+	CreditableMinor  string `json:"creditableMinor"`
+	Creditable       string `json:"creditable"`
 	Currency         string `json:"currency"`
 	EffectiveOn      string `json:"effectiveOn"`
 	Reference        string `json:"reference"`
 	Reason           string `json:"reason"`
 	CreatedAt        string `json:"createdAt"`
 	Corrected        bool   `json:"corrected"`
+	HasCredits       bool   `json:"hasCredits"`
 	CorrectionOn     string `json:"correctionOn,omitempty"`
 	CorrectionReason string `json:"correctionReason,omitempty"`
 }
 
 func cardPayablePurchaseJSON(p finance.CardPayablePurchase, locale string) cardPayablePurchaseView {
-	return cardPayablePurchaseView{strconv.FormatInt(p.ID, 10), strconv.FormatInt(p.CardID, 10), strconv.FormatInt(p.PayableID, 10), strings.TrimPrefix(transactions.FormatAmount(p.AmountMinor, p.Currency, locale), p.Currency+" "), p.Currency, p.EffectiveOn, p.Reference, p.Reason, p.CreatedAt, p.Corrected, p.CorrectionOn, p.CorrectionReason}
+	return cardPayablePurchaseView{ID: strconv.FormatInt(p.ID, 10), CardID: strconv.FormatInt(p.CardID, 10), PayableID: strconv.FormatInt(p.PayableID, 10), Amount: strings.TrimPrefix(transactions.FormatAmount(p.AmountMinor, p.Currency, locale), p.Currency+" "), AmountMinor: strconv.FormatInt(p.AmountMinor, 10), CreditableMinor: strconv.FormatInt(p.CreditableMinor, 10), Creditable: strings.TrimPrefix(transactions.FormatAmount(p.CreditableMinor, p.Currency, locale), p.Currency+" "), Currency: p.Currency, EffectiveOn: p.EffectiveOn, Reference: p.Reference, Reason: p.Reason, CreatedAt: p.CreatedAt, Corrected: p.Corrected, HasCredits: p.HasCredits, CorrectionOn: p.CorrectionOn, CorrectionReason: p.CorrectionReason}
 }
 
 type cardPayableRequest struct {

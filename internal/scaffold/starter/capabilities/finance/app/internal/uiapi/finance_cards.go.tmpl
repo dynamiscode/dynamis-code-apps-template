@@ -155,6 +155,20 @@ func (h *Handler) financeCardDetail(w http.ResponseWriter, r *http.Request) {
 		}
 		result["cardPurchases"] = history
 	}
+	if cards, ok := h.payables.(interface {
+		ListCardPurchaseCredits(context.Context, identity.Principal, identity.WorkspaceID, int64) ([]finance.CardPurchaseCredit, error)
+	}); ok && payableReadErr == nil {
+		items, listErr := cards.ListCardPurchaseCredits(r.Context(), actor, workspace, id)
+		if listErr != nil {
+			h.financeError(w, r, listErr)
+			return
+		}
+		history := make([]cardPurchaseCreditView, 0, len(items))
+		for _, item := range items {
+			history = append(history, cardPurchaseCreditJSON(item, locale))
+		}
+		result["cardCredits"] = history
+	}
 	writeJSON(w, http.StatusOK, result)
 }
 

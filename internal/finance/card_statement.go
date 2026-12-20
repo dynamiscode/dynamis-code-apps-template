@@ -189,14 +189,14 @@ func (s *Service) cardStatement(ctx context.Context, actor identity.Principal, w
 		return CardStatementPreview{}, ErrInvalidInput
 	}
 	var stale bool
-	err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM finance_card_statements WHERE workspace_id=$1 AND card_id=$2 AND statement_on>$3 UNION ALL SELECT 1 FROM finance_card_corrections WHERE workspace_id=$1 AND card_id=$2 AND effective_on>$3 UNION ALL SELECT 1 FROM finance_card_payable_purchases WHERE workspace_id=$1 AND card_id=$2 AND effective_on>$3 UNION ALL SELECT 1 FROM finance_card_payments WHERE workspace_id=$1 AND card_id=$2 AND effective_on>$3 UNION ALL SELECT 1 FROM finance_card_statement_adjustments WHERE workspace_id=$1 AND card_id=$2 AND effective_on>$3)`, workspace, id, input.StatementOn).Scan(&stale)
+	err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM finance_card_statements WHERE workspace_id=$1 AND card_id=$2 AND statement_on>$3 UNION ALL SELECT 1 FROM finance_card_corrections WHERE workspace_id=$1 AND card_id=$2 AND effective_on>$3 UNION ALL SELECT 1 FROM finance_card_payable_purchases WHERE workspace_id=$1 AND card_id=$2 AND effective_on>$3 UNION ALL SELECT 1 FROM finance_card_payable_credits WHERE workspace_id=$1 AND card_id=$2 AND status='applied' AND effective_on>$3 UNION ALL SELECT 1 FROM finance_card_payments WHERE workspace_id=$1 AND card_id=$2 AND effective_on>$3 UNION ALL SELECT 1 FROM finance_card_statement_adjustments WHERE workspace_id=$1 AND card_id=$2 AND effective_on>$3)`, workspace, id, input.StatementOn).Scan(&stale)
 	if err != nil {
 		return CardStatementPreview{}, err
 	}
 	if stale {
 		return CardStatementPreview{}, ErrConflict
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT amount FROM (SELECT amount_minor AS amount FROM finance_card_corrections WHERE workspace_id=$1 AND card_id=$2 AND effective_on<=$3 UNION ALL SELECT CASE WHEN correction_of IS NULL THEN amount_minor ELSE -amount_minor END FROM finance_card_payable_purchases WHERE workspace_id=$1 AND card_id=$2 AND effective_on<=$3 UNION ALL SELECT -amount_minor FROM finance_card_payments WHERE workspace_id=$1 AND card_id=$2 AND effective_on<=$3 UNION ALL SELECT amount_minor FROM finance_card_statement_adjustments WHERE workspace_id=$1 AND card_id=$2 AND effective_on<=$3) events`, workspace, id, input.StatementOn)
+	rows, err := tx.QueryContext(ctx, `SELECT amount FROM (SELECT amount_minor AS amount FROM finance_card_corrections WHERE workspace_id=$1 AND card_id=$2 AND effective_on<=$3 UNION ALL SELECT CASE WHEN correction_of IS NULL THEN amount_minor ELSE -amount_minor END FROM finance_card_payable_purchases WHERE workspace_id=$1 AND card_id=$2 AND effective_on<=$3 UNION ALL SELECT -amount_minor FROM finance_card_payable_credits WHERE workspace_id=$1 AND card_id=$2 AND status='applied' AND effective_on<=$3 UNION ALL SELECT -amount_minor FROM finance_card_payments WHERE workspace_id=$1 AND card_id=$2 AND effective_on<=$3 UNION ALL SELECT amount_minor FROM finance_card_statement_adjustments WHERE workspace_id=$1 AND card_id=$2 AND effective_on<=$3) events`, workspace, id, input.StatementOn)
 	if err != nil {
 		return CardStatementPreview{}, err
 	}

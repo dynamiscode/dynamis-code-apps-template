@@ -5,7 +5,7 @@ import { SECURITY_HEADERS, checkOrigin, escapeHTML, hiddenField, parseWorkspaceP
 import type { PayableDetail } from './finance-payables'
 import type { FinanceCard } from './finance-cards'
 
-function amountMinor(input: string, scale: number, es: boolean): bigint | null {
+export function amountMinor(input: string, scale: number, es: boolean): bigint | null {
  const decimal = es ? ',' : '.'
  const group = es ? '.' : ','
  const parts = input.trim().split(decimal)
@@ -14,7 +14,7 @@ function amountMinor(input: string, scale: number, es: boolean): bigint | null {
  if (!(whole.includes(group) ? /^\d{1,3}(?:[.,]\d{3})+$/.test(whole) : /^\d+$/.test(whole))) return null
  return BigInt(whole.split(group).join('') + (parts[1] ?? '').padEnd(scale, '0'))
 }
-function formatMinor(amount: bigint, scale: number, es: boolean): string {
+export function formatMinor(amount: bigint, scale: number, es: boolean): string {
  const digits = amount.toString().padStart(scale + 1, '0')
  return scale ? `${digits.slice(0, -scale)}${es ? ',' : '.'}${digits.slice(-scale)}` : digits
 }
