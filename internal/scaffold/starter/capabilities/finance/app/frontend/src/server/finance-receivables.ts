@@ -42,7 +42,7 @@ export const handleCollectionForm = createServerOnlyFn(async (request: Request, 
  const pathname = `/workspaces/${encodeURIComponent(workspace)}/finance/receivables/${encodeURIComponent(id)}`
  const context = new URLSearchParams()
  const search = new URL(request.url).searchParams
- for (const key of ['asOf','clientId','engagementId','status','page','positionAsOf']) { const entry = search.get(key); if (entry) context.set(key, entry) }
+ for (const key of ['asOf','clientId','engagementId','status','page','positionAsOf','collectionAfter']) { const entry = search.get(key); if (entry) context.set(key, entry) }
  const path = `${pathname}${context.size ? `?${context}` : ''}`
  const headers = { ...SECURITY_HEADERS, 'Cache-Control': 'private, no-store' }
  const cookies = getCookies(); const session = cookies[sessionCookieName]
@@ -87,13 +87,13 @@ export const handleCollectionForm = createServerOnlyFn(async (request: Request, 
 })
 
 export const handleReceivableForm = createServerOnlyFn(async (request: Request, workspace: string, id?: string): Promise<Response> => {
- const workspaceId = parseWorkspaceParam(workspace, { safe: true }); const list = `/workspaces/${encodeURIComponent(workspace)}/finance/receivables`; const positionAsOf = new URL(request.url).searchParams.get('positionAsOf'); const path = `${id ? `${list}/${encodeURIComponent(id)}` : `${list}/new`}${positionAsOf ? `?${new URLSearchParams({positionAsOf})}` : ''}`; const headers = { ...SECURITY_HEADERS, 'Cache-Control': 'private, no-store' }
+ const workspaceId = parseWorkspaceParam(workspace, { safe: true }); const list = `/workspaces/${encodeURIComponent(workspace)}/finance/receivables`; const search = new URL(request.url).searchParams; const returnContext = new URLSearchParams(); for (const key of ['positionAsOf','collectionAfter']) { const entry = search.get(key); if (entry) returnContext.set(key,entry) }; const path = `${id ? `${list}/${encodeURIComponent(id)}` : `${list}/new`}${returnContext.size ? `?${returnContext}` : ''}`; const headers = { ...SECURITY_HEADERS, 'Cache-Control': 'private, no-store' }
  const cookies = getCookies(); const session = cookies[sessionCookieName]; const signedOut = requireSessionRedirect({ session, returnTo: path, headers }); if (signedOut) return signedOut
  if (workspaceId === null || !checkOrigin(request)) return new Response('Request denied.', {status:403,headers})
  let form: FormData; try { form = await request.formData() } catch { return new Response('Invalid request.', {status:400,headers}) }
  const value = (key: string) => { const v = form.get(key); return typeof v === 'string' ? v : '' }; const csrf = value('csrf'); if (!csrf || csrf !== cookies[csrfCookieName]) return new Response('Request denied.', {status:403,headers})
  const es = value('locale') === 'es'; const t = (en: string, spanish: string) => es ? spanish : en
- const context = new URLSearchParams(); for (const key of ['asOf','page','clientId','engagementId','status']) if (value(key === 'clientId' ? 'returnClientId' : key === 'engagementId' ? 'returnEngagementId' : key === 'status' ? 'returnStatus' : key)) context.set(key, value(key === 'clientId' ? 'returnClientId' : key === 'engagementId' ? 'returnEngagementId' : key === 'status' ? 'returnStatus' : key)); if (positionAsOf) context.set('positionAsOf', positionAsOf)
+ const context = new URLSearchParams(); for (const key of ['asOf','page','clientId','engagementId','status']) if (value(key === 'clientId' ? 'returnClientId' : key === 'engagementId' ? 'returnEngagementId' : key === 'status' ? 'returnStatus' : key)) context.set(key, value(key === 'clientId' ? 'returnClientId' : key === 'engagementId' ? 'returnEngagementId' : key === 'status' ? 'returnStatus' : key)); for (const [key,entry] of returnContext) context.set(key,entry)
  const body = { clientId: Number(value('clientId')), engagementId: value('engagementId') ? Number(value('engagementId')) : null, amount: value('amount'), currency: value('currency'), issueOn: value('issueOn'), dueOn: value('dueOn'), correctionOn: value('correctionOn'), reason: value('reason'), cancel: value('cancel') === '1', revision: Number(value('revision')), operationKey: value('operationKey') }
  const labels: Record<string,string> = {clientId:t('Client ID','ID de cliente'),engagementId:t('Engagement ID','ID de gestión'),amount:t('Amount','Importe'),currency:t('Currency','Moneda'),issueOn:t('Issue date','Fecha de emisión'),dueOn:t('Due date','Vencimiento'),correctionOn:t('Correction effective date','Fecha efectiva de corrección'),reason:t('Reason','Motivo'),cancel:t('Cancel receivable','Cancelar cuenta por cobrar')}
  const retry = (status: number, message: string, uncertain = false) => {

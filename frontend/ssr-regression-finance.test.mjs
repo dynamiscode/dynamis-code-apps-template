@@ -91,7 +91,7 @@ async function privateApi(context, origin, backend, workspace, path, method, bod
   return { status: response.status, text, json: () => JSON.parse(text) }
 }
 
-function receivableProxy(proxyPort, dropCorrection, denySupplier = { value: false }) {
+function receivableProxy(proxyPort, dropCorrection, denySupplier = { value: false }, providerFailure = { value: '' }) {
   let target
   const server = createServer((request, response) => {
     const pathname = new URL(request.url, 'http://proxy.invalid').pathname
@@ -109,6 +109,17 @@ function receivableProxy(proxyPort, dropCorrection, denySupplier = { value: fals
       headers: { ...request.headers, host: upstream.host },
     }, upstreamResponse => {
       const pathname = new URL(request.url, 'http://proxy.invalid').pathname
+      if (request.method === 'POST' && pathname.endsWith('/provider-collections') && upstreamResponse.statusCode === 201 && providerFailure.value) {
+        const failure = providerFailure.value
+        providerFailure.value = ''
+        upstreamResponse.resume()
+        if (failure === 'disconnect') response.destroy()
+        else {
+          response.writeHead(502, { 'content-type': 'text/plain' })
+          response.end('bad gateway')
+        }
+        return
+      }
       if (request.method === 'POST' && pathname.includes('/finance/receivables/') && upstreamResponse.statusCode === 200 && dropCorrection.value) {
         dropCorrection.value = false
         upstreamResponse.resume()
@@ -140,6 +151,122 @@ function receivableProxy(proxyPort, dropCorrection, denySupplier = { value: fals
 }
 
 for (const app of ['root', 'generated-finance']) {
+  test(`SSR collection history pagination and provider reviews ${app}`, { timeout: 900_000 }, async () => {
+    const proxyPort = await port()
+    const providerFailure = { value: '' }
+    const proxy = receivableProxy(proxyPort, { value: false }, { value: false }, providerFailure)
+    await new Promise(resolve => proxy.server.listen(proxyPort, '127.0.0.1', resolve))
+    try {
+      await appFixture(app, false, async (origin, db) => {
+      const workspace = workspaceId(db)
+      const now = new Date().toISOString()
+      const client = get(db, `INSERT INTO clients (workspace_id, display_name, version, created_at, updated_at) VALUES (?, 'History client', 1, ?, ?) RETURNING id`, workspace, now, now).id
+      const [context, page] = await openPage(390, 844)
+      try {
+        await signIn(page, origin)
+        await nativeMode(context, page, 'no-javascript', origin)
+        const base = `${origin}/workspaces/${workspace}/finance`
+        await createAccount(page, origin, workspace, { name: 'Cursor bank', amount: '100.00', date: '2020-01-01' })
+        await go(page, `${base}/receivables/new?clientId=${client}`)
+        await page.locator('#amount').fill('1000.00')
+        await page.locator('#currency').fill('USD')
+        await page.locator('#issue').fill('2020-01-01')
+        await page.locator('#reason').fill('Historical')
+        await page.locator('form:has(input[name="clientId"]) button[type="submit"]').click()
+        await wait(page, `document.body.textContent.includes('Receivable saved.')`, 'receivable creation failed')
+        const detail = page.url().split('?')[0]
+        const receivable = get(db, 'SELECT id FROM finance_receivables WHERE workspace_id = ? ORDER BY id DESC LIMIT 1', workspace).id
+        const user = get(db, 'SELECT id FROM users WHERE email = ?', owner).id
+        const fixture = new DatabaseSync(db)
+        try {
+          fixture.exec('PRAGMA busy_timeout = 5000; BEGIN')
+          fixture.prepare(`INSERT INTO finance_stripe_events(workspace_id,stripe_account_id,environment,event_id,event_type,object_type,object_id,event_created,received_at) VALUES(?, 'acct_synthetic', 'test', 'evt_synthetic', 'payment_intent.succeeded', 'payment_intent', 'pi_matched', '2021', '2021')`).run(workspace)
+          fixture.prepare(`INSERT INTO finance_stripe_object_reviews(workspace_id,stripe_account_id,environment,object_type,object_id,amount_minor,currency,provider_status,reconciliation_status,original_event_id,latest_event_id,created_at,updated_at) VALUES(?, 'acct_synthetic', 'test', 'payment_intent', 'pi_matched', 1, 'usd', 'succeeded', 'reviewed', 'evt_synthetic', 'evt_synthetic', '2021', '2021')`).run(workspace)
+          const insert = fixture.prepare(`INSERT INTO finance_provider_collections(id,workspace_id,receivable_id,amount_minor,currency,collected_on,provider,provider_account,provider_environment,provider_object_type,provider_reference,reason,operation_key,request_hash,created_by,created_at) VALUES(?,?,?,1,'USD','2021-01-01',?,?,?,?,?,'Historical',?,'synthetic',?,'2021')`)
+          for (let i = 1; i <= 101; i++) {
+            const stripe = i === 1 || i === 101
+            insert.run(9007199254740992n + BigInt(i), workspace, receivable, stripe ? 'stripe' : 'manual', stripe ? 'acct_synthetic' : '', stripe ? 'test' : '', stripe ? 'payment_intent' : '', i === 1 ? 'pi_matched' : i === 101 ? 'pi_unmatched' : `history-${i}`, `history-${i}`, user)
+          }
+          fixture.exec('COMMIT')
+        } finally {
+          fixture.close()
+        }
+        await go(page, detail)
+        await page.getByRole('link', { name: /View provider review · pi_matched/ }).click()
+        await wait(page, `document.body.textContent.includes('Provider status: succeeded; Review status: reviewed')`, 'matched provider review missing')
+        await go(page, page.url())
+        await wait(page, `document.body.textContent.includes('Provider status: succeeded; Review status: reviewed')`, 'copied matched review URL lost its review')
+        await page.getByRole('link', { name: 'More collection history' }).click()
+        await wait(page, `document.body.textContent.includes('pi_unmatched')`, 'next collection history page missing')
+        assert.doesNotMatch(await page.locator('body').innerText(), /pi_matched/)
+        await go(page, page.url())
+        await wait(page, `document.body.textContent.includes('pi_unmatched')`, 'copied history URL lost its cursor')
+        await page.getByRole('link', { name: /View provider review · pi_unmatched/ }).click()
+        await wait(page, `document.body.textContent.includes('No matching provider review.')`, 'unmatched provider review missing')
+        await go(page, page.url())
+        await wait(page, `document.body.textContent.includes('No matching provider review.')`, 'copied unmatched review URL lost its review')
+        await page.getByRole('link', { name: 'Identify a collection' }).click()
+        await page.getByRole('link', { name: 'Cancel and return to receivable' }).click()
+        await wait(page, `document.body.textContent.includes('pi_unmatched')`, 'collection history page lost across form navigation')
+        await page.getByRole('link', { name: 'Identify a collection' }).click()
+        await page.locator('input[name="amount"]').fill('1.00')
+        await page.locator('input[name="collectedOn"]').fill('2021-01-02')
+        await page.locator('input[name="reason"]').fill('Historical')
+        await page.locator('input[name="providerReference"]').fill('cancelled-review')
+        await page.getByRole('button', { name: 'Review collection' }).click()
+        await page.getByRole('link', { name: 'Cancel', exact: true }).click()
+        await wait(page, `document.body.textContent.includes('pi_unmatched')`, 'collection history page lost after reviewing a form')
+        await complete(page, 'collection history page did not finish loading')
+        await page.locator('#expectedOn').fill('2027-01-01')
+        await page.getByRole('button', { name: 'Save expected date' }).click()
+        await wait(page, `document.body.textContent.includes('Expected collection date saved.') && document.body.textContent.includes('pi_unmatched')`, 'collection history page lost after schedule update')
+        await page.locator('#amount').fill('1000.00')
+        await page.locator('#currency').fill('USD')
+        await page.locator('#correctionOn').fill('2021-02-01')
+        await page.locator('#reason').fill('Historical correction')
+        await page.getByRole('button', { name: 'Review correction' }).click()
+        await page.getByRole('link', { name: 'Return to receivable' }).click()
+        await wait(page, `document.body.textContent.includes('pi_unmatched')`, 'collection history page lost after correction review')
+        await page.getByRole('link', { name: 'Record receipt' }).click()
+        await page.getByRole('link', { name: 'Cursor bank (USD)' }).click()
+        await page.locator('input[name="amount"]').fill('1.00')
+        await page.locator('input[name="effectiveOn"]').fill('2021-02-01')
+        await page.locator('input[name="reason"]').fill('Historical receipt')
+        const method = await page.locator('select[name="paymentMethod"] option:not([disabled])').first().getAttribute('value')
+        assert.ok(method, 'fixture payment method missing')
+        await page.locator('select[name="paymentMethod"]').selectOption(method)
+        await page.getByRole('button', { name: 'Review receipt' }).click()
+        await page.getByRole('link', { name: 'Return to receivable' }).click()
+        await wait(page, `document.body.textContent.includes('pi_unmatched')`, 'collection history page lost after receipt review')
+        await page.getByRole('link', { name: 'First collection history page' }).click()
+        await wait(page, `document.body.textContent.includes('pi_matched')`, 'first collection history page missing')
+        assert.doesNotMatch(await page.locator('body').innerText(), /pi_unmatched/)
+        for (const failure of ['status', 'disconnect']) {
+          const reference = `uncertain-${failure}`
+          await page.getByRole('link', { name: 'Identify a collection' }).click()
+          await page.locator('input[name="amount"]').fill('1.00')
+          await page.locator('input[name="collectedOn"]').fill('2021-01-02')
+          await page.locator('input[name="reason"]').fill('Historical')
+          await page.locator('input[name="providerReference"]').fill(reference)
+          await page.getByRole('button', { name: 'Review collection' }).click()
+          providerFailure.value = failure
+          await page.getByRole('button', { name: 'Confirm', exact: true }).click()
+          await wait(page, `document.body.textContent.includes('Result unknown')`, 'ambiguous outcome not reported')
+          assert.match(await page.locator('body').innerText(), new RegExp(reference))
+          assert.match(await page.locator('body').innerText(), /Do not submit/)
+          assert.equal(await page.locator('form').count(), 0, 'ambiguous result offers a resubmission')
+          assert.equal(get(db, 'SELECT COUNT(*) AS n FROM finance_provider_collections WHERE workspace_id = ? AND provider_reference = ?', workspace, reference).n, 1)
+          await page.getByRole('link', { name: 'Return to receivable history' }).click()
+        }
+      } finally {
+        await context.close()
+      }
+      }, true, { env: { STRIPE_INTAKE_ENABLED: '1', ENCRYPTION_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=' }, wrapBackend: backend => { proxy.setTarget(backend); return proxy.url } })
+    } finally {
+      await proxy.close()
+    }
+  })
+
   test(`SSR cards native journey and authorization ${app}`, { timeout: 900_000 }, async () => {
     await appFixture(app, false, async (origin, db) => {
       const workspace = workspaceId(db)

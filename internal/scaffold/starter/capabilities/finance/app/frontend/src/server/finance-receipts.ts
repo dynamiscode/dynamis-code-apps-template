@@ -11,7 +11,7 @@ export const handleReceiptForm = createServerOnlyFn(async (request: Request, wor
  const pathname = `/workspaces/${encodeURIComponent(workspace)}/finance/receivables/${encodeURIComponent(id)}`
  const search = new URL(request.url).searchParams
  const context = new URLSearchParams()
- for (const key of ['asOf','clientId','engagementId','status','page']) { const entry = search.get(key); if (entry) context.set(key,entry) }
+ for (const key of ['asOf','clientId','engagementId','status','page','positionAsOf','collectionAfter']) { const entry = search.get(key); if (entry) context.set(key,entry) }
  const path = `${pathname}${context.size ? `?${context}` : ''}`
  const headers = { ...SECURITY_HEADERS, 'Cache-Control': 'private, no-store' }
  const cookies = getCookies(); const session = cookies[sessionCookieName]
