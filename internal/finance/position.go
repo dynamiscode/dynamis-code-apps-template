@@ -55,6 +55,7 @@ type PositionCurrency struct {
 	Accounts    PositionRow       `json:"accounts"`
 	Receivables PositionRow       `json:"receivables"`
 	Payables    PositionRow       `json:"payables"`
+	Cards       PositionRow       `json:"cards"`
 	Debts       PositionRow       `json:"debts"`
 	Expenses    []PositionExpense `json:"expenses"`
 }
@@ -258,6 +259,8 @@ func (s *Service) Report(ctx context.Context, actor identity.Principal, workspac
 			row = &g.Receivables
 		case "payable":
 			row = &g.Payables
+		case "card":
+			row = &g.Cards
 		case "debt":
 			row = &g.Debts
 		}
@@ -311,6 +314,65 @@ func (s *Service) Report(ctx context.Context, actor identity.Principal, workspac
 		}
 	}
 
+	rows, err = tx.QueryContext(ctx, `SELECT id,name,currency,opening_on,opening_amount_minor FROM finance_cards WHERE workspace_id=$1 AND opening_on<=$2 ORDER BY id`, workspace, asOf)
+	if err != nil {
+		return report, err
+	}
+	type positionCard struct {
+		id, amount           int64
+		name, currency, date string
+	}
+	var cards []positionCard
+	for rows.Next() {
+		var card positionCard
+		if err = rows.Scan(&card.id, &card.name, &card.currency, &card.date, &card.amount); err != nil {
+			rows.Close()
+			return report, err
+		}
+		cards = append(cards, card)
+	}
+	if err = rows.Err(); err != nil {
+		rows.Close()
+		return report, err
+	}
+	if err = rows.Close(); err != nil {
+		return report, err
+	}
+	for _, card := range cards {
+		if err = s.cardPurchaseReadAccess(ctx, tx, actor, workspace, card.id); err != nil {
+			return report, err
+		}
+		rows, err = tx.QueryContext(ctx, `SELECT amount FROM (SELECT amount_minor AS amount FROM finance_card_corrections WHERE workspace_id=$1 AND card_id=$2 AND effective_on<=$3 UNION ALL SELECT CASE WHEN correction_of IS NULL THEN amount_minor ELSE -amount_minor END FROM finance_card_payable_purchases WHERE workspace_id=$1 AND card_id=$2 AND effective_on<=$3) events`, workspace, card.id, asOf)
+		if err != nil {
+			return report, err
+		}
+		for rows.Next() {
+			var amount int64
+			if err = rows.Scan(&amount); err != nil {
+				rows.Close()
+				return report, err
+			}
+			card.amount, err = positionAdd(card.amount, amount)
+			if err != nil {
+				rows.Close()
+				return report, err
+			}
+		}
+		if err = rows.Err(); err != nil {
+			rows.Close()
+			return report, err
+		}
+		if err = rows.Close(); err != nil {
+			return report, err
+		}
+		if card.amount < 0 {
+			return report, ErrPositionUnresolved
+		}
+		if err = add(card.currency, "card", PositionSource{ID: strconv.FormatInt(card.id, 10), Name: card.name, Date: card.date, AmountMinor: card.amount}); err != nil {
+			return report, err
+		}
+	}
+
 	for _, q := range []struct{ kind, query string }{
 		{"receivable", `SELECT r.id,v.currency,v.amount_minor,v.issue_on,v.canceled,'','',(SELECT c.display_name FROM clients c WHERE c.workspace_id=r.workspace_id AND c.id=r.client_id) FROM finance_receivables r JOIN finance_receivable_revisions v ON v.workspace_id=r.workspace_id AND v.receivable_id=r.id AND v.revision=(SELECT x.revision FROM finance_receivable_revisions x WHERE x.workspace_id=r.workspace_id AND x.receivable_id=r.id AND (x.revision=1 OR x.correction_on<=$2) ORDER BY CASE WHEN x.revision=1 THEN '' ELSE x.correction_on END DESC,x.revision DESC LIMIT 1) WHERE r.workspace_id=$1 ORDER BY r.id`},
 		{"payable", `SELECT p.id,v.currency,v.amount_minor,v.effective_on,v.canceled,p.document_number,p.classification,(SELECT s.name FROM suppliers s WHERE s.workspace_id=p.workspace_id AND s.id=p.supplier_id) FROM finance_payables p JOIN finance_payable_revisions v ON v.workspace_id=p.workspace_id AND v.payable_id=p.id AND v.revision=(SELECT x.revision FROM finance_payable_revisions x WHERE x.workspace_id=p.workspace_id AND x.payable_id=p.id AND (x.revision=1 OR x.correction_on<=$2) ORDER BY CASE WHEN x.revision=1 THEN '' ELSE x.correction_on END DESC,x.revision DESC LIMIT 1) WHERE p.workspace_id=$1 ORDER BY p.id`},
@@ -348,7 +410,7 @@ func (s *Service) Report(ctx context.Context, actor identity.Principal, workspac
 			registered := o.amount
 			query := `SELECT amount_minor,FALSE FROM finance_receipt_allocations WHERE workspace_id=$1 AND receivable_id=$2 AND effective_on<=$3 UNION ALL SELECT amount_minor,FALSE FROM finance_provider_collections WHERE workspace_id=$1 AND receivable_id=$2 AND collected_on<=$3`
 			if q.kind == "payable" {
-				query = `SELECT CASE WHEN correction_of IS NULL THEN amount_minor ELSE -amount_minor END,FALSE FROM finance_payable_payments WHERE workspace_id=$1 AND payable_id=$2 AND effective_on<=$3 UNION ALL SELECT CASE WHEN correction_of IS NULL THEN amount_minor ELSE -amount_minor END,TRUE FROM finance_payable_credits WHERE workspace_id=$1 AND payable_id=$2 AND status='applied' AND effective_on<=$3`
+				query = `SELECT CASE WHEN correction_of IS NULL THEN amount_minor ELSE -amount_minor END,FALSE FROM finance_payable_payments WHERE workspace_id=$1 AND payable_id=$2 AND effective_on<=$3 UNION ALL SELECT CASE WHEN correction_of IS NULL THEN amount_minor ELSE -amount_minor END,TRUE FROM finance_payable_credits WHERE workspace_id=$1 AND payable_id=$2 AND status='applied' AND effective_on<=$3 UNION ALL SELECT CASE WHEN correction_of IS NULL THEN amount_minor ELSE -amount_minor END,FALSE FROM finance_card_payable_purchases WHERE workspace_id=$1 AND payable_id=$2 AND effective_on<=$3`
 			}
 			rows, err = tx.QueryContext(ctx, query, workspace, o.id, asOf)
 			if err != nil {

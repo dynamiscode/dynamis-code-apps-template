@@ -33,6 +33,7 @@ type purchaseLotExport struct {
 	UnitCostMinor int64           `json:"unitCostMinor,string"`
 	Currency      string          `json:"currency"`
 	EffectiveOn   string          `json:"effectiveOn"`
+	RecordedOrder int64           `json:"recordedOrder"`
 }
 
 func (s *Service) exportPurchases(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspace identity.WorkspaceID, sections map[string]any, count, limit int) (map[string]any, int, error) {
@@ -71,13 +72,13 @@ func (s *Service) exportPurchases(ctx context.Context, tx *sql.Tx, actor identit
 		return nil, count, nil
 	}
 	lots := []purchaseLotExport{}
-	rows, err = tx.QueryContext(ctx, `SELECT purchase_id,entry_id,quantity,unit_cost_minor,currency,effective_on FROM inventory_purchase_lots WHERE workspace_id=$1 ORDER BY purchase_id LIMIT $2`, workspace, limit-count)
+	rows, err = tx.QueryContext(ctx, `SELECT l.purchase_id,l.entry_id,l.quantity,l.unit_cost_minor,l.currency,l.effective_on,o.id FROM inventory_purchase_lots l JOIN inventory_cost_lot_order o ON o.workspace_id=l.workspace_id AND o.entry_id=l.entry_id AND o.source='purchase' AND o.source_id=l.purchase_id WHERE l.workspace_id=$1 ORDER BY l.purchase_id LIMIT $2`, workspace, limit-count)
 	if err != nil {
 		return nil, 0, err
 	}
 	for rows.Next() {
 		var v purchaseLotExport
-		if err := rows.Scan(&v.PurchaseID, &v.EntryID, &v.Quantity, &v.UnitCostMinor, &v.Currency, &v.EffectiveOn); err != nil {
+		if err := rows.Scan(&v.PurchaseID, &v.EntryID, &v.Quantity, &v.UnitCostMinor, &v.Currency, &v.EffectiveOn, &v.RecordedOrder); err != nil {
 			rows.Close()
 			return nil, 0, err
 		}
@@ -94,5 +95,5 @@ func (s *Service) exportPurchases(ctx context.Context, tx *sql.Tx, actor identit
 	}
 	sections["inventoryPurchases"] = purchases
 	sections["inventoryPurchaseLots"] = lots
-	return sections, count, nil
+	return s.exportCostLots(ctx, tx, actor, workspace, sections, count, limit)
 }

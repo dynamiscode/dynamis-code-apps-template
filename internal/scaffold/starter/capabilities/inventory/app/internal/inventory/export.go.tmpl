@@ -16,6 +16,14 @@ func (s *Service) ExportSection(ctx context.Context, tx *sql.Tx, actor identity.
 	} else if err != nil {
 		return nil, 0, err
 	}
+	// Unresolved provenance can disclose hidden source activity through stock movements.
+	var unresolved bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM inventory_cost_allocations WHERE workspace_id=$1) OR EXISTS(SELECT 1 FROM inventory_cost_returns WHERE workspace_id=$1)`, workspace).Scan(&unresolved); err != nil {
+		return nil, 0, err
+	}
+	if unresolved {
+		return nil, 0, identity.ErrForbidden
+	}
 	stocks := []Stock{}
 	movements := []struct {
 		ID          int64           `json:"id"`

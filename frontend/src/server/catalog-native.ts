@@ -1,6 +1,7 @@
 import { getCookies } from '@tanstack/react-start/server'
 import { handleStockMutation } from './stock-native'
 import { handlePurchaseMutation } from './purchase-native'
+import { handleCostLotMutation } from './cost-lot-native'
 import { fetchAuthed, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import { SECURITY_HEADERS, checkOrigin, escapeHTML, fetchRetryContext, hiddenField, localeFromForm, parseWorkspaceParam, requireSessionRedirect, retryPage } from './native-form'
 import type { WorkspaceCatalogContext } from './private-ui-types'
@@ -66,6 +67,7 @@ export async function handleCatalogMutation(request: Request, rawWorkspaceId: st
   const action = text('action')
   if (action.startsWith('stock-')) return handleStockMutation(request, rawWorkspaceId, form)
   if (action.startsWith('purchase-')) return handlePurchaseMutation(request, rawWorkspaceId, form)
+  if (action.startsWith('cost-lot-')) return handleCostLotMutation(request, rawWorkspaceId, form)
   if (!action) return handleCatalogCreate(request, rawWorkspaceId)
   const cookies = getCookies()
   const signedOut = requireSessionRedirect({ session: cookies[sessionCookieName], returnTo: page, headers })

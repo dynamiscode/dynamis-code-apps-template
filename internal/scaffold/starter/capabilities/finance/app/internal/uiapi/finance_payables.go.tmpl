@@ -111,6 +111,14 @@ func (h *Handler) payableDetail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	locale := txnLocale(h, r, session, workspace)
+	type revisionView struct {
+		finance.PayableRevision
+		Amount string `json:"amount"`
+	}
+	revisionHistory := make([]revisionView, 0, len(revisions))
+	for _, revision := range revisions {
+		revisionHistory = append(revisionHistory, revisionView{revision, transactions.FormatAmount(revision.AmountMinor, revision.Currency, locale)})
+	}
 	type creditView struct {
 		ID               string `json:"id"`
 		Reference        string `json:"reference"`
@@ -148,7 +156,20 @@ func (h *Handler) payableDetail(w http.ResponseWriter, r *http.Request) {
 		h.financeError(w, r, err)
 		return
 	}
-	writeJSON(w, 200, map[string]any{"payable": payableJSON(p, locale), "payments": history, "credits": creditHistory, "revisions": revisions, "canPay": payErr == nil && accountErr == nil, "canCredit": payErr == nil, "canCorrect": canCorrect && correctionErr == nil, "locale": locale})
+	cardPurchases := []cardPayablePurchaseView{}
+	_, cardReadErr := h.identity.Authorize(r.Context(), session.UserID, workspace, "finance_accounts:read")
+	cardService, hasCardService := h.payables.(cardPayableService)
+	if hasCardService && cardReadErr == nil {
+		items, listErr := cardService.ListPayableCardPurchases(r.Context(), actor, workspace, id)
+		if listErr != nil {
+			h.financeError(w, r, listErr)
+			return
+		}
+		for _, item := range items {
+			cardPurchases = append(cardPurchases, cardPayablePurchaseJSON(item, locale))
+		}
+	}
+	writeJSON(w, 200, map[string]any{"payable": payableJSON(p, locale), "payments": history, "credits": creditHistory, "cardPurchases": cardPurchases, "revisions": revisionHistory, "canPay": payErr == nil && accountErr == nil, "canCardPurchase": hasCardService && cardReadErr == nil && payErr == nil && accountErr == nil, "canCredit": payErr == nil, "canCorrect": canCorrect && correctionErr == nil, "locale": locale})
 }
 
 type payableRequest struct {

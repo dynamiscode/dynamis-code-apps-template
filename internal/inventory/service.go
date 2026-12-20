@@ -275,6 +275,13 @@ func (s *Service) enable(ctx context.Context, actor identity.Principal, workspac
 	if !errors.Is(err, sql.ErrNoRows) {
 		return Stock{}, err
 	}
+	var costOperation bool
+	if err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM inventory_cost_lot_revisions WHERE workspace_id=$1 AND operation_key=$2)`, workspace, in.OperationKey).Scan(&costOperation); err != nil {
+		return Stock{}, err
+	}
+	if costOperation {
+		return Stock{}, ErrConflict
+	}
 	if err = entryExists(ctx, tx, workspace, entry, true); err != nil {
 		return Stock{}, err
 	}
@@ -347,6 +354,13 @@ func (s *Service) adjust(ctx context.Context, actor identity.Principal, workspac
 	if !errors.Is(err, sql.ErrNoRows) {
 		return Stock{}, err
 	}
+	var costOperation bool
+	if err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM inventory_cost_lot_revisions WHERE workspace_id=$1 AND operation_key=$2)`, workspace, in.OperationKey).Scan(&costOperation); err != nil {
+		return Stock{}, err
+	}
+	if costOperation {
+		return Stock{}, ErrConflict
+	}
 	if err = entryExists(ctx, tx, workspace, entry, true); err != nil {
 		return Stock{}, err
 	}
@@ -378,7 +392,7 @@ func (s *Service) adjust(ctx context.Context, actor identity.Principal, workspac
 	}
 	if in.Quantity < 0 {
 		var costed bool
-		if err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM inventory_purchase_lots WHERE workspace_id=$1 AND entry_id=$2 AND effective_on<=$3)`, workspace, entry, in.EffectiveOn).Scan(&costed); err != nil {
+		if err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM inventory_purchase_lots WHERE workspace_id=$1 AND entry_id=$2 AND effective_on<=$3) OR EXISTS(SELECT 1 FROM inventory_cost_lots WHERE workspace_id=$1 AND entry_id=$2)`, workspace, entry, in.EffectiveOn).Scan(&costed); err != nil {
 			return Stock{}, err
 		}
 		if costed {

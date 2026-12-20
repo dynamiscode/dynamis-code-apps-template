@@ -5,6 +5,7 @@ import { sessionMiddleware } from './middleware'
 export type StockView = {
   canEnable: boolean
   canAdjust: boolean
+  uncostedQuantity?: number
   canPurchase: boolean
   canReadPurchases: boolean
   purchases: { id: string; quantity: number; unitCostMinor: string; currency: string; currencyDecimals: number; effectiveOn: string; supplierId: string; supplierName: string; reference: string; payableId: string; accountId: string; accountMovementId: string }[]
@@ -20,5 +21,15 @@ export const loadStock = createServerFn({ method: 'GET' }).middleware([sessionMi
     })
     if (response.status === 403 || response.status === 404) return null
     if (!response.ok) throw new Error('Unable to load stock')
-    return response.json() as Promise<StockView>
+    const view: StockView = await response.json()
+    if (view.stock && view.canAdjust) {
+      const costs = await fetchAuthed(context, {
+        path: `/_internal/ui/v1/workspaces/${data.workspaceId}/catalog/${encodeURIComponent(data.entryId)}/stock/cost-lots`, method: 'GET',
+      }).catch(() => null)
+      if (costs?.ok) {
+        const result: unknown = await costs.json().catch(() => null)
+        if (result && typeof result === 'object' && 'uncostedQuantity' in result && typeof result.uncostedQuantity === 'number' && Number.isSafeInteger(result.uncostedQuantity) && result.uncostedQuantity >= 0) view.uncostedQuantity = result.uncostedQuantity
+      }
+    }
+    return view
   })

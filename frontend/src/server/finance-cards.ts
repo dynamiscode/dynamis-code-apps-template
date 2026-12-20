@@ -6,9 +6,9 @@ import { clearSessionCookies } from './session'
 import { csrfCookieName, fetchAuthed, loadAuthedGet, sessionCookieName } from './private-ui'
 import { SECURITY_HEADERS, checkOrigin, escapeHTML, hiddenField, parseWorkspaceParam, requireSessionRedirect, retryPage } from './native-form'
 
-export type FinanceCard = { id: string; name: string; currency: string; openingOn: string; openingAmount: string; openingReference: string; openingReason: string; createdAt: string; revision: number; evidenceAvailable?: boolean }
+export type FinanceCard = { id: string; name: string; currency: string; openingOn: string; openingAmount: string; currentLiability: string; liabilityAsOf: string; openingReference: string; openingReason: string; createdAt: string; revision: number; evidenceAvailable?: boolean }
 type CardList = { cards: FinanceCard[]; canCreate: boolean; locale: string }
-type CardDetail = { card: FinanceCard; corrections: { id: string; amount: string; effectiveOn: string; reason: string; createdAt: string }[]; canCorrect: boolean; locale: string }
+type CardDetail = { card: FinanceCard; corrections: { id: string; amount: string; effectiveOn: string; reason: string; createdAt: string }[]; cardPurchases?: { id: string; payableId: string; reference: string; amount: string; currency: string; effectiveOn: string; corrected: boolean; correctionOn?: string; correctionReason?: string }[]; canCorrect: boolean; locale: string }
 const base = (workspace: number) => `/_internal/ui/v1/workspaces/${workspace}/finance/cards`
 
 export const loadCardList = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])

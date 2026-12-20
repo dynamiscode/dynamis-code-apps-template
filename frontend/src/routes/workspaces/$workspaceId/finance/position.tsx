@@ -40,6 +40,7 @@ function PositionPage() {
     { key: 'accounts', title: t('Account balances', 'Saldos de cuentas'), path: 'accounts' },
     { key: 'receivables', title: t('Open receivables', 'Cuentas por cobrar abiertas'), path: 'receivables' },
     { key: 'payables', title: t('Open payables', 'Cuentas por pagar abiertas'), path: 'payables' },
+    { key: 'cards', title: t('Card liabilities', 'Deudas de tarjetas'), path: 'cards' },
     { key: 'debts', title: t('Principal outstanding', 'Principal pendiente'), path: 'debts' },
   ] as const
   return <div className="space-y-6">

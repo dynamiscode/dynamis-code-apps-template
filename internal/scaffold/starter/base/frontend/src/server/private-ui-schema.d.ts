@@ -4,6 +4,54 @@
  */
 
 export interface paths {
+    "/workspaces/{workspaceId}/finance/payables/{payableId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getFinancePayable"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/finance/payables/{payableId}/card-purchases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createFinancePayableCardPurchase"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/finance/payables/{payableId}/card-purchases/{purchaseId}/corrections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["correctFinancePayableCardPurchase"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{workspaceId}/finance/cards": {
         parameters: {
             query?: never;
@@ -1315,6 +1363,38 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["updateWorkspaceCatalogEntry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/catalog/{entryId}/stock/cost-lots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getInventoryCostLots"];
+        put?: never;
+        post: operations["recordInventoryCostLot"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/catalog/{entryId}/stock/cost-lots/{lotId}/corrections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["correctInventoryCostLot"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4554,6 +4634,180 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        InventoryLotSourceInput: {
+            /** Format: int64 */
+            movementId: number;
+            /** Format: int64 */
+            quantity: number;
+        };
+        InventoryCostSource: {
+            /** Format: int64 */
+            movementId: number;
+            kind: string;
+            /** Format: date */
+            effectiveOn: string;
+            reason: string;
+            /** Format: int64 */
+            quantity: number;
+            /** Format: int64 */
+            availableQuantity: number;
+        };
+        InventoryCostLot: {
+            /** Format: int64 */
+            id: number;
+            entryId: string;
+            /** Format: int64 */
+            quantity: number;
+            /** @description Exact integer minor units. */
+            unitCostMinor: string;
+            currency: string;
+            /** Format: date */
+            acquiredOn: string;
+            reference: string;
+            reason: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** @description Public file ID when accessible, otherwise empty. */
+            evidenceFileId: string;
+            /** @description Omitted when no evidence is attached; otherwise whether the evidence is accessible. */
+            evidenceAvailable?: boolean;
+            /** @description Explicit allocations; empty or null means source attribution is unresolved. */
+            sources: components["schemas"]["InventoryLotSourceInput"][] | null;
+        };
+        InventoryCostLots: {
+            /** Format: int64 */
+            uncostedQuantity: number;
+            stock: {
+                entryId: string;
+                unit: string;
+                /** Format: int64 */
+                quantity: number;
+                /** Format: int64 */
+                threshold: number | null;
+                /** Format: int64 */
+                revision: number;
+            };
+            lots: components["schemas"]["InventoryCostLot"][];
+            sources: components["schemas"]["InventoryCostSource"][] | null;
+        };
+        InventoryCostLotInput: {
+            /** Format: int64 */
+            quantity: number;
+            unitCost: string;
+            currency: string;
+            locale?: string;
+            /** Format: date */
+            acquiredOn: string;
+            reason?: string;
+            reference?: string;
+            operationKey: string;
+            evidenceFileId?: string;
+            attested?: boolean;
+            /** Format: int64 */
+            expectedRevision: number;
+            sources: components["schemas"]["InventoryLotSourceInput"][];
+        };
+        InventoryCostLotCorrectionInput: {
+            /** Format: int64 */
+            quantity: number;
+            unitCost: string;
+            currency: string;
+            locale?: string;
+            /** Format: date */
+            acquiredOn: string;
+            /** Format: date */
+            effectiveOn: string;
+            reason: string;
+            reference?: string;
+            operationKey: string;
+            evidenceFileId?: string;
+            attested?: boolean;
+            /** Format: int64 */
+            expectedRevision: number;
+            sources: components["schemas"]["InventoryLotSourceInput"][];
+        };
+        FinancePayableCardPurchase: {
+            id: string;
+            cardId: string;
+            payableId: string;
+            amount: string;
+            currency: string;
+            /** Format: date */
+            effectiveOn: string;
+            reference: string;
+            reason: string;
+            createdAt: string;
+            corrected: boolean;
+            /** Format: date */
+            correctionOn?: string;
+            correctionReason?: string;
+        };
+        FinancePayableDetail: {
+            payable: {
+                id: string;
+                supplierId: string;
+                categoryId: string;
+                amount: string;
+                outstanding: string;
+                outstandingMinor: string;
+                currency: string;
+                /** Format: date */
+                effectiveOn: string;
+                /** Format: date */
+                dueOn: string;
+                documentNumber: string;
+                classification: string;
+                status: string;
+                /** Format: int64 */
+                revision: number;
+            };
+            payments: {
+                id: string;
+                accountId: string;
+                amount: string;
+                /** Format: date */
+                effectiveOn: string;
+                corrected: boolean;
+                reason: string;
+                createdAt: string;
+            }[];
+            credits: {
+                id: string;
+                reference: string;
+                amount: string;
+                currency: string;
+                /** Format: date */
+                effectiveOn: string;
+                status: string;
+                createdAt: string;
+                corrected: boolean;
+                /** Format: date */
+                correctionOn?: string;
+                correctionReason?: string;
+            }[];
+            cardPurchases: components["schemas"]["FinancePayableCardPurchase"][];
+            revisions: {
+                /** Format: int64 */
+                revision: number;
+                amount: string;
+                amountMinor: string;
+                currency: string;
+                /** Format: date */
+                effectiveOn: string;
+                /** Format: date */
+                correctionOn: string | null;
+                /** Format: date */
+                dueOn: string;
+                canceled: boolean;
+                reason: string;
+                createdAt: string;
+            }[];
+            canPay: boolean;
+            canCardPurchase: boolean;
+            canCredit: boolean;
+            canCorrect: boolean;
+            locale: string;
+        };
         FinanceCard: {
             id: string;
             name: string;
@@ -4563,6 +4817,9 @@ export interface components {
             openingAmount: string;
             openingReference: string;
             openingReason: string;
+            currentLiability: string;
+            /** Format: date */
+            liabilityAsOf: string;
             evidenceAvailable?: boolean;
             createdAt: string;
             /** Format: int64 */
@@ -5896,6 +6153,7 @@ export interface components {
                 /** @description Decimal places from the workspace currency configuration. */
                 decimals: number;
                 accounts: components["schemas"]["FinancePositionRow"];
+                cards: components["schemas"]["FinancePositionRow"];
                 receivables: components["schemas"]["FinancePositionRow"];
                 payables: components["schemas"]["FinancePositionRow"];
                 debts: components["schemas"]["FinancePositionRow"];
@@ -8329,6 +8587,132 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    getFinancePayable: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                payableId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Payable and history */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinancePayableDetail"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    createFinancePayableCardPurchase: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                payableId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    cardId: string;
+                    amount: string;
+                    currency: string;
+                    /** Format: date */
+                    effectiveOn: string;
+                    reference: string;
+                    reason: string;
+                    operationKey: string;
+                    expectedOutstandingMinor: string;
+                    /** Format: int64 */
+                    expectedCardRevision: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Card purchase recorded */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                    };
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    correctFinancePayableCardPurchase: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                payableId: string;
+                purchaseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: date */
+                    effectiveOn: string;
+                    reason: string;
+                    operationKey: string;
+                    expectedOutstandingMinor: string;
+                    /** Format: int64 */
+                    expectedCardRevision: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Card purchase corrected */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                    };
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
     listFinanceCards: {
         parameters: {
             query?: never;
@@ -8420,7 +8804,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Card and corrections */
+            /** @description Card, corrections, and authorized purchase history */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -8429,6 +8813,7 @@ export interface operations {
                     "application/json": {
                         card: components["schemas"]["FinanceCard"];
                         corrections: components["schemas"]["FinanceCardCorrection"][];
+                        cardPurchases?: components["schemas"]["FinancePayableCardPurchase"][];
                         canCorrect: boolean;
                         locale: string;
                     };
@@ -11216,6 +11601,109 @@ export interface operations {
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getInventoryCostLots: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: string;
+                entryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cost lots and uncosted stock */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InventoryCostLots"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    recordInventoryCostLot: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: string;
+                entryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InventoryCostLotInput"];
+            };
+        };
+        responses: {
+            /** @description Cost lot recorded */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InventoryCostLot"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    correctInventoryCostLot: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: string;
+                entryId: string;
+                lotId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InventoryCostLotCorrectionInput"];
+            };
+        };
+        responses: {
+            /** @description Cost lot corrected */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InventoryCostLot"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
         };

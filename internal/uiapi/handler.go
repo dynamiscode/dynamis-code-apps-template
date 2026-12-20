@@ -344,6 +344,8 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/finance/payables", h.createPayable)
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/finance/payables/{payableId}", h.payableDetail)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/finance/payables/{payableId}/payments", h.payPayable)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/finance/payables/{payableId}/card-purchases", h.purchasePayableWithCard)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/finance/payables/{payableId}/card-purchases/{purchaseId}/corrections", h.correctCardPayablePurchase)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/finance/payables/{payableId}/credits", h.creditPayable)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/finance/payables/{payableId}/credits/{creditId}/corrections", h.correctPayableCredit)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/finance/payables/{payableId}/payments/{paymentId}/corrections", h.correctPayablePayment)
@@ -407,6 +409,11 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/catalog/{entryId}/stock", h.inventoryStock)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/catalog/{entryId}/stock/enable", h.inventoryEnable)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/catalog/{entryId}/stock/adjustments", h.inventoryAdjust)
+		if _, ok := h.inventory.(inventoryCostService); ok {
+			mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/catalog/{entryId}/stock/cost-lots", h.inventoryCostLots)
+			mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/catalog/{entryId}/stock/cost-lots", h.recordInventoryCostLot)
+			mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/catalog/{entryId}/stock/cost-lots/{lotId}/corrections", h.correctInventoryCostLot)
+		}
 	}
 	if h.purchases != nil {
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/catalog/{entryId}/purchases", h.createInventoryPurchase)

@@ -149,7 +149,7 @@ func (s *Service) purchase(ctx context.Context, actor identity.Principal, worksp
 		return Purchase{}, ErrConflict
 	}
 	var used bool
-	if err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM inventory_movements WHERE workspace_id=$1 AND operation_key=$2) OR EXISTS(SELECT 1 FROM finance_account_movements WHERE workspace_id=$1 AND operation_key=$2)`, workspace, in.OperationKey).Scan(&used); err != nil {
+	if err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM inventory_movements WHERE workspace_id=$1 AND operation_key=$2) OR EXISTS(SELECT 1 FROM finance_account_movements WHERE workspace_id=$1 AND operation_key=$2) OR EXISTS(SELECT 1 FROM inventory_cost_lot_revisions WHERE workspace_id=$1 AND operation_key=$2)`, workspace, in.OperationKey).Scan(&used); err != nil {
 		return Purchase{}, err
 	}
 	if used {
@@ -190,6 +190,9 @@ func (s *Service) purchase(ctx context.Context, actor identity.Principal, worksp
 		return Purchase{}, err
 	}
 	if _, err = tx.ExecContext(ctx, `INSERT INTO inventory_purchase_lots(workspace_id,purchase_id,entry_id,quantity,unit_cost_minor,currency,effective_on) VALUES($1,$2,$3,$4,$5,$6,$7)`, workspace, purchaseID, entry, in.Quantity, unitCost, in.Currency, in.EffectiveOn); err != nil {
+		return Purchase{}, err
+	}
+	if _, err = tx.ExecContext(ctx, `INSERT INTO inventory_cost_lot_order(workspace_id,entry_id,source,source_id) VALUES($1,$2,'purchase',$3)`, workspace, entry, purchaseID); err != nil {
 		return Purchase{}, err
 	}
 	p := Purchase{ID: purchaseID, EntryID: entry, SupplierID: in.SupplierID, Quantity: in.Quantity, UnitCostMinor: unitCost, TotalMinor: unitCost * in.Quantity, Currency: in.Currency, EffectiveOn: in.EffectiveOn, DueOn: in.DueOn, Reference: in.Reference, PayableID: payableID, AccountMovementID: accountMovementID, Stock: v}

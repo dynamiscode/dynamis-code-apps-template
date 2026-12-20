@@ -18,7 +18,8 @@ import (
 type Card struct {
 	ID                                                                    int64
 	Name, Currency, OpeningOn, OpeningReference, OpeningReason, CreatedAt string
-	OpeningAmountMinor, Revision                                          int64
+	LiabilityAsOf                                                         string
+	OpeningAmountMinor, CurrentLiabilityMinor, Revision                   int64
 	EvidenceAvailable                                                     *bool
 }
 
@@ -56,7 +57,7 @@ func cardCorrectionCalculation(ctx context.Context, tx *sql.Tx, workspace identi
 	if card.Revision != input.Revision {
 		return CardCorrectionPreview{}, ErrConflict
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT amount_minor,effective_on FROM finance_card_corrections WHERE workspace_id=$1 AND card_id=$2 ORDER BY effective_on,id`, workspace, card.ID)
+	rows, err := tx.QueryContext(ctx, `SELECT amount,effective_on FROM (SELECT amount_minor AS amount,effective_on FROM finance_card_corrections WHERE workspace_id=$1 AND card_id=$2 UNION ALL SELECT CASE WHEN correction_of IS NULL THEN amount_minor ELSE -amount_minor END,effective_on FROM finance_card_payable_purchases WHERE workspace_id=$1 AND card_id=$2) events ORDER BY effective_on`, workspace, card.ID)
 	if err != nil {
 		return CardCorrectionPreview{}, err
 	}
@@ -103,6 +104,9 @@ func (s *Service) PreviewCardCorrection(ctx context.Context, actor identity.Prin
 		return CardCorrectionPreview{}, err
 	}
 	if err := s.cardEvidence(ctx, tx, actor, workspace, file); err != nil && !errors.Is(err, identity.ErrNotFound) {
+		return CardCorrectionPreview{}, err
+	}
+	if err := s.setCardLiability(ctx, tx, actor, workspace, &card); err != nil {
 		return CardCorrectionPreview{}, err
 	}
 	amount, err := transactions.ParseAmount(input.Amount, card.Currency, input.Locale)
@@ -245,6 +249,9 @@ func (s *Service) ListCards(ctx context.Context, actor identity.Principal, works
 		if err := s.setCardEvidenceStatus(ctx, tx, actor, workspace, &cards[i], file); err != nil {
 			return nil, err
 		}
+		if err := s.setCardLiability(ctx, tx, actor, workspace, &cards[i]); err != nil {
+			return nil, err
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		return nil, err
@@ -266,6 +273,9 @@ func (s *Service) GetCard(ctx context.Context, actor identity.Principal, workspa
 		return Card{}, nil, err
 	}
 	if err := s.setCardEvidenceStatus(ctx, tx, actor, workspace, &card, file); err != nil {
+		return Card{}, nil, err
+	}
+	if err := s.setCardLiability(ctx, tx, actor, workspace, &card); err != nil {
 		return Card{}, nil, err
 	}
 	rows, err := tx.QueryContext(ctx, `SELECT id,amount_minor,effective_on,reason,created_at FROM finance_card_corrections WHERE workspace_id=$1 AND card_id=$2 ORDER BY effective_on,id`, workspace, id)
@@ -413,6 +423,9 @@ func (s *Service) correctCard(ctx context.Context, actor identity.Principal, wor
 		return err
 	}
 	if err := s.cardEvidence(ctx, tx, actor, workspace, file); err != nil && !errors.Is(err, identity.ErrNotFound) {
+		return err
+	}
+	if err := s.setCardLiability(ctx, tx, actor, workspace, &card); err != nil {
 		return err
 	}
 	amount, err := transactions.ParseAmount(input.Amount, card.Currency, input.Locale)

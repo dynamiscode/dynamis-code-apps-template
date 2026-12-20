@@ -24,6 +24,8 @@ type financeCardView struct {
 	Currency          string `json:"currency"`
 	OpeningOn         string `json:"openingOn"`
 	OpeningAmount     string `json:"openingAmount"`
+	CurrentLiability  string `json:"currentLiability"`
+	LiabilityAsOf     string `json:"liabilityAsOf"`
 	OpeningReference  string `json:"openingReference"`
 	OpeningReason     string `json:"openingReason"`
 	EvidenceAvailable *bool  `json:"evidenceAvailable,omitempty"`
@@ -32,7 +34,7 @@ type financeCardView struct {
 }
 
 func cardView(card finance.Card, locale string) financeCardView {
-	return financeCardView{ID: strconv.FormatInt(card.ID, 10), Name: card.Name, Currency: card.Currency, OpeningOn: card.OpeningOn, OpeningAmount: transactions.FormatAmount(card.OpeningAmountMinor, card.Currency, locale), OpeningReference: card.OpeningReference, OpeningReason: card.OpeningReason, EvidenceAvailable: card.EvidenceAvailable, CreatedAt: card.CreatedAt, Revision: card.Revision}
+	return financeCardView{ID: strconv.FormatInt(card.ID, 10), Name: card.Name, Currency: card.Currency, OpeningOn: card.OpeningOn, OpeningAmount: transactions.FormatAmount(card.OpeningAmountMinor, card.Currency, locale), CurrentLiability: transactions.FormatAmount(card.CurrentLiabilityMinor, card.Currency, locale), LiabilityAsOf: card.LiabilityAsOf, OpeningReference: card.OpeningReference, OpeningReason: card.OpeningReason, EvidenceAvailable: card.EvidenceAvailable, CreatedAt: card.CreatedAt, Revision: card.Revision}
 }
 
 func (h *Handler) financeCardsContext(w http.ResponseWriter, r *http.Request) {
@@ -93,7 +95,23 @@ func (h *Handler) financeCardDetail(w http.ResponseWriter, r *http.Request) {
 	}
 	_, updateErr := h.identity.Authorize(r.Context(), session.UserID, workspace, "finance_accounts:update")
 	canCorrect := updateErr == nil && (actor.Role == identity.Owner || actor.Role == identity.Admin)
-	writeJSON(w, http.StatusOK, map[string]any{"card": cardView(card, locale), "corrections": views, "canCorrect": canCorrect, "locale": locale})
+	result := map[string]any{"card": cardView(card, locale), "corrections": views, "canCorrect": canCorrect, "locale": locale}
+	_, payableReadErr := h.identity.Authorize(r.Context(), session.UserID, workspace, "payables:read")
+	if purchases, ok := h.payables.(interface {
+		ListCardPayablePurchases(context.Context, identity.Principal, identity.WorkspaceID, int64) ([]finance.CardPayablePurchase, error)
+	}); ok && payableReadErr == nil {
+		items, listErr := purchases.ListCardPayablePurchases(r.Context(), actor, workspace, id)
+		if listErr != nil {
+			h.financeError(w, r, listErr)
+			return
+		}
+		history := make([]cardPayablePurchaseView, 0, len(items))
+		for _, item := range items {
+			history = append(history, cardPayablePurchaseJSON(item, locale))
+		}
+		result["cardPurchases"] = history
+	}
+	writeJSON(w, http.StatusOK, result)
 }
 
 type financeCardCreateRequest struct {

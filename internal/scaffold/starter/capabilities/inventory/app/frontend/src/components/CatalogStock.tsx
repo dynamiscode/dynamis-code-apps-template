@@ -27,6 +27,7 @@ export function CatalogStock({ view, entryId, archived, csrf, locale, basePath, 
     {saved ? <p role="status">{labels.saved}</p> : null}
     {!stock ? <p>{labels.untracked}</p> : <>
       <p>{labels.quantity}: <strong>{stock.quantity} {stock.unit}</strong></p>
+      {view.uncostedQuantity !== undefined ? <p>{es ? 'Unidades sin costo' : 'Uncosted units'}: <strong>{view.uncostedQuantity} {stock.unit}</strong></p> : null}
       {stock.quantity === 0 ? <p>{labels.zero}</p> : null}
       {stock.threshold !== null && stock.quantity <= stock.threshold ? <p>{labels.low}</p> : null}
     </>}
@@ -41,6 +42,9 @@ export function CatalogStock({ view, entryId, archived, csrf, locale, basePath, 
         <button type="submit" className={buttonVariants({ className: 'min-h-11 w-fit' })}>{labels.enable}</button>
       </form>
     </details> : null}
+    {stock && view.uncostedQuantity !== undefined && !archived ? <form method="post" action={basePath} className="mt-3">
+      {fields}<button name="action" value="cost-lot-start" className={buttonVariants({ variant: 'secondary', className: 'min-h-11 w-fit' })}>{es ? 'Gestionar costos de existencias' : 'Manage stock costs'}</button>
+    </form> : null}
     {stock && view.canPurchase && !archived ? <form method="post" action={basePath} className="mt-3">
       {fields}<button name="action" value="purchase-start" className={buttonVariants({ variant: 'secondary', className: 'min-h-11 w-fit' })}>{es ? 'Registrar compra' : 'Record purchase'}</button>
     </form> : null}

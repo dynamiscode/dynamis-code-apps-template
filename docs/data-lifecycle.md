@@ -43,6 +43,8 @@ means the complete encrypted database backup described in
 | webhooks / `webhook_deliveries` | IDs, webhook/event references, event type, bounded payload, attempt/status/timestamps, HTTP status, redacted error category (internal; payload personal) | Durable at-least-once Client event delivery and bounded delivery history | Pending rows remain until delivery settles; delivered/failed rows retained 365 days and pruned by maintenance; excluded from export; cascade on webhook deletion. |
 | webhooks / `webhook_events` | Integer key (short ID for `eventId` and `Webhook-Id`), workspace, event type, creation time (internal) | Shared event identity for one Client change across its deliveries | Removed by maintenance once no delivery references it (after the delivery history window); excluded from export; cascade on workspace deletion. |
 | catalog / `catalog_entries` and `catalog_prices` | workspace, name, optional duration, name/duration revision, archive marker; price mode, decimal amount, currency, variant and optional eligibility (internal/user content) | Active workspace catalog; revision prevents stale entry edits | Workspace lifetime or deletion of an unused entry; workspace and entry deletion cascade. Included in database backups and authorized workspace export. Owners and admins can edit entries and edit or remove price rows. |
+| inventory / `inventory_cost_lots`, `inventory_cost_lot_revisions`, `inventory_cost_lot_order`, `inventory_cost_lot_sources` | Workspace, catalog item, source movements and attributed quantities, exact unit cost and currency, acquisition date, recorded order, evidence reference, reason, attestation, optional file reference, actor and timestamps (financial user content and internal data); operation keys, request hashes and replay snapshots (internal) | Supported costs, explicit source attribution and retained corrections for existing uncosted stock | Workspace lifetime. Owners and administrators record and correct supported costs; corrections affecting consumed units are blocked. Authorized bounded exports include lot records, revision history and source attribution, but exclude operation keys, request hashes and replay snapshots. File bytes require a separate backup. |
+| inventory / `inventory_cost_allocations`, `inventory_cost_returns` | Workspace, stock movement and source references, allocated or returned quantities, dates, exact cost and currency snapshots, and original allocation links (financial user content and internal data) | Retained per-lot consumption and return provenance | Workspace lifetime. Return history references the original allocation and does not erase it. Workspace export fails closed when these records exist until the related financial-record authorization contract is implemented; DCS-450 and DCS-477 must add authorized export and preserve the existing limits before enabling those workflows. |
 | catalog / `catalog_entry_revision_seeds` | entry numeric key and last name/duration revision (internal metadata) | Prevent stale edits after a deleted SQLite entry ID is reused | Retained after entry or workspace deletion for the database lifetime; contains no workspace ID or entry content. Included in backups, excluded from workspace export. |
 | reply sources / `reply_sources`, `reply_source_approvals` | workspace, source content, catalog references and revisions, archive state, approval snapshot, actor and timestamp (user content/internal) | Owner/admin review of sources for optional reply drafts | Workspace lifetime; workspace deletion cascades. Authorized bounded exports include source content and approval history. Approval does not transmit content or enable AI. |
 | scheduling / `scheduling_resources`, `scheduling_working_hours`, `workspaces.time_zone` | workspace, resource name, optional member user, weekly local time ranges and IANA time zone (internal/user content) | Workspace bookable resources and shared time zone | Workspace lifetime; workspace deletion cascades and membership or account removal clears the user link. Included in database backups and authorized workspace export. Owners and admins can edit. |
@@ -156,6 +158,24 @@ enabled it also includes `clients`, `clientTimeline`, `clientFields`, `clientFie
 stage, client, quote, assignee, and agreement references. Action snapshots include nullable owner and actor user short IDs; stage history includes actor user short IDs, including IDs retained after account deletion. Authorized exports also include workspace currencies, scheduling records, and, when enabled, catalog and transaction records and permitted file-reference metadata. File bytes are excluded and require a separate backup. If required related-record access cannot be proved, the export is denied rather than returning partial relationships. Custom values are keyed by field short ID. Defaults
 limit the export to 1,000 records and 4 MiB. Over-limit exports fail with `409 export-limit`; no server-side
 download copy remains.
+
+Inventory consumption and returns cannot yet be exported. Their provenance
+records identify stock movements and lots, but do not identify the financial
+records that caused those movements. An owner or administrator's inventory
+access does not prove access to a related sale, consumption, or return record.
+The export is therefore denied if this workspace contains any such provenance.
+
+Before DCS-450 or DCS-477 enables these operations, it must atomically record
+the type and identity of each related source record and establish its
+record-level read authorization. Export must check every related record,
+including each returned allocation and its original source, in the same
+workspace snapshot; unknown, missing, cross-workspace, or inaccessible sources
+must fail closed without exposing their identifiers. Include authorized
+allocations, returns, exact cost and currency snapshots, and their source
+references within the existing record and byte limits. Test authorized and
+denied readers, mixed-access and missing sources, other workspaces, returns,
+and limit handling on SQLite and PostgreSQL. Do not grant a new permission
+implicitly or treat an inventory role as proof of financial-record access.
 
 Private assistant conversations and all associated messages, run events, tool
 activity, approvals, delegations, provider credentials and deletion tombstones

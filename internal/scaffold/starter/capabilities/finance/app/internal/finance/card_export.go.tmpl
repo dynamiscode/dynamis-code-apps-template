@@ -106,5 +106,57 @@ func (s *Service) exportCards(ctx context.Context, tx *sql.Tx, actor identity.Pr
 	}
 	sections["financeCards"] = cards
 	sections["financeCardCorrections"] = corrections
+	if err := s.payableAccess(ctx, tx, actor, workspace, "payables:read"); errors.Is(err, identity.ErrForbidden) {
+		return sections, count, nil
+	} else if err != nil {
+		return nil, 0, err
+	}
+	type purchaseExport struct {
+		ID           int64           `json:"id"`
+		CardID       int64           `json:"cardId"`
+		PayableID    int64           `json:"payableId"`
+		AmountMinor  int64           `json:"amountMinor,string"`
+		Currency     string          `json:"currency"`
+		EffectiveOn  string          `json:"effectiveOn"`
+		Reference    string          `json:"reference"`
+		Reason       string          `json:"reason"`
+		CreatedAt    string          `json:"createdAt"`
+		CorrectionOf *int64          `json:"correctionOf,omitempty"`
+		CreatedBy    identity.UserID `json:"createdBy"`
+	}
+	purchases := []purchaseExport{}
+	rows, err = tx.QueryContext(ctx, `SELECT id,card_id,payable_id,amount_minor,currency,effective_on,reference,correction_of,reason,created_by,created_at FROM finance_card_payable_purchases WHERE workspace_id=$1 ORDER BY id LIMIT $2`, workspace, limit-count)
+	if err != nil {
+		return nil, 0, err
+	}
+	for rows.Next() {
+		var purchase purchaseExport
+		var correction sql.NullInt64
+		if err = rows.Scan(&purchase.ID, &purchase.CardID, &purchase.PayableID, &purchase.AmountMinor, &purchase.Currency, &purchase.EffectiveOn, &purchase.Reference, &correction, &purchase.Reason, &purchase.CreatedBy, &purchase.CreatedAt); err != nil {
+			rows.Close()
+			return nil, 0, err
+		}
+		if correction.Valid {
+			purchase.CorrectionOf = &correction.Int64
+		}
+		purchases = append(purchases, purchase)
+	}
+	if err = rows.Err(); err != nil {
+		rows.Close()
+		return nil, 0, err
+	}
+	if err = rows.Close(); err != nil {
+		return nil, 0, err
+	}
+	count += len(purchases)
+	if count >= limit {
+		return nil, count, nil
+	}
+	for _, purchase := range purchases {
+		if err = s.payableRelatedAccess(ctx, tx, actor, workspace, purchase.PayableID); err != nil {
+			return nil, 0, err
+		}
+	}
+	sections["financeCardPayablePurchases"] = purchases
 	return sections, count, nil
 }

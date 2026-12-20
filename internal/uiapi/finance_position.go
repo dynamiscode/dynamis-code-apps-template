@@ -55,6 +55,7 @@ func (h *Handler) financePositionReport(w http.ResponseWriter, r *http.Request) 
 		Accounts    row                       `json:"accounts"`
 		Receivables row                       `json:"receivables"`
 		Payables    row                       `json:"payables"`
+		Cards       row                       `json:"cards"`
 		Debts       row                       `json:"debts"`
 		Expenses    []finance.PositionExpense `json:"expenses"`
 	}
@@ -71,7 +72,7 @@ func (h *Handler) financePositionReport(w http.ResponseWriter, r *http.Request) 
 		if expenses == nil {
 			expenses = []finance.PositionExpense{}
 		}
-		currencies = append(currencies, currency{Currency: item.Currency, Decimals: item.Decimals, Accounts: format(item.Accounts, item.Currency), Receivables: format(item.Receivables, item.Currency), Payables: format(item.Payables, item.Currency), Debts: format(item.Debts, item.Currency), Expenses: expenses})
+		currencies = append(currencies, currency{Currency: item.Currency, Decimals: item.Decimals, Accounts: format(item.Accounts, item.Currency), Receivables: format(item.Receivables, item.Currency), Payables: format(item.Payables, item.Currency), Cards: format(item.Cards, item.Currency), Debts: format(item.Debts, item.Currency), Expenses: expenses})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"asOf": report.AsOf, "currencies": currencies, "locale": locale})
 }
