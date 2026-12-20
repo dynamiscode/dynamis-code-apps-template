@@ -316,6 +316,8 @@ func compose(shared *base.Services, slot *handlerSlot, cfg config.RootConfig) er
 			"POST /_internal/ui/v1/workspaces/{workspaceId}/stripe",
 			"POST /_internal/ui/v1/workspaces/{workspaceId}/stripe/disconnect",
 			"POST /_internal/ui/v1/workspaces/{workspaceId}/stripe/reviews/{reviewId}/reconcile",
+			"POST /_internal/ui/v1/workspaces/{workspaceId}/stripe/reviews/{reviewId}/match",
+			"POST /_internal/ui/v1/workspaces/{workspaceId}/stripe/review-evidence",
 		} {
 			mux.Handle(pattern, stripeUI)
 		}

@@ -4735,6 +4735,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspaceId}/stripe/review-evidence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Record independently verified provider link evidence. Does not create a financial settlement or fetch provider data. */
+        post: operations["attestStripeReviewEvidence"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/stripe/reviews/{reviewId}/match": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Match verified received Stripe evidence to a receivable atomically. No Stripe write or fetch is performed. */
+        post: operations["matchStripeReview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{workspaceId}/stripe/reviews/{reviewId}/reconcile": {
         parameters: {
             query?: never;
@@ -8088,16 +8122,51 @@ export interface components {
             /** @constant */
             ok: true;
         };
+        StripeReviewEvidenceRequest: {
+            accountId: string;
+            /** @enum {string} */
+            environment: "test" | "live";
+            /** @enum {string} */
+            objectType: "refund" | "dispute";
+            objectId: string;
+            eventId: string;
+            paymentIntentId: string;
+            evidenceReference: string;
+            reason: string;
+            operationKey: string;
+            /** @constant */
+            attested: true;
+        };
         StripeReconcileRequest: {
             note: string;
             /** @enum {string} */
             status: "reviewed" | "unmatched" | "unknown";
         };
+        StripeMatchReviewRequest: {
+            receivableId: string;
+            amount: string;
+            currency: string;
+            collectedOn: string;
+            reason: string;
+            operationKey: string;
+            latestEventId: string;
+            expectedOutstandingMinor: string;
+        };
+        StripeMatchReviewResponse: {
+            id: string;
+        };
         StripeReview: {
+            alreadyLinked: boolean;
+            reconciliationRequired: boolean;
+            linkedReceivableId: string | null;
             /** Format: int64 */
             amountMinor: number | null;
             chargeId: string;
             currency: string;
+            environment: string;
+            /** Format: date-time */
+            eventCreated: string;
+            stripeAccountId: string;
             /** Format: int64 */
             id: number;
             latestEventId: string;
@@ -8117,6 +8186,7 @@ export interface components {
             hasNext: boolean;
             page: number;
             reviews: components["schemas"]["StripeReview"][];
+            unresolvedProviderRecords: boolean;
         };
         TOTPCompleteRequest: {
             challenge: string;
@@ -20071,6 +20141,76 @@ export interface operations {
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
+        };
+    };
+    attestStripeReviewEvidence: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StripeReviewEvidenceRequest"];
+            };
+        };
+        responses: {
+            /** @description Evidence recorded */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StripeMutationResponse"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    matchStripeReview: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                reviewId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StripeMatchReviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Provider collection identified */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StripeMatchReviewResponse"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
     reconcileStripeReview: {

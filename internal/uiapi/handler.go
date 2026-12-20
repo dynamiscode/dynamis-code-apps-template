@@ -405,6 +405,8 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/stripe", h.stripeConnect)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/stripe/disconnect", h.stripeDisconnect)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/stripe/reviews/{reviewId}/reconcile", h.stripeReconcile)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/stripe/reviews/{reviewId}/match", h.stripeMatchReview)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/stripe/review-evidence", h.stripeReviewEvidence)
 	}
 	if h.suppliers != nil {
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/finance/suppliers", h.suppliersContext)

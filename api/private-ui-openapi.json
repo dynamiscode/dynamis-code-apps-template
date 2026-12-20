@@ -11250,6 +11250,22 @@
         ],
         "type": "object"
       },
+      "StripeReviewEvidenceRequest": {
+        "type": "object",
+        "properties": {
+          "accountId": { "type": "string" },
+          "environment": { "type": "string", "enum": ["test", "live"] },
+          "objectType": { "type": "string", "enum": ["refund", "dispute"] },
+          "objectId": { "type": "string" },
+          "eventId": { "type": "string" },
+          "paymentIntentId": { "type": "string" },
+          "evidenceReference": { "type": "string" },
+          "reason": { "type": "string" },
+          "operationKey": { "type": "string" },
+          "attested": { "const": true }
+        },
+        "required": ["accountId", "environment", "objectType", "objectId", "eventId", "paymentIntentId", "evidenceReference", "reason", "operationKey", "attested"]
+      },
       "StripeReconcileRequest": {
         "properties": {
           "note": {
@@ -11271,8 +11287,38 @@
         ],
         "type": "object"
       },
+      "StripeMatchReviewRequest": {
+        "type": "object",
+        "properties": {
+          "receivableId": { "type": "string" },
+          "amount": { "type": "string" },
+          "currency": { "type": "string" },
+          "collectedOn": { "type": "string" },
+          "reason": { "type": "string" },
+          "operationKey": { "type": "string" },
+          "latestEventId": { "type": "string" },
+          "expectedOutstandingMinor": { "type": "string" }
+        },
+        "required": ["receivableId", "amount", "currency", "collectedOn", "reason", "operationKey", "latestEventId", "expectedOutstandingMinor"]
+      },
+      "StripeMatchReviewResponse": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" }
+        },
+        "required": ["id"]
+      },
       "StripeReview": {
         "properties": {
+          "alreadyLinked": {
+            "type": "boolean"
+          },
+          "reconciliationRequired": {
+            "type": "boolean"
+          },
+          "linkedReceivableId": {
+            "type": ["string", "null"]
+          },
           "amountMinor": {
             "format": "int64",
             "type": [
@@ -11284,6 +11330,16 @@
             "type": "string"
           },
           "currency": {
+            "type": "string"
+          },
+          "environment": {
+            "type": "string"
+          },
+          "eventCreated": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "stripeAccountId": {
             "type": "string"
           },
           "id": {
@@ -11321,13 +11377,19 @@
           "objectId",
           "amountMinor",
           "currency",
+          "environment",
+          "eventCreated",
+          "stripeAccountId",
           "paymentIntentId",
           "chargeId",
           "providerStatus",
           "reconciliationStatus",
           "originalEventId",
           "latestEventId",
-          "reviewNote"
+          "reviewNote",
+          "alreadyLinked",
+          "reconciliationRequired",
+          "linkedReceivableId"
         ],
         "type": "object"
       },
@@ -11358,6 +11420,9 @@
               "$ref": "#/components/schemas/StripeReview"
             },
             "type": "array"
+          },
+          "unresolvedProviderRecords": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -11367,7 +11432,8 @@
           "canRead",
           "canReconcile",
           "page",
-          "hasNext"
+          "hasNext",
+          "unresolvedProviderRecords"
         ],
         "type": "object"
       },
@@ -35611,6 +35677,72 @@
             "ServiceCredential": [],
             "SessionCookie": []
           }
+        ]
+      }
+    },
+    "/workspaces/{workspaceId}/stripe/review-evidence": {
+      "post": {
+        "description": "Record independently verified provider link evidence. Does not create a financial settlement or fetch provider data.",
+        "operationId": "attestStripeReviewEvidence",
+        "parameters": [
+          { "in": "path", "name": "workspaceId", "required": true, "schema": { "minimum": 1, "type": "integer" } },
+          { "in": "header", "name": "Origin", "required": true, "schema": { "type": "string" } },
+          { "in": "header", "name": "X-CSRF-Token", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/StripeReviewEvidenceRequest" } } },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Evidence recorded",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/StripeMutationResponse" } } }
+          },
+          "400": { "$ref": "#/components/responses/Problem" },
+          "401": { "$ref": "#/components/responses/Problem" },
+          "403": { "$ref": "#/components/responses/Problem" },
+          "503": { "$ref": "#/components/responses/Problem" }
+        },
+        "security": [{ "ServiceCredential": [], "SessionCookie": [] }]
+      }
+    },
+    "/workspaces/{workspaceId}/stripe/reviews/{reviewId}/match": {
+      "post": {
+        "description": "Match verified received Stripe evidence to a receivable atomically. No Stripe write or fetch is performed.",
+        "operationId": "matchStripeReview",
+        "parameters": [
+          { "in": "path", "name": "workspaceId", "required": true, "schema": { "minimum": 1, "type": "integer" } },
+          { "in": "path", "name": "reviewId", "required": true, "schema": { "minimum": 1, "type": "integer" } },
+          { "in": "header", "name": "Origin", "required": true, "schema": { "type": "string" } },
+          { "in": "header", "name": "X-CSRF-Token", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/StripeMatchReviewRequest" }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Provider collection identified",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/StripeMatchReviewResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/Problem" },
+          "401": { "$ref": "#/components/responses/Problem" },
+          "403": { "$ref": "#/components/responses/Problem" },
+          "404": { "$ref": "#/components/responses/Problem" },
+          "409": { "$ref": "#/components/responses/Problem" },
+          "422": { "$ref": "#/components/responses/Problem" },
+          "503": { "$ref": "#/components/responses/Problem" }
+        },
+        "security": [
+          { "ServiceCredential": [], "SessionCookie": [] }
         ]
       }
     },

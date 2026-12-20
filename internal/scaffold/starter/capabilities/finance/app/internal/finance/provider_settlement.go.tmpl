@@ -17,6 +17,8 @@ import (
 type ProviderCollectionInput struct {
 	ReceivableID                                                                                                                                       ReceivableID
 	Amount, Currency, Locale, CollectedOn, Provider, ProviderAccount, ProviderEnvironment, ProviderObjectType, ProviderReference, Reason, OperationKey string
+	ExpectedStripeEventID string `json:"-"`
+	ExpectedOutstandingMinor string `json:"-"`
 }
 type ProviderCollection struct {
 	ID                     int64           `json:"id,string"`
@@ -168,9 +170,48 @@ func retryProvider[T any](ctx context.Context, f func() (T, error)) (T, error) {
 	}
 }
 func (s *Service) IdentifyProviderCollection(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, input ProviderCollectionInput) (ProviderCollection, error) {
-	return retryProvider(ctx, func() (ProviderCollection, error) { return s.identifyProviderCollection(ctx, actor, workspace, input) })
+	return retryProvider(ctx, func() (ProviderCollection, error) { return s.identifyProviderCollection(ctx, actor, workspace, input, 0) })
 }
-func (s *Service) identifyProviderCollection(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, input ProviderCollectionInput) (ProviderCollection, error) {
+
+func (s *StripeService) MatchReview(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, reviewID int64, input ProviderCollectionInput) (ProviderCollection, error) {
+	return retryProvider(ctx, func() (ProviderCollection, error) {
+		return s.matchReview(ctx, actor, workspace, reviewID, input)
+	})
+}
+
+func (s *StripeService) matchReview(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, reviewID int64, input ProviderCollectionInput) (ProviderCollection, error) {
+	if reviewID <= 0 || input.ExpectedStripeEventID == "" || !validText(input.ExpectedStripeEventID, 200) {
+		return ProviderCollection{}, ErrInvalidInput
+	}
+	if expected, err := strconv.ParseInt(input.ExpectedOutstandingMinor, 10, 64); err != nil || expected < 0 {
+		return ProviderCollection{}, ErrInvalidInput
+	}
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
+	if err != nil {
+		return ProviderCollection{}, err
+	}
+	defer tx.Rollback()
+	if err = s.finance.providerAccess(ctx, tx, actor, workspace, true); err != nil {
+		return ProviderCollection{}, err
+	}
+	if err = s.reviewRelatedAccess(ctx, tx, actor, workspace, reviewID); err != nil {
+		return ProviderCollection{}, stripeReviewError(err)
+	}
+	err = tx.QueryRowContext(ctx, `SELECT stripe_account_id,environment,object_type,object_id FROM finance_stripe_object_reviews WHERE workspace_id=$1 AND id=$2`, workspace, reviewID).Scan(&input.ProviderAccount, &input.ProviderEnvironment, &input.ProviderObjectType, &input.ProviderReference)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ProviderCollection{}, identity.ErrNotFound
+	}
+	if err != nil {
+		return ProviderCollection{}, err
+	}
+	if err = tx.Commit(); err != nil {
+		return ProviderCollection{}, err
+	}
+	input.Provider = "stripe"
+	return s.finance.identifyProviderCollection(ctx, actor, workspace, input, reviewID)
+}
+
+func (s *Service) identifyProviderCollection(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, input ProviderCollectionInput, reviewID int64) (ProviderCollection, error) {
 	input.Provider = strings.ToLower(strings.TrimSpace(input.Provider))
 	input.ProviderReference = strings.TrimSpace(input.ProviderReference)
 	input.ProviderAccount = strings.TrimSpace(input.ProviderAccount)
@@ -194,6 +235,17 @@ func (s *Service) identifyProviderCollection(ctx context.Context, actor identity
 	hash, err := receiptHash(input)
 	if err != nil {
 		return ProviderCollection{}, err
+	}
+	if reviewID != 0 {
+		hash, err = receiptHash(struct {
+			Input ProviderCollectionInput
+			ReviewID int64
+			EventID string
+			Outstanding string
+		}{input, reviewID, input.ExpectedStripeEventID, input.ExpectedOutstandingMinor})
+		if err != nil {
+			return ProviderCollection{}, err
+		}
 	}
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil {
@@ -236,6 +288,26 @@ func (s *Service) identifyProviderCollection(ctx context.Context, actor identity
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
 		return ProviderCollection{}, err
+	}
+	if reviewID != 0 {
+		now := stripeNow()
+		result, e := tx.ExecContext(ctx, `UPDATE finance_stripe_object_reviews SET reconciliation_status='reviewed',review_note=$1,reviewed_by=$2,reviewed_at=$3,updated_at=$3 WHERE workspace_id=$4 AND id=$5 AND stripe_account_id=$6 AND environment=$7 AND object_type=$8 AND object_id=$9 AND latest_event_id=$10`, input.Reason, actor.UserID, now, workspace, reviewID, input.ProviderAccount, input.ProviderEnvironment, input.ProviderObjectType, input.ProviderReference, input.ExpectedStripeEventID)
+		if e != nil {
+			return ProviderCollection{}, e
+		}
+		n, e := result.RowsAffected()
+		if e != nil {
+			return ProviderCollection{}, e
+		}
+		if n != 1 {
+			return ProviderCollection{}, ErrConflict
+		}
+		if e = (&StripeService{finance: s}).reviewRelatedAccess(ctx, tx, actor, workspace, reviewID); e != nil {
+			return ProviderCollection{}, stripeReviewError(e)
+		}
+		if _, e = tx.ExecContext(ctx, `INSERT INTO finance_stripe_review_history (workspace_id,review_id,reconciliation_status,note,reviewed_by,reviewed_at) VALUES ($1,$2,'reviewed',$3,$4,$5)`, workspace, reviewID, input.Reason, actor.UserID, now); e != nil {
+			return ProviderCollection{}, e
+		}
 	}
 	if err = requireStripeCollectionEvidence(ctx, tx, workspace, input.ReceivableID); err != nil {
 		return ProviderCollection{}, err
@@ -294,7 +366,7 @@ func (s *Service) identifyProviderCollection(ctx context.Context, actor identity
 	if err != nil {
 		return ProviderCollection{}, err
 	}
-	if amount > outstanding {
+	if amount > outstanding || reviewID != 0 && strconv.FormatInt(outstanding, 10) != input.ExpectedOutstandingMinor {
 		return ProviderCollection{}, ErrConflict
 	}
 	now := time.Now().UTC()

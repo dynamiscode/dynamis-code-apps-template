@@ -36,18 +36,24 @@ type StripeConnection struct {
 	Active        bool   `json:"active"`
 }
 type StripeReview struct {
-	ID                   int64  `json:"id"`
-	ObjectType           string `json:"objectType"`
-	ObjectID             string `json:"objectId"`
-	AmountMinor          *int64 `json:"amountMinor"`
-	Currency             string `json:"currency"`
-	PaymentIntentID      string `json:"paymentIntentId"`
-	ChargeID             string `json:"chargeId"`
-	ProviderStatus       string `json:"providerStatus"`
-	ReconciliationStatus string `json:"reconciliationStatus"`
-	OriginalEventID      string `json:"originalEventId"`
-	LatestEventID        string `json:"latestEventId"`
-	ReviewNote           string `json:"reviewNote"`
+	ID                     int64         `json:"id"`
+	StripeAccountID        string        `json:"stripeAccountId"`
+	Environment            string        `json:"environment"`
+	EventCreated           string        `json:"eventCreated"`
+	ObjectType             string        `json:"objectType"`
+	ObjectID               string        `json:"objectId"`
+	AmountMinor            *int64        `json:"amountMinor"`
+	Currency               string        `json:"currency"`
+	PaymentIntentID        string        `json:"paymentIntentId"`
+	ChargeID               string        `json:"chargeId"`
+	ProviderStatus         string        `json:"providerStatus"`
+	ReconciliationStatus   string        `json:"reconciliationStatus"`
+	OriginalEventID        string        `json:"originalEventId"`
+	LatestEventID          string        `json:"latestEventId"`
+	ReviewNote             string        `json:"reviewNote"`
+	AlreadyLinked          bool          `json:"alreadyLinked"`
+	ReconciliationRequired bool          `json:"reconciliationRequired"`
+	LinkedReceivableID     *ReceivableID `json:"linkedReceivableId"`
 }
 
 func NewStripeService(db *sql.DB, auth *identity.Service, keys *secretbox.Keyring) *StripeService {
@@ -218,23 +224,56 @@ func (s *StripeService) Reviews(ctx context.Context, actor identity.Principal, w
 	if err = s.finance.authorize(ctx, tx, actor, workspace, "finance_accounts:read"); err != nil {
 		return nil, err
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT id,object_type,object_id,amount_minor,COALESCE(currency,''),COALESCE(payment_intent_id,''),COALESCE(charge_id,''),provider_status,reconciliation_status,original_event_id,latest_event_id,review_note FROM finance_stripe_object_reviews WHERE workspace_id=$1 ORDER BY id DESC LIMIT 51 OFFSET $2`, workspace, (page-1)*50)
-	if err != nil {
-		return nil, err
-	}
 	items := []StripeReview{}
-	for rows.Next() {
-		var r StripeReview
-		if err = rows.Scan(&r.ID, &r.ObjectType, &r.ObjectID, &r.AmountMinor, &r.Currency, &r.PaymentIntentID, &r.ChargeID, &r.ProviderStatus, &r.ReconciliationStatus, &r.OriginalEventID, &r.LatestEventID, &r.ReviewNote); err != nil {
-			rows.Close()
+	var lastID int64
+	visible := 0
+	for len(items) < 51 {
+		rows, err := tx.QueryContext(ctx, `SELECT r.id,r.stripe_account_id,r.environment,e.event_created,r.object_type,r.object_id,CASE WHEN r.object_type='payment_intent' THEN e.received_amount_minor ELSE r.amount_minor END,COALESCE(r.currency,''),COALESCE(r.payment_intent_id,''),COALESCE(r.charge_id,''),r.provider_status,r.reconciliation_status,r.original_event_id,r.latest_event_id,r.review_note FROM finance_stripe_object_reviews r JOIN finance_stripe_events e ON e.workspace_id=r.workspace_id AND e.stripe_account_id=r.stripe_account_id AND e.environment=r.environment AND e.event_id=r.latest_event_id WHERE r.workspace_id=$1 AND ($2=0 OR r.id<$2) ORDER BY r.id DESC LIMIT 100`, workspace, lastID)
+		if err != nil {
 			return nil, err
 		}
-		items = append(items, r)
-	}
-	err = rows.Err()
-	rows.Close()
-	if err != nil {
-		return nil, err
+		batch := []StripeReview{}
+		for rows.Next() {
+			var r StripeReview
+			if err = rows.Scan(&r.ID, &r.StripeAccountID, &r.Environment, &r.EventCreated, &r.ObjectType, &r.ObjectID, &r.AmountMinor, &r.Currency, &r.PaymentIntentID, &r.ChargeID, &r.ProviderStatus, &r.ReconciliationStatus, &r.OriginalEventID, &r.LatestEventID, &r.ReviewNote); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			batch = append(batch, r)
+		}
+		err = rows.Err()
+		rows.Close()
+		if err != nil {
+			return nil, err
+		}
+		for _, r := range batch {
+			lastID = r.ID
+			err = s.reviewRelatedAccess(ctx, tx, actor, workspace, r.ID)
+			if errors.Is(err, identity.ErrNotFound) || errors.Is(err, errStripeUnresolved) {
+				continue
+			}
+			if err != nil {
+				return nil, err
+			}
+			r.LinkedReceivableID, r.ReconciliationRequired, err = s.reviewCollectionState(ctx, tx, workspace, r.ID)
+			if err != nil {
+				return nil, err
+			}
+			r.AlreadyLinked = r.LinkedReceivableID != nil
+			if r.AlreadyLinked && !r.ReconciliationRequired && r.ReconciliationStatus == "reviewed" {
+				continue
+			}
+			visible++
+			if visible > (page-1)*50 {
+				items = append(items, r)
+				if len(items) == 51 {
+					break
+				}
+			}
+		}
+		if len(batch) < 100 {
+			break
+		}
 	}
 	if err = tx.Commit(); err != nil {
 		return nil, err
@@ -242,6 +281,13 @@ func (s *StripeService) Reviews(ctx context.Context, actor identity.Principal, w
 	return items, nil
 }
 func (s *StripeService) Reconcile(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, reviewID int64, status, note string) error {
+	_, err := retryProvider(ctx, func() (struct{}, error) {
+		return struct{}{}, s.reconcile(ctx, actor, workspace, reviewID, status, note)
+	})
+	return err
+}
+
+func (s *StripeService) reconcile(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, reviewID int64, status, note string) error {
 	if reviewID <= 0 || (status != "reviewed" && status != "unmatched" && status != "unknown") || !validText(note, 1000) {
 		return ErrStripeInvalid
 	}
@@ -250,8 +296,19 @@ func (s *StripeService) Reconcile(ctx context.Context, actor identity.Principal,
 		return err
 	}
 	defer tx.Rollback()
-	if err = s.finance.authorize(ctx, tx, actor, workspace, "finance_accounts:update"); err != nil {
+	if err = s.finance.providerAccess(ctx, tx, actor, workspace, true); err != nil {
 		return err
+	}
+	var locked int64
+	err = tx.QueryRowContext(ctx, `UPDATE finance_stripe_object_reviews SET updated_at=updated_at WHERE workspace_id=$1 AND id=$2 RETURNING id`, workspace, reviewID).Scan(&locked)
+	if errors.Is(err, sql.ErrNoRows) {
+		return identity.ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	if err = s.reviewRelatedAccess(ctx, tx, actor, workspace, reviewID); err != nil {
+		return stripeReviewError(err)
 	}
 	reviewedAt := stripeNow()
 	result, err := tx.ExecContext(ctx, `UPDATE finance_stripe_object_reviews SET reconciliation_status=$1,review_note=$2,reviewed_by=$3,reviewed_at=$4,updated_at=$4 WHERE id=$5 AND workspace_id=$6`, status, note, actor.UserID, reviewedAt, reviewID, workspace)
@@ -357,6 +414,7 @@ func (s *StripeService) Ingest(ctx context.Context, endpointToken, signature str
 		return ErrStripeInvalid
 	}
 	objectType, objectID := event.ObjectType, event.ObjectID
+	reviewPaymentIntent, reviewCharge := event.PaymentIntent, event.Charge
 	receivedCurrency, receivedStatus := event.Currency, event.Status
 	incompletePayment := event.RequiresReview && event.EventType == "payment_intent.succeeded" && event.ObjectType == "payment_intent" && strings.HasPrefix(event.ObjectID, "pi_")
 	dispute := (event.EventType == "charge.dispute.created" || event.EventType == "charge.dispute.closed") && event.ObjectType == "dispute" && strings.HasPrefix(event.ObjectID, "dp_") && event.Status != "" && event.Amount != nil && event.Currency != ""
@@ -403,12 +461,12 @@ func (s *StripeService) Ingest(ctx context.Context, endpointToken, signature str
 		event.Status = "unknown"
 	}
 	_, err = retryProvider(ctx, func() (struct{}, error) {
-		return struct{}{}, s.persistStripeEvent(ctx, c, event, objectType, objectID, receivedCurrency, receivedStatus, refundUnknown || incompletePayment)
+		return struct{}{}, s.persistStripeEvent(ctx, c, event, objectType, objectID, receivedCurrency, receivedStatus, reviewPaymentIntent, reviewCharge, refundUnknown || incompletePayment)
 	})
 	return err
 }
 
-func (s *StripeService) persistStripeEvent(ctx context.Context, c stripeConnectionSecret, event StripeSnapshot, objectType, objectID, receivedCurrency, receivedStatus string, preserveReviewEvidence bool) error {
+func (s *StripeService) persistStripeEvent(ctx context.Context, c stripeConnectionSecret, event StripeSnapshot, objectType, objectID, receivedCurrency, receivedStatus, reviewPaymentIntent, reviewCharge string, preserveReviewEvidence bool) error {
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil {
 		return err
@@ -462,7 +520,7 @@ func (s *StripeService) persistStripeEvent(ctx context.Context, c stripeConnecti
 	}
 	now := stripeNow()
 	created := time.Unix(event.Created, 0).UTC().Format(time.RFC3339)
-	result, err = tx.ExecContext(ctx, `INSERT INTO finance_stripe_events (workspace_id,stripe_account_id,environment,event_id,event_type,object_type,object_id,event_created,received_at,received_amount_minor,received_currency,received_status) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,NULLIF($11,''),NULLIF($12,'')) ON CONFLICT (stripe_account_id,environment,event_id) DO NOTHING`, c.workspace, c.account, c.environment, event.EventID, event.EventType, objectType, objectID, created, now, event.AmountReceived, receivedCurrency, receivedStatus)
+	result, err = tx.ExecContext(ctx, `INSERT INTO finance_stripe_events (workspace_id,stripe_account_id,environment,event_id,event_type,object_type,object_id,event_created,received_at,received_amount_minor,received_currency,received_status,review_payment_intent_id,review_charge_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,NULLIF($11,''),NULLIF($12,''),NULLIF($13,''),NULLIF($14,'')) ON CONFLICT (stripe_account_id,environment,event_id) DO NOTHING`, c.workspace, c.account, c.environment, event.EventID, event.EventType, objectType, objectID, created, now, event.AmountReceived, receivedCurrency, receivedStatus, reviewPaymentIntent, reviewCharge)
 	if err != nil {
 		return err
 	}

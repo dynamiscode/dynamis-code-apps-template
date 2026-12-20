@@ -33,6 +33,7 @@ import (
 
 const safetyMigration = "template_20200101000421_fe734333-743f-4d19-8ac6-bed757ac51ff_stripe_received_evidence.sql"
 const safetyID = "fe734333-743f-4d19-8ac6-bed757ac51ff"
+const reviewProvenanceMigration = "template_20200101000423_45500000-0000-4000-8000-000000000001_stripe_review_provenance.sql"
 const companyID = "aaaa4540-0000-4000-8000-000000000001"
 const companyFile = "migrations/company_20200101000001_aaaa4540-0000-4000-8000-000000000001_safety_fixture.sql"
 const companySQL = "CREATE TABLE company_safety_fixture (value TEXT NOT NULL); INSERT INTO company_safety_fixture VALUES ('preserved');"
@@ -151,7 +152,7 @@ func safetyFiles(t *testing.T, source database.MigrationSource) fstest.MapFS {
 
 func safetyHistory(t *testing.T, db *sql.DB) map[string]string {
 	t.Helper()
-	rows, err := db.Query(`SELECT stream,migration_id,position,checksum FROM schema_migrations_streamed WHERE migration_id<>'fe734333-743f-4d19-8ac6-bed757ac51ff'`)
+	rows, err := db.Query(`SELECT stream,migration_id,position,checksum FROM schema_migrations_streamed WHERE migration_id NOT IN ('fe734333-743f-4d19-8ac6-bed757ac51ff','45500000-0000-4000-8000-000000000001')`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -199,6 +200,20 @@ func testStripeSafetyUpgrade(t *testing.T, driver config.DatabaseDriver) {
 				t.Fatal("generated, root and finance safety migrations differ")
 			}
 			delete(files, name)
+			provenanceName := path.Join("migrations", reviewProvenanceMigration)
+			provenance := files[provenanceName]
+			if provenance == nil {
+				t.Fatal("finance profile omits review provenance migration")
+			}
+			provenanceRoot, err := os.ReadFile(provenanceName)
+			if err != nil {
+				t.Fatal(err)
+			}
+			provenanceModule, err := fs.ReadFile(financemigrations.Migrations().FS, provenanceName)
+			if err != nil || !bytes.Equal(provenance.Data, provenanceRoot) || !bytes.Equal(provenance.Data, provenanceModule) {
+				t.Fatal("generated, root and finance review provenance migrations differ")
+			}
+			delete(files, provenanceName)
 			files[companyFile] = &fstest.MapFile{Data: []byte(companySQL)}
 			if err := database.MigrateFrom(ctx, db, driver, database.MigrationSource{FS: files, Hooks: source.Hooks}); err != nil {
 				t.Fatal(err)
@@ -227,12 +242,16 @@ func testStripeSafetyUpgrade(t *testing.T, driver config.DatabaseDriver) {
 			if _, err = db.ExecContext(ctx, `INSERT INTO finance_provider_collections(workspace_id,receivable_id,amount_minor,currency,collected_on,provider,provider_account,provider_environment,provider_object_type,provider_reference,reason,operation_key,request_hash,created_by,created_at) VALUES($1,$2,1000,'USD','2021-01-01','stripe','acct_test','test','payment_intent','pi_upgrade','Historical','old-writer','hash',$3,'2021')`, owner.WorkspaceID, receivable.ID, owner.UserID); err != nil {
 				t.Fatal(err)
 			}
+			if _, err = db.ExecContext(ctx, `INSERT INTO finance_stripe_events(workspace_id,stripe_account_id,environment,event_id,event_type,object_type,object_id,event_created,received_at) VALUES($1,'acct_test','test','evt_legacy_provenance','refund.updated','refund','re_legacy','2020','2020')`, owner.WorkspaceID); err != nil {
+				t.Fatal(err)
+			}
 			var oldHash string
 			if err = db.QueryRowContext(ctx, `SELECT checksum FROM schema_migrations_streamed WHERE migration_id=$1`, companyID).Scan(&oldHash); err != nil {
 				t.Fatal(err)
 			}
 			beforeHistory := safetyHistory(t, db)
 			files[name] = migration
+			files[provenanceName] = provenance
 			if err = database.MigrateFrom(ctx, db, driver, database.MigrationSource{FS: files, Hooks: source.Hooks}); err == nil {
 				t.Fatal("unreviewed company head accepted")
 			}
@@ -241,13 +260,21 @@ func testStripeSafetyUpgrade(t *testing.T, driver config.DatabaseDriver) {
 				t.Fatalf("company data changed: %q %v", companyValue, err)
 			}
 			templateHash, companyHash := sha256.Sum256(migration.Data), sha256.Sum256([]byte(companySQL))
-			reviews, err := json.Marshal(map[string]any{"reviews": []map[string]string{{"template_id": safetyID, "template_sha256": hex.EncodeToString(templateHash[:]), "company_head_id": companyID, "company_head_sha256": hex.EncodeToString(companyHash[:])}}})
+			provenanceHash := sha256.Sum256(provenance.Data)
+			reviews, err := json.Marshal(map[string]any{"reviews": []map[string]string{
+				{"template_id": safetyID, "template_sha256": hex.EncodeToString(templateHash[:]), "company_head_id": companyID, "company_head_sha256": hex.EncodeToString(companyHash[:])},
+				{"template_id": "45500000-0000-4000-8000-000000000001", "template_sha256": hex.EncodeToString(provenanceHash[:]), "company_head_id": companyID, "company_head_sha256": hex.EncodeToString(companyHash[:])},
+			}})
 			if err != nil {
 				t.Fatal(err)
 			}
 			files["migration_reviews.json"] = &fstest.MapFile{Data: reviews}
 			if err = database.MigrateFrom(ctx, db, driver, database.MigrationSource{FS: files, Hooks: source.Hooks}); err != nil {
 				t.Fatal(err)
+			}
+			var legacyPI, legacyCharge sql.NullString
+			if err = db.QueryRowContext(ctx, `SELECT review_payment_intent_id,review_charge_id FROM finance_stripe_events WHERE workspace_id=$1 AND event_id='evt_legacy_provenance'`, owner.WorkspaceID).Scan(&legacyPI, &legacyCharge); err != nil || legacyPI.Valid || legacyCharge.Valid {
+				t.Fatalf("legacy event provenance was inferred: %+v %+v %v", legacyPI, legacyCharge, err)
 			}
 			var amount int64
 			var evidence sql.NullString
