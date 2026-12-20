@@ -157,6 +157,9 @@ func testGroupCourtesyHTTPJourney(t *testing.T, f schedulingFixture, driver conf
 		t.Fatalf("roster = %d %s", roster.Code, roster.Body.String())
 	}
 	attendancePath := fmt.Sprintf("%s/reservations/%s/attendance", staffBase, reservation.ID)
+	if rec := f.request(http.MethodPost, attendancePath, `{"status":"absent"}`, f.secret, ""); rec.Code != http.StatusForbidden {
+		t.Fatalf("attendance without CSRF = %d", rec.Code)
+	}
 	absent := f.request(http.MethodPost, attendancePath, `{"status":"absent"}`, f.secret, f.csrf)
 	if absent.Code != http.StatusOK || !strings.Contains(absent.Body.String(), `"attendance":"absent"`) || !strings.Contains(absent.Body.String(), `"courtesyState":"released"`) {
 		t.Fatalf("absent = %d %s", absent.Code, absent.Body.String())
@@ -165,12 +168,30 @@ func testGroupCourtesyHTTPJourney(t *testing.T, f schedulingFixture, driver conf
 		t.Fatalf("re-record attendance = %d %s", rec.Code, rec.Body.String())
 	}
 	correctionPath := attendancePath + "/corrections"
+	var recorded struct {
+		AttendanceEvents []struct {
+			ID string `json:"id"`
+		} `json:"attendanceEvents"`
+	}
+	if err := json.Unmarshal(absent.Body.Bytes(), &recorded); err != nil || len(recorded.AttendanceEvents) != 1 {
+		t.Fatalf("attendance events = %+v, %v", recorded, err)
+	}
+	if rec := f.request(http.MethodPost, correctionPath, `{"status":"attended","reason":"Arrived late"}`, f.secret, f.csrf); rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "attendance-changed") {
+		t.Fatalf("correction without review = %d %s", rec.Code, rec.Body.String())
+	}
 	if rec := f.request(http.MethodPost, correctionPath, `{"status":"attended","reason":""}`, f.secret, f.csrf); rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "correction-reason") {
 		t.Fatalf("correction without reason = %d %s", rec.Code, rec.Body.String())
 	}
-	corrected := f.request(http.MethodPost, correctionPath, `{"status":"attended","reason":"Arrived late","idempotencyKey":"correct-http-1"}`, f.secret, f.csrf)
+	corrected := f.request(http.MethodPost, correctionPath, fmt.Sprintf(`{"status":"attended","reason":"Arrived late","idempotencyKey":"correct-http-1","expectedEventId":%q}`, recorded.AttendanceEvents[0].ID), f.secret, f.csrf)
 	if corrected.Code != http.StatusOK || !strings.Contains(corrected.Body.String(), `"courtesyState":"used"`) || !strings.Contains(corrected.Body.String(), `"status":"absent"`) || !strings.Contains(corrected.Body.String(), `"status":"attended"`) || !strings.Contains(corrected.Body.String(), "Arrived late") {
 		t.Fatalf("correction = %d %s", corrected.Code, corrected.Body.String())
+	}
+	stale := f.request(http.MethodPost, correctionPath, fmt.Sprintf(`{"status":"absent","reason":"Stale review","expectedEventId":%q}`, recorded.AttendanceEvents[0].ID), f.secret, f.csrf)
+	if stale.Code != http.StatusConflict || !strings.Contains(stale.Body.String(), "attendance-changed") {
+		t.Fatalf("stale correction = %d %s", stale.Code, stale.Body.String())
+	}
+	if rec := f.request(http.MethodPost, correctionPath, fmt.Sprintf(`{"status":"absent","reason":"No CSRF","expectedEventId":%q}`, recorded.AttendanceEvents[0].ID), f.secret, ""); rec.Code != http.StatusForbidden {
+		t.Fatalf("correction without CSRF = %d", rec.Code)
 	}
 	usedStatus := f.request(http.MethodGet, clientPath, "", f.secret, "")
 	if usedStatus.Code != http.StatusOK || !strings.Contains(usedStatus.Body.String(), `"status":"used"`) || !strings.Contains(usedStatus.Body.String(), session.ID.String()) {

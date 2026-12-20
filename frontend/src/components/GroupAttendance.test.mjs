@@ -8,12 +8,12 @@ const render = (props) => renderToStaticMarkup(createElement(GroupAttendance, { 
 
 test('attendance is recorded with ordinary forms and corrections require a reason', () => {
   const pending = render({})
-  assert.match(pending, /name="intent" value="group-attendance"/)
-  assert.match(pending, /value="attended"/)
-  assert.match(pending, /value="absent"/)
-  assert.doesNotMatch(pending, /group-correction/)
+  assert.match(pending, /<button\b(?=[^>]*name="intent")(?=[^>]*value="group-attendance")[^>]*>/)
+  assert.match(pending, /<button\b(?=[^>]*name="intent")(?=[^>]*value="group-review-absence")[^>]*>/)
+  assert.doesNotMatch(pending, /group-review-correction/)
   const corrected = render({ attendance: 'absent', canCorrect: true })
-  assert.match(corrected, /group-correction/)
+  assert.match(corrected, /group-review-correction/)
   assert.match(corrected, /name="reason"[^>]*required/)
+  assert.doesNotMatch(render({ attendance: 'absent', canCorrect: false }), /<form/)
   assert.doesNotMatch(render({ canAttend: false, canCorrect: false }), /<form/)
 })

@@ -1,6 +1,6 @@
 import { buttonVariants } from './ui/button'
 import { GroupAttendance } from './GroupAttendance'
-import { useLabels, useLocale, withCommonLabels } from '../lib/locale'
+import { formatDateTimeMedium, useLabels, useLocale, withCommonLabels } from '../lib/locale'
 import type { WorkspaceSchedulingContext } from '../server/private-ui-types'
 import type { GroupRosterResult } from '../server/group-scheduling'
 import type { WorkspaceClientsLoadResult } from '../server/clients'
@@ -13,7 +13,7 @@ const LABELS = withCommonLabels({
   capacity: 'Capacity', capacityHelp: 'Enter a whole number from 1 to 10,000.', confirmed: 'Confirmed', remaining: 'Remaining',
   full: 'Full', reservations: 'Reservations', empty: 'No reservations yet.', unavailable: 'Reservations are unavailable or you do not have permission to view them.',
   save: 'Save capacity', courtesy: 'Complimentary session', reserved: 'Reserved', used: 'Used', released: 'Released',
-  attendance: 'Attendance', history: 'Attendance history', status: 'Status', reason: 'Reason',
+  attendance: 'Attendance', history: 'Attendance history', status: 'Status', reason: 'Reason', actor: 'Recorded by user ID',
   attended: 'Attended', absent: 'Absent', cancelled: 'Cancelled',
   findClient: 'Find a client', search: 'Search', chooseClient: 'Choose a client', reviewReserve: 'Review reservation',
   reviewCancel: 'Review cancellation', reviewMove: 'Review move', target: 'Target session',
@@ -25,7 +25,7 @@ const LABELS = withCommonLabels({
   capacity: 'Capacidad', capacityHelp: 'Introduce un número entero de 1 a 10.000.', confirmed: 'Confirmadas', remaining: 'Disponibles',
   full: 'Completa', reservations: 'Reservas', empty: 'Todavía no hay reservas.', unavailable: 'Las reservas no están disponibles o no tienes permiso para verlas.',
   save: 'Guardar capacidad', courtesy: 'Sesión de cortesía', reserved: 'Reservada', used: 'Utilizada', released: 'Liberada',
-  attendance: 'Asistencia', history: 'Historial de asistencia', status: 'Estado', reason: 'Motivo',
+  attendance: 'Asistencia', history: 'Historial de asistencia', status: 'Estado', reason: 'Motivo', actor: 'Registrado por ID de usuario',
   attended: 'Asistió', absent: 'No asistió', cancelled: 'Cancelada',
   findClient: 'Buscar cliente', search: 'Buscar', chooseClient: 'Elegir cliente', reviewReserve: 'Revisar reserva',
   reviewCancel: 'Revisar cancelación', reviewMove: 'Revisar cambio', target: 'Sesión de destino',
@@ -89,7 +89,7 @@ export function GroupSessionDetail({ base, csrf, zone, resource, booking, roster
       <p><a className="text-primary underline" href={`${workspaceBase}/clients/${encodeURIComponent(reservation.clientId)}`}>{reservation.clientName}</a> · {reservation.status === 'cancelled' ? labels.cancelled : reservation.status}</p>
       {reservation.courtesyState && reservation.courtesyState !== 'none' ? <p>{labels.courtesy}: {reservation.courtesyState === 'used' ? labels.used : reservation.courtesyState === 'released' ? labels.released : labels.reserved}</p> : null}
       {reservation.attendance ? <p>{labels.attendance}: {reservation.attendance === 'attended' ? labels.attended : labels.absent}</p> : null}
-      {reservation.attendanceEvents && reservation.attendanceEvents.length > 0 ? <div><h3 className="font-semibold">{labels.history}</h3><ul className="mt-1 flex flex-col gap-1">{reservation.attendanceEvents.map((event) => <li key={event.id} className="break-words">{event.createdAt} · {event.status === 'attended' ? labels.attended : labels.absent}{event.reason ? ` · ${labels.reason}: ${event.reason}` : ''}</li>)}</ul></div> : null}
+      {reservation.attendanceEvents && reservation.attendanceEvents.length > 0 ? <div><h3 className="font-semibold">{labels.history}</h3><ul className="mt-1 flex flex-col gap-1">{reservation.attendanceEvents.map((event) => <li key={event.id} className="break-words"><time dateTime={event.createdAt}>{formatDateTimeMedium(locale, event.createdAt, zone)}</time> ({zone}) · {event.status === 'attended' ? labels.attended : labels.absent}{event.actorUserId ? ` · ${labels.actor}: ${event.actorUserId}` : ''}{event.reason ? ` · ${labels.reason}: ${event.reason}` : ''}</li>)}</ul></div> : null}
       <GroupAttendance action={base} csrf={csrf} bookingId={booking.id} resourceId={resource.id} reservationId={reservation.id} requestKey={`${reservation.id}-${reservation.attendance || 'new'}-${reservation.attendanceEvents.length}`} attendance={reservation.attendance === 'attended' || reservation.attendance === 'absent' ? reservation.attendance : null} canAttend={canAttend && reservation.status === 'confirmed'} canCorrect={canCorrect && reservation.status === 'confirmed'} locale={locale} />
       {canUpdate && reservation.status === 'confirmed' ? <div className="mt-3 flex flex-col gap-3">
         <form method="post" action={base}>

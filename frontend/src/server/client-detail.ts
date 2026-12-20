@@ -24,8 +24,9 @@ import type { CustomerGrant } from './customer-grant'
 import { readCourtesy } from './courtesy'
 import type { CourtesyEligibility } from '../components/CourtesyStatus'
 import { fetchCommunicationPreferences, type CommunicationPreferences } from './communication-preferences'
+import { readClientAttendanceHistory, type ClientAttendanceHistory } from './client-attendance-history'
 
-export type ClientDetailLoadResult = PostSelectView<{ context: ClientDetailContext; csrf: string | null; preferences: CommunicationPreferences | null; preferencesUnavailable: boolean; messageRequestKey: string; customerGrant: CustomerGrant | null; courtesy: CourtesyEligibility | null; courtesyUnavailable: boolean }>
+export type ClientDetailLoadResult = PostSelectView<{ context: ClientDetailContext; csrf: string | null; preferences: CommunicationPreferences | null; preferencesUnavailable: boolean; messageRequestKey: string; customerGrant: CustomerGrant | null; courtesy: CourtesyEligibility | null; courtesyUnavailable: boolean; attendanceHistory: ClientAttendanceHistory | null; attendanceHistoryUnavailable: boolean }>
 
 const detailPath = (workspaceId: number, clientId: string) =>
   `/_internal/ui/v1/workspaces/${workspaceId}/clients/${encodeURIComponent(clientId)}/detail`
@@ -46,6 +47,7 @@ export const loadClientDetail = createServerFn({ method: 'GET' }).middleware([se
     if (result.status !== 'ok') return result
     const preferences = await fetchCommunicationPreferences(context, data).catch(() => ({ status: 'unavailable' as const }))
     const courtesy = await readCourtesy(data.workspaceId, data.clientId, context.session, context.requestId).then((value) => ({ value, unavailable: false })).catch(() => ({ value: null, unavailable: true }))
+    const attendanceHistory = await readClientAttendanceHistory(data.workspaceId, data.clientId, context.session, context.requestId).then((value) => ({ value, unavailable: false })).catch(() => ({ value: null, unavailable: true }))
     return {
       status: 'ok',
       context: result.data,
@@ -56,6 +58,8 @@ export const loadClientDetail = createServerFn({ method: 'GET' }).middleware([se
       customerGrant: await readCustomerGrant(data.workspaceId, data.clientId, context.session, context.requestId),
       courtesy: courtesy.value,
       courtesyUnavailable: courtesy.unavailable,
+      attendanceHistory: attendanceHistory.value,
+      attendanceHistoryUnavailable: attendanceHistory.unavailable,
     }
   })
 

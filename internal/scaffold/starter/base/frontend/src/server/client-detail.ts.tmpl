@@ -17,10 +17,11 @@ import { clearSessionCookies } from './session'
 import type { CustomerGrant } from './customer-grant'
 {{end}}{{if .GroupSessions}}import { readCourtesy } from './courtesy'
 import type { CourtesyEligibility } from '../components/CourtesyStatus'
+import { readClientAttendanceHistory, type ClientAttendanceHistory } from './client-attendance-history'
 {{end}}import { fetchCommunicationPreferences, type CommunicationPreferences } from './communication-preferences'
 
 export type ClientDetailLoadResult =
-  | { status: 'ok'; context: ClientDetailContext; csrf: string | null; preferences: CommunicationPreferences | null; preferencesUnavailable: boolean; messageRequestKey: string{{if .CustomerGrants}}; customerGrant: CustomerGrant | null{{end}}{{if .GroupSessions}}; courtesy: CourtesyEligibility | null; courtesyUnavailable: boolean{{end}} }
+  | { status: 'ok'; context: ClientDetailContext; csrf: string | null; preferences: CommunicationPreferences | null; preferencesUnavailable: boolean; messageRequestKey: string{{if .CustomerGrants}}; customerGrant: CustomerGrant | null{{end}}{{if .GroupSessions}}; courtesy: CourtesyEligibility | null; courtesyUnavailable: boolean; attendanceHistory: ClientAttendanceHistory | null; attendanceHistoryUnavailable: boolean{{end}} }
   | { status: 'signed-out' }
   | { status: 'denied' }
 
@@ -50,6 +51,7 @@ export const loadClientDetail = createServerFn({ method: 'GET' })
     }
     const preferences = await fetchCommunicationPreferences({ session: cookies[sessionCookieName], origin: getRequestHeader('origin'), requestId: getRequestHeader('x-request-id') }, data).catch(() => ({ status: 'unavailable' as const }))
     {{if .GroupSessions}}const courtesy = await readCourtesy(data.workspaceId, data.clientId, cookies[sessionCookieName], getRequestHeader('x-request-id')).then((value) => ({ value, unavailable: false })).catch(() => ({ value: null, unavailable: true }))
+    const attendanceHistory = await readClientAttendanceHistory(data.workspaceId, data.clientId, cookies[sessionCookieName], getRequestHeader('x-request-id')).then((value) => ({ value, unavailable: false })).catch(() => ({ value: null, unavailable: true }))
     {{end}}return {
       status: 'ok',
       context: (await response.json()) as ClientDetailContext,
@@ -59,7 +61,9 @@ export const loadClientDetail = createServerFn({ method: 'GET' })
       messageRequestKey: crypto.randomUUID(),
       {{if .CustomerGrants}}customerGrant: await readCustomerGrant(data.workspaceId, data.clientId, cookies[sessionCookieName], getRequestHeader('x-request-id')),{{end}}
       {{if .GroupSessions}}courtesy: courtesy.value,
-      courtesyUnavailable: courtesy.unavailable,{{end}}
+      courtesyUnavailable: courtesy.unavailable,
+      attendanceHistory: attendanceHistory.value,
+      attendanceHistoryUnavailable: attendanceHistory.unavailable,{{end}}
     }
   })
 

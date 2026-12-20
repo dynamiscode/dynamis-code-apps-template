@@ -23,7 +23,7 @@ type groupSchedulingService interface {
 	CancelGroupReservation(context.Context, identity.Principal, identity.WorkspaceID, bookings.BookingID, bookings.GroupReservationID, string) (bookings.GroupReservation, error)
 	MoveGroupReservation(context.Context, identity.Principal, identity.WorkspaceID, bookings.BookingID, bookings.BookingID, bookings.GroupReservationID, string) (bookings.GroupReservation, error)
 	RecordGroupAttendance(context.Context, identity.Principal, identity.WorkspaceID, bookings.BookingID, bookings.GroupReservationID, string, string) (bookings.GroupReservation, error)
-	CorrectGroupAttendance(context.Context, identity.Principal, identity.WorkspaceID, bookings.BookingID, bookings.GroupReservationID, string, string, string) (bookings.GroupReservation, error)
+	CorrectGroupAttendance(context.Context, identity.Principal, identity.WorkspaceID, bookings.BookingID, bookings.GroupReservationID, string, string, string, string) (bookings.GroupReservation, error)
 	CustomerWorkspaces(context.Context, identity.UserID) ([]bookings.CustomerWorkspace, error)
 	CustomerBookings(context.Context, identity.UserID, identity.WorkspaceID) (bookings.CustomerBookings, error)
 	CustomerCourtesy(context.Context, identity.UserID, identity.WorkspaceID) (bookings.CourtesyStatus, error)
@@ -170,6 +170,8 @@ func (h *Handler) groupProblem(w http.ResponseWriter, r *http.Request, err error
 		writeProblem(w, http.StatusConflict, "courtesy-conflict", "This correction conflicts with another active complimentary reservation or use and needs review.", requestID(r))
 	case errors.Is(err, bookings.ErrAttendanceRecorded):
 		writeProblem(w, http.StatusConflict, "attendance-recorded", "Attendance is already recorded. An owner or administrator can correct it with a reason.", requestID(r))
+	case errors.Is(err, bookings.ErrAttendanceChanged):
+		writeProblem(w, http.StatusConflict, "attendance-changed", "Attendance changed since review. Review the latest outcome before correcting it.", requestID(r))
 	case errors.Is(err, bookings.ErrAttendanceMissing):
 		writeProblem(w, http.StatusConflict, "attendance-missing", "Record attendance before making a correction.", requestID(r))
 	case errors.Is(err, bookings.ErrAttendanceInvalid):
@@ -325,14 +327,15 @@ func (h *Handler) correctGroupAttendance(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	var input struct {
-		Status         string `json:"status"`
-		Reason         string `json:"reason"`
-		IdempotencyKey string `json:"idempotencyKey"`
+		Status          string `json:"status"`
+		Reason          string `json:"reason"`
+		IdempotencyKey  string `json:"idempotencyKey"`
+		ExpectedEventID string `json:"expectedEventId"`
 	}
 	if !decodeSchedulingBody(w, r, &input) {
 		return
 	}
-	reservation, err := h.groupScheduling.CorrectGroupAttendance(r.Context(), actor, workspace, bookings.ParseBookingID(r.PathValue("bookingId")), id, input.Status, input.Reason, input.IdempotencyKey)
+	reservation, err := h.groupScheduling.CorrectGroupAttendance(r.Context(), actor, workspace, bookings.ParseBookingID(r.PathValue("bookingId")), id, input.Status, input.Reason, input.IdempotencyKey, input.ExpectedEventID)
 	if err != nil {
 		h.groupProblem(w, r, err)
 		return

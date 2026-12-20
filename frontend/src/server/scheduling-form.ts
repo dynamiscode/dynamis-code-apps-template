@@ -4,6 +4,7 @@ import { clearSessionOn401, fetchAuthed, readProblem, csrfCookieName, sessionCoo
 import { SECURITY_HEADERS, checkOrigin, escapeHTML, hiddenField, localeFromHeader, loginRedirect, parseWorkspaceParam, requireSessionRedirect, retryPage } from './native-form'
 import type { WorkspaceSchedulingContext } from './private-ui-types'
 import { clearSessionCookies } from './session'
+import { formatDateTimeMedium } from '../lib/locale'
 
 export const handleSchedulingCreate = createServerOnlyFn(async (request: Request, workspace: string): Promise<Response> => {
   const workspaceId = parseWorkspaceParam(workspace, { safe: true })
@@ -94,6 +95,39 @@ export const handleSchedulingCreate = createServerOnlyFn(async (request: Request
       if (!context.schedulingEnabled || !context.canReadBookings || (groupOperation === 'group-reserve' ? !context.canReserveGroup : !context.canUpdateBooking)) return fail(403, 'Request denied.')
       if (intent.startsWith('group-review-')) return reviewGroup()
     }
+    const reviewAttendance = async (status = 200, message = ''): Promise<Response> => {
+      const spanish = localeFromHeader(request) === 'es'
+      const t = (en: string, es: string) => spanish ? es : en
+      const correction = intent.includes('correction')
+      const desired = correction ? value('status') : intent === 'group-attendance' ? value('status') || 'attended' : 'absent'
+      if (!context.schedulingEnabled || !context.canReadBookings || !context.canUpdateBooking) return fail(403, 'Request denied.')
+      if (!['attended', 'absent'].includes(desired) || (correction && (!value('reason').trim() || value('reason').length > 1000))) return fail(400, 'Invalid request.')
+      const sourceResource = context.resources.find((item) => item.id === resourceId && item.bookings.some((entry) => entry.id === bookingId && entry.status === 'group'))
+      const source = sourceResource?.bookings.find((entry) => entry.id === bookingId)
+      if (!sourceResource || !source) return fail(404, 'Session unavailable.')
+      try {
+        const response = await fetchAuthed({ session, origin: undefined, requestId }, { path: `${path}/group-sessions/${booking}/roster`, method: 'GET' })
+        if (clearSessionOn401(response, clearSessionCookies)) return loginRedirect(base, { 'Cache-Control': 'private, no-store' })
+        if (!response.ok) return fail(response.status, 'Reservation unavailable.')
+        const roster = await response.json() as { canAttend: boolean; canCorrect: boolean; reservations: { id: string; clientName: string; status: string; attendance: string; courtesyState: string; attendanceEvents: { id: string; actorUserId?: string; createdAt: string }[] }[] }
+        if (correction ? !roster.canCorrect : !roster.canAttend) return fail(403, 'Request denied.')
+        const reservation = roster.reservations.find((item) => item.id === value('reservation_id'))
+        if (!reservation) return fail(404, 'Reservation unavailable.')
+        const current = reservation.attendance === 'attended' ? t('Attended', 'Asistió') : reservation.attendance === 'absent' ? t('Absent', 'No asistió') : t('Not recorded', 'Sin registrar')
+        const next = desired === 'attended' ? t('Attended', 'Asistió') : t('Absent', 'No asistió')
+        const changed = reservation.status !== 'confirmed' || (correction ? !reservation.attendance || reservation.attendance === desired : Boolean(reservation.attendance))
+        const title = correction ? t('Review attendance correction', 'Revisar corrección de asistencia') : t('Confirm absence', 'Confirmar ausencia')
+        const explanation = reservation.courtesyState === 'none' ? t('No complimentary session is affected.', 'No se afecta ninguna sesión de cortesía.') : desired === 'attended' ? t('The complimentary session will be marked used. A conflicting reservation or use may prevent this correction.', 'La sesión de cortesía se marcará como utilizada. Una reserva o uso en conflicto puede impedir esta corrección.') : t('The complimentary session will be released.', 'La sesión de cortesía se liberará.')
+        const latestEvent = reservation.attendanceEvents.at(-1)
+        const fields = { csrf, intent: correction ? 'group-correction' : 'group-attendance', resource_id: resourceId, booking_id: bookingId, reservation_id: reservation.id, request_key: value('request_key') || crypto.randomUUID(), return_session: bookingId, status: desired, reason: value('reason'), expected_event_id: latestEvent?.id ?? '' }
+        const hidden = Object.entries(fields).map(([name, current]) => hiddenField(name, current)).join('')
+        const notice = message || (changed ? t('Attendance or reservation status changed. Return to the session to review the saved outcome.', 'La asistencia o el estado de la reserva cambiaron. Vuelve a la sesión para revisar el resultado guardado.') : '')
+        const summary = `<p>${escapeHTML(t('Client', 'Cliente'))}: ${escapeHTML(reservation.clientName)}</p><p>${escapeHTML(t('Session', 'Sesión'))}: ${escapeHTML(source.entryName)} · ${escapeHTML(sourceResource.name)} · ${escapeHTML(source.startLabel)}–${escapeHTML(source.endLabel)} · ${escapeHTML(context.timeZone)}</p><p>${escapeHTML(t('Current attendance', 'Asistencia actual'))}: ${escapeHTML(current)}</p>${latestEvent ? `<p>${escapeHTML(t('Recorded at', 'Registrado a las'))}: <time datetime="${escapeHTML(latestEvent.createdAt)}">${escapeHTML(formatDateTimeMedium(spanish ? 'es' : 'en', latestEvent.createdAt, context.timeZone))}</time> (${escapeHTML(context.timeZone)})${latestEvent.actorUserId ? ` · ${escapeHTML(t('Recorded by user ID', 'Registrado por ID de usuario'))}: ${escapeHTML(latestEvent.actorUserId)}` : ''}</p>` : ''}<p>${escapeHTML(t('New attendance', 'Nueva asistencia'))}: ${escapeHTML(next)}</p>${correction ? `<p>${escapeHTML(t('Reason', 'Motivo'))}: ${escapeHTML(value('reason'))}</p>` : ''}<p>${escapeHTML(explanation)}</p>`
+        const confirm = !notice ? `<form method="post" action="${escapeHTML(base)}">${hidden}<button type="submit">${escapeHTML(t('Confirm', 'Confirmar'))}</button></form>` : ''
+        return retryPage({ lang: spanish ? 'es' : 'en', title: escapeHTML(title), focusTitle: true, message: escapeHTML(notice), content: summary + confirm, backLink: { href: escapeHTML(`${base}?groupSession=${encodeURIComponent(bookingId)}`), label: escapeHTML(t('Back to session', 'Volver a la sesión')) }, viewport: 'width=device-width,initial-scale=1', status: changed && status === 200 ? 409 : status, headers })
+      } catch { return fail(502, 'Unable to review attendance. Try again.') }
+    }
+    if (intent === 'group-review-absence' || intent === 'group-review-correction') return reviewAttendance()
     switch (intent) {
       case 'zone':
         if (!context.schedulingEnabled || !context.canUpdateTimeZone) return fail(403, 'Request denied.')
@@ -140,15 +174,15 @@ export const handleSchedulingCreate = createServerOnlyFn(async (request: Request
         break
       case 'group-attendance':
         if (!context.schedulingEnabled || !context.canUpdateBooking) return fail(403, 'Request denied.')
-        if (!['attended', 'absent'].includes(value('status'))) return fail(400, 'Invalid request.')
+        if (!['', 'attended', 'absent'].includes(value('status'))) return fail(400, 'Invalid request.')
         target = `${path}/group-sessions/${booking}/reservations/${encodeURIComponent(value('reservation_id'))}/attendance`
-        body = { status: value('status'), idempotencyKey: value('request_key') }
+        body = { status: value('status') || 'attended', idempotencyKey: `${value('request_key')}:${value('status') || 'attended'}` }
         break
       case 'group-correction':
         if (!context.schedulingEnabled || !context.canUpdateBooking) return fail(403, 'Request denied.')
         if (!['attended', 'absent'].includes(value('status')) || !value('reason').trim()) return fail(400, 'Invalid request.')
         target = `${path}/group-sessions/${booking}/reservations/${encodeURIComponent(value('reservation_id'))}/attendance/corrections`
-        body = { status: value('status'), reason: value('reason'), idempotencyKey: value('request_key') }
+        body = { status: value('status'), reason: value('reason'), expectedEventId: value('expected_event_id'), idempotencyKey: value('request_key') }
         break
       case 'move':
         if (!context.schedulingEnabled || !context.canMoveBooking) return fail(403, 'Request denied.')
@@ -219,7 +253,8 @@ export const handleSchedulingCreate = createServerOnlyFn(async (request: Request
         'courtesy-held': t('The client already holds a complimentary session reservation.', 'El cliente ya tiene una reserva de sesión de cortesía.'),
         'courtesy-used': t('The client already used the complimentary session.', 'El cliente ya utilizó la sesión de cortesía.'),
         'courtesy-conflict': t('This correction conflicts with another active complimentary reservation or use and needs review.', 'Esta corrección entra en conflicto con otra reserva de cortesía activa o uso y requiere revisión.'),
-        'attendance-recorded': t('Attendance is already recorded. An owner or administrator can correct it with a reason.', 'La asistencia ya está registrada. Un propietario o administrador puede corregirla con un motivo.'),
+        'attendance-recorded': t('Your update was not applied because attendance is already recorded. An owner or administrator can correct it with a reason.', 'Tu actualización no se aplicó porque la asistencia ya está registrada. Un propietario o administrador puede corregirla con un motivo.'),
+        'attendance-changed': t('Attendance changed since your review. The saved outcome remains unchanged. Return to the session to review it.', 'La asistencia cambió desde la revisión. El resultado guardado permanece sin cambios. Vuelve a la sesión para revisarlo.'),
         'attendance-missing': t('Record attendance before making a correction.', 'Registra la asistencia antes de corregirla.'),
         'attendance-invalid': t('Choose attended or absent.', 'Elige asistió o no asistió.'),
         'correction-reason': t('Enter a reason for the correction.', 'Introduce un motivo para la corrección.'),
@@ -230,9 +265,11 @@ export const handleSchedulingCreate = createServerOnlyFn(async (request: Request
         'scheduling-invalid-zone': t('Enter a valid time zone.', 'Introduce una zona horaria válida.'),
       }
       const message = messages[problem?.code ?? ''] ?? t('Check the entered values and try again.', 'Comprueba los datos e inténtalo de nuevo.')
+      if (intent === 'group-attendance' || intent === 'group-correction') return reviewAttendance(response.status, message)
       return isGroupReservation ? reviewGroup(response.status, message) : retry(response.status, message)
     } catch {
       const message = t('The scheduling request could not be completed. Try again.', 'La solicitud de agenda no se pudo completar. Inténtalo de nuevo.')
+      if (intent === 'group-attendance' || intent === 'group-correction') return reviewAttendance(502, message)
       return isGroupReservation ? reviewGroup(502, message) : retry(502, message)
     }
   }

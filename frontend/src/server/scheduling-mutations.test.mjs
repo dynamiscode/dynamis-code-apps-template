@@ -5,6 +5,7 @@ const calls = []
 let context
 let postStatus
 let problemCode
+let roster
 
 mock.module('@tanstack/react-start', () => ({ createServerOnlyFn: (handler) => handler }))
 mock.module('@tanstack/react-start/server', () => ({ getCookies: () => cookies }))
@@ -33,7 +34,7 @@ mock.module('./private-ui', () => { const mocked = {
   clearSessionOn401: (response, clear) => { if (response?.status !== 401) return false; clear(); return true },
   privateUIFetch: async (request) => {
     calls.push(request)
-    if (request.method === 'GET' && request.path.endsWith('/roster')) return Response.json({ reservations: [{ id: 'reservation-1', clientId: 'client-1', clientName: 'Alex', status: 'confirmed' }] })
+    if (request.method === 'GET' && request.path.endsWith('/roster')) return Response.json(roster)
     if (request.method === 'GET') return Response.json(context)
     return postStatus === 200
       ? Response.json({ ok: true })
@@ -58,6 +59,7 @@ beforeEach(() => {
   cookies['__Host-csrf'] = 'token'
   postStatus = 200
   problemCode = ''
+  roster = { canAttend: true, canCorrect: true, reservations: [{ id: 'reservation-1', clientId: 'client-1', clientName: 'Alex', status: 'confirmed', attendance: '', courtesyState: 'held', attendanceEvents: [] }] }
   context = {
     schedulingEnabled: true,
     canCreateResource: true,
@@ -73,6 +75,54 @@ beforeEach(() => {
 })
 
 describe('native scheduling mutations', () => {
+  test('reviews absence and corrections before saving, and recovers stale conflicts', async () => {
+    context.canReadBookings = true
+    context.timeZone = 'America/New_York'
+    context.resources = [{ id: 'room', name: 'Room', bookings: [{ id: 'session', status: 'group', entryName: 'Class', startLabel: '10:00', endLabel: '11:00' }] }]
+    const fields = { booking_id: 'session', resource_id: 'room', reservation_id: 'reservation-1', request_key: 'key' }
+    const absence = await submit({ ...fields, intent: 'group-review-absence' })
+    const absencePage = await absence.text()
+    expect(absence.status).toBe(200)
+    expect(absencePage).toContain('complimentary session will be released')
+    expect(absencePage).toContain('name="status" value="absent"')
+    expect(posts()).toHaveLength(0)
+
+    roster.reservations[0].attendance = 'absent'
+    roster.reservations[0].courtesyState = 'released'
+    roster.reservations[0].attendanceEvents = [{ id: 'event-1', actorUserId: 'user-1', createdAt: '2026-01-01T10:00:00Z' }]
+    const correction = await submit({ ...fields, intent: 'group-review-correction', status: 'attended', reason: 'Arrived late' })
+    const correctionPage = await correction.text()
+    expect(correctionPage).toContain('Current attendance: Absent')
+    expect(correctionPage).toContain('name="expected_event_id" value="event-1"')
+    expect(correctionPage).toContain('complimentary session will be marked used')
+    expect(posts()).toHaveLength(0)
+
+    postStatus = 409
+    problemCode = 'attendance-changed'
+    roster.reservations[0].attendance = 'attended'
+    roster.reservations[0].attendanceEvents.push({ id: 'event-2', actorUserId: 'user-2', createdAt: '2026-01-01T11:00:00Z' })
+    const conflict = await submit({ ...fields, intent: 'group-correction', status: 'attended', reason: 'Arrived late', expected_event_id: 'event-1' })
+    expect(JSON.parse(posts()[0].body).expectedEventId).toBe('event-1')
+    const conflictPage = await conflict.text()
+    expect(conflict.status).toBe(409)
+    expect(conflictPage).toContain('Current attendance: Attended')
+    expect(conflictPage).toContain('Recorded by user ID: user-2')
+    expect(conflictPage).toContain('6:00 AM</time> (America/New_York)')
+    expect(conflictPage).not.toContain('<form')
+
+    roster.canCorrect = false
+    const denied = await submit({ ...fields, intent: 'group-review-correction', status: 'attended', reason: 'Arrived late' })
+    expect(denied.status).toBe(403)
+  })
+  test('keeps retries stable while distinguishing conflicting attendance choices', async () => {
+    const fields = { intent: 'group-attendance', booking_id: 'session', resource_id: 'room', reservation_id: 'reservation-1', request_key: 'same-row' }
+    await submit({ ...fields, status: 'attended' })
+    await submit({ ...fields, status: 'attended' })
+    await submit({ ...fields, status: 'absent' })
+    const keys = posts().map((post) => JSON.parse(post.body).idempotencyKey)
+    expect(keys[0]).toBe(keys[1])
+    expect(keys[2]).not.toBe(keys[0])
+  })
   test('denies each mutation without its permission and never sends a write', async () => {
     const cases = [
       ['', 'canCreateResource'],

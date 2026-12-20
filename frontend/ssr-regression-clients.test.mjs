@@ -170,7 +170,7 @@ test('staff reservation review focuses its heading and supports keyboard confirm
 })
 
 test('SSR group courtesy journey', { timeout: 900_000 }, async () => {
-  await appFixture('root', false, async (origin, dbPath) => {
+  await appFixture(process.env.DCS435_APP || 'root', false, async (origin, dbPath) => {
     const { workspace, clientID, bookingA, bookingB, customerEmail } = withDb(dbPath, db => {
       const workspace = db.prepare(`SELECT wm.workspace_id AS id FROM workspace_members wm JOIN users u ON u.id = wm.user_id WHERE u.email = ?`).get(owner).id
       const ownerID = db.prepare(`SELECT id FROM users WHERE email = ?`).get(owner).id
@@ -190,6 +190,7 @@ test('SSR group courtesy journey', { timeout: 900_000 }, async () => {
       }
       const customerEmail = 'courtesy-browser@example.com'
       const nowStamp = timestampWithNanoseconds(now)
+      runSql(db, `UPDATE workspace_roles SET grants = '[{"Permission":"workspace:read"},{"Permission":"clients:read"},{"Permission":"bookings:read"},{"Permission":"scheduling_resources:read"},{"Permission":"catalog_entries:read"}]' WHERE workspace_id = ? AND id = 'browser-member'`, workspace)
       const clientID = insertId(db, `INSERT INTO clients (workspace_id, created_by_user_id, display_name, email, version, created_at, updated_at) VALUES (?, ?, 'Courtesy Client', ?, 1, ?, ?) RETURNING id`, workspace, ownerID, customerEmail, nowStamp, nowStamp)
       const customerID = insertId(db, `INSERT INTO users (email, password_hash, email_verified_at, created_at) SELECT ?, password_hash, ?, ? FROM users WHERE email = ? RETURNING id`, customerEmail, nowStamp, nowStamp, owner)
       runSql(db, `INSERT INTO customer_grants (token_hash, workspace_id, client_id, email, attested_by, evidence, created_at, expires_at, accepted_at, user_id) VALUES ('browser-seed-token-hash', ?, ?, ?, ?, 'Identity checked in person', ?, ?, ?, ?)`, workspace, clientID, customerEmail, ownerID, nowStamp, timestampWithNanoseconds(new Date(now.getTime() + 86_400_000)), nowStamp, customerID)
@@ -197,6 +198,8 @@ test('SSR group courtesy journey', { timeout: 900_000 }, async () => {
     })
     const [ownerContext, ownerPage] = await openTab(origin, owner, { width: 390, height: 844 })
     const [customerContext, customerPage] = await openTab(origin, customerEmail, { width: 390, height: 844 })
+    const [readerContext, readerPage] = await openTab(origin, member, { width: 1280, height: 900 })
+    const [secondContext, secondPage] = await openTab(origin, owner, { width: 1280, height: 900 })
     try {
       const clientPath = `${origin}/workspaces/${workspace}/clients/${encodeKey('client', clientID)}`
       const sessionPath = booking => `${origin}/workspaces/${workspace}/scheduling?groupSession=${encodeKey('scheduling_booking', booking)}`
@@ -232,21 +235,44 @@ test('SSR group courtesy journey', { timeout: 900_000 }, async () => {
       await wait(customerPage, `document.body.innerText.includes('Reserved')`, 'second reservation missing')
       await ownerPage.goto(sessionPath(bookingA))
       await wait(ownerPage, `document.body.innerText.includes('Courtesy Client') && document.body.innerText.includes('Reserved')`, 'roster reservation state missing')
-      await ownerPage.locator(`button[name="status"][value="absent"]`).click()
+      const reviewAbsence = ownerPage.getByRole('button', { name: 'Review absence' })
+      for (let i = 0; i < 100 && !(await reviewAbsence.evaluate(el => el === document.activeElement)); i++) await ownerPage.keyboard.press('Tab')
+      assert.equal(await reviewAbsence.evaluate(el => el === document.activeElement), true, 'keyboard did not reach absence review')
+      await ownerPage.keyboard.press('Enter')
+      await ownerPage.getByRole('heading', { name: 'Confirm absence' }).waitFor()
+      assert.match(await ownerPage.locator('main').innerText(), /complimentary session will be released/i)
+      await ownerPage.getByRole('button', { name: 'Confirm', exact: true }).click()
       await wait(ownerPage, `document.body.innerText.includes('Attendance: Absent') && document.body.innerText.includes('Complimentary session: Released')`, 'absence did not release courtesy')
+      await readerPage.goto(sessionPath(bookingA))
+      await wait(readerPage, `document.body.innerText.includes('Attendance: Absent')`, 'reader cannot see attendance')
+      assert.equal(await readerPage.getByRole('button', { name: 'Review correction' }).count(), 0, 'reader can correct attendance')
+      assert.equal(await readerPage.getByRole('button', { name: 'Review absence' }).count(), 0, 'reader can mark attendance')
+      await readerPage.goto(clientPath)
+      await wait(readerPage, `document.body.innerText.includes('Recorded: Absent')`, 'reader cannot see client attendance history')
       await ownerPage.goto(clientPath)
       await wait(ownerPage, `document.body.innerText.includes('Available')`, 'staff available after absence missing')
+      const absentHistory = await ownerPage.getByRole('region', { name: 'Attendance history' }).innerText()
+      assert.match(absentHistory, /Recorded: Absent/)
+      assert.match(absentHistory, /Recorded: Absent[^\n]*\d{1,2}:\d{2}[^\n]*User \S+/)
       await ownerPage.goto(sessionPath(bookingA))
       await wait(ownerPage, `!!document.querySelector('textarea[name="reason"]')`, 'correction form missing')
       await ownerPage.locator(`textarea[name="reason"]`).fill('Arrived late')
-      await ownerPage.locator(`button:has-text("Save correction")`).click()
+      await ownerPage.getByRole('button', { name: 'Review correction' }).click()
+      await ownerPage.getByRole('heading', { name: 'Review attendance correction' }).waitFor()
+      assert.match(await ownerPage.locator('main').innerText(), /complimentary session will be marked used/i)
+      await ownerPage.getByRole('button', { name: 'Confirm', exact: true }).click()
       await wait(ownerPage, `document.body.innerText.includes('Complimentary session: Used') && document.body.innerText.includes('Attendance: Attended') && document.body.innerText.includes('Arrived late')`, 'correction did not consume courtesy or retain reason')
       await ownerPage.goto(clientPath)
       await wait(ownerPage, `document.body.innerText.includes('Used')`, 'staff used state missing')
+      const correctedHistory = await ownerPage.getByRole('region', { name: 'Attendance history' }).innerText()
+      assert.match(correctedHistory, /Recorded: Absent[^\n]*\d{1,2}:\d{2}[^\n]*User \S+/)
+      assert.match(correctedHistory, /Correction: Attended[^\n]*\d{1,2}:\d{2}[^\n]*User \S+[^\n]*Arrived late/)
       await ownerPage.goto(sessionPath(bookingA))
       await wait(ownerPage, `document.body.innerText.includes('Attendance: Attended')`, 'attended state missing')
       await ownerPage.locator(`textarea[name="reason"]`).fill('Corrected attendance')
-      await ownerPage.locator(`button:has-text("Save correction")`).click()
+      await ownerPage.getByRole('button', { name: 'Review correction' }).click()
+      await ownerPage.getByRole('heading', { name: 'Review attendance correction' }).waitFor()
+      await ownerPage.getByRole('button', { name: 'Confirm', exact: true }).click()
       await wait(ownerPage, `document.body.innerText.includes('Complimentary session: Released') && document.body.innerText.includes('Attendance: Absent') && document.body.innerText.includes('Corrected attendance')`, 'second correction did not release courtesy')
       await customerPage.goto(bookingsURL)
       await wait(customerPage, `document.body.innerText.includes('Available')`, 'customer available after correction missing')
@@ -256,17 +282,26 @@ test('SSR group courtesy journey', { timeout: 900_000 }, async () => {
       await customerPage.getByRole('button', { name: 'Confirm Reserve a place', exact: true }).click()
       await wait(customerPage, `document.body.innerText.includes('Reserved')`, 'second session reservation missing')
       await ownerPage.goto(sessionPath(bookingB))
-      await wait(ownerPage, `document.body.innerText.includes('Courtesy Client') && !!document.querySelector('button[name="status"][value="attended"]')`, 'session B roster missing')
-      await ownerPage.locator(`button[name="status"][value="attended"]`).click()
-      await wait(ownerPage, `document.body.innerText.includes('Attendance: Attended') && document.body.innerText.includes('Complimentary session: Used')`, 'attendance did not consume courtesy')
+      await wait(ownerPage, `document.body.innerText.includes('Courtesy Client') && !!document.querySelector('button[name="intent"][value="group-attendance"]')`, 'session B roster missing')
+      await ownerPage.getByRole('button', { name: 'Review absence' }).click()
+      await ownerPage.getByRole('heading', { name: 'Confirm absence' }).waitFor()
+      await secondPage.goto(sessionPath(bookingB))
+      await secondPage.locator(`button[name="intent"][value="group-attendance"]`).click()
+      await wait(secondPage, `document.body.innerText.includes('Attendance: Attended') && document.body.innerText.includes('Complimentary session: Used')`, 'attendance did not consume courtesy')
+      await ownerPage.getByRole('button', { name: 'Confirm', exact: true }).click()
+      await wait(ownerPage, `document.body.innerText.includes('Your update was not applied') && document.body.innerText.includes('Attended') && document.body.innerText.includes('Recorded by user ID:')`, 'conflict did not show the saved outcome and actor')
+      await ownerPage.getByRole('link', { name: 'Back to session' }).click()
+      await wait(ownerPage, `document.body.innerText.includes('Attendance: Attended')`, 'conflict did not preserve roster context')
       await assertNoOverflow(ownerPage, 'session detail overflowed at 390px')
       await customerPage.goto(bookingsURL)
       await wait(customerPage, `document.body.innerText.includes('Used')`, 'customer used state missing')
     } finally {
       await ownerContext.close()
       await customerContext.close()
+      await readerContext.close()
+      await secondContext.close()
     }
-  }, true)
+  }, true, { capabilities: 'Core,Identity,Agent,Clients,CustomerGrants,Catalog,GroupSessions,Files' })
 })
 
 test('SSR inventory native journey', { timeout: 900_000 }, async () => {
