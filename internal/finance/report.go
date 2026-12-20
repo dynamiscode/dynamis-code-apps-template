@@ -144,6 +144,26 @@ func (s *Service) reportAccountExists(ctx context.Context, tx *sql.Tx, workspace
 	return name, err
 }
 
+func (s *Service) reportPayableAccess(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspace identity.WorkspaceID) error {
+	for _, permission := range []identity.Permission{"payables:read", "suppliers:read", "currencies:read", "expense_categories:read"} {
+		if err := s.authorize(ctx, tx, actor, workspace, permission); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Service) reportAllows(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspace identity.WorkspaceID, permissions ...identity.Permission) (bool, error) {
+	for _, permission := range permissions {
+		if err := s.authorize(ctx, tx, actor, workspace, permission); errors.Is(err, identity.ErrForbidden) {
+			return false, nil
+		} else if err != nil {
+			return false, err
+		}
+	}
+	return true, nil
+}
+
 func (s *Service) ensureReportAccount(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspace identity.WorkspaceID, account AccountID) (string, error) {
 	if account < 0 {
 		return "", ErrInvalidInput
@@ -509,7 +529,7 @@ func (s *Service) expensesReport(ctx context.Context, actor identity.Principal, 
 		return reporting.Table{}, err
 	}
 	defer tx.Rollback()
-	if err = s.payableAccess(ctx, tx, actor, workspace, "payables:read"); err != nil {
+	if err = s.reportPayableAccess(ctx, tx, actor, workspace); err != nil {
 		return reporting.Table{}, err
 	}
 	if err = s.requireKnownSources(ctx, tx, actor, workspace, 0); err != nil {
@@ -649,46 +669,52 @@ func (s *Service) expensesReport(ctx context.Context, actor identity.Principal, 
 		}
 	}
 	// Provider settlement fee lines are recognized expenses on their settlement date.
-	feeRows, err := tx.QueryContext(ctx, `SELECT l.id,s.id,s.settled_on,s.currency,l.amount_minor,l.classification,COALESCE(c.name,''),l.reference,s.created_at
-		FROM finance_provider_settlement_lines l
-		JOIN finance_provider_settlements s ON s.workspace_id=l.workspace_id AND s.id=l.settlement_id
-		LEFT JOIN transactions_expense_categories c ON c.workspace_id=l.workspace_id AND c.id=l.category_id
-		WHERE l.workspace_id=$1 AND l.kind='fee' AND ($2='' OR s.settled_on>=$2) AND ($3='' OR s.settled_on<=$3)
-		ORDER BY s.settled_on,l.id`, workspace, request.From, request.To)
-	if err != nil {
-		return reporting.Table{}, err
+	feeAccess := s.receivableAccess(ctx, tx, actor, workspace, "finance_accounts:read")
+	if feeAccess != nil && !errors.Is(feeAccess, identity.ErrForbidden) {
+		return reporting.Table{}, feeAccess
 	}
-	for feeRows.Next() {
-		var lineID, settlementID, amount int64
-		var settledOn, code, classification, categoryName, reference, createdAt string
-		if err = feeRows.Scan(&lineID, &settlementID, &settledOn, &code, &amount, &classification, &categoryName, &reference, &createdAt); err != nil {
+	if feeAccess == nil {
+		feeRows, err := tx.QueryContext(ctx, `SELECT l.id,s.id,s.settled_on,s.currency,l.amount_minor,l.classification,COALESCE(c.name,''),l.reference,s.created_at
+			FROM finance_provider_settlement_lines l
+			JOIN finance_provider_settlements s ON s.workspace_id=l.workspace_id AND s.id=l.settlement_id
+			LEFT JOIN transactions_expense_categories c ON c.workspace_id=l.workspace_id AND c.id=l.category_id
+			WHERE l.workspace_id=$1 AND l.kind='fee' AND ($2='' OR s.settled_on>=$2) AND ($3='' OR s.settled_on<=$3)
+			ORDER BY s.settled_on,l.id`, workspace, request.From, request.To)
+		if err != nil {
+			return reporting.Table{}, err
+		}
+		for feeRows.Next() {
+			var lineID, settlementID, amount int64
+			var settledOn, code, classification, categoryName, reference, createdAt string
+			if err = feeRows.Scan(&lineID, &settlementID, &settledOn, &code, &amount, &classification, &categoryName, &reference, &createdAt); err != nil {
+				feeRows.Close()
+				return reporting.Table{}, err
+			}
+			supportValue := "unsupported"
+			if classification == "fixed" || classification == "variable" {
+				supportValue = "supported"
+			}
+			if support != "" && support != supportValue {
+				continue
+			}
+			amountText, e := reportMinor(precision, code, amount)
+			if e != nil {
+				feeRows.Close()
+				return reporting.Table{}, e
+			}
+			allRows = append(allRows, []string{settledOn, "provider_fee", strconv.FormatInt(settlementID, 10), strconv.FormatInt(lineID, 10), categoryName, categoryName, classification, supportValue, code, amountText, "recognized", reference, "", createdAt})
+			if len(allRows) > reporting.MaxRows {
+				feeRows.Close()
+				return reporting.Table{}, reporting.ErrTooManyRows
+			}
+		}
+		if err = feeRows.Err(); err != nil {
 			feeRows.Close()
 			return reporting.Table{}, err
 		}
-		supportValue := "unsupported"
-		if classification == "fixed" || classification == "variable" {
-			supportValue = "supported"
+		if err = feeRows.Close(); err != nil {
+			return reporting.Table{}, err
 		}
-		if support != "" && support != supportValue {
-			continue
-		}
-		amountText, e := reportMinor(precision, code, amount)
-		if e != nil {
-			feeRows.Close()
-			return reporting.Table{}, e
-		}
-		allRows = append(allRows, []string{settledOn, "provider_fee", strconv.FormatInt(settlementID, 10), strconv.FormatInt(lineID, 10), categoryName, categoryName, classification, supportValue, code, amountText, "recognized", reference, "", createdAt})
-		if len(allRows) > reporting.MaxRows {
-			feeRows.Close()
-			return reporting.Table{}, reporting.ErrTooManyRows
-		}
-	}
-	if err = feeRows.Err(); err != nil {
-		feeRows.Close()
-		return reporting.Table{}, err
-	}
-	if err = feeRows.Close(); err != nil {
-		return reporting.Table{}, err
 	}
 	// Inventory consumption is an expense on its effective date; purchases remain assets and are excluded above.
 	var consumptionsInstalled, consumptionsExist bool
@@ -961,7 +987,7 @@ func (s *Service) supplierBillsReport(ctx context.Context, actor identity.Princi
 		return reporting.Table{}, err
 	}
 	defer tx.Rollback()
-	if err = s.payableAccess(ctx, tx, actor, workspace, "payables:read"); err != nil {
+	if err = s.reportPayableAccess(ctx, tx, actor, workspace); err != nil {
 		return reporting.Table{}, err
 	}
 	today, err := workspaceToday(ctx, tx, workspace)
@@ -1020,24 +1046,30 @@ func (s *Service) supplierBillsReport(ctx context.Context, actor identity.Princi
 		return reporting.Table{}, err
 	}
 	if purchasesInstalled {
-		rows, err = tx.QueryContext(ctx, `SELECT payable_id FROM inventory_purchases WHERE workspace_id=$1 AND payable_id IS NOT NULL`, workspace)
-		if err != nil {
-			return reporting.Table{}, err
+		inventoryPurchaseAccess, accessErr := s.reportAllows(ctx, tx, actor, workspace, "inventory:read", "catalog_entries:read")
+		if accessErr != nil {
+			return reporting.Table{}, accessErr
 		}
-		for rows.Next() {
-			var id int64
-			if err = rows.Scan(&id); err != nil {
+		if inventoryPurchaseAccess {
+			rows, err = tx.QueryContext(ctx, `SELECT payable_id FROM inventory_purchases WHERE workspace_id=$1 AND payable_id IS NOT NULL`, workspace)
+			if err != nil {
+				return reporting.Table{}, err
+			}
+			for rows.Next() {
+				var id int64
+				if err = rows.Scan(&id); err != nil {
+					rows.Close()
+					return reporting.Table{}, err
+				}
+				purchasePayables[id] = true
+			}
+			if err = rows.Err(); err != nil {
 				rows.Close()
 				return reporting.Table{}, err
 			}
-			purchasePayables[id] = true
-		}
-		if err = rows.Err(); err != nil {
-			rows.Close()
-			return reporting.Table{}, err
-		}
-		if err = rows.Close(); err != nil {
-			return reporting.Table{}, err
+			if err = rows.Close(); err != nil {
+				return reporting.Table{}, err
+			}
 		}
 	}
 	payableRows, err := tx.QueryContext(ctx, `SELECT id,created_at FROM finance_payables WHERE workspace_id=$1 AND ($2='' OR effective_on>=$2) AND ($3='' OR effective_on<=$3) ORDER BY id`, workspace, request.From, request.To)

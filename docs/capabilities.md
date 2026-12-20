@@ -27,7 +27,10 @@ ordering across pages, enforce the 10,000-row and 10 MiB limits without partial
 files, retain exact numeric and date fields, and escape formula-leading text
 with an apostrophe as documented in [private UI API](private-ui-api.md).
 Current inventory reports current units, unit cost, price, and total cost
-rather than date-filtered history.
+rather than date-filtered history. Report permissions match their source
+records: payables readers can view and export supplier bills without account
+read, while account, inventory, and other reports keep their source read
+permissions; services omit rows whose related records are inaccessible.
 Evidence: [reporting CSV tests](../internal/reporting/reporting_test.go),
 [finance report service tests](../internal/finance/report_test.go),
 [inventory report service tests](../internal/inventory/report_test.go),

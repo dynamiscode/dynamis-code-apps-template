@@ -24,11 +24,38 @@ func WithFinanceReports(service financeReportService) Option {
 	return func(h *Handler) { h.financeReports = service }
 }
 
-func (h *Handler) financeReportActor(w http.ResponseWriter, r *http.Request, workspace identity.WorkspaceID, report string) (identity.Session, identity.Principal, bool) {
-	if report == finance.ReportCurrentInventory {
-		return h.txnActor(w, r, workspace, "inventory:read")
+func financeReportPermissions(report string) []identity.Permission {
+	switch report {
+	case finance.ReportCurrentInventory:
+		return []identity.Permission{"inventory:read", "catalog_entries:read", "prices:read", "currencies:read"}
+	case finance.ReportPayments:
+		return []identity.Permission{"finance_accounts:read", "currencies:read"}
+	case finance.ReportExpenses, finance.ReportSupplierBills:
+		return []identity.Permission{"payables:read", "suppliers:read", "currencies:read", "expense_categories:read"}
+	case finance.ReportUpcomingObligations:
+		return []identity.Permission{"finance_accounts:read", "payables:read", "suppliers:read", "currencies:read", "expense_categories:read"}
+	case finance.ReportLedgerMovements, finance.ReportCashClosing:
+		return []identity.Permission{"finance_accounts:read"}
+	default:
+		return []identity.Permission{"finance_accounts:read"}
 	}
-	return h.txnActor(w, r, workspace, "finance_accounts:read")
+}
+
+func (h *Handler) financeReportActor(w http.ResponseWriter, r *http.Request, workspace identity.WorkspaceID, report string) (identity.Session, identity.Principal, bool) {
+	session, ok := h.accountSession(w, r)
+	if !ok {
+		return identity.Session{}, identity.Principal{}, false
+	}
+	var actor identity.Principal
+	for _, permission := range financeReportPermissions(report) {
+		next, err := h.identity.Authorize(r.Context(), session.UserID, workspace, permission)
+		if err != nil {
+			writeProblem(w, http.StatusForbidden, "report-denied", "The requested report or export is not available with current access.", requestID(r))
+			return identity.Session{}, identity.Principal{}, false
+		}
+		actor = next
+	}
+	return session, actor, true
 }
 
 func (h *Handler) financeReportLoad(w http.ResponseWriter, r *http.Request, workspace identity.WorkspaceID, report string) (identity.Session, identity.Principal, reporting.Table, bool) {

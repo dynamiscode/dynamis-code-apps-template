@@ -235,6 +235,7 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
   const current: ShellWorkspace | null = shell.currentWorkspace
   const permissions = new Set(current?.permissions ?? [])
   const can = (permission: string) => permissions.has(permission)
+  const canReadReports = can('finance_accounts:read') || (can('payables:read') && can('suppliers:read') && can('currencies:read') && can('expense_categories:read')) || (can('inventory:read') && can('catalog_entries:read') && can('prices:read') && can('currencies:read'))
   const features = new Set(current?.features ?? [])
   const displayName = shell.user.displayName.trim() || shell.user.email
 
@@ -487,7 +488,7 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
     { heading: labels.work!, group: 1 },
     { heading: labels.business!, group: 2 },
     { heading: labels.configure!, group: 3 },
-  ].map((group) => ({ ...group, links: workspaceLinks.filter((link) => link.group === group.group) })).filter((group) => group.links.length > 0 || (group.group === 2 && current && features.has('finance') && (can('finance_accounts:read') || can('finance_accounts:create') || can('suppliers:read') || can('suppliers:create'))))
+  ].map((group) => ({ ...group, links: workspaceLinks.filter((link) => link.group === group.group) })).filter((group) => group.links.length > 0 || (group.group === 2 && current && features.has('finance') && (canReadReports || can('finance_accounts:create') || can('suppliers:create'))))
 
   // Panel swap (P1): /settings/** shows SettingsNav, /account/** the
   // account subnav — never both panels, so each visible nav context
@@ -637,7 +638,7 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
                     {group.group === 2 && current && features.has('finance') && can('finance_accounts:read') && <NavLink href={`/workspaces/${current.id}/finance/closing`} onClick={closeSidebar} active={pathname.startsWith(`/workspaces/${current.id}/finance/closing`)} icon={ArrowLeftRight}>{labels.cashClosing}</NavLink>}
                     {group.group === 2 && current && features.has('finance') && can('finance_accounts:read') && <NavLink href={`/workspaces/${current.id}/finance/comparison`} onClick={closeSidebar} active={pathname.startsWith(`/workspaces/${current.id}/finance/comparison`)} icon={ArrowLeftRight}>{labels.comparison}</NavLink>}
                     {group.group === 2 && current && features.has('finance') && can('finance_accounts:read') && <NavLink href={`/workspaces/${current.id}/finance/obligations`} onClick={closeSidebar} active={pathname.startsWith(`/workspaces/${current.id}/finance/obligations`)} icon={ArrowLeftRight}>{labels.obligations}</NavLink>}
-                    {group.group === 2 && current && features.has('finance') && can('finance_accounts:read') && <NavLink href={`/workspaces/${current.id}/finance/reports`} onClick={closeSidebar} active={pathname.startsWith(`/workspaces/${current.id}/finance/reports`)} icon={ArrowLeftRight}>{labels.reports}</NavLink>}
+                    {group.group === 2 && current && features.has('finance') && canReadReports && <NavLink href={`/workspaces/${current.id}/finance/reports`} onClick={closeSidebar} active={pathname.startsWith(`/workspaces/${current.id}/finance/reports`)} icon={ArrowLeftRight}>{labels.reports}</NavLink>}
                     {group.group === 2 && current && features.has('finance') && can('finance_accounts:read') && <NavLink href={`/workspaces/${current.id}/finance/receivables`} onClick={closeSidebar} active={pathname.startsWith(`/workspaces/${current.id}/finance/receivables`)} icon={ArrowLeftRight}>{labels.receivables}</NavLink>}
                     {group.group === 2 && current && features.has('finance') && can('finance_accounts:read') && <NavLink href={`/workspaces/${current.id}/finance/debts`} onClick={closeSidebar} active={pathname.startsWith(`/workspaces/${current.id}/finance/debts`)} icon={ArrowLeftRight}>{labels.debts}</NavLink>}
                     {group.group === 2 && current && features.has('finance') && can('payables:read') && <NavLink href={`/workspaces/${current.id}/finance/payables`} onClick={closeSidebar} active={pathname.startsWith(`/workspaces/${current.id}/finance/payables`)} icon={ArrowLeftRight}>{labels.payables}</NavLink>}

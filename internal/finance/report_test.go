@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"strconv"
 	"strings"
@@ -315,4 +316,179 @@ func testFinanceReportLimitAfterEligibility(t *testing.T, db *sql.DB, driver con
 
 func strconvFormat(value int64) string {
 	return strconv.FormatInt(value, 10)
+}
+
+func TestFinanceReportAuthorizationSQLite(t *testing.T) {
+	ctx := context.Background()
+	db, err := database.Open(ctx, config.Database{Driver: config.SQLite, SQLitePath: ":memory:", MaxOpenConns: 1, MaxIdleConns: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err = database.Migrate(ctx, db, config.SQLite); err != nil {
+		t.Fatal(err)
+	}
+	testFinanceReportAuthorization(t, db, config.SQLite)
+}
+
+func TestFinanceReportAuthorizationPostgres(t *testing.T) {
+	testFinanceReportAuthorization(t, testdb.Postgres(t), config.Postgres)
+}
+
+func reportRoleActor(t *testing.T, ctx context.Context, db *sql.DB, workspace identity.WorkspaceID, roleID string, permissions ...identity.Permission) identity.Principal {
+	t.Helper()
+	now := "2024-01-01"
+	var userID identity.UserID
+	if err := db.QueryRowContext(ctx, `INSERT INTO users(email,created_at) VALUES($1,$2) RETURNING id`, roleID+"-"+strconv.FormatInt(int64(workspace), 10)+"@example.com", now).Scan(&userID); err != nil {
+		t.Fatal(err)
+	}
+	var memberID identity.MemberID
+	if err := db.QueryRowContext(ctx, `INSERT INTO workspace_members(workspace_id,user_id,role,created_at) VALUES($1,$2,$3,$4) RETURNING id`, workspace, userID, identity.Member, now).Scan(&memberID); err != nil {
+		t.Fatal(err)
+	}
+	grants := make([]identity.RoleGrant, 0, len(permissions))
+	for _, permission := range permissions {
+		grants = append(grants, identity.RoleGrant{Permission: permission})
+	}
+	encoded, err := json.Marshal(grants)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.ExecContext(ctx, `INSERT INTO workspace_roles(workspace_id,id,version,name,parents,grants) VALUES($1,$2,1,$3,'[]',$4)`, workspace, roleID, roleID, string(encoded)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.ExecContext(ctx, `INSERT INTO workspace_role_assignments(workspace_id,member_id,role_id) VALUES($1,$2,$3)`, workspace, memberID, roleID); err != nil {
+		t.Fatal(err)
+	}
+	return identity.Principal{UserID: userID, WorkspaceID: workspace, AuthMethod: "test"}
+}
+
+func testFinanceReportAuthorization(t *testing.T, db *sql.DB, driver config.DatabaseDriver) {
+	t.Helper()
+	ctx := context.Background()
+	auth, err := identity.NewService(db, driver)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner, err := auth.BootstrapFirstOwner(ctx, identity.BootstrapInput{Email: "report-auth@example.com", Password: "long-enough-password", WorkspaceName: "Report auth"}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ownerActor, err := auth.Authorize(ctx, owner.UserID, owner.WorkspaceID, identity.ResourcesWrite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := NewService(db, auth)
+	transactionService := transactions.NewService(db, auth)
+	account, err := service.Create(ctx, ownerActor, owner.WorkspaceID, CreateInput{Name: "Auth bank", Currency: "USD", OpeningAmount: "200.00", Locale: "en", OpeningOn: "2020-01-01", OpeningReference: "Opening", OperationKey: "report-auth-account"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	supplier, err := service.CreateSupplier(ctx, ownerActor, owner.WorkspaceID, SupplierInput{Name: "Auth supplier"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	category, err := transactionService.ChangeCategory(ctx, ownerActor, owner.WorkspaceID, 0, "Auth supplies", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	visibleBill, err := service.CreatePayable(ctx, ownerActor, owner.WorkspaceID, PayableInput{SupplierID: supplier.ID, Amount: "25.00", Currency: "USD", Locale: "en", EffectiveOn: "2021-01-01", DueOn: "2021-01-31", Reason: "Visible bill", CategoryID: category.ID.String(), OperationKey: "report-auth-visible"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	paidBill, err := service.CreatePayable(ctx, ownerActor, owner.WorkspaceID, PayableInput{SupplierID: supplier.ID, Amount: "20.00", Currency: "USD", Locale: "en", EffectiveOn: "2021-01-03", DueOn: "2021-01-31", Reason: "Paid bill", CategoryID: category.ID.String(), OperationKey: "report-auth-paid"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = service.PayPayable(ctx, ownerActor, owner.WorkspaceID, PayablePaymentInput{PayableID: paidBill.ID, AccountID: account.ID, Amount: "5.00", Currency: "USD", Locale: "en", EffectiveOn: "2021-01-04", CategoryID: category.ID.String(), MethodID: "cash", Reason: "Auth payment", OperationKey: "report-auth-payment", ExpectedOutstandingMinor: "2000", ExpectedAccountBalanceMinor: "20000", ExpectedAccountRevision: "1"}); err != nil {
+		t.Fatal(err)
+	}
+
+	payablesReader := reportRoleActor(t, ctx, db, owner.WorkspaceID, "report-payables-reader", "payables:read", "suppliers:read", "currencies:read", "expense_categories:read")
+	bills, err := service.ReportView(ctx, payablesReader, owner.WorkspaceID, ReportSupplierBills, ReportRequest{})
+	if err != nil {
+		t.Fatalf("payables reader supplier bills: %v", err)
+	}
+	if len(bills.Rows) != 1 || bills.Rows[0][12] != strconvFormat(visibleBill.ID) {
+		t.Fatalf("payables reader supplier bills leaked hidden payment rows: %+v", bills.Rows)
+	}
+	forbiddenRequest := ReportRequest{AccountID: account.ID, Period: "custom", Start: "2021-01-01", End: "2021-01-02"}
+	for _, kind := range []string{ReportPayments, ReportExpenses, ReportUpcomingObligations, ReportLedgerMovements, ReportCashClosing} {
+		if _, err = service.ReportView(ctx, payablesReader, owner.WorkspaceID, kind, forbiddenRequest); !errors.Is(err, identity.ErrForbidden) {
+			t.Fatalf("payables reader %s: %v", kind, err)
+		}
+	}
+
+	accountsWorkspace, err := auth.CreateWorkspace(ctx, ownerActor, identity.WorkspaceCreateInput{Name: "Report accounts"}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	accountsOwner, err := auth.Authorize(ctx, owner.UserID, accountsWorkspace, identity.ResourcesWrite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	accountsAccount, err := service.Create(ctx, accountsOwner, accountsWorkspace, CreateInput{Name: "Accounts bank", Currency: "USD", OpeningAmount: "50.00", Locale: "en", OpeningOn: "2020-01-01", OpeningReference: "Opening", OperationKey: "report-accounts-account"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	accountsReader := reportRoleActor(t, ctx, db, accountsWorkspace, "report-accounts-reader", "finance_accounts:read", "currencies:read")
+	if _, err = service.ReportView(ctx, accountsReader, accountsWorkspace, ReportPayments, ReportRequest{}); err != nil {
+		t.Fatalf("accounts reader payments: %v", err)
+	}
+	if _, err = service.ReportView(ctx, accountsReader, accountsWorkspace, ReportLedgerMovements, ReportRequest{AccountID: accountsAccount.ID}); err != nil {
+		t.Fatalf("accounts reader ledger movements: %v", err)
+	}
+	if _, err = service.ReportView(ctx, accountsReader, accountsWorkspace, ReportCashClosing, ReportRequest{AccountID: accountsAccount.ID, Period: "custom", Start: "2021-01-01", End: "2021-01-02"}); err != nil {
+		t.Fatalf("accounts reader cash closing: %v", err)
+	}
+	for _, kind := range []string{ReportExpenses, ReportUpcomingObligations, ReportSupplierBills} {
+		if _, err = service.ReportView(ctx, accountsReader, accountsWorkspace, kind, ReportRequest{}); !errors.Is(err, identity.ErrForbidden) {
+			t.Fatalf("accounts reader %s: %v", kind, err)
+		}
+	}
+	if _, err = service.ReportView(ctx, accountsReader, owner.WorkspaceID, ReportPayments, ReportRequest{}); !errors.Is(err, identity.ErrForbidden) {
+		t.Fatalf("cross-workspace payments: %v", err)
+	}
+
+	payablesWorkspace, err := auth.CreateWorkspace(ctx, ownerActor, identity.WorkspaceCreateInput{Name: "Report payables"}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	payablesOwner, err := auth.Authorize(ctx, owner.UserID, payablesWorkspace, identity.ResourcesWrite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = service.Create(ctx, payablesOwner, payablesWorkspace, CreateInput{Name: "Payables bank", Currency: "USD", OpeningAmount: "10.00", Locale: "en", OpeningOn: "2020-01-01", OpeningReference: "Opening", OperationKey: "report-payables-account"}); err != nil {
+		t.Fatal(err)
+	}
+	cleanSupplier, err := service.CreateSupplier(ctx, payablesOwner, payablesWorkspace, SupplierInput{Name: "Clean supplier"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cleanCategory, err := transactionService.ChangeCategory(ctx, payablesOwner, payablesWorkspace, 0, "Clean supplies", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cleanBill, err := service.CreatePayable(ctx, payablesOwner, payablesWorkspace, PayableInput{SupplierID: cleanSupplier.ID, Amount: "15.00", Currency: "USD", Locale: "en", EffectiveOn: "2021-01-05", DueOn: "2021-01-20", Reason: "Clean bill", CategoryID: cleanCategory.ID.String(), OperationKey: "report-clean-bill"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cleanPayablesReader := reportRoleActor(t, ctx, db, payablesWorkspace, "report-clean-payables-reader", "payables:read", "suppliers:read", "currencies:read", "expense_categories:read")
+	cleanBills, err := service.ReportView(ctx, cleanPayablesReader, payablesWorkspace, ReportSupplierBills, ReportRequest{})
+	if err != nil || len(cleanBills.Rows) != 1 || cleanBills.Rows[0][12] != strconvFormat(cleanBill.ID) {
+		t.Fatalf("payables reader clean supplier bills: %+v %v", cleanBills.Rows, err)
+	}
+	cleanExpenses, err := service.ReportView(ctx, cleanPayablesReader, payablesWorkspace, ReportExpenses, ReportRequest{})
+	if err != nil || len(cleanExpenses.Rows) != 1 || cleanExpenses.Rows[0][2] != strconvFormat(cleanBill.ID) {
+		t.Fatalf("payables reader clean expenses: %+v %v", cleanExpenses.Rows, err)
+	}
+	narrowPayablesReader := reportRoleActor(t, ctx, db, payablesWorkspace, "report-narrow-payables-reader", "payables:read")
+	if _, err = service.ReportView(ctx, narrowPayablesReader, payablesWorkspace, ReportSupplierBills, ReportRequest{}); !errors.Is(err, identity.ErrForbidden) {
+		t.Fatalf("narrow payables reader supplier bills: %v", err)
+	}
+	obligationsReader := reportRoleActor(t, ctx, db, payablesWorkspace, "report-obligations-reader", "finance_accounts:read", "payables:read", "suppliers:read", "currencies:read", "expense_categories:read")
+	upcoming, err := service.ReportView(ctx, obligationsReader, payablesWorkspace, ReportUpcomingObligations, ReportRequest{Cutoff: "2021-01-15"})
+	if err != nil || reportRowWith(upcoming.Rows, 1, "supplier_bill") == nil {
+		t.Fatalf("obligations reader upcoming: %+v %v", upcoming.Rows, err)
+	}
 }

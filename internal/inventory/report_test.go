@@ -145,6 +145,32 @@ func testCurrentInventoryReport(t *testing.T, db *sql.DB, driver config.Database
 	if _, err = s.CurrentInventoryReport(ctx, denied, owner.WorkspaceID, ""); !errors.Is(err, identity.ErrForbidden) {
 		t.Fatalf("unauthorized inventory report: %v", err)
 	}
+	inventoryReader := func(email, roleID, grants string) identity.Principal {
+		t.Helper()
+		var user identity.UserID
+		if err = db.QueryRowContext(ctx, `INSERT INTO users(email,created_at) VALUES($1,'2024-01-01') RETURNING id`, email).Scan(&user); err != nil {
+			t.Fatal(err)
+		}
+		var member identity.MemberID
+		if err = db.QueryRowContext(ctx, `INSERT INTO workspace_members(workspace_id,user_id,role,created_at) VALUES($1,$2,$3,'2024-01-01') RETURNING id`, owner.WorkspaceID, user, identity.Member).Scan(&member); err != nil {
+			t.Fatal(err)
+		}
+		if _, err = db.ExecContext(ctx, `INSERT INTO workspace_roles(workspace_id,id,version,name,parents,grants) VALUES($1,$2,1,$3,'[]',$4)`, owner.WorkspaceID, roleID, roleID, grants); err != nil {
+			t.Fatal(err)
+		}
+		if _, err = db.ExecContext(ctx, `INSERT INTO workspace_role_assignments(workspace_id,member_id,role_id) VALUES($1,$2,$3)`, owner.WorkspaceID, member, roleID); err != nil {
+			t.Fatal(err)
+		}
+		return identity.Principal{UserID: user, WorkspaceID: owner.WorkspaceID, AuthMethod: "test"}
+	}
+	reader := inventoryReader("inventory-report-reader@example.com", "report-inventory-reader", `[{"Permission":"inventory:read"},{"Permission":"catalog_entries:read"},{"Permission":"prices:read"},{"Permission":"currencies:read"}]`)
+	if _, err = s.CurrentInventoryReport(ctx, reader, owner.WorkspaceID, ""); err != nil {
+		t.Fatalf("inventory reader report: %v", err)
+	}
+	partial := inventoryReader("inventory-report-partial@example.com", "report-inventory-partial", `[{"Permission":"inventory:read"},{"Permission":"catalog_entries:read"},{"Permission":"currencies:read"}]`)
+	if _, err = s.CurrentInventoryReport(ctx, partial, owner.WorkspaceID, ""); !errors.Is(err, identity.ErrForbidden) {
+		t.Fatalf("partial inventory reader report: %v", err)
+	}
 }
 
 func TestExpenseReportExcludesInventoryPurchaseSQLite(t *testing.T) {

@@ -1,4 +1,4 @@
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute, getRouteApi } from '@tanstack/react-router'
 import { z } from 'zod'
 import { loadClosing } from '../../../../server/finance-closing'
 import { loadFinanceReport } from '../../../../server/finance-reports'
@@ -30,6 +30,7 @@ const REPORT_KEYS: Record<string, ReportKey> = {
   'ledger-movements': 'ledger-movements', 'cash-closing': 'cash-closing', 'current-inventory': 'current-inventory',
 }
 const PAGE_SIZE = 50
+const rootApi = getRouteApi('__root__')
 
 function reportQuery(search: Search, report: string, includePage = false): string {
   const params = new URLSearchParams()
@@ -88,8 +89,22 @@ function ReportsPage() {
   const t = (en: string, es: string) => locale === 'es' ? es : en
   const report = reportKey(search)
   const base = `/workspaces/${encodeURIComponent(workspaceId)}/finance/reports`
+  const workspace = rootApi.useLoaderData()?.shell?.currentWorkspace
+  const permissions = new Set(workspace?.permissions ?? [])
+  const canAll = (...required: string[]) => required.every((permission) => permissions.has(permission))
+  const reportAllowed = (kind: ReportKey) => {
+    switch (kind) {
+      case 'payments': return canAll('finance_accounts:read', 'currencies:read')
+      case 'expenses':
+      case 'supplier-bills': return canAll('payables:read', 'suppliers:read', 'currencies:read', 'expense_categories:read')
+      case 'upcoming-obligations': return canAll('finance_accounts:read', 'payables:read', 'suppliers:read', 'currencies:read', 'expense_categories:read')
+      case 'ledger-movements':
+      case 'cash-closing': return permissions.has('finance_accounts:read')
+      case 'current-inventory': return canAll('inventory:read', 'catalog_entries:read', 'prices:read', 'currencies:read')
+    }
+  }
   const activeKey = report === 'expenses' && search.support === 'supported' ? 'supported-expenses' : report === 'expenses' && search.support === 'unsupported' ? 'unsupported-expenses' : report
-  const tabs: { key: string; report: ReportKey; support?: string; label: string }[] = [
+  const allTabs: { key: string; report: ReportKey; support?: string; label: string }[] = [
     { key: 'payments', report: 'payments', label: t('Payments', 'Pagos') },
     { key: 'supported-expenses', report: 'expenses', support: 'supported', label: t('Supported expenses', 'Gastos admitidos') },
     { key: 'unsupported-expenses', report: 'expenses', support: 'unsupported', label: t('Unsupported expenses', 'Gastos no admitidos') },
@@ -99,6 +114,7 @@ function ReportsPage() {
     { key: 'cash-closing', report: 'cash-closing', label: t('Cash closing', 'Cierre de caja') },
     { key: 'current-inventory', report: 'current-inventory', label: t('Current inventory', 'Existencias actuales') },
   ]
+  const tabs = allTabs.filter((tab) => reportAllowed(tab.report))
   const tabHref = (tab: typeof tabs[number]) => {
     const params = new URLSearchParams({ report: tab.report })
     if (tab.support) params.set('support', tab.support)
