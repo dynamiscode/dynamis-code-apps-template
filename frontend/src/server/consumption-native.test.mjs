@@ -91,6 +91,7 @@ test('native consumption form supports keyboard input without JavaScript on a na
     const page = await context.newPage()
     await page.setContent(html)
     await page.getByLabel('Whole units (new consumption only)').focus()
+    await page.keyboard.press('ControlOrMeta+A')
     await page.keyboard.type('3')
     expect(await page.getByLabel('Whole units (new consumption only)').inputValue()).toBe('3')
     expect(await page.getByRole('button', { name: 'Review', exact: true }).count()).toBe(1)
