@@ -293,6 +293,71 @@ func mustReservationID(t *testing.T, raw string) GroupReservationID {
 	return id
 }
 
+func TestOpposingGroupAttendanceSQLite(t *testing.T) {
+	testOpposingGroupAttendance(t, newCourtesySQLite(t))
+}
+
+func TestOpposingGroupAttendancePostgres(t *testing.T) {
+	testOpposingGroupAttendance(t, newCourtesyPostgres(t))
+}
+
+func testOpposingGroupAttendance(t *testing.T, f *courtesyFixture) {
+	t.Helper()
+	ctx := context.Background()
+	reservation := f.reserve(t, f.sessionA, f.client.ID, "opposing-reservation")
+	id := mustReservationID(t, reservation.ID)
+
+	type result struct {
+		status string
+		view   GroupReservation
+		err    error
+	}
+	var ready sync.WaitGroup
+	ready.Add(2)
+	start := make(chan struct{})
+	results := make(chan result, 2)
+	for _, outcome := range []string{"attended", "absent"} {
+		go func(status string) {
+			ready.Done()
+			<-start
+			view, err := f.svc.RecordGroupAttendance(ctx, f.owner, f.workspace, f.sessionA, id, status, "opposing-"+status)
+			results <- result{status: status, view: view, err: err}
+		}(outcome)
+	}
+	ready.Wait()
+	close(start)
+	first, second := <-results, <-results
+	winner, loser := first, second
+	if first.err != nil {
+		winner, loser = second, first
+	}
+	if winner.err != nil || !errors.Is(loser.err, ErrAttendanceRecorded) || winner.status == loser.status {
+		t.Fatalf("opposing outcomes: first=%+v second=%+v", first, second)
+	}
+	if winner.view.Attendance != winner.status || len(winner.view.AttendanceEvents) != 1 || winner.view.AttendanceEvents[0].Status != winner.status {
+		t.Fatalf("winning outcome = %+v", winner.view)
+	}
+	roster, err := f.svc.GroupRoster(ctx, f.owner, f.workspace, f.sessionA)
+	if err != nil || len(roster) != 1 || roster[0].Attendance != winner.status || len(roster[0].AttendanceEvents) != 1 || roster[0].AttendanceEvents[0].Status != winner.status {
+		t.Fatalf("persisted roster = %+v, %v", roster, err)
+	}
+	wantCourtesy, wantState := "available", "released"
+	if winner.status == "attended" {
+		wantCourtesy, wantState = "used", "used"
+	}
+	if roster[0].CourtesyState != wantState {
+		t.Fatalf("courtesy state = %q, want %q", roster[0].CourtesyState, wantState)
+	}
+	courtesy, err := f.svc.ClientCourtesyStatus(ctx, f.owner, f.workspace, f.client.ID)
+	if err != nil || courtesy.Status != wantCourtesy {
+		t.Fatalf("courtesy = %+v, %v; want %s", courtesy, err, wantCourtesy)
+	}
+	replay, err := f.svc.RecordGroupAttendance(ctx, f.owner, f.workspace, f.sessionA, id, winner.status, "opposing-replay")
+	if err != nil || replay.Attendance != winner.status || len(replay.AttendanceEvents) != 1 {
+		t.Fatalf("outcome replay = %+v, %v", replay, err)
+	}
+}
+
 func TestGroupCourtesyConcurrencyAndIsolationSQLite(t *testing.T) {
 	testGroupCourtesyConcurrencyAndIsolation(t, newCourtesySQLite(t))
 }
