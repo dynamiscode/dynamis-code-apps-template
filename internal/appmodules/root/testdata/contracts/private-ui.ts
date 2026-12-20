@@ -17790,6 +17790,15 @@ export const privateUIContract: PrivateUIContract = {
               "array"
             ]
           },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
           "workspace": {
             "additionalProperties": false,
             "properties": {
@@ -17822,7 +17831,8 @@ export const privateUIContract: PrivateUIContract = {
           "members",
           "engagementStages",
           "auditEvents",
-          "excluded"
+          "excluded",
+          "warnings"
         ],
         "type": "object"
       }
