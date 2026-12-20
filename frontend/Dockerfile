@@ -1,9 +1,12 @@
-FROM node:24-alpine AS build
+FROM --platform=$BUILDPLATFORM node:24-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY . ./
 RUN npm run build
+ARG BUILDPLATFORM
+ARG TARGETPLATFORM
+RUN if [ "$BUILDPLATFORM" != "$TARGETPLATFORM" ]; then node check-portable-output.mjs; fi
 
 FROM node:24-alpine
 ENV HOST=0.0.0.0 NITRO_HOST=0.0.0.0 PORT=3000 NITRO_PORT=3000 NITRO_SHUTDOWN_TIMEOUT=15000 NODE_ENV=production
