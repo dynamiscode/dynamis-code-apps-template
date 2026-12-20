@@ -6,6 +6,7 @@ import (
 	"errors"
 
 	"{{.Module}}/internal/identity"
+	"{{.Module}}/internal/platform/database"
 )
 
 // Archived selects which clients a list shows. The zero value means active only.
@@ -17,6 +18,12 @@ const (
 
 // maxBulkClients bounds one bulk request, so a single transaction stays small.
 const maxBulkClients = 100
+
+// Finance links live in capability migrations, so presence is checked before querying.
+const (
+	financeReceivablesMigrationID = "61100000-0000-4000-8000-000000000445"
+	financeDebtsMigrationID       = "61100000-0000-4000-8000-000000000448"
+)
 
 // Archive sets archived_at. Archiving an archived client changes nothing.
 func (s *Service) Archive(
@@ -291,6 +298,13 @@ func (s *Service) deleteInTx(
 		}
 		return ErrNotFound
 	}
+	linked, err := s.hasLinkedFinancialRecords(ctx, tx, workspaceID, clientID)
+	if err != nil {
+		return err
+	}
+	if linked {
+		return ErrHasFinancialRecords
+	}
 	now := s.now().UTC()
 	changeID, err := s.recordChange(ctx, tx, workspaceID, client.ID, "deleted", client.Version, now)
 	if err != nil {
@@ -312,6 +326,41 @@ func (s *Service) deleteInTx(
 		eventType: "client.deleted", action: "client.delete", targetType: "client",
 		targetKey: int64(client.ID), metadata: "{}", at: now,
 	})
+}
+
+// hasLinkedFinancialRecords reports whether workspace-lifetime records reference the client.
+func (s *Service) hasLinkedFinancialRecords(
+	ctx context.Context,
+	tx *sql.Tx,
+	workspaceID identity.WorkspaceID,
+	clientID ClientID,
+) (bool, error) {
+	checks := []struct{ migrationID, table string }{
+		{database.MigrationTransactionsID, "transactions_entries"},
+		{financeReceivablesMigrationID, "finance_receivables"},
+		{financeDebtsMigrationID, "finance_debts"},
+	}
+	for _, check := range checks {
+		var installed bool
+		if err := tx.QueryRowContext(ctx, database.Rebind(s.driver,
+			`SELECT EXISTS (SELECT 1 FROM schema_migrations_streamed WHERE stream = 'template' AND migration_id = ?)`,
+		), check.migrationID).Scan(&installed); err != nil {
+			return false, err
+		}
+		if !installed {
+			continue
+		}
+		var linked bool
+		if err := tx.QueryRowContext(ctx, database.Rebind(s.driver,
+			`SELECT EXISTS (SELECT 1 FROM `+check.table+` WHERE workspace_id = ? AND client_id = ?)`,
+		), workspaceID, int64(clientID)).Scan(&linked); err != nil {
+			return false, err
+		}
+		if linked {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // uniqueClientIDs keeps the first occurrence of each ID, so a repeated ID in a bulk request is not an error.

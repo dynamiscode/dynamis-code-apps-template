@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"example.com/dynamis-code/apps-template/internal/clients"
 	"example.com/dynamis-code/apps-template/internal/currency"
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
@@ -42,7 +43,7 @@ func TestReceivablesSQLite(t *testing.T) {
 		t.Fatal(err)
 	}
 	var client int64
-	err = db.QueryRowContext(ctx, `INSERT INTO clients(workspace_id,created_by_user_id,display_name,version,created_at,updated_at) VALUES($1,$2,'Client',1,'2020-01-01','2020-01-01') RETURNING id`, owner.WorkspaceID, owner.UserID).Scan(&client)
+	err = db.QueryRowContext(ctx, `INSERT INTO clients(workspace_id,created_by_user_id,display_name,version,created_at,updated_at) VALUES($1,$2,'Client',1,'2020-01-01T00:00:00Z','2020-01-01T00:00:00Z') RETURNING id`, owner.WorkspaceID, owner.UserID).Scan(&client)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -204,6 +205,10 @@ func TestReceivablesSQLite(t *testing.T) {
 	var adjustmentCount int
 	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM finance_receivable_adjustments WHERE workspace_id=$1 AND receivable_id=$2`, owner.WorkspaceID, r.ID).Scan(&adjustmentCount); err != nil || adjustmentCount != 3 {
 		t.Fatalf("compensating entries: %d %v", adjustmentCount, err)
+	}
+	clientService := clients.NewService(db, config.SQLite, auth, 50)
+	if err := clientService.Delete(ctx, actor, owner.WorkspaceID, clients.ClientID(client), identity.AuditContext{}); !errors.Is(err, clients.ErrHasFinancialRecords) {
+		t.Fatalf("client delete with canceled receivable = %v, want ErrHasFinancialRecords", err)
 	}
 	if _, err := db.ExecContext(ctx, `DELETE FROM clients WHERE workspace_id=$1 AND id=$2`, owner.WorkspaceID, client); err == nil {
 		t.Fatal("deleted client with canceled receivable")

@@ -23,6 +23,7 @@ var (
 	ErrInvalidEmail        = fmt.Errorf("%w: email is invalid", ErrInvalidInput)
 	ErrNotFound            = errors.New("client not found")
 	ErrPreconditionFailed  = errors.New("client version does not match")
+	ErrHasFinancialRecords = errors.New("client has linked financial records and can only be archived")
 )
 
 const (
