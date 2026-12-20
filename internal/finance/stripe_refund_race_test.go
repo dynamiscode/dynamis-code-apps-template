@@ -75,6 +75,17 @@ func testStripeConcurrentRefundUpdatesDoNotRegress(t *testing.T, db *sql.DB, dri
 	if err != nil {
 		t.Fatal(err)
 	}
+	var client int64
+	if err = db.QueryRowContext(ctx, `INSERT INTO clients(workspace_id,created_by_user_id,display_name,version,created_at,updated_at) VALUES($1,$2,'Client',1,'2020','2020') RETURNING id`, owner.WorkspaceID, owner.UserID).Scan(&client); err != nil {
+		t.Fatal(err)
+	}
+	receivable, err := NewService(db, auth).CreateReceivable(ctx, actor, owner.WorkspaceID, ReceivableInput{ClientID: client, Amount: "100.00", Currency: "USD", Locale: "en", IssueOn: "2020-01-01", Reason: "Historical", OperationKey: "receivable"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.ExecContext(ctx, `INSERT INTO finance_provider_collections(workspace_id,receivable_id,amount_minor,currency,collected_on,provider,provider_account,provider_environment,provider_object_type,provider_reference,reason,operation_key,request_hash,created_by,created_at) VALUES($1,$2,1000,'USD','2021-01-01','stripe','acct_1','test','payment_intent','pi_new','Historical','refund-race-collection','hash',$3,'2021')`, owner.WorkspaceID, receivable.ID, actor.UserID); err != nil {
+		t.Fatal(err)
+	}
 	keys := secretbox.New(map[int][]byte{1: []byte("01234567890123456789012345678901")}, 1)
 	service := NewStripeService(db, auth, &keys)
 	reader := &racingRefundReader{started: make(chan struct{}), release: make(chan struct{})}
@@ -83,8 +94,9 @@ func testStripeConcurrentRefundUpdatesDoNotRegress(t *testing.T, db *sql.DB, dri
 	if err != nil {
 		t.Fatal(err)
 	}
-	oldBody := strings.Replace(stripeTestBody, "evt_1", "evt_old", 1)
-	newBody := strings.Replace(strings.Replace(stripeTestBody, "evt_1", "evt_new", 1), "1700000000", "1700000001", 1)
+	baseBody := strings.NewReplacer("pi_1", "pi_new", "ch_1", "ch_new").Replace(stripeTestBody)
+	oldBody := strings.Replace(baseBody, "evt_1", "evt_old", 1)
+	newBody := strings.Replace(strings.Replace(baseBody, "evt_1", "evt_new", 1), "1700000000", "1700000001", 1)
 	reader.recordEvent(oldBody)
 	reader.recordEvent(newBody)
 	ingest := func(body string) error {
