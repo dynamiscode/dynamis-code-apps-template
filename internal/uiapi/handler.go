@@ -380,6 +380,7 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 	if h.financePosition != nil {
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/finance/position", h.financePositionReport)
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/finance/closing", h.financeClosingReport)
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/finance/obligations", h.financeObligationsReport)
 	}
 	if h.financeCards != nil {
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/finance/cards", h.financeCardsContext)

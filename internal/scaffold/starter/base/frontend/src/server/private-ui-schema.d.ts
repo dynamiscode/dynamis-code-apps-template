@@ -2514,6 +2514,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspaceId}/finance/obligations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        /** @description Read authorized supplier bills, card debt, and loans at an inclusive workspace-local cutoff, with upcoming scheduled amounts due from that cutoff through seven days later. Incomplete source access or unresolved historical corrections return a status without amounts. */
+        get: operations["getFinanceObligations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{workspaceId}/finance/debts": {
         parameters: {
             query?: never;
@@ -6818,6 +6837,94 @@ export interface components {
                 /** @enum {string} */
                 direction?: "owe" | "owed";
             }[];
+        };
+        FinanceObligations: {
+            /** @enum {string} */
+            status: "available" | "restricted" | "unresolved";
+            /** Format: date */
+            cutoff: string;
+            /** Format: date */
+            upcomingThrough: string;
+            supplierBills: components["schemas"]["FinanceObligationBillGroup"][];
+            cardDebt: components["schemas"]["FinanceObligationCardGroup"][];
+            loans: components["schemas"]["FinanceObligationLoanGroup"][];
+            upcoming: components["schemas"]["FinanceObligationUpcomingGroup"][];
+            locale: string;
+        };
+        FinanceObligationLaterPayment: {
+            /** Format: date */
+            effectiveOn: string;
+            amountMinor: string;
+            kind: string;
+        };
+        FinanceObligationBill: {
+            id: string;
+            supplierName: string;
+            documentNumber: string;
+            /** Format: date */
+            effectiveOn: string;
+            /** Format: date */
+            dueOn: string;
+            amountMinor: string;
+            status: string;
+            settledAfterCutoff: boolean;
+            /** Format: date */
+            settledOn?: string;
+            laterPayments: components["schemas"]["FinanceObligationLaterPayment"][];
+        };
+        FinanceObligationBillGroup: {
+            currency: string;
+            decimals: number;
+            amountMinor: string;
+            items: components["schemas"]["FinanceObligationBill"][];
+        };
+        FinanceObligationCard: {
+            id: string;
+            name: string;
+            /** Format: date */
+            effectiveOn: string;
+            amountMinor: string;
+            status: string;
+            laterPayments: components["schemas"]["FinanceObligationLaterPayment"][];
+        };
+        FinanceObligationCardGroup: {
+            currency: string;
+            decimals: number;
+            amountMinor: string;
+            items: components["schemas"]["FinanceObligationCard"][];
+        };
+        FinanceObligationLoan: {
+            id: string;
+            counterparty: string;
+            /** Format: date */
+            effectiveOn: string;
+            amountMinor: string;
+            status: string;
+            laterPayments: components["schemas"]["FinanceObligationLaterPayment"][];
+        };
+        FinanceObligationLoanGroup: {
+            currency: string;
+            decimals: number;
+            amountMinor: string;
+            items: components["schemas"]["FinanceObligationLoan"][];
+        };
+        FinanceObligationUpcoming: {
+            kind: string;
+            sourceId: string;
+            installmentId?: string;
+            name: string;
+            documentNumber?: string;
+            reference?: string;
+            /** Format: date */
+            dueOn: string;
+            scheduledMinor: string;
+            principalMinor: string;
+        };
+        FinanceObligationUpcomingGroup: {
+            currency: string;
+            decimals: number;
+            scheduledMinor: string;
+            items: components["schemas"]["FinanceObligationUpcoming"][];
         };
         FinanceDebt: {
             clientId: number | null;
@@ -15256,6 +15363,36 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FinancePosition"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getFinanceObligations: {
+        parameters: {
+            query?: {
+                cutoff?: string;
+            };
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Obligations and upcoming amounts grouped by currency */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceObligations"];
                 };
             };
             401: components["responses"]["Problem"];

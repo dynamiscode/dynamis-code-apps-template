@@ -5465,6 +5465,124 @@
           }
         }
       },
+      "FinanceObligations": {
+        "type": "object",
+        "required": ["status", "cutoff", "upcomingThrough", "supplierBills", "cardDebt", "loans", "upcoming", "locale"],
+        "properties": {
+          "status": { "type": "string", "enum": ["available", "restricted", "unresolved"] },
+          "cutoff": { "type": "string", "format": "date" },
+          "upcomingThrough": { "type": "string", "format": "date" },
+          "supplierBills": { "type": "array", "items": { "$ref": "#/components/schemas/FinanceObligationBillGroup" } },
+          "cardDebt": { "type": "array", "items": { "$ref": "#/components/schemas/FinanceObligationCardGroup" } },
+          "loans": { "type": "array", "items": { "$ref": "#/components/schemas/FinanceObligationLoanGroup" } },
+          "upcoming": { "type": "array", "items": { "$ref": "#/components/schemas/FinanceObligationUpcomingGroup" } },
+          "locale": { "type": "string" }
+        }
+      },
+      "FinanceObligationLaterPayment": {
+        "type": "object",
+        "required": ["effectiveOn", "amountMinor", "kind"],
+        "properties": {
+          "effectiveOn": { "type": "string", "format": "date" },
+          "amountMinor": { "type": "string", "pattern": "^-?[0-9]+$" },
+          "kind": { "type": "string" }
+        }
+      },
+      "FinanceObligationBill": {
+        "type": "object",
+        "required": ["id", "supplierName", "documentNumber", "effectiveOn", "dueOn", "amountMinor", "status", "settledAfterCutoff", "laterPayments"],
+        "properties": {
+          "id": { "type": "string" },
+          "supplierName": { "type": "string" },
+          "documentNumber": { "type": "string" },
+          "effectiveOn": { "type": "string", "format": "date" },
+          "dueOn": { "type": "string", "format": "date" },
+          "amountMinor": { "type": "string", "pattern": "^-?[0-9]+$" },
+          "status": { "type": "string" },
+          "settledAfterCutoff": { "type": "boolean" },
+          "settledOn": { "type": "string", "format": "date" },
+          "laterPayments": { "type": "array", "items": { "$ref": "#/components/schemas/FinanceObligationLaterPayment" } }
+        }
+      },
+      "FinanceObligationBillGroup": {
+        "type": "object",
+        "required": ["currency", "decimals", "amountMinor", "items"],
+        "properties": {
+          "currency": { "type": "string" },
+          "decimals": { "type": "integer" },
+          "amountMinor": { "type": "string", "pattern": "^-?[0-9]+$" },
+          "items": { "type": "array", "items": { "$ref": "#/components/schemas/FinanceObligationBill" } }
+        }
+      },
+      "FinanceObligationCard": {
+        "type": "object",
+        "required": ["id", "name", "effectiveOn", "amountMinor", "status", "laterPayments"],
+        "properties": {
+          "id": { "type": "string" },
+          "name": { "type": "string" },
+          "effectiveOn": { "type": "string", "format": "date" },
+          "amountMinor": { "type": "string", "pattern": "^-?[0-9]+$" },
+          "status": { "type": "string" },
+          "laterPayments": { "type": "array", "items": { "$ref": "#/components/schemas/FinanceObligationLaterPayment" } }
+        }
+      },
+      "FinanceObligationCardGroup": {
+        "type": "object",
+        "required": ["currency", "decimals", "amountMinor", "items"],
+        "properties": {
+          "currency": { "type": "string" },
+          "decimals": { "type": "integer" },
+          "amountMinor": { "type": "string", "pattern": "^-?[0-9]+$" },
+          "items": { "type": "array", "items": { "$ref": "#/components/schemas/FinanceObligationCard" } }
+        }
+      },
+      "FinanceObligationLoan": {
+        "type": "object",
+        "required": ["id", "counterparty", "effectiveOn", "amountMinor", "status", "laterPayments"],
+        "properties": {
+          "id": { "type": "string" },
+          "counterparty": { "type": "string" },
+          "effectiveOn": { "type": "string", "format": "date" },
+          "amountMinor": { "type": "string", "pattern": "^-?[0-9]+$" },
+          "status": { "type": "string" },
+          "laterPayments": { "type": "array", "items": { "$ref": "#/components/schemas/FinanceObligationLaterPayment" } }
+        }
+      },
+      "FinanceObligationLoanGroup": {
+        "type": "object",
+        "required": ["currency", "decimals", "amountMinor", "items"],
+        "properties": {
+          "currency": { "type": "string" },
+          "decimals": { "type": "integer" },
+          "amountMinor": { "type": "string", "pattern": "^-?[0-9]+$" },
+          "items": { "type": "array", "items": { "$ref": "#/components/schemas/FinanceObligationLoan" } }
+        }
+      },
+      "FinanceObligationUpcoming": {
+        "type": "object",
+        "required": ["kind", "sourceId", "name", "dueOn", "scheduledMinor", "principalMinor"],
+        "properties": {
+          "kind": { "type": "string" },
+          "sourceId": { "type": "string" },
+          "installmentId": { "type": "string" },
+          "name": { "type": "string" },
+          "documentNumber": { "type": "string" },
+          "reference": { "type": "string" },
+          "dueOn": { "type": "string", "format": "date" },
+          "scheduledMinor": { "type": "string", "pattern": "^-?[0-9]+$" },
+          "principalMinor": { "type": "string", "pattern": "^-?[0-9]+$" }
+        }
+      },
+      "FinanceObligationUpcomingGroup": {
+        "type": "object",
+        "required": ["currency", "decimals", "scheduledMinor", "items"],
+        "properties": {
+          "currency": { "type": "string" },
+          "decimals": { "type": "integer" },
+          "scheduledMinor": { "type": "string", "pattern": "^-?[0-9]+$" },
+          "items": { "type": "array", "items": { "$ref": "#/components/schemas/FinanceObligationUpcoming" } }
+        }
+      },
       "FinanceDebt": {
         "properties": {
           "clientId": {
@@ -25564,6 +25682,44 @@
             "content": {
               "application/json": {
                 "schema": { "$ref": "#/components/schemas/FinancePosition" }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Problem" },
+          "403": { "$ref": "#/components/responses/Problem" },
+          "404": { "$ref": "#/components/responses/Problem" },
+          "409": { "$ref": "#/components/responses/Problem" },
+          "422": { "$ref": "#/components/responses/Problem" },
+          "500": { "$ref": "#/components/responses/Problem" }
+        },
+        "security": [{ "ServiceCredential": [], "SessionCookie": [] }]
+      }
+    },
+    "/workspaces/{workspaceId}/finance/obligations": {
+      "parameters": [
+        {
+          "in": "path",
+          "name": "workspaceId",
+          "required": true,
+          "schema": { "minimum": 1, "type": "integer" }
+        }
+      ],
+      "get": {
+        "description": "Read authorized supplier bills, card debt, and loans at an inclusive workspace-local cutoff, with upcoming scheduled amounts due from that cutoff through seven days later. Incomplete source access or unresolved historical corrections return a status without amounts.",
+        "operationId": "getFinanceObligations",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "cutoff",
+            "schema": { "type": "string", "format": "date" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Obligations and upcoming amounts grouped by currency",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/FinanceObligations" }
               }
             }
           },

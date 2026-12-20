@@ -9,8 +9,15 @@ const statementPreview = z.object({ currency: z.string().min(1), statementOn: z.
 
 export const handleCardStatementForm = createServerOnlyFn(async (request: Request, workspace: string, cardId: string): Promise<Response> => {
   const workspaceId = parseWorkspaceParam(workspace, { safe: true })
-  const positionAsOf = new URL(request.url).searchParams.get('positionAsOf')
-  const path = `/workspaces/${encodeURIComponent(workspace)}/finance/cards/${encodeURIComponent(cardId)}${positionAsOf ? `?${new URLSearchParams({ positionAsOf })}` : ''}`
+  const requestQuery = new URL(request.url).searchParams
+  const positionAsOf = requestQuery.get('positionAsOf')
+  const obligationsCutoff = requestQuery.get('obligationsCutoff')
+  const contextQuery = new URLSearchParams()
+  if (positionAsOf) contextQuery.set('positionAsOf', positionAsOf)
+  if (obligationsCutoff) contextQuery.set('obligationsCutoff', obligationsCutoff)
+  const context = contextQuery.toString()
+  const detailPath = `/workspaces/${encodeURIComponent(workspace)}/finance/cards/${encodeURIComponent(cardId)}`
+  const path = context ? `${detailPath}?${context}` : detailPath
   const headers = { ...SECURITY_HEADERS, 'Cache-Control': 'private, no-store' }
   const cookies = getCookies()
   const session = cookies[sessionCookieName]
@@ -95,7 +102,9 @@ export const handleCardStatementForm = createServerOnlyFn(async (request: Reques
       const response = await fetchAuthed(auth, { path: api, method: 'POST', csrf, body: JSON.stringify(body()) })
       if (response.status >= 500) return unknown()
       if (!response.ok) return edit(error(response.status), response.status)
-      return new Response(null, { status: 303, headers: { ...headers, Location: `${path}${positionAsOf ? '&' : '?'}saved=${payment ? 'payment' : 'statement'}` } })
+      const destinationQuery = new URLSearchParams(contextQuery)
+      destinationQuery.set('saved', payment ? 'payment' : 'statement')
+      return new Response(null, { status: 303, headers: { ...headers, Location: `${detailPath}?${destinationQuery}` } })
     } catch { return unknown() }
   }
   if (value('step') !== 'review') return edit(t('Review your draft before confirming.', 'Revisa el borrador antes de confirmar.'), 400)

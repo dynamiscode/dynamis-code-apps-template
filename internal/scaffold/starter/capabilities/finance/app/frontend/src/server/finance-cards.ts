@@ -43,9 +43,15 @@ export const loadCardDetail = createServerFn({ method: 'GET' }).middleware([sess
 export const handleCardForm = createServerOnlyFn(async (request: Request, workspace: string, cardId?: string): Promise<Response> => {
   const workspaceId = parseWorkspaceParam(workspace, { safe: true })
   const listPath = `/workspaces/${encodeURIComponent(workspace)}/finance/cards`
-  const positionAsOf = new URL(request.url).searchParams.get('positionAsOf')
-  const contextQuery = positionAsOf ? `?${new URLSearchParams({ positionAsOf })}` : ''
-  const returnPath = `${cardId ? `${listPath}/${encodeURIComponent(cardId)}` : `${listPath}/new`}${contextQuery}`
+  const requestQuery = new URL(request.url).searchParams
+  const positionAsOf = requestQuery.get('positionAsOf')
+  const obligationsCutoff = requestQuery.get('obligationsCutoff')
+  const contextQuery = new URLSearchParams()
+  if (positionAsOf) contextQuery.set('positionAsOf', positionAsOf)
+  if (obligationsCutoff) contextQuery.set('obligationsCutoff', obligationsCutoff)
+  const context = contextQuery.toString()
+  const detailPath = cardId ? `${listPath}/${encodeURIComponent(cardId)}` : `${listPath}/new`
+  const returnPath = context ? `${detailPath}?${context}` : detailPath
   const headers = { ...SECURITY_HEADERS, 'Cache-Control': 'private, no-store' }
   const cookies = getCookies()
   const session = cookies[sessionCookieName]
@@ -75,7 +81,9 @@ export const handleCardForm = createServerOnlyFn(async (request: Request, worksp
       if (response.ok) {
         const result: { id?: string } = await response.json()
         const destination = cardId || result.id
-        if (destination) return new Response(null, { status: 303, headers: { ...headers, Location: `${listPath}/${encodeURIComponent(destination)}${positionAsOf ? `?${new URLSearchParams({ positionAsOf, saved: '1' })}` : '?saved=1'}` } })
+        const destinationQuery = new URLSearchParams(contextQuery)
+        destinationQuery.set('saved', '1')
+        if (destination) return new Response(null, { status: 303, headers: { ...headers, Location: `${listPath}/${encodeURIComponent(destination)}?${destinationQuery}` } })
       }
       if (response.status >= 500 || response.ok) return page(t('Result unknown', 'Resultado desconocido'), `<p role="alert">${t('The result is unknown. Retry the same request to avoid a duplicate.', 'El resultado es desconocido. Reintenta la misma solicitud para evitar duplicados.')}</p><form method="post" action="${escapeHTML(returnPath)}">${hidden()}<button name="cardAction" value="confirm">${t('Retry same request', 'Reintentar la misma solicitud')}</button></form>`, 502)
       return edit(response.status === 409 ? t('The card changed or this request conflicts. Keep your draft and review the current card before retrying.', 'La tarjeta cambió o la solicitud entra en conflicto. Conserva el borrador y revisa la tarjeta actual antes de reintentar.') : response.status === 403 ? t('You do not have permission to save this card. Your draft is retained.', 'No tienes permiso para guardar esta tarjeta. Se conserva el borrador.') : response.status === 401 ? t('Your session ended. Keep your draft and sign in again before retrying.', 'Tu sesión terminó. Conserva el borrador e inicia sesión antes de reintentar.') : t('Check the amount, date and required details. Your draft is retained.', 'Revisa el importe, la fecha y los datos requeridos. Se conserva el borrador.'), response.status)

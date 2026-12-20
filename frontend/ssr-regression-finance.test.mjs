@@ -2492,3 +2492,149 @@ for (const app of ['root', 'generated-finance']) {
     }, true)
   })
 }
+
+for (const app of ['root', 'generated-finance']) {
+  test(`SSR obligations cutoff report drill-through and states ${app}`, { timeout: 900_000 }, async () => {
+    let backendURL
+    await appFixture(app, false, async (origin, db) => {
+      const workspace = workspaceId(db)
+      const [context, page] = await openPage(320, 800)
+      const [memberContext, memberPage] = await openPage(360, 800)
+      try {
+        await signIn(page, origin)
+        await nativeMode(context, page, 'no-javascript', origin)
+        const base = `${origin}/workspaces/${workspace}/finance`
+
+        await createAccount(page, origin, workspace, { name: 'Obligations bank', amount: '10000.00', date: '2024-11-01' })
+        const accountId = new URL(page.url()).pathname.split('/').pop()
+
+        await go(page, `${base}/suppliers/new`)
+        await page.locator('#supplier-name').fill('Source supplier')
+        await page.locator('form:has(#supplier-name) button[type="submit"]').click()
+        await wait(page, `document.body.textContent.includes('Supplier saved.')`, 'supplier creation failed')
+        const supplierId = new URL(page.url()).pathname.split('/').pop()
+
+        const categoryName = 'Obligations supplies'
+        run(db, `INSERT INTO transactions_expense_categories(workspace_id,name) VALUES (?,'${categoryName}')`, workspace)
+        const categories = await privateApi(context, origin, backendURL, workspace, '/settings/transactions/categories', 'GET')
+        assert.equal(categories.status, 200, `categories unavailable: ${categories.text}`)
+        const categoryId = categories.json().categories.find(item => item.name === categoryName).id
+
+        const card = await privateApi(context, origin, backendURL, workspace, '/finance/cards', 'POST', { name: 'Source card', currency: 'USD', amount: '2000.00', locale: 'en', openingOn: '2024-11-01', reference: 'Opening', reason: 'Existing liability', attested: true, operationKey: 'obligations-browser-card' })
+        assert.equal(card.status, 201, `card creation failed: ${card.text}`)
+        const cardId = card.json().id
+        const statement = await privateApi(context, origin, backendURL, workspace, `/finance/cards/${cardId}/statements`, 'POST', { statementOn: '2024-11-25', issuerBalance: '2000.00', availableCredit: '5000.00', annualRate: '', minimumPayment: '150.00', dueOn: '2024-12-02', reference: 'November statement', adjustmentType: '', categoryId: '', classification: '', reason: '', operationKey: 'obligations-browser-statement', locale: 'en', revision: 1 })
+        assert.equal(statement.status, 200, `statement confirmation failed: ${statement.text}`)
+
+        const debt = await privateApi(context, origin, backendURL, workspace, '/finance/debts', 'POST', { counterparty: 'Source lender', direction: 'owe', principal: '1650.00', currency: 'USD', startOn: '2024-11-01', reason: 'Existing loan', operationKey: 'obligations-browser-debt' })
+        assert.equal(debt.status, 201, `debt creation failed: ${debt.text}`)
+        const debtId = String(debt.json().id)
+        const firstInstallment = await privateApi(context, origin, backendURL, workspace, `/finance/debts/${debtId}/installments`, 'POST', { dueOn: '2024-12-04', principal: '50.00', revision: 1, operationKey: 'obligations-browser-installment-1' })
+        assert.equal(firstInstallment.status, 200, `first installment failed: ${firstInstallment.text}`)
+        const debtDetail = await privateApi(context, origin, backendURL, workspace, `/finance/debts/${debtId}`, 'GET')
+        const debtRevision = debtDetail.json().debt.revision
+        const secondInstallment = await privateApi(context, origin, backendURL, workspace, `/finance/debts/${debtId}/installments`, 'POST', { dueOn: '2024-12-09', principal: '30.00', revision: debtRevision, operationKey: 'obligations-browser-installment-2' })
+        assert.equal(secondInstallment.status, 200, `second installment failed: ${secondInstallment.text}`)
+
+        const bill1 = await privateApi(context, origin, backendURL, workspace, '/finance/payables', 'POST', { supplierId, amount: '100.00', currency: 'USD', effectiveOn: '2024-11-20', dueOn: '2024-12-01', reason: 'First source bill', categoryId, operationKey: 'obligations-browser-bill-1' })
+        assert.equal(bill1.status, 201, `bill creation failed: ${bill1.text}`)
+        const bill1Id = bill1.json().id
+        const bill2 = await privateApi(context, origin, backendURL, workspace, '/finance/payables', 'POST', { supplierId, amount: '180.00', currency: 'USD', effectiveOn: '2024-11-21', dueOn: '2024-12-03', reason: 'Second source bill', categoryId, operationKey: 'obligations-browser-bill-2' })
+        assert.equal(bill2.status, 201, `second bill creation failed: ${bill2.text}`)
+
+        const reportPath = `${base}/obligations`
+        await go(page, `${reportPath}?cutoff=2024-11-30`)
+        await wait(page, `document.body.textContent.includes('Debt at cutoff by currency') && document.body.textContent.includes('3930.00') && document.body.textContent.includes('480.00')`, 'obligations report totals missing')
+        const reportText = await page.locator('body').innerText()
+        for (const heading of ['Supplier bills', 'Card debt', 'Loans', 'Upcoming amounts due']) assert.match(reportText, new RegExp(heading), `missing section ${heading}`)
+        assert.match(reportText, /Source supplier/)
+        assert.match(reportText, /Source card/)
+        assert.match(reportText, /Source lender/)
+        assert.match(reportText, /Scheduled payments are shown separately from full principal/)
+        assert.match(reportText, /2024-11-30.*2024-12-07/)
+        await assertNoOverflow(page, 'obligations report overflows at 320px')
+
+        const billLink = page.locator('section:has(h2:has-text("Supplier bills"))').getByRole('link', { name: /Source supplier/ }).first()
+        const billURL = new URL(await billLink.getAttribute('href'), origin)
+        assert.equal(billURL.pathname, new URL(`${base}/payables/${bill1Id}`, origin).pathname)
+        assert.equal(billURL.searchParams.get('obligationsCutoff'), '2024-11-30')
+        assert.equal(billURL.hash, '#record-payment')
+        await billLink.click()
+        await wait(page, `document.body.textContent.includes('Supplier bill') && document.body.textContent.includes('Record payment')`, 'bill payment page missing')
+        assert.equal(await page.locator('#record-payment').count(), 1)
+        const back = page.getByRole('link', { name: 'Back to obligations', exact: true })
+        assert.equal(new URL(await back.getAttribute('href'), origin).searchParams.get('cutoff'), '2024-11-30')
+        await back.click()
+        await wait(page, `document.querySelector('input[name="cutoff"]')?.value === '2024-11-30' && document.body.textContent.includes('3930.00')`, 'returning to obligations lost the cutoff')
+
+        const cardLink = page.locator('section:has(h2:has-text("Card debt"))').getByRole('link', { name: 'Source card', exact: true })
+        assert.equal(new URL(await cardLink.getAttribute('href'), origin).hash, '#record-card-payment')
+        await cardLink.click()
+        await wait(page, `document.body.textContent.includes('Source card') && document.body.textContent.includes('Record card payment')`, 'card payment page missing')
+        assert.equal(await page.locator('#record-card-payment').count(), 1)
+        await page.getByRole('link', { name: 'Back to obligations', exact: true }).click()
+        await wait(page, `document.querySelector('input[name="cutoff"]')?.value === '2024-11-30'`, 'card return lost the cutoff')
+
+        const loanLink = page.locator('section:has(h2:has-text("Loans"))').getByRole('link', { name: 'Source lender', exact: true })
+        assert.equal(new URL(await loanLink.getAttribute('href'), origin).hash, '#record-principal-repayment')
+        await loanLink.click()
+        await wait(page, `document.body.textContent.includes('Record principal repayment')`, 'principal repayment page missing')
+        assert.equal(await page.locator('#record-principal-repayment').count(), 1)
+        await page.getByRole('link', { name: 'Back to obligations', exact: true }).click()
+        await wait(page, `document.querySelector('input[name="cutoff"]')?.value === '2024-11-30'`, 'loan return lost the cutoff')
+
+        // Keyboard submits the ordinary no-JavaScript date form.
+        await page.locator('input[name="cutoff"]').fill('2024-12-01')
+        await page.locator('input[name="cutoff"]').focus()
+        for (let index = 0; index < 6; index++) {
+          await page.keyboard.press('Tab')
+          if (await page.evaluate(() => document.activeElement?.getAttribute('type') === 'submit')) break
+        }
+        assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('type') === 'submit'), true, 'keyboard did not reach the cutoff submit button')
+        await page.keyboard.press('Enter')
+        await wait(page, `document.body.textContent.includes('2024-12-01 – 2024-12-08') && document.querySelector('input[name="cutoff"]')?.value === '2024-12-01'`, 'keyboard cutoff submission failed')
+
+        await go(page, `${reportPath}?cutoff=2024-10-01`)
+        await wait(page, `document.body.textContent.includes('No outstanding obligations or upcoming amounts for this cutoff.')`, 'empty obligations state missing')
+        await go(page, `${reportPath}?cutoff=2024-02-30`)
+        await wait(page, `document.body.textContent.includes('Enter a valid cutoff date.')`, 'invalid cutoff state missing')
+
+        // A later supplier payment on December 1 changes later cutoffs but not November 30.
+        await go(page, `${reportPath}?cutoff=2024-11-30`)
+        await page.locator('section:has(h2:has-text("Supplier bills"))').getByRole('link', { name: /Source supplier/ }).first().click()
+        await wait(page, `document.body.textContent.includes('Record payment')`, 'bill detail missing payment form')
+        await page.locator('#record-payment select[name="accountId"]').selectOption(accountId)
+        await page.locator('#record-payment input[name="amount"]').fill('100.00')
+        await page.locator('#record-payment input[name="effectiveOn"]').fill('2024-12-01')
+        await page.locator('#record-payment select[name="methodId"]').selectOption('cash')
+        await page.locator('#record-payment input[name="reason"]').fill('Historical supplier payment')
+        await page.getByRole('button', { name: 'Review payment' }).click()
+        await wait(page, `document.body.textContent.includes('Review before confirming')`, 'bill payment review missing')
+        await page.getByRole('button', { name: 'Confirm', exact: true }).click()
+        await wait(page, `document.body.textContent.includes('Saved.')`, 'bill payment not confirmed')
+        assert.equal(new URL(page.url()).searchParams.get('obligationsCutoff'), '2024-11-30', 'payment dropped the return cutoff')
+        await page.getByRole('link', { name: 'Back to obligations', exact: true }).click()
+        await wait(page, `document.body.textContent.includes('Settled after cutoff') && document.body.textContent.includes('Later payment') && document.body.textContent.includes('3930.00') && document.body.textContent.includes('480.00')`, 'historical cutoff changed or later payment not labeled')
+        assert.match(await page.locator('body').innerText(), /2024-12-01/)
+        await go(page, `${reportPath}?cutoff=2024-12-01`)
+        await wait(page, `document.body.textContent.includes('3830.00') && document.body.textContent.includes('380.00') && document.body.textContent.includes('2024-12-01 – 2024-12-08')`, 'later cutoff did not reflect the later payment')
+
+        setGrants(db, workspace, [{ Permission: 'workspace:read' }, { Permission: 'finance_accounts:read' }, { Permission: 'currencies:read' }])
+        await signIn(memberPage, origin, member)
+        await nativeMode(memberContext, memberPage, 'no-javascript', origin)
+        await go(memberPage, `${reportPath}?cutoff=2024-11-30`)
+        await wait(memberPage, `document.body.textContent.includes('Access limited')`, 'access-limited state missing')
+        assert.doesNotMatch(await memberPage.locator('body').innerText(), /3830\.00|3930\.00|Source supplier|Source card|Source lender/)
+        await assertNoOverflow(memberPage, 'restricted obligations overflows')
+      } finally {
+        await memberContext.close()
+        await context.close()
+      }
+    }, true, {
+      wrapBackend(backend) {
+        backendURL = backend
+        return backend
+      },
+    })
+  })
+}
