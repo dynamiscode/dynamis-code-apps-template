@@ -58,8 +58,13 @@ export async function handleConsumptionMutation(request: Request, rawWorkspaceId
       ? t('Stock or FIFO history changed, the units are uncosted, or a later allocation prevents this backdated change. Review current stock and costs; choose a later date or reconcile inventory history, then review again.', 'Las existencias o el historial FIFO cambiaron, las unidades no tienen costo o una asignación posterior impide este cambio con fecha anterior. Revisa las existencias y los costos actuales; elige una fecha posterior o concilia el historial de inventario y vuelve a revisar.')
       : response.status === 403 ? t('You do not have permission to record this consumption.', 'No tienes permiso para registrar este consumo.') : t('The consumption could not be recorded. Review the details and try again.', 'No se pudo registrar el consumo. Revisa los datos e inténtalo de nuevo.')
   }
+  let readDenied = false
   const read = async <T,>(url: string): Promise<T | null> => {
-    try { const response = await fetchAuthed(context, { path: url, method: 'GET' }); return response.ok ? await response.json() as T : null } catch { return null }
+    try {
+      const response = await fetchAuthed(context, { path: url, method: 'GET' })
+      if (response.status === 401 || response.status === 403) readDenied = true
+      return response.ok ? await response.json() as T : null
+    } catch { return null }
   }
   const [stock, categories, history, currencies] = await Promise.all([
     read<StockView>(`${api}/catalog/${encodeURIComponent(entry)}/stock`),
@@ -67,9 +72,11 @@ export async function handleConsumptionMutation(request: Request, rawWorkspaceId
     read<{ consumptions: Consumption[] }>(path),
     read<CurrencySettingsContext>(`${api}/settings/currencies`),
   ])
-  if (!stock?.stock || !categories?.canRead || !history || !currencies?.canRead) {
+  if (!stock?.stock || stock.canConsume !== true || !categories?.canRead || !history || !currencies?.canRead) {
     const draft = fields.map(name => `<dt>${escapeHTML(name)}</dt><dd>${escapeHTML(value(name))}</dd>`).join('')
-    return page(t('Consumption unavailable', 'Consumo no disponible'), `<p role="alert">${t('Required details or permissions are unavailable. Your draft is preserved below.', 'Los datos o permisos necesarios no están disponibles. Tu borrador se conserva a continuación.')}</p><dl class="grid gap-3">${draft}</dl><form method="post" action="${escapeHTML(actionURL)}">${hidden()}<button class="${buttonClass}" name="action" value="consumption-edit">${t('Retry with draft', 'Reintentar con borrador')}</button></form>`, errorStatus || 503)
+    const denied = readDenied || (stock?.stock && stock.canConsume !== true) || categories?.canRead === false || currencies?.canRead === false
+    const status = denied ? 403 : errorStatus !== 200 ? errorStatus : 503
+    return page(t('Consumption unavailable', 'Consumo no disponible'), `<p role="alert">${t('Required details or permissions are unavailable. Your draft is preserved below.', 'Los datos o permisos necesarios no están disponibles. Tu borrador se conserva a continuación.')}</p><dl class="grid gap-3">${draft}</dl><form method="post" action="${escapeHTML(actionURL)}">${hidden()}<button class="${buttonClass}" name="action" value="consumption-edit">${t('Retry with draft', 'Reintentar con borrador')}</button></form>`, status)
   }
   const categoryOptions = categories.categories.filter(item => !item.archived)
   const originals = history.consumptions.filter(item => !item.correctionOf && !history.consumptions.some(correction => correction.correctionOf === item.id))

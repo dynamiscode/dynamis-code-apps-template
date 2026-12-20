@@ -65,6 +65,30 @@ export function CatalogStock({ view, entryId, archived, csrf, locale, basePath, 
       </form>
     </details> : null}
     {stock ? <><h4 className="mt-4 font-semibold">{labels.history}</h4>{view.movements.length ? <ul className="mt-2 space-y-2">{view.movements.map((movement) => <li key={movement.id} id={`movement-${movement.id}`}><time dateTime={movement.effectiveOn}>{movement.effectiveOn}</time> — {movement.quantity > 0 ? '+' : ''}{movement.quantity} {stock.unit}{movement.reason ? ` — ${movement.reason}` : ''}</li>)}</ul> : <p>{labels.empty}</p>}</> : null}
+    {stock && view.consumptionHistory ? <section aria-label={es ? 'Historial de consumo' : 'Consumption history'}>
+      <h4 className="mt-4 font-semibold">{es ? 'Historial de consumo' : 'Consumption history'}</h4>
+      {view.consumptionHistory.consumptions.length ? <ul className="mt-2 space-y-4">{view.consumptionHistory.consumptions.map(consumption => {
+        const history = view.consumptionHistory!
+        const category = history.categories.find(item => item.id === consumption.categoryId)
+        const corrected = history.consumptions.some(item => item.correctionOf === consumption.id)
+        return <li key={consumption.id} id={`consumption-${consumption.id}`}>
+          <p>{consumption.correctionOf ? (es ? 'Corrección compensatoria' : 'Compensating correction') : corrected ? (es ? 'Consumo corregido' : 'Corrected consumption') : (es ? 'Consumo' : 'Consumption')} — <time dateTime={consumption.effectiveOn}>{consumption.effectiveOn}</time> — {consumption.quantity} {stock.unit}</p>
+          {consumption.correctionOf ? <p><a href={`#consumption-${consumption.correctionOf}`}>{es ? 'Ver consumo original' : 'View original consumption'}</a></p> : null}
+          <p>{es ? 'Motivo' : 'Reason'}: {consumption.reason}</p>
+          <p>{es ? 'Categoría de gasto' : 'Expense category'}: {category?.name ?? consumption.categoryId}</p>
+          <p>{es ? 'Clasificación' : 'Classification'}: {consumption.classification === 'fixed' ? (es ? 'Fijo' : 'Fixed') : consumption.classification === 'variable' ? (es ? 'Variable' : 'Variable') : consumption.classification}</p>
+          <p>{es ? 'Costo FIFO' : 'FIFO cost'}:</p>
+          <ul>{consumption.amounts.map(amount => {
+            const decimals = history.currencies.find(currency => currency.code === amount.currency)?.decimals
+            if (decimals === undefined || !Number.isSafeInteger(decimals) || decimals < 0 || decimals > 18) return <li key={amount.currency}>{amount.amountMinor} {amount.currency} {es ? 'unidades menores' : 'minor units'}</li>
+            const digits = amount.amountMinor.padStart(decimals + 1, '0')
+            const formatted = decimals ? `${digits.slice(0, -decimals)}${es ? ',' : '.'}${digits.slice(-decimals)}` : digits
+            return <li key={amount.currency}>{formatted} {amount.currency}</li>
+          })}</ul>
+          <p><a href={`#movement-${consumption.movementId}`}>{es ? 'Ver movimiento' : 'View movement'}</a></p>
+        </li>
+      })}</ul> : <p>{es ? 'Aún no hay consumos.' : 'No consumption recorded yet.'}</p>}
+    </section> : null}
     {stock && view.saleHistory ? <section aria-label={es ? 'Ventas' : 'Sales'}>
       <h4 className="mt-4 font-semibold">{es ? 'Ventas' : 'Sales'}</h4>
       {view.saleHistory.sales.length ? <ul className="mt-2 space-y-4">{view.saleHistory.sales.map(sale => {

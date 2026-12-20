@@ -4,6 +4,8 @@ import { chromium } from 'playwright'
 let mutationStatus = 201
 let previewStatus = 200
 let historyAvailable = true
+let stockStatus = 200
+let canConsume = true
 const requests = []
 const original = { id: 1, quantity: 2, effectiveOn: '2026-12-01', reason: 'Supplies', categoryId: 'category', classification: 'variable', amounts: [{ currency: 'USD', amountMinor: '1250' }] }
 mock.module('@tanstack/react-start/server', () => ({ getCookies: () => ({ session: 'session', csrf: 'token' }) }))
@@ -14,7 +16,7 @@ mock.module('./private-ui', () => ({
     if (request.path.endsWith('/preview')) return Response.json(previewStatus === 200 ? { amounts: [{ currency: 'USD', amountMinor: '9007199254740993' }, { currency: 'JPY', amountMinor: '3' }], stock: { unit: 'item', quantity: 3, revision: 5 } } : { code: 'inventory_backdated_cost_conflict' }, { status: previewStatus })
     if (request.method === 'POST') return Response.json(mutationStatus === 201 ? { id: 'new' } : { code: 'inventory_backdated_cost_conflict' }, { status: mutationStatus })
     if (request.path.endsWith('/shell-context')) return Response.json({ user: { theme: 'dark' } })
-    if (request.path.endsWith('/stock')) return Response.json({ stock: { unit: 'item', quantity: 5, revision: 4 } })
+    if (request.path.endsWith('/stock')) return stockStatus === 200 ? Response.json({ canConsume, stock: { unit: 'item', quantity: 5, revision: 4 } }) : new Response(null, { status: stockStatus })
     if (request.path.endsWith('/categories')) return Response.json({ canRead: true, categories: [{ id: 'category', name: 'Supplies', archived: false }] })
     if (request.path.endsWith('/currencies')) return Response.json({ canRead: true, currencies: [{ code: 'USD', decimals: 2 }, { code: 'JPY', decimals: 0 }] })
     if (request.path.endsWith('/consumptions')) return historyAvailable ? Response.json({ consumptions: [original] }) : new Response(null, { status: 503 })
@@ -72,7 +74,9 @@ test('correction review shows original amount and sends reversal without new con
 
 test('unavailable history and invalid quantity preserve draft without writing', async () => {
   historyAvailable = false
-  const unavailable = await (await submit({ action: 'consumption-review' })).text()
+  const unavailableResponse = await submit({ action: 'consumption-review' })
+  const unavailable = await unavailableResponse.text()
+  expect(unavailableResponse.status).toBe(503)
   expect(unavailable).toContain('value="Use supplies"')
   expect(unavailable).toContain('Retry with draft')
   historyAvailable = true
@@ -81,6 +85,28 @@ test('unavailable history and invalid quantity preserve draft without writing', 
   expect(invalid.status).toBe(422)
   expect((await invalid.text())).toContain('value="1.5"')
   expect(requests.some(item => item.method === 'POST')).toBe(false)
+})
+
+test('denied and read-only stock access preserve the draft without exposing the form', async () => {
+  for (const deniedStatus of [403, 200]) {
+    stockStatus = deniedStatus
+    canConsume = false
+    requests.length = 0
+    const response = await submit({ action: 'consumption-start' })
+    expect(response.status).toBe(403)
+    const html = await response.text()
+    expect(html).toContain('value="Use supplies"')
+    expect(html).toContain('Retry with draft')
+    expect(html).not.toContain('FIFO expense')
+    expect(requests.some(item => item.method === 'POST')).toBe(false)
+  }
+  stockStatus = 503
+  canConsume = false
+  const unavailableResponse = await submit({ action: 'consumption-start' })
+  expect(unavailableResponse.status).toBe(503)
+  expect(await unavailableResponse.text()).toContain('Retry with draft')
+  stockStatus = 200
+  canConsume = true
 })
 
 test('native consumption form supports keyboard input without JavaScript on a narrow screen', async () => {

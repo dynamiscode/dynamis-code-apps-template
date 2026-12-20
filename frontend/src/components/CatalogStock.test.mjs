@@ -16,3 +16,24 @@ test('purchase history shows exact cost and related records only for authorized 
   assert.ok(html.includes('/workspaces/1/finance/accounts/account#movement-movement'))
   assert.ok(!render(false).includes('invoice 123'))
 })
+
+test('read-only consumption history retains original and compensating correction with exact costs', () => {
+  const original = { id: 10, movementId: 31, quantity: 2, effectiveOn: '2026-12-01', reason: 'Supplies used', categoryId: 'category', classification: 'variable', amounts: [{ currency: 'USD', amountMinor: '9007199254740993' }, { currency: 'JPY', amountMinor: '50' }] }
+  const correction = { ...original, id: 11, movementId: 32, correctionOf: 10, effectiveOn: '2026-12-02', reason: 'Count corrected' }
+  const view = { canEnable: false, canAdjust: false, canConsume: false, canPurchase: false, canReadPurchases: false, stock: { unit: 'item', quantity: 3, threshold: null, revision: 3 }, movements: [], purchases: [], consumptionHistory: { consumptions: [original, correction], categories: [{ id: 'category', name: 'Materials' }], currencies: [{ code: 'USD', decimals: 2 }, { code: 'JPY', decimals: 0 }] } }
+  const props = { view, entryId: 'item', archived: false, csrf: 'token', locale: 'en', basePath: '/workspaces/1/catalog', saved: false }
+  const html = renderToStaticMarkup(createElement(CatalogStock, props))
+  assert.match(html, /Corrected consumption/)
+  assert.match(html, /Compensating correction/)
+  assert.match(html, /2026-12-01/)
+  assert.match(html, /2026-12-02/)
+  assert.match(html, /Supplies used/)
+  assert.match(html, /Count corrected/)
+  assert.match(html, /Materials/)
+  assert.match(html, /Variable/)
+  assert.match(html, /90071992547409\.93 USD/)
+  assert.match(html, /50 JPY/)
+  assert.match(html, /href="#consumption-10"/)
+  assert.doesNotMatch(html, /value="consumption-start"/)
+  assert.doesNotMatch(renderToStaticMarkup(createElement(CatalogStock, { ...props, view: { ...view, consumptionHistory: undefined } })), /Consumption history/)
+})

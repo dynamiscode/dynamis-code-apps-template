@@ -1,11 +1,17 @@
 import { createServerFn } from '@tanstack/react-start'
 import { fetchAuthed } from './private-ui'
 import { sessionMiddleware } from './middleware'
+import type { CurrencySettingsContext, ExpenseCategoriesContext } from './private-ui-types'
 
 export type StockView = {
   canEnable: boolean
   canAdjust: boolean
   canConsume?: boolean
+  consumptionHistory?: {
+    consumptions: { id: number; movementId: number; correctionOf?: number; quantity: number; effectiveOn: string; reason: string; categoryId: string; classification: string; amounts: { currency: string; amountMinor: string }[] }[]
+    categories: { id: string; name: string }[]
+    currencies: { code: string; decimals: number }[]
+  }
   uncostedQuantity?: number
   saleHistory?: { canSell: boolean; canCorrect: boolean; sales: { id: string; movementId: string; correctionOf: string; quantity: number; agreedPriceMinor: string; currency: string; currencyDecimals: number; effectiveOn: string; reason: string }[] }
   canPurchase: boolean
@@ -31,6 +37,27 @@ export const loadStock = createServerFn({ method: 'GET' }).middleware([sessionMi
       if (costs?.ok) {
         const result: unknown = await costs.json().catch(() => null)
         if (result && typeof result === 'object' && 'uncostedQuantity' in result && typeof result.uncostedQuantity === 'number' && Number.isSafeInteger(result.uncostedQuantity) && result.uncostedQuantity >= 0) view.uncostedQuantity = result.uncostedQuantity
+      }
+    }
+    if (view.stock) {
+      const history = await fetchAuthed(context, {
+        path: `/_internal/ui/v1/workspaces/${data.workspaceId}/catalog/${encodeURIComponent(data.entryId)}/stock/consumptions`, method: 'GET',
+      }).catch(() => null)
+      if (history?.ok) {
+        const result: { consumptions: NonNullable<StockView['consumptionHistory']>['consumptions'] } | null = await history.json().catch(() => null)
+        if (result && Array.isArray(result.consumptions)) {
+          const [categoryResponse, currencyResponse] = result.consumptions.length ? await Promise.all([
+            fetchAuthed(context, { path: `/_internal/ui/v1/workspaces/${data.workspaceId}/settings/transactions/categories`, method: 'GET' }).catch(() => null),
+            fetchAuthed(context, { path: `/_internal/ui/v1/workspaces/${data.workspaceId}/settings/currencies`, method: 'GET' }).catch(() => null),
+          ]) : [null, null]
+          const categories: ExpenseCategoriesContext | null = categoryResponse?.ok ? await categoryResponse.json().catch(() => null) : null
+          const currencies: CurrencySettingsContext | null = currencyResponse?.ok ? await currencyResponse.json().catch(() => null) : null
+          view.consumptionHistory = {
+            consumptions: result.consumptions,
+            categories: categories?.canRead ? categories.categories : [],
+            currencies: currencies?.canRead ? currencies.currencies : [],
+          }
+        }
       }
     }
     if (view.stock) {
