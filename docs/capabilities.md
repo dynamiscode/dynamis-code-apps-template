@@ -17,6 +17,27 @@ three-of-six and third-real-case scope gates for the named DCS-427 capabilities;
 a representative-user pilot remains required before sensitive production use.
 Other prior decisions remain applicable except where explicitly superseded.
 
+## Finance and inventory reports (DCS-467)
+
+Authorized finance and inventory readers can view and export payments,
+supported and unsupported expenses, upcoming obligations, supplier bills,
+ledger movements, cash closing, and current inventory through the private UI
+report routes. Exports include authorized rows matching active filters and
+ordering across pages, enforce the 10,000-row and 10 MiB limits without partial
+files, retain exact numeric and date fields, and escape formula-leading text
+with an apostrophe as documented in [private UI API](private-ui-api.md).
+Current inventory reports current units, unit cost, price, and total cost
+rather than date-filtered history.
+Evidence: [reporting CSV tests](../internal/reporting/reporting_test.go),
+[finance report service tests](../internal/finance/report_test.go),
+[inventory report service tests](../internal/inventory/report_test.go),
+[private UI REST and CSV tests](../internal/uiapi/finance_reports_test.go),
+and the no-JavaScript browser parity test in
+`frontend/ssr-regression-finance.test.mjs`. SQLite and PostgreSQL service tests
+share the same report cases and skip PostgreSQL when its test database is
+unavailable. Representative-user validation and production enablement remain
+outside this evidence.
+
 ## Transactions filters and client history (#633)
 
 Transactions readers can filter entries by client, payment method, expense category,

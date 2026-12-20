@@ -70,6 +70,8 @@ type Handler struct {
 	financeAccounts         financeAccountService
 	financeCards            financeCardService
 	financePosition         financePositionService
+	financeReports          financeReportService
+	inventoryReports        inventoryReportService
 	receivables             receivableService
 	debts                   debtService
 	payables                payableService
@@ -441,6 +443,10 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 			mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/catalog/{entryId}/stock/cost-lots", h.recordInventoryCostLot)
 			mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/catalog/{entryId}/stock/cost-lots/{lotId}/corrections", h.correctInventoryCostLot)
 		}
+	}
+	if h.financeReports != nil || h.inventoryReports != nil {
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/finance/reports/{report}", h.financeReport)
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/finance/reports/{report}/export", h.financeReportExport)
 	}
 	if h.purchases != nil {
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/catalog/{entryId}/purchases", h.createInventoryPurchase)

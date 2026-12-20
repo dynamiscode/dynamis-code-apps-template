@@ -23,6 +23,9 @@ func WithInventory(service inventoryService) Option {
 	return func(h *Handler) {
 		h.inventory = service
 		h.purchases, _ = service.(inventoryPurchaseService)
+		if reports, ok := service.(inventoryReportService); ok {
+			h.inventoryReports = reports
+		}
 	}
 }
 

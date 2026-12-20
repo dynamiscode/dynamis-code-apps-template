@@ -18,7 +18,12 @@ type financePositionService interface {
 }
 
 func WithFinancePosition(service financePositionService) Option {
-	return func(h *Handler) { h.financePosition = service }
+	return func(h *Handler) {
+		h.financePosition = service
+		if reports, ok := service.(financeReportService); ok {
+			h.financeReports = reports
+		}
+	}
 }
 
 func (h *Handler) financePositionReport(w http.ResponseWriter, r *http.Request) {

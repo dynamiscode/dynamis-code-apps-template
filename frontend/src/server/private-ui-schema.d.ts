@@ -2533,6 +2533,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspaceId}/finance/reports/{report}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                report: "payments" | "expenses" | "upcoming-obligations" | "supplier-bills" | "ledger-movements" | "cash-closing" | "current-inventory";
+            };
+            cookie?: never;
+        };
+        /** @description Read one authorized finance or current-inventory report. Rows are complete, ordered and filtered for the active scope; reports fail rather than returning partial data above 10,000 rows. Inventory is current stock, not a historical date-filtered report. */
+        get: operations["getFinanceReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/finance/reports/{report}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                report: "payments" | "expenses" | "upcoming-obligations" | "supplier-bills" | "ledger-movements" | "cash-closing" | "current-inventory";
+            };
+            cookie?: never;
+        };
+        /** @description Download a UTF-8 CSV export of all authorized rows matching the active report filters and ordering across all pages. Fails before partial output above 10,000 rows or 10 MiB. Text fields with spreadsheet formula-leading values are prefixed with an apostrophe; exact numeric and date fields are preserved. Role context is reported in X-Report-Role. */
+        get: operations["exportFinanceReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{workspaceId}/finance/debts": {
         parameters: {
             query?: never;
@@ -15393,6 +15433,101 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FinanceObligations"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getFinanceReport: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                accountId?: string;
+                cutoff?: string;
+                period?: "day" | "seven" | "fifteen" | "month" | "custom";
+                start?: string;
+                end?: string;
+                support?: "supported" | "unsupported" | "all";
+                order?: string;
+            };
+            header?: never;
+            path: {
+                workspaceId: number;
+                report: "payments" | "expenses" | "upcoming-obligations" | "supplier-bills" | "ledger-movements" | "cash-closing" | "current-inventory";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Ordered report rows, active scope and caller role */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        report: string;
+                        title: string;
+                        scope: string;
+                        role: string;
+                        generatedAt?: string;
+                        locale: string;
+                        totalRows: number;
+                        columns: {
+                            key: string;
+                            /** @enum {string} */
+                            kind: "text" | "identifier" | "number" | "date";
+                        }[];
+                        rows: string[][];
+                    };
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    exportFinanceReport: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                accountId?: string;
+                cutoff?: string;
+                period?: "day" | "seven" | "fifteen" | "month" | "custom";
+                start?: string;
+                end?: string;
+                support?: "supported" | "unsupported" | "all";
+                order?: string;
+            };
+            header?: never;
+            path: {
+                workspaceId: number;
+                report: "payments" | "expenses" | "upcoming-obligations" | "supplier-bills" | "ledger-movements" | "cash-closing" | "current-inventory";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Complete CSV report export */
+            200: {
+                headers: {
+                    /** @description Authorized caller role for the export */
+                    "X-Report-Role"?: string;
+                    "X-Report-Report"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
                 };
             };
             401: components["responses"]["Problem"];

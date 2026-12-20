@@ -25733,6 +25733,92 @@
         "security": [{ "ServiceCredential": [], "SessionCookie": [] }]
       }
     },
+    "/workspaces/{workspaceId}/finance/reports/{report}": {
+      "parameters": [
+        { "in": "path", "name": "workspaceId", "required": true, "schema": { "minimum": 1, "type": "integer" } },
+        { "in": "path", "name": "report", "required": true, "schema": { "type": "string", "enum": ["payments", "expenses", "upcoming-obligations", "supplier-bills", "ledger-movements", "cash-closing", "current-inventory"] } }
+      ],
+      "get": {
+        "description": "Read one authorized finance or current-inventory report. Rows are complete, ordered and filtered for the active scope; reports fail rather than returning partial data above 10,000 rows. Inventory is current stock, not a historical date-filtered report.",
+        "operationId": "getFinanceReport",
+        "parameters": [
+          { "in": "query", "name": "from", "schema": { "type": "string", "format": "date" } },
+          { "in": "query", "name": "to", "schema": { "type": "string", "format": "date" } },
+          { "in": "query", "name": "accountId", "schema": { "type": "string" } },
+          { "in": "query", "name": "cutoff", "schema": { "type": "string", "format": "date" } },
+          { "in": "query", "name": "period", "schema": { "type": "string", "enum": ["day", "seven", "fifteen", "month", "custom"] } },
+          { "in": "query", "name": "start", "schema": { "type": "string", "format": "date" } },
+          { "in": "query", "name": "end", "schema": { "type": "string", "format": "date" } },
+          { "in": "query", "name": "support", "schema": { "type": "string", "enum": ["supported", "unsupported", "all"] } },
+          { "in": "query", "name": "order", "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Ordered report rows, active scope and caller role",
+            "content": { "application/json": { "schema": {
+              "type": "object",
+              "required": ["report", "title", "scope", "role", "columns", "rows", "totalRows", "locale"],
+              "properties": {
+                "report": { "type": "string" },
+                "title": { "type": "string" },
+                "scope": { "type": "string" },
+                "role": { "type": "string" },
+                "generatedAt": { "type": "string" },
+                "locale": { "type": "string" },
+                "totalRows": { "type": "integer" },
+                "columns": { "type": "array", "items": { "type": "object", "required": ["key", "kind"], "properties": { "key": { "type": "string" }, "kind": { "type": "string", "enum": ["text", "identifier", "number", "date"] } } } },
+                "rows": { "type": "array", "items": { "type": "array", "items": { "type": "string" } } }
+              }
+            } } }
+          },
+          "401": { "$ref": "#/components/responses/Problem" },
+          "403": { "$ref": "#/components/responses/Problem" },
+          "404": { "$ref": "#/components/responses/Problem" },
+          "409": { "$ref": "#/components/responses/Problem" },
+          "422": { "$ref": "#/components/responses/Problem" },
+          "500": { "$ref": "#/components/responses/Problem" }
+        },
+        "security": [{ "ServiceCredential": [], "SessionCookie": [] }]
+      }
+    },
+    "/workspaces/{workspaceId}/finance/reports/{report}/export": {
+      "parameters": [
+        { "in": "path", "name": "workspaceId", "required": true, "schema": { "minimum": 1, "type": "integer" } },
+        { "in": "path", "name": "report", "required": true, "schema": { "type": "string", "enum": ["payments", "expenses", "upcoming-obligations", "supplier-bills", "ledger-movements", "cash-closing", "current-inventory"] } }
+      ],
+      "get": {
+        "description": "Download a UTF-8 CSV export of all authorized rows matching the active report filters and ordering across all pages. Fails before partial output above 10,000 rows or 10 MiB. Text fields with spreadsheet formula-leading values are prefixed with an apostrophe; exact numeric and date fields are preserved. Role context is reported in X-Report-Role.",
+        "operationId": "exportFinanceReport",
+        "parameters": [
+          { "in": "query", "name": "from", "schema": { "type": "string", "format": "date" } },
+          { "in": "query", "name": "to", "schema": { "type": "string", "format": "date" } },
+          { "in": "query", "name": "accountId", "schema": { "type": "string" } },
+          { "in": "query", "name": "cutoff", "schema": { "type": "string", "format": "date" } },
+          { "in": "query", "name": "period", "schema": { "type": "string", "enum": ["day", "seven", "fifteen", "month", "custom"] } },
+          { "in": "query", "name": "start", "schema": { "type": "string", "format": "date" } },
+          { "in": "query", "name": "end", "schema": { "type": "string", "format": "date" } },
+          { "in": "query", "name": "support", "schema": { "type": "string", "enum": ["supported", "unsupported", "all"] } },
+          { "in": "query", "name": "order", "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Complete CSV report export",
+            "headers": {
+              "X-Report-Role": { "schema": { "type": "string" }, "description": "Authorized caller role for the export" },
+              "X-Report-Report": { "schema": { "type": "string" } }
+            },
+            "content": { "text/csv": { "schema": { "type": "string" } } }
+          },
+          "401": { "$ref": "#/components/responses/Problem" },
+          "403": { "$ref": "#/components/responses/Problem" },
+          "404": { "$ref": "#/components/responses/Problem" },
+          "409": { "$ref": "#/components/responses/Problem" },
+          "422": { "$ref": "#/components/responses/Problem" },
+          "500": { "$ref": "#/components/responses/Problem" }
+        },
+        "security": [{ "ServiceCredential": [], "SessionCookie": [] }]
+      }
+    },
     "/workspaces/{workspaceId}/finance/debts": {
       "get": {
         "description": "List authorized debts and optionally eligible principal movements. Finance is optional; unavailable routes return 404.",

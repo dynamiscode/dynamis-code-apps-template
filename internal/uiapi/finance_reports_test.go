@@ -1,0 +1,158 @@
+package uiapi
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"example.com/dynamis-code/apps-template/internal/finance"
+	"example.com/dynamis-code/apps-template/internal/identity"
+	"example.com/dynamis-code/apps-template/internal/reporting"
+	"example.com/dynamis-code/apps-template/internal/transactions"
+)
+
+func financeReportGet(handler http.Handler, path, credential, secret string) *httptest.ResponseRecorder {
+	request := httptest.NewRequest(http.MethodGet, path, nil)
+	if credential != "" {
+		request.Header.Set("Authorization", "Bearer "+credential)
+	}
+	if secret != "" {
+		request.AddCookie(&http.Cookie{Name: "session", Value: secret})
+	}
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	return response
+}
+
+func TestFinanceReportRESTAndCSV(t *testing.T) {
+	ctx := context.Background()
+	auth, db := testIdentity(t)
+	owner, err := auth.BootstrapFirstOwner(ctx, identity.BootstrapInput{Email: "report-rest@example.com", Password: "long-enough-password", WorkspaceName: "Reports"}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	actor, err := auth.Authorize(ctx, owner.UserID, owner.WorkspaceID, identity.ResourcesWrite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, err := auth.CreateSession(ctx, owner.UserID, "local", "", time.Hour, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := finance.NewService(db, auth)
+	if _, err = service.Create(ctx, actor, owner.WorkspaceID, finance.CreateInput{Name: "Bank", Currency: "USD", OpeningAmount: "100.00", Locale: "en", OpeningOn: "2020-01-01", OpeningReference: "Opening", OperationKey: "report-rest-account"}); err != nil {
+		t.Fatal(err)
+	}
+	supplier, err := service.CreateSupplier(ctx, actor, owner.WorkspaceID, finance.SupplierInput{Name: "Supplier"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	category, err := transactions.NewService(db, auth).ChangeCategory(ctx, actor, owner.WorkspaceID, 0, "Supplies", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bill, err := service.CreatePayable(ctx, actor, owner.WorkspaceID, finance.PayableInput{SupplierID: supplier.ID, Amount: "25.00", Currency: "USD", Locale: "en", EffectiveOn: "2020-01-02", DueOn: "2020-01-31", Reason: "Report bill", CategoryID: category.ID.String(), OperationKey: "report-rest-bill"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.ExecContext(ctx, `UPDATE finance_payables SET classification='fixed',document_number='=1+1' WHERE workspace_id=$1 AND id=$2`, owner.WorkspaceID, bill.ID); err != nil {
+		t.Fatal(err)
+	}
+	handler := New(auth, "service-secret", "https://app.example", WithFinancePosition(service))
+	base := fmt.Sprintf("%s/workspaces/%d/finance/reports", prefix, owner.WorkspaceID)
+
+	response := financeReportGet(handler, base+"/supplier-bills?order=amount_desc", "service-secret", session.Secret)
+	if response.Code != http.StatusOK || response.Header().Get("Cache-Control") != "private, no-store" {
+		t.Fatalf("report JSON: %d %s headers=%v", response.Code, response.Body.String(), response.Header())
+	}
+	var payload struct {
+		Report    string             `json:"report"`
+		Title     string             `json:"title"`
+		Scope     string             `json:"scope"`
+		Role      string             `json:"role"`
+		Columns   []reporting.Column `json:"columns"`
+		Rows      [][]string         `json:"rows"`
+		TotalRows int                `json:"totalRows"`
+		Locale    string             `json:"locale"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &payload); err != nil || payload.Report != "supplier-bills" || payload.Title != "Supplier bills" || payload.Role != "owner" || payload.TotalRows != 1 || len(payload.Rows) != 1 || !strings.Contains(payload.Scope, "amount_desc") {
+		t.Fatalf("report payload: %+v %v body=%s", payload, err, response.Body.String())
+	}
+	if len(payload.Rows[0]) != len(payload.Columns) || payload.Rows[0][0] != "2020-01-02" || payload.Rows[0][8] != "25.00" || payload.Rows[0][3] != "=1+1" {
+		t.Fatalf("report row: %+v columns=%+v", payload.Rows, payload.Columns)
+	}
+
+	export := financeReportGet(handler, base+"/supplier-bills/export?order=amount_desc", "service-secret", session.Secret)
+	if export.Code != http.StatusOK || !strings.HasPrefix(export.Header().Get("Content-Type"), "text/csv") || export.Header().Get("X-Report-Role") != "owner" || export.Header().Get("Cache-Control") != "private, no-store" {
+		t.Fatalf("report CSV: %d headers=%v body=%s", export.Code, export.Header(), export.Body.String())
+	}
+	if !strings.Contains(export.Header().Get("Content-Disposition"), "supplier-bills.csv") {
+		t.Fatalf("CSV disposition: %q", export.Header().Get("Content-Disposition"))
+	}
+	body := export.Body.String()
+	if !strings.Contains(body, "'=1+1") || !strings.Contains(body, "2020-01-02") || !strings.Contains(body, "25.00") || strings.Contains(body, "'2020-01-02") {
+		t.Fatalf("CSV body: %s", body)
+	}
+
+	empty := financeReportGet(handler, base+"/supplier-bills?from=2030-01-01", "service-secret", session.Secret)
+	if empty.Code != http.StatusOK || !strings.Contains(empty.Body.String(), `"rows":[]`) || !strings.Contains(empty.Body.String(), `"totalRows":0`) {
+		t.Fatalf("empty report: %d %s", empty.Code, empty.Body.String())
+	}
+	if response = financeReportGet(handler, base+"/payments?from=not-a-date", "service-secret", session.Secret); response.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("invalid filter: %d %s", response.Code, response.Body.String())
+	}
+	if response = financeReportGet(handler, base+"/payments?from=2020-01-03&to=2020-01-01", "service-secret", session.Secret); response.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("inverted range: %d %s", response.Code, response.Body.String())
+	}
+	if response = financeReportGet(handler, base+"/supplier-bills", "service-secret", ""); response.Code != http.StatusUnauthorized {
+		t.Fatalf("missing session: %d %s", response.Code, response.Body.String())
+	}
+	if response = financeReportGet(handler, base+"/supplier-bills", "wrong-secret", session.Secret); response.Code != http.StatusUnauthorized {
+		t.Fatalf("bad credential: %d %s", response.Code, response.Body.String())
+	}
+}
+
+type inventoryReportTestService struct {
+	inventoryTestService
+	table reporting.Table
+	err   error
+}
+
+func (s *inventoryReportTestService) CurrentInventoryReport(context.Context, identity.Principal, identity.WorkspaceID, string) (reporting.Table, error) {
+	return s.table, s.err
+}
+
+func TestInventoryReportRESTAndCSV(t *testing.T) {
+	f := newCatalogFixture(t)
+	table := reporting.Table{
+		Report: "current-inventory", Title: "Current inventory", Role: "owner", Scope: "Current inventory · Current stock",
+		Columns: []reporting.Column{{Key: "entryId", Kind: reporting.Identifier}, {Key: "quantity", Kind: reporting.Number}, {Key: "name", Kind: reporting.Text}},
+		Rows:    [][]string{{"e1", "3", "=Item"}},
+	}
+	service := &inventoryReportTestService{table: table}
+	f.handler = New(f.auth, "service-secret", "https://app.example", WithInventory(service))
+	path := f.path("/_internal/dummy")
+	_ = path
+	base := fmt.Sprintf("/workspaces/%d/finance/reports/current-inventory", f.owner.WorkspaceID)
+	response := f.request(http.MethodGet, base, "", f.secret, "")
+	if response.Code != http.StatusOK {
+		t.Fatalf("inventory report: %d %s", response.Code, response.Body.String())
+	}
+	if !strings.Contains(response.Body.String(), `"report":"current-inventory"`) || !strings.Contains(response.Body.String(), `"rows":[["e1","3","=Item"]]`) {
+		t.Fatalf("inventory report body: %s", response.Body.String())
+	}
+	export := f.request(http.MethodGet, base+"/export", "", f.secret, "")
+	if export.Code != http.StatusOK || !strings.Contains(export.Body.String(), "'=Item") || !strings.Contains(export.Body.String(), "3") {
+		t.Fatalf("inventory CSV: %d %s headers=%v", export.Code, export.Body.String(), export.Header())
+	}
+	service.err = identity.ErrForbidden
+	denied := f.request(http.MethodGet, base, "", f.secret, "")
+	if denied.Code != http.StatusForbidden {
+		t.Fatalf("denied inventory report: %d %s", denied.Code, denied.Body.String())
+	}
+}

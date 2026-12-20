@@ -32,6 +32,7 @@ import {
 } from '../../../server/catalog'
 import {headingSectionClass, MUTED_TEXT, formHintClass, formLabelClass, pageStackClass, stickyTableHeadClass} from '../../../lib/table-classes'
 import { PageHeader } from '../../../components/PageHeader'
+import { FinanceReportReturn } from '../../../components/finance-report-return'
 import { StatCard } from '../../../components/charts'
 import { Coins, Plus, Tag } from 'lucide-react'
 import { EmptyState } from '../../../lib/empty-state'
@@ -103,6 +104,7 @@ const catalogSearchSchema = z.object({
   direction: catalogTextParam,
   created: catalogTextParam,
   stockSaved: catalogTextParam,
+  reportReturn: catalogTextParam,
 })
 
 type CatalogSearch = z.infer<typeof catalogSearchSchema>
@@ -1357,6 +1359,7 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
 
       {detailEntry ? (
         <article className="rounded-lg border bg-card text-card-foreground p-4 shadow-card sm:p-6">
+          <FinanceReportReturn workspaceId={params.workspaceId} reportReturn={search.reportReturn} locale={locale} />
           <h2 className={headingSectionClass}>{labels.entryDetails}</h2>
           <div className="mt-2 flex flex-wrap items-center gap-2">
             {detailEntry.archived ? <span className={badgeVariants({  })}>{labels.archived}</span> : null}

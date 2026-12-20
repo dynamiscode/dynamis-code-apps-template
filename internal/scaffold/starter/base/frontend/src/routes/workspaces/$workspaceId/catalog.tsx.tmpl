@@ -1,7 +1,8 @@
 {{if .Inventory}}import { CatalogStock } from '../../../components/CatalogStock'
 import { loadStock } from '../../../server/stock'
 {{end}}
-import { FilterPanel } from '../../../components/FilterPanel'
+{{if .Finance}}import { FinanceReportReturn } from '../../../components/finance-report-return'
+{{end}}import { FilterPanel } from '../../../components/FilterPanel'
 import { FilterActions, FilterCondition } from '../../../components/FilterCondition'
 import { Combobox } from '../../../components/ui/combobox'
 import { Select } from '../../../components/ui/select'
@@ -41,6 +42,7 @@ type CatalogSearch = {
   direction?: string
   created?: string
   stockSaved?: string
+  reportReturn?: string
 }
 
 // Legacy catalog strings, kept word for word in both locales.
@@ -141,6 +143,7 @@ export const Route = createFileRoute('/workspaces/$workspaceId/catalog')({
       direction: text(search.direction),
       created: text(search.created),
       stockSaved: text(search.stockSaved),
+      reportReturn: text(search.reportReturn),
     }
   },
   {{if .Inventory}}loaderDeps: ({ search }) => ({ entry: search.entry }),
@@ -806,7 +809,8 @@ function CatalogPage() {
 
       {detailEntry ? (
         <article className="rounded-lg border border-border bg-surface text-foreground p-4 shadow-xl sm:p-6">
-          <h2 className="text-lg font-semibold">{labels.entryDetails}</h2>
+          {{if .Finance}}<FinanceReportReturn workspaceId={params.workspaceId} reportReturn={search.reportReturn} locale={locale} />
+          {{end}}<h2 className="text-lg font-semibold">{labels.entryDetails}</h2>
           <div className="mt-2 flex flex-wrap items-center gap-2">
             {detailEntry.archived ? <span className="inline-flex items-center rounded-md border border-border px-2 py-0.5 text-xs font-medium">{labels.archived}</span> : null}
             <p className="text-sm">{labels.durationLabel}: {durationText(detailEntry)}</p>

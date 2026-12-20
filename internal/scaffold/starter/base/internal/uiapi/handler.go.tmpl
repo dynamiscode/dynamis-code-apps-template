@@ -105,8 +105,8 @@ type Handler struct {
 	catalogCurrencies     workspaceCatalogCurrencies
 {{end}}
 {{if .Inventory}}
-	inventory             inventoryService
-	purchases             inventoryPurchaseService
+	inventory inventoryService
+	purchases inventoryPurchaseService
 {{end}}
 {{if .Transactions}}
 	paymentMethods        paymentMethodService
@@ -116,9 +116,11 @@ type Handler struct {
 	expenseCategories     expenseCategoryService
 {{end}}
 {{if .Finance}}	financeAccounts       financeAccountService
-	financeCards          financeCardService
-	financePosition       financePositionService
-	receivables           receivableService
+	financeCards financeCardService
+	financePosition financePositionService
+	financeReports financeReportService
+	inventoryReports inventoryReportService
+	receivables receivableService
 	debts                 debtService
 	payables              payableService
 	expectedExpenses      expectedExpenseService
@@ -564,6 +566,10 @@ func newHandler(auth *identity.Service,{{if .Clients}} eng *engagement.Service,{
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/transactions/{entryId}/update-field", h.updateTransactionField)
 	}
 {{if .Finance}}
+	if h.financeReports != nil || h.inventoryReports != nil {
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/finance/reports/{report}", h.financeReport)
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/finance/reports/{report}/export", h.financeReportExport)
+	}
 	if h.debts != nil {
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/finance/debts", h.debtsContext)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/finance/debts", h.createDebt)

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import { after, before, test } from 'node:test'
 import { DatabaseSync } from 'node:sqlite'
 import { createServer, request as httpRequest } from 'node:http'
@@ -2689,6 +2690,229 @@ for (const app of ['root', 'generated-finance']) {
         await context.close()
       }
     }, true, {
+      wrapBackend(backend) {
+        backendURL = backend
+        return backend
+      },
+    })
+  })
+}
+
+function parseReportCSV(text) {
+  const rows = []
+  let row = []
+  let field = ''
+  let quoted = false
+  for (let index = 0; index < text.length; index++) {
+    const char = text[index]
+    if (quoted) {
+      if (char === '"') {
+        if (text[index + 1] === '"') {
+          field += '"'
+          index++
+        } else {
+          quoted = false
+        }
+      } else {
+        field += char
+      }
+    } else if (char === '"') {
+      quoted = true
+    } else if (char === ',') {
+      row.push(field)
+      field = ''
+    } else if (char === '\n') {
+      row.push(field)
+      field = ''
+      rows.push(row)
+      row = []
+    } else if (char !== '\r') {
+      field += char
+    }
+  }
+  if (field || row.length) {
+    row.push(field)
+    rows.push(row)
+  }
+  return rows
+}
+
+function expectedCSVCell(value, kind) {
+  if (kind === 'number' || kind === 'date') return value
+  const trimmed = value.replace(/^[ \t]+/, '')
+  if (trimmed && ['=', '+', '-', '@', '\t', '\r'].includes(trimmed[0])) return `'${value}`
+  return value
+}
+
+function expectedCSVRows(rows, kinds) {
+  return rows.map(row => row.map((value, index) => expectedCSVCell(value, kinds[index])))
+}
+
+function seedInventoryItem(dbPath, workspace, ownerID, { name, quantity, unitCostMinor, price, effectiveOn, suffix }) {
+  const entryID = get(dbPath, `INSERT INTO catalog_entries(workspace_id,name) VALUES (?,?) RETURNING id`, workspace, name).id
+  run(dbPath, `INSERT INTO catalog_prices(entry_id,mode,amount,currency,variant,eligibility) VALUES (?,'fixed',?,'USD','Standard','')`, entryID, price)
+  run(dbPath, `INSERT INTO inventory_stock(workspace_id,entry_id,unit,threshold,opening_on,revision) VALUES (?,?,'units',NULL,?,2)`, workspace, entryID, effectiveOn)
+  const movementID = get(dbPath, `INSERT INTO inventory_movements(workspace_id,entry_id,quantity,effective_on,reason,kind,created_by,created_at,operation_key,expected_revision,result_quantity,result_revision) VALUES (?,?,?,?,'','opening',?,?,'browser-opening-${suffix}',0,?,1) RETURNING id`, workspace, entryID, quantity, effectiveOn, ownerID, `${effectiveOn}T00:00:00Z`, quantity).id
+  const lotID = get(dbPath, `INSERT INTO inventory_cost_lots(workspace_id,entry_id,quantity,unit_cost_minor,currency,acquired_on,consumed_quantity,created_at,created_by) VALUES (?,?,?,?,'USD',?,0,?,?) RETURNING id`, workspace, entryID, quantity, unitCostMinor, effectiveOn, `${effectiveOn}T00:00:00Z`, ownerID).id
+  run(dbPath, `INSERT INTO inventory_cost_lot_order(workspace_id,entry_id,source,source_id) VALUES (?,?,'explicit',?)`, workspace, entryID, lotID)
+  run(dbPath, `INSERT INTO inventory_cost_lot_revisions(workspace_id,lot_id,revision,quantity,unit_cost_minor,currency,acquired_on,effective_on,reference,reason,evidence_file_id,attested,created_at,created_by,operation_key,request_hash,result_json) VALUES (?,?,1,?,?,'USD',?,?,'invoice','opening',NULL,1,?,?,'browser-cost-${suffix}','seed','{}')`, workspace, lotID, quantity, unitCostMinor, effectiveOn, effectiveOn, `${effectiveOn}T00:00:00Z`, ownerID)
+  run(dbPath, `INSERT INTO inventory_cost_lot_sources(workspace_id,entry_id,lot_id,revision,movement_id,quantity) VALUES (?,?,?,1,?,?)`, workspace, entryID, lotID, movementID, quantity)
+  return entryID
+}
+
+for (const fixture of [
+  { app: 'root', options: {} },
+  { app: 'generated-inventory', options: { capabilities: 'Core,Identity,Agent,Clients,Catalog,Transactions,Files,Finance,Inventory' } },
+]) {
+  test(`SSR finance and inventory reports no-JS CSV parity ${fixture.app}`, { timeout: 900_000 }, async () => {
+    let backendURL
+    await appFixture(fixture.app, false, async (origin, db) => {
+      const workspace = workspaceId(db)
+      const ownerID = get(db, `SELECT id FROM users WHERE email=?`, owner).id
+      seedInventoryItem(db, workspace, ownerID, { name: '=Alpha stock', quantity: 4, unitCostMinor: 125, price: '3.00', effectiveOn: '2020-01-01', suffix: 'alpha' })
+      seedInventoryItem(db, workspace, ownerID, { name: 'Zulu stock', quantity: 10, unitCostMinor: 200, price: '5.00', effectiveOn: '2020-01-01', suffix: 'zulu' })
+      const [context, page] = await openPage(1280, 900)
+      try {
+        await signIn(page, origin)
+        await nativeMode(context, page, 'no-javascript', origin)
+        const base = `${origin}/workspaces/${workspace}/finance/reports`
+
+        const supplier = await privateApi(context, origin, backendURL, workspace, '/finance/suppliers', 'POST', { name: 'Report supplier' })
+        assert.equal(supplier.status, 201, supplier.text)
+        const supplierId = supplier.json().id
+        const categoryId = get(db, `INSERT INTO transactions_expense_categories(workspace_id,name) VALUES (?,'Report supplies') RETURNING id`, workspace).id
+        const categoryKey = encodeKey('transactions_category', categoryId)
+        const billIDs = []
+        for (let index = 1; index <= 55; index++) {
+          const day = String(((index - 1) % 28) + 1).padStart(2, '0')
+          const bill = await privateApi(context, origin, backendURL, workspace, '/finance/payables', 'POST', {
+            supplierId, categoryId: categoryKey, amount: `${index + 10}.25`, currency: 'USD',
+            effectiveOn: `2021-01-${day}`, dueOn: `2021-02-${day}`, reason: `Report bill ${index}`, operationKey: `report-browser-bill-${index}`,
+          })
+          assert.equal(bill.status, 201, bill.text)
+          billIDs.push(bill.json().id)
+        }
+        run(db, `UPDATE finance_payables SET classification='fixed',document_number='=SUM(A1)' WHERE workspace_id=? AND id=?`, workspace, billIDs[0])
+
+        const supplierURL = `${base}?report=supplier-bills&from=2021-01-01&to=2021-12-31&order=effective_asc`
+        await go(page, supplierURL)
+        await wait(page, `document.body.textContent.includes('Authorized rows: 55') && document.body.textContent.includes('Page 1 of 2')`, 'supplier report did not show filtered rows', 20000)
+        const supplierScope = await page.locator('#report-scope').innerText()
+        assert.match(supplierScope, /from 2021-01-01 to 2021-12-31/)
+        assert.match(supplierScope, /effective_asc/)
+        assert.equal(await page.locator('input[name="from"]').inputValue(), '2021-01-01')
+        assert.equal(await page.locator('input[name="to"]').inputValue(), '2021-12-31')
+        const supplierHeaders = await page.locator('table thead th').allTextContents()
+        const supplierKinds = ['date', 'date', 'text', 'text', 'text', 'text', 'text', 'text', 'number', 'number', 'text', 'text', 'identifier', 'date']
+        const displayedFirst = []
+        const pageOneRows = page.locator('table tbody tr')
+        assert.equal(await pageOneRows.count(), 50)
+        for (let index = 0; index < 50; index++) displayedFirst.push(await pageOneRows.nth(index).locator('td').allTextContents())
+        const [supplierDownload] = await Promise.all([
+          page.waitForEvent('download'),
+          page.getByRole('link', { name: 'Download CSV' }).click(),
+        ])
+        assert.equal(supplierDownload.suggestedFilename(), 'supplier-bills.csv')
+        const supplierCSVPath = await supplierDownload.path()
+        assert.ok(supplierCSVPath, 'supplier CSV path missing')
+        const supplierCSV = await readFile(supplierCSVPath, 'utf8')
+        const supplierParsed = parseReportCSV(supplierCSV)
+        assert.deepEqual(supplierParsed[0], supplierHeaders)
+        assert.equal(supplierParsed.length, 56)
+        assert.deepEqual(supplierParsed.slice(1, 51), expectedCSVRows(displayedFirst, supplierKinds))
+        assert.equal(supplierParsed[1][3], "'=SUM(A1)")
+        assert.equal(supplierParsed[1][8], '11.25')
+        assert.match(supplierParsed[1][0], /^2021-01-01$/)
+        assert.ok(!supplierCSV.includes("'2021-01-01"))
+
+        await page.getByRole('link', { name: 'Next page' }).click()
+        await wait(page, `location.search.includes('page=2') && document.body.textContent.includes('Page 2 of 2')`, 'second supplier report page missing', 15000)
+        const displayedSecond = []
+        const pageTwoRows = page.locator('table tbody tr')
+        assert.equal(await pageTwoRows.count(), 5)
+        for (let index = 0; index < 5; index++) displayedSecond.push(await pageTwoRows.nth(index).locator('td').allTextContents())
+        assert.deepEqual(supplierParsed.slice(51, 56), expectedCSVRows(displayedSecond, supplierKinds))
+
+        await pageTwoRows.first().locator('a').first().click()
+        await wait(page, `document.body.textContent.includes('Supplier bill')`, 'source bill navigation failed', 15000)
+        const backToReport = page.getByRole('link', { name: 'Back to report' }).first()
+        assert.equal(await backToReport.count(), 1)
+        const backHref = new URL(await backToReport.getAttribute('href'), origin)
+        assert.equal(backHref.pathname, `/workspaces/${workspace}/finance/reports`)
+        assert.equal(backHref.searchParams.get('report'), 'supplier-bills')
+        assert.equal(backHref.searchParams.get('from'), '2021-01-01')
+        assert.equal(backHref.searchParams.get('to'), '2021-12-31')
+        assert.equal(backHref.searchParams.get('order'), 'effective_asc')
+        assert.equal(backHref.searchParams.get('page'), '2')
+        await backToReport.click()
+        await wait(page, `location.search.includes('page=2') && document.body.textContent.includes('Page 2 of 2') && document.querySelectorAll('table tbody tr').length === 5`, 'return to report lost filters or page', 15000)
+        assert.equal(await page.locator('input[name="from"]').inputValue(), '2021-01-01')
+
+        await go(page, `${base}?report=supplier-bills&from=2030-01-01&to=2030-12-31`)
+        await wait(page, `document.body.textContent.includes('No authorized rows match the selected report and filters.')`, 'empty report state missing', 15000)
+        assert.equal(await page.locator('table').count(), 0)
+        const [emptyDownload] = await Promise.all([
+          page.waitForEvent('download'),
+          page.getByRole('link', { name: 'Download CSV' }).click(),
+        ])
+        const emptyCSV = await readFile(await emptyDownload.path(), 'utf8')
+        const emptyParsed = parseReportCSV(emptyCSV)
+        assert.equal(emptyParsed.length, 1)
+        assert.deepEqual(emptyParsed[0], supplierHeaders)
+        await go(page, `${base}?report=supplier-bills&from=not-a-date`)
+        await wait(page, `document.body.textContent.includes('Check the dates, account and ordering filters.')`, 'invalid report filter state missing', 15000)
+        assert.equal(await page.getByRole('link', { name: 'Download CSV' }).count(), 0)
+
+        const [memberContext, memberPage] = await openPage(1280, 900)
+        try {
+          await signIn(memberPage, origin, member)
+          await nativeMode(memberContext, memberPage, 'no-javascript', origin)
+          await go(memberPage, `${base}?report=supplier-bills`)
+          await wait(memberPage, `document.body.textContent.includes('Access limited.')`, 'denied report state missing', 15000)
+          assert.equal(await memberPage.getByRole('link', { name: 'Download CSV' }).count(), 0)
+          assert.doesNotMatch(await memberPage.locator('body').innerText(), /Report supplier|11\.25/)
+          await assertNoOverflow(memberPage, 'denied report overflowed')
+        } finally {
+          await memberContext.close()
+        }
+
+        const inventoryURL = `${base}?report=current-inventory&order=name_asc`
+        await go(page, inventoryURL)
+        await wait(page, `document.body.textContent.includes('Current stock as of') && document.body.textContent.includes('not a historical date-filtered report') && document.body.textContent.includes('Authorized rows: 2')`, 'current inventory report missing current label or rows', 15000)
+        assert.equal(await page.locator('input[name="from"]').count(), 0)
+        assert.equal(await page.locator('input[name="to"]').count(), 0)
+        const inventoryHeaders = await page.locator('table thead th').allTextContents()
+        const inventoryKinds = ['identifier', 'text', 'text', 'number', 'number', 'text', 'text', 'number', 'number', 'text', 'number', 'text', 'text', 'text']
+        const inventoryRows = []
+        for (let index = 0; index < await page.locator('table tbody tr').count(); index++) inventoryRows.push(await page.locator('table tbody tr').nth(index).locator('td').allTextContents())
+        const [inventoryDownload] = await Promise.all([
+          page.waitForEvent('download'),
+          page.getByRole('link', { name: 'Download CSV' }).click(),
+        ])
+        assert.equal(inventoryDownload.suggestedFilename(), 'current-inventory.csv')
+        const inventoryCSV = await readFile(await inventoryDownload.path(), 'utf8')
+        const inventoryParsed = parseReportCSV(inventoryCSV)
+        assert.deepEqual(inventoryParsed[0], inventoryHeaders)
+        assert.deepEqual(inventoryParsed.slice(1), expectedCSVRows(inventoryRows, inventoryKinds))
+        assert.equal(inventoryParsed.length, 3)
+        assert.equal(inventoryParsed[1][1], "'=Alpha stock")
+        assert.equal(inventoryParsed[1][7], '1.25')
+        assert.equal(inventoryParsed[1][8], '5.00')
+        assert.equal(inventoryParsed[1][10], '3.00')
+        assert.equal(inventoryParsed[2][1], 'Zulu stock')
+        assert.equal(inventoryParsed[2][8], '20.00')
+
+        await page.locator('table tbody tr').first().locator('a').first().click()
+        await wait(page, `document.body.textContent.includes('=Alpha stock')`, 'inventory source navigation failed', 15000)
+        const inventoryBack = page.getByRole('link', { name: 'Back to report' }).first()
+        assert.equal(new URL(await inventoryBack.getAttribute('href'), origin).searchParams.get('report'), 'current-inventory')
+        await inventoryBack.click()
+        await wait(page, `location.search.includes('report=current-inventory') && document.body.textContent.includes('Authorized rows: 2')`, 'inventory report return failed', 15000)
+      } finally {
+        await context.close()
+      }
+    }, true, {
+      capabilities: fixture.options.capabilities,
       wrapBackend(backend) {
         backendURL = backend
         return backend
