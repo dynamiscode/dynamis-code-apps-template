@@ -325,12 +325,13 @@ for (const app of ['root', 'generated-finance']) {
         const fixture = new DatabaseSync(db)
         try {
           fixture.exec('PRAGMA busy_timeout = 5000; BEGIN')
-          fixture.prepare(`INSERT INTO finance_stripe_events(workspace_id,stripe_account_id,environment,event_id,event_type,object_type,object_id,event_created,received_at) VALUES(?, 'acct_synthetic', 'test', 'evt_synthetic', 'payment_intent.succeeded', 'payment_intent', 'pi_matched', '2021', '2021')`).run(workspace)
+          fixture.prepare(`INSERT INTO finance_stripe_events(workspace_id,stripe_account_id,environment,event_id,event_type,object_type,object_id,event_created,received_at,received_amount_minor,received_currency,received_status) VALUES(?, 'acct_synthetic', 'test', 'evt_synthetic', 'payment_intent.succeeded', 'payment_intent', 'pi_matched', '2021', '2021', 1, 'usd', 'succeeded')`).run(workspace)
+          fixture.prepare(`INSERT INTO finance_stripe_events(workspace_id,stripe_account_id,environment,event_id,event_type,object_type,object_id,event_created,received_at,received_amount_minor,received_currency,received_status) VALUES(?, 'acct_synthetic', 'test', 'evt_unmatched', 'payment_intent.succeeded', 'payment_intent', 'pi_unmatched', '2021', '2021', 1, 'usd', 'succeeded')`).run(workspace)
           fixture.prepare(`INSERT INTO finance_stripe_object_reviews(workspace_id,stripe_account_id,environment,object_type,object_id,amount_minor,currency,provider_status,reconciliation_status,original_event_id,latest_event_id,created_at,updated_at) VALUES(?, 'acct_synthetic', 'test', 'payment_intent', 'pi_matched', 1, 'usd', 'succeeded', 'reviewed', 'evt_synthetic', 'evt_synthetic', '2021', '2021')`).run(workspace)
-          const insert = fixture.prepare(`INSERT INTO finance_provider_collections(id,workspace_id,receivable_id,amount_minor,currency,collected_on,provider,provider_account,provider_environment,provider_object_type,provider_reference,reason,operation_key,request_hash,created_by,created_at) VALUES(?,?,?,1,'USD','2021-01-01',?,?,?,?,?,'Historical',?,'synthetic',?,'2021')`)
+          const insert = fixture.prepare(`INSERT INTO finance_provider_collections(id,workspace_id,receivable_id,amount_minor,currency,collected_on,provider,provider_account,provider_environment,provider_object_type,provider_reference,reason,operation_key,request_hash,created_by,created_at,stripe_evidence_event_id) VALUES(?,?,?,1,'USD','2021-01-01',?,?,?,?,?,'Historical',?,'synthetic',?,'2021',?)`)
           for (let i = 1; i <= 101; i++) {
             const stripe = i === 1 || i === 101
-            insert.run(9007199254740992n + BigInt(i), workspace, receivable, stripe ? 'stripe' : 'manual', stripe ? 'acct_synthetic' : '', stripe ? 'test' : '', stripe ? 'payment_intent' : '', i === 1 ? 'pi_matched' : i === 101 ? 'pi_unmatched' : `history-${i}`, `history-${i}`, user)
+            insert.run(9007199254740992n + BigInt(i), workspace, receivable, stripe ? 'stripe' : 'manual', stripe ? 'acct_synthetic' : '', stripe ? 'test' : '', stripe ? 'payment_intent' : '', i === 1 ? 'pi_matched' : i === 101 ? 'pi_unmatched' : `history-${i}`, `history-${i}`, user, stripe ? (i === 1 ? 'evt_synthetic' : 'evt_unmatched') : null)
           }
           fixture.exec('COMMIT')
         } finally {
@@ -365,6 +366,7 @@ for (const app of ['root', 'generated-finance']) {
         await page.locator('#expectedOn').fill('2027-01-01')
         await page.getByRole('button', { name: 'Save expected date' }).click()
         await wait(page, `document.body.textContent.includes('Expected collection date saved.') && document.body.textContent.includes('pi_unmatched')`, 'collection history page lost after schedule update')
+        assert.match(await page.locator('section:has(h2:text("Expected collection"))').innerText(), /2027-01-01/)
         await page.locator('#amount').fill('1000.00')
         await page.locator('#currency').fill('USD')
         await page.locator('#correctionOn').fill('2021-02-01')
@@ -824,12 +826,12 @@ for (const app of ['root', 'generated-finance']) {
         const movementID = await page.evaluate(() => document.querySelector('#movementId option:not([disabled])').value)
         await page.locator('#movementId').selectOption({ value: movementID })
         await page.locator('#amount').fill('13.00')
-        await page.locator('button[value="review"]').click()
+        await page.getByRole('button', { name: 'Review repayment' }).click()
         await wait(page, `document.body.textContent.includes('Check the counterparty') && document.querySelector('input[name="amount"]').value === '13.00'`, 'overpayment was not rejected with draft retained')
         await page.locator('input[name="amount"]').fill('12.34')
-        await page.locator('button[value="review"]').click()
+        await page.getByRole('button', { name: 'Review repayment' }).click()
         await wait(page, `document.body.textContent.includes('Review principal repayment') && document.body.textContent.includes('12.34') && document.body.textContent.includes('0.00')`, 'repayment effect was not reviewed')
-        await page.locator('button[value="save"]').click()
+        await page.getByRole('button', { name: 'Confirm repayment' }).click()
         await wait(page, `document.body.textContent.includes('Debt saved.') && document.body.textContent.includes('Settled') && document.body.textContent.includes('Principal repayment history') && document.body.textContent.includes('12.34')`, 'repayment was not recorded and settled')
         assert.equal(page.url().split('?')[0], debtURL.split('?')[0], 'repayment returned a different debt')
 
@@ -893,9 +895,9 @@ for (const app of ['root', 'generated-finance']) {
         const repaymentMovement = await page.evaluate(() => document.querySelector('#movementId option:not([disabled])').value)
         await page.locator('#movementId').selectOption({ value: repaymentMovement })
         await page.locator('#amount').fill('90071992547409.93')
-        await page.locator('button[value="review"]').click()
+        await page.getByRole('button', { name: 'Review repayment' }).click()
         await wait(page, `document.body.textContent.includes('Review principal repayment') && document.body.textContent.includes('90,071,992,547,409.93') && document.body.textContent.includes('0.00')`, 'large repayment preview was not exact')
-        await page.locator('button[value="save"]').click()
+        await page.getByRole('button', { name: 'Confirm repayment' }).click()
         await wait(page, `document.body.textContent.includes('Settled') && document.body.textContent.includes('90,071,992,547,409.93') && document.body.textContent.includes('Principal repayment history')`, 'large repayment did not settle exactly')
       } finally {
         await context.close()
