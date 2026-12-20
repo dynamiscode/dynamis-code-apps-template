@@ -16,18 +16,19 @@ import (
 )
 
 type Payable struct {
-	ID               int64                   `json:"id"`
-	SupplierID       SupplierID              `json:"supplierId"`
-	CategoryID       transactions.CategoryID `json:"categoryId"`
-	AmountMinor      int64                   `json:"amountMinor,string"`
-	Currency         string                  `json:"currency"`
-	EffectiveOn      string                  `json:"effectiveOn"`
-	DueOn            string                  `json:"dueOn"`
-	DocumentNumber   string                  `json:"documentNumber"`
-	Classification   string                  `json:"classification"`
-	Status           string                  `json:"status"`
-	OutstandingMinor int64                   `json:"outstandingMinor,string"`
-	Revision         int64                   `json:"revision"`
+	ID                int64                   `json:"id"`
+	SupplierID        SupplierID              `json:"supplierId"`
+	CategoryID        transactions.CategoryID `json:"categoryId"`
+	AmountMinor       int64                   `json:"amountMinor,string"`
+	Currency          string                  `json:"currency"`
+	EffectiveOn       string                  `json:"effectiveOn"`
+	DueOn             string                  `json:"dueOn"`
+	DocumentNumber    string                  `json:"documentNumber"`
+	Classification    string                  `json:"classification"`
+	Status            string                  `json:"status"`
+	OutstandingMinor  int64                   `json:"outstandingMinor,string"`
+	Revision          int64                   `json:"revision"`
+	InventoryPurchase bool                    `json:"-"`
 }
 type PayableInput struct {
 	SupplierID                                                                     SupplierID
@@ -919,6 +920,9 @@ func (s *Service) GetPayable(ctx context.Context, actor identity.Principal, work
 	p, err := payableRead(ctx, tx, workspace, id, today)
 	if err != nil {
 		return p, nil, err
+	}
+	if p.InventoryPurchase, err = inventoryPurchasePayable(ctx, tx, workspace, id); err != nil {
+		return Payable{}, nil, err
 	}
 	if err = s.payableRelatedAccess(ctx, tx, actor, workspace, id); err != nil {
 		return Payable{}, nil, err

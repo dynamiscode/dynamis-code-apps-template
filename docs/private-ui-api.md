@@ -99,6 +99,8 @@ Financial position contract (DCS-451): the browser reads `GET /_internal/ui/v1/w
 
 Cash closing contract (DCS-463): `GET /_internal/ui/v1/workspaces/{workspaceId}/finance/closing` takes an account and a day, seven-day, fifteen-day, month-to-date, or inclusive custom period. The workspace-local end defaults to today. The response separates signed account movements and their sources from workspace-wide obligations; obligations are withheld when complete source access cannot be verified. Invalid ranges return 422, and unresolved historical source dates return 409 without amounts. The report is not proof of bank settlement or an audited statement.
 
+Supplier credit contract (DCS-476): `GET /_internal/ui/v1/workspaces/{workspaceId}/finance/payables/{payableId}` may include the optional boolean `inventoryPurchase`, true only when the bill is linked to an inventory purchase and the caller has `inventory:read` and `catalog_entries:read`. When true, credits against that bill are held for review without reducing the amount due, and `canCredit` also requires those inventory read permissions. The frontend credit review reports the held outcome and the unchanged amount due in text.
+
 ## Return JSON and preserve Go errors
 
 Use JSON for successful resource responses and `application/problem+json` for errors. Reuse RFC 9457 Problem Details with the existing `type`, `status`, `detail`, `instance`, `code`, and `requestId` fields. The BFF preserves Go's status and problem body.

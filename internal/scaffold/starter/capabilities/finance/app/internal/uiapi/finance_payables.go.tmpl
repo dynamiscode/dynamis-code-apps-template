@@ -151,6 +151,9 @@ func (h *Handler) payableDetail(w http.ResponseWriter, r *http.Request) {
 	_, payErr := h.identity.Authorize(r.Context(), session.UserID, workspace, "payables:create")
 	_, accountErr := h.identity.Authorize(r.Context(), session.UserID, workspace, "finance_accounts:update")
 	_, correctionErr := h.identity.Authorize(r.Context(), session.UserID, workspace, "payables:update")
+	_, inventoryReadErr := h.identity.Authorize(r.Context(), session.UserID, workspace, "inventory:read")
+	_, catalogReadErr := h.identity.Authorize(r.Context(), session.UserID, workspace, "catalog_entries:read")
+	inventoryAuthorized := inventoryReadErr == nil && catalogReadErr == nil
 	canCorrect, err := h.payables.CanCorrectReceivable(r.Context(), actor, workspace)
 	if err != nil {
 		h.financeError(w, r, err)
@@ -169,7 +172,7 @@ func (h *Handler) payableDetail(w http.ResponseWriter, r *http.Request) {
 			cardPurchases = append(cardPurchases, cardPayablePurchaseJSON(item, locale))
 		}
 	}
-	writeJSON(w, 200, map[string]any{"payable": payableJSON(p, locale), "payments": history, "credits": creditHistory, "cardPurchases": cardPurchases, "revisions": revisionHistory, "canPay": payErr == nil && accountErr == nil, "canCardPurchase": hasCardService && cardReadErr == nil && payErr == nil && accountErr == nil, "canCredit": payErr == nil, "canCorrect": canCorrect && correctionErr == nil, "locale": locale})
+	writeJSON(w, 200, map[string]any{"payable": payableJSON(p, locale), "payments": history, "credits": creditHistory, "cardPurchases": cardPurchases, "revisions": revisionHistory, "inventoryPurchase": p.InventoryPurchase && inventoryAuthorized, "canPay": payErr == nil && accountErr == nil, "canCardPurchase": hasCardService && cardReadErr == nil && payErr == nil && accountErr == nil, "canCredit": payErr == nil && (!p.InventoryPurchase || inventoryAuthorized), "canCorrect": canCorrect && correctionErr == nil, "locale": locale})
 }
 
 type payableRequest struct {

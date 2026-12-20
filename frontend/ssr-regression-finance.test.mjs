@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { after, before, test } from 'node:test'
 import { DatabaseSync } from 'node:sqlite'
 import { createServer, request as httpRequest } from 'node:http'
+import { encodeKey } from './ssr-regression-ids.mjs'
 import {
   action,
   appFixture,
@@ -91,7 +92,7 @@ async function privateApi(context, origin, backend, workspace, path, method, bod
   return { status: response.status, text, json: () => JSON.parse(text) }
 }
 
-function receivableProxy(proxyPort, dropCorrection, denySupplier = { value: false }, providerFailure = { value: '' }) {
+function receivableProxy(proxyPort, dropCorrection, denySupplier = { value: false }, providerFailure = { value: '' }, dropCredit = { value: false }) {
   let target
   const server = createServer((request, response) => {
     const pathname = new URL(request.url, 'http://proxy.invalid').pathname
@@ -127,6 +128,13 @@ function receivableProxy(proxyPort, dropCorrection, denySupplier = { value: fals
       }
       if (request.method === 'POST' && pathname.includes('/finance/receivables/') && upstreamResponse.statusCode === 200 && dropCorrection.value) {
         dropCorrection.value = false
+        upstreamResponse.resume()
+        response.writeHead(502, { 'content-type': 'text/plain' })
+        response.end('bad gateway')
+        return
+      }
+      if (request.method === 'POST' && pathname.endsWith('/credits') && upstreamResponse.statusCode === 201 && dropCredit.value) {
+        dropCredit.value = false
         upstreamResponse.resume()
         response.writeHead(502, { 'content-type': 'text/plain' })
         response.end('bad gateway')
@@ -1656,13 +1664,188 @@ for (const app of ['root', 'generated-finance']) {
         await page.locator('select[name="methodId"]').waitFor({ state: 'visible', timeout: 15000 })
         await pay('30.00', '2020-01-05', 'Final historical payment')
         await page.locator('button[name="step"][value="confirm"]').click()
-        await wait(page, `document.body.textContent.includes('Saved.') && document.body.textContent.includes('0.00 USD') && document.body.textContent.includes('paid') && document.body.textContent.includes('30.00 USD')`, 'full payment did not mark bill paid')
+        await wait(page, `document.body.textContent.includes('Saved.') && document.body.textContent.includes('0.00 USD') && document.body.textContent.includes('Paid') && document.body.textContent.includes('30.00 USD')`, 'full payment did not mark bill paid')
 
         assert.equal(get(db, `SELECT COUNT(*) AS count FROM transactions_entries WHERE workspace_id=?`, workspace).count, 2, 'expected two payment transactions')
       } finally {
         await context.close()
       }
     }, true, { wrapBackend: backend => { proxy.setTarget(backend); return proxy.url } })
+    } finally {
+      await proxy.close()
+    }
+  })
+
+  test(`SSR supplier credits native journey ${app}`, { timeout: 900_000 }, async () => {
+    const proxyPort = await port()
+    const dropCredit = { value: false }
+    const proxy = receivableProxy(proxyPort, { value: false }, { value: false }, { value: '' }, dropCredit)
+    await new Promise(resolve => proxy.server.listen(proxyPort, '127.0.0.1', resolve))
+    try {
+      let backendURL
+      await appFixture(app, false, async (origin, db) => {
+        const workspace = workspaceId(db)
+        const categoryId = get(db, `INSERT INTO transactions_expense_categories(workspace_id,name) VALUES (?,'Credit materials') RETURNING id`, workspace).id
+        const [context, page] = await openPage(390, 844)
+        try {
+          await signIn(page, origin)
+          await nativeMode(context, page, 'no-javascript', origin)
+          await page.route('**/*', route => requestAllowed(route, origin))
+          const supplierResponse = await privateApi(context, origin, backendURL, workspace, '/finance/suppliers', 'POST', { name: 'Credit supplier' })
+          assert.equal(supplierResponse.status, 201, supplierResponse.text)
+          const supplierId = supplierResponse.json().id
+          const categoryKey = encodeKey('transactions_category', categoryId)
+          const createBill = async (amount, dueOn, key) => {
+            const response = await privateApi(context, origin, backendURL, workspace, '/finance/payables', 'POST', { supplierId, categoryId: categoryKey, amount, currency: 'USD', effectiveOn: '2020-01-01', dueOn, reason: 'Historical bill', operationKey: key })
+            assert.equal(response.status, 201, response.text)
+            return response.json().id
+          }
+          const openCredit = async (billId, reference, amount, effectiveOn, reason) => {
+            await go(page, `${origin}/workspaces/${workspace}/finance/payables/${billId}`)
+            await wait(page, `document.body.textContent.includes('Record supplier credit')`, 'credit action missing')
+            await page.locator('form:has(input[name="kind"][value="credit"]) button[value="start"]').click()
+            await wait(page, `document.body.textContent.includes('Enter the supplier credit details.')`, 'credit form missing')
+            await page.locator('input[name="reference"]').fill(reference)
+            await page.locator('input[name="amount"]').fill(amount)
+            await page.locator('input[name="effectiveOn"]').fill(effectiveOn)
+            await page.locator('input[name="reason"]').fill(reason)
+            await page.locator('input[name="attested"]').check()
+          }
+          const countCredits = billId => get(db, `SELECT COUNT(*) AS count FROM finance_payable_credits WHERE workspace_id=? AND payable_id=?`, workspace, billId).count
+
+          const partialBill = await createBill('100.00', '2020-01-02', 'bill-partial')
+          await openCredit(partialBill, 'CR-partial', '30.00', '2020-01-02', 'Partial supplier credit')
+          await page.locator('button[value="review"]').click()
+          await wait(page, `document.body.textContent.includes('Review before confirming') && document.body.textContent.includes('Amount due if applied: 70.00 USD')`, 'partial credit review missing')
+          await page.locator('button[value="confirm"]').click()
+          await wait(page, `document.body.textContent.includes('Saved.') && document.body.textContent.includes('70.00 USD') && document.body.textContent.includes('CR-partial') && document.body.textContent.includes('Applied')`, 'partial credit was not applied')
+          assert.equal(get(db, `SELECT COUNT(*) AS count FROM finance_payable_credits WHERE workspace_id=? AND payable_id=? AND status='applied'`, workspace, partialBill).count, 1, 'partial credit was not applied once')
+          assert.match(await page.locator('main').innerText(), /Status\s+Overdue/, 'payable status was not localized')
+          assert.doesNotMatch(await page.locator('main').innerText(), /\boverdue\b/, 'raw payable status leaked on bill detail')
+          await go(page, `${origin}/workspaces/${workspace}/finance/payables`)
+          await wait(page, `document.body.textContent.includes('Credit supplier') && document.body.textContent.includes('Overdue')`, 'payables list status missing')
+          assert.doesNotMatch(await page.locator('main').innerText(), /\boverdue\b/, 'raw payable status leaked in payables list')
+
+          const fullBill = await createBill('80.00', '2020-01-03', 'bill-full')
+          await openCredit(fullBill, 'CR-full', '80.00', '2020-01-03', 'Full supplier credit')
+          await page.locator('button[value="review"]').click()
+          await wait(page, `document.body.textContent.includes('Review before confirming') && document.body.textContent.includes('Amount due if applied: 0.00 USD')`, 'full credit review missing')
+          await page.locator('button[value="confirm"]').click()
+          await wait(page, `document.body.textContent.includes('Saved.') && document.body.textContent.includes('0.00 USD') && document.body.textContent.includes('CR-full') && document.body.textContent.includes('Paid')`, 'full credit did not settle the bill')
+          assert.equal(get(db, `SELECT COUNT(*) AS count FROM finance_payable_credits WHERE workspace_id=? AND payable_id=? AND status='applied'`, workspace, fullBill).count, 1, 'full credit was not applied once')
+          assert.match(await page.locator('main').innerText(), /Status\s+Paid/, 'paid status was not localized')
+          assert.doesNotMatch(await page.locator('main').innerText(), /\bpaid\b/, 'raw paid status leaked on bill detail')
+
+          const duplicateBill = await createBill('50.00', '2020-01-04', 'bill-duplicate')
+          await openCredit(duplicateBill, 'CR-partial', '5.00', '2020-01-04', 'Duplicate supplier credit')
+          await page.locator('button[value="review"]').click()
+          await wait(page, `document.body.textContent.includes('Review before confirming') && document.body.textContent.includes('Amount due if applied: 45.00 USD')`, 'duplicate credit review missing')
+          await page.locator('button[value="confirm"]').click()
+          await wait(page, `document.body.textContent.includes('already used') && document.querySelector('input[name="reference"]')?.value === 'CR-partial' && document.querySelector('input[name="amount"]')?.value === '5.00'`, 'duplicate reference did not preserve the draft')
+          assert.equal(countCredits(duplicateBill), 0, 'duplicate reference created a credit')
+
+          const staleBill = await createBill('60.00', '2020-01-05', 'bill-stale')
+          await openCredit(staleBill, 'CR-stale', '20.00', '2020-01-05', 'Stale supplier credit')
+          await page.locator('button[value="review"]').click()
+          await wait(page, `document.body.textContent.includes('Review before confirming') && document.body.textContent.includes('Amount due if applied: 40.00 USD')`, 'stale credit review missing')
+          const staleDetail = await privateApi(context, origin, backendURL, workspace, `/finance/payables/${staleBill}`, 'GET')
+          assert.equal(staleDetail.status, 200, staleDetail.text)
+          const staleState = staleDetail.json()
+          const concurrent = await privateApi(context, origin, backendURL, workspace, `/finance/payables/${staleBill}/credits`, 'POST', { reference: 'CR-concurrent', amount: '10.00', currency: 'USD', effectiveOn: '2020-01-05', reason: 'Concurrent supplier credit', operationKey: 'concurrent-credit', expectedOutstandingMinor: staleState.payable.outstandingMinor, revision: staleState.payable.revision, attested: true })
+          assert.equal(concurrent.status, 201, concurrent.text)
+          await page.locator('button[value="confirm"]').click()
+          await wait(page, `document.body.textContent.includes('already used') && document.querySelector('input[name="reference"]')?.value === 'CR-stale' && document.querySelector('input[name="amount"]')?.value === '20.00'`, 'stale confirm did not preserve the draft')
+          await page.locator('button[value="review"]').click()
+          await wait(page, `document.body.textContent.includes('The bill changed. Review the current values and your draft.') && document.querySelector('input[name="reference"]')?.value === 'CR-stale'`, 'stale recovery did not refresh current values')
+          await page.locator('button[value="review"]').click()
+          await wait(page, `document.body.textContent.includes('Review before confirming') && document.body.textContent.includes('Current amount due: 50.00 USD') && document.body.textContent.includes('Amount due if applied: 30.00 USD')`, 'stale review did not use the refreshed balance')
+          await page.locator('button[value="confirm"]').click()
+          await wait(page, `document.body.textContent.includes('Saved.') && document.body.textContent.includes('30.00 USD') && document.body.textContent.includes('CR-stale') && document.body.textContent.includes('CR-concurrent')`, 'stale credit was not applied after recovery')
+          assert.equal(countCredits(staleBill), 2, 'stale recovery duplicated or dropped a credit')
+
+          const retryBill = await createBill('40.00', '2020-01-06', 'bill-retry')
+          await openCredit(retryBill, 'CR-retry', '15.00', '2020-01-06', 'Retried supplier credit')
+          await page.locator('button[value="review"]').click()
+          await wait(page, `document.body.textContent.includes('Review before confirming') && document.body.textContent.includes('Amount due if applied: 25.00 USD')`, 'retry credit review missing')
+          dropCredit.value = true
+          await page.locator('button[value="confirm"]').click()
+          await wait(page, `document.body.textContent.includes('Result unknown') && document.body.textContent.includes('CR-retry') && document.body.textContent.includes('15.00')`, 'unknown result did not show the retry state')
+          assert.equal(await page.locator('input[name="reference"]:not([type="hidden"])').count(), 0, 'unknown result offered an editable draft')
+          assert.equal(countCredits(retryBill), 1, 'unknown result did not reach the backend')
+          await page.locator('button[name="step"][value="confirm"]').click()
+          await wait(page, `document.body.textContent.includes('Saved.') && document.body.textContent.includes('25.00 USD') && document.body.textContent.includes('CR-retry')`, 'unknown result retry did not finish')
+          assert.equal(countCredits(retryBill), 1, 'unknown result retry duplicated the credit')
+
+          if (app === 'root') {
+            const entryId = get(db, `INSERT INTO catalog_entries(workspace_id,name) VALUES (?,'Stock item') RETURNING id`, workspace).id
+            const entryKey = encodeKey('catalog_entry', entryId)
+            const enabled = await privateApi(context, origin, backendURL, workspace, `/catalog/${entryKey}/stock/enable`, 'POST', { unit: 'pieces', quantity: 0, effectiveOn: '2020-01-01', operationKey: 'stock-enable' })
+            assert.equal(enabled.status, 200, enabled.text)
+            const purchase = await privateApi(context, origin, backendURL, workspace, `/catalog/${entryKey}/purchases`, 'POST', { supplierId, quantity: 2, unitCost: '25.00', currency: 'USD', effectiveOn: '2020-01-02', dueOn: '2020-02-01', reason: 'Inventory purchase', reference: 'INV-1', categoryId: categoryKey, expectedRevision: enabled.json().revision, operationKey: 'inventory-purchase' })
+            assert.equal(purchase.status, 200, purchase.text)
+            const inventoryBill = purchase.json().payableId
+            assert.ok(inventoryBill, 'inventory purchase did not create a payable')
+            await openCredit(inventoryBill, 'CR-inventory', '10.00', '2020-01-03', 'Inventory supplier credit')
+            await page.locator('button[value="review"]').click()
+            await wait(page, `document.body.textContent.includes('Review before confirming') && document.body.textContent.includes('Amount due after confirmation: 50.00 USD') && document.body.textContent.includes('inventory purchases are held for review')`, 'inventory credit review did not show the held outcome')
+            assert.doesNotMatch(await page.locator('main').innerText(), /Amount due if applied: 40\.00/, 'inventory credit review showed a reduced due')
+            await page.locator('button[value="confirm"]').click()
+            await wait(page, `document.body.textContent.includes('Saved.') && document.body.textContent.includes('CR-inventory') && document.body.textContent.includes('Pending review') && document.body.textContent.includes('50.00 USD')`, 'inventory credit was not held')
+            assert.equal(get(db, `SELECT status FROM finance_payable_credits WHERE workspace_id=? AND payable_id=? AND reference='CR-inventory'`, workspace, inventoryBill).status, 'pending_review', 'inventory credit was not pending review')
+          }
+
+          const deniedBill = await createBill('50.00', '2020-01-07', 'bill-denied')
+          setGrants(db, workspace, [
+            { Permission: 'workspace:read' },
+            { Permission: 'payables:read' },
+            { Permission: 'payables:create' },
+            { Permission: 'finance_accounts:read' },
+            { Permission: 'suppliers:read' },
+            { Permission: 'currencies:read' },
+            { Permission: 'expense_categories:read' },
+          ])
+          const [memberContext, memberPage] = await openPage(390, 844)
+          try {
+            await signIn(memberPage, origin, member)
+            await nativeMode(memberContext, memberPage, 'no-javascript', origin)
+            await memberPage.route('**/*', route => requestAllowed(route, origin))
+            await go(memberPage, `${origin}/workspaces/${workspace}/finance/payables/${deniedBill}`)
+            await wait(memberPage, `document.body.textContent.includes('Record supplier credit')`, 'member credit action missing')
+            await memberPage.locator('form:has(input[name="kind"][value="credit"]) button[value="start"]').click()
+            await wait(memberPage, `document.body.textContent.includes('Enter the supplier credit details.')`, 'member credit form missing')
+            await memberPage.locator('input[name="reference"]').fill('CR-denied')
+            await memberPage.locator('input[name="amount"]').fill('10.00')
+            await memberPage.locator('input[name="effectiveOn"]').fill('2020-01-07')
+            await memberPage.locator('input[name="reason"]').fill('Denied supplier credit')
+            await memberPage.locator('input[name="attested"]').check()
+            setGrants(db, workspace, [
+              { Permission: 'workspace:read' },
+              { Permission: 'payables:read' },
+              { Permission: 'finance_accounts:read' },
+              { Permission: 'suppliers:read' },
+              { Permission: 'currencies:read' },
+              { Permission: 'expense_categories:read' },
+            ])
+            await memberPage.locator('button[value="review"]').click()
+            await wait(memberPage, `document.body.textContent.includes('You cannot perform this action.') && document.querySelector('input[name="reference"]')?.value === 'CR-denied'`, 'permission denial did not preserve the draft')
+            assert.equal(await memberPage.locator('input[name="amount"]').inputValue(), '10.00', 'permission denial lost the amount')
+            assert.equal(await memberPage.locator('input[name="reason"]').inputValue(), 'Denied supplier credit', 'permission denial lost the reason')
+            assert.equal(await memberPage.locator('input[name="attested"]').isChecked(), true, 'permission denial lost the attestation')
+            assert.equal(countCredits(deniedBill), 0, 'permission denial created a credit')
+            await assertNoOverflow(memberPage, 'permission denial overflowed at 390px')
+          } finally {
+            await memberContext.close()
+          }
+        } finally {
+          await context.close()
+        }
+      }, true, {
+        wrapBackend(backend) {
+          backendURL = backend
+          proxy.setTarget(backend)
+          return proxy.url
+        },
+      })
     } finally {
       await proxy.close()
     }

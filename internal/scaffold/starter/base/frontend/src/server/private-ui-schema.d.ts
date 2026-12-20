@@ -5101,6 +5101,8 @@ export interface components {
                 reason: string;
                 createdAt: string;
             }[];
+            /** @description True when the bill is linked to an inventory purchase and the caller may read that inventory record; supplier credits are then held for review. */
+            inventoryPurchase?: boolean;
             canPay: boolean;
             canCardPurchase: boolean;
             canCredit: boolean;

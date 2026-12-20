@@ -10,8 +10,10 @@ import (
 	"testing"
 	"time"
 
+	"example.com/dynamis-code/apps-template/internal/catalog"
 	"example.com/dynamis-code/apps-template/internal/finance"
 	"example.com/dynamis-code/apps-template/internal/identity"
+	"example.com/dynamis-code/apps-template/internal/inventory"
 	"example.com/dynamis-code/apps-template/internal/transactions"
 )
 
@@ -70,7 +72,8 @@ func TestPayableRESTExactMoneyAndCSRF(t *testing.T) {
 		t.Fatalf("detail: %d %s", response.Code, response.Body.String())
 	}
 	var detail struct {
-		Payable struct {
+		InventoryPurchase bool `json:"inventoryPurchase"`
+		Payable           struct {
 			OutstandingMinor string `json:"outstandingMinor"`
 		} `json:"payable"`
 		Revisions []struct {
@@ -83,7 +86,7 @@ func TestPayableRESTExactMoneyAndCSRF(t *testing.T) {
 			CorrectionReason string `json:"correctionReason"`
 		} `json:"credits"`
 	}
-	if err = json.Unmarshal(response.Body.Bytes(), &detail); err != nil || detail.Payable.OutstandingMinor != "9007199254740993" || len(detail.Revisions) != 1 || detail.Revisions[0].AmountMinor != "9007199254740993" {
+	if err = json.Unmarshal(response.Body.Bytes(), &detail); err != nil || detail.InventoryPurchase || detail.Payable.OutstandingMinor != "9007199254740993" || len(detail.Revisions) != 1 || detail.Revisions[0].AmountMinor != "9007199254740993" {
 		t.Fatalf("exact response: %s %v", response.Body.String(), err)
 	}
 	account, err := service.Create(ctx, actor, owner.WorkspaceID, finance.CreateInput{Name: "Bank", Currency: "USD", OpeningAmount: "100.00", Locale: "en", OpeningOn: "2020-01-01", OpeningReference: "Opening", OperationKey: "account"})
@@ -136,5 +139,59 @@ func TestPayableRESTExactMoneyAndCSRF(t *testing.T) {
 	response = send("POST", path, invalid, session.CSRFSecret)
 	if response.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("precision: %d %s", response.Code, response.Body.String())
+	}
+}
+
+func TestPayableDetailMarksInventoryPurchaseForCreditReview(t *testing.T) {
+	ctx := context.Background()
+	auth, db := testIdentity(t)
+	owner, err := auth.BootstrapFirstOwner(ctx, identity.BootstrapInput{Email: "inventory-payable-detail@example.com", Password: "long-enough-password", WorkspaceName: "Inventory payable"}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	actor, err := auth.Authorize(ctx, owner.UserID, owner.WorkspaceID, identity.ResourcesWrite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, err := auth.CreateSession(ctx, owner.UserID, "local", "", time.Hour, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := finance.NewService(db, auth)
+	supplier, err := service.CreateSupplier(ctx, actor, owner.WorkspaceID, finance.SupplierInput{Name: "Supplier"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	category, err := transactions.NewService(db, auth).ChangeCategory(ctx, actor, owner.WorkspaceID, 0, "Supplies", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var entry catalog.EntryID
+	if err = db.QueryRowContext(ctx, `INSERT INTO catalog_entries(workspace_id,name) VALUES($1,'Item') RETURNING id`, owner.WorkspaceID).Scan(&entry); err != nil {
+		t.Fatal(err)
+	}
+	inventoryService := inventory.NewService(db, auth)
+	if _, err = inventoryService.Enable(ctx, actor, owner.WorkspaceID, entry, inventory.EnableInput{Unit: "pieces", Quantity: 3, EffectiveOn: "2020-01-01", OperationKey: "stock"}); err != nil {
+		t.Fatal(err)
+	}
+	purchase, err := inventoryService.Purchase(ctx, actor, owner.WorkspaceID, entry, inventory.PurchaseInput{Quantity: 2, UnitCost: "1.25", Currency: "USD", Locale: "en", EffectiveOn: "2021-01-01", DueOn: "2021-01-31", Reason: "Backdated", Reference: "Invoice 1", OperationKey: "purchase", SupplierID: supplier.ID, CategoryID: category.ID.String(), ExpectedRevision: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler := New(auth, "service-secret", "https://app.example", WithPayables(service))
+	request := httptest.NewRequest("GET", fmt.Sprintf("%s/workspaces/%d/finance/payables/%d", prefix, owner.WorkspaceID, purchase.PayableID), nil)
+	request.Header.Set("Authorization", "Bearer service-secret")
+	request.AddCookie(&http.Cookie{Name: "session", Value: session.Secret})
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Code != http.StatusOK {
+		t.Fatalf("detail: %d %s", response.Code, response.Body.String())
+	}
+	var detail struct {
+		InventoryPurchase bool `json:"inventoryPurchase"`
+		CanCredit         bool `json:"canCredit"`
+	}
+	if err = json.Unmarshal(response.Body.Bytes(), &detail); err != nil || !detail.InventoryPurchase || !detail.CanCredit {
+		t.Fatalf("inventory detail: %s %v", response.Body.String(), err)
 	}
 }

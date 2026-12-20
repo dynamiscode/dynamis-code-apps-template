@@ -86,6 +86,10 @@ func testPurchase(t *testing.T, db *sql.DB, driver config.DatabaseDriver) {
 	if err != nil || replay.ID != first.ID || replay.Stock.Quantity != 5 {
 		t.Fatalf("replay: %+v %v", replay, err)
 	}
+	purchaseBill, _, err := fs.GetPayable(ctx, actor, owner.WorkspaceID, first.PayableID)
+	if err != nil || !purchaseBill.InventoryPurchase {
+		t.Fatalf("inventory payable not marked: %+v %v", purchaseBill, err)
+	}
 	held, err := fs.CreditPayable(ctx, actor, owner.WorkspaceID, first.PayableID, finance.PayableCreditInput{Reference: "supplier-credit", Amount: "1.00", Currency: "USD", Locale: "en", EffectiveOn: "2021-01-02", Reason: "Backdated", OperationKey: "supplier-credit", ExpectedOutstandingMinor: "250", ExpectedRevision: 1, Attested: true})
 	if err != nil || held.OutstandingMinor != 250 {
 		t.Fatalf("inventory credit must not reduce bill: %+v %v", held, err)
