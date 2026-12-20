@@ -353,6 +353,82 @@ test('SSR inventory native journey', { timeout: 900_000 }, async () => {
   }, true)
 })
 
+test('SSR inventory sale receipt journey', { timeout: 900_000 }, async () => {
+  await appFixture('root', false, async (origin, dbPath) => {
+    const { workspace, entryID, entryKey, today, accountID } = withDb(dbPath, db => {
+      const workspace = db.prepare(`SELECT wm.workspace_id AS id FROM workspace_members wm JOIN users u ON u.id = wm.user_id WHERE u.email = ?`).get(owner).id
+      const ownerID = db.prepare(`SELECT id FROM users WHERE email = ?`).get(owner).id
+      const entryID = insertId(db, `INSERT INTO catalog_entries(workspace_id,name) VALUES (?,'Synthetic sale') RETURNING id`, workspace)
+      insertId(db, `INSERT INTO catalog_prices(entry_id,mode,amount,currency,variant,eligibility) VALUES (?,'fixed','5.00','USD','Default','') RETURNING id`, entryID)
+      runSql(db, `INSERT INTO inventory_stock(workspace_id,entry_id,unit,threshold,opening_on,revision) VALUES (?,?,'units',NULL,'2020-01-01',2)`, workspace, entryID)
+      const movementID = insertId(db, `INSERT INTO inventory_movements(workspace_id,entry_id,quantity,effective_on,reason,kind,created_by,created_at,operation_key,expected_revision,result_quantity,result_revision) VALUES (?,?,10,'2020-01-01','','opening',?,'2020-01-01T00:00:00Z','browser-opening',0,10,1) RETURNING id`, workspace, entryID, ownerID)
+      const lotID = insertId(db, `INSERT INTO inventory_cost_lots(workspace_id,entry_id,quantity,unit_cost_minor,currency,acquired_on,consumed_quantity,created_at,created_by) VALUES (?,?,10,200,'USD','2020-01-01',0,'2020-01-01T00:00:00Z',?) RETURNING id`, workspace, entryID, ownerID)
+      runSql(db, `INSERT INTO inventory_cost_lot_order(workspace_id,entry_id,source,source_id) VALUES (?,?,'explicit',?)`, workspace, entryID, lotID)
+      runSql(db, `INSERT INTO inventory_cost_lot_revisions(workspace_id,lot_id,revision,quantity,unit_cost_minor,currency,acquired_on,effective_on,reference,reason,evidence_file_id,attested,created_at,created_by,operation_key,request_hash,result_json) VALUES (?,?,1,10,200,'USD','2020-01-01','2020-01-01','invoice','opening',NULL,1,'2020-01-01T00:00:00Z',?,'browser-cost','seed','{}')`, workspace, lotID, ownerID)
+      runSql(db, `INSERT INTO inventory_cost_lot_sources(workspace_id,entry_id,lot_id,revision,movement_id,quantity) VALUES (?,?,?,1,?,10)`, workspace, entryID, lotID, movementID)
+      const accountID = insertId(db, `INSERT INTO finance_accounts(workspace_id,name,currency,opening_amount_minor,opening_on,opening_reference,created_by,created_at,archived,revision,operation_key) VALUES (?,'Cash','USD',1000,'2020-01-01','Opening',?,'2020-01-01T00:00:00Z',FALSE,1,'browser-account') RETURNING id`, workspace, ownerID)
+      runSql(db, `INSERT INTO finance_account_movements(workspace_id,account_id,amount_minor,effective_on,source_type,source_id,created_by,created_at,operation_key) VALUES (?,?,1000,'2020-01-01','opening','',?,'2020-01-01T00:00:00Z','browser-account')`, workspace, accountID, ownerID)
+      runSql(db, `INSERT INTO finance_account_revisions(workspace_id,account_id,revision,name,archived,operation_key,created_by,created_at) VALUES (?,?,1,'Cash',FALSE,'browser-account',?,'2020-01-01T00:00:00Z')`, workspace, accountID, ownerID)
+      runSql(db, `UPDATE workspace_roles SET grants='[{"Permission":"workspace:read"},{"Permission":"catalog_entries:read"},{"Permission":"inventory:read"}]' WHERE workspace_id=? AND id='browser-member'`, workspace)
+      return { workspace, entryID, entryKey: encodeKey('catalog_entry', entryID), today: db.prepare(`SELECT date('now') AS value`).get().value, accountID }
+    })
+    const detailURL = `${origin}/workspaces/${workspace}/catalog?entry=${entryKey}`
+    const [ownerContext, page] = await openTab(origin, owner, { width: 390, height: 844 })
+    const [readerContext, readerPage] = await openTab(origin, member, { width: 390, height: 844 })
+    try {
+      await page.goto(detailURL)
+      await wait(page, `document.body.innerText.includes('Available quantity: 10 units') && !!document.querySelector('button[value="sale-start"]')`, 'sale entry unavailable')
+      await page.locator('button[value="sale-start"]').click()
+      await wait(page, `document.body.innerText.includes('Record sale') && !!document.querySelector('input[name="quantity"]')`, 'sale form unavailable')
+      await page.locator('input[name="quantity"]').fill('1')
+      await page.locator('input[name="agreedPrice"]').fill('5.00')
+      await page.locator('input[name="effectiveOn"]').fill(today)
+      await page.locator('input[name="reason"]').fill('Browser sale')
+      await page.locator('input[name="recordReceipt"]').check()
+      await page.locator('select[name="accountId"]').selectOption({ label: 'Cash (USD)' })
+      await page.locator('select[name="paymentMethod"]').selectOption({ label: 'cash' })
+      await page.locator('input[name="supportReference"]').fill('POS-1')
+      await page.locator('button[value="sale-review"]').click()
+      await wait(page, `document.body.innerText.includes('Review sale') && document.body.innerText.includes('FIFO inventory cost') && document.body.innerText.includes('Gross margin') && document.body.innerText.includes('Resulting stock')`, 'sale review unavailable')
+      const review = await bodyText(page)
+      for (const expected of ['5.00 USD', '2.00 USD', '3.00 USD', '9 units', 'Cash (USD)', 'POS-1', 'not proof of bank settlement']) assert.ok(review.includes(expected), `sale review missing ${expected}`)
+      await page.locator('button[value="sale-confirm"]').click()
+      await wait(page, `document.body.innerText.includes('Sale recorded') && document.body.innerText.includes('Sale and immediate receipt recorded')`, 'sale receipt was not recorded')
+      const success = await bodyText(page)
+      for (const expected of ['View account receipt', 'not bank settlement evidence', 'View stock movement']) assert.ok(success.includes(expected), `sale success missing ${expected}`)
+      await page.goto(detailURL)
+      await wait(page, `document.body.innerText.includes('Available quantity: 9 units') && document.body.innerText.includes('Receipt: 5.00 USD') && document.body.innerText.includes('Gross margin: 3.00 USD')`, 'sale receipt history missing')
+      assert.ok((await bodyText(page)).includes('View account movement'), 'sale history did not link the account movement')
+
+      await page.locator('button[value="sale-start"]').click()
+      await wait(page, `document.body.innerText.includes('Record sale') && !!document.querySelector('input[name="quantity"]')`, 'second sale form unavailable')
+      await page.locator('input[name="quantity"]').fill('1')
+      await page.locator('input[name="agreedPrice"]').fill('5.00')
+      await page.locator('input[name="effectiveOn"]').fill(today)
+      await page.locator('input[name="reason"]').fill('Second sale')
+      await page.locator('button[value="sale-review"]').click()
+      await wait(page, `document.body.innerText.includes('Review sale') && document.body.innerText.includes('Unpaid sale (no receipt)')`, 'second sale review unavailable')
+      withDb(dbPath, db => runSql(db, `UPDATE inventory_stock SET revision=revision+1 WHERE workspace_id=? AND entry_id=?`, workspace, entryID))
+      await page.locator('button[value="sale-confirm"]').click()
+      await wait(page, `document.body.innerText.includes('Stock, the listed price or related receipt records changed') && document.querySelector('input[name="quantity"]')?.value === '1'`, 'stale sale did not preserve draft')
+      await page.locator('input[name="quantity"]').fill('10')
+      await page.locator('button[value="sale-review"]').click()
+      await wait(page, `document.body.innerText.includes('Enter a quantity available in stock') && document.querySelector('input[name="quantity"]')?.value === '10'`, 'insufficient stock did not preserve draft')
+      assert.equal(withDb(dbPath, db => db.prepare(`SELECT COUNT(*) AS count FROM inventory_sales WHERE workspace_id=?`).get(workspace).count), 1, 'failed sale attempts recorded a sale')
+      assert.equal(withDb(dbPath, db => db.prepare(`SELECT COUNT(*) AS count FROM finance_account_movements WHERE workspace_id=? AND account_id=?`).get(workspace, accountID).count), 2, 'failed sale attempts moved money')
+
+      await readerPage.goto(detailURL)
+      await wait(readerPage, `document.body.innerText.includes('Available quantity: 9 units')`, 'reader cannot see stock')
+      const readerText = await bodyText(readerPage)
+      assert.ok(!readerText.includes('Record sale') && !readerText.includes('Record immediate receipt'), 'reader saw sale controls')
+      await assertNoOverflow(page, 'sale journey overflowed at 390px')
+    } finally {
+      await ownerContext.close()
+      await readerContext.close()
+    }
+  }, true)
+})
+
 test('SSR onboarding scoped access', { timeout: 900_000 }, async () => {
   await appFixture('root', false, async (origin, dbPath) => {
     const { workspace, own, other, foreignWorkspace, foreign } = withDb(dbPath, db => {

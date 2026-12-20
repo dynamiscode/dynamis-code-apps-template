@@ -55,13 +55,31 @@
       },
       "InventorySale": {
         "type": "object",
-        "required": ["id", "movementId", "correctionOf", "priceId", "quantity", "listedPriceMinor", "agreedPriceMinor", "currency", "currencyDecimals", "effectiveOn", "reason"],
+        "required": ["id", "movementId", "correctionOf", "priceId", "quantity", "listedPriceMinor", "agreedPriceMinor", "saleValueMinor", "totalMinor", "marginMinor", "currency", "currencyDecimals", "effectiveOn", "reason", "supportReference", "costAmounts", "hasReceipt", "receipt"],
         "properties": {
           "id": { "type": "string" }, "movementId": { "type": "string" }, "correctionOf": { "type": "string" },
           "priceId": { "type": "string" }, "quantity": { "type": "integer", "format": "int64" },
           "listedPriceMinor": { "type": ["string", "null"] }, "agreedPriceMinor": { "type": "string" },
+          "saleValueMinor": { "type": "string", "description": "Agreed unit price times quantity in minor units." },
+          "totalMinor": { "type": "string", "description": "Same sale value, retained for purchase-like naming." },
+          "marginMinor": { "type": ["string", "null"], "description": "Sale value less FIFO cost in the sale currency, or null when costs use another currency." },
           "currency": { "type": "string" }, "currencyDecimals": { "type": "integer" },
-          "effectiveOn": { "type": "string", "format": "date" }, "reason": { "type": "string" }
+          "effectiveOn": { "type": "string", "format": "date" }, "reason": { "type": "string" },
+          "supportReference": { "type": "string" },
+          "costAmounts": { "type": "array", "items": { "type": "object", "required": ["currency", "currencyDecimals", "amountMinor"], "properties": { "currency": { "type": "string" }, "currencyDecimals": { "type": "integer" }, "amountMinor": { "type": "string" } } } },
+          "hasReceipt": { "type": "boolean", "description": "True when a receipt or compensating receipt reversal exists for this sale, even if details are restricted." },
+          "receipt": { "anyOf": [{ "type": "null" }, { "$ref": "#/components/schemas/InventorySaleReceipt" }] }
+        }
+      },
+      "InventorySaleReceipt": {
+        "type": "object",
+        "required": ["id", "accountId", "accountName", "directId", "movementId", "transactionId", "amountMinor", "currency", "currencyDecimals", "effectiveOn", "paymentMethod", "supportReference", "correctionOf"],
+        "properties": {
+          "id": { "type": "string" }, "accountId": { "type": "string" }, "accountName": { "type": "string" },
+          "directId": { "type": "string" }, "movementId": { "type": "string" }, "transactionId": { "type": "string" },
+          "amountMinor": { "type": "string" }, "currency": { "type": "string" }, "currencyDecimals": { "type": "integer" },
+          "effectiveOn": { "type": "string", "format": "date" }, "paymentMethod": { "type": "string" },
+          "supportReference": { "type": "string" }, "correctionOf": { "type": "string" }
         }
       },
       "InventoryLotSourceInput": {
@@ -20627,8 +20645,8 @@
         "operationId": "inventorySaleHistory",
         "description": "List authorized sale and compensating stock movement history.",
         "responses": {
-          "200": { "description": "Sale history", "content": { "application/json": { "schema": { "type": "object", "required": ["sales", "canSell", "canCorrect"], "properties": {
-            "canSell": { "type": "boolean" }, "canCorrect": { "type": "boolean" },
+          "200": { "description": "Sale history", "content": { "application/json": { "schema": { "type": "object", "required": ["sales", "canSell", "canCorrect", "canReceipt"], "properties": {
+            "canSell": { "type": "boolean" }, "canCorrect": { "type": "boolean" }, "canReceipt": { "type": "boolean" },
             "sales": { "type": "array", "items": { "$ref": "#/components/schemas/InventorySale" } }
           } } } } },
           "401": { "$ref": "#/components/responses/Problem" }, "403": { "$ref": "#/components/responses/Problem" },
@@ -20638,7 +20656,7 @@
       },
       "post": {
         "operationId": "createInventorySale",
-        "description": "Atomically record a sale and FIFO stock cost allocation. No receipt is created.",
+        "description": "Atomically record a sale, FIFO stock cost and an explicit immediate receipt when positive sale value and recordReceipt are selected. Unpaid and zero-price sales create no receipt. Identical operation-key retries return the original result.",
         "parameters": [
           { "in": "header", "name": "Origin", "required": true, "schema": { "type": "string" } },
           { "in": "header", "name": "X-CSRF-Token", "required": true, "schema": { "type": "string" } }
@@ -20648,7 +20666,39 @@
           "properties": {
             "priceId": { "type": "string" }, "quantity": { "type": "integer", "format": "int64", "minimum": 1 },
             "agreedPrice": { "type": "string" }, "currency": { "type": "string" }, "effectiveOn": { "type": "string", "format": "date" },
-            "reason": { "type": "string" }, "operationKey": { "type": "string" }, "expectedRevision": { "type": "integer", "format": "int64", "minimum": 1 }, "expectedPriceRevision": { "type": "integer", "format": "int64", "minimum": 1 }
+            "reason": { "type": "string" }, "operationKey": { "type": "string" }, "expectedRevision": { "type": "integer", "format": "int64", "minimum": 1 }, "expectedPriceRevision": { "type": "integer", "format": "int64", "minimum": 1 },
+            "recordReceipt": { "type": "boolean", "description": "Explicit immediate receipt choice. Ignored for a zero-price sale." },
+            "accountId": { "type": "string", "description": "Receipt account when recordReceipt is true." },
+            "paymentMethod": { "type": "string", "description": "Enabled payment method when recordReceipt is true." },
+            "supportReference": { "type": "string", "maxLength": 1000 }
+          }
+        } } } },
+        "responses": {
+          "200": { "$ref": "#/components/responses/InventorySaleResult" }, "400": { "$ref": "#/components/responses/Problem" },
+          "401": { "$ref": "#/components/responses/Problem" }, "403": { "$ref": "#/components/responses/Problem" },
+          "404": { "$ref": "#/components/responses/Problem" }, "409": { "$ref": "#/components/responses/Problem" },
+          "422": { "$ref": "#/components/responses/Problem" }, "500": { "$ref": "#/components/responses/Problem" }
+        },
+        "security": [{ "ServiceCredential": [], "SessionCookie": [] }]
+      }
+    },
+    "/workspaces/{workspaceId}/catalog/{entryId}/sales/preview": {
+      "post": {
+        "operationId": "previewInventorySale",
+        "description": "Validate a sale and return exact FIFO cost, margin, resulting stock and receipt account details without recording changes.",
+        "parameters": [
+          { "in": "path", "name": "workspaceId", "required": true, "schema": { "type": "string" } },
+          { "in": "path", "name": "entryId", "required": true, "schema": { "type": "string" } },
+          { "in": "header", "name": "Origin", "required": true, "schema": { "type": "string" } },
+          { "in": "header", "name": "X-CSRF-Token", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "additionalProperties": false,
+          "required": ["priceId", "quantity", "agreedPrice", "currency", "effectiveOn", "expectedRevision", "expectedPriceRevision"],
+          "properties": {
+            "priceId": { "type": "string" }, "quantity": { "type": "integer", "format": "int64", "minimum": 1 },
+            "agreedPrice": { "type": "string" }, "currency": { "type": "string" }, "effectiveOn": { "type": "string", "format": "date" },
+            "reason": { "type": "string" }, "expectedRevision": { "type": "integer", "format": "int64", "minimum": 1 }, "expectedPriceRevision": { "type": "integer", "format": "int64", "minimum": 1 },
+            "recordReceipt": { "type": "boolean" }, "accountId": { "type": "string" }, "paymentMethod": { "type": "string" }, "supportReference": { "type": "string", "maxLength": 1000 }
           }
         } } } },
         "responses": {
@@ -20663,7 +20713,7 @@
     "/workspaces/{workspaceId}/catalog/{entryId}/sales/{saleId}/corrections": {
       "post": {
         "operationId": "correctInventorySale",
-        "description": "Cancel a sale by returning its original FIFO allocations.",
+        "description": "Cancel a sale by returning its original FIFO allocations and reversing its linked receipt in the same account when one was recorded.",
         "parameters": [
           { "in": "path", "name": "workspaceId", "required": true, "schema": { "type": "string" } },
           { "in": "path", "name": "entryId", "required": true, "schema": { "type": "string" } },

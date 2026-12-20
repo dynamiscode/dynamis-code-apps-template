@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"{{.Module}}/internal/catalog"
+	"{{.Module}}/internal/finance"
 	"{{.Module}}/internal/identity"
 )
 
@@ -65,18 +66,44 @@ func (s *Service) correctSale(ctx context.Context, actor identity.Principal, wor
 		if oldHash != hash || creator != actor.UserID {
 			return Sale{}, ErrConflict
 		}
-		var result saleSnapshot
-		if err = json.Unmarshal([]byte(body), &result); err != nil {
+		var snap saleSnapshot
+		if err = json.Unmarshal([]byte(body), &snap); err != nil {
 			return Sale{}, err
 		}
-		return result.sale(), tx.Commit()
+		result := snap.sale()
+		if len(result.CostAmounts) == 0 {
+			costs, e := loadSaleCosts(ctx, tx, workspace, result.ID)
+			if e != nil {
+				return Sale{}, e
+			}
+			result.CostAmounts = costs
+			result.MarginMinor = saleMargin(result.TotalMinor, result.Currency, costs)
+		}
+		if result.HasReceipt && result.Receipt == nil {
+			receipt, e := loadSaleReceipt(ctx, tx, workspace, result.ID)
+			if e != nil {
+				return Sale{}, e
+			}
+			result.Receipt = receipt
+		}
+		if result.Receipt != nil {
+			readable, e := finance.NewService(s.db, s.auth).InventorySaleReceiptReadableInTx(ctx, tx, actor, workspace, result.Receipt.DirectID)
+			if e != nil {
+				return Sale{}, e
+			}
+			if !readable {
+				return Sale{}, identity.ErrForbidden
+			}
+		}
+		return result, tx.Commit()
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
 		return Sale{}, err
 	}
 	var original Sale
 	var listed sql.NullInt64
-	err = tx.QueryRowContext(ctx, `SELECT movement_id,price_id,quantity,listed_price_minor,agreed_price_minor,currency,effective_on FROM inventory_sales WHERE workspace_id=$1 AND entry_id=$2 AND id=$3 AND correction_of IS NULL`, workspace, entry, saleID).Scan(&original.MovementID, &original.PriceID, &original.Quantity, &listed, &original.AgreedPriceMinor, &original.Currency, &original.EffectiveOn)
+	var supportReference string
+	err = tx.QueryRowContext(ctx, `SELECT movement_id,price_id,quantity,listed_price_minor,agreed_price_minor,currency,effective_on,support_reference FROM inventory_sales WHERE workspace_id=$1 AND entry_id=$2 AND id=$3 AND correction_of IS NULL`, workspace, entry, saleID).Scan(&original.MovementID, &original.PriceID, &original.Quantity, &listed, &original.AgreedPriceMinor, &original.Currency, &original.EffectiveOn, &supportReference)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Sale{}, ErrInvalidInput
 	}
@@ -86,6 +113,9 @@ func (s *Service) correctSale(ctx context.Context, actor identity.Principal, wor
 	if in.EffectiveOn < original.EffectiveOn {
 		return Sale{}, ErrInvalidInput
 	}
+	if listed.Valid {
+		original.ListedPriceMinor = &listed.Int64
+	}
 	var corrected bool
 	if err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM inventory_sales WHERE workspace_id=$1 AND correction_of=$2)`, workspace, saleID).Scan(&corrected); err != nil {
 		return Sale{}, err
@@ -93,23 +123,47 @@ func (s *Service) correctSale(ctx context.Context, actor identity.Principal, wor
 	if corrected {
 		return Sale{}, ErrConflict
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT id,quantity FROM inventory_cost_allocations WHERE workspace_id=$1 AND entry_id=$2 AND movement_id=$3 ORDER BY id`, workspace, entry, original.MovementID)
+	allocations := []CostAllocation{}
+	rows, err := tx.QueryContext(ctx, `SELECT id,quantity,unit_cost_minor,currency FROM inventory_cost_allocations WHERE workspace_id=$1 AND entry_id=$2 AND movement_id=$3 ORDER BY id`, workspace, entry, original.MovementID)
 	if err != nil {
 		return Sale{}, err
 	}
-	var returns []CostReturnInput
+	returns := []CostReturnInput{}
 	for rows.Next() {
-		var r CostReturnInput
-		if err = rows.Scan(&r.AllocationID, &r.Quantity); err != nil {
+		var allocation CostAllocation
+		if err = rows.Scan(&allocation.ID, &allocation.Quantity, &allocation.UnitCostMinor, &allocation.Currency); err != nil {
 			rows.Close()
 			return Sale{}, err
 		}
-		returns = append(returns, r)
+		allocations = append(allocations, allocation)
+		returns = append(returns, CostReturnInput{AllocationID: allocation.ID, Quantity: allocation.Quantity})
 	}
 	err = rows.Err()
 	rows.Close()
 	if err != nil {
 		return Sale{}, err
+	}
+	costs, err := saleCostAmounts(allocations)
+	if err != nil {
+		return Sale{}, err
+	}
+	total, err := saleTotal(original.AgreedPriceMinor, original.Quantity)
+	if err != nil {
+		return Sale{}, err
+	}
+	var originalReceipt *SaleReceipt
+	var receiptExists bool
+	if err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM inventory_sale_receipts WHERE workspace_id=$1 AND sale_id=$2)`, workspace, saleID).Scan(&receiptExists); err != nil {
+		return Sale{}, err
+	}
+	if receiptExists {
+		originalReceipt, err = loadSaleReceipt(ctx, tx, workspace, saleID)
+		if err != nil {
+			return Sale{}, err
+		}
+		if originalReceipt == nil || originalReceipt.CorrectionOf != 0 || originalReceipt.AmountMinor <= 0 || originalReceipt.Currency != original.Currency || originalReceipt.AmountMinor != total {
+			return Sale{}, ErrConflict
+		}
 	}
 	movement, err := ReturnCostAllocationsInTx(ctx, tx, workspace, entry, CostMovementInput{Quantity: original.Quantity, EffectiveOn: in.EffectiveOn, Reason: in.Reason, OperationKey: in.OperationKey, ExpectedRevision: in.ExpectedRevision, ActorID: actor.UserID}, returns)
 	if err != nil {
@@ -119,14 +173,29 @@ func (s *Service) correctSale(ctx context.Context, actor identity.Principal, wor
 	if err != nil {
 		return Sale{}, err
 	}
-	if listed.Valid {
-		original.ListedPriceMinor = &listed.Int64
-	}
 	now := time.Now().UTC()
-	result := Sale{MovementID: movement, CorrectionOf: saleID, PriceID: original.PriceID, Quantity: original.Quantity, EntryID: entry, ListedPriceMinor: original.ListedPriceMinor, AgreedPriceMinor: original.AgreedPriceMinor, Currency: original.Currency, EffectiveOn: in.EffectiveOn, Reason: in.Reason, Stock: v}
-	err = tx.QueryRowContext(ctx, `INSERT INTO inventory_sales(workspace_id,entry_id,movement_id,correction_of,price_id,listed_price_minor,agreed_price_minor,currency,quantity,effective_on,reason,created_by,created_at,operation_key,request_hash,result_json) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,'') RETURNING id`, workspace, entry, movement, saleID, result.PriceID, result.ListedPriceMinor, result.AgreedPriceMinor, result.Currency, result.Quantity, result.EffectiveOn, result.Reason, actor.UserID, now.Format(time.RFC3339Nano), in.OperationKey, hash).Scan(&result.ID)
+	created := now.Format(time.RFC3339Nano)
+	result := Sale{MovementID: movement, CorrectionOf: saleID, PriceID: original.PriceID, Quantity: original.Quantity, EntryID: entry, ListedPriceMinor: original.ListedPriceMinor, AgreedPriceMinor: original.AgreedPriceMinor, TotalMinor: total, MarginMinor: saleMargin(total, original.Currency, costs), Currency: original.Currency, EffectiveOn: in.EffectiveOn, Reason: in.Reason, SupportReference: supportReference, CostAmounts: costs, HasReceipt: receiptExists, Stock: v}
+	err = tx.QueryRowContext(ctx, `INSERT INTO inventory_sales(workspace_id,entry_id,movement_id,correction_of,price_id,listed_price_minor,agreed_price_minor,currency,quantity,effective_on,reason,support_reference,created_by,created_at,operation_key,request_hash,result_json) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,'') RETURNING id`, workspace, entry, movement, saleID, result.PriceID, result.ListedPriceMinor, result.AgreedPriceMinor, result.Currency, result.Quantity, result.EffectiveOn, result.Reason, supportReference, actor.UserID, created, in.OperationKey, hash).Scan(&result.ID)
 	if err != nil {
 		return Sale{}, err
+	}
+	for _, cost := range costs {
+		if _, err = tx.ExecContext(ctx, `INSERT INTO inventory_sale_costs(workspace_id,sale_id,currency,amount_minor) VALUES($1,$2,$3,$4)`, workspace, result.ID, cost.Currency, cost.AmountMinor); err != nil {
+			return Sale{}, err
+		}
+	}
+	if originalReceipt != nil {
+		reversal, e := finance.NewService(s.db, s.auth).CorrectInventorySaleReceiptInTx(ctx, tx, actor, workspace, finance.InventorySaleReceiptCorrectionInput{OriginalDirectID: originalReceipt.DirectID, AmountMinor: originalReceipt.AmountMinor, Currency: originalReceipt.Currency, EffectiveOn: in.EffectiveOn, Reason: in.Reason, OperationKey: in.OperationKey})
+		if e != nil {
+			return Sale{}, e
+		}
+		var receiptID int64
+		err = tx.QueryRowContext(ctx, `INSERT INTO inventory_sale_receipts(workspace_id,sale_id,account_id,direct_id,movement_id,amount_minor,currency,effective_on,payment_method,support_reference,correction_of,created_by,created_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id`, workspace, result.ID, reversal.AccountID, reversal.DirectID, reversal.MovementID, reversal.AmountMinor, reversal.Currency, reversal.EffectiveOn, originalReceipt.PaymentMethod, originalReceipt.SupportReference, originalReceipt.ID, reversal.CreatedBy, reversal.CreatedAt).Scan(&receiptID)
+		if err != nil {
+			return Sale{}, err
+		}
+		result.Receipt = &SaleReceipt{ID: receiptID, AccountID: reversal.AccountID, AccountName: reversal.AccountName, DirectID: reversal.DirectID, MovementID: reversal.MovementID, TransactionID: reversal.TransactionID, AmountMinor: reversal.AmountMinor, Currency: reversal.Currency, EffectiveOn: reversal.EffectiveOn, PaymentMethod: originalReceipt.PaymentMethod, SupportReference: originalReceipt.SupportReference, CorrectionOf: originalReceipt.ID, CreatedBy: reversal.CreatedBy, CreatedAt: reversal.CreatedAt}
 	}
 	encoded, err := json.Marshal(result.snapshot())
 	if err != nil {

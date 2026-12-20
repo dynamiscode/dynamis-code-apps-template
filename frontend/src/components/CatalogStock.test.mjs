@@ -45,3 +45,30 @@ test('sale history shows the reason for a compensating cancellation', () => {
   assert.ok(html.includes('Compensating cancellation'))
   assert.ok(html.includes('Reason: Customer correction'))
 })
+
+test('sale history shows exact value, FIFO cost, margin and linked receipt', () => {
+  const receipt = { id: 'receipt', accountId: 'account', accountName: 'Cash', directId: 'direct', movementId: 'movement-r', transactionId: 'txn', amountMinor: '500', currency: 'USD', currencyDecimals: 2, effectiveOn: '2026-12-10', paymentMethod: 'cash', supportReference: 'POS-7', correctionOf: '' }
+  const sale = { id: 'sale', movementId: 'movement', correctionOf: '', quantity: 1, agreedPriceMinor: '500', totalMinor: '500', marginMinor: '300', costAmounts: [{ currency: 'USD', currencyDecimals: 2, amountMinor: '200' }], currency: 'USD', currencyDecimals: 2, effectiveOn: '2026-12-10', reason: 'Counter sale', supportReference: 'POS-7', hasReceipt: true, receipt }
+  const view = { canEnable: false, canAdjust: false, canPurchase: false, canReadPurchases: false, stock: { unit: 'item', quantity: 9, threshold: null, revision: 3 }, movements: [], purchases: [], saleHistory: { canCorrect: false, sales: [sale] } }
+  const html = renderToStaticMarkup(createElement(CatalogStock, { view, entryId: 'item', archived: false, csrf: 'token', locale: 'en', basePath: '/workspaces/1/catalog', saved: false }))
+  assert.ok(html.includes('5.00 USD'))
+  assert.ok(html.includes('FIFO cost'))
+  assert.ok(html.includes('2.00 USD'))
+  assert.ok(html.includes('Gross margin'))
+  assert.ok(html.includes('3.00 USD'))
+  assert.ok(html.includes('POS-7'))
+  assert.ok(html.includes('Receipt: 5.00 USD'))
+  assert.ok(html.includes('/workspaces/1/finance/accounts/account#movement-movement-r'))
+  assert.ok(html.includes('View account movement'))
+})
+
+test('sale history formats a compensating receipt reversal and withholds restricted receipt details', () => {
+  const reversal = { id: 'reversal', accountId: 'account', accountName: 'Cash', directId: 'direct-c', movementId: 'movement-c', transactionId: 'txn', amountMinor: '-500', currency: 'USD', currencyDecimals: 2, effectiveOn: '2026-12-12', paymentMethod: 'cash', supportReference: 'POS-7', correctionOf: 'receipt' }
+  const corrected = { id: 'correction', correctionOf: 'sale', movementId: 'movement-2', quantity: 1, agreedPriceMinor: '500', totalMinor: '500', marginMinor: '300', costAmounts: [{ currency: 'USD', currencyDecimals: 2, amountMinor: '200' }], currency: 'USD', currencyDecimals: 2, effectiveOn: '2026-12-12', reason: 'Return', hasReceipt: true, receipt: reversal }
+  const restricted = { id: 'paid', movementId: 'movement-3', correctionOf: '', quantity: 1, agreedPriceMinor: '500', totalMinor: '500', marginMinor: '300', costAmounts: [{ currency: 'USD', currencyDecimals: 2, amountMinor: '200' }], currency: 'USD', currencyDecimals: 2, effectiveOn: '2026-12-13', reason: 'Sale', hasReceipt: true, receipt: null }
+  const view = { canEnable: false, canAdjust: false, canPurchase: false, canReadPurchases: false, stock: { unit: 'item', quantity: 9, threshold: null, revision: 4 }, movements: [], purchases: [], saleHistory: { canCorrect: false, sales: [corrected, restricted] } }
+  const html = renderToStaticMarkup(createElement(CatalogStock, { view, entryId: 'item', archived: false, csrf: 'token', locale: 'en', basePath: '/workspaces/1/catalog', saved: false }))
+  assert.ok(html.includes('Receipt reversal: -5.00 USD'))
+  assert.ok(html.includes('Receipt details restricted'))
+  assert.ok(html.includes('Compensating cancellation'))
+})

@@ -1575,8 +1575,25 @@ export interface paths {
         /** @description List authorized sale and compensating stock movement history. */
         get: operations["inventorySaleHistory"];
         put?: never;
-        /** @description Atomically record a sale and FIFO stock cost allocation. No receipt is created. */
+        /** @description Atomically record a sale, FIFO stock cost and an explicit immediate receipt when positive sale value and recordReceipt are selected. Unpaid and zero-price sales create no receipt. Identical operation-key retries return the original result. */
         post: operations["createInventorySale"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/catalog/{entryId}/sales/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Validate a sale and return exact FIFO cost, margin, resulting stock and receipt account details without recording changes. */
+        post: operations["previewInventorySale"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1592,7 +1609,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Cancel a sale by returning its original FIFO allocations. */
+        /** @description Cancel a sale by returning its original FIFO allocations and reversing its linked receipt in the same account when one was recorded. */
         post: operations["correctInventorySale"];
         delete?: never;
         options?: never;
@@ -4959,11 +4976,42 @@ export interface components {
             quantity: number;
             listedPriceMinor: string | null;
             agreedPriceMinor: string;
+            /** @description Agreed unit price times quantity in minor units. */
+            saleValueMinor: string;
+            /** @description Same sale value, retained for purchase-like naming. */
+            totalMinor: string;
+            /** @description Sale value less FIFO cost in the sale currency, or null when costs use another currency. */
+            marginMinor: string | null;
             currency: string;
             currencyDecimals: number;
             /** Format: date */
             effectiveOn: string;
             reason: string;
+            supportReference: string;
+            costAmounts: {
+                currency: string;
+                currencyDecimals: number;
+                amountMinor: string;
+            }[];
+            /** @description True when a receipt or compensating receipt reversal exists for this sale, even if details are restricted. */
+            hasReceipt: boolean;
+            receipt: null | components["schemas"]["InventorySaleReceipt"];
+        };
+        InventorySaleReceipt: {
+            id: string;
+            accountId: string;
+            accountName: string;
+            directId: string;
+            movementId: string;
+            transactionId: string;
+            amountMinor: string;
+            currency: string;
+            currencyDecimals: number;
+            /** Format: date */
+            effectiveOn: string;
+            paymentMethod: string;
+            supportReference: string;
+            correctionOf: string;
         };
         InventoryLotSourceInput: {
             /** Format: int64 */
@@ -12847,6 +12895,7 @@ export interface operations {
                     "application/json": {
                         canSell: boolean;
                         canCorrect: boolean;
+                        canReceipt: boolean;
                         sales: components["schemas"]["InventorySale"][];
                     };
                 };
@@ -12886,6 +12935,59 @@ export interface operations {
                     expectedRevision: number;
                     /** Format: int64 */
                     expectedPriceRevision: number;
+                    /** @description Explicit immediate receipt choice. Ignored for a zero-price sale. */
+                    recordReceipt?: boolean;
+                    /** @description Receipt account when recordReceipt is true. */
+                    accountId?: string;
+                    /** @description Enabled payment method when recordReceipt is true. */
+                    paymentMethod?: string;
+                    supportReference?: string;
+                };
+            };
+        };
+        responses: {
+            200: components["responses"]["InventorySaleResult"];
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    previewInventorySale: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: string;
+                entryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    priceId: string;
+                    /** Format: int64 */
+                    quantity: number;
+                    agreedPrice: string;
+                    currency: string;
+                    /** Format: date */
+                    effectiveOn: string;
+                    reason?: string;
+                    /** Format: int64 */
+                    expectedRevision: number;
+                    /** Format: int64 */
+                    expectedPriceRevision: number;
+                    recordReceipt?: boolean;
+                    accountId?: string;
+                    paymentMethod?: string;
+                    supportReference?: string;
                 };
             };
         };

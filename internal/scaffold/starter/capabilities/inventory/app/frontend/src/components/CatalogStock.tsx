@@ -3,6 +3,13 @@ import { FIELD_CLASS } from '../lib/app-form'
 import { formLabelClass, headingSectionClass } from '../lib/table-classes'
 import type { StockView } from '../server/stock'
 
+function money(minor: string, decimals: number): string {
+  const negative = minor.startsWith('-')
+  const digits = (negative ? minor.slice(1) : minor).padStart(decimals + 1, '0')
+  const whole = decimals ? digits.slice(0, -decimals) : digits
+  return `${negative ? '-' : ''}${whole}${decimals ? `.${digits.slice(-decimals)}` : ''}`
+}
+
 export function CatalogStock({ view, entryId, archived, csrf, locale, basePath, saved }: {
   view: StockView | null; entryId: string; archived: boolean; csrf: string; locale: string; basePath: string; saved: boolean
 }) {
@@ -92,13 +99,20 @@ export function CatalogStock({ view, entryId, archived, csrf, locale, basePath, 
     {stock && view.saleHistory ? <section aria-label={es ? 'Ventas' : 'Sales'}>
       <h4 className="mt-4 font-semibold">{es ? 'Ventas' : 'Sales'}</h4>
       {view.saleHistory.sales.length ? <ul className="mt-2 space-y-4">{view.saleHistory.sales.map(sale => {
-        const digits = sale.agreedPriceMinor.padStart(sale.currencyDecimals + 1, '0')
-        const amount = sale.currencyDecimals ? `${digits.slice(0, -sale.currencyDecimals)}.${digits.slice(-sale.currencyDecimals)}` : digits
+        const totalMinor = sale.totalMinor ?? sale.saleValueMinor ?? (BigInt(sale.agreedPriceMinor) * BigInt(sale.quantity)).toString()
+        const amount = money(sale.agreedPriceMinor, sale.currencyDecimals)
+        const saleValue = money(totalMinor, sale.currencyDecimals)
         const corrected = view.saleHistory?.sales.some(candidate => candidate.correctionOf === sale.id)
+        const receipt = sale.receipt
         return <li key={sale.id} id={`sale-${sale.id}`}>
-          <p><time dateTime={sale.effectiveOn}>{sale.effectiveOn}</time> — {sale.quantity} {stock.unit} — {amount} {sale.currency}</p>
+          <p><time dateTime={sale.effectiveOn}>{sale.effectiveOn}</time> — {sale.quantity} {stock.unit} — {saleValue} {sale.currency}</p>
+          <p>{es ? 'Precio unitario acordado' : 'Agreed unit price'}: {amount} {sale.currency}</p>
           <p>{sale.correctionOf ? (es ? 'Cancelación compensatoria' : 'Compensating cancellation') : corrected ? (es ? 'Cancelada' : 'Canceled') : (es ? 'Venta' : 'Sale')} · <a href={`#movement-${sale.movementId}`}>{es ? 'Ver movimiento' : 'View movement'}</a></p>
           {sale.reason ? <p>{es ? 'Motivo' : 'Reason'}: {sale.reason}</p> : null}
+          {sale.supportReference ? <p>{es ? 'Referencia de respaldo' : 'Support reference'}: {sale.supportReference}</p> : null}
+          {sale.costAmounts ? <p>{es ? 'Costo FIFO' : 'FIFO cost'}: {(sale.costAmounts ?? []).length ? sale.costAmounts.map(cost => <span key={cost.currency}>{money(cost.amountMinor, cost.currencyDecimals ?? sale.currencyDecimals)} {cost.currency} </span>) : '—'}</p> : null}
+          {sale.costAmounts && sale.marginMinor !== undefined ? <p>{es ? 'Margen bruto' : 'Gross margin'}: {sale.marginMinor === null ? (es ? 'No disponible entre monedas' : 'Unavailable across currencies') : `${money(sale.marginMinor, sale.currencyDecimals)} ${sale.currency}`}</p> : null}
+          {receipt ? <p>{receipt.correctionOf ? (es ? 'Reversión de recibo' : 'Receipt reversal') : (es ? 'Recibo' : 'Receipt')}: {money(receipt.amountMinor, receipt.currencyDecimals)} {receipt.currency} · {receipt.accountName} · {receipt.paymentMethod} · <a href={`${financePath}/accounts/${encodeURIComponent(receipt.accountId)}#movement-${encodeURIComponent(receipt.movementId)}`}>{es ? 'Ver movimiento de cuenta' : 'View account movement'}</a></p> : sale.hasReceipt ? <p>{es ? 'Detalles del recibo restringidos' : 'Receipt details restricted'}</p> : null}
           {view.saleHistory?.canCorrect && !sale.correctionOf && !corrected ? <form method="post" action={basePath}>{fields}<input type="hidden" name="saleId" value={sale.id} /><button name="action" value="sale-correction-start" className={buttonVariants({ variant: 'secondary', className: 'min-h-11 w-fit' })}>{es ? 'Cancelar venta' : 'Cancel sale'}</button></form> : null}
         </li>
       })}</ul> : <p>{es ? 'Aún no hay ventas.' : 'No sales yet.'}</p>}

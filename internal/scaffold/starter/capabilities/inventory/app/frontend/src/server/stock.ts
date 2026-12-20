@@ -13,7 +13,7 @@ export type StockView = {
     currencies: { code: string; decimals: number }[]
   }
   uncostedQuantity?: number
-  saleHistory?: { canSell: boolean; canCorrect: boolean; sales: { id: string; movementId: string; correctionOf: string; quantity: number; agreedPriceMinor: string; currency: string; currencyDecimals: number; effectiveOn: string; reason: string }[] }
+  saleHistory?: { canSell: boolean; canCorrect: boolean; canReceipt?: boolean; sales: { id: string; movementId: string; correctionOf: string; quantity: number; agreedPriceMinor: string; saleValueMinor?: string; totalMinor?: string; marginMinor?: string | null; costAmounts?: { currency: string; currencyDecimals?: number; amountMinor: string }[]; currency: string; currencyDecimals: number; effectiveOn: string; reason: string; supportReference?: string; hasReceipt?: boolean; receipt?: { id: string; accountId: string; accountName: string; directId: string; movementId: string; transactionId: string; amountMinor: string; currency: string; currencyDecimals: number; effectiveOn: string; paymentMethod: string; supportReference: string; correctionOf: string } | null }[] }
   canPurchase: boolean
   canReadPurchases: boolean
   purchases: { id: string; quantity: number; unitCostMinor: string; currency: string; currencyDecimals: number; effectiveOn: string; supplierId: string; supplierName: string; reference: string; payableId: string; accountId: string; accountMovementId: string }[]

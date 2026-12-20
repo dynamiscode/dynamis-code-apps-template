@@ -431,6 +431,9 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 			mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/catalog/{entryId}/sales", h.inventorySaleHistory)
 			mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/catalog/{entryId}/sales", h.createInventorySale)
 			mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/catalog/{entryId}/sales/{saleId}/corrections", h.correctInventorySale)
+			if _, ok := h.inventory.(inventorySalePreviewService); ok {
+				mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/catalog/{entryId}/sales/preview", h.previewInventorySale)
+			}
 		}
 		if _, ok := h.inventory.(inventoryCostService); ok {
 			mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/catalog/{entryId}/stock/cost-lots", h.inventoryCostLots)
