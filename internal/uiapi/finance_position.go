@@ -52,14 +52,15 @@ func (h *Handler) financePositionReport(w http.ResponseWriter, r *http.Request) 
 		Sources []source `json:"sources"`
 	}
 	type currency struct {
-		Currency    string                    `json:"currency"`
-		Decimals    int                       `json:"decimals"`
-		Accounts    row                       `json:"accounts"`
-		Receivables row                       `json:"receivables"`
-		Payables    row                       `json:"payables"`
-		Cards       row                       `json:"cards"`
-		Debts       row                       `json:"debts"`
-		Expenses    []finance.PositionExpense `json:"expenses"`
+		Currency     string                        `json:"currency"`
+		Decimals     int                           `json:"decimals"`
+		Accounts     row                           `json:"accounts"`
+		Receivables  row                           `json:"receivables"`
+		Payables     row                           `json:"payables"`
+		Cards        row                           `json:"cards"`
+		Debts        row                           `json:"debts"`
+		Expenses     []finance.PositionExpense     `json:"expenses"`
+		CardExpenses []finance.PositionCardExpense `json:"cardExpenses"`
 	}
 	format := func(value finance.PositionRow, code string) row {
 		result := row{Amount: transactions.FormatAmount(value.AmountMinor, code, locale), Sources: make([]source, 0, len(value.Sources))}
@@ -74,7 +75,11 @@ func (h *Handler) financePositionReport(w http.ResponseWriter, r *http.Request) 
 		if expenses == nil {
 			expenses = []finance.PositionExpense{}
 		}
-		currencies = append(currencies, currency{Currency: item.Currency, Decimals: item.Decimals, Accounts: format(item.Accounts, item.Currency), Receivables: format(item.Receivables, item.Currency), Payables: format(item.Payables, item.Currency), Cards: format(item.Cards, item.Currency), Debts: format(item.Debts, item.Currency), Expenses: expenses})
+		cardExpenses := item.CardExpenses
+		if cardExpenses == nil {
+			cardExpenses = []finance.PositionCardExpense{}
+		}
+		currencies = append(currencies, currency{Currency: item.Currency, Decimals: item.Decimals, Accounts: format(item.Accounts, item.Currency), Receivables: format(item.Receivables, item.Currency), Payables: format(item.Payables, item.Currency), Cards: format(item.Cards, item.Currency), Debts: format(item.Debts, item.Currency), Expenses: expenses, CardExpenses: cardExpenses})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"asOf": report.AsOf, "currencies": currencies, "locale": locale})
 }

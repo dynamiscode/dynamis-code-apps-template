@@ -357,9 +357,28 @@ func workspaceToday(ctx context.Context, tx *sql.Tx, workspace identity.Workspac
 	return time.Now().In(location).Format("2006-01-02"), nil
 }
 
+type accountSourceVisitKey struct{}
+type accountSourceVisit struct {
+	tx        *sql.Tx
+	workspace identity.WorkspaceID
+	accountID int64
+}
+
 func (s *Service) requireKnownSources(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspace identity.WorkspaceID, accountID int64) error {
+	visited, _ := ctx.Value(accountSourceVisitKey{}).(map[accountSourceVisit]bool)
+	if visited[accountSourceVisit{tx, workspace, 0}] || visited[accountSourceVisit{tx, workspace, accountID}] {
+		return nil
+	}
+	visit := func(ctx context.Context, id int64) context.Context {
+		next := make(map[accountSourceVisit]bool, len(visited)+1)
+		for key, value := range visited {
+			next[key] = value
+		}
+		next[accountSourceVisit{tx, workspace, id}] = true
+		return context.WithValue(ctx, accountSourceVisitKey{}, next)
+	}
 	if accountID == 0 {
-		return s.requireAccountSources(ctx, tx, actor, workspace, 0)
+		return s.requireAccountSources(visit(ctx, 0), tx, actor, workspace, 0)
 	}
 	rows, err := tx.QueryContext(ctx, `WITH RECURSIVE related(id) AS (
 		SELECT CAST($2 AS BIGINT)
@@ -388,7 +407,10 @@ func (s *Service) requireKnownSources(ctx context.Context, tx *sql.Tx, actor ide
 		return err
 	}
 	for _, id := range accounts {
-		if err := s.requireAccountSources(ctx, tx, actor, workspace, id); err != nil {
+		if visited[accountSourceVisit{tx, workspace, id}] {
+			continue
+		}
+		if err := s.requireAccountSources(visit(ctx, id), tx, actor, workspace, id); err != nil {
 			return err
 		}
 	}
@@ -428,6 +450,14 @@ func (s *Service) requireAccountSources(ctx context.Context, tx *sql.Tx, actor i
 				SELECT 1 FROM finance_payable_payments orig JOIN transactions_entry_corrections c ON c.workspace_id=orig.workspace_id AND c.entry_id=orig.transaction_id
 				WHERE orig.workspace_id=p.workspace_id AND orig.id=p.correction_of AND orig.payable_id=p.payable_id AND orig.account_id=p.account_id AND orig.transaction_id=p.transaction_id AND orig.amount_minor=p.amount_minor AND l.source_id=CAST(orig.id AS TEXT) AND c.effective_on=p.effective_on AND m.effective_on=p.effective_on AND p.effective_on>=orig.effective_on
 			)))
+		)) OR (m.source_type='card_payment' AND EXISTS (
+			SELECT 1 FROM finance_card_payments p
+			JOIN finance_cards c ON c.workspace_id=p.workspace_id AND c.id=p.card_id
+			JOIN finance_accounts a ON a.workspace_id=p.workspace_id AND a.id=p.account_id
+			WHERE p.workspace_id=m.workspace_id AND CAST(p.id AS TEXT)=m.source_id AND p.account_id=m.account_id
+			AND p.amount_minor>0 AND m.amount_minor=-p.amount_minor AND p.currency=a.currency AND p.currency=c.currency
+			AND p.effective_on=m.effective_on AND p.created_by=m.created_by AND p.created_at=m.created_at
+			AND p.operation_key=m.operation_key
 		)) OR (m.source_type IN ('principal', 'principal_correction') AND EXISTS (
 			SELECT 1 FROM finance_principal_movements p
 			JOIN finance_accounts a ON a.workspace_id=p.workspace_id AND a.id=p.account_id
@@ -488,6 +518,45 @@ func (s *Service) requireAccountSources(ctx context.Context, tx *sql.Tx, actor i
 	}
 	if unknown {
 		return identity.ErrForbidden
+	}
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM finance_card_payments p WHERE p.workspace_id=$1 AND ($2=0 OR p.account_id=$2) AND NOT EXISTS(SELECT 1 FROM finance_account_movements m WHERE m.workspace_id=p.workspace_id AND m.account_id=p.account_id AND m.source_type='card_payment' AND m.source_id=CAST(p.id AS TEXT) AND m.amount_minor=-p.amount_minor AND m.effective_on=p.effective_on AND m.created_by=p.created_by AND m.created_at=p.created_at AND m.operation_key=p.operation_key))`, workspace, accountID).Scan(&unknown); err != nil {
+		return err
+	}
+	if unknown {
+		return identity.ErrForbidden
+	}
+	cardRows, err := tx.QueryContext(ctx, `SELECT DISTINCT p.card_id FROM finance_card_payments p WHERE p.workspace_id=$1 AND ($2=0 OR p.account_id=$2)`, workspace, accountID)
+	if err != nil {
+		return err
+	}
+	var cardIDs []int64
+	for cardRows.Next() {
+		var id int64
+		if err := cardRows.Scan(&id); err != nil {
+			cardRows.Close()
+			return err
+		}
+		cardIDs = append(cardIDs, id)
+	}
+	err = cardRows.Err()
+	if closeErr := cardRows.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return err
+	}
+	if len(cardIDs) > 0 {
+		if err := s.authorize(ctx, tx, actor, workspace, "finance_accounts:read"); err != nil {
+			return err
+		}
+		for _, id := range cardIDs {
+			if err := s.cardPurchaseReadAccess(ctx, tx, actor, workspace, id); err != nil {
+				return err
+			}
+			if err := s.cardPayableLiabilityAccess(ctx, tx, actor, workspace, id); err != nil {
+				return err
+			}
+		}
 	}
 	linkedRows, err := tx.QueryContext(ctx, `SELECT m.id FROM finance_account_movements m WHERE m.workspace_id=$1 AND ($2=0 OR m.account_id=$2) AND (EXISTS (SELECT 1 FROM finance_debts d WHERE d.workspace_id=m.workspace_id AND d.loan_movement_id=m.id) OR EXISTS (SELECT 1 FROM finance_debt_repayments r WHERE r.workspace_id=m.workspace_id AND r.movement_id=m.id)) ORDER BY m.id`, workspace, accountID)
 	if err != nil {

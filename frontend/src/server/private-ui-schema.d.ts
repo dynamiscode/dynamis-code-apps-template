@@ -84,6 +84,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspaceId}/finance/cards/{cardId}/payments/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["previewFinanceCardPayment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/finance/cards/{cardId}/payments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["payFinanceCard"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/finance/cards/{cardId}/statements/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["previewFinanceCardStatement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/finance/cards/{cardId}/statements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["confirmFinanceCardStatement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{workspaceId}/finance/cards/{cardId}/corrections/preview": {
         parameters: {
             query?: never;
@@ -4973,6 +5037,101 @@ export interface components {
             /** Format: int64 */
             revision: number;
         };
+        FinanceCardPaymentRequest: {
+            accountId: string;
+            amount: string;
+            /** Format: date */
+            effectiveOn: string;
+            reference: string;
+            reason: string;
+            operationKey: string;
+            /** Format: int64 */
+            revision: number;
+            /** @description Required for payment confirmation; use accountBeforeMinor from preview. */
+            expectedAccountBalanceMinor?: string;
+            /** @description Required for payment confirmation; use accountRevision from preview. */
+            expectedAccountRevision?: string;
+        };
+        FinanceCardPaymentPreview: {
+            currency: string;
+            /** Format: date */
+            effectiveOn: string;
+            amount: string;
+            accountBefore: string;
+            accountBeforeMinor: string;
+            accountRevision: string;
+            accountAfter: string;
+            cardBefore: string;
+            cardAfter: string;
+            /** Format: int64 */
+            revision: number;
+        };
+        FinanceCardStatementRequest: {
+            /** Format: date */
+            statementOn: string;
+            issuerBalance: string;
+            availableCredit: string;
+            annualRate?: string;
+            minimumPayment?: string;
+            dueOn?: string;
+            reference?: string;
+            adjustmentType?: string;
+            /** @description Expense category required for interest or fee adjustments. */
+            categoryId?: string;
+            /** @description Fixed or variable classification required for interest or fee adjustments. */
+            classification?: string;
+            reason?: string;
+            operationKey: string;
+            /** Format: int64 */
+            revision: number;
+        };
+        FinanceCardStatementPreview: {
+            currency: string;
+            /** Format: date */
+            statementOn: string;
+            calculatedBalance: string;
+            issuerBalance: string;
+            difference: string;
+            mismatch: boolean;
+            availableCredit: string;
+            annualRate: string;
+            minimumPayment: string;
+            dueOn: string;
+            reference: string;
+            adjustmentType: string;
+            categoryId: string;
+            classification: string;
+            reason: string;
+            /** Format: int64 */
+            revision: number;
+        };
+        FinanceCardPayment: {
+            id: string;
+            accountId: string;
+            amount: string;
+            currency: string;
+            effectiveOn: string;
+            reference: string;
+            reason: string;
+            createdAt: string;
+        };
+        FinanceCardStatement: {
+            id: string;
+            statementOn: string;
+            calculatedBalance: string;
+            issuerBalance: string;
+            difference: string;
+            availableCredit: string;
+            annualRate: string;
+            minimumPayment: string | null;
+            dueOn: string;
+            reference: string;
+            adjustmentType: string;
+            categoryId: string;
+            classification: string;
+            reason: string;
+            createdAt: string;
+        };
         FinanceCardCorrection: {
             id: string;
             amount: string;
@@ -6382,6 +6541,17 @@ export interface components {
                 receivables: components["schemas"]["FinancePositionRow"];
                 payables: components["schemas"]["FinancePositionRow"];
                 debts: components["schemas"]["FinancePositionRow"];
+                cardExpenses: {
+                    id: string;
+                    cardId: string;
+                    cardName: string;
+                    categoryId: string;
+                    categoryName: string;
+                    classification: string;
+                    adjustmentType: string;
+                    effectiveOn: string;
+                    amountMinor: string;
+                }[];
                 expenses: {
                     /** @enum {string} */
                     classification: "fixed" | "variable";
@@ -9030,7 +9200,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Card, corrections, and authorized purchase history */
+            /** @description Card, corrections, payments, statements, and authorized purchase history */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -9039,8 +9209,14 @@ export interface operations {
                     "application/json": {
                         card: components["schemas"]["FinanceCard"];
                         corrections: components["schemas"]["FinanceCardCorrection"][];
+                        payments: components["schemas"]["FinanceCardPayment"][];
+                        statements: components["schemas"]["FinanceCardStatement"][];
                         cardPurchases?: components["schemas"]["FinancePayableCardPurchase"][];
                         canCorrect: boolean;
+                        /** @description Card update access; account access is checked on submission. */
+                        canPay: boolean;
+                        /** @description Card update access; adjustment-specific access is checked on submission. */
+                        canConfirmStatement: boolean;
                         locale: string;
                     };
                 };
@@ -9048,6 +9224,154 @@ export interface operations {
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    previewFinanceCardPayment: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                cardId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FinanceCardPaymentRequest"];
+            };
+        };
+        responses: {
+            /** @description Payment preview */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceCardPaymentPreview"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    payFinanceCard: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                cardId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FinanceCardPaymentRequest"] & Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description Payment committed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceCardPaymentPreview"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    previewFinanceCardStatement: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                cardId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FinanceCardStatementRequest"];
+            };
+        };
+        responses: {
+            /** @description Statement preview */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceCardStatementPreview"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    confirmFinanceCardStatement: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                cardId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FinanceCardStatementRequest"];
+            };
+        };
+        responses: {
+            /** @description Statement confirmed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceCardStatementPreview"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
         };
     };

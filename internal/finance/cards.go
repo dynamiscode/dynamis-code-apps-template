@@ -21,6 +21,7 @@ type Card struct {
 	LiabilityAsOf                                                         string
 	OpeningAmountMinor, CurrentLiabilityMinor, Revision                   int64
 	EvidenceAvailable                                                     *bool
+	CanUpdate                                                             bool
 }
 
 type CardCorrection struct {
@@ -57,7 +58,10 @@ func cardCorrectionCalculation(ctx context.Context, tx *sql.Tx, workspace identi
 	if card.Revision != input.Revision {
 		return CardCorrectionPreview{}, ErrConflict
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT amount,effective_on FROM (SELECT amount_minor AS amount,effective_on FROM finance_card_corrections WHERE workspace_id=$1 AND card_id=$2 UNION ALL SELECT CASE WHEN correction_of IS NULL THEN amount_minor ELSE -amount_minor END,effective_on FROM finance_card_payable_purchases WHERE workspace_id=$1 AND card_id=$2) events ORDER BY effective_on`, workspace, card.ID)
+	if err := cardStatementBoundary(ctx, tx, workspace, card.ID, input.EffectiveOn); err != nil {
+		return CardCorrectionPreview{}, err
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT amount,effective_on FROM (SELECT amount_minor AS amount,effective_on FROM finance_card_corrections WHERE workspace_id=$1 AND card_id=$2 UNION ALL SELECT CASE WHEN correction_of IS NULL THEN amount_minor ELSE -amount_minor END,effective_on FROM finance_card_payable_purchases WHERE workspace_id=$1 AND card_id=$2 UNION ALL SELECT -amount_minor,effective_on FROM finance_card_payments WHERE workspace_id=$1 AND card_id=$2 UNION ALL SELECT amount_minor,effective_on FROM finance_card_statement_adjustments WHERE workspace_id=$1 AND card_id=$2) events ORDER BY effective_on`, workspace, card.ID)
 	if err != nil {
 		return CardCorrectionPreview{}, err
 	}
@@ -214,29 +218,51 @@ func scanCard(row interface{ Scan(...any) error }) (Card, int64, error) {
 	return c, evidence, err
 }
 
+func (s *Service) cardReadPlan(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspace identity.WorkspaceID) (identity.ResourceAccessPlan, error) {
+	plan, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspace, "finance_accounts:read")
+	if err != nil {
+		return plan, err
+	}
+	for _, feature := range []string{"transactions", "finance"} {
+		available, err := s.auth.FeatureAvailableInTx(ctx, tx, workspace, feature)
+		if err != nil {
+			return plan, err
+		}
+		if !available {
+			return plan, identity.ErrForbidden
+		}
+	}
+	return plan, nil
+}
+
 func (s *Service) ListCards(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID) ([]Card, error) {
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil {
 		return nil, err
 	}
 	defer tx.Rollback()
-	if err := s.cardAccess(ctx, tx, actor, workspace, "finance_accounts:read"); err != nil {
+	plan, err := s.cardReadPlan(ctx, tx, actor, workspace)
+	if err != nil {
 		return nil, err
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT `+cardFields+` FROM finance_cards WHERE workspace_id=$1 ORDER BY id`, workspace)
+	rows, err := tx.QueryContext(ctx, `SELECT `+cardFields+`,created_by FROM finance_cards WHERE workspace_id=$1 ORDER BY id`, workspace)
 	if err != nil {
 		return nil, err
 	}
 	cards := []Card{}
 	var evidence []int64
 	for rows.Next() {
-		card, file, err := scanCard(rows)
-		if err != nil {
+		var card Card
+		var file int64
+		var creator identity.UserID
+		if err := rows.Scan(&card.ID, &card.Name, &card.Currency, &card.OpeningAmountMinor, &card.OpeningOn, &card.OpeningReference, &card.OpeningReason, &card.CreatedAt, &card.Revision, &file, &creator); err != nil {
 			rows.Close()
 			return nil, err
 		}
-		cards = append(cards, card)
-		evidence = append(evidence, file)
+		if plan.Allows(identity.ResourceAttributes{CreatedBy: creator}) {
+			cards = append(cards, card)
+			evidence = append(evidence, file)
+		}
 	}
 	if err := rows.Err(); err != nil {
 		rows.Close()
@@ -245,18 +271,23 @@ func (s *Service) ListCards(ctx context.Context, actor identity.Principal, works
 	if err := rows.Close(); err != nil {
 		return nil, err
 	}
+	visible := make([]Card, 0, len(cards))
 	for i, file := range evidence {
 		if err := s.setCardEvidenceStatus(ctx, tx, actor, workspace, &cards[i], file); err != nil {
 			return nil, err
 		}
 		if err := s.setCardLiability(ctx, tx, actor, workspace, &cards[i]); err != nil {
+			if errors.Is(err, identity.ErrForbidden) || errors.Is(err, identity.ErrNotFound) {
+				continue
+			}
 			return nil, err
 		}
+		visible = append(visible, cards[i])
 	}
 	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
-	return cards, nil
+	return visible, nil
 }
 
 func (s *Service) GetCard(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, id int64) (Card, []CardCorrection, error) {
@@ -265,13 +296,22 @@ func (s *Service) GetCard(ctx context.Context, actor identity.Principal, workspa
 		return Card{}, nil, err
 	}
 	defer tx.Rollback()
-	if err := s.cardAccess(ctx, tx, actor, workspace, "finance_accounts:read"); err != nil {
+	if _, err := s.cardReadPlan(ctx, tx, actor, workspace); err != nil {
+		return Card{}, nil, err
+	}
+	if err := s.cardPurchaseReadAccess(ctx, tx, actor, workspace, id); err != nil {
 		return Card{}, nil, err
 	}
 	card, file, err := scanCard(tx.QueryRowContext(ctx, `SELECT `+cardFields+` FROM finance_cards WHERE workspace_id=$1 AND id=$2`, workspace, id))
 	if err != nil {
 		return Card{}, nil, err
 	}
+	var creator identity.UserID
+	if err := tx.QueryRowContext(ctx, `SELECT created_by FROM finance_cards WHERE workspace_id=$1 AND id=$2`, workspace, id).Scan(&creator); err != nil {
+		return Card{}, nil, err
+	}
+	updatePlan, updateErr := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspace, "finance_accounts:update")
+	card.CanUpdate = updateErr == nil && updatePlan.Allows(identity.ResourceAttributes{CreatedBy: creator})
 	if err := s.setCardEvidenceStatus(ctx, tx, actor, workspace, &card, file); err != nil {
 		return Card{}, nil, err
 	}

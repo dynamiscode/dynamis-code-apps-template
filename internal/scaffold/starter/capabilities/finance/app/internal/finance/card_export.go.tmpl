@@ -106,6 +106,13 @@ func (s *Service) exportCards(ctx context.Context, tx *sql.Tx, actor identity.Pr
 	}
 	sections["financeCards"] = cards
 	sections["financeCardCorrections"] = corrections
+	count, err = s.exportCardStatements(ctx, tx, actor, workspace, sections, count, limit)
+	if err != nil {
+		return nil, 0, err
+	}
+	if count >= limit {
+		return nil, count, nil
+	}
 	if err := s.payableAccess(ctx, tx, actor, workspace, "payables:read"); errors.Is(err, identity.ErrForbidden) {
 		return sections, count, nil
 	} else if err != nil {

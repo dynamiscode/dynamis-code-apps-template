@@ -10,6 +10,7 @@ import (
 
 	"example.com/dynamis-code/apps-template/internal/currency"
 	"example.com/dynamis-code/apps-template/internal/identity"
+	"example.com/dynamis-code/apps-template/internal/transactions"
 )
 
 // ErrPositionUnresolved means the historical position cannot be established safely.
@@ -50,15 +51,28 @@ type PositionExpense struct {
 	Sources          []PositionExpenseSource `json:"sources"`
 }
 
+type PositionCardExpense struct {
+	ID             string `json:"id"`
+	CardID         string `json:"cardId"`
+	CardName       string `json:"cardName"`
+	CategoryID     string `json:"categoryId"`
+	CategoryName   string `json:"categoryName"`
+	Classification string `json:"classification"`
+	AdjustmentType string `json:"adjustmentType"`
+	EffectiveOn    string `json:"effectiveOn"`
+	AmountMinor    int64  `json:"amountMinor,string"`
+}
+
 type PositionCurrency struct {
-	Currency    string            `json:"currency"`
-	Decimals    int               `json:"decimals"`
-	Accounts    PositionRow       `json:"accounts"`
-	Receivables PositionRow       `json:"receivables"`
-	Payables    PositionRow       `json:"payables"`
-	Cards       PositionRow       `json:"cards"`
-	Debts       PositionRow       `json:"debts"`
-	Expenses    []PositionExpense `json:"expenses"`
+	Currency     string                `json:"currency"`
+	Decimals     int                   `json:"decimals"`
+	Accounts     PositionRow           `json:"accounts"`
+	Receivables  PositionRow           `json:"receivables"`
+	Payables     PositionRow           `json:"payables"`
+	Cards        PositionRow           `json:"cards"`
+	Debts        PositionRow           `json:"debts"`
+	Expenses     []PositionExpense     `json:"expenses"`
+	CardExpenses []PositionCardExpense `json:"cardExpenses"`
 }
 
 type PositionReport struct {
@@ -356,7 +370,43 @@ func (s *Service) reportInTx(ctx context.Context, tx *sql.Tx, actor identity.Pri
 		if err = s.cardPurchaseReadAccess(ctx, tx, actor, workspace, card.id); err != nil {
 			return report, err
 		}
-		rows, err = tx.QueryContext(ctx, `SELECT amount FROM (SELECT amount_minor AS amount FROM finance_card_corrections WHERE workspace_id=$1 AND card_id=$2 AND effective_on<=$3 UNION ALL SELECT CASE WHEN correction_of IS NULL THEN amount_minor ELSE -amount_minor END FROM finance_card_payable_purchases WHERE workspace_id=$1 AND card_id=$2 AND effective_on<=$3) events`, workspace, card.id, asOf)
+		if err = s.cardLiabilityRelatedAccess(ctx, tx, actor, workspace, card.id); err != nil {
+			return report, err
+		}
+		rows, err = tx.QueryContext(ctx, `SELECT a.id,a.category_id,c.name,a.classification,a.adjustment_type,a.effective_on,a.amount_minor FROM finance_card_statement_adjustments a JOIN transactions_expense_categories c ON c.workspace_id=a.workspace_id AND c.id=a.category_id WHERE a.workspace_id=$1 AND a.card_id=$2 AND a.effective_on<=$3 AND a.adjustment_type IN ('interest','fee') ORDER BY a.effective_on,a.id`, workspace, card.id, asOf)
+		if err != nil {
+			return report, err
+		}
+		var cardExpenses []PositionCardExpense
+		for rows.Next() {
+			var item PositionCardExpense
+			var id, categoryID int64
+			if err = rows.Scan(&id, &categoryID, &item.CategoryName, &item.Classification, &item.AdjustmentType, &item.EffectiveOn, &item.AmountMinor); err != nil {
+				rows.Close()
+				return report, err
+			}
+			item.ID = strconv.FormatInt(id, 10)
+			item.CardID = strconv.FormatInt(card.id, 10)
+			item.CardName = card.name
+			item.CategoryID = transactions.CategoryID(categoryID).String()
+			cardExpenses = append(cardExpenses, item)
+		}
+		if err = rows.Err(); err != nil {
+			rows.Close()
+			return report, err
+		}
+		if err = rows.Close(); err != nil {
+			return report, err
+		}
+		if len(cardExpenses) > 0 {
+			g := groups[card.currency]
+			if g == nil {
+				g = &PositionCurrency{Currency: card.currency}
+				groups[card.currency] = g
+			}
+			g.CardExpenses = append(g.CardExpenses, cardExpenses...)
+		}
+		rows, err = tx.QueryContext(ctx, `SELECT amount FROM (SELECT amount_minor AS amount FROM finance_card_corrections WHERE workspace_id=$1 AND card_id=$2 AND effective_on<=$3 UNION ALL SELECT CASE WHEN correction_of IS NULL THEN amount_minor ELSE -amount_minor END FROM finance_card_payable_purchases WHERE workspace_id=$1 AND card_id=$2 AND effective_on<=$3 UNION ALL SELECT -amount_minor FROM finance_card_payments WHERE workspace_id=$1 AND card_id=$2 AND effective_on<=$3 UNION ALL SELECT amount_minor FROM finance_card_statement_adjustments WHERE workspace_id=$1 AND card_id=$2 AND effective_on<=$3) events`, workspace, card.id, asOf)
 		if err != nil {
 			return report, err
 		}

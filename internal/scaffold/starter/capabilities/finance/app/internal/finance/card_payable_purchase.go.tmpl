@@ -96,6 +96,9 @@ func (s *Service) PurchasePayableWithCard(ctx context.Context, actor identity.Pr
 		if input.EffectiveOn < p.EffectiveOn || input.EffectiveOn < card.OpeningOn || input.EffectiveOn > today || (input.EffectiveOn < today && input.Reason == "") {
 			return Payable{}, ErrInvalidInput
 		}
+		if err = cardStatementBoundary(ctx, tx, workspace, input.CardID, input.EffectiveOn); err != nil {
+			return Payable{}, err
+		}
 		var duplicate, unresolved bool
 		if err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM finance_card_payable_purchases WHERE workspace_id=$1 AND reference=$2 AND correction_of IS NULL), EXISTS(SELECT 1 FROM finance_payable_revisions WHERE workspace_id=$1 AND payable_id=$3 AND revision>1 AND correction_on IS NULL)`, workspace, input.Reference, p.ID).Scan(&duplicate, &unresolved); err != nil {
 			return Payable{}, err
@@ -204,6 +207,9 @@ func (s *Service) CorrectCardPayablePurchase(ctx context.Context, actor identity
 		if input.EffectiveOn < date || input.EffectiveOn > today {
 			return Payable{}, ErrInvalidInput
 		}
+		if err = cardStatementBoundary(ctx, tx, workspace, cardID, input.EffectiveOn); err != nil {
+			return Payable{}, err
+		}
 		var unresolved bool
 		if err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM finance_payable_revisions WHERE workspace_id=$1 AND payable_id=$2 AND revision>1 AND correction_on IS NULL)`, workspace, pID).Scan(&unresolved); err != nil {
 			return Payable{}, err
@@ -247,7 +253,7 @@ func validateCardPurchaseTimeline(ctx context.Context, tx *sql.Tx, workspace ide
 	if err := tx.QueryRowContext(ctx, `SELECT opening_amount_minor FROM finance_cards WHERE workspace_id=$1 AND id=$2`, workspace, cardID).Scan(&opening); err != nil {
 		return err
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT effective_on,amount FROM (SELECT effective_on,amount_minor AS amount FROM finance_card_corrections WHERE workspace_id=$1 AND card_id=$2 UNION ALL SELECT effective_on,CASE WHEN correction_of IS NULL THEN amount_minor ELSE -amount_minor END FROM finance_card_payable_purchases WHERE workspace_id=$1 AND card_id=$2) events ORDER BY effective_on`, workspace, cardID)
+	rows, err := tx.QueryContext(ctx, `SELECT effective_on,amount FROM (SELECT effective_on,amount_minor AS amount FROM finance_card_corrections WHERE workspace_id=$1 AND card_id=$2 UNION ALL SELECT effective_on,CASE WHEN correction_of IS NULL THEN amount_minor ELSE -amount_minor END FROM finance_card_payable_purchases WHERE workspace_id=$1 AND card_id=$2 UNION ALL SELECT effective_on,-amount_minor FROM finance_card_payments WHERE workspace_id=$1 AND card_id=$2 UNION ALL SELECT effective_on,amount_minor FROM finance_card_statement_adjustments WHERE workspace_id=$1 AND card_id=$2) events ORDER BY effective_on`, workspace, cardID)
 	if err != nil {
 		return err
 	}
@@ -327,7 +333,57 @@ func (s *Service) setCardLiability(ctx context.Context, tx *sql.Tx, actor identi
 		return err
 	}
 	card.LiabilityAsOf = today
-	rows, err := tx.QueryContext(ctx, `SELECT DISTINCT payable_id FROM finance_card_payable_purchases WHERE workspace_id=$1 AND card_id=$2`, workspace, card.ID)
+	if err = s.cardLiabilityRelatedAccess(ctx, tx, actor, workspace, card.ID); err != nil {
+		return err
+	}
+	total := big.NewInt(0)
+	if card.OpeningOn <= today {
+		total.SetInt64(card.OpeningAmountMinor)
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT amount FROM (SELECT amount_minor AS amount FROM finance_card_corrections WHERE workspace_id=$1 AND card_id=$2 AND effective_on<=$3 UNION ALL SELECT CASE WHEN correction_of IS NULL THEN amount_minor ELSE -amount_minor END FROM finance_card_payable_purchases WHERE workspace_id=$1 AND card_id=$2 AND effective_on<=$3 UNION ALL SELECT -amount_minor FROM finance_card_payments WHERE workspace_id=$1 AND card_id=$2 AND effective_on<=$3 UNION ALL SELECT amount_minor FROM finance_card_statement_adjustments WHERE workspace_id=$1 AND card_id=$2 AND effective_on<=$3) events`, workspace, card.ID, today)
+	if err != nil {
+		return err
+	}
+	for rows.Next() {
+		var amount int64
+		if err = rows.Scan(&amount); err != nil {
+			rows.Close()
+			return err
+		}
+		total.Add(total, big.NewInt(amount))
+	}
+	if err = rows.Err(); err != nil {
+		rows.Close()
+		return err
+	}
+	if err = rows.Close(); err != nil {
+		return err
+	}
+	if !total.IsInt64() || total.Sign() < 0 {
+		return ErrConflict
+	}
+	card.CurrentLiabilityMinor = total.Int64()
+	return nil
+}
+
+func (s *Service) cardLiabilityRelatedAccess(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspace identity.WorkspaceID, cardID int64) error {
+	if err := s.cardPayableLiabilityAccess(ctx, tx, actor, workspace, cardID); err != nil {
+		return err
+	}
+	return s.cardPaymentRelatedAccess(ctx, tx, actor, workspace, cardID)
+}
+
+func (s *Service) cardPayableLiabilityAccess(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspace identity.WorkspaceID, cardID int64) error {
+	var classified bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM finance_card_statement_adjustments WHERE workspace_id=$1 AND card_id=$2 AND category_id IS NOT NULL)`, workspace, cardID).Scan(&classified); err != nil {
+		return err
+	}
+	if classified {
+		if err := s.authorize(ctx, tx, actor, workspace, "expense_categories:read"); err != nil {
+			return err
+		}
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT DISTINCT payable_id FROM finance_card_payable_purchases WHERE workspace_id=$1 AND card_id=$2`, workspace, cardID)
 	if err != nil {
 		return err
 	}
@@ -357,33 +413,6 @@ func (s *Service) setCardLiability(ctx context.Context, tx *sql.Tx, actor identi
 			}
 		}
 	}
-	total := big.NewInt(0)
-	if card.OpeningOn <= today {
-		total.SetInt64(card.OpeningAmountMinor)
-	}
-	rows, err = tx.QueryContext(ctx, `SELECT amount FROM (SELECT amount_minor AS amount FROM finance_card_corrections WHERE workspace_id=$1 AND card_id=$2 AND effective_on<=$3 UNION ALL SELECT CASE WHEN correction_of IS NULL THEN amount_minor ELSE -amount_minor END FROM finance_card_payable_purchases WHERE workspace_id=$1 AND card_id=$2 AND effective_on<=$3) events`, workspace, card.ID, today)
-	if err != nil {
-		return err
-	}
-	for rows.Next() {
-		var amount int64
-		if err = rows.Scan(&amount); err != nil {
-			rows.Close()
-			return err
-		}
-		total.Add(total, big.NewInt(amount))
-	}
-	if err = rows.Err(); err != nil {
-		rows.Close()
-		return err
-	}
-	if err = rows.Close(); err != nil {
-		return err
-	}
-	if !total.IsInt64() || total.Sign() < 0 {
-		return ErrConflict
-	}
-	card.CurrentLiabilityMinor = total.Int64()
 	return nil
 }
 

@@ -16,6 +16,12 @@ type financeCardService interface {
 	CreateCard(context.Context, identity.Principal, identity.WorkspaceID, finance.CardCreateInput) (finance.Card, error)
 	CorrectCard(context.Context, identity.Principal, identity.WorkspaceID, int64, finance.CardCorrectionInput) error
 	PreviewCardCorrection(context.Context, identity.Principal, identity.WorkspaceID, int64, finance.CardCorrectionInput) (finance.CardCorrectionPreview, error)
+	PreviewCardPayment(context.Context, identity.Principal, identity.WorkspaceID, int64, finance.CardPaymentInput) (finance.CardPaymentPreview, error)
+	PayCard(context.Context, identity.Principal, identity.WorkspaceID, int64, finance.CardPaymentInput) (finance.CardPaymentPreview, error)
+	PreviewCardStatement(context.Context, identity.Principal, identity.WorkspaceID, int64, finance.CardStatementInput) (finance.CardStatementPreview, error)
+	ConfirmCardStatement(context.Context, identity.Principal, identity.WorkspaceID, int64, finance.CardStatementInput) (finance.CardStatementPreview, error)
+	ListCardPayments(context.Context, identity.Principal, identity.WorkspaceID, int64) ([]finance.CardPayment, error)
+	ListCardStatements(context.Context, identity.Principal, identity.WorkspaceID, int64) ([]finance.CardStatement, error)
 }
 
 type financeCardView struct {
@@ -95,7 +101,35 @@ func (h *Handler) financeCardDetail(w http.ResponseWriter, r *http.Request) {
 	}
 	_, updateErr := h.identity.Authorize(r.Context(), session.UserID, workspace, "finance_accounts:update")
 	canCorrect := updateErr == nil && (actor.Role == identity.Owner || actor.Role == identity.Admin)
-	result := map[string]any{"card": cardView(card, locale), "corrections": views, "canCorrect": canCorrect, "locale": locale}
+	payments, err := h.financeCards.ListCardPayments(r.Context(), actor, workspace, id)
+	if err != nil {
+		h.financeError(w, r, err)
+		return
+	}
+	statements, err := h.financeCards.ListCardStatements(r.Context(), actor, workspace, id)
+	if err != nil {
+		h.financeError(w, r, err)
+		return
+	}
+	paymentViews := make([]map[string]any, 0, len(payments))
+	for _, item := range payments {
+		paymentViews = append(paymentViews, map[string]any{"id": strconv.FormatInt(item.ID, 10), "accountId": finance.AccountID(item.AccountID).String(), "amount": transactions.FormatAmount(item.AmountMinor, item.Currency, locale), "currency": item.Currency, "effectiveOn": item.EffectiveOn, "reference": item.Reference, "reason": item.Reason, "createdAt": item.CreatedAt})
+	}
+	statementViews := make([]map[string]any, 0, len(statements))
+	for _, item := range statements {
+		format := func(amount int64) string { return transactions.FormatAmount(amount, item.Currency, locale) }
+		var minimumPayment *string
+		if item.MinimumPayment != nil {
+			value := format(*item.MinimumPayment)
+			minimumPayment = &value
+		}
+		category := ""
+		if item.CategoryID != 0 {
+			category = transactions.CategoryID(item.CategoryID).String()
+		}
+		statementViews = append(statementViews, map[string]any{"id": strconv.FormatInt(item.ID, 10), "statementOn": item.StatementOn, "calculatedBalance": format(item.CalculatedBalance), "issuerBalance": format(item.IssuerBalance), "difference": format(item.Difference), "availableCredit": format(item.AvailableCredit), "annualRate": item.AnnualRate, "minimumPayment": minimumPayment, "dueOn": item.DueOn, "reference": item.Reference, "adjustmentType": item.AdjustmentType, "categoryId": category, "classification": item.Classification, "reason": item.Reason, "createdAt": item.CreatedAt})
+	}
+	result := map[string]any{"card": cardView(card, locale), "corrections": views, "payments": paymentViews, "statements": statementViews, "canCorrect": canCorrect, "canPay": card.CanUpdate, "canConfirmStatement": card.CanUpdate, "locale": locale}
 	_, payableReadErr := h.identity.Authorize(r.Context(), session.UserID, workspace, "payables:read")
 	if purchases, ok := h.payables.(interface {
 		ListCardPayablePurchases(context.Context, identity.Principal, identity.WorkspaceID, int64) ([]finance.CardPayablePurchase, error)

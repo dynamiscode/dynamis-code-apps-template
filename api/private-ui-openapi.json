@@ -189,6 +189,12 @@
           "revision": {"type": "integer", "format": "int64"}
         }
       },
+      "FinanceCardPaymentRequest": {"type":"object","required":["accountId","amount","effectiveOn","reference","reason","operationKey","revision"],"properties":{"accountId":{"type":"string"},"amount":{"type":"string"},"effectiveOn":{"type":"string","format":"date"},"reference":{"type":"string"},"reason":{"type":"string"},"operationKey":{"type":"string"},"revision":{"type":"integer","format":"int64"},"expectedAccountBalanceMinor":{"type":"string","description":"Required for payment confirmation; use accountBeforeMinor from preview."},"expectedAccountRevision":{"type":"string","description":"Required for payment confirmation; use accountRevision from preview."}}},
+      "FinanceCardPaymentPreview": {"type":"object","required":["currency","effectiveOn","amount","accountBefore","accountBeforeMinor","accountRevision","accountAfter","cardBefore","cardAfter","revision"],"properties":{"currency":{"type":"string"},"effectiveOn":{"type":"string","format":"date"},"amount":{"type":"string"},"accountBefore":{"type":"string"},"accountBeforeMinor":{"type":"string"},"accountRevision":{"type":"string"},"accountAfter":{"type":"string"},"cardBefore":{"type":"string"},"cardAfter":{"type":"string"},"revision":{"type":"integer","format":"int64"}}},
+      "FinanceCardStatementRequest": {"type":"object","required":["statementOn","issuerBalance","availableCredit","operationKey","revision"],"properties":{"statementOn":{"type":"string","format":"date"},"issuerBalance":{"type":"string"},"availableCredit":{"type":"string"},"annualRate":{"type":"string"},"minimumPayment":{"type":"string"},"dueOn":{"type":"string"},"reference":{"type":"string"},"adjustmentType":{"type":"string"},"categoryId":{"type":"string","description":"Expense category required for interest or fee adjustments."},"classification":{"type":"string","description":"Fixed or variable classification required for interest or fee adjustments."},"reason":{"type":"string"},"operationKey":{"type":"string"},"revision":{"type":"integer","format":"int64"}}},
+      "FinanceCardStatementPreview": {"type":"object","required":["currency","statementOn","calculatedBalance","issuerBalance","difference","mismatch","availableCredit","annualRate","minimumPayment","dueOn","reference","adjustmentType","categoryId","classification","reason","revision"],"properties":{"currency":{"type":"string"},"statementOn":{"type":"string","format":"date"},"calculatedBalance":{"type":"string"},"issuerBalance":{"type":"string"},"difference":{"type":"string"},"mismatch":{"type":"boolean"},"availableCredit":{"type":"string"},"annualRate":{"type":"string"},"minimumPayment":{"type":"string"},"dueOn":{"type":"string"},"reference":{"type":"string"},"adjustmentType":{"type":"string"},"categoryId":{"type":"string"},"classification":{"type":"string"},"reason":{"type":"string"},"revision":{"type":"integer","format":"int64"}}},
+      "FinanceCardPayment": {"type":"object","required":["id","accountId","amount","currency","effectiveOn","reference","reason","createdAt"],"properties":{"id":{"type":"string"},"accountId":{"type":"string"},"amount":{"type":"string"},"currency":{"type":"string"},"effectiveOn":{"type":"string"},"reference":{"type":"string"},"reason":{"type":"string"},"createdAt":{"type":"string"}}},
+      "FinanceCardStatement": {"type":"object","required":["id","statementOn","calculatedBalance","issuerBalance","difference","availableCredit","annualRate","minimumPayment","dueOn","reference","adjustmentType","categoryId","classification","reason","createdAt"],"properties":{"id":{"type":"string"},"statementOn":{"type":"string"},"calculatedBalance":{"type":"string"},"issuerBalance":{"type":"string"},"difference":{"type":"string"},"availableCredit":{"type":"string"},"annualRate":{"type":"string"},"minimumPayment":{"type":["string","null"]},"dueOn":{"type":"string"},"reference":{"type":"string"},"adjustmentType":{"type":"string"},"categoryId":{"type":"string"},"classification":{"type":"string"},"reason":{"type":"string"},"createdAt":{"type":"string"}}},
       "FinanceCardCorrection": {
         "type": "object",
         "required": ["id", "amount", "effectiveOn", "reason", "createdAt"],
@@ -5321,7 +5327,7 @@
             "type": "array",
             "items": {
               "type": "object",
-              "required": ["currency", "decimals", "accounts", "cards", "receivables", "payables", "debts", "expenses"],
+              "required": ["currency", "decimals", "accounts", "cards", "receivables", "payables", "debts", "expenses", "cardExpenses"],
               "properties": {
                 "currency": { "type": "string" },
                 "decimals": { "type": "integer", "description": "Decimal places from the workspace currency configuration." },
@@ -5330,6 +5336,24 @@
                 "receivables": { "$ref": "#/components/schemas/FinancePositionRow" },
                 "payables": { "$ref": "#/components/schemas/FinancePositionRow" },
                 "debts": { "$ref": "#/components/schemas/FinancePositionRow" },
+                "cardExpenses": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": ["id", "cardId", "cardName", "categoryId", "categoryName", "classification", "adjustmentType", "effectiveOn", "amountMinor"],
+                    "properties": {
+                      "id": { "type": "string" },
+                      "cardId": { "type": "string" },
+                      "cardName": { "type": "string" },
+                      "categoryId": { "type": "string" },
+                      "categoryName": { "type": "string" },
+                      "classification": { "type": "string" },
+                      "adjustmentType": { "type": "string" },
+                      "effectiveOn": { "type": "string" },
+                      "amountMinor": { "type": "string" }
+                    }
+                  }
+                },
                 "expenses": {
                   "type": "array",
                   "items": {
@@ -14817,13 +14841,49 @@
           {"in": "path", "name": "cardId", "required": true, "schema": {"type": "string"}}
         ],
         "responses": {
-          "200": {"description": "Card, corrections, and authorized purchase history", "content": {"application/json": {"schema": {"type": "object", "required": ["card", "corrections", "canCorrect", "locale"], "properties": {"card": {"$ref": "#/components/schemas/FinanceCard"}, "corrections": {"type": "array", "items": {"$ref": "#/components/schemas/FinanceCardCorrection"}}, "cardPurchases": {"type": "array", "items": {"$ref": "#/components/schemas/FinancePayableCardPurchase"}}, "canCorrect": {"type": "boolean"}, "locale": {"type": "string"}}}}}},
+          "200": {"description": "Card, corrections, payments, statements, and authorized purchase history", "content": {"application/json": {"schema": {"type": "object", "required": ["card", "corrections", "payments", "statements", "canCorrect", "canPay", "canConfirmStatement", "locale"], "properties": {"card": {"$ref": "#/components/schemas/FinanceCard"}, "corrections": {"type": "array", "items": {"$ref": "#/components/schemas/FinanceCardCorrection"}}, "payments": {"type":"array","items":{"$ref":"#/components/schemas/FinanceCardPayment"}}, "statements": {"type":"array","items":{"$ref":"#/components/schemas/FinanceCardStatement"}}, "cardPurchases": {"type": "array", "items": {"$ref": "#/components/schemas/FinancePayableCardPurchase"}}, "canCorrect": {"type": "boolean"}, "canPay": {"type": "boolean", "description": "Card update access; account access is checked on submission."}, "canConfirmStatement": {"type": "boolean", "description": "Card update access; adjustment-specific access is checked on submission."}, "locale": {"type": "string"}}}}}},
           "401": {"$ref": "#/components/responses/Problem"},
           "403": {"$ref": "#/components/responses/Problem"},
           "404": {"$ref": "#/components/responses/Problem"},
           "500": {"$ref": "#/components/responses/Problem"}
         },
         "security": [{"ServiceCredential": [], "SessionCookie": []}]
+      }
+    },
+    "/workspaces/{workspaceId}/finance/cards/{cardId}/payments/preview": {
+      "post": {
+        "operationId": "previewFinanceCardPayment",
+        "parameters": [{"in":"path","name":"workspaceId","required":true,"schema":{"type":"integer"}},{"in":"path","name":"cardId","required":true,"schema":{"type":"string"}},{"in":"header","name":"Origin","required":true,"schema":{"type":"string"}},{"in":"header","name":"X-CSRF-Token","required":true,"schema":{"type":"string"}}],
+        "requestBody": {"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/FinanceCardPaymentRequest"}}}},
+        "responses": {"200":{"description":"Payment preview","content":{"application/json":{"schema":{"$ref":"#/components/schemas/FinanceCardPaymentPreview"}}}},"400":{"$ref":"#/components/responses/Problem"},"401":{"$ref":"#/components/responses/Problem"},"403":{"$ref":"#/components/responses/Problem"},"404":{"$ref":"#/components/responses/Problem"},"409":{"$ref":"#/components/responses/Problem"},"422":{"$ref":"#/components/responses/Problem"},"500":{"$ref":"#/components/responses/Problem"}},
+        "security": [{"ServiceCredential":[],"SessionCookie":[]}]
+      }
+    },
+    "/workspaces/{workspaceId}/finance/cards/{cardId}/payments": {
+      "post": {
+        "operationId": "payFinanceCard",
+        "parameters": [{"in":"path","name":"workspaceId","required":true,"schema":{"type":"integer"}},{"in":"path","name":"cardId","required":true,"schema":{"type":"string"}},{"in":"header","name":"Origin","required":true,"schema":{"type":"string"}},{"in":"header","name":"X-CSRF-Token","required":true,"schema":{"type":"string"}}],
+        "requestBody": {"required":true,"content":{"application/json":{"schema":{"allOf":[{"$ref":"#/components/schemas/FinanceCardPaymentRequest"},{"type":"object","required":["expectedAccountBalanceMinor","expectedAccountRevision"]}]}}}},
+        "responses": {"200":{"description":"Payment committed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/FinanceCardPaymentPreview"}}}},"400":{"$ref":"#/components/responses/Problem"},"401":{"$ref":"#/components/responses/Problem"},"403":{"$ref":"#/components/responses/Problem"},"404":{"$ref":"#/components/responses/Problem"},"409":{"$ref":"#/components/responses/Problem"},"422":{"$ref":"#/components/responses/Problem"},"500":{"$ref":"#/components/responses/Problem"}},
+        "security": [{"ServiceCredential":[],"SessionCookie":[]}]
+      }
+    },
+    "/workspaces/{workspaceId}/finance/cards/{cardId}/statements/preview": {
+      "post": {
+        "operationId": "previewFinanceCardStatement",
+        "parameters": [{"in":"path","name":"workspaceId","required":true,"schema":{"type":"integer"}},{"in":"path","name":"cardId","required":true,"schema":{"type":"string"}},{"in":"header","name":"Origin","required":true,"schema":{"type":"string"}},{"in":"header","name":"X-CSRF-Token","required":true,"schema":{"type":"string"}}],
+        "requestBody": {"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/FinanceCardStatementRequest"}}}},
+        "responses": {"200":{"description":"Statement preview","content":{"application/json":{"schema":{"$ref":"#/components/schemas/FinanceCardStatementPreview"}}}},"400":{"$ref":"#/components/responses/Problem"},"401":{"$ref":"#/components/responses/Problem"},"403":{"$ref":"#/components/responses/Problem"},"404":{"$ref":"#/components/responses/Problem"},"409":{"$ref":"#/components/responses/Problem"},"422":{"$ref":"#/components/responses/Problem"},"500":{"$ref":"#/components/responses/Problem"}},
+        "security": [{"ServiceCredential":[],"SessionCookie":[]}]
+      }
+    },
+    "/workspaces/{workspaceId}/finance/cards/{cardId}/statements": {
+      "post": {
+        "operationId": "confirmFinanceCardStatement",
+        "parameters": [{"in":"path","name":"workspaceId","required":true,"schema":{"type":"integer"}},{"in":"path","name":"cardId","required":true,"schema":{"type":"string"}},{"in":"header","name":"Origin","required":true,"schema":{"type":"string"}},{"in":"header","name":"X-CSRF-Token","required":true,"schema":{"type":"string"}}],
+        "requestBody": {"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/FinanceCardStatementRequest"}}}},
+        "responses": {"200":{"description":"Statement confirmed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/FinanceCardStatementPreview"}}}},"400":{"$ref":"#/components/responses/Problem"},"401":{"$ref":"#/components/responses/Problem"},"403":{"$ref":"#/components/responses/Problem"},"404":{"$ref":"#/components/responses/Problem"},"409":{"$ref":"#/components/responses/Problem"},"422":{"$ref":"#/components/responses/Problem"},"500":{"$ref":"#/components/responses/Problem"}},
+        "security": [{"ServiceCredential":[],"SessionCookie":[]}]
       }
     },
     "/workspaces/{workspaceId}/finance/cards/{cardId}/corrections/preview": {

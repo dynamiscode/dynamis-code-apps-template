@@ -198,8 +198,21 @@ func TestCardOpeningAndCorrections(t *testing.T) {
 	if _, err := s.Create(ctx, writer, owner.WorkspaceID, CreateInput{Name: "Bank", Currency: "USD", OpeningAmount: "1.00", Locale: "en", OpeningOn: "2020-01-01", OpeningReference: "Opening", OperationKey: "writer-bank"}); err != nil {
 		t.Fatalf("existing finance writer denied: %v", err)
 	}
-	if _, err := s.ListCards(ctx, writer, owner.WorkspaceID); !errors.Is(err, identity.ErrForbidden) {
+	writerCards, err := s.ListCards(ctx, writer, owner.WorkspaceID)
+	if err != nil {
 		t.Fatalf("finance writer card read: %v", err)
+	}
+	found := false
+	for _, item := range writerCards {
+		if item.ID == card.ID && item.CurrentLiabilityMinor == 1000 {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("finance writer missing visible card: %+v", writerCards)
+	}
+	if visible, _, err := s.GetCard(ctx, writer, owner.WorkspaceID, card.ID); err != nil || visible.CurrentLiabilityMinor != 1000 {
+		t.Fatalf("finance writer card detail: %+v %v", visible, err)
 	}
 	if _, err := s.CreateCard(ctx, writer, owner.WorkspaceID, in); !errors.Is(err, identity.ErrForbidden) {
 		t.Fatalf("finance writer card create: %v", err)
@@ -220,5 +233,19 @@ func TestCardOpeningAndCorrections(t *testing.T) {
 	}
 	if err := tx.Rollback(); err != nil {
 		t.Fatal(err)
+	}
+	noCardToken, err := auth.CreateAPIToken(ctx, actor, "currency only", []identity.Permission{"currencies:read"}, nil, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	noCardActor, err := auth.AuthenticateAPIToken(ctx, noCardToken.Secret, "currencies:read", identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ListCards(ctx, noCardActor, owner.WorkspaceID); !errors.Is(err, identity.ErrForbidden) {
+		t.Fatalf("card list without read scope: %v", err)
+	}
+	if hidden, _, err := s.GetCard(ctx, noCardActor, owner.WorkspaceID, card.ID); !errors.Is(err, identity.ErrForbidden) || hidden.ID != 0 || hidden.CurrentLiabilityMinor != 0 {
+		t.Fatalf("card detail without read scope: %+v %v", hidden, err)
 	}
 }
