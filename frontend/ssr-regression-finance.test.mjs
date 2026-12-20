@@ -1479,9 +1479,11 @@ for (const app of ['root', 'generated-finance']) {
   test(`SSR card payable purchase ${app}`, { timeout: 900_000 }, async () => {
     const proxyPort = await port()
     const denySupplier = { value: false }
-    const proxy = receivableProxy(proxyPort, { value: false }, denySupplier)
+    const dropCardCredit = { value: false }
+    const proxy = receivableProxy(proxyPort, { value: false }, denySupplier, { value: '' }, dropCardCredit)
     await new Promise(resolve => proxy.server.listen(proxyPort, '127.0.0.1', resolve))
     try {
+      let backendURL
       await appFixture(app, false, async (origin, db) => {
         const workspace = workspaceId(db)
         run(db, `INSERT INTO transactions_expense_categories(workspace_id,name) VALUES (?,'Card supplies')`, workspace)
@@ -1632,6 +1634,62 @@ for (const app of ['root', 'generated-finance']) {
           assert.equal(await page.getByRole('link', { name: 'Supplier bill', exact: true }).getAttribute('href'), `${new URL(bill).pathname}?positionAsOf=2020-01-31`, 'card purchase does not link to the bill with preserved context')
           assert.equal(get(db, `SELECT COUNT(*) AS count FROM finance_account_movements WHERE workspace_id=?`, workspace).count, 0, 'card purchase moved a bank account')
 
+          await go(page, `${bill}?positionAsOf=2020-01-31`)
+          await page.getByRole('button', { name: 'Record card purchase' }).click()
+          await wait(page, `document.body.textContent.includes('Record card purchase') && document.querySelector('select[name="cardId"]')`, 'second purchase form missing')
+          await page.locator('select[name="cardId"]').selectOption({ label: 'Purchase card · USD' })
+          await page.locator('input[name="amount"]').fill('12.00')
+          await page.locator('input[name="reference"]').fill('receipt-card-2')
+          await page.locator('input[name="effectiveOn"]').fill('2020-01-02')
+          await page.locator('input[name="reason"]').fill('Second historical purchase')
+          await page.locator('button[value="review"]').click()
+          await wait(page, `document.body.textContent.includes('Review before confirming') && document.body.textContent.includes('receipt-card-2')`, 'second purchase review missing')
+          await page.locator('button[value="confirm"]').click()
+          await wait(page, `document.body.textContent.includes('Saved.') && document.body.textContent.includes('receipt-card-2')`, 'second card purchase was not recorded')
+          const billID = new URL(bill).pathname.split('/').pop()
+          const purchase2ID = get(db, `SELECT id FROM finance_card_payable_purchases WHERE workspace_id=? AND reference=?`, workspace, 'receipt-card-2').id
+          await page.locator(`#purchase-${purchase2ID} form:has(input[name="kind"][value="cardPurchaseCredit"]) button[value="start"]`).click()
+          await wait(page, `document.body.textContent.includes('Record supplier credit') && document.querySelector('input[name="amount"]')`, 'second card credit form missing')
+          await page.locator('input[name="amount"]').fill('4.00')
+          await page.locator('input[name="reference"]').fill('CN-card-stale')
+          await page.locator('input[name="effectiveOn"]').fill('2020-01-03')
+          await page.locator('input[name="reason"]').fill('Historical supplier credit')
+          await page.locator('button[value="review"]').click()
+          await wait(page, `document.body.textContent.includes('Review before confirming') && document.body.textContent.includes('CN-card-stale')`, 'stale card credit review missing')
+          const expectedCreditableMinor = await page.locator('input[name="expectedCreditableMinor"]').inputValue()
+          const expectedCardRevision = Number(await page.locator('input[name="expectedCardRevision"]').inputValue())
+          const concurrentCardCredit = await privateApi(context, origin, backendURL, workspace, `/finance/payables/${billID}/card-purchases/${purchase2ID}/credits`, 'POST', { amount: '2.00', effectiveOn: '2020-01-03', reference: 'CN-card-concurrent', reason: 'Concurrent supplier credit', operationKey: 'card-credit-concurrent', expectedCreditableMinor, expectedCardRevision })
+          assert.equal(concurrentCardCredit.status, 201, concurrentCardCredit.text)
+          await page.locator('button[value="confirm"]').click()
+          await wait(page, `document.body.textContent.includes('prior credits changed') && document.querySelector('input[name="reference"]')?.value === 'CN-card-stale' && document.querySelector('input[name="amount"]')?.value === '4.00'`, 'stale card credit did not preserve draft')
+          assert.equal(await page.locator('button[value="confirm"]').count(), 0, 'stale card credit allowed confirmation')
+          assert.equal(get(db, `SELECT COUNT(*) AS count FROM finance_card_payable_credits WHERE workspace_id=? AND reference=?`, workspace, 'CN-card-stale').count, 0, 'stale card credit was recorded before recovery')
+          await page.locator('button[value="review"]').click()
+          await wait(page, `document.body.textContent.includes('Review before confirming') && document.body.textContent.includes('Remaining creditable before') && document.body.textContent.includes('10.00 USD') && document.body.textContent.includes('6.00 USD')`, 'stale card credit recovery did not use refreshed balance')
+          await page.locator('button[value="confirm"]').click()
+          await wait(page, `document.body.textContent.includes('Supplier credit recorded against the card purchase') && document.body.textContent.includes('CN-card-stale') && document.body.textContent.includes('6.00 USD')`, 'stale card credit was not applied after recovery')
+          assert.equal(get(db, `SELECT COUNT(*) AS count FROM finance_card_payable_credits WHERE workspace_id=? AND purchase_id=?`, workspace, purchase2ID).count, 2, 'stale recovery count mismatch')
+
+          await page.locator('form:has(input[name="kind"][value="cardPurchaseCredit"]) button[value="start"]').click()
+          await wait(page, `document.body.textContent.includes('Record supplier credit') && document.querySelector('input[name="amount"]')`, 'retry card credit form missing')
+          await page.locator('input[name="amount"]').fill('3.00')
+          await page.locator('input[name="reference"]').fill('CN-card-retry')
+          await page.locator('input[name="effectiveOn"]').fill('2020-01-04')
+          await page.locator('input[name="reason"]').fill('Historical supplier credit')
+          await page.locator('button[value="review"]').click()
+          await wait(page, `document.body.textContent.includes('Review before confirming') && document.body.textContent.includes('CN-card-retry')`, 'retry card credit review missing')
+          dropCardCredit.value = true
+          await page.locator('button[value="confirm"]').click()
+          await wait(page, `document.body.textContent.includes('Result unknown') && document.body.textContent.includes('Retry the same request')`, 'unknown card credit result did not show retry state')
+          assert.equal(await page.locator('input[name="reference"]:not([type="hidden"])').count(), 0, 'unknown card credit result offered an editable draft')
+          assert.equal(await page.locator('input[name="reference"]').inputValue(), 'CN-card-retry', 'unknown card credit result lost reference')
+          assert.equal(get(db, `SELECT COUNT(*) AS count FROM finance_card_payable_credits WHERE workspace_id=? AND reference=?`, workspace, 'CN-card-retry').count, 1, 'unknown card credit result did not reach backend')
+          await page.locator('button[name="step"][value="confirm"]').focus()
+          await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.keyboard.press('Enter')])
+          await wait(page, `document.body.textContent.includes('Supplier credit recorded against the card purchase') && document.body.textContent.includes('CN-card-retry') && document.body.textContent.includes('3.00 USD')`, 'unknown card credit retry did not finish')
+          assert.equal(get(db, `SELECT COUNT(*) AS count FROM finance_card_payable_credits WHERE workspace_id=? AND purchase_id=?`, workspace, purchase2ID).count, 3, 'unknown card credit retry duplicated or dropped a credit')
+          assert.equal(get(db, `SELECT COUNT(*) AS count FROM finance_account_movements WHERE workspace_id=?`, workspace).count, 0, 'card credit recovery moved a bank account')
+
           await signIn(memberPage, origin, member)
           await nativeMode(memberContext, memberPage, 'no-javascript', origin)
           await go(memberPage, bill)
@@ -1647,7 +1705,7 @@ for (const app of ['root', 'generated-finance']) {
           await memberContext.close()
           await context.close()
         }
-      }, true, { wrapBackend: backend => { proxy.setTarget(backend); return proxy.url } })
+      }, true, { wrapBackend: backend => { backendURL = backend; proxy.setTarget(backend); return proxy.url } })
     } finally {
       await proxy.close()
     }
