@@ -170,7 +170,7 @@ func (s *Service) Obligations(ctx context.Context, actor identity.Principal, wor
 					return ObligationsReport{}, ErrPositionUnresolved
 				}
 				var dueOn string
-				if e = tx.QueryRowContext(ctx, `SELECT due_on FROM finance_payables WHERE workspace_id=$1 AND id=$2`, workspace, id).Scan(&dueOn); e != nil {
+				if e = tx.QueryRowContext(ctx, `SELECT v.due_on FROM finance_payables p JOIN finance_payable_revisions v ON v.workspace_id=p.workspace_id AND v.payable_id=p.id AND v.revision=(SELECT x.revision FROM finance_payable_revisions x WHERE x.workspace_id=p.workspace_id AND x.payable_id=p.id AND (x.revision=1 OR x.correction_on<=$3) ORDER BY CASE WHEN x.revision=1 THEN '' ELSE x.correction_on END DESC,x.revision DESC LIMIT 1) WHERE p.workspace_id=$1 AND p.id=$2`, workspace, id, cutoff).Scan(&dueOn); e != nil {
 					return ObligationsReport{}, e
 				}
 				status := "open"
@@ -251,6 +251,8 @@ func (s *Service) Obligations(ctx context.Context, actor identity.Principal, wor
 					return ObligationsReport{}, e
 				}
 				loans.Items = append(loans.Items, ObligationLoan{ID: source.ID, Counterparty: source.Name, EffectiveOn: source.Date, AmountMinor: outstanding, Status: "outstanding", LaterPayments: later})
+				// DCS-482 installment save records an audit row but no effective date or correction date.
+				// Historical cutoffs therefore use the current explicit installment schedule.
 				rows, e := tx.QueryContext(ctx, `SELECT id,due_on,principal_minor FROM finance_debt_installments WHERE workspace_id=$1 AND debt_id=$2 AND due_on>=$3 AND due_on<=$4 ORDER BY due_on,id`, workspace, id, cutoff, through)
 				if e != nil {
 					return ObligationsReport{}, e

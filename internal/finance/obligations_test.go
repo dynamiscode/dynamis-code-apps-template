@@ -260,6 +260,63 @@ func testObligations(t *testing.T, db *sql.DB, driver config.DatabaseDriver) {
 	if !foundPartial {
 		t.Fatalf("partial installment missing: %+v", partialUpcoming)
 	}
+
+	revisedBill, err := s.CreatePayable(ctx, actor, owner.WorkspaceID, PayableInput{SupplierID: supplier.ID, Amount: "60.00", Currency: "USD", Locale: "en", EffectiveOn: "2024-11-25", DueOn: "2024-12-01", Reason: "Revised due-date bill", CategoryID: category.ID.String(), OperationKey: "obligations-revised-due-bill"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	revisedBill, err = s.CorrectPayable(ctx, actor, owner.WorkspaceID, revisedBill.ID, PayableCorrection{Amount: "60.00", Currency: "USD", Locale: "en", EffectiveOn: "2024-11-25", DueOn: "2024-12-20", CorrectionOn: "2024-12-10", Reason: "Corrected due date", OperationKey: "obligations-revised-due-correction", CategoryID: category.ID.String(), ExpectedRevision: revisedBill.Revision})
+	if err != nil {
+		t.Fatal(err)
+	}
+	findBill := func(r ObligationsReport) ObligationBill {
+		t.Helper()
+		for _, item := range group(r.SupplierBills, "USD").Items {
+			if item.ID == fmt.Sprint(revisedBill.ID) {
+				return item
+			}
+		}
+		t.Fatalf("revised bill missing: %+v", r.SupplierBills)
+		return ObligationBill{}
+	}
+	beforeDueCorrection := report("2024-11-30")
+	billBefore := findBill(beforeDueCorrection)
+	if billBefore.DueOn != "2024-12-01" || billBefore.AmountMinor != 6000 || billBefore.Status != "open" {
+		t.Fatalf("earlier cutoff due date: %+v", billBefore)
+	}
+	foundRevisedUpcoming := false
+	for _, item := range upcomingGroup(beforeDueCorrection.Upcoming, "USD").Items {
+		if item.Kind == "supplier_bill" && item.SourceID == fmt.Sprint(revisedBill.ID) {
+			foundRevisedUpcoming = true
+			if item.DueOn != "2024-12-01" || item.ScheduledMinor != 6000 || item.PrincipalMinor != 6000 {
+				t.Fatalf("earlier cutoff upcoming due date: %+v", item)
+			}
+		}
+	}
+	if !foundRevisedUpcoming {
+		t.Fatalf("earlier cutoff upcoming missing revised bill: %+v", beforeDueCorrection.Upcoming)
+	}
+	afterDueCorrection := report("2024-12-10")
+	if got := findBill(afterDueCorrection); got.DueOn != "2024-12-20" || got.AmountMinor != 6000 {
+		t.Fatalf("correction effective at cutoff: %+v", got)
+	}
+	for _, g := range afterDueCorrection.Upcoming {
+		for _, item := range g.Items {
+			if item.Kind == "supplier_bill" && item.SourceID == fmt.Sprint(revisedBill.ID) {
+				t.Fatalf("revised bill due outside 7-day window: %+v", item)
+			}
+		}
+	}
+	windowEnd := report("2024-12-13")
+	foundRevisedWindow := false
+	for _, item := range upcomingGroup(windowEnd.Upcoming, "USD").Items {
+		if item.Kind == "supplier_bill" && item.SourceID == fmt.Sprint(revisedBill.ID) && item.DueOn == "2024-12-20" && item.ScheduledMinor == 6000 {
+			foundRevisedWindow = true
+		}
+	}
+	if !foundRevisedWindow {
+		t.Fatalf("revised bill due at inclusive window end missing: %+v", windowEnd.Upcoming)
+	}
 	if _, err = s.Obligations(ctx, actor, owner.WorkspaceID, "2024-02-30"); !errors.Is(err, ErrInvalidInput) {
 		t.Fatalf("invalid cutoff: %v", err)
 	}

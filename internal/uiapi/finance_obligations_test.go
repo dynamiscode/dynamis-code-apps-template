@@ -114,6 +114,7 @@ func testFinanceObligationsREST(t *testing.T, auth *identity.Service, db *sql.DB
 			ScheduledMinor string `json:"scheduledMinor"`
 			Items          []struct {
 				Kind           string `json:"kind"`
+				SourceID       string `json:"sourceId"`
 				DueOn          string `json:"dueOn"`
 				ScheduledMinor string `json:"scheduledMinor"`
 				PrincipalMinor string `json:"principalMinor"`
@@ -132,6 +133,38 @@ func testFinanceObligationsREST(t *testing.T, auth *identity.Service, db *sql.DB
 	response = get("2024-12-01", "service-secret", session.Secret)
 	if err = json.Unmarshal(response.Body.Bytes(), &report); response.Code != http.StatusOK || err != nil || len(report.SupplierBills) != 0 || len(report.Upcoming) != 0 {
 		t.Fatalf("later cutoff excludes paid bill: %d %s %v", response.Code, response.Body.String(), err)
+	}
+	revised, err := service.CreatePayable(ctx, actor, owner.WorkspaceID, finance.PayableInput{SupplierID: supplier.ID, Amount: "60.00", Currency: "USD", Locale: "en", EffectiveOn: "2024-11-25", DueOn: "2024-12-01", Reason: "Revised due date", CategoryID: category.ID.String(), OperationKey: "obligations-rest-revised-bill"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	revised, err = service.CorrectPayable(ctx, actor, owner.WorkspaceID, revised.ID, finance.PayableCorrection{Amount: "60.00", Currency: "USD", Locale: "en", EffectiveOn: "2024-11-25", DueOn: "2024-12-20", CorrectionOn: "2024-12-10", Reason: "Corrected due date", OperationKey: "obligations-rest-revised-correction", CategoryID: category.ID.String(), ExpectedRevision: revised.Revision})
+	if err != nil {
+		t.Fatal(err)
+	}
+	response = get("2024-11-30", "service-secret", session.Secret)
+	if err = json.Unmarshal(response.Body.Bytes(), &report); response.Code != http.StatusOK || err != nil || len(report.SupplierBills) != 1 || len(report.SupplierBills[0].Items) != 2 {
+		t.Fatalf("historical revised bill: %d %s %v", response.Code, response.Body.String(), err)
+	}
+	foundRevisedBill, foundRevisedUpcoming := false, false
+	for _, item := range report.SupplierBills[0].Items {
+		if item.ID == fmt.Sprint(revised.ID) && item.DueOn == "2024-12-01" && item.AmountMinor == "6000" {
+			foundRevisedBill = true
+		}
+	}
+	for _, group := range report.Upcoming {
+		for _, item := range group.Items {
+			if item.Kind == "supplier_bill" && item.SourceID == fmt.Sprint(revised.ID) && item.DueOn == "2024-12-01" && item.ScheduledMinor == "6000" {
+				foundRevisedUpcoming = true
+			}
+		}
+	}
+	if !foundRevisedBill || !foundRevisedUpcoming {
+		t.Fatalf("earlier cutoff ignored payable revision: %s", response.Body.String())
+	}
+	response = get("2024-12-10", "service-secret", session.Secret)
+	if err = json.Unmarshal(response.Body.Bytes(), &report); response.Code != http.StatusOK || err != nil || len(report.SupplierBills) != 1 || len(report.SupplierBills[0].Items) != 1 || report.SupplierBills[0].Items[0].DueOn != "2024-12-20" || len(report.Upcoming) != 0 {
+		t.Fatalf("correction at cutoff: %d %s %v", response.Code, response.Body.String(), err)
 	}
 	response = get("", "service-secret", session.Secret)
 	var defaulted struct {
