@@ -17,6 +17,7 @@ mock.module('./private-ui', () => ({
     calls.push(request)
     return status === 200 ? Response.json({ id: 'reservation-1' }) : Response.json({ code: 'group-session-full' }, { status })
   },
+  fetchAuthed: async () => { throw new Error('unexpected fetchAuthed call') },
 }))
 const { handleCustomerBooking } = await import('./customer-bookings')
 const request = () => new Request('https://example.test/my-bookings', {

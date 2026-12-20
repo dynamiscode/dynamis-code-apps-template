@@ -149,7 +149,7 @@ accessibility-smoke:
 browser-smoke: accessibility-smoke webmcp-smoke starter-webmcp-smoke browser-regression
 
 browser-regression:
-	cd frontend && node --test --test-concurrency=1 ssr-regression.test.mjs ssr-regression-clients.test.mjs ssr-regression-finance.test.mjs ssr-regression-platform.test.mjs
+	cd frontend && node --test --test-concurrency=1 ssr-regression.test.mjs ssr-regression-clients.test.mjs ssr-regression-finance.test.mjs ssr-regression-platform.test.mjs ssr-reconciliation-safety.test.mjs ssr-stripe-exceptions.test.mjs
 	cd frontend && bun test ./assistant-notes.integration.test.mjs
 
 browser-regression-file:
