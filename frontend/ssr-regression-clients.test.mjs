@@ -353,8 +353,8 @@ test('SSR inventory native journey', { timeout: 900_000 }, async () => {
   }, true)
 })
 
-test('SSR inventory sale receipt journey', { timeout: 900_000 }, async () => {
-  await appFixture('root', false, async (origin, dbPath) => {
+async function inventorySaleReceiptJourney(app, options = {}) {
+  await appFixture(app, false, async (origin, dbPath) => {
     const { workspace, entryID, entryKey, today, accountID } = withDb(dbPath, db => {
       const workspace = db.prepare(`SELECT wm.workspace_id AS id FROM workspace_members wm JOIN users u ON u.id = wm.user_id WHERE u.email = ?`).get(owner).id
       const ownerID = db.prepare(`SELECT id FROM users WHERE email = ?`).get(owner).id
@@ -426,7 +426,15 @@ test('SSR inventory sale receipt journey', { timeout: 900_000 }, async () => {
       await ownerContext.close()
       await readerContext.close()
     }
-  }, true)
+  }, true, options)
+}
+
+test('SSR inventory sale receipt journey', { timeout: 900_000 }, async () => {
+  await inventorySaleReceiptJourney('root')
+})
+
+test('SSR inventory sale receipt journey generated Finance+Inventory', { timeout: 900_000 }, async () => {
+  await inventorySaleReceiptJourney('generated-finance', { capabilities: 'Core,Identity,Agent,Clients,Catalog,Transactions,Files,Finance,Inventory' })
 })
 
 test('SSR onboarding scoped access', { timeout: 900_000 }, async () => {
