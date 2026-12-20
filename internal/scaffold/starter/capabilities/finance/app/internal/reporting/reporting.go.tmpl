@@ -130,7 +130,7 @@ func CSV(table Table) ([]byte, error) {
 // Text beginning with =, +, -, @, tab, or carriage return is prefixed with an
 // apostrophe, including text with leading spaces before one of those triggers.
 func EscapeFormula(value string) string {
-	trimmed := strings.TrimLeft(value, " \t")
+	trimmed := strings.TrimLeft(value, " ")
 	if trimmed == "" {
 		return value
 	}

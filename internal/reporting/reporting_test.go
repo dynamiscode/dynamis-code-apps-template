@@ -52,6 +52,25 @@ func TestCSVEscapesFormulaTextAndPreservesExactValues(t *testing.T) {
 	}
 }
 
+func TestEscapeFormulaLeadingWhitespaceAndControls(t *testing.T) {
+	cases := []struct{ input, want string }{
+		{"\tplain", "'\tplain"},
+		{" \tplain", "' \tplain"},
+		{"  =SUM(A1)", "'  =SUM(A1)"},
+		{" \t=1", "' \t=1"},
+		{"\rplain", "'\rplain"},
+		{" \rplain", "' \rplain"},
+		{"\t", "'\t"},
+		{" safe", " safe"},
+		{"   ", "   "},
+	}
+	for _, tc := range cases {
+		if got := EscapeFormula(tc.input); got != tc.want {
+			t.Fatalf("EscapeFormula(%q) = %q, want %q", tc.input, got, tc.want)
+		}
+	}
+}
+
 func TestCSVEnforcesRowAndByteLimitsWithoutPartialOutput(t *testing.T) {
 	columns := []Column{{Key: "value", Kind: Text}}
 	rows := make([][]string, MaxRows+1)

@@ -28,7 +28,11 @@ export const Route = createFileRoute('/workspaces/$workspaceId/finance/reports_/
           return new Response(response.body, { status: response.status, headers })
         }
         if (request.headers.get('sec-fetch-dest') === 'document') {
-          const failure = response.status === 401 ? 'signed-out' : response.status === 403 || response.status === 404 ? 'denied' : response.status === 409 ? 'limit' : response.status === 422 || response.status === 400 ? 'invalid' : 'unavailable'
+          let failure = response.status === 401 ? 'signed-out' : response.status === 403 || response.status === 404 ? 'denied' : response.status === 422 || response.status === 400 ? 'invalid' : response.status >= 500 ? 'unavailable' : 'unresolved'
+          if (response.status === 409) {
+            const problem = await response.clone().json().catch(() => null) as { code?: string } | null
+            failure = problem?.code === 'report-limit' ? 'limit' : problem?.code === 'report-unresolved' ? 'unresolved' : 'conflict'
+          }
           const back = new URLSearchParams(query)
           back.set('report', report)
           back.set('exportError', failure)

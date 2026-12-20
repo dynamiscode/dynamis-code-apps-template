@@ -108,8 +108,12 @@ func testFinanceReports(t *testing.T, db *sql.DB, driver config.DatabaseDriver) 
 		t.Fatalf("unsupported payable: %v", err)
 	}
 	var debtID int64
-	if err = db.QueryRowContext(ctx, `INSERT INTO finance_debts(workspace_id,counterparty,direction,principal_minor,currency,start_on,revision,operation_key,reason,created_by,created_at) VALUES($1,'Standalone lender','owe',500,'USD','2021-01-01',1,'report-debt','Loan',$2,'2021-01-01T00:00:00Z') RETURNING id`, f.workspace, f.actor.UserID).Scan(&debtID); err != nil {
+	if err = db.QueryRowContext(ctx, `INSERT INTO finance_debts(workspace_id,counterparty,direction,principal_minor,currency,start_on,revision,operation_key,reason,created_by,created_at) VALUES($1,'Standalone lender','owe',50000,'USD','2021-01-01',1,'report-debt','Loan',$2,'2021-01-01T00:00:00Z') RETURNING id`, f.workspace, f.actor.UserID).Scan(&debtID); err != nil {
 		t.Fatalf("insert debt: %v", err)
+	}
+	var installmentID int64
+	if err = db.QueryRowContext(ctx, `INSERT INTO finance_debt_installments(workspace_id,debt_id,due_on,principal_minor,revision) VALUES($1,$2,'2021-01-04',5000,1) RETURNING id`, f.workspace, debtID).Scan(&installmentID); err != nil {
+		t.Fatalf("insert installment: %v", err)
 	}
 
 	// Payments report: receipt, collection and reversal; the later settlement is not a second payment.
@@ -162,13 +166,18 @@ func testFinanceReports(t *testing.T, db *sql.DB, driver config.DatabaseDriver) 
 		t.Fatalf("expense scope = %q", unsupportedExpenses.Scope)
 	}
 
-	// Upcoming obligations include the bill due inside the seven-day window.
+	// Upcoming obligations include the bill and debt installment due inside the seven-day window.
 	upcoming, err := service.ReportView(ctx, f.actor, f.workspace, ReportUpcomingObligations, ReportRequest{Cutoff: "2021-01-01"})
-	if err != nil || len(upcoming.Rows) != 1 {
+	if err != nil || len(upcoming.Rows) != 2 {
 		t.Fatalf("upcoming obligations: %+v %v", upcoming, err)
 	}
-	if upcoming.Rows[0][0] != "2021-01-05" || upcoming.Rows[0][1] != "supplier_bill" || upcoming.Rows[0][8] != "12.50" || upcoming.Rows[0][9] != "12.50" || upcoming.Rows[0][2] != strconvFormat(supported.ID) {
-		t.Fatalf("upcoming row: %+v", upcoming.Rows[0])
+	upcomingBill := reportRowWith(upcoming.Rows, 1, "supplier_bill")
+	if upcomingBill == nil || upcomingBill[0] != "2021-01-05" || upcomingBill[8] != "12.50" || upcomingBill[9] != "12.50" || upcomingBill[2] != strconvFormat(supported.ID) {
+		t.Fatalf("upcoming bill row: %+v", upcomingBill)
+	}
+	upcomingInstallment := reportRowWith(upcoming.Rows, 1, "debt_installment")
+	if upcomingInstallment == nil || upcomingInstallment[0] != "2021-01-04" || upcomingInstallment[2] != strconvFormat(debtID) || upcomingInstallment[3] != "Standalone lender" || upcomingInstallment[6] != strconvFormat(installmentID) || upcomingInstallment[8] != "50.00" || upcomingInstallment[9] != "500.00" {
+		t.Fatalf("upcoming installment row: %+v", upcomingInstallment)
 	}
 
 	// Supplier bills contain both bills but no standalone debt.
@@ -242,6 +251,66 @@ func testFinanceReports(t *testing.T, db *sql.DB, driver config.DatabaseDriver) 
 	}
 	_ = unsupported
 	_ = debtID
+}
+
+func TestFinanceReportLimitAfterEligibilitySQLite(t *testing.T) {
+	ctx := context.Background()
+	db, err := database.Open(ctx, config.Database{Driver: config.SQLite, SQLitePath: ":memory:", MaxOpenConns: 1, MaxIdleConns: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err = database.Migrate(ctx, db, config.SQLite); err != nil {
+		t.Fatal(err)
+	}
+	testFinanceReportLimitAfterEligibility(t, db, config.SQLite)
+}
+
+func TestFinanceReportLimitAfterEligibilityPostgres(t *testing.T) {
+	testFinanceReportLimitAfterEligibility(t, testdb.Postgres(t), config.Postgres)
+}
+
+func testFinanceReportLimitAfterEligibility(t *testing.T, db *sql.DB, driver config.DatabaseDriver) {
+	t.Helper()
+	ctx := context.Background()
+	auth, err := identity.NewService(db, driver)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner, err := auth.BootstrapFirstOwner(ctx, identity.BootstrapInput{Email: "report-limit@example.com", Password: "long-enough-password", WorkspaceName: "Report limit"}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	actor, err := auth.Authorize(ctx, owner.UserID, owner.WorkspaceID, identity.ResourcesWrite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := NewService(db, auth)
+	supplier, err := service.CreateSupplier(ctx, actor, owner.WorkspaceID, SupplierInput{Name: "Limit supplier"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	category, err := transactions.NewService(db, auth).ChangeCategory(ctx, actor, owner.WorkspaceID, 0, "Limit supplies", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.ExecContext(ctx, `WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM seq WHERE n < 10001)
+		INSERT INTO finance_payables(workspace_id,supplier_id,category_id,amount_minor,currency,effective_on,due_on,canceled,revision,classification,created_by,created_at)
+		SELECT $1,$2,$3,100,'USD','2021-01-01','2021-02-01',FALSE,1,'',$4,'2021-01-01T00:00:00Z' FROM seq`, owner.WorkspaceID, supplier.ID, category.ID, actor.UserID); err != nil {
+		t.Fatalf("insert filtered payables: %v", err)
+	}
+	var supportedID int64
+	if err = db.QueryRowContext(ctx, `INSERT INTO finance_payables(workspace_id,supplier_id,category_id,amount_minor,currency,effective_on,due_on,canceled,revision,classification,created_by,created_at)
+		VALUES($1,$2,$3,100,'USD','2021-01-02','2021-02-02',FALSE,1,'fixed',$4,'2021-01-02T00:00:00Z') RETURNING id`, owner.WorkspaceID, supplier.ID, category.ID, actor.UserID).Scan(&supportedID); err != nil {
+		t.Fatalf("insert supported payable: %v", err)
+	}
+	supported, err := service.ReportView(ctx, actor, owner.WorkspaceID, ReportExpenses, ReportRequest{Support: "supported"})
+	if err != nil || len(supported.Rows) != 1 || supported.Rows[0][2] != strconvFormat(supportedID) || supported.Rows[0][9] != "1.00" {
+		t.Fatalf("supported row beyond filtered prefix: %+v %v", supported, err)
+	}
+	if _, err = service.ReportView(ctx, actor, owner.WorkspaceID, ReportExpenses, ReportRequest{}); !errors.Is(err, reporting.ErrTooManyRows) {
+		t.Fatalf("over-limit report error: %v", err)
+	}
 }
 
 func strconvFormat(value int64) string {

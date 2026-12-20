@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"example.com/dynamis-code/apps-template/internal/catalog"
+	"example.com/dynamis-code/apps-template/internal/currency"
 	"example.com/dynamis-code/apps-template/internal/finance"
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
@@ -49,6 +50,9 @@ func testCurrentInventoryReport(t *testing.T, db *sql.DB, driver config.Database
 		t.Fatal(err)
 	}
 	s := NewService(db, auth)
+	if err = currency.NewService(db, auth).SetCurrencies(ctx, actor, owner.WorkspaceID, []currency.Currency{{Code: "USD", Decimals: 2, Default: true}, {Code: "EUR", Decimals: 2}}); err != nil {
+		t.Fatal(err)
+	}
 	var entry catalog.EntryID
 	if err = db.QueryRowContext(ctx, `INSERT INTO catalog_entries(workspace_id,name) VALUES($1,'Report item') RETURNING id`, owner.WorkspaceID).Scan(&entry); err != nil {
 		t.Fatal(err)
@@ -72,23 +76,59 @@ func testCurrentInventoryReport(t *testing.T, db *sql.DB, driver config.Database
 	if _, err = s.Enable(ctx, actor, owner.WorkspaceID, uncosted, EnableInput{Unit: "units", Quantity: 2, EffectiveOn: "2020-01-01", OperationKey: "report-uncosted"}); err != nil {
 		t.Fatal(err)
 	}
+	var mixed catalog.EntryID
+	if err = db.QueryRowContext(ctx, `INSERT INTO catalog_entries(workspace_id,name) VALUES($1,'Mixed currency item') RETURNING id`, owner.WorkspaceID).Scan(&mixed); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.Enable(ctx, actor, owner.WorkspaceID, mixed, EnableInput{Unit: "units", Quantity: 5, EffectiveOn: "2020-01-01", OperationKey: "report-mixed"}); err != nil {
+		t.Fatal(err)
+	}
+	firstMixedSources := testCostSources(t, ctx, s, actor, owner.WorkspaceID, mixed, 2)
+	if _, err = s.RecordCostLot(ctx, actor, owner.WorkspaceID, mixed, CostLotInput{Quantity: 2, Sources: firstMixedSources, UnitCost: "2.00", Currency: "USD", Locale: "en", AcquiredOn: "2020-01-01", Reason: "invoice", Reference: "usd-lot", OperationKey: "report-mixed-usd", Attested: true, ExpectedRevision: 1}); err != nil {
+		t.Fatal(err)
+	}
+	secondMixedSources := testCostSources(t, ctx, s, actor, owner.WorkspaceID, mixed, 3)
+	if _, err = s.RecordCostLot(ctx, actor, owner.WorkspaceID, mixed, CostLotInput{Quantity: 3, Sources: secondMixedSources, UnitCost: "1.50", Currency: "EUR", Locale: "en", AcquiredOn: "2020-01-01", Reason: "invoice", Reference: "eur-lot", OperationKey: "report-mixed-eur", Attested: true, ExpectedRevision: 2}); err != nil {
+		t.Fatal(err)
+	}
 	table, err := s.CurrentInventoryReport(ctx, actor, owner.WorkspaceID, "name_asc")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if table.Title != "Current inventory" || table.Role != "owner" || len(table.Rows) != 2 || table.Rows[0][1] != "Report item" || table.Rows[1][1] != "Uncosted item" {
+	if table.Title != "Current inventory" || table.Role != "owner" || len(table.Rows) != 4 {
 		t.Fatalf("inventory report: %+v", table)
 	}
-	row := table.Rows[0]
+	rowsByName := func(name string) [][]string {
+		t.Helper()
+		var result [][]string
+		for _, candidate := range table.Rows {
+			if candidate[1] == name {
+				result = append(result, candidate)
+			}
+		}
+		return result
+	}
+	reportRows := rowsByName("Report item")
+	if len(reportRows) != 1 {
+		t.Fatalf("report item rows: %+v", reportRows)
+	}
+	row := reportRows[0]
 	if row[3] != "10" || row[4] != "10" || row[5] != "yes" || row[6] != "USD" || row[7] != "2.00" || row[8] != "20.00" || row[9] != "valued" || row[10] != "5.00" || row[11] != "fixed" || row[12] != "USD" || row[13] != "Standard" {
 		t.Fatalf("costed inventory row: %v", row)
 	}
-	uncostedRow := table.Rows[1]
-	if uncostedRow[3] != "2" || uncostedRow[7] != "" || uncostedRow[8] != "" || uncostedRow[9] != "unavailable" {
-		t.Fatalf("uncosted inventory row: %v", uncostedRow)
+	uncostedRows := rowsByName("Uncosted item")
+	if len(uncostedRows) != 1 || uncostedRows[0][3] != "2" || uncostedRows[0][7] != "" || uncostedRows[0][8] != "" || uncostedRows[0][9] != "unavailable" {
+		t.Fatalf("uncosted inventory row: %+v", uncostedRows)
+	}
+	mixedRows := rowsByName("Mixed currency item")
+	if len(mixedRows) != 2 {
+		t.Fatalf("mixed currency rows: %+v", mixedRows)
+	}
+	if mixedRows[0][6] != "EUR" || mixedRows[0][3] != "3" || mixedRows[0][7] != "1.50" || mixedRows[0][8] != "4.50" || mixedRows[1][6] != "USD" || mixedRows[1][3] != "2" || mixedRows[1][7] != "2.00" || mixedRows[1][8] != "4.00" {
+		t.Fatalf("mixed currency quantities or totals duplicated: %+v", mixedRows)
 	}
 	ordered, err := s.CurrentInventoryReport(ctx, actor, owner.WorkspaceID, "quantity_desc")
-	if err != nil || len(ordered.Rows) != 2 || ordered.Rows[0][1] != "Report item" {
+	if err != nil || len(ordered.Rows) != 4 || ordered.Rows[0][1] != "Report item" {
 		t.Fatalf("ordered inventory report: %+v %v", ordered, err)
 	}
 	if _, err = s.CurrentInventoryReport(ctx, actor, owner.WorkspaceID, "bogus"); !errors.Is(err, ErrInvalidInput) {

@@ -132,6 +132,9 @@ func testFinanceReportRESTAndCSV(t *testing.T, auth *identity.Service, db *sql.D
 	if response = financeReportGet(handler, base+"/supplier-bills", "wrong-secret", session.Secret); response.Code != http.StatusUnauthorized {
 		t.Fatalf("bad credential: %d %s", response.Code, response.Body.String())
 	}
+	if response = financeReportGet(handler, base+"/current-inventory", "service-secret", session.Secret); response.Code != http.StatusNotFound {
+		t.Fatalf("current inventory without Inventory composition: %d %s", response.Code, response.Body.String())
+	}
 	var deniedUser int64
 	if err = db.QueryRowContext(ctx, `INSERT INTO users(email,password_hash,created_at) SELECT 'report-rest-denied@example.com',password_hash,created_at FROM users WHERE id=$1 RETURNING id`, owner.UserID).Scan(&deniedUser); err != nil {
 		t.Fatal(err)

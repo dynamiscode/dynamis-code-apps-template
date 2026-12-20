@@ -27,19 +27,27 @@ type Search = z.infer<typeof searchSchema>
 type ReportKey = 'payments' | 'expenses' | 'upcoming-obligations' | 'supplier-bills' | 'ledger-movements' | 'cash-closing' | 'current-inventory'
 const REPORT_KEYS: Record<string, ReportKey> = {
   payments: 'payments', expenses: 'expenses', 'upcoming-obligations': 'upcoming-obligations', 'supplier-bills': 'supplier-bills',
-  'ledger-movements': 'ledger-movements', 'cash-closing': 'cash-closing', 'current-inventory': 'current-inventory',
-}
+  'ledger-movements': 'ledger-movements', 'cash-closing': 'cash-closing',
+{{if .Inventory}}  'current-inventory': 'current-inventory',
+{{end}}}
 const PAGE_SIZE = 50
 
 function reportQuery(search: Search, report: string, includePage = false): string {
   const params = new URLSearchParams()
-  const keys = ['from', 'to', 'cutoff', 'period', 'start', 'end', 'order'] as const
-  for (const key of keys) {
-    const value = search[key]
-    if (value) params.set(key, value)
+  if (['payments', 'expenses', 'supplier-bills', 'ledger-movements'].includes(report)) {
+    if (search.from) params.set('from', search.from)
+    if (search.to) params.set('to', search.to)
   }
-  if (search.accountId) params.set('accountId', search.accountId)
+  if (report === 'upcoming-obligations' && search.cutoff) params.set('cutoff', search.cutoff)
+  if (report === 'cash-closing') {
+    if (search.accountId) params.set('accountId', search.accountId)
+    if (search.period) params.set('period', search.period)
+    if (search.start) params.set('start', search.start)
+    if (search.end) params.set('end', search.end)
+  }
+  if (['payments', 'ledger-movements'].includes(report) && search.accountId) params.set('accountId', search.accountId)
   if (report === 'expenses' && search.support) params.set('support', search.support)
+  if (report !== 'cash-closing' && search.order) params.set('order', search.order)
   if (includePage && (search.page ?? 1) > 1) params.set('page', String(search.page))
   return params.toString()
 }
@@ -90,14 +98,17 @@ function ReportsPage() {
     { key: 'supplier-bills', report: 'supplier-bills', label: t('Supplier bills', 'Facturas de proveedores') },
     { key: 'ledger-movements', report: 'ledger-movements', label: t('Ledger movements', 'Movimientos del libro') },
     { key: 'cash-closing', report: 'cash-closing', label: t('Cash closing', 'Cierre de caja') },
-    { key: 'current-inventory', report: 'current-inventory', label: t('Current inventory', 'Existencias actuales') },
-  ]
+{{if .Inventory}}    { key: 'current-inventory', report: 'current-inventory', label: t('Current inventory', 'Existencias actuales') },
+{{end}}  ]
   const tabHref = (tab: typeof tabs[number]) => {
     const params = new URLSearchParams({ report: tab.report })
     if (tab.support) params.set('support', tab.support)
     return `${base}?${params}`
   }
-  const returnPath = `${base}?${new URLSearchParams({ report, ...(search.support ? { support: search.support } : {}), ...(reportQuery(search, report, true) ? Object.fromEntries(new URLSearchParams(reportQuery(search, report, true))) : {}) })}`
+  const returnParams = new URLSearchParams({ report })
+  if (report === 'expenses' && search.support) returnParams.set('support', search.support)
+  for (const [key, value] of new URLSearchParams(reportQuery(search, report, true))) returnParams.set(key, value)
+  const returnPath = `${base}?${returnParams}`
   const downloadQuery = new URLSearchParams(reportQuery(search, report, false))
   downloadQuery.set('report', report)
   const downloadHref = `/workspaces/${encodeURIComponent(workspaceId)}/finance/reports/download?${downloadQuery}`
@@ -105,6 +116,8 @@ function ReportsPage() {
   const exportMessage = exportError === 'denied' ? t('The CSV export is unavailable because access changed or the source records cannot be confirmed. No file was downloaded.', 'La descarga CSV no está disponible porque cambió el acceso o no se pueden confirmar los registros de origen. No se descargó ningún archivo.')
     : exportError === 'limit' ? t('The CSV export exceeds the 10,000-row or 10 MiB limit. Narrow the filters; no partial file was returned.', 'La descarga CSV supera el límite de 10.000 filas o 10 MiB. Acota los filtros; no se devolvió un archivo parcial.')
     : exportError === 'invalid' ? t('Check the report filters before downloading CSV.', 'Revisa los filtros del informe antes de descargar el CSV.')
+    : exportError === 'unresolved' ? t('The CSV export is unavailable until the report sources are resolved safely. No file was downloaded and no complete export is claimed.', 'La descarga CSV no está disponible hasta resolver los orígenes del informe de forma segura. No se descargó ningún archivo ni se afirma una exportación completa.')
+    : exportError === 'conflict' ? t('The CSV export is unavailable because the report conflicts with its source records. No file was downloaded and no complete export is claimed.', 'La descarga CSV no está disponible porque el informe entra en conflicto con sus registros de origen. No se descargó ningún archivo ni se afirma una exportación completa.')
     : exportError ? t('The CSV export failed. No file was downloaded and no complete export is claimed.', 'La descarga CSV falló. No se descargó ningún archivo ni se afirma una exportación completa.') : ''
   const accounts = 'accounts' in result ? result.accounts : []
   const failureMessage = result.status === 'denied' ? t('Access limited. This report is unavailable because current access to its source records cannot be confirmed.', 'Acceso limitado. Este informe no está disponible porque no se puede confirmar el acceso actual a sus registros de origen.')
@@ -119,7 +132,7 @@ function ReportsPage() {
   const pageHref = (next: number) => {
     const params = new URLSearchParams(reportQuery(search, report, false))
     params.set('report', report)
-    if (search.support) params.set('support', search.support)
+    if (report === 'expenses' && search.support) params.set('support', search.support)
     if (next > 1) params.set('page', String(next))
     return `${base}?${params}`
   }
@@ -145,7 +158,7 @@ function ReportsPage() {
     if (data.report === 'payments' && columnIndex === byKey.get('sourceId')) return `/workspaces/${encodeURIComponent(workspaceId)}/finance/receivables/${encodeURIComponent(value)}?${ret}`
     if (data.report === 'upcoming-obligations' && columnIndex === byKey.get('sourceId')) {
       const kind = get('kind')
-      const section = kind === 'card_statement' ? 'cards' : kind === 'loan_installment' ? 'debts' : 'payables'
+      const section = kind === 'card_statement' ? 'cards' : kind === 'debt_installment' ? 'debts' : 'payables'
       return `/workspaces/${encodeURIComponent(workspaceId)}/finance/${section}/${encodeURIComponent(value)}?${ret}`
     }
     if (data.report === 'supplier-bills' && columnIndex === byKey.get('sourceId')) return `/workspaces/${encodeURIComponent(workspaceId)}/finance/payables/${encodeURIComponent(value)}?${ret}`
@@ -174,7 +187,7 @@ function ReportsPage() {
     <form method="get" action={`/workspaces/${encodeURIComponent(workspaceId)}/finance/reports`} className="space-y-3">
       <input type="hidden" name="report" value={report} />
       <div className="flex flex-wrap items-end gap-3">
-        {report !== 'upcoming-obligations' && report !== 'current-inventory' && <>
+        {report !== 'upcoming-obligations' && report !== 'current-inventory' && report !== 'cash-closing' && <>
           <label className={formLabelClass}>{t('From date (inclusive)', 'Fecha inicial (inclusiva)')}<input className={field} type="date" name="from" defaultValue={search.from ?? ''} /></label>
           <label className={formLabelClass}>{t('To date (inclusive)', 'Fecha final (inclusiva)')}<input className={field} type="date" name="to" defaultValue={search.to ?? ''} /></label>
         </>}

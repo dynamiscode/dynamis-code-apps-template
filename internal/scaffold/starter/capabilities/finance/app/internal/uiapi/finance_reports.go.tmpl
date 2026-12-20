@@ -32,16 +32,16 @@ func (h *Handler) financeReportActor(w http.ResponseWriter, r *http.Request, wor
 }
 
 func (h *Handler) financeReportLoad(w http.ResponseWriter, r *http.Request, workspace identity.WorkspaceID, report string) (identity.Session, identity.Principal, reporting.Table, bool) {
+	if report == finance.ReportCurrentInventory && h.inventoryReports == nil {
+		writeProblem(w, http.StatusNotFound, "report-not-found", "The requested report is not available.", requestID(r))
+		return identity.Session{}, identity.Principal{}, reporting.Table{}, false
+	}
 	session, actor, ok := h.financeReportActor(w, r, workspace, report)
 	if !ok {
 		return identity.Session{}, identity.Principal{}, reporting.Table{}, false
 	}
 	query := r.URL.Query()
 	if report == finance.ReportCurrentInventory {
-		if h.inventoryReports == nil {
-			writeProblem(w, http.StatusNotFound, "report-not-found", "The requested report is not available.", requestID(r))
-			return identity.Session{}, identity.Principal{}, reporting.Table{}, false
-		}
 		table, err := h.inventoryReports.CurrentInventoryReport(r.Context(), actor, workspace, query.Get("order"))
 		if err != nil {
 			h.reportError(w, r, err)

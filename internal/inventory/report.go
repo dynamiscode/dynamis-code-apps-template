@@ -170,7 +170,7 @@ func (s *Service) CurrentInventoryReport(ctx context.Context, actor identity.Pri
 				unitCost = reporting.MinorDecimal(cost.unitCostMinor, scale)
 			}
 			totalCost := reporting.BigMinorDecimal(cost.totalMinor, scale)
-			allRows = append(allRows, []string{item.entryID.String(), item.name, item.unit, strconv.FormatInt(item.quantity, 10), thresholdText, lowStock, code, unitCost, totalCost, costStatus, price, priceMode, priceCurrency, priceVariant})
+			allRows = append(allRows, []string{item.entryID.String(), item.name, item.unit, strconv.FormatInt(cost.quantity, 10), thresholdText, lowStock, code, unitCost, totalCost, costStatus, price, priceMode, priceCurrency, priceVariant})
 		}
 	}
 	if len(allRows) > reporting.MaxRows {

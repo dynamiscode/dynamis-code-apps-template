@@ -2762,6 +2762,7 @@ function seedInventoryItem(dbPath, workspace, ownerID, { name, quantity, unitCos
 
 for (const fixture of [
   { app: 'root', options: {} },
+  { app: 'generated-finance', options: {} },
   { app: 'generated-inventory', options: { capabilities: 'Core,Identity,Agent,Clients,Catalog,Transactions,Files,Finance,Inventory' } },
 ]) {
   test(`SSR finance and inventory reports no-JS CSV parity ${fixture.app}`, { timeout: 900_000 }, async () => {
@@ -2769,13 +2770,32 @@ for (const fixture of [
     await appFixture(fixture.app, false, async (origin, db) => {
       const workspace = workspaceId(db)
       const ownerID = get(db, `SELECT id FROM users WHERE email=?`, owner).id
-      seedInventoryItem(db, workspace, ownerID, { name: '=Alpha stock', quantity: 4, unitCostMinor: 125, price: '3.00', effectiveOn: '2020-01-01', suffix: 'alpha' })
-      seedInventoryItem(db, workspace, ownerID, { name: 'Zulu stock', quantity: 10, unitCostMinor: 200, price: '5.00', effectiveOn: '2020-01-01', suffix: 'zulu' })
+      const hasInventory = fixture.app !== 'generated-finance'
+      if (hasInventory) {
+        seedInventoryItem(db, workspace, ownerID, { name: '=Alpha stock', quantity: 4, unitCostMinor: 125, price: '3.00', effectiveOn: '2020-01-01', suffix: 'alpha' })
+        seedInventoryItem(db, workspace, ownerID, { name: 'Zulu stock', quantity: 10, unitCostMinor: 200, price: '5.00', effectiveOn: '2020-01-01', suffix: 'zulu' })
+      }
       const [context, page] = await openPage(1280, 900)
       try {
         await signIn(page, origin)
         await nativeMode(context, page, 'no-javascript', origin)
         const base = `${origin}/workspaces/${workspace}/finance/reports`
+
+        await createAccount(page, origin, workspace, { name: 'Report bank', amount: '100.00', date: '2021-01-01' })
+        const accountId = new URL(page.url()).pathname.split('/').pop()
+        await go(page, `${base}?report=cash-closing&accountId=${accountId}&period=custom&start=2021-01-01&end=2021-01-02&from=1999-01-01&to=2099-12-31`)
+        await wait(page, `document.body.textContent.includes('Authorized rows: 5') && document.body.textContent.includes('Cash closing')`, 'cash closing report filters missing', 20000)
+        assert.equal(await page.locator('input[name="from"]').count(), 0, 'cash closing rendered ignored from filter')
+        assert.equal(await page.locator('input[name="to"]').count(), 0, 'cash closing rendered ignored to filter')
+        const closingScope = await page.locator('#report-scope').innerText()
+        assert.match(closingScope, /2021-01-01 to 2021-01-02/)
+        assert.doesNotMatch(closingScope, /1999|2099/)
+        const closingDownload = new URL(await page.getByRole('link', { name: 'Download CSV' }).getAttribute('href'), origin)
+        assert.equal(closingDownload.searchParams.get('from'), null)
+        assert.equal(closingDownload.searchParams.get('to'), null)
+        assert.equal(closingDownload.searchParams.get('period'), 'custom')
+        assert.equal(closingDownload.searchParams.get('start'), '2021-01-01')
+        assert.equal(closingDownload.searchParams.get('end'), '2021-01-02')
 
         const supplier = await privateApi(context, origin, backendURL, workspace, '/finance/suppliers', 'POST', { name: 'Report supplier' })
         assert.equal(supplier.status, 201, supplier.text)
@@ -2793,6 +2813,25 @@ for (const fixture of [
           billIDs.push(bill.json().id)
         }
         run(db, `UPDATE finance_payables SET classification='fixed',document_number='=SUM(A1)' WHERE workspace_id=? AND id=?`, workspace, billIDs[0])
+        const debt = await privateApi(context, origin, backendURL, workspace, '/finance/debts', 'POST', { counterparty: 'Report lender', direction: 'owe', principal: '1650.00', currency: 'USD', startOn: '2021-01-01', reason: 'Report loan', operationKey: 'report-browser-debt' })
+        assert.equal(debt.status, 201, debt.text)
+        const debtId = debt.json().id
+        const debtDetail = await privateApi(context, origin, backendURL, workspace, `/finance/debts/${debtId}`, 'GET')
+        assert.equal(debtDetail.status, 200, debtDetail.text)
+        const installment = await privateApi(context, origin, backendURL, workspace, `/finance/debts/${debtId}/installments`, 'POST', { dueOn: '2021-01-04', principal: '50.00', revision: debtDetail.json().debt.revision, operationKey: 'report-browser-installment' })
+        assert.equal(installment.status, 200, installment.text)
+
+        const debtReportURL = `${base}?report=upcoming-obligations&cutoff=2021-01-01`
+        await go(page, debtReportURL)
+        await wait(page, `document.body.textContent.includes('Report lender') && document.body.textContent.includes('Authorized rows: 1')`, 'upcoming debt installment report missing', 20000)
+        const debtRow = page.locator('table tbody tr', { hasText: 'Report lender' })
+        assert.equal(await debtRow.count(), 1)
+        const debtLink = debtRow.locator('a').first()
+        assert.equal(new URL(await debtLink.getAttribute('href'), origin).pathname, `/workspaces/${workspace}/finance/debts/${debtId}`)
+        await debtLink.click()
+        await wait(page, `document.body.textContent.includes('Back to report') && document.body.textContent.includes('Report lender')`, 'debt installment source navigation failed', 15000)
+        await page.getByRole('link', { name: 'Back to report' }).first().click()
+        await wait(page, `location.search.includes('report=upcoming-obligations') && document.body.textContent.includes('Report lender')`, 'debt installment report return failed', 15000)
 
         const supplierURL = `${base}?report=supplier-bills&from=2021-01-01&to=2021-12-31&order=effective_asc`
         await go(page, supplierURL)
@@ -2862,6 +2901,8 @@ for (const fixture of [
         await go(page, `${base}?report=supplier-bills&from=not-a-date`)
         await wait(page, `document.body.textContent.includes('Check the dates, account and ordering filters.')`, 'invalid report filter state missing', 15000)
         assert.equal(await page.getByRole('link', { name: 'Download CSV' }).count(), 0)
+        await go(page, `${base}?report=supplier-bills&exportError=unresolved`)
+        await wait(page, `document.body.textContent.includes('until the report sources are resolved safely') && !document.body.textContent.includes('exceeds the 10,000-row or 10 MiB limit')`, 'unresolved export message missing or falsely limited', 15000)
 
         const [memberContext, memberPage] = await openPage(1280, 900)
         try {
@@ -2874,6 +2915,16 @@ for (const fixture of [
           await assertNoOverflow(memberPage, 'denied report overflowed')
         } finally {
           await memberContext.close()
+        }
+
+        if (!hasInventory) {
+          await go(page, base)
+          await wait(page, `document.body.textContent.includes('Payments') && !document.body.textContent.includes('Current inventory')`, 'finance-only report exposed unavailable inventory tab', 15000)
+          assert.equal(await page.getByRole('link', { name: 'Current inventory' }).count(), 0)
+          await go(page, `${base}?report=current-inventory`)
+          await wait(page, `document.body.textContent.includes('Payments') && !document.body.textContent.includes('Current inventory')`, 'finance-only inventory route was not omitted cleanly', 15000)
+          assert.equal(await page.getByRole('link', { name: 'Current inventory' }).count(), 0)
+          return
         }
 
         const inventoryURL = `${base}?report=current-inventory&order=name_asc`

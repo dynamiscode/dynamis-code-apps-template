@@ -246,7 +246,7 @@ func (s *Service) paymentsReport(ctx context.Context, actor identity.Principal, 
 		JOIN transactions_entries e ON e.workspace_id=d.workspace_id AND e.id=d.transaction_id
 		JOIN finance_receivables r ON r.workspace_id=a.workspace_id AND r.id=a.receivable_id
 		WHERE a.workspace_id=$1 AND ($2='' OR a.effective_on>=$2) AND ($3='' OR a.effective_on<=$3) AND ($4=0 OR d.account_id=$4)
-		ORDER BY a.id LIMIT $5`, workspace, request.From, request.To, int64(request.AccountID), reporting.MaxRows+1)
+		ORDER BY a.id`, workspace, request.From, request.To, int64(request.AccountID))
 	if err != nil {
 		return reporting.Table{}, err
 	}
@@ -309,7 +309,7 @@ func (s *Service) paymentsReport(ctx context.Context, actor identity.Principal, 
 		JOIN finance_receivables r ON r.workspace_id=c.workspace_id AND r.id=c.receivable_id
 		LEFT JOIN finance_provider_settlements s ON s.workspace_id=c.workspace_id AND s.id=c.settlement_id
 		WHERE c.workspace_id=$1 AND ($2='' OR c.collected_on>=$2) AND ($3='' OR c.collected_on<=$3) AND ($4=0 OR s.account_id=$4)
-		ORDER BY c.id LIMIT $5`, workspace, request.From, request.To, int64(request.AccountID), reporting.MaxRows+1)
+		ORDER BY c.id`, workspace, request.From, request.To, int64(request.AccountID))
 	if err != nil {
 		return reporting.Table{}, err
 	}
@@ -379,7 +379,7 @@ func (s *Service) paymentsReport(ctx context.Context, actor identity.Principal, 
 		JOIN finance_receivables r ON r.workspace_id=c.workspace_id AND r.id=c.receivable_id
 		LEFT JOIN finance_provider_settlements s ON s.workspace_id=c.workspace_id AND s.id=c.settlement_id
 		WHERE f.workspace_id=$1 AND ($2='' OR f.effective_on>=$2) AND ($3='' OR f.effective_on<=$3) AND ($4=0 OR COALESCE(f.account_id,s.account_id)=$4)
-		ORDER BY f.id LIMIT $5`, workspace, request.From, request.To, int64(request.AccountID), reporting.MaxRows+1)
+		ORDER BY f.id`, workspace, request.From, request.To, int64(request.AccountID))
 	if err != nil {
 		return reporting.Table{}, err
 	}
@@ -596,7 +596,7 @@ func (s *Service) expensesReport(ctx context.Context, actor identity.Principal, 
 		id        int64
 		createdAt string
 	}
-	payableRows, err := tx.QueryContext(ctx, `SELECT id,created_at FROM finance_payables WHERE workspace_id=$1 ORDER BY id LIMIT $2`, workspace, reporting.MaxRows+1)
+	payableRows, err := tx.QueryContext(ctx, `SELECT id,created_at FROM finance_payables WHERE workspace_id=$1 ORDER BY id`, workspace)
 	if err != nil {
 		return reporting.Table{}, err
 	}
@@ -654,7 +654,7 @@ func (s *Service) expensesReport(ctx context.Context, actor identity.Principal, 
 		JOIN finance_provider_settlements s ON s.workspace_id=l.workspace_id AND s.id=l.settlement_id
 		LEFT JOIN transactions_expense_categories c ON c.workspace_id=l.workspace_id AND c.id=l.category_id
 		WHERE l.workspace_id=$1 AND l.kind='fee' AND ($2='' OR s.settled_on>=$2) AND ($3='' OR s.settled_on<=$3)
-		ORDER BY s.settled_on,l.id LIMIT $4`, workspace, request.From, request.To, reporting.MaxRows+1)
+		ORDER BY s.settled_on,l.id`, workspace, request.From, request.To)
 	if err != nil {
 		return reporting.Table{}, err
 	}
@@ -721,7 +721,7 @@ func (s *Service) expensesReport(ctx context.Context, actor identity.Principal, 
 			JOIN inventory_consumption_amounts a ON a.workspace_id=c.workspace_id AND a.consumption_id=c.id
 			LEFT JOIN transactions_expense_categories cat ON cat.workspace_id=c.workspace_id AND cat.id=c.category_id
 			WHERE c.workspace_id=$1 AND ($2='' OR c.effective_on>=$2) AND ($3='' OR c.effective_on<=$3)
-			ORDER BY c.effective_on,c.id,a.currency LIMIT $4`, workspace, request.From, request.To, reporting.MaxRows+1)
+			ORDER BY c.effective_on,c.id,a.currency`, workspace, request.From, request.To)
 		if e != nil {
 			return reporting.Table{}, e
 		}
@@ -772,7 +772,7 @@ func (s *Service) expensesReport(ctx context.Context, actor identity.Principal, 
 		JOIN finance_cards c ON c.workspace_id=a.workspace_id AND c.id=a.card_id
 		LEFT JOIN transactions_expense_categories cat ON cat.workspace_id=a.workspace_id AND cat.id=a.category_id
 		WHERE a.workspace_id=$1 AND a.adjustment_type IN ('interest','fee') AND ($2='' OR a.effective_on>=$2) AND ($3='' OR a.effective_on<=$3)
-		ORDER BY a.effective_on,a.id LIMIT $4`, workspace, request.From, request.To, reporting.MaxRows+1)
+		ORDER BY a.effective_on,a.id`, workspace, request.From, request.To)
 	if err != nil {
 		return reporting.Table{}, err
 	}
@@ -1040,7 +1040,7 @@ func (s *Service) supplierBillsReport(ctx context.Context, actor identity.Princi
 			return reporting.Table{}, err
 		}
 	}
-	payableRows, err := tx.QueryContext(ctx, `SELECT id,created_at FROM finance_payables WHERE workspace_id=$1 AND ($2='' OR effective_on>=$2) AND ($3='' OR effective_on<=$3) ORDER BY id LIMIT $4`, workspace, request.From, request.To, reporting.MaxRows+1)
+	payableRows, err := tx.QueryContext(ctx, `SELECT id,created_at FROM finance_payables WHERE workspace_id=$1 AND ($2='' OR effective_on>=$2) AND ($3='' OR effective_on<=$3) ORDER BY id`, workspace, request.From, request.To)
 	if err != nil {
 		return reporting.Table{}, err
 	}
@@ -1167,7 +1167,7 @@ func (s *Service) ledgerMovementsReport(ctx context.Context, actor identity.Prin
 		LEFT JOIN transactions_entries e ON e.workspace_id=d.workspace_id AND e.id=d.transaction_id
 		LEFT JOIN transactions_expense_categories c ON c.workspace_id=e.workspace_id AND c.id=e.category_id
 		WHERE m.workspace_id=$1 AND ($2=0 OR m.account_id=$2) AND ($3='' OR m.effective_on>=$3) AND ($4='' OR m.effective_on<=$4)
-		ORDER BY m.effective_on,m.id LIMIT $5`, workspace, int64(request.AccountID), request.From, request.To, reporting.MaxRows+1)
+		ORDER BY m.effective_on,m.id`, workspace, int64(request.AccountID), request.From, request.To)
 	if err != nil {
 		return reporting.Table{}, err
 	}
