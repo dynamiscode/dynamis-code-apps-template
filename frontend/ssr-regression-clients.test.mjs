@@ -680,6 +680,16 @@ test('generated action recovery respects system, light, and dark themes without 
         assert.equal(await page.locator('html').getAttribute('data-theme'), expected)
         assert.ok(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--shadcn-primary').trim()), `${saved} recovery lacks theme colors`)
       }
+      const unavailable = `${origin}/workspaces/${workspace}/engagements/${encodeKey('engagement', 999999)}`
+      const queueReturn = `/workspaces/${workspace}/engagements/actions?filter=today&owner=unassigned&category=actions&page=2`
+      await page.goto(`${unavailable}?returnTo=${encodeURIComponent(queueReturn)}`)
+      await wait(page, `document.body.innerText.includes('Engagement unavailable')`, 'generated denied detail unavailable')
+      const deniedBack = page.getByRole('link', { name: 'Back to action queue', exact: true })
+      await waitVisible(page, deniedBack)
+      assert.equal(await deniedBack.getAttribute('href'), queueReturn, 'generated denied detail lost queue return')
+      await page.goto(`${unavailable}?returnTo=${encodeURIComponent('//evil.example/')}`)
+      await wait(page, `document.body.innerText.includes('Engagement unavailable')`, 'generated denied detail unavailable')
+      assert.equal(await page.getByRole('link', { name: 'Back to action queue', exact: true }).count(), 0, 'generated denied detail accepted external returnTo')
     } finally {
       await context.close()
     }
@@ -854,6 +864,15 @@ test('due action returns to the filtered action queue and rejects external retur
       await page.goto(`${origin}${detailUrl.pathname}?returnTo=${encodeURIComponent('//evil.example/workspaces/1/engagements/actions')}`)
       await wait(page, `document.body.innerText.includes('Queue engagement 21')`, 'engagement detail unavailable')
       assert.equal(await page.getByRole('link', { name: 'Back to action queue', exact: true }).count(), 0, 'unsafe external returnTo was accepted')
+      const missing = `/workspaces/${workspace}/engagements/${encodeKey('engagement', 999999)}`
+      await page.goto(`${origin}${missing}?returnTo=${encodeURIComponent(queuePath)}`)
+      await wait(page, `document.body.innerText.includes('Engagement not found.')`, 'denied engagement detail unavailable')
+      const deniedBack = page.getByRole('link', { name: 'Back to action queue', exact: true })
+      await waitVisible(page, deniedBack)
+      assert.equal(await deniedBack.getAttribute('href'), queuePath, 'denied engagement detail lost queue return')
+      await page.goto(`${origin}${missing}?returnTo=${encodeURIComponent('//evil.example/workspaces/1/engagements/actions')}`)
+      await wait(page, `document.body.innerText.includes('Engagement not found.')`, 'denied engagement detail unavailable')
+      assert.equal(await page.getByRole('link', { name: 'Back to action queue', exact: true }).count(), 0, 'unsafe external returnTo was accepted on denied detail')
       await assertNoOverflow(page, 'due action queue return overflowed narrow viewport')
     } finally {
       await context.close()
