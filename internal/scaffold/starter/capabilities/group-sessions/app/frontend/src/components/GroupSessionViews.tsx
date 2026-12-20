@@ -1,5 +1,6 @@
 import { buttonVariants } from './ui/button'
 import { GroupAttendance } from './GroupAttendance'
+import { CheckInScanner } from './CheckInScanner'
 import { formatDateTimeMedium, useLabels, useLocale, withCommonLabels } from '../lib/locale'
 import type { WorkspaceSchedulingContext } from '../server/private-ui-types'
 import type { GroupRosterResult } from '../server/group-scheduling'
@@ -55,7 +56,7 @@ export function GroupSessionCreate({ base, csrf, zone, resource, entries }: Comm
   </div>
 }
 
-export function GroupSessionDetail({ base, csrf, zone, resource, booking, roster: data, canUpdate, canReserve, resources, clientSearch, clients }: Common & { booking: Booking; roster: GroupRosterResult; canUpdate: boolean; canReserve: boolean; resources: Resource[]; clientSearch: string; clients: WorkspaceClientsLoadResult | null }) {
+export function GroupSessionDetail({ base, csrf, zone, resource, booking, roster: data, canUpdate, canReserve, checkinEnabled, resources, clientSearch, clients }: Common & { booking: Booking; roster: GroupRosterResult; canUpdate: boolean; canReserve: boolean; checkinEnabled: boolean; resources: Resource[]; clientSearch: string; clients: WorkspaceClientsLoadResult | null }) {
   const labels = useLabels(LABELS)
   const locale = useLocale()
   const capacity = booking.capacity ?? 0
@@ -84,6 +85,7 @@ export function GroupSessionDetail({ base, csrf, zone, resource, booking, roster
         <button type="submit" className={buttonVariants({ className: 'min-h-11 w-fit' })}>{labels.reviewReserve}</button>
       </form> : clients?.status === 'ok' ? <p role="status">{labels.noClients}</p> : clients ? <p role="status">{labels.clientsUnavailable}</p> : null}
     </section> : null}
+    {checkinEnabled && canAttend && <CheckInScanner action={base} csrf={csrf} bookingId={booking.id} resourceId={resource.id} locale={locale} />}
     <h2 className="text-xl font-semibold">{labels.reservations}</h2>
     {data.status !== 'ok' ? <p role="status">{labels.unavailable}</p> : data.reservations.length === 0 ? <p>{labels.empty}</p> : <ul className="flex flex-col gap-4">{data.reservations.map((reservation, index) => <li key={`${reservation.id || reservation.clientId}-${index}`} className="rounded-md border border-border p-4">
       <p><a className="text-primary underline" href={`${workspaceBase}/clients/${encodeURIComponent(reservation.clientId)}`}>{reservation.clientName}</a> · {reservation.status === 'cancelled' ? labels.cancelled : reservation.status}</p>

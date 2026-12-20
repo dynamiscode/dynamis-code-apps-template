@@ -37,7 +37,7 @@ mock.module('./private-ui', () => { const mocked = {
     if (request.method === 'GET' && request.path.endsWith('/roster')) return Response.json(roster)
     if (request.method === 'GET') return Response.json(context)
     return postStatus === 200
-      ? Response.json({ ok: true })
+      ? Response.json(request.path.endsWith('/check-in/resolve') ? { reservationId: 'reservation-1' } : { ok: true })
       : Response.json({ code: problemCode }, { status: postStatus })
   },
   }
@@ -75,6 +75,25 @@ beforeEach(() => {
 })
 
 describe('native scheduling mutations', () => {
+  test('scanning selects a reservation but only confirmation records attendance', async () => {
+    context.canReadBookings = true
+    context.timeZone = 'UTC'
+    context.resources = [{ id: 'room', name: 'Room', bookings: [{ id: 'session', status: 'group', entryName: 'Class', startLabel: '10:00', endLabel: '11:00' }] }]
+    const fields = { booking_id: 'session', resource_id: 'room', code: 'opaque-code' }
+    const review = await submit({ ...fields, intent: 'group-check-in-resolve' })
+    const page = await review.text()
+    expect(review.status).toBe(200)
+    expect(page).toContain('Alex')
+    expect(page).toContain('Confirm attendance')
+    expect(posts().map((call) => call.path)).toEqual(['/_internal/ui/v1/workspaces/1/scheduling/group-sessions/session/check-in/resolve'])
+    const confirmation = await submit({ ...fields, intent: 'group-check-in-confirm' })
+    expect(confirmation.status).toBe(303)
+    expect(posts()[1].path).toEndWith('/check-in/confirm')
+    postStatus = 404
+    const rejected = await submit({ ...fields, intent: 'group-check-in-resolve' })
+    expect(rejected.status).toBe(404)
+    expect(await rejected.text()).not.toContain('Alex')
+  })
   test('reviews absence and corrections before saving, and recovers stale conflicts', async () => {
     context.canReadBookings = true
     context.timeZone = 'America/New_York'

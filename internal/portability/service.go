@@ -254,7 +254,7 @@ func (s *Service) Export(
 		FormatVersion: FormatVersion, ExportedAt: s.now().UTC(),
 		Members: []Member{}, AuditEvents: []AuditEvent{},
 		Excluded: []string{
-			"credentials", "sessions", "apiTokens", "externalIdentities",
+			"credentials", "sessions", "apiTokens", "externalIdentities", "reservationCheckinCodes",
 			"invitations", "oidcTransactions", "idempotencyRecords", "realtimeReplay",
 			"notifications", "notificationPreferences",
 			"webhooks", "webhookDeliveries", "backgroundJobs",

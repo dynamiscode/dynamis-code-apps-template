@@ -1,6 +1,7 @@
 import { createServerOnlyFn } from '@tanstack/react-start'
 import { getCookies } from '@tanstack/react-start/server'
 import { privateUIFetch, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { escapeHTML, hiddenField, localeFromHeader, retryPage } from './native-form'
 import type { WorkspaceSchedulingContext } from './private-ui-types'
 import { clearSessionCookies } from './session'
 import { formatDateTimeMedium } from '../lib/locale'
@@ -53,6 +54,38 @@ export const handleSchedulingCreate = createServerOnlyFn(async (request: Request
     let body: Record<string, unknown>
     const groupOperation = intent.replace('group-review-', 'group-')
     const isGroupReservation = ['group-reserve', 'group-cancel', 'group-move'].includes(groupOperation)
+    if (intent === 'group-check-in-resolve' || intent === 'group-check-in-confirm') {
+      const spanish = localeFromHeader(request) === 'es'
+      const t = (en: string, es: string) => spanish ? es : en
+      const back = `${base}?groupSession=${encodeURIComponent(bookingId)}`
+      const page = (status: number, message: string, content = '') => retryPage({ lang: spanish ? 'es' : 'en', title: t('Check-in', 'Registro de asistencia'), message: escapeHTML(message), content, backLink: { href: escapeHTML(back), label: t('Back to session roster', 'Volver a la lista de la sesión') }, status, headers })
+      if (!context.schedulingEnabled || !context.canReadBookings || !context.canUpdateBooking) return page(403, t('You do not have permission to record attendance.', 'No tienes permiso para registrar asistencia.'))
+      const sourceResource = context.resources.find((item) => item.id === resourceId && item.bookings.some((entry) => entry.id === bookingId && entry.status === 'group'))
+      const source = sourceResource?.bookings.find((entry) => entry.id === bookingId)
+      if (!sourceResource || !source || !value('code') || value('code').length > 4096) return page(404, t('This code is unavailable. Ask for a new code or use the roster.', 'Este código no está disponible. Pide un código nuevo o usa la lista.'))
+      try {
+        const operation = intent === 'group-check-in-resolve' ? 'resolve' : 'confirm'
+        const response = await privateUIFetch({ path: `${path}/group-sessions/${booking}/check-in/${operation}`, method: 'POST', session, csrf, origin: request.headers.get('origin') ?? undefined, requestId, body: JSON.stringify({ code: value('code') }) })
+        if (response.status === 401) { clearSessionCookies(); return redirect(`/login?return_to=${encodeURIComponent(base)}`) }
+        if (!response.ok) return page(response.status, t('This code is unavailable. Ask for a new code or use the roster.', 'Este código no está disponible. Pide un código nuevo o usa la lista.'))
+        if (operation === 'confirm') return redirect(`${back}&saved=1`)
+        const result = await response.json() as { reservationId?: unknown }
+        if (typeof result.reservationId !== 'string') return page(502, t('The reservation could not be selected.', 'No se pudo seleccionar la reserva.'))
+        const rosterResponse = await privateUIFetch({ path: `${path}/group-sessions/${booking}/roster`, method: 'GET', session, requestId })
+        if (rosterResponse.status === 401) { clearSessionCookies(); return redirect(`/login?return_to=${encodeURIComponent(base)}`) }
+        if (!rosterResponse.ok) return page(rosterResponse.status, t('The roster is unavailable.', 'La lista no está disponible.'))
+        const roster = await rosterResponse.json() as { canAttend: boolean; reservations: { id: string; clientName: string; status: string; attendance: string }[] }
+        const reservation = roster.reservations.find((item) => item.id === result.reservationId && item.status === 'confirmed' && !item.attendance)
+        if (!roster.canAttend || !reservation) return page(404, t('This code is unavailable. Ask for a new code or use the roster.', 'Este código no está disponible. Pide un código nuevo o usa la lista.'))
+        const fields = { csrf, intent: 'group-check-in-confirm', booking_id: bookingId, resource_id: resourceId, code: value('code') }
+        const hidden = Object.entries(fields).map(([name, current]) => hiddenField(name, current)).join('')
+        const rows = roster.reservations.map((item) => `<li>${item.id === reservation.id ? `<strong>${escapeHTML(t('Selected', 'Seleccionada'))}: ${escapeHTML(item.clientName)}</strong>` : escapeHTML(item.clientName)}</li>`).join('')
+        const content = `<p>${escapeHTML(t('Session', 'Sesión'))}: ${escapeHTML(source.entryName)} · ${escapeHTML(sourceResource.name)} · ${escapeHTML(source.startLabel)}–${escapeHTML(source.endLabel)} · ${escapeHTML(context.timeZone)}</p><h2>${escapeHTML(t('Session roster', 'Lista de la sesión'))}</h2><ul>${rows}</ul><p>${escapeHTML(t('Verify the person before confirming attendance. Scanning did not record attendance.', 'Verifica a la persona antes de confirmar la asistencia. El escaneo no registró asistencia.'))}</p><form method="post" action="${escapeHTML(base)}">${hidden}<button type="submit">${escapeHTML(t('Confirm attendance', 'Confirmar asistencia'))}</button></form>`
+        return page(200, '', content)
+      } catch {
+        return page(502, t('Check-in is unavailable. Try again or use the roster.', 'El registro no está disponible. Inténtalo de nuevo o usa la lista.'))
+      }
+    }
     const reviewGroup = async (status = 200, message = ''): Promise<Response> => {
       const spanish = request.headers.get('accept-language')?.toLowerCase().startsWith('es') ?? false
       const t = (en: string, es: string) => spanish ? es : en

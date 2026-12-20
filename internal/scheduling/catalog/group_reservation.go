@@ -424,7 +424,7 @@ func (s *Service) CancelGroupReservation(ctx context.Context, actor identity.Pri
 	})
 }
 
-func (s *Service) attendanceTransaction(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, booking BookingID, id GroupReservationID, status, reason, requestKey, expectedEventID string, correction bool) (GroupReservation, error) {
+func (s *Service) attendanceTransaction(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, booking BookingID, id GroupReservationID, status, reason, requestKey, expectedEventID string, correction bool, checkinCode string) (GroupReservation, error) {
 	if status != "attended" && status != "absent" {
 		return GroupReservation{}, ErrAttendanceInvalid
 	}
@@ -440,6 +440,12 @@ func (s *Service) attendanceTransaction(ctx context.Context, actor identity.Prin
 		plan, err := s.staffGroupPlanTx(ctx, tx, actor, workspace, "bookings:update")
 		if err != nil {
 			return GroupReservation{}, err
+		}
+		if checkinCode != "" {
+			id, err = s.checkinReservationTx(ctx, tx, workspace, booking, checkinCode, true)
+			if err != nil {
+				return GroupReservation{}, err
+			}
 		}
 		if correction {
 			current, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspace, "bookings:update")
@@ -541,11 +547,11 @@ func (s *Service) attendanceTransaction(ctx context.Context, actor identity.Prin
 }
 
 func (s *Service) RecordGroupAttendance(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, booking BookingID, id GroupReservationID, status, requestKey string) (GroupReservation, error) {
-	return s.attendanceTransaction(ctx, actor, workspace, booking, id, status, "", requestKey, "", false)
+	return s.attendanceTransaction(ctx, actor, workspace, booking, id, status, "", requestKey, "", false, "")
 }
 
 func (s *Service) CorrectGroupAttendance(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, booking BookingID, id GroupReservationID, status, reason, requestKey, expectedEventID string) (GroupReservation, error) {
-	return s.attendanceTransaction(ctx, actor, workspace, booking, id, status, reason, requestKey, expectedEventID, true)
+	return s.attendanceTransaction(ctx, actor, workspace, booking, id, status, reason, requestKey, expectedEventID, true, "")
 }
 
 func courtesyStatusWithoutSource(ctx context.Context, q queryRower, workspace identity.WorkspaceID, clientID clients.ClientID) (CourtesyStatus, error) {

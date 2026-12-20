@@ -123,6 +123,22 @@ func testGroupCourtesyHTTPJourney(t *testing.T, f schedulingFixture, driver conf
 	if err := json.Unmarshal(reserved.Body.Bytes(), &reservation); err != nil || reservation.CourtesyState != "held" {
 		t.Fatalf("reservation = %+v, %v", reservation, err)
 	}
+	codePath := fmt.Sprintf("%s/%s/check-in-code", reservePath, reservation.ID)
+	if rec := f.request(http.MethodPost, codePath, `{}`, customerSession.Secret, ""); rec.Code != http.StatusForbidden {
+		t.Fatalf("check-in issuance without CSRF = %d", rec.Code)
+	}
+	issued := f.request(http.MethodPost, codePath, `{}`, customerSession.Secret, customerSession.CSRFSecret)
+	var checkin struct {
+		Code string `json:"code"`
+	}
+	if issued.Code != http.StatusOK || issued.Header().Get("Cache-Control") != "private, no-store" || json.Unmarshal(issued.Body.Bytes(), &checkin) != nil || checkin.Code == "" {
+		t.Fatalf("check-in issuance = %d %s", issued.Code, issued.Body.String())
+	}
+	checkinBody := fmt.Sprintf(`{"code":%q}`, checkin.Code)
+	resolved := f.request(http.MethodPost, staffBase+"/check-in/resolve", checkinBody, f.secret, f.csrf)
+	if resolved.Code != http.StatusOK || !strings.Contains(resolved.Body.String(), `"reservationId":"`+reservation.ID+`"`) {
+		t.Fatalf("check-in resolve = %d %s", resolved.Code, resolved.Body.String())
+	}
 	if rec := f.request(http.MethodPost, reservePath, `{"courtesy":true,"idempotencyKey":"http-key-1"}`, customerSession.Secret, customerSession.CSRFSecret); rec.Code != http.StatusCreated || !strings.Contains(rec.Body.String(), reservation.ID) {
 		t.Fatalf("idempotent reserve = %d %s", rec.Code, rec.Body.String())
 	}
@@ -138,6 +154,9 @@ func testGroupCourtesyHTTPJourney(t *testing.T, f schedulingFixture, driver conf
 	cancelled := f.request(http.MethodPost, cancelPath, `{"idempotencyKey":"cancel-key"}`, customerSession.Secret, customerSession.CSRFSecret)
 	if cancelled.Code != http.StatusOK || !strings.Contains(cancelled.Body.String(), `"status":"cancelled"`) || !strings.Contains(cancelled.Body.String(), `"courtesyState":"released"`) {
 		t.Fatalf("cancel = %d %s", cancelled.Code, cancelled.Body.String())
+	}
+	if rec := f.request(http.MethodPost, staffBase+"/check-in/confirm", checkinBody, f.secret, f.csrf); rec.Code != http.StatusNotFound {
+		t.Fatalf("cancelled reservation check-in = %d %s", rec.Code, rec.Body.String())
 	}
 	if rec := f.request(http.MethodGet, customerBase+"/courtesy", "", customerSession.Secret, ""); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"status":"available"`) {
 		t.Fatalf("available after cancel = %d %s", rec.Code, rec.Body.String())
