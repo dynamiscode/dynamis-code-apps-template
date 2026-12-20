@@ -2,6 +2,7 @@ package uiapi
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -13,12 +14,28 @@ import (
 
 	"example.com/dynamis-code/apps-template/internal/finance"
 	"example.com/dynamis-code/apps-template/internal/identity"
+	"example.com/dynamis-code/apps-template/internal/platform/config"
+	"example.com/dynamis-code/apps-template/internal/platform/testdb"
 	"example.com/dynamis-code/apps-template/internal/transactions"
 )
 
 func TestFinanceComparisonREST(t *testing.T) {
-	ctx := context.Background()
 	auth, db := testIdentity(t)
+	testFinanceComparisonREST(t, auth, db)
+}
+
+func TestFinanceComparisonRESTPostgres(t *testing.T) {
+	db := testdb.Postgres(t)
+	auth, err := identity.NewService(db, config.Postgres)
+	if err != nil {
+		t.Fatal(err)
+	}
+	testFinanceComparisonREST(t, auth, db)
+}
+
+func testFinanceComparisonREST(t *testing.T, auth *identity.Service, db *sql.DB) {
+	t.Helper()
+	ctx := context.Background()
 	owner, err := auth.BootstrapFirstOwner(ctx, identity.BootstrapInput{Email: "comparison-rest@example.com", Password: "long-enough-password", WorkspaceName: "Comparison REST"}, identity.AuditContext{})
 	if err != nil {
 		t.Fatal(err)
