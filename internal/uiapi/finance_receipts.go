@@ -20,6 +20,8 @@ type receiptService interface {
 type receiptView struct {
 	ID            string  `json:"id"`
 	AccountID     string  `json:"accountId"`
+	TransactionID string  `json:"transactionId,omitempty"`
+	MovementID    string  `json:"movementId,omitempty"`
 	Amount        string  `json:"amount"`
 	AmountMinor   string  `json:"amountMinor"`
 	Currency      string  `json:"currency"`
@@ -69,7 +71,14 @@ func (h *Handler) receiptsContext(w http.ResponseWriter, r *http.Request) {
 			value := strconv.FormatInt(*v.CorrectionOf, 10)
 			correctionOf = &value
 		}
-		views = append(views, receiptView{strconv.FormatInt(v.ID, 10), v.AccountID.String(), transactions.FormatAmount(v.AmountMinor, v.Currency, locale), strconv.FormatInt(v.AmountMinor, 10), v.Currency, v.EffectiveOn, v.PaymentMethod, v.Reference, correctionOf, v.Reason, v.CreatedAt})
+		view := receiptView{ID: strconv.FormatInt(v.ID, 10), AccountID: v.AccountID.String(), Amount: transactions.FormatAmount(v.AmountMinor, v.Currency, locale), AmountMinor: strconv.FormatInt(v.AmountMinor, 10), Currency: v.Currency, EffectiveOn: v.EffectiveOn, PaymentMethod: v.PaymentMethod, Reference: v.Reference, CorrectionOf: correctionOf, Reason: v.Reason, CreatedAt: v.CreatedAt}
+		if v.TransactionID != 0 {
+			view.TransactionID = v.TransactionID.String()
+		}
+		if v.MovementID != 0 {
+			view.MovementID = v.MovementID.String()
+		}
+		views = append(views, view)
 	}
 	_, updateErr := h.identity.Authorize(r.Context(), session.UserID, workspace, "finance_accounts:update")
 	_, createErr := h.identity.Authorize(r.Context(), session.UserID, workspace, "transactions:create")

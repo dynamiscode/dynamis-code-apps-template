@@ -46,13 +46,15 @@ type PayableCorrection struct {
 }
 type PayablePaymentCorrection struct{ EffectiveOn, Reason, OperationKey, ExpectedOutstandingMinor, ExpectedAccountBalanceMinor, ExpectedAccountRevision string }
 type PayablePayment struct {
-	ID          int64     `json:"id"`
-	AccountID   AccountID `json:"accountId"`
-	AmountMinor int64     `json:"amountMinor,string"`
-	EffectiveOn string    `json:"effectiveOn"`
-	Corrected   bool      `json:"corrected"`
-	Reason      string    `json:"reason"`
-	CreatedAt   string    `json:"createdAt"`
+	ID            int64                `json:"id"`
+	AccountID     AccountID            `json:"accountId"`
+	TransactionID transactions.EntryID `json:"transactionId"`
+	MovementID    MovementID           `json:"movementId"`
+	AmountMinor   int64                `json:"amountMinor,string"`
+	EffectiveOn   string               `json:"effectiveOn"`
+	Corrected     bool                 `json:"corrected"`
+	Reason        string               `json:"reason"`
+	CreatedAt     string               `json:"createdAt"`
 }
 type PayableRevision struct {
 	Revision     int64   `json:"revision"`
@@ -927,14 +929,14 @@ func (s *Service) GetPayable(ctx context.Context, actor identity.Principal, work
 	if err = s.payableRelatedAccess(ctx, tx, actor, workspace, id); err != nil {
 		return Payable{}, nil, err
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT x.id,x.account_id,x.amount_minor,x.effective_on,EXISTS(SELECT 1 FROM finance_payable_payments c WHERE c.workspace_id=x.workspace_id AND c.correction_of=x.id),COALESCE((SELECT c.reason FROM finance_payable_payments c WHERE c.workspace_id=x.workspace_id AND c.correction_of=x.id),''),x.created_at FROM finance_payable_payments x WHERE x.workspace_id=$1 AND x.payable_id=$2 AND x.correction_of IS NULL ORDER BY x.id`, workspace, id)
+	rows, err := tx.QueryContext(ctx, `SELECT x.id,x.account_id,COALESCE(x.transaction_id,0),COALESCE(x.movement_id,0),x.amount_minor,x.effective_on,EXISTS(SELECT 1 FROM finance_payable_payments c WHERE c.workspace_id=x.workspace_id AND c.correction_of=x.id),COALESCE((SELECT c.reason FROM finance_payable_payments c WHERE c.workspace_id=x.workspace_id AND c.correction_of=x.id),''),x.created_at FROM finance_payable_payments x WHERE x.workspace_id=$1 AND x.payable_id=$2 AND x.correction_of IS NULL ORDER BY x.id`, workspace, id)
 	if err != nil {
 		return Payable{}, nil, err
 	}
 	out := []PayablePayment{}
 	for rows.Next() {
 		var v PayablePayment
-		if err = rows.Scan(&v.ID, &v.AccountID, &v.AmountMinor, &v.EffectiveOn, &v.Corrected, &v.Reason, &v.CreatedAt); err != nil {
+		if err = rows.Scan(&v.ID, &v.AccountID, &v.TransactionID, &v.MovementID, &v.AmountMinor, &v.EffectiveOn, &v.Corrected, &v.Reason, &v.CreatedAt); err != nil {
 			rows.Close()
 			return Payable{}, nil, err
 		}

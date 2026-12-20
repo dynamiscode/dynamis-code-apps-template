@@ -291,6 +291,10 @@ for (const app of ['root', 'generated-finance']) {
         await page.getByRole('button', { name: 'Retry the same submission' }).click()
         await wait(page, `document.body.textContent.includes('Collection refund recorded.')`, 'refund retry not acknowledged')
         assert.equal(get(db, `SELECT COUNT(*) AS n FROM finance_provider_refunds WHERE workspace_id=? AND reference='refund-journey-reversal'`, workspace).n, 1)
+        const refundedCollection = await page.locator('body').innerText()
+        assert.match(refundedCollection, /Reversals/)
+        assert.match(refundedCollection, /refund-journey-reversal/)
+        assert.match(refundedCollection, /A text reference does not verify the original document\./)
         await page.getByRole('button', { name: 'View refunds or record a refund' }).click()
         await wait(page, `document.body.textContent.includes('refund-journey-reversal')`, 'refund history missing')
         assert.match(await page.locator('body').innerText(), /35[.,]00/)
@@ -613,6 +617,19 @@ for (const app of ['root', 'generated-finance']) {
         await wait(page, `document.body.textContent.includes('Debt saved.')`, 'debt creation failed')
         const debtPath = new URL(page.url()).pathname
 
+        await go(page, `${base}/cards/new`)
+        await page.locator('#card-name').fill('Position card')
+        await page.locator('#card-currency').fill('USD')
+        await page.locator('#card-amount').fill('5.00')
+        await page.locator('#card-date').fill('2024-01-05')
+        await page.locator('#card-reference').fill('Position card reference')
+        await page.locator('#card-reason').fill('Historical opening')
+        await page.locator('input[name="attested"]').check()
+        await page.locator('button[value="review"]').click()
+        await page.locator('button[value="confirm"]').click()
+        await wait(page, `document.body.textContent.includes('Card saved.')`, 'card creation failed')
+        const cardPath = new URL(page.url()).pathname
+
         const asOf = '2024-02-01'
         const positionURL = `${base}/position?asOf=${asOf}`
         const sources = [
@@ -620,6 +637,7 @@ for (const app of ['root', 'generated-finance']) {
           { heading: 'Open receivables', name: 'Position client', detail: '2024-01-02', path: receivablePath },
           { heading: 'Open payables', name: 'Position supplier', detail: '2024-01-03', path: payablePath },
           { heading: 'Principal outstanding', name: 'Position supplier', detail: '2024-01-04', path: debtPath },
+          { heading: 'Card liabilities', name: 'Position card', detail: '2024-01-05', path: cardPath },
         ]
         for (const source of sources) {
           await go(page, positionURL)
@@ -631,10 +649,22 @@ for (const app of ['root', 'generated-finance']) {
           assert.equal(href.pathname, source.path, `${source.heading} links to the wrong record`)
           assert.equal(href.searchParams.get('positionAsOf'), asOf)
           await link.click()
+          if (source.heading === 'Card liabilities') {
+            const cardText = await page.locator('body').innerText()
+            assert.match(cardText, /No supporting document is linked\./)
+            assert.match(cardText, /A text reference does not verify the original document\./)
+            assert.match(cardText, /Position card reference/)
+          }
           await page.getByRole('link', { name: 'Back to financial position', exact: true }).click()
           assert.equal(new URL(page.url()).searchParams.get('asOf'), asOf, `${source.heading} return lost the report date`)
           assert.equal(await page.locator('input[name="asOf"]').inputValue(), asOf)
         }
+        const cardID = cardPath.split('/').pop()
+        run(db, `UPDATE finance_cards SET evidence_file_id = 99999999 WHERE id = ?`, Number(cardID))
+        await go(page, `${cardPath}?positionAsOf=${asOf}`)
+        await wait(page, `document.body.textContent.includes('The linked evidence file is no longer available.')`, 'unavailable evidence state missing')
+        assert.match(await page.locator('body').innerText(), /A text reference does not verify the original document\./)
+        assert.equal(await page.getByRole('link', { name: 'Back to financial position', exact: true }).getAttribute('href'), `${base}/position?asOf=${asOf}`)
 
         await signIn(reader, origin, member)
         await nativeMode(readerContext, reader, 'no-javascript', origin)
@@ -1490,7 +1520,7 @@ for (const app of ['root', 'generated-finance']) {
           await cardLink.click()
           await wait(page, `document.body.textContent.includes('30.00') && document.body.textContent.includes('Liability as of')`, 'card liability did not increase')
           assert.match(await page.locator('main').innerText(), /receipt-card-1/)
-          assert.equal(await page.getByRole('link', { name: 'Supplier bill', exact: true }).getAttribute('href'), new URL(bill).pathname, 'card purchase does not link to the bill')
+          assert.equal(await page.getByRole('link', { name: 'Supplier bill', exact: true }).getAttribute('href'), `${new URL(bill).pathname}?positionAsOf=2020-01-31`, 'card purchase does not link to the bill with preserved context')
           assert.equal(get(db, `SELECT COUNT(*) AS count FROM finance_account_movements WHERE workspace_id=?`, workspace).count, 0, 'card purchase moved a bank account')
           await signIn(memberPage, origin, member)
           await nativeMode(memberContext, memberPage, 'no-javascript', origin)

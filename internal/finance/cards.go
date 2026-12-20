@@ -20,6 +20,7 @@ type Card struct {
 	Name, Currency, OpeningOn, OpeningReference, OpeningReason, CreatedAt string
 	LiabilityAsOf                                                         string
 	OpeningAmountMinor, CurrentLiabilityMinor, Revision                   int64
+	EvidenceFileID                                                        int64
 	EvidenceAvailable                                                     *bool
 	CanUpdate                                                             bool
 }
@@ -196,6 +197,7 @@ func (s *Service) cardEvidenceStatus(ctx context.Context, tx *sql.Tx, actor iden
 
 func (s *Service) setCardEvidenceStatus(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspace identity.WorkspaceID, card *Card, fileID int64) error {
 	if fileID == 0 {
+		card.EvidenceFileID = 0
 		return nil
 	}
 	available, err := s.cardEvidenceStatus(ctx, tx, actor, workspace, fileID)
@@ -203,6 +205,11 @@ func (s *Service) setCardEvidenceStatus(ctx context.Context, tx *sql.Tx, actor i
 		return err
 	}
 	card.EvidenceAvailable = &available
+	if available {
+		card.EvidenceFileID = fileID
+	} else {
+		card.EvidenceFileID = 0
+	}
 	return nil
 }
 

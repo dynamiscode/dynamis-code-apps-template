@@ -22,11 +22,13 @@ func (s *Service) exportCards(ctx context.Context, tx *sql.Tx, actor identity.Pr
 		OpeningOn          string          `json:"openingOn"`
 		OpeningReference   string          `json:"openingReference"`
 		OpeningReason      string          `json:"openingReason"`
-		EvidenceFileID     *int64          `json:"evidenceFileId,omitempty"`
+		EvidenceFileID     string          `json:"evidenceFileId,omitempty"`
 		EvidenceAvailable  *bool           `json:"evidenceAvailable,omitempty"`
+		EvidenceFile       *EvidenceFile   `json:"evidenceFile,omitempty"`
 		CreatedBy          identity.UserID `json:"createdBy"`
 		CreatedAt          string          `json:"createdAt"`
 		Revision           int64           `json:"revision"`
+		evidenceKey        int64
 	}
 	type correctionExport struct {
 		ID          int64           `json:"id"`
@@ -50,7 +52,7 @@ func (s *Service) exportCards(ctx context.Context, tx *sql.Tx, actor identity.Pr
 			return nil, 0, err
 		}
 		if evidence.Valid {
-			card.EvidenceFileID = &evidence.Int64
+			card.evidenceKey = evidence.Int64
 		}
 		cards = append(cards, card)
 	}
@@ -66,14 +68,25 @@ func (s *Service) exportCards(ctx context.Context, tx *sql.Tx, actor identity.Pr
 		return nil, count, nil
 	}
 	for i := range cards {
-		if cards[i].EvidenceFileID != nil {
-			available, err := s.cardEvidenceStatus(ctx, tx, actor, workspace, *cards[i].EvidenceFileID)
+		if cards[i].evidenceKey == 0 {
+			continue
+		}
+		available, err := s.cardEvidenceStatus(ctx, tx, actor, workspace, cards[i].evidenceKey)
+		if err != nil {
+			return nil, 0, err
+		}
+		cards[i].EvidenceAvailable = &available
+		if available {
+			file, err := evidenceFileDetails(ctx, tx, workspace, cards[i].evidenceKey)
 			if err != nil {
 				return nil, 0, err
 			}
-			cards[i].EvidenceAvailable = &available
-			if !available {
-				cards[i].EvidenceFileID = nil
+			if file != nil {
+				cards[i].EvidenceFileID = file.ID
+				cards[i].EvidenceFile = file
+			} else {
+				unavailable := false
+				cards[i].EvidenceAvailable = &unavailable
 			}
 		}
 	}

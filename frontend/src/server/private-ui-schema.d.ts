@@ -5063,6 +5063,8 @@ export interface components {
             payments: {
                 id: string;
                 accountId: string;
+                transactionId?: string;
+                movementId?: string;
                 amount: string;
                 /** Format: date */
                 effectiveOn: string;
@@ -5121,6 +5123,8 @@ export interface components {
             currentLiability: string;
             /** Format: date */
             liabilityAsOf: string;
+            /** @description Public file ID when the evidence file is authorized and available; omitted otherwise. */
+            evidenceFileId?: string;
             evidenceAvailable?: boolean;
             createdAt: string;
             /** Format: int64 */
@@ -5197,6 +5201,7 @@ export interface components {
         FinanceCardPayment: {
             id: string;
             accountId: string;
+            movementId?: string;
             amount: string;
             currency: string;
             effectiveOn: string;
@@ -5251,6 +5256,36 @@ export interface components {
                 settlementId: string | null;
                 reconciliationRequired: boolean;
                 createdAt: string;
+                attestations?: {
+                    id: string;
+                    amount: string;
+                    currency: string;
+                    evidenceReference: string;
+                    reason: string;
+                    /** @description Public file ID only when authorized and ready. */
+                    fileId?: string;
+                    evidenceAvailable?: boolean;
+                    file?: {
+                        id?: string;
+                        originalName?: string;
+                        detectedMime?: string;
+                        /** Format: int64 */
+                        size?: number;
+                    };
+                    createdBy?: string;
+                    createdAt: string;
+                }[];
+                refunds?: {
+                    id: string;
+                    amount: string;
+                    currency: string;
+                    effectiveOn: string;
+                    reference: string;
+                    reason: string;
+                    accountId: string;
+                    movementId: string;
+                    createdAt: string;
+                }[];
             }[];
         };
         AccountContext: {
@@ -6595,6 +6630,8 @@ export interface components {
                 createdAt: string;
                 corrected: boolean;
                 description?: string;
+                counterparty?: string;
+                reference?: string;
                 reason?: string;
                 transactionId?: string;
                 settlementId?: string;
@@ -15647,6 +15684,8 @@ export interface operations {
                         receipts: {
                             id: string;
                             accountId: string;
+                            transactionId?: string;
+                            movementId?: string;
                             amount: string;
                             amountMinor: string;
                             currency: string;

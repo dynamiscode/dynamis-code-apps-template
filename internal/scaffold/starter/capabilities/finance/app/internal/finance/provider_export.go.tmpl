@@ -86,27 +86,21 @@ type providerRefundExport struct {
 	ReconciliationRequired bool            `json:"reconciliationRequired"`
 }
 
-type stripeEvidenceFileExport struct {
-	ID           int64   `json:"id,string"`
-	OriginalName string  `json:"originalName"`
-	DetectedMIME *string `json:"detectedMime,omitempty"`
-	Size         int64   `json:"size"`
-}
-
 type stripeCollectionAttestationExport struct {
-	ID                 int64                     `json:"id,string"`
-	CollectionID       int64                     `json:"collectionId,string"`
-	ReceivableID       ReceivableID              `json:"receivableId"`
-	AmountMinor        int64                     `json:"amountMinor,string"`
-	EvidenceReference  string                    `json:"evidenceReference"`
-	Reason             string                    `json:"reason"`
-	FileID             *int64                    `json:"fileId,string,omitempty"`
-	EvidenceAvailable  *bool                     `json:"evidenceAvailable,omitempty"`
-	File               *stripeEvidenceFileExport `json:"file,omitempty"`
-	ActorID            identity.UserID           `json:"actorId"`
-	CreatedAt          string                    `json:"createdAt"`
-	EvidenceEventRowID *int64                    `json:"evidenceEventRowId,string,omitempty"`
-	EvidenceEventID    *string                   `json:"evidenceEventId,omitempty"`
+	ID                 int64           `json:"id,string"`
+	CollectionID       int64           `json:"collectionId,string"`
+	ReceivableID       ReceivableID    `json:"receivableId"`
+	AmountMinor        int64           `json:"amountMinor,string"`
+	EvidenceReference  string          `json:"evidenceReference"`
+	Reason             string          `json:"reason"`
+	FileID             string          `json:"fileId,omitempty"`
+	EvidenceAvailable  *bool           `json:"evidenceAvailable,omitempty"`
+	File               *EvidenceFile   `json:"file,omitempty"`
+	ActorID            identity.UserID `json:"actorId"`
+	CreatedAt          string          `json:"createdAt"`
+	EvidenceEventRowID *int64          `json:"evidenceEventRowId,string,omitempty"`
+	EvidenceEventID    *string         `json:"evidenceEventId,omitempty"`
+	evidenceKey        int64
 }
 
 func (s *Service) exportProviderSettlements(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspace identity.WorkspaceID, limit int) (map[string]any, int, error) {
@@ -256,7 +250,7 @@ func (s *Service) exportProviderSettlements(ctx context.Context, tx *sql.Tx, act
 			return nil, 0, err
 		}
 		if file.Valid {
-			value.FileID = &file.Int64
+			value.evidenceKey = file.Int64
 		}
 		if watermark.Valid {
 			value.EvidenceEventRowID = &watermark.Int64
@@ -281,24 +275,24 @@ func (s *Service) exportProviderSettlements(ctx context.Context, tx *sql.Tx, act
 		if _, err := s.providerReceivable(ctx, tx, actor, workspace, attestations[i].ReceivableID); err != nil {
 			return nil, 0, err
 		}
-		if attestations[i].FileID != nil {
-			available, err := s.cardEvidenceStatus(ctx, tx, actor, workspace, *attestations[i].FileID)
+		if attestations[i].evidenceKey != 0 {
+			available, err := s.cardEvidenceStatus(ctx, tx, actor, workspace, attestations[i].evidenceKey)
 			if err != nil {
 				return nil, 0, err
 			}
 			attestations[i].EvidenceAvailable = &available
-			if !available {
-				attestations[i].FileID = nil
-			} else {
-				file := stripeEvidenceFileExport{ID: *attestations[i].FileID}
-				var mime sql.NullString
-				if err := tx.QueryRowContext(ctx, `SELECT original_name,detected_mime,size FROM files WHERE workspace_id=$1 AND id=$2 AND status='ready'`, workspace, file.ID).Scan(&file.OriginalName, &mime, &file.Size); err != nil {
+			if available {
+				file, err := evidenceFileDetails(ctx, tx, workspace, attestations[i].evidenceKey)
+				if err != nil {
 					return nil, 0, err
 				}
-				if mime.Valid {
-					file.DetectedMIME = &mime.String
+				if file != nil {
+					attestations[i].FileID = file.ID
+					attestations[i].File = file
+				} else {
+					unavailable := false
+					attestations[i].EvidenceAvailable = &unavailable
 				}
-				attestations[i].File = &file
 			}
 		}
 	}

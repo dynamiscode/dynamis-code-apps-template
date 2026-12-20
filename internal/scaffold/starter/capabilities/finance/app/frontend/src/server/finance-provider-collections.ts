@@ -3,7 +3,10 @@ import { getCookies } from '@tanstack/react-start/server'
 import { csrfCookieName, fetchAuthed, sessionCookieName } from './private-ui'
 import { SECURITY_HEADERS, checkOrigin, escapeHTML, getShellOrNull, hiddenField, parseWorkspaceParam, requireSessionRedirect } from './native-form'
 
-export type ProviderCollection = { id: string; receivableId: string; amount: string; amountMinor: string; inTransit?: string; inTransitMinor?: string; currency: string; collectedOn: string; provider: string; providerReference: string; providerAccount: string; providerEnvironment: string; providerObjectType: string; reason: string; settlementId: string | null; reconciliationRequired: boolean; createdAt: string }
+export type CollectionEvidenceFile = { id?: string; originalName?: string; detectedMime?: string | null; size?: number }
+export type CollectionAttestation = { id: string; amount: string; currency: string; evidenceReference: string; reason: string; fileId?: string; evidenceAvailable?: boolean; file?: CollectionEvidenceFile; createdBy?: string; createdAt: string }
+export type CollectionRefund = { id: string; amount: string; currency: string; effectiveOn: string; reference: string; reason: string; accountId: string; movementId: string; createdAt: string }
+export type ProviderCollection = { id: string; receivableId: string; amount: string; amountMinor: string; inTransit?: string; inTransitMinor?: string; currency: string; collectedOn: string; provider: string; providerReference: string; providerAccount: string; providerEnvironment: string; providerObjectType: string; reason: string; settlementId: string | null; reconciliationRequired: boolean; createdAt: string; attestations?: CollectionAttestation[]; refunds?: CollectionRefund[] }
 export type ProviderCollections = { collections: ProviderCollection[]; canIdentify: boolean; canSettle: boolean; canRefund: boolean; canAttest: boolean; nextCursor: string }
 export const providerPath = (workspace: number, id?: string) => `/_internal/ui/v1/workspaces/${workspace}/finance/${id ? `receivables/${encodeURIComponent(id)}/` : ''}provider-collections`
 

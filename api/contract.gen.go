@@ -9,7 +9,7 @@ type Operation struct {
 }
 
 const OpenAPIVersion = "3.1.0"
-const OpenAPISHA256 = "f846d8b692465ec19b5b661791989116993dd3de1d9a4eeacc45ba5a017462b4"
+const OpenAPISHA256 = "60dd0e769d6d4649e51a0149cc970fd66790a379490c374fa250dd74e79c6be1"
 
 var Operations = []Operation{
 	{Method: "GET", Path: "/api/openapi.json", ID: "getOpenAPI"},

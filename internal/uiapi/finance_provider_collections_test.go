@@ -14,6 +14,7 @@ import (
 	"example.com/dynamis-code/apps-template/internal/finance"
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
+	platformid "example.com/dynamis-code/apps-template/internal/platform/id"
 	"example.com/dynamis-code/apps-template/internal/platform/testdb"
 )
 
@@ -345,8 +346,13 @@ func testProviderCollectionAPIIsolationAndConflict(t *testing.T, auth *identity.
 	if err != nil {
 		t.Fatal(err)
 	}
+	var evidenceFileID int64
+	if err = db.QueryRowContext(ctx, `INSERT INTO files(workspace_id,owner_user_id,object_key,original_name,detected_mime,size,status,created_at,updated_at) VALUES($1,$2,'provider-api-evidence','evidence.txt','text/plain',9,'ready','2020-01-01','2020-01-01') RETURNING id`, owner.WorkspaceID, owner.UserID).Scan(&evidenceFileID); err != nil {
+		t.Fatal(err)
+	}
+	evidenceFileShort := platformid.EncodeKey(platformid.TypeFile, evidenceFileID)
 	attestPath := fmt.Sprintf("%s/provider-collections/%d/attestation", root, legacyID)
-	attestation := `{"amount":"10.00","currency":"USD","evidenceReference":"Statement","reason":"Reviewed","attested":true,"operationKey":"attest-api"}`
+	attestation := `{"amount":"10.00","currency":"USD","evidenceReference":"Statement","reason":"Reviewed","attested":true,"operationKey":"attest-api","fileId":"` + evidenceFileShort + `"}`
 	if r := send("POST", attestPath, attestation, session.Secret, ""); r.Code != http.StatusForbidden {
 		t.Fatalf("attestation without CSRF: %d %s", r.Code, r.Body.String())
 	}
@@ -359,5 +365,43 @@ func testProviderCollectionAPIIsolationAndConflict(t *testing.T, auth *identity.
 	}
 	if r := send("POST", attestPath, attestation, session.Secret, session.CSRFSecret); r.Code != http.StatusOK {
 		t.Fatalf("matching attestation: %d %s", r.Code, r.Body.String())
+	}
+	evidenceList := root + "/provider-collections?id=" + fmt.Sprint(legacyID)
+	var collectionView struct {
+		Collections []struct {
+			ID           string `json:"id"`
+			Attestations []struct {
+				EvidenceReference string `json:"evidenceReference"`
+				EvidenceAvailable *bool  `json:"evidenceAvailable"`
+				FileID            string `json:"fileId"`
+				File              *struct {
+					OriginalName string `json:"originalName"`
+					DetectedMIME string `json:"detectedMime"`
+					Size         int64  `json:"size"`
+				} `json:"file"`
+			} `json:"attestations"`
+		} `json:"collections"`
+	}
+	evidenceResponse := send("GET", evidenceList, "", session.Secret, "")
+	if evidenceResponse.Code != http.StatusOK {
+		t.Fatalf("authorized evidence list: %d %s", evidenceResponse.Code, evidenceResponse.Body.String())
+	}
+	if err = json.Unmarshal(evidenceResponse.Body.Bytes(), &collectionView); err != nil || len(collectionView.Collections) != 1 || len(collectionView.Collections[0].Attestations) != 1 || collectionView.Collections[0].Attestations[0].EvidenceReference != "Statement" || collectionView.Collections[0].Attestations[0].EvidenceAvailable == nil || !*collectionView.Collections[0].Attestations[0].EvidenceAvailable || collectionView.Collections[0].Attestations[0].FileID != evidenceFileShort || collectionView.Collections[0].Attestations[0].File == nil || collectionView.Collections[0].Attestations[0].File.OriginalName != "evidence.txt" || collectionView.Collections[0].Attestations[0].File.DetectedMIME != "text/plain" || collectionView.Collections[0].Attestations[0].File.Size != 9 {
+		t.Fatalf("authorized evidence metadata: %d %s %v", evidenceResponse.Code, evidenceResponse.Body.String(), err)
+	}
+	if _, err = db.ExecContext(ctx, `UPDATE files SET status='failed' WHERE workspace_id=$1 AND id=$2`, owner.WorkspaceID, evidenceFileID); err != nil {
+		t.Fatal(err)
+	}
+	unavailableResponse := send("GET", evidenceList, "", session.Secret, "")
+	if unavailableResponse.Code != http.StatusOK {
+		t.Fatalf("unavailable evidence list: %d %s", unavailableResponse.Code, unavailableResponse.Body.String())
+	}
+	body := unavailableResponse.Body.String()
+	if !strings.Contains(body, `"evidenceAvailable":false`) || strings.Contains(body, evidenceFileShort) || strings.Contains(body, "evidence.txt") {
+		t.Fatalf("unavailable evidence leaked metadata: %s", body)
+	}
+	otherEvidence := fmt.Sprintf("%s/workspaces/%d/finance/provider-collections?id=%d", prefix, other, legacyID)
+	if r := send("GET", otherEvidence, "", session.Secret, ""); r.Code != http.StatusNotFound && r.Code != http.StatusForbidden {
+		t.Fatalf("cross-workspace evidence list: %d %s", r.Code, r.Body.String())
 	}
 }

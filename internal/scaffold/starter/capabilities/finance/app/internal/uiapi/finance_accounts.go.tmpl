@@ -148,6 +148,8 @@ func (h *Handler) financeAccountDetail(w http.ResponseWriter, r *http.Request) {
 		Direction             string `json:"direction"`
 		TransactionID         string `json:"transactionId"`
 		Description           string `json:"description"`
+		Counterparty          string `json:"counterparty,omitempty"`
+		Reference             string `json:"reference,omitempty"`
 		CategoryID            string `json:"categoryId"`
 		Category              string `json:"category"`
 		Corrected             bool   `json:"corrected"`
@@ -188,7 +190,7 @@ func (h *Handler) financeAccountDetail(w http.ResponseWriter, r *http.Request) {
 		if m.SettlementID != nil {
 			settlementID = strconv.FormatInt(*m.SettlementID, 10)
 		}
-		history = append(history, movementView{ID: m.ID.String(), Date: m.EffectiveOn, Amount: transactions.FormatAmount(m.AmountMinor, account.Currency, locale), SourceType: m.SourceType, Direction: direction, TransactionID: transactionID, Description: m.Description, CategoryID: categoryID, Category: m.Category, Corrected: m.Corrected, Reason: m.Reason, OriginalMovementID: originalMovementID, TransferID: transferID, CounterpartAccountID: counterpartAccountID, CounterpartMovementID: counterpartMovementID, SettlementID: settlementID})
+		history = append(history, movementView{ID: m.ID.String(), Date: m.EffectiveOn, Amount: transactions.FormatAmount(m.AmountMinor, account.Currency, locale), SourceType: m.SourceType, Direction: direction, TransactionID: transactionID, Description: m.Description, Counterparty: m.Counterparty, Reference: m.Reference, CategoryID: categoryID, Category: m.Category, Corrected: m.Corrected, Reason: m.Reason, OriginalMovementID: originalMovementID, TransferID: transferID, CounterpartAccountID: counterpartAccountID, CounterpartMovementID: counterpartMovementID, SettlementID: settlementID})
 	}
 	_, updateErr := h.identity.Authorize(r.Context(), session.UserID, workspace, "finance_accounts:update")
 	_, createErr := h.identity.Authorize(r.Context(), session.UserID, workspace, "transactions:create")

@@ -136,17 +136,26 @@ func (h *Handler) payableDetail(w http.ResponseWriter, r *http.Request) {
 		creditHistory = append(creditHistory, creditView{strconv.FormatInt(v.ID, 10), v.Reference, strings.TrimPrefix(transactions.FormatAmount(v.AmountMinor, v.Currency, locale), v.Currency+" "), v.Currency, v.EffectiveOn, v.Status, v.CreatedAt, v.Corrected, v.CorrectionOn, v.CorrectionReason})
 	}
 	type paymentView struct {
-		ID          string `json:"id"`
-		AccountID   string `json:"accountId"`
-		Amount      string `json:"amount"`
-		EffectiveOn string `json:"effectiveOn"`
-		Corrected   bool   `json:"corrected"`
-		Reason      string `json:"reason"`
-		CreatedAt   string `json:"createdAt"`
+		ID            string `json:"id"`
+		AccountID     string `json:"accountId"`
+		TransactionID string `json:"transactionId,omitempty"`
+		MovementID    string `json:"movementId,omitempty"`
+		Amount        string `json:"amount"`
+		EffectiveOn   string `json:"effectiveOn"`
+		Corrected     bool   `json:"corrected"`
+		Reason        string `json:"reason"`
+		CreatedAt     string `json:"createdAt"`
 	}
 	history := make([]paymentView, 0, len(payments))
 	for _, v := range payments {
-		history = append(history, paymentView{strconv.FormatInt(v.ID, 10), v.AccountID.String(), strings.TrimPrefix(transactions.FormatAmount(v.AmountMinor, p.Currency, locale), p.Currency+" "), v.EffectiveOn, v.Corrected, v.Reason, v.CreatedAt})
+		view := paymentView{ID: strconv.FormatInt(v.ID, 10), AccountID: v.AccountID.String(), Amount: strings.TrimPrefix(transactions.FormatAmount(v.AmountMinor, p.Currency, locale), p.Currency+" "), EffectiveOn: v.EffectiveOn, Corrected: v.Corrected, Reason: v.Reason, CreatedAt: v.CreatedAt}
+		if v.TransactionID != 0 {
+			view.TransactionID = v.TransactionID.String()
+		}
+		if v.MovementID != 0 {
+			view.MovementID = v.MovementID.String()
+		}
+		history = append(history, view)
 	}
 	_, payErr := h.identity.Authorize(r.Context(), session.UserID, workspace, "payables:create")
 	_, accountErr := h.identity.Authorize(r.Context(), session.UserID, workspace, "finance_accounts:update")

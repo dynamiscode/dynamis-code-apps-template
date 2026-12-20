@@ -27,7 +27,7 @@ type CardPaymentPreview struct {
 }
 
 type CardPayment struct {
-	ID, AccountID, AmountMinor                          int64
+	ID, AccountID, AmountMinor, MovementID              int64
 	Currency, EffectiveOn, Reference, Reason, CreatedAt string
 }
 
@@ -96,14 +96,14 @@ func (s *Service) ListCardPayments(ctx context.Context, actor identity.Principal
 	if err := s.cardPaymentRelatedAccess(ctx, tx, actor, workspace, cardID); err != nil {
 		return nil, err
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT id,account_id,amount_minor,currency,effective_on,reference,reason,created_at FROM finance_card_payments WHERE workspace_id=$1 AND card_id=$2 ORDER BY effective_on,id`, workspace, cardID)
+	rows, err := tx.QueryContext(ctx, `SELECT p.id,p.account_id,p.amount_minor,p.currency,p.effective_on,p.reference,p.reason,p.created_at,COALESCE(m.id,0) FROM finance_card_payments p LEFT JOIN finance_account_movements m ON m.workspace_id=p.workspace_id AND m.account_id=p.account_id AND m.source_type='card_payment' AND m.source_id=CAST(p.id AS TEXT) WHERE p.workspace_id=$1 AND p.card_id=$2 ORDER BY p.effective_on,p.id`, workspace, cardID)
 	if err != nil {
 		return nil, err
 	}
 	payments := []CardPayment{}
 	for rows.Next() {
 		var p CardPayment
-		if err := rows.Scan(&p.ID, &p.AccountID, &p.AmountMinor, &p.Currency, &p.EffectiveOn, &p.Reference, &p.Reason, &p.CreatedAt); err != nil {
+		if err := rows.Scan(&p.ID, &p.AccountID, &p.AmountMinor, &p.Currency, &p.EffectiveOn, &p.Reference, &p.Reason, &p.CreatedAt, &p.MovementID); err != nil {
 			rows.Close()
 			return nil, err
 		}

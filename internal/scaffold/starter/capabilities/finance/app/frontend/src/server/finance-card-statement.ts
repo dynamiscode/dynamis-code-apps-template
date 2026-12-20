@@ -9,7 +9,8 @@ const statementPreview = z.object({ currency: z.string().min(1), statementOn: z.
 
 export const handleCardStatementForm = createServerOnlyFn(async (request: Request, workspace: string, cardId: string): Promise<Response> => {
   const workspaceId = parseWorkspaceParam(workspace, { safe: true })
-  const path = `/workspaces/${encodeURIComponent(workspace)}/finance/cards/${encodeURIComponent(cardId)}`
+  const positionAsOf = new URL(request.url).searchParams.get('positionAsOf')
+  const path = `/workspaces/${encodeURIComponent(workspace)}/finance/cards/${encodeURIComponent(cardId)}${positionAsOf ? `?${new URLSearchParams({ positionAsOf })}` : ''}`
   const headers = { ...SECURITY_HEADERS, 'Cache-Control': 'private, no-store' }
   const cookies = getCookies()
   const session = cookies[sessionCookieName]
@@ -94,7 +95,7 @@ export const handleCardStatementForm = createServerOnlyFn(async (request: Reques
       const response = await fetchAuthed(auth, { path: api, method: 'POST', csrf, body: JSON.stringify(body()) })
       if (response.status >= 500) return unknown()
       if (!response.ok) return edit(error(response.status), response.status)
-      return new Response(null, { status: 303, headers: { ...headers, Location: `${path}?saved=${payment ? 'payment' : 'statement'}` } })
+      return new Response(null, { status: 303, headers: { ...headers, Location: `${path}${positionAsOf ? '&' : '?'}saved=${payment ? 'payment' : 'statement'}` } })
     } catch { return unknown() }
   }
   if (value('step') !== 'review') return edit(t('Review your draft before confirming.', 'Revisa el borrador antes de confirmar.'), 400)

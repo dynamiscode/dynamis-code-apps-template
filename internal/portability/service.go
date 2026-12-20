@@ -31,6 +31,7 @@ type Export struct {
 	*ClientExport
 	AuditEvents []AuditEvent `json:"auditEvents"`
 	Excluded    []string     `json:"excluded"`
+	Warnings    []string     `json:"warnings"`
 }
 
 // ClientSource supplies the client section of an export. The Clients module
@@ -253,6 +254,7 @@ func (s *Service) Export(
 	result := Export{
 		FormatVersion: FormatVersion, ExportedAt: s.now().UTC(),
 		Members: []Member{}, AuditEvents: []AuditEvent{},
+		Warnings: []string{"File contents are excluded from this export. File-reference metadata may be included; back up files separately."},
 		Excluded: []string{
 			"credentials", "sessions", "apiTokens", "externalIdentities", "reservationCheckinCodes",
 			"invitations", "oidcTransactions", "idempotencyRecords", "realtimeReplay",

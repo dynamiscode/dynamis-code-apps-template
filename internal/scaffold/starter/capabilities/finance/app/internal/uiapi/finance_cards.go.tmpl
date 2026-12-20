@@ -7,6 +7,7 @@ import (
 
 	"{{.Module}}/internal/finance"
 	"{{.Module}}/internal/identity"
+	platformid "{{.Module}}/internal/platform/id"
 	"{{.Module}}/internal/transactions"
 )
 
@@ -34,13 +35,18 @@ type financeCardView struct {
 	LiabilityAsOf     string `json:"liabilityAsOf"`
 	OpeningReference  string `json:"openingReference"`
 	OpeningReason     string `json:"openingReason"`
+	EvidenceFileID    string `json:"evidenceFileId,omitempty"`
 	EvidenceAvailable *bool  `json:"evidenceAvailable,omitempty"`
 	CreatedAt         string `json:"createdAt"`
 	Revision          int64  `json:"revision"`
 }
 
 func cardView(card finance.Card, locale string) financeCardView {
-	return financeCardView{ID: strconv.FormatInt(card.ID, 10), Name: card.Name, Currency: card.Currency, OpeningOn: card.OpeningOn, OpeningAmount: transactions.FormatAmount(card.OpeningAmountMinor, card.Currency, locale), CurrentLiability: transactions.FormatAmount(card.CurrentLiabilityMinor, card.Currency, locale), LiabilityAsOf: card.LiabilityAsOf, OpeningReference: card.OpeningReference, OpeningReason: card.OpeningReason, EvidenceAvailable: card.EvidenceAvailable, CreatedAt: card.CreatedAt, Revision: card.Revision}
+	evidenceFileID := ""
+	if card.EvidenceFileID != 0 {
+		evidenceFileID = platformid.EncodeKey(platformid.TypeFile, card.EvidenceFileID)
+	}
+	return financeCardView{ID: strconv.FormatInt(card.ID, 10), Name: card.Name, Currency: card.Currency, OpeningOn: card.OpeningOn, OpeningAmount: transactions.FormatAmount(card.OpeningAmountMinor, card.Currency, locale), CurrentLiability: transactions.FormatAmount(card.CurrentLiabilityMinor, card.Currency, locale), LiabilityAsOf: card.LiabilityAsOf, OpeningReference: card.OpeningReference, OpeningReason: card.OpeningReason, EvidenceFileID: evidenceFileID, EvidenceAvailable: card.EvidenceAvailable, CreatedAt: card.CreatedAt, Revision: card.Revision}
 }
 
 func (h *Handler) financeCardsContext(w http.ResponseWriter, r *http.Request) {
@@ -113,7 +119,11 @@ func (h *Handler) financeCardDetail(w http.ResponseWriter, r *http.Request) {
 	}
 	paymentViews := make([]map[string]any, 0, len(payments))
 	for _, item := range payments {
-		paymentViews = append(paymentViews, map[string]any{"id": strconv.FormatInt(item.ID, 10), "accountId": finance.AccountID(item.AccountID).String(), "amount": transactions.FormatAmount(item.AmountMinor, item.Currency, locale), "currency": item.Currency, "effectiveOn": item.EffectiveOn, "reference": item.Reference, "reason": item.Reason, "createdAt": item.CreatedAt})
+		view := map[string]any{"id": strconv.FormatInt(item.ID, 10), "accountId": finance.AccountID(item.AccountID).String(), "amount": transactions.FormatAmount(item.AmountMinor, item.Currency, locale), "currency": item.Currency, "effectiveOn": item.EffectiveOn, "reference": item.Reference, "reason": item.Reason, "createdAt": item.CreatedAt}
+		if item.MovementID != 0 {
+			view["movementId"] = finance.MovementID(item.MovementID).String()
+		}
+		paymentViews = append(paymentViews, view)
 	}
 	statementViews := make([]map[string]any, 0, len(statements))
 	for _, item := range statements {

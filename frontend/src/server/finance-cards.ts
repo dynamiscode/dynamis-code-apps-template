@@ -6,9 +6,9 @@ import { clearSessionCookies } from './session'
 import { csrfCookieName, fetchAuthed, loadAuthedGet, sessionCookieName } from './private-ui'
 import { SECURITY_HEADERS, checkOrigin, escapeHTML, hiddenField, parseWorkspaceParam, requireSessionRedirect, retryPage } from './native-form'
 
-export type FinanceCard = { id: string; name: string; currency: string; openingOn: string; openingAmount: string; currentLiability: string; liabilityAsOf: string; openingReference: string; openingReason: string; createdAt: string; revision: number; evidenceAvailable?: boolean }
+export type FinanceCard = { id: string; name: string; currency: string; openingOn: string; openingAmount: string; currentLiability: string; liabilityAsOf: string; openingReference: string; openingReason: string; createdAt: string; revision: number; evidenceFileId?: string; evidenceAvailable?: boolean }
 type CardList = { cards: FinanceCard[]; canCreate: boolean; locale: string }
-type CardDetail = { card: FinanceCard; corrections: { id: string; amount: string; effectiveOn: string; reason: string; createdAt: string }[]; cardPurchases?: { id: string; payableId: string; reference: string; amount: string; currency: string; effectiveOn: string; corrected: boolean; correctionOn?: string; correctionReason?: string }[]; payments?: { id: string; accountId: string; amount: string; currency: string; effectiveOn: string; reference: string; reason: string; createdAt: string }[]; statements?: { id: string; statementOn: string; calculatedBalance: string; issuerBalance: string; difference: string; availableCredit: string; annualRate: string; minimumPayment: string | null; dueOn: string; reference: string; adjustmentType: string; categoryId: string; classification: string; reason: string; createdAt: string }[]; canCorrect: boolean; canPay: boolean; canConfirmStatement: boolean; locale: string }
+type CardDetail = { card: FinanceCard; corrections: { id: string; amount: string; effectiveOn: string; reason: string; createdAt: string }[]; cardPurchases?: { id: string; payableId: string; reference: string; amount: string; currency: string; effectiveOn: string; corrected: boolean; correctionOn?: string; correctionReason?: string }[]; payments?: { id: string; accountId: string; movementId?: string; amount: string; currency: string; effectiveOn: string; reference: string; reason: string; createdAt: string }[]; statements?: { id: string; statementOn: string; calculatedBalance: string; issuerBalance: string; difference: string; availableCredit: string; annualRate: string; minimumPayment: string | null; dueOn: string; reference: string; adjustmentType: string; categoryId: string; classification: string; reason: string; createdAt: string }[]; canCorrect: boolean; canPay: boolean; canConfirmStatement: boolean; locale: string }
 const base = (workspace: number) => `/_internal/ui/v1/workspaces/${workspace}/finance/cards`
 
 export const loadCardList = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
@@ -43,7 +43,9 @@ export const loadCardDetail = createServerFn({ method: 'GET' }).middleware([sess
 export const handleCardForm = createServerOnlyFn(async (request: Request, workspace: string, cardId?: string): Promise<Response> => {
   const workspaceId = parseWorkspaceParam(workspace, { safe: true })
   const listPath = `/workspaces/${encodeURIComponent(workspace)}/finance/cards`
-  const returnPath = cardId ? `${listPath}/${encodeURIComponent(cardId)}` : `${listPath}/new`
+  const positionAsOf = new URL(request.url).searchParams.get('positionAsOf')
+  const contextQuery = positionAsOf ? `?${new URLSearchParams({ positionAsOf })}` : ''
+  const returnPath = `${cardId ? `${listPath}/${encodeURIComponent(cardId)}` : `${listPath}/new`}${contextQuery}`
   const headers = { ...SECURITY_HEADERS, 'Cache-Control': 'private, no-store' }
   const cookies = getCookies()
   const session = cookies[sessionCookieName]
@@ -73,7 +75,7 @@ export const handleCardForm = createServerOnlyFn(async (request: Request, worksp
       if (response.ok) {
         const result: { id?: string } = await response.json()
         const destination = cardId || result.id
-        if (destination) return new Response(null, { status: 303, headers: { ...headers, Location: `${listPath}/${encodeURIComponent(destination)}?saved=1` } })
+        if (destination) return new Response(null, { status: 303, headers: { ...headers, Location: `${listPath}/${encodeURIComponent(destination)}${positionAsOf ? `?${new URLSearchParams({ positionAsOf, saved: '1' })}` : '?saved=1'}` } })
       }
       if (response.status >= 500 || response.ok) return page(t('Result unknown', 'Resultado desconocido'), `<p role="alert">${t('The result is unknown. Retry the same request to avoid a duplicate.', 'El resultado es desconocido. Reintenta la misma solicitud para evitar duplicados.')}</p><form method="post" action="${escapeHTML(returnPath)}">${hidden()}<button name="cardAction" value="confirm">${t('Retry same request', 'Reintentar la misma solicitud')}</button></form>`, 502)
       return edit(response.status === 409 ? t('The card changed or this request conflicts. Keep your draft and review the current card before retrying.', 'La tarjeta cambió o la solicitud entra en conflicto. Conserva el borrador y revisa la tarjeta actual antes de reintentar.') : response.status === 403 ? t('You do not have permission to save this card. Your draft is retained.', 'No tienes permiso para guardar esta tarjeta. Se conserva el borrador.') : response.status === 401 ? t('Your session ended. Keep your draft and sign in again before retrying.', 'Tu sesión terminó. Conserva el borrador e inicia sesión antes de reintentar.') : t('Check the amount, date and required details. Your draft is retained.', 'Revisa el importe, la fecha y los datos requeridos. Se conserva el borrador.'), response.status)
