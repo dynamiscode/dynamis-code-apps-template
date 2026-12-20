@@ -98,6 +98,7 @@ export function CatalogStock({ view, entryId, archived, csrf, locale, basePath, 
         return <li key={sale.id} id={`sale-${sale.id}`}>
           <p><time dateTime={sale.effectiveOn}>{sale.effectiveOn}</time> — {sale.quantity} {stock.unit} — {amount} {sale.currency}</p>
           <p>{sale.correctionOf ? (es ? 'Cancelación compensatoria' : 'Compensating cancellation') : corrected ? (es ? 'Cancelada' : 'Canceled') : (es ? 'Venta' : 'Sale')} · <a href={`#movement-${sale.movementId}`}>{es ? 'Ver movimiento' : 'View movement'}</a></p>
+          {sale.reason ? <p>{es ? 'Motivo' : 'Reason'}: {sale.reason}</p> : null}
           {view.saleHistory?.canCorrect && !sale.correctionOf && !corrected ? <form method="post" action={basePath}>{fields}<input type="hidden" name="saleId" value={sale.id} /><button name="action" value="sale-correction-start" className={buttonVariants({ variant: 'secondary', className: 'min-h-11 w-fit' })}>{es ? 'Cancelar venta' : 'Cancel sale'}</button></form> : null}
         </li>
       })}</ul> : <p>{es ? 'Aún no hay ventas.' : 'No sales yet.'}</p>}

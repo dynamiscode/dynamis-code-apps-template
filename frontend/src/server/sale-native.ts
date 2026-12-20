@@ -67,7 +67,7 @@ export async function handleSaleMutation(request: Request, rawWorkspaceId: strin
       error = code === 'stock-backdated-conflict' ? t('This date conflicts with later stock costs. Choose a later date or reconcile inventory history.', 'Esta fecha entra en conflicto con costos posteriores. Elige una fecha posterior o concilia el historial de existencias.')
         : code === 'stock-uncosted' ? t('Record supported acquisition costs for uncosted stock before selling it.', 'Registra costos de adquisición respaldados para las unidades sin costo antes de venderlas.')
           : response.status === 409 ? t('Stock or the listed price changed, or stock is insufficient. Review the current details and your draft.', 'Las existencias o el precio de catálogo cambiaron, o no hay suficientes existencias. Revisa los datos actuales y tu borrador.')
-            : response.status === 403 ? t('You no longer have permission for this action.', 'Ya no tienes permiso para esta acción.')
+            : response.status === 403 ? t('Your access may have changed. Only owners and admins can change a fixed price; use the listed price or ask an owner or admin.', 'Tu acceso puede haber cambiado. Solo los propietarios y administradores pueden cambiar un precio fijo; usa el precio de catálogo o consulta a un propietario o administrador.')
               : t('Check the sale details and try again.', 'Revisa los datos de la venta e inténtalo de nuevo.')
       errorStatus = response.status
     } catch { return unknown(502) }
@@ -91,7 +91,7 @@ export async function handleSaleMutation(request: Request, rawWorkspaceId: strin
   const input = (name: string, label: string, type = 'text', extra = '') => `<label class="grid gap-1 font-medium">${escapeHTML(label)}<input class="${fieldClass}" id="${name}" name="${name}" type="${type}" value="${escapeHTML(value(name))}" ${extra}></label>`
   const edit = (message = '', status = 200) => {
     const prices = item.prices.map(price => `<option value="${escapeHTML(price.id)}"${price.id === value('priceId') ? ' selected' : ''}>${escapeHTML(`${price.variant} — ${price.amount ?? t('Manual price', 'Precio manual')} ${price.currency}`)}</option>`).join('')
-    const saleFields = correction ? hiddenField('saleId', value('saleId')) : `<label class="grid gap-1 font-medium">${t('Catalog price', 'Precio de catálogo')}<select class="${fieldClass}" name="priceId" required>${prices}</select></label>${input('quantity', t('Whole units', 'Unidades enteras'), 'number', 'required min="1" step="1"')}${input('agreedPrice', t('Agreed unit price', 'Precio unitario acordado'), 'text', 'required inputmode="decimal"')}`
+    const saleFields = correction ? hiddenField('saleId', value('saleId')) : `<label class="grid gap-1 font-medium">${t('Catalog price', 'Precio de catálogo')}<select class="${fieldClass}" name="priceId" required>${prices}</select></label>${input('quantity', t('Whole units', 'Unidades enteras'), 'number', 'required min="1" step="1"')}${input('agreedPrice', t('Agreed unit price', 'Precio unitario acordado'), 'text', 'required inputmode="decimal"')}<p>${t('Only owners and admins can change a fixed price, and a reason is required.', 'Solo los propietarios y administradores pueden cambiar un precio fijo y deben indicar un motivo.')}</p>`
     return page(correction ? t('Cancel sale', 'Cancelar venta') : t('Record sale', 'Registrar venta'), `${message ? `<p role="alert" tabindex="-1" autofocus>${escapeHTML(message)}</p>` : ''}<p>${t('Current quantity', 'Cantidad actual')}: ${current.quantity} ${escapeHTML(current.unit)}</p>${correction && original ? `<p>${t('Original sale', 'Venta original')}: ${original.quantity} ${escapeHTML(current.unit)} — ${escapeHTML(original.effectiveOn)}</p>` : `<p>${t('The listed price is a starting value. Enter the agreed price. No payment will be recorded.', 'El precio de catálogo es un valor inicial. Introduce el precio acordado. No se registrará ningún pago.')}</p>`}<form class="grid gap-4" method="post" action="${escapeHTML(formPage)}">${common}${saleFields}${input('effectiveOn', t('Effective date', 'Fecha efectiva'), 'date', 'required')}${input('reason', correction ? t('Reason', 'Motivo') : t('Reason for a backdated sale or fixed-price override', 'Motivo de venta con fecha anterior o cambio de precio fijo'), 'text', correction ? 'required maxlength="1000"' : 'maxlength="1000"')}<button class="${buttonClass}" name="action" value="${correction ? 'sale-correction-review' : 'sale-review'}">${t('Review', 'Revisar')}</button></form>`, status)
   }
   if (action !== 'sale-review' && action !== 'sale-correction-review') return edit(error, errorStatus)
@@ -100,6 +100,13 @@ export async function handleSaleMutation(request: Request, rawWorkspaceId: strin
   if (quantity === undefined || !Number.isSafeInteger(quantity) || quantity < 1 || (!correction && quantity > current.quantity)) return edit(t('Enter a quantity available in stock.', 'Introduce una cantidad disponible en existencias.'), 422)
   if (!value('effectiveOn') || (correction && !value('reason').trim())) return edit(t('Enter an effective date and required reason.', 'Introduce una fecha efectiva y el motivo requerido.'), 422)
   if (!correction && (!price || !/^\d+(?:\.\d+)?$/.test(value('agreedPrice')))) return edit(t('Select a price and enter a nonnegative agreed price.', 'Selecciona un precio e introduce un precio acordado no negativo.'), 422)
+  if (!correction && price?.mode === 'fixed' && price.amount && /^\d+(?:\.\d+)?$/.test(price.amount)) {
+    const canonicalAmount = (amount: string) => amount.replace(/^0+(?=\d)/, '').replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '')
+    if (canonicalAmount(value('agreedPrice')) !== canonicalAmount(price.amount)) {
+      if (!history.canCorrect) return edit(t('Only owners and admins can change a fixed price. Use the listed price or ask an owner or admin.', 'Solo los propietarios y administradores pueden cambiar un precio fijo. Usa el precio de catálogo o consulta a un propietario o administrador.'), 403)
+      if (!value('reason').trim()) return edit(t('Enter a reason for changing the fixed price.', 'Introduce un motivo para cambiar el precio fijo.'), 422)
+    }
+  }
   if (price) {
     form.set('currency', price.currency)
     form.set('expectedPriceRevision', String(price.revision))

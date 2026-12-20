@@ -37,3 +37,11 @@ test('read-only consumption history retains original and compensating correction
   assert.doesNotMatch(html, /value="consumption-start"/)
   assert.doesNotMatch(renderToStaticMarkup(createElement(CatalogStock, { ...props, view: { ...view, consumptionHistory: undefined } })), /Consumption history/)
 })
+
+test('sale history shows the reason for a compensating cancellation', () => {
+  const sale = { id: 'correction', correctionOf: 'sale', movementId: 'movement', quantity: 1, agreedPriceMinor: '0', currency: 'USD', currencyDecimals: 2, effectiveOn: '2026-12-11', reason: 'Customer correction' }
+  const view = { canEnable: false, canAdjust: false, canPurchase: false, canReadPurchases: false, stock: { unit: 'item', quantity: 1, threshold: null, revision: 3 }, movements: [], purchases: [], saleHistory: { canCorrect: false, sales: [sale] } }
+  const html = renderToStaticMarkup(createElement(CatalogStock, { view, entryId: 'item', archived: false, csrf: 'token', locale: 'en', basePath: '/workspaces/1/catalog', saved: false }))
+  assert.ok(html.includes('Compensating cancellation'))
+  assert.ok(html.includes('Reason: Customer correction'))
+})
