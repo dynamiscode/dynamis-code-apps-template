@@ -536,10 +536,10 @@ jobs:
         include:
           - name: root-forms
             target: ssr-regression.test.mjs
-            pattern: '^SSR (remaining native forms|settings identity native|invitation|workspace settings)'
+            pattern: '^SSR (remaining native forms|settings identity native|invitation|workspace settings|email provider validation)'
           - name: root-journeys
             target: ssr-regression.test.mjs
-            pattern: '^SSR (?!remaining native forms|settings identity native|invitation|workspace settings)'
+            pattern: '^SSR (?!remaining native forms|settings identity native|invitation|workspace settings|email provider validation)'
           - name: clients
             target: ssr-regression-clients.test.mjs
           - name: finance

@@ -19,6 +19,7 @@ export let seedBinary
 export const state = { browser: undefined }
 const diagnosed = new WeakSet()
 const generatedApps = new Map()
+const rootBinaries = new Map()
 
 export function run(command, args, cwd = root) {
   return execFileSync(command, args, { cwd, stdio: 'pipe', encoding: 'utf8' })
@@ -186,6 +187,8 @@ export async function appFixture(app, setup, action, workspaceFixture = false, o
     let binary = serverBinary
     if (shared && !sourceOverlay) {
       binary = await reuse(shared.binaries, workspaceFixture, () => build(join(shared.dir, workspaceFixture ? 'server-smtp' : 'server')))
+    } else if (!shared && workspaceFixture && !sourceOverlay) {
+      binary = await reuse(rootBinaries, 'smtp', () => build(join(temp, 'server-smtp')))
     } else if (shared || Object.keys(replacements).length > 0) {
       binary = await build(join(dir, 'server'))
     }
@@ -337,6 +340,7 @@ export async function teardownHarness() {
   } finally {
     state.browser = undefined
     generatedApps.clear()
+    rootBinaries.clear()
     try {
       await Promise.all([temp, rootViteCache].filter(Boolean).map(dir => rm(dir, { recursive: true, force: true })))
     } finally {
