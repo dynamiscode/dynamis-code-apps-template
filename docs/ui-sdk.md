@@ -383,7 +383,6 @@ importing `native-form.ts`, which has no starter twin):
 | `engagement-detail.ts` | textareas, `recorded` checkbox | Draft-retry page; edits must work pre-submit with no JS |
 | `engagement-new.ts` | text/select/textarea (full standalone document, inline CSS) | Whole-page no-JS create form on error |
 | `engagement-stages.ts` | text, kind `<select>`, archive/move confirm checkboxes | Required confirms must block and be checkable with no JS |
-| `engagement-actions-form.ts` | date text input | Reschedule retry inside `retryPage` content |
 | `expense-categories-form.ts` | name text input | Archive confirm is copy-only (no control) |
 | `file-native.ts` | hidden inputs + submit button only | Copy-operation poll/retry; no interactive control to convert |
 | `intake.ts` | name/tel/email/notes, consent checkbox, hidden honeypot text input | **Unauthenticated public page**; the honeypot (`website`, `tabindex="-1" hidden`) must stay an undecorated plain input — an SDK control would defeat the trap. No signed-in route to delete for |
@@ -397,7 +396,6 @@ importing `native-form.ts`, which has no starter twin):
 | `preset-invitation-form.ts` | email, preset `<select>`, per-key action `<select>`s, grant checkboxes, **`<details open>` ×4** (grants/limits/features/connection groups) | The `<details>` are permanently `open` grouping, not collapsible disclosures to convert: SDK `Collapsible` would need JS state and risks hiding fields from the no-JS submit. Closes the SDK-105 note that this file's `<details>` go to SDK-101 |
 | `provisioning-form.ts` | role `<select>`, revoke confirm checkbox, readonly credential display | Retry pages |
 | `role-detail-form.ts` | grant/parent checkboxes, search/number inputs, review confirm checkbox | Preview/review/apply retry steps |
-| `scheduling-form.ts` | text/time/number inputs, `<select>`s | Resource/booking retry pages |
 | `security-form.ts` | authenticator-code input | TOTP enrollment/completion retry |
 | `transaction-form.ts` | text/number/date inputs, account `<select>`, void-confirm checkbox | Create/edit/void retry; draft must stay editable with no JS |
 | `webhooks-form.ts` | name/url, token `<select>`, event checkboxes | Create/edit retry |

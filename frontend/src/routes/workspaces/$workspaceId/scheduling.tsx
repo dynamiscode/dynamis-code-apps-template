@@ -35,7 +35,6 @@ import type {
   UpdateSchedulingTimeZoneRequest,
   WorkspaceSchedulingContext,
 } from '../../../server/private-ui-types'
-import { handleSchedulingCreate } from '../../../server/scheduling-form'
 import { loadGroupRoster } from '../../../server/group-scheduling'
 import { loadWorkspaceClients } from '../../../server/clients'
 import { GroupSessionCreate, GroupSessionDetail } from '../../../components/GroupSessionViews'
@@ -130,7 +129,6 @@ const LABELS = withCommonLabels({
 
 
 export const Route = createFileRoute('/workspaces/$workspaceId/scheduling')({
-  server: { handlers: { POST: ({ request, params }) => handleSchedulingCreate(request, params.workspaceId) } },
   validateSearch: z.object({
     saved: z.literal('1').optional().catch(undefined).prefault(undefined),
     client: z.string().optional().catch(undefined),
@@ -205,13 +203,7 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
   const search = Route.useSearch()
   const locale = useLocale()
   const queueReturn = actionQueueReturn(search.returnTo, params.workspaceId)
-  const scheduleAction = `/workspaces/${encodeURIComponent(params.workspaceId)}/scheduling?${new URLSearchParams({
-    ...(search.client ? { client: search.client } : {}), ...(search.list ? { list: search.list } : {}),
-    ...(search.period ? { period: search.period } : {}), ...(search.page ? { page: search.page } : {}),
-    ...(search.booking ? { booking: search.booking } : {}),
-    ...(queueReturn ? { returnTo: queueReturn } : {}),
-  })}`
-  const loaderData = Route.useLoaderData()
+    const loaderData = Route.useLoaderData()
   // QUERY-10: useSuspenseQuery over the same options the loader prefetched
   // via queryClient.query (mandatory, awaited). Hydration-safe by
   // construction: on SSR the loader await fills the dehydrated entry before
@@ -446,7 +438,6 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
         <a className="text-primary underline underline-offset-4" href={`/workspaces/${encodeURIComponent(params.workspaceId)}/clients/${encodeURIComponent(search.client)}?${new URLSearchParams({ bookings: 'all', ...(search.list ? { list: search.list } : {}), ...(search.period ? { period: search.period } : {}), ...(search.page ? { booking_page: search.page } : {}) })}`}>{labels.backToBookings}</a>
       ) : null}
       {search.booking && !resources.some((resource) => resource.bookings.some((booking) => booking.id === search.booking)) ? <p role="status">{labels.missingBooking}</p> : null}
-      <noscript><style>{'.scheduling-js-only { display: none; }'}</style></noscript>
       <PageHeader
         title={labels.title}
         stats={context?.canReadResources && resources.length > 0 ? (
@@ -486,9 +477,8 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
         <section aria-labelledby="scheduling-zone-title" className="rounded-lg border bg-card text-card-foreground shadow-card max-w-xl">
           <div className="p-6">
             <h2 id="scheduling-zone-title" className={headingSectionClass}>{labels.zone}</h2>
-            <form method="post" action={scheduleAction} className="mt-4 flex flex-col gap-4" noValidate onSubmit={(event) => { event.preventDefault(); void zoneForm.handleSubmit() }}>
+            <form className="mt-4 flex flex-col gap-4" noValidate onSubmit={(event) => { event.preventDefault(); void zoneForm.handleSubmit() }}>
               <zoneForm.AppForm>
-                <input type="hidden" name="csrf" value={csrf} />
                 <input type="hidden" name="intent" value="zone" />
                 <div>
                   <zoneForm.AppField name="timeZone">
@@ -509,24 +499,11 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
 
       {canCreateResource ? (
         <>
-          <noscript><details>
-            <summary className={buttonVariants({ className: 'min-h-11 w-fit cursor-pointer' })}>{labels.createResource}</summary>
-            <form method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/scheduling`} className="mt-4 flex flex-col gap-4">
-              <input type="hidden" name="csrf" value={csrf} />
-              <label className={formLabelClass}>{labels.name}<input className={FIELD_CLASS} name="name" required /></label>
-              <label className={formLabelClass}>{labels.user}<select className={FIELD_CLASS} name="user_id">
-                <option value="">{labels.noUser}</option>
-                {members.map((member) => <option key={member.id} value={member.id}>{member.email}</option>)}
-              </select></label>
-              <button className={buttonVariants({ className: 'min-h-11 w-fit' })} type="submit">{labels.createResource}</button>
-            </form>
-          </details></noscript>
           <Button className="scheduling-js-only min-h-11 w-fit" onClick={() => { setError(null); setCreateOpen(true) }}>{labels.createResource}</Button>
           <Dialog open={createOpen} onClose={() => { setCreateOpen(false); setError(null) }} title={labels.createResource} closeLabel={labels.cancel} size="sm" preventClose={busy !== null}>
             {error ? <div ref={errorRef} tabIndex={-1} role="alert" className={alertVariants({ variant: 'destructive', className: 'outline-none' })}>{error}</div> : null}
-            <form method="post" action={scheduleAction} className="mt-4 flex flex-col gap-4" noValidate onSubmit={(event) => { event.preventDefault(); void createForm.handleSubmit() }}>
+            <form className="mt-4 flex flex-col gap-4" noValidate onSubmit={(event) => { event.preventDefault(); void createForm.handleSubmit() }}>
               <createForm.AppForm>
-                <input type="hidden" name="csrf" value={csrf} />
                 <div>
                   <createForm.AppField name="name">
                     {(field) => (
@@ -562,9 +539,8 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
         <section aria-labelledby="scheduling-target-title" className="rounded-lg border bg-card text-card-foreground shadow-card max-w-xl">
           <div className="p-6">
             <h2 id="scheduling-target-title" className={headingSectionClass}>{labels.edit}</h2>
-            <form method="post" action={scheduleAction} className="mt-4 flex flex-col gap-4" noValidate onSubmit={(event) => { event.preventDefault(); void targetForm.handleSubmit() }}>
+            <form className="mt-4 flex flex-col gap-4" noValidate onSubmit={(event) => { event.preventDefault(); void targetForm.handleSubmit() }}>
               <targetForm.AppForm>
-                <input type="hidden" name="csrf" value={csrf} />
                 <input type="hidden" name="intent" value="edit" />
                 <div>
                   <targetForm.AppField name="resourceId">
@@ -655,7 +631,6 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
                               ) : null}
                               {booking.canMove && enabled ? (
                                 <MoveBookingForm
-                                  action={scheduleAction}
                                   workspaceId={workspaceId}
                                   workspaceIdParam={params.workspaceId}
                                   csrf={csrf}
@@ -670,7 +645,6 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
                               ) : null}
                               {booking.status !== 'group' && context.canUpdateBooking && context.canChangeEngagement && engagements.length > 0 && enabled ? (
                                 <LinkBookingForm
-                                  action={scheduleAction}
                                   workspaceId={workspaceId}
                                   csrf={csrf}
                                   bookingId={booking.id}
@@ -682,12 +656,11 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
                                 />
                               ) : null}
                               {booking.canStatus && enabled ? (
-                                <form method="post" action={scheduleAction} className="flex flex-wrap gap-2" onSubmit={(event) => {
+                                <form className="flex flex-wrap gap-2" onSubmit={(event) => {
                                   event.preventDefault()
                                   const submitter = (event.nativeEvent as SubmitEvent).submitter
                                   if (submitter instanceof HTMLButtonElement) onStatus(resource.id, booking.id, submitter.value)
                                 }}>
-                                  <input type="hidden" name="csrf" value={csrf} />
                                   <input type="hidden" name="intent" value="status" />
                                   <input type="hidden" name="resource_id" value={resource.id} />
                                   <input type="hidden" name="booking_id" value={booking.id} />
@@ -707,28 +680,10 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
 
                   {canCreateBooking ? (
                     <>
-                      <noscript><details>
-                        <summary className={buttonVariants({ variant: 'secondary', size: 'sm', className: 'min-h-11 w-fit cursor-pointer' })}>{labels.book}</summary>
-                        <form method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/scheduling`} className="mt-4 flex flex-col gap-4">
-                          <input type="hidden" name="csrf" value={csrf} />
-                          <input type="hidden" name="intent" value="book" />
-                          <input type="hidden" name="resource_id" value={resource.id} />
-                          <label className={formLabelClass}>{labels.entry}<select className={FIELD_CLASS} name="entry_id" required>
-                            {entries.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
-                          </select></label>
-                          <label className={formLabelClass}>{`${labels.start} (${zone})`}<input className={FIELD_CLASS} name="start" type="datetime-local" required /></label>
-                          {engagements.length > 0 ? <label className={formLabelClass}>{labels.engagement}<select className={FIELD_CLASS} name="engagement_id">
-                            <option value="">{labels.noEngagement}</option>
-                            {engagements.map((engagement) => <option key={engagement.id} value={engagement.id}>{engagement.label}</option>)}
-                          </select></label> : null}
-                          <button className={buttonVariants({ className: 'min-h-11 w-fit' })} type="submit" disabled={entries.length === 0}>{labels.book}</button>
-                        </form>
-                      </details></noscript>
                       <Button variant="secondary" size="sm" className="scheduling-js-only min-h-11 w-fit" onClick={() => { setError(null); setBookingResource(resource.id) }}>{labels.book}</Button>
                       <Dialog open={bookingResource === resource.id} onClose={() => { setBookingResource(null); setError(null) }} title={`${labels.book}: ${resource.name}`} closeLabel={labels.cancel} size="sm" preventClose={busy !== null}>
                         {bookingResource === resource.id && error ? <div ref={errorRef} tabIndex={-1} role="alert" className={alertVariants({ variant: 'destructive', className: 'outline-none' })}>{error}</div> : null}
                         {bookingResource === resource.id ? <BookEntryForm
-                        action={scheduleAction}
                         workspaceId={workspaceId}
                         csrf={csrf}
                         resourceId={resource.id}
@@ -759,29 +714,9 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
                       )}
                     </section>
                   ) : null}
-
-                  {canUpdateHours ? <noscript><details>
-                    <summary className={buttonVariants({ variant: 'secondary', size: 'sm', className: 'min-h-11 w-fit cursor-pointer' })}>{labels.editHours}</summary>
-                    <form method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/scheduling`} className="mt-4 flex flex-col gap-4">
-                      <input type="hidden" name="csrf" value={csrf} />
-                      <input type="hidden" name="intent" value="hours" />
-                      <input type="hidden" name="resource_id" value={resource.id} />
-                      <p className={MUTED_TEXT}>{labels.hoursHelp}</p>
-                      {[...resource.workingHours, { weekday: 1, start: '', end: '' }].map((hours, index) => <fieldset key={index} className="flex flex-wrap items-end gap-3">
-                        <legend className="sr-only">{labels.range}</legend>
-                        <label className={formLabelClass}>{labels.day}<select className={FIELD_CLASS} name="weekday" defaultValue={String(hours.weekday)}>
-                          {[0, 1, 2, 3, 4, 5, 6].map((day) => <option key={day} value={day}>{labels[`day_${day}`]}</option>)}
-                        </select></label>
-                        <label className={formLabelClass}>{labels.start}<input className={FIELD_CLASS} name="start" type="time" defaultValue={hours.start} /></label>
-                        <label className={formLabelClass}>{labels.end}<input className={FIELD_CLASS} name="end" type="time" defaultValue={hours.end} /></label>
-                      </fieldset>)}
-                      <button className={buttonVariants({ className: 'min-h-11 w-fit' })} type="submit">{labels.save}</button>
-                    </form>
-                  </details></noscript> : null}
                   {canUpdateHours ? (
                     <div className="scheduling-js-only"><HoursEditor
                       resourceId={resource.id}
-                      action={scheduleAction}
                       csrf={csrf}
                       initial={resource.workingHours}
                       labels={labels}
@@ -796,25 +731,9 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
                       }
                     /></div>
                   ) : null}
-
-                  {canUpdateResource ? <noscript><details>
-                    <summary className={buttonVariants({ variant: 'secondary', size: 'sm', className: 'min-h-11 w-fit cursor-pointer' })}>{labels.edit}</summary>
-                    <form method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/scheduling`} className="mt-4 flex flex-col gap-4">
-                      <input type="hidden" name="csrf" value={csrf} />
-                      <input type="hidden" name="intent" value="edit" />
-                      <input type="hidden" name="resource_id" value={resource.id} />
-                      <label className={formLabelClass}>{labels.name}<input className={FIELD_CLASS} name="name" defaultValue={resource.name} required /></label>
-                      <label className={formLabelClass}>{labels.user}<select className={FIELD_CLASS} name="user_id" defaultValue={resource.userId ?? ''}>
-                        <option value="">{labels.noUser}</option>
-                        {members.map((member) => <option key={member.id} value={member.id}>{member.email}</option>)}
-                      </select></label>
-                      <button className={buttonVariants({ className: 'min-h-11 w-fit' })} type="submit">{labels.save}</button>
-                    </form>
-                  </details></noscript> : null}
                   {canUpdateResource ? (
                     <div className="scheduling-js-only"><Collapsible trigger={labels.edit} triggerClassName={buttonVariants({ variant: 'secondary', size: 'sm', className: 'min-h-11 w-fit justify-start' })} panelClassName="mt-2">
                       <RenameResourceForm
-                        action={scheduleAction}
                         workspaceId={workspaceId}
                         csrf={csrf}
                         resourceId={resource.id}
@@ -838,7 +757,6 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
 }
 
 function MoveBookingForm(props: {
-  action: string
   workspaceId: number
   workspaceIdParam: string
   csrf: string
@@ -858,7 +776,7 @@ function MoveBookingForm(props: {
     },
   })
   return (
-    <form method="post" action={props.action} className="flex flex-wrap items-end gap-3" noValidate onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}>
+    <form className="flex flex-wrap items-end gap-3" noValidate onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}>
       <form.AppForm>
         <input type="hidden" name="csrf" value={props.csrf} />
         <input type="hidden" name="intent" value="move" />
@@ -883,7 +801,6 @@ function MoveBookingForm(props: {
 }
 
 function LinkBookingForm(props: {
-  action: string
   workspaceId: number
   csrf: string
   bookingId: string
@@ -901,7 +818,7 @@ function LinkBookingForm(props: {
     },
   })
   return (
-    <form method="post" action={props.action} className="flex flex-wrap items-end gap-3" noValidate onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}>
+    <form className="flex flex-wrap items-end gap-3" noValidate onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}>
       <form.AppForm>
         <input type="hidden" name="csrf" value={props.csrf} />
         <input type="hidden" name="intent" value="engagement" />
@@ -925,7 +842,6 @@ function LinkBookingForm(props: {
 }
 
 function BookEntryForm(props: {
-  action: string
   workspaceId: number
   csrf: string
   resourceId: string
@@ -951,7 +867,7 @@ function BookEntryForm(props: {
     },
   })
     return (
-    <form method="post" action={props.action} className="mt-4 flex flex-col gap-4" noValidate onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}>
+    <form className="mt-4 flex flex-col gap-4" noValidate onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}>
       <form.AppForm>
         <input type="hidden" name="csrf" value={props.csrf} />
         <input type="hidden" name="intent" value="book" />
@@ -994,7 +910,6 @@ function BookEntryForm(props: {
 }
 
 function RenameResourceForm(props: {
-  action: string
   workspaceId: number
   csrf: string
   resourceId: string
@@ -1018,7 +933,7 @@ function RenameResourceForm(props: {
     },
   })
     return (
-    <form method="post" action={props.action} className="mt-4 flex flex-col gap-4" noValidate onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}>
+    <form className="mt-4 flex flex-col gap-4" noValidate onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}>
       <form.AppForm>
         <input type="hidden" name="csrf" value={props.csrf} />
         <input type="hidden" name="intent" value="edit" />
@@ -1051,7 +966,6 @@ function RenameResourceForm(props: {
 }
 function HoursEditor(props: {
   resourceId: string
-  action: string
   csrf: string
   initial: SchedulingWorkingHours[]
   labels: Record<string, string>
@@ -1075,8 +989,6 @@ function HoursEditor(props: {
   return (
     <Collapsible trigger={labels.editHours} triggerClassName={buttonVariants({ variant: 'secondary', size: 'sm', className: 'min-h-11 w-fit justify-start' })}>
       <form
-        method="post"
-        action={props.action}
         className="mt-4 flex flex-col gap-4"
         noValidate
         onSubmit={(event) => {

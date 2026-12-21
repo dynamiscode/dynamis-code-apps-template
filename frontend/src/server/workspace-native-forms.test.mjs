@@ -21,21 +21,19 @@ globalThis.fetch = async (url, options = {}) => {
     return postStatus === 201 ? Response.json({ ok: true }, { status: 201 }) : problem(postStatus, 'invalid')
   }
   if (request.path.endsWith('/catalog')) return Response.json({ catalogEnabled: true, canCreate: allowed, currencies: [{ code: 'USD', decimals: 2, default: true }] })
-  if (request.path.endsWith('/scheduling/context')) return Response.json({ schedulingEnabled: true, canCreateResource: allowed, members: [] })
   return Response.json({}, { status: 404 })
 }
 afterAll(() => { globalThis.fetch = originalFetch })
 
 // Dynamic imports let the native handlers see the mocked request boundary.
 const { handleCatalogCreate } = await import('./catalog-native')
-const { handleSchedulingCreate } = await import('./scheduling-form')
 const request = (fields, origin = 'https://example.test') => new Request('https://example.test/workspaces/1', { method: 'POST', headers: { origin, 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ csrf: 'token', ...fields }) })
 
 beforeEach(() => { calls.length = 0; postStatus = 201; allowed = true; cookies['__Host-session'] = 'session'; cookies['__Host-csrf'] = 'token' })
 
-describe('native workspace forms', () => {
+describe('native catalog forms', () => {
   test('all forms reject invalid CSRF and missing sessions', async () => {
-    for (const handle of [handleCatalogCreate, handleSchedulingCreate]) {
+    for (const handle of [handleCatalogCreate]) {
       expect((await handle(request({ csrf: 'wrong' }), '1')).status).toBe(403)
       cookies['__Host-session'] = ''
       expect((await handle(request({}), '1')).status).toBe(303)
@@ -49,12 +47,5 @@ describe('native workspace forms', () => {
     expect(response.status).toBe(422)
     expect(await response.text()).toContain('Consultation')
     expect(JSON.parse(calls[0].body ?? '{}').price.currency).toBe('USD')
-  })
-  test('scheduling submits a member and blocks cross-origin requests', async () => {
-    expect((await handleSchedulingCreate(request({ name: 'Room', user_id: 'member' }, 'https://evil.test'), '1')).status).toBe(403)
-    expect(calls).toHaveLength(0)
-    const response = await handleSchedulingCreate(request({ name: 'Room', user_id: 'member' }), '1')
-    expect(response.status).toBe(303)
-    expect(JSON.parse(calls[1].body ?? '{}')).toEqual({ name: 'Room', userId: 'member' })
   })
 })
