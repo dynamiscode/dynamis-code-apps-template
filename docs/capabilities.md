@@ -7,6 +7,11 @@ group rows describe the supported application.
 
 This ledger records implemented conformance evidence and deferred triggers.
 
+> **Amendment (2026-12-20):** [ADR 0036](decisions/0036-javascript-first-interactions.md)
+> removes mandatory no-JavaScript behavior. Dated references below to
+> no-JavaScript browser parity, fallback forms, or reviews are historical evidence
+> or superseded requirements, not current obligations.
+
 ## Promotional withdrawal and public ingress (DCS-500, 2026-12-20)
 
 The optional Clients capability provides single-use promotional withdrawal

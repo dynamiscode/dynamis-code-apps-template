@@ -34,7 +34,7 @@ current behavior. Existing behavior remains documented in [capabilities](capabil
 - Stage settings group stages in open, won, and lost order. Managers can drag
   active stages within a group to reorder them or between groups to change their
   type. Archived stages remain visible through the status filter and are not
-  draggable. Keyboard and no-JavaScript controls provide the same operations.
+  draggable. Keyboard and pointer controls provide the same operations.
   A type change requires server-validated confirmation showing the stage, old
   and new types, and the count of all engagements in the stage.
   The server checks the full stage snapshot and engagement count in the same
@@ -91,10 +91,9 @@ are not additional business-policy approvals or claims of implemented behavior.
 - **Interaction and scale:** use existing ordinary GET filters and bounded list
   pagination, with deterministic ordering and links retaining filters; do not
   claim a performance target without measurement. Use a server-validated
-  confirmation for archiving with consequences visible without JavaScript,
-  following `docs/web.md`. Stage drag-and-drop must retain accessible controls
-  and a no-JavaScript fallback. Detailed visual design remains subject to the
-  browser UX review.
+  confirmation for archiving with consequences visible before confirmation,
+  following `docs/web.md`. Stage drag-and-drop must retain accessible controls.
+  Detailed visual design remains subject to the browser UX review.
 
 ## Implementation gates
 
@@ -123,7 +122,7 @@ independent Files authorization remain gates.
 
 A rendered-browser audit of the current journeys is required before declaring
 #621 complete. Source inspection or automated checks do not replace desktop and
-mobile, accessibility, keyboard, recovery, role, and no-JavaScript review.
+mobile, accessibility, keyboard, recovery, and role review.
 
 Audit attempt at revision `cea28b0`: disposable SQLite bootstrap and server
 readiness succeeded. Opening its local login page in Chrome was blocked because
@@ -183,8 +182,8 @@ path `/var/folders/pt/yhlb769j4j1frcvj3mk_fy240000gp/T/pi-codemode-655cf9f4f9991
 was inaccessible in this session (outside the permitted workspace); its
 existence and visual contents could not be verified. No visual findings are
 inferred. Desktop review and broader mobile review remain outstanding, as do
-broader keyboard, error recovery, read-only role, no-JavaScript, and
-comprehensive accessibility audits. The viewer and JavaScript-disabled
+broader keyboard, error recovery, read-only role, and comprehensive
+accessibility audits. The viewer and JavaScript-disabled
 observations are sampled cases, not full coverage. The Enter activation did not
 exercise keyboard traversal. These observations do not complete the #621
 baseline audit; the later redesigned-journey review is a separate gate.
@@ -258,8 +257,8 @@ captured `.playwright-mcp/engagement-619-queue-mobile.png` in the original
 checkout; the screenshot is local and not committed.
 
 These are reported samples, not a comprehensive UX, accessibility, permission,
-keyboard, error recovery, or no-JavaScript review. They do not close the
-remaining audit gates.
+keyboard or error recovery review. They do not close the remaining audit
+gates.
 
 ## Additional rendered evidence (2026-11-24)
 
