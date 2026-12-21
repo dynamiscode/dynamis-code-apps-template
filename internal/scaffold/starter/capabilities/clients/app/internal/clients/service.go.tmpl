@@ -9,12 +9,15 @@ import (
 	"fmt"
 	"net/mail"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
 	"{{.Module}}/internal/identity"
+	"{{.Module}}/internal/jobs"
 	"{{.Module}}/internal/platform/config"
 	"{{.Module}}/internal/platform/database"
+	"{{.Module}}/internal/platform/secretbox"
 )
 
 var (
@@ -120,7 +123,12 @@ type Service struct {
 	emailVerificationURL      string
 	home                      ClientDetailHomeProvider
 {{if .Onboarding}}	onboardingPayments OnboardingPaymentSource
-{{end}}
+{{end}}	emailDispatchDelivery     EmailVerificationDelivery
+	emailDispatchURL          string
+	emailDispatchKeys         secretbox.Keyring
+	emailDispatchQueue        *jobs.Queue
+	emailDispatchTemplatesMu  sync.RWMutex
+	emailDispatchTemplates    map[string]EmailDispatchTemplate
 }
 
 // DetailEngagement is one related engagement shown on the client detail page.
