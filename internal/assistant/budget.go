@@ -48,6 +48,18 @@ func (s *Service) WorkerReserveModelRequest(ctx context.Context, req DelegationR
 		s.pauseIfAuthorityError(ctx, req, err)
 		return WorkerProviderConfig{}, err
 	}
+	runtime, err := s.settings.AuthorizeProviderDispatchTx(ctx, tx, req.WorkspaceID, run.Provider, run.ProviderModel, run.ProviderReasoning, now)
+	if err != nil {
+		return WorkerProviderConfig{}, mapRuntimeError(err)
+	}
+	pinned, err := s.applyPinnedTraits(ctx, tx, req.WorkspaceID, req.RunID, runtime)
+	if err != nil {
+		return WorkerProviderConfig{}, err
+	}
+	if pinned.Tools != runtime.Tools || pinned.Vision != runtime.Vision || pinned.Streaming != runtime.Streaming || pinned.StructuredOutput != runtime.StructuredOutput {
+		return WorkerProviderConfig{}, workspaceai.ErrProviderPrivacyReview
+	}
+	runtime = pinned
 	reservation, err := s.settings.ReserveBudgetTx(ctx, tx, req.WorkspaceID, delegation.UserID, run.ID, requestKey,
 		run.ProviderModel, promptBytes, verified.principal, audit, now)
 	if err != nil {
@@ -59,11 +71,6 @@ func (s *Service) WorkerReserveModelRequest(ctx context.Context, req DelegationR
 	if err := tx.Commit(); err != nil {
 		return WorkerProviderConfig{}, err
 	}
-	runtime, err := s.settings.RuntimeFor(ctx, req.WorkspaceID, run.ProviderModel, run.ProviderReasoning)
-	if err != nil {
-		return WorkerProviderConfig{}, mapRuntimeError(err)
-	}
-	runtime = s.applyPinnedTraits(ctx, req.WorkspaceID, req.RunID, runtime)
 	return WorkerProviderConfig{
 		Provider: runtime.Provider, Model: runtime.Model, ReasoningLevel: runtime.ReasoningLevel,
 		APIKey: runtime.APIKey, BaseURL: runtime.BaseURL, Endpoint: runtime.Endpoint, Region: runtime.Region,

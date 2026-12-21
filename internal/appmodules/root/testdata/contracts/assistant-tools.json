@@ -8962,6 +8962,9 @@
                 "outputPriceMicrosPerMillion": {
                   "type": "integer"
                 },
+                "privacyStatus": {
+                  "type": "string"
+                },
                 "provider": {
                   "type": "string"
                 },
@@ -9431,6 +9434,9 @@
                 },
                 "outputPriceMicrosPerMillion": {
                   "type": "integer"
+                },
+                "privacyStatus": {
+                  "type": "string"
                 },
                 "provider": {
                   "type": "string"

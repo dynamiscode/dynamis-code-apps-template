@@ -3342,6 +3342,24 @@ export interface paths {
         patch: operations["updateWorkspaceAIExceptions"];
         trace?: never;
     };
+    "/workspaces/{workspaceId}/settings/ai/provider-privacy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Owner-only provider data-protection review records with current status, expiry, reviewer and non-secret evidence references; credentials are never returned. */
+        get: operations["getWorkspaceAIProviderPrivacy"];
+        put?: never;
+        /** @description Owner records a non-secret provider privacy review for the actual connection, model and enabled features; provider, model, feature and policy changes invalidate it. */
+        post: operations["saveWorkspaceAIProviderPrivacyReview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{workspaceId}/settings/ai/skills": {
         parameters: {
             query?: never;
@@ -9033,6 +9051,47 @@ export interface components {
             /** Format: int64 */
             userId: number;
         };
+        AIProviderPrivacyReview: {
+            /** @description Owner-recorded non-secret account or project label. */
+            account: string;
+            /** Format: int64 */
+            connectionId: number;
+            endpoint?: string;
+            /** @description Non-secret evidence reference. */
+            evidenceReference: string;
+            /** @description Optional non-secret exceptions reference. */
+            exceptions?: string;
+            /** Format: date-time */
+            expiresAt: string;
+            /** @description Reviewed model feature summary. */
+            features?: string;
+            model: string;
+            provider: string;
+            region?: string;
+            /** Format: date-time */
+            reviewedAt: string;
+            reviewerEmail?: string;
+            reviewerName?: string;
+            /** Format: int64 */
+            reviewerUserId: number;
+            /** @enum {string} */
+            status: "owner-reviewed" | "expired" | "invalid";
+        };
+        AIProviderPrivacyReviews: {
+            reviews: components["schemas"]["AIProviderPrivacyReview"][];
+        };
+        SaveAIProviderPrivacyRequest: {
+            account: string;
+            /** Format: int64 */
+            connectionId: number;
+            /** @description Non-secret HTTPS URL or document reference. */
+            evidenceReference: string;
+            exceptions?: string;
+            model: string;
+            provider: string;
+            retainedContentExcluded: boolean;
+            trainingProhibited: boolean;
+        };
         WorkspaceAIModelOption: {
             /**
              * Format: int64
@@ -9050,6 +9109,11 @@ export interface components {
              * @description Approved output price in micro-USD per million tokens; 0 is unknown and fails closed.
              */
             outputPriceMicrosPerMillion: number;
+            /**
+             * @description Current workspace provider data-protection review status for this model.
+             * @enum {string}
+             */
+            privacyStatus?: "unreviewed" | "owner-reviewed" | "expired" | "invalid";
             reasoningLevels: ("low" | "medium" | "high")[];
         };
         WorkspaceAIPendingCharge: {
@@ -17507,6 +17571,67 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WorkspaceAIExceptions"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getWorkspaceAIProviderPrivacy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Owner-reviewed provider privacy records with current status and expiry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIProviderPrivacyReviews"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    saveWorkspaceAIProviderPrivacyReview: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveAIProviderPrivacyRequest"];
+            };
+        };
+        responses: {
+            /** @description Owner-reviewed provider privacy records with current status and expiry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIProviderPrivacyReviews"];
                 };
             };
             400: components["responses"]["Problem"];

@@ -13204,6 +13204,139 @@
         ],
         "type": "object"
       },
+      "AIProviderPrivacyReview": {
+        "additionalProperties": false,
+        "properties": {
+          "account": {
+            "description": "Owner-recorded non-secret account or project label.",
+            "type": "string"
+          },
+          "connectionId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "endpoint": {
+            "type": "string"
+          },
+          "evidenceReference": {
+            "description": "Non-secret evidence reference.",
+            "type": "string"
+          },
+          "exceptions": {
+            "description": "Optional non-secret exceptions reference.",
+            "type": "string"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "features": {
+            "description": "Reviewed model feature summary.",
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "region": {
+            "type": "string"
+          },
+          "reviewedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "reviewerEmail": {
+            "type": "string"
+          },
+          "reviewerName": {
+            "type": "string"
+          },
+          "reviewerUserId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "owner-reviewed",
+              "expired",
+              "invalid"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "provider",
+          "model",
+          "connectionId",
+          "account",
+          "evidenceReference",
+          "reviewerUserId",
+          "reviewedAt",
+          "expiresAt",
+          "status"
+        ],
+        "type": "object"
+      },
+      "AIProviderPrivacyReviews": {
+        "additionalProperties": false,
+        "properties": {
+          "reviews": {
+            "items": {
+              "$ref": "#/components/schemas/AIProviderPrivacyReview"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "reviews"
+        ],
+        "type": "object"
+      },
+      "SaveAIProviderPrivacyRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "account": {
+            "maxLength": 120,
+            "type": "string"
+          },
+          "connectionId": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "evidenceReference": {
+            "description": "Non-secret HTTPS URL or document reference.",
+            "type": "string"
+          },
+          "exceptions": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "retainedContentExcluded": {
+            "type": "boolean"
+          },
+          "trainingProhibited": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "provider",
+          "model",
+          "connectionId",
+          "account",
+          "evidenceReference",
+          "retainedContentExcluded",
+          "trainingProhibited"
+        ],
+        "type": "object"
+      },
       "WorkspaceAIModelOption": {
         "additionalProperties": false,
         "properties": {
@@ -13227,6 +13360,16 @@
             "format": "int64",
             "minimum": 0,
             "type": "integer"
+          },
+          "privacyStatus": {
+            "description": "Current workspace provider data-protection review status for this model.",
+            "enum": [
+              "unreviewed",
+              "owner-reviewed",
+              "expired",
+              "invalid"
+            ],
+            "type": "string"
           },
           "reasoningLevels": {
             "items": {
@@ -28767,6 +28910,128 @@
               }
             },
             "description": "Saved owner exception catalog enablement and member grants"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ]
+      }
+    },
+    "/workspaces/{workspaceId}/settings/ai/provider-privacy": {
+      "get": {
+        "description": "Owner-only provider data-protection review records with current status, expiry, reviewer and non-secret evidence references; credentials are never returned.",
+        "operationId": "getWorkspaceAIProviderPrivacy",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspaceId",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AIProviderPrivacyReviews"
+                }
+              }
+            },
+            "description": "Owner-reviewed provider privacy records with current status and expiry"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ]
+      },
+      "post": {
+        "description": "Owner records a non-secret provider privacy review for the actual connection, model and enabled features; provider, model, feature and policy changes invalidate it.",
+        "operationId": "saveWorkspaceAIProviderPrivacyReview",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspaceId",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveAIProviderPrivacyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AIProviderPrivacyReviews"
+                }
+              }
+            },
+            "description": "Owner-reviewed provider privacy records with current status and expiry"
           },
           "400": {
             "$ref": "#/components/responses/Problem"

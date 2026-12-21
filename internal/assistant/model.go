@@ -217,6 +217,7 @@ const (
 	PolicyReasonAutoRevoked          = "auto_revoked"
 	PolicyReasonUnrestrictedRevoked  = "unrestricted_revoked"
 	PolicyReasonUnrestrictedSwitched = "unrestricted_switched"
+	PolicyReasonPrivacyReview        = "provider_privacy_review_required"
 )
 
 type InvalidError struct {
@@ -527,6 +528,7 @@ type WorkerRunContext struct {
 	WorkspaceID    int64              `json:"workspaceId"`
 	ConversationID string             `json:"conversationId"`
 	RunID          string             `json:"runId"`
+	Provider       string             `json:"provider,omitempty"`
 	Model          string             `json:"model"`
 	ReasoningLevel string             `json:"reasoningLevel"`
 	Messages       []Message          `json:"messages"`

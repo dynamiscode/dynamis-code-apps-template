@@ -675,6 +675,7 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
             references={assistantReferencesFor(assistantState.references, assistantState.conversationId)}
             focusReferenceKey={assistantState.focusReferenceKey}
             conversationsHref={assistantReturnHref}
+            canReviewProviders={current.role === 'owner'}
             onConversationChange={(conversationId) => updateAssistant({ conversationId })}
             onDraftChange={(draft) => updateAssistantDraft(assistantState.conversationId, draft)}
             onReferencesChange={(references) => updateAssistantReferences(assistantState.conversationId, references)}

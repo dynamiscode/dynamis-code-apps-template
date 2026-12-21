@@ -194,6 +194,14 @@ func (s *Service) Context(ctx context.Context, actor identity.Principal, session
 	if policy.Configured {
 		result.Provider = policy.Provider
 		result.Models = append([]workspaceai.ModelOption{}, policy.Models...)
+		for i := range result.Models {
+			provider := modelProvider(policy, result.Models[i])
+			status, statusErr := s.settings.ProviderPrivacyStatus(ctx, workspaceID, provider, result.Models[i].Model)
+			if statusErr != nil {
+				return Context{}, statusErr
+			}
+			result.Models[i].PrivacyStatus = status
+		}
 	}
 	result.CanUse = policy.Enabled && policy.Status == workspaceai.StatusEnabled && policy.ActivationGateOpen
 	model, reasoning, state, selectionErr := s.effectiveUserSelectionTx(ctx, s.db, workspaceID, actor.UserID, policy)
@@ -788,6 +796,9 @@ func (s *Service) SendMessage(ctx context.Context, actor identity.Principal, ses
 			return ConversationView{}, ErrModelSelectionRequired
 		}
 	}
+	if err := s.requireModelPrivacyTx(ctx, tx, workspaceID, policy, model); err != nil {
+		return ConversationView{}, err
+	}
 	auto, err := s.settings.AutoForTx(ctx, tx, workspaceID, actor.UserID, principal.Role)
 	if err != nil {
 		return ConversationView{}, err
@@ -876,9 +887,9 @@ func (s *Service) SendMessage(ctx context.Context, actor identity.Principal, ses
 	}
 	var snapshotID sql.NullInt64
 	_ = s.queryRow(ctx, tx, `SELECT COALESCE(pinned_snapshot_id, current_snapshot_id) FROM ai_catalog_state WHERE id = 1`).Scan(&snapshotID)
-	provider := ""
+	provider := modelProvider(policy, workspaceai.ModelOption{Model: model})
 	if option, ok := policy.ModelOption(model); ok {
-		provider = option.Provider
+		provider = modelProvider(policy, option)
 	}
 	var runID int64
 	query := `INSERT INTO ai_runs (
@@ -1065,6 +1076,9 @@ func (s *Service) ResumeRun(ctx context.Context, actor identity.Principal, sessi
 	}
 	if !policy.Allows(run.ProviderModel, run.ProviderReasoning) {
 		return ConversationView{}, ErrProviderModelChanged
+	}
+	if err := s.settings.RequireProviderPrivacyTx(ctx, tx, workspaceID, runProvider(policy, run), run.ProviderModel); err != nil {
+		return ConversationView{}, err
 	}
 	var conversationMode string
 	if err := s.queryRow(ctx, tx, `SELECT mode FROM ai_conversations WHERE id = ? AND workspace_id = ?`, conversationKey, workspaceID).Scan(&conversationMode); err != nil {
@@ -1542,6 +1556,7 @@ type runRow struct {
 	AssistantMessageID int64
 	Status             string
 	ErrorCode          string
+	Provider           string
 	ProviderModel      string
 	ProviderReasoning  string
 	StartIntentID      string
@@ -1555,11 +1570,11 @@ func (s *Service) loadRunTx(ctx context.Context, tx *sql.Tx, workspaceID identit
 	var row runRow
 	err := s.queryRow(ctx, tx, `
 		SELECT id, workspace_id, conversation_id, author_user_id, session_id, assistant_message_id,
-			status, error_code, provider_model, provider_reasoning, start_intent_id, outcome_state, budget_state, reserved_budget_cents, mode
+			status, error_code, provider, provider_model, provider_reasoning, start_intent_id, outcome_state, budget_state, reserved_budget_cents, mode
 		FROM ai_runs WHERE id = ? AND workspace_id = ? AND conversation_id = ?
 	`, runKey, workspaceID, conversationKey).Scan(
 		&row.ID, &row.WorkspaceID, &row.ConversationID, &row.AuthorUserID, &row.SessionID,
-		&row.AssistantMessageID, &row.Status, &row.ErrorCode, &row.ProviderModel, &row.ProviderReasoning, &row.StartIntentID,
+		&row.AssistantMessageID, &row.Status, &row.ErrorCode, &row.Provider, &row.ProviderModel, &row.ProviderReasoning, &row.StartIntentID,
 		&row.OutcomeState, &row.BudgetState, &row.ReservedBudget, &row.Mode,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
