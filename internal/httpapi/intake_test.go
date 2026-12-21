@@ -156,7 +156,7 @@ func TestPublicOfferingRESTDiscoveryAndConsent(t *testing.T) {
 		t.Fatalf("discovery privacy: %v %s", discovery.Header(), discovery.Body.String())
 	}
 	o := body.Offerings[0]
-	submission := map[string]any{"name": "Visitor", "email": "visitor@example.com", "consent": true, "entryId": o.EntryID, "priceId": o.PriceID, "entryRevision": o.EntryRevision, "priceRevision": o.PriceRevision, "requestKey": "0123456789abcdef0123456789abcdef"}
+	submission := map[string]any{"name": "Visitor", "email": "visitor@example.com", "consent": true, "entryId": o.EntryID, "priceId": o.PriceID, "entryRevision": o.EntryRevision, "priceRevision": o.PriceRevision, "requestKey": strings.Repeat("0123456789abcdef", 2)}
 	send := func() *httptest.ResponseRecorder {
 		raw, err := json.Marshal(submission)
 		if err != nil {

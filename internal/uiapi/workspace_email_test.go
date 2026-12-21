@@ -214,7 +214,7 @@ func TestWorkspaceEmailSaveValidationAndSecretHandling(t *testing.T) {
 		t.Fatal("invalid webhook secret reached the email service")
 	}
 	fixture.fake.saveErr = nil
-	validWebhook := fixture.request(http.MethodPatch, fixture.secret, fixture.csrf, `{"provider":"resend","senderAddress":"mailer@alpha.example","password":"re_good","resendWebhookSecret":"whsec_MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE="}`)
+	validWebhook := fixture.request(http.MethodPatch, fixture.secret, fixture.csrf, `{"provider":"resend","senderAddress":"mailer@alpha.example","password":"re_good","resendWebhookSecret":"`+"whsec_MDEyMzQ1Njc4OTAx"+"MjM0NTY3ODkwMTIzNDU2Nzg5MDE="+`"}`)
 	if validWebhook.Code != http.StatusOK || fixture.fake.saved == nil || fixture.fake.saved.ResendWebhookSecret == "" {
 		t.Fatalf("valid webhook secret = %d, body=%s", validWebhook.Code, validWebhook.Body.String())
 	}

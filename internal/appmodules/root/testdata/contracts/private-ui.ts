@@ -16823,6 +16823,101 @@ export const privateUIContract: PrivateUIContract = {
           "host": {
             "type": "string"
           },
+          "operationalApproval": {
+            "additionalProperties": false,
+            "properties": {
+              "approvedAt": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "approvedByUserId": {
+                "type": [
+                  "null",
+                  "integer"
+                ]
+              },
+              "canManage": {
+                "type": "boolean"
+              },
+              "categories": {
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "effective": {
+                "type": "boolean"
+              },
+              "lawfulBasis": {
+                "type": "string"
+              },
+              "policyVersion": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              },
+              "requiredCategories": {
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "requiredPolicyVersion": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer"
+              },
+              "status": {
+                "type": "string"
+              },
+              "updatedAt": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "withdrawnAt": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "withdrawnByUserId": {
+                "type": [
+                  "null",
+                  "integer"
+                ]
+              }
+            },
+            "required": [
+              "status",
+              "effective",
+              "reason",
+              "lawfulBasis",
+              "policyVersion",
+              "requiredPolicyVersion",
+              "categories",
+              "requiredCategories",
+              "revision",
+              "approvedByUserId",
+              "approvedAt",
+              "withdrawnByUserId",
+              "withdrawnAt",
+              "updatedAt",
+              "canManage"
+            ],
+            "type": "object"
+          },
           "passwordSet": {
             "type": "boolean"
           },
@@ -16878,7 +16973,8 @@ export const privateUIContract: PrivateUIContract = {
           "resendWebhookURL",
           "resendWebhookSecretSet",
           "senderDomainStatus",
-          "effective"
+          "effective",
+          "operationalApproval"
         ],
         "type": "object"
       }
@@ -17001,6 +17097,101 @@ export const privateUIContract: PrivateUIContract = {
           "host": {
             "type": "string"
           },
+          "operationalApproval": {
+            "additionalProperties": false,
+            "properties": {
+              "approvedAt": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "approvedByUserId": {
+                "type": [
+                  "null",
+                  "integer"
+                ]
+              },
+              "canManage": {
+                "type": "boolean"
+              },
+              "categories": {
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "effective": {
+                "type": "boolean"
+              },
+              "lawfulBasis": {
+                "type": "string"
+              },
+              "policyVersion": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              },
+              "requiredCategories": {
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "requiredPolicyVersion": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer"
+              },
+              "status": {
+                "type": "string"
+              },
+              "updatedAt": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "withdrawnAt": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "withdrawnByUserId": {
+                "type": [
+                  "null",
+                  "integer"
+                ]
+              }
+            },
+            "required": [
+              "status",
+              "effective",
+              "reason",
+              "lawfulBasis",
+              "policyVersion",
+              "requiredPolicyVersion",
+              "categories",
+              "requiredCategories",
+              "revision",
+              "approvedByUserId",
+              "approvedAt",
+              "withdrawnByUserId",
+              "withdrawnAt",
+              "updatedAt",
+              "canManage"
+            ],
+            "type": "object"
+          },
           "passwordSet": {
             "type": "boolean"
           },
@@ -17056,7 +17247,260 @@ export const privateUIContract: PrivateUIContract = {
           "resendWebhookURL",
           "resendWebhookSecretSet",
           "senderDomainStatus",
-          "effective"
+          "effective",
+          "operationalApproval"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "useCase": "workspace_email_operational_approval_update_v1",
+      "useCaseVersion": "v1",
+      "title": "Update operational email lawful-basis approval",
+      "description": "Record or withdraw the owner/admin-approved lawful basis and policy version covering booking reminders, group reservation reminders and staff-reviewed operational client messages.",
+      "method": "PATCH",
+      "path": "/_internal/ui/v1/workspaces/{workspaceId}/settings/email/operational-approval",
+      "successStatus": 200,
+      "permissions": [
+        "workspace_email:update"
+      ],
+      "risk": "write",
+      "classification": {
+        "class": "high_risk",
+        "category": "external_delivery",
+        "version": "2026-12-16"
+      },
+      "idempotent": false,
+      "requiresIdempotencyKey": false,
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "expectedRevision": {
+            "type": "integer"
+          },
+          "lawfulBasis": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "expectedRevision"
+        ],
+        "type": "object"
+      },
+      "outputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "accountTokenSet": {
+            "type": "boolean"
+          },
+          "canRead": {
+            "type": "boolean"
+          },
+          "canUpdate": {
+            "type": "boolean"
+          },
+          "configured": {
+            "type": "boolean"
+          },
+          "effective": {
+            "additionalProperties": false,
+            "properties": {
+              "configured": {
+                "type": "boolean"
+              },
+              "instanceDefault": {
+                "type": "boolean"
+              },
+              "locked": {
+                "type": "boolean"
+              },
+              "managerId": {
+                "type": "integer"
+              },
+              "managerName": {
+                "type": "string"
+              },
+              "provider": {
+                "type": "string"
+              },
+              "senderAddress": {
+                "type": "string"
+              },
+              "senderName": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "configured",
+              "provider",
+              "senderAddress",
+              "senderName",
+              "managerId",
+              "managerName",
+              "locked",
+              "instanceDefault"
+            ],
+            "type": "object"
+          },
+          "host": {
+            "type": "string"
+          },
+          "operationalApproval": {
+            "additionalProperties": false,
+            "properties": {
+              "approvedAt": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "approvedByUserId": {
+                "type": [
+                  "null",
+                  "integer"
+                ]
+              },
+              "canManage": {
+                "type": "boolean"
+              },
+              "categories": {
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "effective": {
+                "type": "boolean"
+              },
+              "lawfulBasis": {
+                "type": "string"
+              },
+              "policyVersion": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              },
+              "requiredCategories": {
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "requiredPolicyVersion": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer"
+              },
+              "status": {
+                "type": "string"
+              },
+              "updatedAt": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "withdrawnAt": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "withdrawnByUserId": {
+                "type": [
+                  "null",
+                  "integer"
+                ]
+              }
+            },
+            "required": [
+              "status",
+              "effective",
+              "reason",
+              "lawfulBasis",
+              "policyVersion",
+              "requiredPolicyVersion",
+              "categories",
+              "requiredCategories",
+              "revision",
+              "approvedByUserId",
+              "approvedAt",
+              "withdrawnByUserId",
+              "withdrawnAt",
+              "updatedAt",
+              "canManage"
+            ],
+            "type": "object"
+          },
+          "passwordSet": {
+            "type": "boolean"
+          },
+          "port": {
+            "type": "integer"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "resendWebhookSecretSet": {
+            "type": "boolean"
+          },
+          "resendWebhookURL": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "senderAddress": {
+            "type": "string"
+          },
+          "senderDomainStatus": {
+            "type": "string"
+          },
+          "senderName": {
+            "type": "string"
+          },
+          "username": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "integer"
+          },
+          "workspaceName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "workspaceId",
+          "workspaceName",
+          "role",
+          "canRead",
+          "canUpdate",
+          "configured",
+          "provider",
+          "senderAddress",
+          "senderName",
+          "host",
+          "port",
+          "username",
+          "passwordSet",
+          "accountTokenSet",
+          "resendWebhookURL",
+          "resendWebhookSecretSet",
+          "senderDomainStatus",
+          "effective",
+          "operationalApproval"
         ],
         "type": "object"
       }
