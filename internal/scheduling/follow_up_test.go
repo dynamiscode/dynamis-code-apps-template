@@ -228,7 +228,10 @@ func (f *followUpFixture) recordAttendance(t *testing.T, client clients.ClientID
 	t.Helper()
 	ctx := context.Background()
 	f.eventCount++
-	start := time.Now().UTC().Add(72*time.Hour + time.Duration(f.eventCount)*3*time.Hour)
+	base := time.Now().UTC().Add(72 * time.Hour)
+	start := time.Date(base.Year(), base.Month(), base.Day(), 1, 0, 0, 0, time.UTC).
+		AddDate(0, 0, (f.eventCount-1)/6).
+		Add(time.Duration((f.eventCount-1)%6) * 3 * time.Hour)
 	session, err := f.bookings.CreateGroupSession(ctx, f.owner, f.workspace, f.resource, f.entry, start, 5)
 	if err != nil {
 		t.Fatal(err)

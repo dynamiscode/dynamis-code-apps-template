@@ -23,23 +23,23 @@ func testOperationalApprovalSQLite(t *testing.T) (*Service, *sql.DB, identity.Pr
 	return service, db, owner
 }
 
-func addOperationalApprovalMember(t *testing.T, db *sql.DB, auth *identity.Service, workspaceID identity.WorkspaceID, email string) identity.Principal {
+func addOperationalApprovalMember(t *testing.T, db *sql.DB, auth *identity.Service, driver config.DatabaseDriver, workspaceID identity.WorkspaceID, email string) identity.Principal {
 	t.Helper()
 	ctx := context.Background()
 	now := time.Now().UTC().Format(time.RFC3339Nano)
 	var userID identity.UserID
-	if err := db.QueryRow(`INSERT INTO users (email, created_at) VALUES (?, ?) RETURNING id`, email, now).Scan(&userID); err != nil {
+	if err := db.QueryRow(database.Rebind(driver, `INSERT INTO users (email, created_at) VALUES (?, ?) RETURNING id`), email, now).Scan(&userID); err != nil {
 		t.Fatal(err)
 	}
 	var memberID identity.MemberID
-	if err := db.QueryRow(`INSERT INTO workspace_members (workspace_id, user_id, role, created_at) VALUES (?, ?, 'member', ?) RETURNING id`, workspaceID, userID, now).Scan(&memberID); err != nil {
+	if err := db.QueryRow(database.Rebind(driver, `INSERT INTO workspace_members (workspace_id, user_id, role, created_at) VALUES (?, ?, 'member', ?) RETURNING id`), workspaceID, userID, now).Scan(&memberID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec(`INSERT INTO workspace_roles (workspace_id, id, version, name, parents, grants) VALUES (?, 'email-writer', 1, 'Email writer', '[]', ?)`,
+	if _, err := db.Exec(database.Rebind(driver, `INSERT INTO workspace_roles (workspace_id, id, version, name, parents, grants) VALUES (?, 'email-writer', 1, 'Email writer', '[]', ?)`),
 		workspaceID, `[{"Permission":"workspace_email:read"},{"Permission":"workspace_email:update"}]`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec(`INSERT INTO workspace_role_assignments (workspace_id, member_id, role_id) VALUES (?, ?, 'email-writer')`, workspaceID, memberID); err != nil {
+	if _, err := db.Exec(database.Rebind(driver, `INSERT INTO workspace_role_assignments (workspace_id, member_id, role_id) VALUES (?, ?, 'email-writer')`), workspaceID, memberID); err != nil {
 		t.Fatal(err)
 	}
 	principal, err := auth.Authorize(ctx, userID, workspaceID, "workspace_email:read")
@@ -99,7 +99,7 @@ func exerciseOperationalEmailApprovalService(t *testing.T, db *sql.DB, driver co
 	if _, err := service.SaveOperationalApproval(ctx, owner, owner.WorkspaceID, OperationalApprovalInput{Action: "invalid"}, identity.AuditContext{}); !errors.Is(err, ErrOperationalApprovalInvalid) {
 		t.Fatalf("invalid action error = %v", err)
 	}
-	member := addOperationalApprovalMember(t, db, auth, owner.WorkspaceID, "operational-member@example.com")
+	member := addOperationalApprovalMember(t, db, auth, driver, owner.WorkspaceID, "operational-member@example.com")
 	if _, err := service.SaveOperationalApproval(ctx, member, owner.WorkspaceID, OperationalApprovalInput{Action: "approve", LawfulBasis: "Member basis"}, identity.AuditContext{}); !errors.Is(err, identity.ErrForbidden) {
 		t.Fatalf("member approval error = %v, want forbidden", err)
 	}
