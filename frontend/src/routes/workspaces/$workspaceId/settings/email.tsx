@@ -13,6 +13,7 @@ import { PageHeader } from '../../../../components/PageHeader'
 import { panelVariants } from '../../../../components/ui/panel'
 import { headingPageClass, pageStackClass, textLinkClass } from '../../../../lib/table-classes'
 import { HubTabs, communicationsTabs } from '../../../../components/HubTabs'
+import { ClientFollowUpSettings } from '../../../../components/ClientFollowUpSettings'
 
 type Provider = 'smtp' | 'resend' | 'postmark'
 
@@ -242,6 +243,7 @@ function WorkspaceEmailSettingsContent({ routeWorkspaceId }: { routeWorkspaceId:
       <HubTabs workspaceId={String(workspaceId)} navLabel={labels.communicationsNav} tabs={communicationsTabs(labels, '/workspaces/$workspaceId/settings/email')} />
 
       <p className="max-w-3xl">{labels.intro}</p>
+      {email.workspaceId ? <ClientFollowUpSettings workspaceId={email.workspaceId} /> : null}
 
       {error ? (
         <Alert variant="destructive" ref={errorRef} tabIndex={-1} role="alert" className="outline-none">

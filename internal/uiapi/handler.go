@@ -85,6 +85,7 @@ type Handler struct {
 	schedulingClients       schedulingClientsService
 	schedulingCatalog       schedulingCatalogService
 	groupScheduling         groupSchedulingService
+	followUps               followUpService
 	newClient               clientCreateService
 	clientsList             clientsListService
 	engagementsList         engagementsListService
@@ -643,6 +644,13 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/engagements/{engagementId}/detail/quote", h.setEngagementDetailQuote)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/engagements/{engagementId}/detail/agreement", h.setEngagementDetailAgreement)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/engagements/{engagementId}/detail/assignee", h.setEngagementDetailAssignee)
+	}
+	if h.followUps != nil {
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/clients/{clientId}/follow-ups", h.followUpContext)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/clients/{clientId}/follow-ups", h.scheduleFollowUp)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/clients/{clientId}/follow-ups/{followUpId}/cancel", h.cancelFollowUp)
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/client-followups", h.clientFollowUpSettings)
+		mux.HandleFunc("PATCH "+prefix+"/workspaces/{workspaceId}/settings/client-followups", h.updateClientFollowUpSettings)
 	}
 	if h.clientDetail != nil {
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/clients/{clientId}/customer-grant", h.customerGrantStatus)

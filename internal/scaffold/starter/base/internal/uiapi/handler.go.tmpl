@@ -137,6 +137,7 @@ type Handler struct {
 	schedulingCatalog     schedulingCatalogService
 {{end}}
 {{if .GroupSessions}}	groupScheduling       groupSchedulingService
+	followUps             followUpService
 {{end}}
 {{if .Clients}}
 	newClient             clientCreateService
@@ -738,6 +739,14 @@ func newHandler(auth *identity.Service,{{if .Clients}} eng *engagement.Service,{
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/engagements", h.engagementsListContext)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/engagements/bulk-move", h.bulkMoveEngagements)
 	}
+{{if .GroupSessions}}	if h.followUps != nil {
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/clients/{clientId}/follow-ups", h.followUpContext)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/clients/{clientId}/follow-ups", h.scheduleFollowUp)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/clients/{clientId}/follow-ups/{followUpId}/cancel", h.cancelFollowUp)
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/client-followups", h.clientFollowUpSettings)
+		mux.HandleFunc("PATCH "+prefix+"/workspaces/{workspaceId}/settings/client-followups", h.updateClientFollowUpSettings)
+	}
+{{end}}
 	if h.clientDetail != nil {
 {{if .CustomerGrants}}		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/clients/{clientId}/customer-grant", h.customerGrantStatus)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/clients/{clientId}/customer-grant/{action}", h.customerGrantAction)

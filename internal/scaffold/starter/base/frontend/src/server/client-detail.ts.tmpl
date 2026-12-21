@@ -18,12 +18,13 @@ import type { CustomerGrant } from './customer-grant'
 {{end}}{{if .GroupSessions}}import { readCourtesy } from './courtesy'
 import type { CourtesyEligibility } from '../components/CourtesyStatus'
 import { readClientAttendanceHistory, type ClientAttendanceHistory } from './client-attendance-history'
+import { fetchFollowUpContext, type FollowUpContext } from './follow-ups'
 {{end}}import { fetchCommunicationPreferences, type CommunicationPreferences } from './communication-preferences'
 import { fetchOutboundMessages, type OutboundMessage } from './outbound-messages'
 import type { ClientReceivableReminder } from '../components/ClientReceivableReminders'
 
 export type ClientDetailLoadResult =
-  | { status: 'ok'; context: ClientDetailContext; csrf: string | null; preferences: CommunicationPreferences | null; preferencesUnavailable: boolean; messageRequestKey: string; outboundMessages: OutboundMessage[]; messagesPage: number; messagesHasMore: boolean; messagesUnavailable: boolean; receivableReminders: ClientReceivableReminder[]{{if .CustomerGrants}}; customerGrant: CustomerGrant | null{{end}}{{if .GroupSessions}}; courtesy: CourtesyEligibility | null; courtesyUnavailable: boolean; attendanceHistory: ClientAttendanceHistory | null; attendanceHistoryUnavailable: boolean{{end}} }
+  | { status: 'ok'; context: ClientDetailContext; csrf: string | null; preferences: CommunicationPreferences | null; preferencesUnavailable: boolean; messageRequestKey: string; outboundMessages: OutboundMessage[]; messagesPage: number; messagesHasMore: boolean; messagesUnavailable: boolean; receivableReminders: ClientReceivableReminder[]{{if .CustomerGrants}}; customerGrant: CustomerGrant | null{{end}}{{if .GroupSessions}}; courtesy: CourtesyEligibility | null; courtesyUnavailable: boolean; attendanceHistory: ClientAttendanceHistory | null; attendanceHistoryUnavailable: boolean; followUp: FollowUpContext | null; followUpUnavailable: boolean{{end}} }
   | { status: 'signed-out' }
   | { status: 'denied' }
 
@@ -68,6 +69,7 @@ export const loadClientDetail = createServerFn({ method: 'GET' })
     }
     {{if .GroupSessions}}const courtesy = await readCourtesy(data.workspaceId, data.clientId, cookies[sessionCookieName], getRequestHeader('x-request-id')).then((value) => ({ value, unavailable: false })).catch(() => ({ value: null, unavailable: true }))
     const attendanceHistory = await readClientAttendanceHistory(data.workspaceId, data.clientId, cookies[sessionCookieName], getRequestHeader('x-request-id')).then((value) => ({ value, unavailable: false })).catch(() => ({ value: null, unavailable: true }))
+    const followUp = await fetchFollowUpContext({ session: cookies[sessionCookieName], origin: getRequestHeader('origin'), requestId: getRequestHeader('x-request-id') }, data).catch(() => ({ status: 'unavailable' as const }))
     {{end}}return {
       status: 'ok',
       context: (await response.json()) as ClientDetailContext,
@@ -84,7 +86,9 @@ export const loadClientDetail = createServerFn({ method: 'GET' })
       {{if .GroupSessions}}courtesy: courtesy.value,
       courtesyUnavailable: courtesy.unavailable,
       attendanceHistory: attendanceHistory.value,
-      attendanceHistoryUnavailable: attendanceHistory.unavailable,{{end}}
+      attendanceHistoryUnavailable: attendanceHistory.unavailable,
+      followUp: followUp.status === 'ok' ? followUp.context : null,
+      followUpUnavailable: followUp.status === 'unavailable',{{end}}
     }
   })
 

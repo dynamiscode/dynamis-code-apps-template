@@ -176,6 +176,9 @@ func (s *Service) ConfigureEmailDispatch(delivery EmailVerificationDelivery, pub
 	if _, exists := s.emailDispatchTemplates[EmailDispatchTemplateReceivableReminder]; !exists {
 		s.emailDispatchTemplates[EmailDispatchTemplateReceivableReminder] = EmailDispatchTemplate{Purpose: EmailDispatchPurposeOperational}
 	}
+	if _, exists := s.emailDispatchTemplates[EmailDispatchTemplateComplimentaryFollowUp]; !exists {
+		s.emailDispatchTemplates[EmailDispatchTemplateComplimentaryFollowUp] = EmailDispatchTemplate{Purpose: EmailDispatchPurposePromotional, Render: s.renderComplimentaryFollowUp}
+	}
 }
 
 // RegisterEmailDispatchTemplate adds or replaces an approved queued template.
@@ -903,6 +906,12 @@ func (s *Service) deliverQueuedEmailDispatch(ctx context.Context, dispatchID int
 		if err != nil || !plan.Allows(clientAttributes(snapshot.Client)) {
 			return EmailDispatchContent{}, identity.ErrForbidden
 		}
+		if record.SourceType == followUpSourceType {
+			followUpPlan, followUpErr := s.auth.PlanResourceAccessInTx(ctx, tx, actor, record.WorkspaceID, "client_followups:create")
+			if followUpErr != nil || !followUpPlan.Allows(clientAttributes(snapshot.Client)) {
+				return EmailDispatchContent{}, identity.ErrForbidden
+			}
+		}
 		read, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, record.WorkspaceID, clientRead)
 		if err != nil || !read.Allows(clientAttributes(snapshot.Client)) {
 			return EmailDispatchContent{}, identity.ErrForbidden
@@ -1054,6 +1063,9 @@ func (s *Service) suppressPendingEmailDispatchesTx(ctx context.Context, tx *sql.
 	if purpose != "" {
 		query += ` AND purpose = ?`
 		args = append(args, purpose)
+	}
+	if err := s.suppressFollowUpsTx(ctx, tx, workspaceID, clientID, purpose, "", 0, reason, now); err != nil {
+		return err
 	}
 	rows, err := tx.QueryContext(ctx, database.Rebind(s.driver, query), args...)
 	if err != nil {

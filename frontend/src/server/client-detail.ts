@@ -27,8 +27,9 @@ import { fetchCommunicationPreferences, type CommunicationPreferences } from './
 import { readClientAttendanceHistory, type ClientAttendanceHistory } from './client-attendance-history'
 import { fetchOutboundMessages, type OutboundMessage } from './outbound-messages'
 import type { ClientReceivableReminder } from '../components/ClientReceivableReminders'
+import { fetchFollowUpContext, type FollowUpContext } from './follow-ups'
 
-export type ClientDetailLoadResult = PostSelectView<{ context: ClientDetailContext; csrf: string | null; preferences: CommunicationPreferences | null; preferencesUnavailable: boolean; messageRequestKey: string; outboundMessages: OutboundMessage[]; messagesPage: number; messagesHasMore: boolean; messagesUnavailable: boolean; receivableReminders: ClientReceivableReminder[]; customerGrant: CustomerGrant | null; courtesy: CourtesyEligibility | null; courtesyUnavailable: boolean; attendanceHistory: ClientAttendanceHistory | null; attendanceHistoryUnavailable: boolean }>
+export type ClientDetailLoadResult = PostSelectView<{ context: ClientDetailContext; csrf: string | null; preferences: CommunicationPreferences | null; preferencesUnavailable: boolean; messageRequestKey: string; outboundMessages: OutboundMessage[]; messagesPage: number; messagesHasMore: boolean; messagesUnavailable: boolean; receivableReminders: ClientReceivableReminder[]; followUp: FollowUpContext | null; followUpUnavailable: boolean; customerGrant: CustomerGrant | null; courtesy: CourtesyEligibility | null; courtesyUnavailable: boolean; attendanceHistory: ClientAttendanceHistory | null; attendanceHistoryUnavailable: boolean }>
 
 const detailPath = (workspaceId: number, clientId: string) =>
   `/_internal/ui/v1/workspaces/${workspaceId}/clients/${encodeURIComponent(clientId)}/detail`
@@ -60,6 +61,7 @@ export const loadClientDetail = createServerFn({ method: 'GET' }).middleware([se
     ).catch(() => null)
     const courtesy = await readCourtesy(data.workspaceId, data.clientId, context.session, context.requestId).then((value) => ({ value, unavailable: false })).catch(() => ({ value: null, unavailable: true }))
     const attendanceHistory = await readClientAttendanceHistory(data.workspaceId, data.clientId, context.session, context.requestId).then((value) => ({ value, unavailable: false })).catch(() => ({ value: null, unavailable: true }))
+    const followUp = await fetchFollowUpContext(context, data).catch(() => ({ status: 'unavailable' as const }))
     return {
       status: 'ok',
       context: result.data,
@@ -72,6 +74,8 @@ export const loadClientDetail = createServerFn({ method: 'GET' }).middleware([se
       messagesHasMore: outbound.status === 'ok' ? outbound.hasMore : false,
       messagesUnavailable: outbound.status === 'unavailable',
       receivableReminders: receivableReminders?.status === 'ok' ? receivableReminders.data.reminders : [],
+      followUp: followUp.status === 'ok' ? followUp.context : null,
+      followUpUnavailable: followUp.status === 'unavailable',
       customerGrant: await readCustomerGrant(data.workspaceId, data.clientId, context.session, context.requestId),
       courtesy: courtesy.value,
       courtesyUnavailable: courtesy.unavailable,

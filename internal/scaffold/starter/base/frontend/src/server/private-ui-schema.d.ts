@@ -2050,6 +2050,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspaceId}/clients/{clientId}/follow-ups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getClientFollowUps"];
+        put?: never;
+        post: operations["scheduleFollowUp"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/clients/{clientId}/follow-ups/{followUpId}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["cancelFollowUp"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{workspaceId}/engagements": {
         parameters: {
             query?: never;
@@ -3744,6 +3776,22 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/client-followups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getClientFollowUpSettings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["updateClientFollowUpSettings"];
         trace?: never;
     };
     "/workspaces/{workspaceId}/settings/email": {
@@ -6192,6 +6240,117 @@ export interface components {
         ReconcileOutboundMessageRequest: {
             confirmed: boolean;
             note: string;
+        };
+        FollowUpSettings: {
+            body: string;
+            configured: boolean;
+            enabled: boolean;
+            revision: number;
+            subject: string;
+            template: string;
+            /** Format: date-time */
+            updatedAt: string | null;
+            updatedBy?: string | null;
+        };
+        FollowUpSettingsView: {
+            canConfigure: boolean;
+            settings: components["schemas"]["FollowUpSettings"];
+            workspaceId: number;
+        };
+        UpdateFollowUpSettingsRequest: {
+            body: string;
+            enabled: boolean;
+            expectedRevision: number;
+            subject: string;
+        };
+        FollowUp: {
+            attemptCount: number;
+            body: string;
+            bookingId: string;
+            canCancel: boolean;
+            /** Format: date-time */
+            canceledAt: string | null;
+            channel: string;
+            clientId: string;
+            /** Format: date-time */
+            completedAt: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            eventId: string;
+            eventLabel: string;
+            eventType: string;
+            /** Format: date-time */
+            firstAttemptAt: string | null;
+            id: string;
+            /** Format: date-time */
+            lastAttemptAt: string | null;
+            purpose: string;
+            reason: string;
+            recipientAddress: string;
+            /** Format: date-time */
+            scheduledAt: string;
+            /** @enum {string} */
+            status: "pending" | "accepted" | "delivered" | "failed" | "unknown" | "suppressed" | "canceled" | "reconciliation";
+            subject: string;
+            template: string;
+            templateRevision: number;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        FollowUpEvent: {
+            /** Format: date-time */
+            attendanceRecordedAt: string;
+            bookingId: string;
+            canSchedule: boolean;
+            eventId: string;
+            eventLabel: string;
+            eventType: string;
+            existingFollowUpId?: string;
+            existingFollowUpStatus?: string;
+            existingRecipientAddress?: string;
+            previewBody: string;
+            previewSubject: string;
+            reason: string;
+            /** Format: date-time */
+            scheduledAt: string;
+            startsAt: string;
+            timeZone: string;
+        };
+        FollowUpContext: {
+            canCancel: boolean;
+            canConfigure: boolean;
+            canSchedule: boolean;
+            channel: string;
+            client: {
+                archived: boolean;
+                displayName: string;
+                email: string;
+                id: string;
+            };
+            consent: components["schemas"]["OutboundMessagePreference"] | null;
+            eligible: boolean;
+            eligibilityReason: string;
+            events: components["schemas"]["FollowUpEvent"][];
+            followUps: components["schemas"]["FollowUp"][];
+            purpose: string;
+            settings: components["schemas"]["FollowUpSettings"];
+            template: string;
+            verificationMethod: string;
+            verified: boolean;
+            /** Format: date-time */
+            verifiedAt: string | null;
+        };
+        ScheduleFollowUpRequest: {
+            /** @enum {string} */
+            channel: "email";
+            confirmed: boolean;
+            eventId: string;
+            /** @enum {string} */
+            eventType: "complimentary-attendance";
+            /** @enum {string} */
+            purpose: "promotional";
+            /** @enum {string} */
+            template: "complimentary-follow-up";
         };
         ClientDetailChoice: {
             label: string;
@@ -14866,6 +15025,110 @@ export interface operations {
             422: components["responses"]["Problem"];
         };
     };
+    getClientFollowUps: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current recipient, consent, verification, eligibility, scheduling events and follow-up states without internal keys or tokens */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FollowUpContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
+    scheduleFollowUp: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScheduleFollowUpRequest"];
+            };
+        };
+        responses: {
+            /** @description Idempotent replay of the existing follow-up request */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FollowUp"];
+                };
+            };
+            /** @description One consent-aware follow-up queued at the approved time */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FollowUp"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    cancelFollowUp: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                clientId: string;
+                followUpId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Pending follow-up canceled before provider acceptance */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FollowUp"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
     getWorkspaceEngagements: {
         parameters: {
             query?: {
@@ -18934,6 +19197,67 @@ export interface operations {
             409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
+        };
+    };
+    getClientFollowUpSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Workspace-approved follow-up template and enablement; owner or administrator only */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FollowUpSettingsView"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
+    updateClientFollowUpSettings: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateFollowUpSettingsRequest"];
+            };
+        };
+        responses: {
+            /** @description Saved approved template; changed templates or disabling suppress pending follow-ups */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FollowUpSettingsView"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
         };
     };
     getWorkspaceEmailSettings: {
