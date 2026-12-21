@@ -142,7 +142,33 @@ func newFixtureWithOptions(t *testing.T, extra ...Option) *fixture {
 	options = append(options, extra...)
 	f.service = NewService(db, config.SQLite, auth, settings, options...)
 	settings.SetPolicyEffects(f.service)
+	seedProviderPrivacy(t, f)
 	return f
+}
+
+// seedProviderPrivacy records a test-only owner review covering every enabled
+// workspace model so behavior tests unrelated to privacy can exercise sends.
+func seedProviderPrivacy(t *testing.T, f *fixture) {
+	t.Helper()
+	ctx := context.Background()
+	current, err := f.settings.Get(ctx, f.owner, f.boot.WorkspaceID)
+	if err != nil {
+		t.Fatalf("read settings for privacy seed: %v", err)
+	}
+	var connectionID int64
+	for _, option := range current.Models {
+		provider := option.Provider
+		if provider == "" {
+			provider = current.Provider
+		}
+		if err := f.settings.SaveProviderPrivacy(ctx, f.owner, f.boot.WorkspaceID, workspaceai.ProviderPrivacyInput{
+			Provider: provider, Model: option.Model, ConnectionID: connectionID,
+			Account: "test-account", EvidenceReference: "https://example.com/provider-evidence",
+			RetainedContentExcluded: true, TrainingProhibited: true,
+		}); err != nil {
+			t.Fatalf("seed privacy review %s/%s: %v", provider, option.Model, err)
+		}
+	}
 }
 
 func assignReaderRole(t *testing.T, f *fixture, userID int64) {

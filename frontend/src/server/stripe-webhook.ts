@@ -7,6 +7,8 @@ export const forwardStripeWebhook = createServerOnlyFn(async (request: Request, 
   if (!/^[A-Za-z0-9_-]{43}$/.test(endpointToken)) return new Response(null, { status: 400 })
   const baseURL = process.env.PRIVATE_UI_API_URL
   if (!baseURL) return unavailable()
+  const declaredLength = request.headers.get('content-length')
+  if (declaredLength && Number(declaredLength) > maxBodyBytes) return new Response(null, { status: 413, headers: { 'Cache-Control': 'no-store' } })
   const chunks: Uint8Array[] = []
   let size = 0
   if (request.body) {

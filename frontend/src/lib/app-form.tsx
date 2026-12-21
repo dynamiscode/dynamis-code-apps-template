@@ -54,7 +54,7 @@ interface FieldChromeProps {
   errorClassName?: string
   /** DOM id. Defaults to field name; pass explicit id to keep existing aria targets. */
   id?: string
-  /** HTML name posted no-JS. Defaults to field name; pass when it differs (snake_case). */
+  /** Form field name. Defaults to field name; pass when it differs (snake_case). */
   name?: string
 }
 
@@ -476,15 +476,11 @@ function SubmitButton({ children, pendingChildren, ...props }: ComponentProps<ty
   )
 }
 
-export function CsrfHidden({ token }: { token: string | null | undefined }) {
-  return <input type="hidden" name="csrf" value={token ?? ''} />
-}
 
 /**
  * Shared submit wiring for forms whose busy flag is page state keyed by row
  * ('create' or a row id): sets the key for the submit, always clears it.
- * csrf is not a form value; callers pass it to their server fn from closure
- * and keep the hidden csrf input for the no-JS native POST.
+ * csrf is not a form value; callers pass it to their server fn from closure.
  */
 export function busyFormOptions<TFormData>(args: {
   defaultValues: TFormData

@@ -8,6 +8,10 @@ identity without weakening accessibility or the task outcomes below.
 Use the [UX decision guide](ux-decisions.md) to compare patterns and turn
 these principles into journey-specific acceptance criteria.
 
+[ADR 0036](decisions/0036-javascript-first-interactions.md) removes mandatory
+no-JavaScript operation globally. This standard governs JavaScript-enabled
+interfaces; existing native fallbacks are migration work, not requirements.
+
 ## Design for the task
 
 - Identify the user, their goal, starting point, and successful outcome. Use
@@ -28,7 +32,7 @@ these principles into journey-specific acceptance criteria.
   floating-point rounding for financial values.
 - Use the workspace's enabled currency list and default for new monetary
   records. Offer a labeled, searchable selection without accepting free-form
-  codes, including an ordinary form path without JavaScript. Keep historical
+  codes, including a labeled form path. Keep historical
   amounts and currencies visible even after a currency is disabled.
 - Use predictable navigation: show where the user is, offer a clear way back,
   and keep destination labels consistent. Links navigate; buttons act.
@@ -71,14 +75,13 @@ these principles into journey-specific acceptance criteria.
   Keep the filter menu's open state transient; a reload starts it closed.
   Show applied filters as wrapping pills: bold field and value, muted operator,
   and a borderless remove control. The pill label is not an interactive link.
-  Column visibility controls need a submit button when JavaScript is disabled.
   Use the shared Columns menu directly in the list toolbar. Update its
-  results and preferences in place, with a form fallback without JavaScript.
+  results and preferences in place.
   During column dragging, show an opaque dragged item and an empty insertion
-  gap. Keep keyboard and no-JavaScript reordering available.
+  gap. Keep keyboard reordering available.
   During stage dragging, highlight available groups and the current target,
   and label empty groups as drop targets. Offer a visible Move stage menu on
-  touch devices, with keyboard and ordinary form alternatives.
+  touch devices, with keyboard alternatives.
   Do not add bulk selection to immutable history without a bulk action.
 - Keep list tables in the shared list layout, without an extra surrounding card.
   Keep responsive row cards where the shared table uses them.
@@ -87,15 +90,15 @@ these principles into journey-specific acceptance criteria.
   title and menu on the first row and move creation below.
   Keep a visible gap between adjacent buttons, inputs, and cards. Use the
   same spacing conventions as other list and settings pages.
-  Creation dialogs close when users click the backdrop, with the ordinary
-  full-page form available when JavaScript is disabled.
+  Creation dialogs close when users click the backdrop, with a dedicated
+  full-page form available as an alternative.
 - Detail dialogs retain the originating list context and offer a real close
   link; enhance it with modal keyboard and backdrop behavior when available.
 - On detail pages, put secondary record actions in a reusable three-dot menu
   at the top right. Use labeled tile actions and show only actions permitted
   for the current user and record. Keep destructive confirmations.
   Align the menu within the viewport on narrow screens and above nearby content.
-  Keep the menu keyboard accessible and usable without JavaScript.
+  Keep the menu keyboard accessible.
 - For short detail properties, align labels in a left column and values in a
   second column on wider screens; stack smaller labels above values on narrow
   screens. Use semantic label/value markup, wrap long values, and give longer
@@ -103,7 +106,7 @@ these principles into journey-specific acceptance criteria.
   in muted, readable text; keep the whole empty value area editable for writers.
   Do not distinguish empty values by color alone.
 - When creation and review share the same properties, align their labels and
-  values alike. Keep quiet creation controls visibly focusable without JavaScript.
+  values alike. Keep quiet creation controls visibly focusable.
 - Creation uses one unsaved draft across field editors, searches and pages; reveal
   a closed invalid field before focusing it. Detail edits confirm one field at a time.
 - Replace a value in place while editing it; never append a second input below
@@ -119,7 +122,7 @@ these principles into journey-specific acceptance criteria.
   only while editing. Enter saves when not operating a picker; Escape or cancel
   restores the saved value. Clicking outside closes the editor without saving
   or discarding the typed draft, and must not steal focus. Preserve clearing,
-  validation, conflict recovery and an ordinary form without JavaScript.
+  validation, conflict recovery and accessible form controls.
   Reuse `molecules.EntryField` for creation and persisted entry controls. Empty
   labels act as placeholders and float above populated values. Choice lists open
   in a floating panel; lists over five choices provide live search. Draft fields
@@ -129,19 +132,19 @@ these principles into journey-specific acceptance criteria.
   Selected defaults read as values until focused, without a permanent box.
   Align placeholder and floating label text with the entered or selected value.
   Preserve control geometry, clickable labels, visible keyboard focus and native
-  select arrows and form operation without JavaScript.
+  select arrows and form operation.
   Keep independently saved finite-choice selectors visible with the current
   value selected. When the user chooses a different value, open a confirmation
   dialog naming the field and proposed value. Confirming saves the selection;
   cancel, Escape, or clicking outside the dialog restores the previous value.
   Show errors and preserve recovery when a save fails.
   Use a dialog for related fields that must be edited together, without
-  duplicating the saved summary beside the active form. Keep ordinary forms for
+  duplicating the saved summary beside the active form. Keep forms for
   creation, filters, search, and fields submitted together.
 - For Markdown notes, show rendered content until the user activates editing.
   Use a shared rich-text editor that displays formatting while editing and
-  preserves Markdown features it cannot edit. Keep a plain Markdown form for
-  users without JavaScript. Provide accessible Apply and Cancel controls.
+  preserves Markdown features it cannot edit. Keep a Markdown source editing
+  mode available. Provide accessible Apply and Cancel controls.
   Enter inserts a newline; Escape or clicking outside cancels without saving.
   Preserve rejected drafts and offer conflict recovery without overwriting
   newer content. Sanitize rendered content and validate links.
@@ -155,8 +158,8 @@ these principles into journey-specific acceptance criteria.
   editable properties. Do not split an atomic update into independent
   submissions that can overwrite concurrent changes.
 - Dialogs and inline editors retain drafts on errors, restore focus when closed,
-  and prevent accidental loss of unsaved input. Preserve an ordinary form path
-  without JavaScript, including validation and confirmation.
+  and prevent accidental loss of unsaved input. Preserve validation and
+  confirmation in the form path.
 - Use two columns when space permits. Reveal optional fields on demand, and
   reopen them when they contain a draft.
 - Prevent mistakes without obstructing routine work. Explain consequential
@@ -166,9 +169,9 @@ these principles into journey-specific acceptance criteria.
 - Design empty, loading, success, error, permission, and long-content states
   when applicable. Indicate what users can do next, including when they cannot
   perform an action.
-- Use existing components, tokens, and ordinary forms; keep behavior consistent
-  across desktop, narrow screens, keyboard, assistive technology, and without
-  JavaScript. Follow [accessibility](accessibility.md) and [web](web.md).
+- Use existing components, tokens, and forms; keep behavior consistent
+  across desktop, narrow screens, keyboard, and assistive technology. Follow
+  [accessibility](accessibility.md) and [web](web.md).
 
 ## Sources
 

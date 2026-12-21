@@ -81,6 +81,9 @@ const LABELS = createLabels({
   selectModel: 'Select an approved model', selectReasoning: 'Select a reasoning level',
   reasoningLow: 'Low', reasoningMedium: 'Medium', reasoningHigh: 'High', standardReasoning: 'Standard (no separate reasoning level)',
   modelUnavailable: 'The conversation model is no longer available. Select an approved model to continue.',
+  privacyBlocked: 'This model needs a current data-protection review. Your unsent message and references are kept. Select an approved eligible model explicitly, then send again. If none is available, contact your workspace owner.',
+  privacySettings: 'Open provider settings',
+  privacyStopped: 'Stopped — the provider data-protection review is no longer current. No further model requests were sent and the provider outcome is unknown.',
   selectionRequired: 'Select an approved model and supported reasoning level to continue.',
   accessDenied: 'AI access is not granted for this workspace.', accessDeniedBody: 'Ask a workspace owner to grant AI access to your role or account.',
   modelUpdateFailed: 'Unable to update the conversation model. Your previous selection was kept.',
@@ -181,6 +184,9 @@ const LABELS = createLabels({
   selectModel: 'Selecciona un modelo aprobado', selectReasoning: 'Selecciona un nivel de razonamiento',
   reasoningLow: 'Bajo', reasoningMedium: 'Medio', reasoningHigh: 'Alto', standardReasoning: 'Estándar (sin nivel de razonamiento separado)',
   modelUnavailable: 'El modelo de la conversación ya no está disponible. Selecciona un modelo aprobado para continuar.',
+  privacyBlocked: 'Este modelo necesita una revisión de protección de datos vigente. Se conservan el mensaje sin enviar y las referencias. Selecciona explícitamente un modelo aprobado apto y vuelve a enviar. Si no hay ninguno, contacta con el propietario del espacio.',
+  privacySettings: 'Abrir configuración de proveedores',
+  privacyStopped: 'Detenido: la revisión de protección de datos del proveedor ya no está vigente. No se enviaron más solicitudes y el resultado del proveedor es desconocido.',
   selectionRequired: 'Selecciona un modelo aprobado y un nivel de razonamiento admitido para continuar.',
   accessDenied: 'No tienes acceso a IA en este espacio.', accessDeniedBody: 'Pide al propietario del espacio que conceda acceso a IA a tu rol o cuenta.',
   modelUpdateFailed: 'No se pudo actualizar el modelo de la conversación. Se conservó tu selección anterior.',
@@ -271,6 +277,7 @@ export type AssistantPanelProps = {
   references: AssistantReferenceDraft[]
   focusReferenceKey?: string | null
   conversationsHref?: string
+  canReviewProviders?: boolean
   onConversationChange: (conversationId: string | null) => void
   onDraftChange: (draft: string) => void
   onReferencesChange: (references: AssistantReferenceDraft[]) => void
@@ -278,7 +285,7 @@ export type AssistantPanelProps = {
 }
 
 export function AssistantPanel({
-  workspaceId, csrf, open, conversationId, draft, references, focusReferenceKey, conversationsHref,
+  workspaceId, csrf, open, conversationId, draft, references, focusReferenceKey, conversationsHref, canReviewProviders,
   onConversationChange, onDraftChange, onReferencesChange, onClose,
 }: AssistantPanelProps) {
   const labels = useLabels(LABELS)
@@ -579,6 +586,7 @@ export function AssistantPanel({
   const run = view?.run
   const active = isActive(run)
   const authorityPaused = run?.status === 'stopped' && (run.errorCode === 'authority_expired' || run.errorCode === 'ai_disabled')
+  const privacyStopped = run?.status === 'stopped' && run.errorCode === 'provider_privacy_review_required'
 
   useEffect(() => {
     if (!open || !conversationId || !active) {
@@ -750,6 +758,7 @@ export function AssistantPanel({
       case 'assistant-access-denied': return labels.accessDenied
       case 'assistant-model-selection-required': return labels.selectionRequired
       case 'assistant-model-unavailable': return labels.modelUnavailable
+      case 'ai-provider-privacy-review': return labels.privacyBlocked
       case 'assistant-model-locked': return labels.modelLocked
       case 'assistant-mode-locked': return labels.modeLocked
       case 'assistant-reference-unavailable': return labels.referenceUnavailable
@@ -759,7 +768,7 @@ export function AssistantPanel({
 
   const onSend = useCallback(async () => {
     const levels: string[] = (context?.models ?? []).find((option) => option.model === selectionModel)?.reasoningLevels ?? []
-    const selectionValid = Boolean(selectionModel && (context?.models ?? []).some((option) => option.model === selectionModel) && (levels.length === 0 || levels.includes(selectionReasoning)))
+    const selectionValid = Boolean(selectionModel && (context?.models ?? []).some((option) => option.model === selectionModel && (option as typeof option & { privacyStatus?: string }).privacyStatus === 'owner-reviewed') && (levels.length === 0 || levels.includes(selectionReasoning)))
     if (busy || selectionBusy || !draft.trim() || !context?.canUse || budgetBlocked || !csrf || !selectionValid) return
     const hasUnavailable = references.some((reference) => {
       const view = referenceViews[reference.key]
@@ -797,6 +806,7 @@ export function AssistantPanel({
           return
         }
         setError(problemText(outcome.problem?.code))
+        if (outcome.problem?.code === 'ai-provider-privacy-review') void refreshContext()
         return
       }
       setView(outcome.view)
@@ -1117,11 +1127,13 @@ export function AssistantPanel({
     }, 0)
   }, [references, onReferencesChange])
 
-  const allowedModels = context?.models ?? []
-  const selectedOption = allowedModels.find((option) => option.model === selectionModel)
+  const allModels = context?.models ?? []
+  const allowedModels = allModels.filter((option) => (option as typeof option & { privacyStatus?: string }).privacyStatus === 'owner-reviewed')
+  const selectedOption = allModels.find((option) => option.model === selectionModel)
+  const privacyBlocked = Boolean(context?.canUse && selectedOption && !allowedModels.some((option) => option.model === selectedOption.model))
   const selectedLevels: string[] = selectedOption ? [...selectedOption.reasoningLevels] : []
   const selectionReady = Boolean(
-    context?.canUse && selectionModel && selectedOption &&
+    context?.canUse && selectionModel && selectedOption && !privacyBlocked &&
     (selectedLevels.length === 0 || selectedLevels.includes(selectionReasoning)),
   )
   const reasoningLabel = (level: string) => level === 'low' ? labels.reasoningLow : level === 'medium' ? labels.reasoningMedium : labels.reasoningHigh
@@ -1603,6 +1615,15 @@ export function AssistantPanel({
         <Alert role="status" className="m-3">
           <span>{context.reason === 'access_denied' ? `${labels.accessDenied} ${labels.accessDeniedBody}` : context.reason === 'activation_blocked' ? labels.activationBlocked : context.reason === 'restore_replay_required' ? labels.restoreUnavailable : `${labels.unavailable} ${labels.unavailableReason}`}</span>
         </Alert>
+      ) : null}
+      {privacyBlocked || (context?.canUse && allModels.length > 0 && allowedModels.length === 0) ? (
+        <Alert variant="warning" role="status" className="m-3">
+          <span>{labels.privacyBlocked}</span>
+          {canReviewProviders ? <Link to="/workspaces/$workspaceId/settings/ai" params={{ workspaceId: String(workspaceId) }} search={{ tab: 'providers' }} className="ml-1 underline">{labels.privacySettings}</Link> : null}
+        </Alert>
+      ) : null}
+      {privacyStopped ? (
+        <Alert variant="warning" role="alert" className="m-3"><span>{labels.privacyStopped}</span></Alert>
       ) : null}
       {conversationModelUnavailable ? (
         <Alert variant="warning" role="alert" className="m-3"><span>{labels.modelUnavailable}</span></Alert>

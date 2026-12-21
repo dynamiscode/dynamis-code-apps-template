@@ -1,0 +1,64 @@
+package uiapi
+
+import (
+ "context"
+ "database/sql"
+ "encoding/json"
+ "fmt"
+ "net/http"
+ "net/http/httptest"
+ "strings"
+ "testing"
+ "time"
+
+ catalogmigrations "{{.Module}}/internal/appmodules/catalog/migrations"
+ clientsmigrations "{{.Module}}/internal/appmodules/clients/migrations"
+ coremigrations "{{.Module}}/internal/appmodules/core/migrations"
+ financemigrations "{{.Module}}/internal/appmodules/finance/migrations"
+ inventorymigrations "{{.Module}}/internal/appmodules/inventory/migrations"
+ transactionmigrations "{{.Module}}/internal/appmodules/transactions/migrations"
+ "{{.Module}}/internal/catalog"
+ "{{.Module}}/internal/identity"
+ "{{.Module}}/internal/inventory"
+ "{{.Module}}/internal/platform/config"
+ "{{.Module}}/internal/platform/database"
+)
+
+type inventoryTestService struct{}
+func (*inventoryTestService) Get(context.Context, identity.Principal, identity.WorkspaceID, catalog.EntryID) (inventory.Stock, []inventory.Movement, error) { return inventory.Stock{}, nil, inventory.ErrNotTracked }
+func (*inventoryTestService) Enable(context.Context, identity.Principal, identity.WorkspaceID, catalog.EntryID, inventory.EnableInput) (inventory.Stock,error) { return inventory.Stock{},nil }
+func (*inventoryTestService) Adjust(context.Context, identity.Principal, identity.WorkspaceID, catalog.EntryID, inventory.AdjustInput) (inventory.Stock,error) { return inventory.Stock{},nil }
+func (*inventoryTestService) CanEnable(context.Context, identity.Principal, identity.WorkspaceID) (bool,error) { return false,nil }
+func (*inventoryTestService) CanAdjust(context.Context, identity.Principal, identity.WorkspaceID) (bool,error) { return false,nil }
+
+type catalogFixture struct {
+ handler http.Handler
+ auth *identity.Service
+ db *sql.DB
+ owner identity.BootstrapResult
+ secret, csrf, viewerSecret string
+}
+func newCatalogFixture(t *testing.T) catalogFixture {
+ t.Helper()
+ ctx:=context.Background()
+ db,err:=database.Open(ctx,config.Database{Driver:config.SQLite,SQLitePath:":memory:",MaxOpenConns:1,MaxIdleConns:1}); if err!=nil { t.Fatal(err) }; t.Cleanup(func(){ db.Close() })
+ if err=database.MigrateFrom(ctx,db,config.SQLite,coremigrations.Migrations(),clientsmigrations.Migrations(),catalogmigrations.Migrations(),transactionmigrations.Migrations(),financemigrations.Migrations(),inventorymigrations.Migrations()); err!=nil { t.Fatal(err) }
+ auth,err:=identity.NewService(db,config.SQLite); if err!=nil { t.Fatal(err) }
+ owner,err:=auth.BootstrapFirstOwner(ctx,identity.BootstrapInput{Email:"fixture-owner@example.com",Password:"long-enough-password",WorkspaceName:"Fixture"},identity.AuditContext{}); if err!=nil { t.Fatal(err) }
+ session,err:=auth.CreateSession(ctx,owner.UserID,"local","",time.Hour,identity.AuditContext{}); if err!=nil { t.Fatal(err) }
+ var viewer identity.UserID
+ if err=db.QueryRowContext(ctx,`INSERT INTO users(email,created_at) VALUES($1,$2) RETURNING id`,"fixture-viewer@example.com",time.Now().UTC().Format(time.RFC3339Nano)).Scan(&viewer); err!=nil { t.Fatal(err) }
+ if _,err=db.ExecContext(ctx,`INSERT INTO workspace_members(workspace_id,user_id,role,created_at) VALUES($1,$2,$3,$4)`,owner.WorkspaceID,viewer,identity.Viewer,time.Now().UTC().Format(time.RFC3339Nano)); err!=nil { t.Fatal(err) }
+ viewerSession,err:=auth.CreateSession(ctx,viewer,"local","",time.Hour,identity.AuditContext{}); if err!=nil { t.Fatal(err) }
+ return catalogFixture{auth:auth,db:db,owner:owner,secret:session.Secret,csrf:session.CSRFSecret,viewerSecret:viewerSession.Secret}
+}
+func (f catalogFixture) request(method,path,body,secret,csrf string) *httptest.ResponseRecorder {
+ req:=httptest.NewRequest(method,prefix+path,strings.NewReader(body)); req.Header.Set("Authorization","Bearer service-secret")
+ if method!=http.MethodGet { req.Header.Set("Origin","https://app.example") }
+ if csrf!="" { req.Header.Set("X-CSRF-Token",csrf) }; if secret!="" { req.AddCookie(&http.Cookie{Name:"session",Value:secret}) }
+ rec:=httptest.NewRecorder(); f.handler.ServeHTTP(rec,req); return rec
+}
+func (f catalogFixture) path(suffix string,workspaces ...identity.WorkspaceID) string {
+ workspace:=f.owner.WorkspaceID; if len(workspaces)>0 { workspace=workspaces[0] }; return fmt.Sprintf("/workspaces/%d/catalog%s",workspace,suffix)
+}
+func decodeProblem(t *testing.T,rec *httptest.ResponseRecorder) map[string]any { t.Helper(); var body map[string]any; if err:=json.Unmarshal(rec.Body.Bytes(),&body); err!=nil { t.Fatal(err) }; return body }

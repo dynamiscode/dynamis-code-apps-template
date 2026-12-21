@@ -275,7 +275,7 @@ function ManagedInvitationContinuationPage() {
             </div>
           ) : null}
 
-          <form className="mt-4" method="post" onSubmit={onAccept} aria-busy={submitting}>
+          <form className="mt-4" onSubmit={onAccept} aria-busy={submitting}>
             <label className="mt-2 block" htmlFor="managed-name">
               <span className="text-sm">{labels.workspaceName}</span>
             </label>

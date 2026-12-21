@@ -251,6 +251,12 @@ func (s *Service) invalidateEmailVerification(ctx context.Context, tx *sql.Tx, w
 	if _, err := s.exec(ctx, tx, `UPDATE client_email_challenges SET invalidated_at = ? WHERE workspace_id = ? AND client_id = ? AND consumed_at IS NULL AND invalidated_at IS NULL`, at, workspace, clientID); err != nil {
 		return err
 	}
+	if _, err := s.exec(ctx, tx, `UPDATE client_promotional_withdrawal_tokens SET invalidated_at = ? WHERE workspace_id = ? AND client_id = ? AND consumed_at IS NULL AND invalidated_at IS NULL`, at, workspace, clientID); err != nil {
+		return err
+	}
+	if err := s.suppressPendingEmailDispatchesTx(ctx, tx, workspace, clientID, "", "address-changed", now); err != nil {
+		return err
+	}
 	_, err := s.exec(ctx, tx, `INSERT INTO client_email_verification_history (workspace_id, client_id, email, method, actor_user_id, created_at) VALUES (?, ?, ?, 'address_changed', ?, ?)`, workspace, clientID, email, actor, at)
 	return err
 }

@@ -1,53 +1,237 @@
-import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
-import { getCookies } from '@tanstack/react-start/server'
+import { createServerFn } from '@tanstack/react-start'
+import { queryOptions } from '@tanstack/react-query'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
-import { csrfCookieName, fetchAuthed, loadAuthedGet, sessionCookieName } from './private-ui'
-import { SECURITY_HEADERS, checkOrigin, escapeHTML, hiddenField, parseWorkspaceParam, requireSessionRedirect, retryPage } from './native-form'
+import { fetchAuthed, loadAuthedGet, mutateAuthed } from './private-ui'
+import type { PrivateUIContext } from './private-ui'
+import type { Problem } from './private-ui-types'
 import type { components } from './private-ui-schema'
 
 export type Debt = components['schemas']['FinanceDebt']
 export type PrincipalMovement = components['schemas']['FinancePrincipalMovement']
 export type DebtList = components['schemas']['FinanceDebtList']
 export type DebtDetail = components['schemas']['FinanceDebtDetail']
+export type DebtRepaymentPreview = components['schemas']['FinanceDebtRepaymentPreview']
+type DebtRepaymentRequest = components['schemas']['FinanceDebtRepaymentRequest']
+type DebtAllocationInput = components['schemas']['FinanceDebtAllocationInput']
+type DebtID = components['schemas']['FinanceDebtID']
+
 const base = (workspace: number) => `/_internal/ui/v1/workspaces/${workspace}/finance/debts`
-export const loadDebts = createServerFn({ method: 'GET' }).middleware([sessionMiddleware]).validator((input: { workspaceId: number; movements?: boolean }) => input).handler(async ({ data, context }) => {
- const result = await loadAuthedGet<DebtList>(context, { path: `${base(data.workspaceId)}${data.movements ? '?movements=1' : ''}`, deniedStatuses: [403], errorMessage: 'Unable to load debts' }, { onUnauthorized: () => clearSessionCookies() })
- return result.status === 'ok' ? { status: 'ok' as const, data: result.data, csrf: context.csrfCookie, operationKey: crypto.randomUUID() } : result
+const debtPath = (workspace: number, id: string) => `${base(workspace)}/${encodeURIComponent(id)}`
+
+export type DebtsLoadResult =
+  | { status: 'ok'; data: DebtList; csrf: string | null; operationKey: string }
+  | { status: 'signed-out' }
+  | { status: 'denied' }
+export type DebtLoadResult =
+  | { status: 'ok'; data: DebtDetail; csrf: string | null; operationKey: string }
+  | { status: 'signed-out' }
+  | { status: 'denied' }
+
+export const loadDebts = createServerFn({ method: 'GET' }).middleware([sessionMiddleware]).validator((input: { workspaceId: number; movements?: boolean }) => input).handler(async ({ data, context }): Promise<DebtsLoadResult> => {
+  const result = await loadAuthedGet<DebtList>(context, { path: `${base(data.workspaceId)}${data.movements ? '?movements=1' : ''}`, deniedStatuses: [403], errorMessage: 'Unable to load debts' }, { onUnauthorized: () => clearSessionCookies() })
+  return result.status === 'ok' ? { status: 'ok', data: result.data, csrf: context.csrfCookie, operationKey: crypto.randomUUID() } : result
 })
-export const loadDebt = createServerFn({ method: 'GET' }).middleware([sessionMiddleware]).validator((input: { workspaceId: number; id: string }) => input).handler(async ({ data, context }) => {
- const result = await loadAuthedGet<DebtDetail>(context, { path: `${base(data.workspaceId)}/${encodeURIComponent(data.id)}`, deniedStatuses: [403, 404], errorMessage: 'Unable to load debt' }, { onUnauthorized: () => clearSessionCookies() })
- return result.status === 'ok' ? { status: 'ok' as const, data: result.data, csrf: context.csrfCookie, operationKey: crypto.randomUUID() } : result
+export const loadDebt = createServerFn({ method: 'GET' }).middleware([sessionMiddleware]).validator((input: { workspaceId: number; id: string }) => input).handler(async ({ data, context }): Promise<DebtLoadResult> => {
+  const result = await loadAuthedGet<DebtDetail>(context, { path: debtPath(data.workspaceId, data.id), deniedStatuses: [403, 404], errorMessage: 'Unable to load debt' }, { onUnauthorized: () => clearSessionCookies() })
+  return result.status === 'ok' ? { status: 'ok', data: result.data, csrf: context.csrfCookie, operationKey: crypto.randomUUID() } : result
 })
-export const handleDebtForm = createServerOnlyFn(async (request: Request, workspace: string, id?: string): Promise<Response> => {
- const workspaceId = parseWorkspaceParam(workspace, { safe: true }); const list = `/workspaces/${encodeURIComponent(workspace)}/finance/debts`; const path = id ? `${list}/${encodeURIComponent(id)}` : `${list}/new`; const headers = { ...SECURITY_HEADERS, 'Cache-Control': 'private, no-store' }
- const cookies = getCookies(); const session = cookies[sessionCookieName]; const signedOut = requireSessionRedirect({ session, returnTo: path, headers }); if (signedOut) return signedOut
- if (workspaceId === null || !checkOrigin(request)) return new Response('Request denied.', { status: 403, headers })
- let form: FormData; try { form = await request.formData() } catch { return new Response('Invalid request.', { status: 400, headers }) }
- const value = (key: string) => { const v = form.get(key); return typeof v === 'string' ? v : '' }; const csrf = value('csrf'); if (!csrf || csrf !== cookies[csrfCookieName]) return new Response('Request denied.', { status: 403, headers })
- const es = value('locale') === 'es'; const t = (en: string, spanish: string) => es ? spanish : en
- const keys = id ? ['movementId','amount','revision'] : ['counterparty','clientId','supplierId','direction','principal','currency','startOn','reason','movementId']
- const labels: Record<string,string> = { counterparty:t('Counterparty name','Nombre de la contraparte'), clientId:t('Client ID','ID de cliente'), supplierId:t('Supplier ID','ID de proveedor'), direction:t('Direction','Dirección'), principal:t('Original principal','Principal original'), currency:t('Currency','Moneda'), startOn:t('Start date','Fecha de inicio'), reason:t('Reason for backdating','Motivo para fecha anterior'), movementId:t('Money movement ID','ID del movimiento'), amount:t('Principal repayment','Pago del principal'), revision:t('Revision','Revisión') }
- let revision=value('revision'); let current=''
- const hidden = () => ['csrf','locale','operationKey',...keys].map(key => hiddenField(key,key==='revision'?revision:value(key))).join('')
- const draft = (unknown: boolean) => keys.filter(key => key !== 'revision').map(key => unknown ? `${hiddenField(key,value(key))}<p>${escapeHTML(labels[key])}: ${escapeHTML(value(key))}</p>` : `<label for="debt-${key}">${escapeHTML(labels[key])}</label><input id="debt-${key}" name="${key}" value="${escapeHTML(value(key))}" aria-describedby="debt-error">`).join('')
- const retry = (status: number, message: string, unknown = false) => retryPage({ lang: es ? 'es' : 'en', title: unknown ? t('Result unknown','Resultado desconocido') : t('Debt not saved','Deuda no guardada'), content: `<p id="debt-error" role="alert">${escapeHTML(message)}</p>${current}<form method="post" action="${escapeHTML(path)}">${['csrf','locale','operationKey'].map(key => hiddenField(key,value(key))).join('')}${hiddenField('revision',revision)}${draft(unknown)}${unknown ? '<p>' + escapeHTML(t('Use the same operation to retry; do not create a new one.','Usa la misma operación para reintentar; no crees otra.')) + '</p>' : ''}<button type="submit" name="action" value="${id && !unknown ? 'review' : 'save'}">${escapeHTML(id && !unknown ? t('Review repayment','Revisar pago') : t('Retry','Reintentar'))}</button></form>`, backLink:{href:escapeHTML(id ? path : list),label:t('Return and review','Volver y revisar')}, status, headers })
- const body = { counterparty:value('counterparty'), clientId:value('clientId'), supplierId:value('supplierId'), direction:value('direction'), principal:value('principal'), currency:value('currency'), startOn:value('startOn'), reason:value('reason'), movementId:value('movementId'), amount:value('amount'), revision:Number(value('revision')), operationKey:value('operationKey') }
- const reviewing = !!id && value('action') === 'review'
- try {
-  const target = id ? `${base(workspaceId)}/${encodeURIComponent(id)}/${reviewing ? 'review' : 'repayments'}` : base(workspaceId)
-  const response = await fetchAuthed({ session, origin: request.headers.get('origin') ?? undefined, requestId: request.headers.get('x-request-id') ?? undefined }, { path:target, method:'POST', csrf, body:JSON.stringify(body) })
-  if (!response.ok) {
-   if (response.status===409 && id) {
-    const latest=await fetchAuthed({session,origin:request.headers.get('origin')??undefined,requestId:request.headers.get('x-request-id')??undefined},{path:`${base(workspaceId)}/${encodeURIComponent(id)}`,method:'GET'})
-    if(latest.ok){const data:DebtDetail=await latest.json(); revision=String(data.debt.revision); current=`<p>${t('Current principal outstanding','Principal pendiente actual')}: ${escapeHTML(data.debt.outstanding)} ${escapeHTML(data.debt.currency)}</p>`}
-   }
-   return retry(response.status, response.status === 409 ? t('The debt or movement changed. Review current records and your draft before trying again.','La deuda o el movimiento cambió. Revisa los datos actuales y tu borrador antes de reintentar.') : response.status === 403 ? t('You cannot access this debt or its related records.','No tienes acceso a esta deuda o sus registros relacionados.') : response.status === 422 ? t('Check the counterparty, movement, amount, currency and dates.','Revisa la contraparte, el movimiento, el importe, la moneda y las fechas.') : response.status >= 500 ? t('The result is unknown. Retry with the same operation or check the record first.','Se desconoce el resultado. Reintenta con la misma operación o revisa el registro primero.') : t('The request could not be completed.','No se pudo completar la solicitud.'), response.status >= 500 && !reviewing)
+
+export function debtsOptions(query: { workspaceId: number; movements?: boolean }) {
+  return queryOptions({
+    staleTime: 0,
+    queryKey: ['finance-debts', query] as const,
+    queryFn: () => loadDebts({ data: query }),
+  })
+}
+export function debtOptions(query: { workspaceId: number; id: string }) {
+  return queryOptions({
+    staleTime: 0,
+    queryKey: ['finance-debt', query] as const,
+    queryFn: () => loadDebt({ data: query }),
+  })
+}
+
+export type CreateDebtBody = {
+  counterparty: string
+  clientId: string
+  supplierId: string
+  direction: string
+  principal: string
+  currency: string
+  startOn: string
+  reason: string
+  movementId: string
+  operationKey: string
+}
+
+export const createDebt = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
+  .validator((input: { workspaceId: number; csrf: string; body: CreateDebtBody }) => input)
+  .handler(async ({ data, context }) =>
+    mutateAuthed<DebtID>(context, { path: base(data.workspaceId), csrf: data.csrf, body: data.body }, { onUnauthorized: () => clearSessionCookies() }),
+  )
+
+export type DebtCurrent = { revision: number; outstanding: string }
+export type DebtErrorCode =
+  | 'session-required'
+  | 'csrf-denied'
+  | 'debt-unavailable'
+  | 'debt-changed'
+  | 'invalid-installment'
+  | 'invalid-allocation'
+  | 'invalid-repayment'
+  | 'denied'
+  | 'unknown-result'
+  | 'review-unavailable'
+
+export type DebtPreviewResult<T> = {
+  status: number
+  review: T | null
+  problem: Problem | null
+  code: DebtErrorCode | null
+  message: string
+  current?: DebtCurrent
+}
+
+export type DebtMutationResult<T> = {
+  status: number
+  result: T | null
+  problem: Problem | null
+  current?: DebtCurrent
+}
+
+export type InstallmentDraft = {
+  installmentId?: number
+  dueOn: string
+  principal: string
+  revision: number
+  operationKey: string
+}
+export type AllocationCorrectionDraft = {
+  repaymentId: number
+  reason: string
+  revision: number
+  operationKey: string
+  allocations: DebtAllocationInput[]
+}
+
+export type InstallmentReview = { kind: 'installment'; installmentId?: number; dueOn: string; principal: string; currency: string }
+export type AllocationReview = { kind: 'allocation'; allocations: DebtAllocationInput[]; reason: string }
+export type DebtReview = InstallmentReview | AllocationReview
+
+function normalizeAllocations(input: DebtAllocationInput[] | undefined): DebtAllocationInput[] {
+  return (input ?? []).filter((entry) => Number.isInteger(entry.installmentId) && entry.installmentId > 0 && typeof entry.amount === 'string' && entry.amount.trim() !== '')
+    .map((entry) => ({ installmentId: entry.installmentId, amount: entry.amount }))
+}
+
+function validDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || Number.isNaN(Date.parse(`${value}T00:00:00Z`))) return false
+  return new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value
+}
+
+function previewDenied(context: { session: string | undefined; csrfCookie: string | null }, csrf: string): { status: number; review: null; problem: null; code: DebtErrorCode; message: string } | null {
+  if (!context.session) return { status: 401, review: null, problem: null, code: 'session-required', message: 'Your session ended. Sign in again before retrying.' }
+  if (!context.csrfCookie || csrf !== context.csrfCookie) return { status: 403, review: null, problem: null, code: 'csrf-denied', message: 'Request denied.' }
+  return null
+}
+
+async function loadDebtDetailResponse(context: PrivateUIContext, workspaceId: number, id: string): Promise<Response> {
+  const response = await fetchAuthed(context, { path: debtPath(workspaceId, id), method: 'GET' })
+  if (response.status === 401) clearSessionCookies()
+  return response
+}
+
+async function currentDebt(context: PrivateUIContext, workspaceId: number, id: string): Promise<DebtCurrent | undefined> {
+  try {
+    const latest = await fetchAuthed(context, { path: debtPath(workspaceId, id), method: 'GET' })
+    if (!latest.ok) return undefined
+    const data: DebtDetail = await latest.json()
+    return { revision: data.debt.revision, outstanding: data.debt.outstanding }
+  } catch {
+    return undefined
   }
-  if (reviewing) {
-   const review: components['schemas']['FinanceDebtRepaymentPreview'] = await response.json()
-   return retryPage({ lang:es?'es':'en', title:t('Review principal repayment','Revisar pago del principal'), content:`<dl><dt>${t('Principal outstanding before repayment on this date','Principal pendiente antes del pago en esta fecha')}</dt><dd>${escapeHTML(review.outstanding)} ${escapeHTML(review.currency)}</dd><dt>${t('Principal repayment','Pago del principal')}</dt><dd>${escapeHTML(review.amount)} ${escapeHTML(review.currency)}</dd><dt>${t('Principal outstanding after repayment on this date','Principal pendiente después del pago en esta fecha')}</dt><dd>${escapeHTML(review.remaining)} ${escapeHTML(review.currency)}</dd><dt>${t('Money movement and effective date','Movimiento de dinero y fecha efectiva')}</dt><dd>${escapeHTML(review.movement.movementId)} · ${escapeHTML(review.movement.effectiveOn)}</dd></dl><p>${t('Interest and fees are recorded separately.','Los intereses y cargos se registran por separado.')}</p><form method="post" action="${escapeHTML(path)}">${hidden()}<button type="submit" name="action" value="save">${t('Confirm repayment','Confirmar pago')}</button></form>`,backLink:{href:escapeHTML(path),label:t('Return to debt','Volver a la deuda')},status:200,headers })
-  }
-  const result: { id: number } = await response.json(); return new Response(null, { status:303, headers:{ ...headers, Location:`${list}/${encodeURIComponent(String(result.id))}?saved=1` } })
- } catch { return retry(502,reviewing ? t('The review is unavailable. Keep your draft and try again.','La revisión no está disponible. Conserva el borrador e inténtalo de nuevo.') : t('The result is unknown. Retry with the same operation or check the record first.','Se desconoce el resultado. Reintenta con la misma operación o revisa el registro primero.'),!reviewing) }
-})
+}
+
+export const previewInstallmentChange = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
+  .validator((input: { workspaceId: number; debtId: string; csrf: string } & InstallmentDraft) => input)
+  .handler(async ({ data, context }): Promise<DebtPreviewResult<InstallmentReview>> => {
+    const denied = previewDenied(context, data.csrf)
+    if (denied) return denied
+    try {
+      const response = await loadDebtDetailResponse(context, data.workspaceId, data.debtId)
+      if (!response.ok) return { status: response.status, review: null, problem: null, code: 'debt-unavailable', message: 'The debt is unavailable.' }
+      const detail: DebtDetail = await response.json()
+      if (detail.debt.revision !== Number(data.revision)) return { status: 409, review: null, problem: null, code: 'debt-changed', message: 'The debt changed. Return to the debt and review the current schedule before retrying.' }
+      if (!data.principal.trim() || !validDate(data.dueOn) || data.dueOn < detail.debt.startOn) return { status: 422, review: null, problem: null, code: 'invalid-installment', message: 'Enter a principal amount and a due date on or after the debt start.' }
+      return { status: 200, review: { kind: 'installment', installmentId: data.installmentId, dueOn: data.dueOn, principal: data.principal, currency: detail.debt.currency }, problem: null, code: null, message: '' }
+    } catch {
+      return { status: 502, review: null, problem: null, code: 'review-unavailable', message: 'The review is unavailable. Keep your draft and try again.' }
+    }
+  })
+
+export const previewAllocationCorrection = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
+  .validator((input: { workspaceId: number; debtId: string; csrf: string } & AllocationCorrectionDraft) => input)
+  .handler(async ({ data, context }): Promise<DebtPreviewResult<AllocationReview>> => {
+    const denied = previewDenied(context, data.csrf)
+    if (denied) return denied
+    try {
+      const response = await loadDebtDetailResponse(context, data.workspaceId, data.debtId)
+      if (!response.ok) return { status: response.status, review: null, problem: null, code: 'debt-unavailable', message: 'The debt is unavailable.' }
+      const detail: DebtDetail = await response.json()
+      if (detail.debt.revision !== Number(data.revision)) return { status: 409, review: null, problem: null, code: 'debt-changed', message: 'The debt changed. Return to the debt and review the current schedule before retrying.' }
+      if (!data.reason.trim()) return { status: 422, review: null, problem: null, code: 'invalid-allocation', message: 'Enter a reason for the correction.' }
+      return { status: 200, review: { kind: 'allocation', allocations: normalizeAllocations(data.allocations), reason: data.reason }, problem: null, code: null, message: '' }
+    } catch {
+      return { status: 502, review: null, problem: null, code: 'review-unavailable', message: 'The review is unavailable. Keep your draft and try again.' }
+    }
+  })
+
+export const saveDebtInstallment = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
+  .validator((input: { workspaceId: number; debtId: string; csrf: string } & InstallmentDraft) => input)
+  .handler(async ({ data, context }): Promise<DebtMutationResult<DebtID>> => {
+    const path = `${debtPath(data.workspaceId, data.debtId)}/installments${data.installmentId ? `/${encodeURIComponent(String(data.installmentId))}` : ''}`
+    const outcome = await mutateAuthed<DebtID>(context, { path, csrf: data.csrf, body: { dueOn: data.dueOn, principal: data.principal, revision: Number(data.revision), operationKey: data.operationKey } }, { onUnauthorized: () => clearSessionCookies() })
+    return { status: outcome.status, result: outcome.result, problem: outcome.problem }
+  })
+
+export const saveAllocationCorrection = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
+  .validator((input: { workspaceId: number; debtId: string; csrf: string } & AllocationCorrectionDraft) => input)
+  .handler(async ({ data, context }): Promise<DebtMutationResult<DebtID>> => {
+    const path = `${debtPath(data.workspaceId, data.debtId)}/repayments/${encodeURIComponent(String(data.repaymentId))}/allocations`
+    const outcome = await mutateAuthed<DebtID>(context, { path, csrf: data.csrf, body: { allocations: normalizeAllocations(data.allocations), reason: data.reason, revision: Number(data.revision), operationKey: data.operationKey } }, { onUnauthorized: () => clearSessionCookies() })
+    return { status: outcome.status, result: outcome.result, problem: outcome.problem }
+  })
+
+export type DebtRepaymentDraft = {
+  movementId: string
+  amount: string
+  revision: number
+  operationKey: string
+  allocations: DebtAllocationInput[]
+}
+
+export const previewDebtRepayment = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
+  .validator((input: { workspaceId: number; debtId: string; csrf: string; body: DebtRepaymentDraft }) => input)
+  .handler(async ({ data, context }): Promise<DebtPreviewResult<DebtRepaymentPreview>> => {
+    const body: DebtRepaymentRequest = { movementId: data.body.movementId, amount: data.body.amount, revision: Number(data.body.revision), operationKey: data.body.operationKey, allocations: normalizeAllocations(data.body.allocations) }
+    const outcome = await mutateAuthed<DebtRepaymentPreview>(context, { path: `${debtPath(data.workspaceId, data.debtId)}/review`, csrf: data.csrf, body }, { onUnauthorized: () => clearSessionCookies() })
+    const current = outcome.status === 409 ? await currentDebt(context, data.workspaceId, data.debtId) : undefined
+    if (outcome.status >= 200 && outcome.status < 300) return { status: outcome.status, review: outcome.result, problem: null, code: null, message: '', current }
+    return {
+      status: outcome.status,
+      review: null,
+      problem: outcome.problem,
+      code: outcome.status === 409 ? 'debt-changed' : outcome.status === 403 ? 'denied' : outcome.status === 422 ? 'invalid-repayment' : outcome.status >= 500 ? 'unknown-result' : null,
+      message: '',
+      current,
+    }
+  })
+
+export const recordDebtRepayment = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
+  .validator((input: { workspaceId: number; debtId: string; csrf: string; body: DebtRepaymentDraft }) => input)
+  .handler(async ({ data, context }): Promise<DebtMutationResult<DebtID>> => {
+    const body: DebtRepaymentRequest = { movementId: data.body.movementId, amount: data.body.amount, revision: Number(data.body.revision), operationKey: data.body.operationKey, allocations: normalizeAllocations(data.body.allocations) }
+    const outcome = await mutateAuthed<DebtID>(context, { path: `${debtPath(data.workspaceId, data.debtId)}/repayments`, csrf: data.csrf, body }, { onUnauthorized: () => clearSessionCookies() })
+    const current = outcome.status === 409 ? await currentDebt(context, data.workspaceId, data.debtId) : undefined
+    return { status: outcome.status, result: outcome.result, problem: outcome.problem, current }
+  })

@@ -146,6 +146,8 @@ func clientAPIError(err error) error {
 		return identity.ErrNotFound
 	case errors.Is(err, ErrPreconditionFailed), errors.Is(err, workspacetools.ErrPreconditionFailed):
 		return apiHTTPProblem{status: http.StatusPreconditionFailed, code: "precondition-failed", detail: "The entity tag is invalid or stale.", cause: err}
+	case errors.Is(err, ErrHasFinancialRecords):
+		return apiHTTPProblem{status: http.StatusConflict, code: "client-has-financial-records", detail: "The client has linked financial records and cannot be permanently deleted. Archive the client instead; financial records are retained.", cause: err}
 	case errors.Is(err, ErrLimit):
 		return apiHTTPProblem{status: http.StatusConflict, code: "resource-limit", detail: "The workspace custom field limit was reached. Archived fields count toward it.", cause: err}
 	case errors.Is(err, ErrOptionLimit):
@@ -196,6 +198,7 @@ func isClientWriteTargetError(err error) bool {
 	return errors.Is(err, identity.ErrForbidden) || errors.Is(err, identity.ErrNotFound) ||
 		errors.Is(err, ErrNotFound) || errors.Is(err, ErrFieldNotFound) || errors.Is(err, ErrOptionNotFound) ||
 		errors.Is(err, ErrPreconditionFailed) || errors.Is(err, workspacetools.ErrPreconditionFailed) ||
+		errors.Is(err, ErrHasFinancialRecords) ||
 		errors.Is(err, ErrFieldArchived) || errors.Is(err, ErrFieldNotArchived) ||
 		errors.Is(err, ErrNotChoiceField) || errors.Is(err, ErrOptionLimit) ||
 		errors.Is(err, ErrInvalidOption) || errors.Is(err, ErrTimelineCorrection)

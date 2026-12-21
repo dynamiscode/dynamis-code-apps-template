@@ -31,6 +31,7 @@ type clientDetailFixture struct {
 	stranger   string // user in no workspace
 	client     appclients.Client
 	engSvc     *engagement.Service
+	clientsSvc *appclients.Service
 }
 
 type clientDetailProblem struct {
@@ -103,7 +104,7 @@ func newClientDetailFixture(t *testing.T) clientDetailFixture {
 		handler: handler, auth: service, db: db, owner: owner,
 		secret: session.Secret, csrf: session.CSRFSecret,
 		reader: reader, readerCSRF: readerCSRF, plain: plain, outsider: outsider,
-		stranger: strangerSession.Secret, client: created, engSvc: engSvc,
+		stranger: strangerSession.Secret, client: created, engSvc: engSvc, clientsSvc: clientsSvc,
 	}
 }
 

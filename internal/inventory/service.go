@@ -275,6 +275,13 @@ func (s *Service) enable(ctx context.Context, actor identity.Principal, workspac
 	if !errors.Is(err, sql.ErrNoRows) {
 		return Stock{}, err
 	}
+	var costOperation bool
+	if err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM inventory_cost_lot_revisions WHERE workspace_id=$1 AND operation_key=$2)`, workspace, in.OperationKey).Scan(&costOperation); err != nil {
+		return Stock{}, err
+	}
+	if costOperation {
+		return Stock{}, ErrConflict
+	}
 	if err = entryExists(ctx, tx, workspace, entry, true); err != nil {
 		return Stock{}, err
 	}
@@ -332,7 +339,11 @@ func (s *Service) adjust(ctx context.Context, actor identity.Principal, workspac
 	var by identity.UserID
 	err = tx.QueryRowContext(ctx, `SELECT m.entry_id,m.quantity,m.effective_on,m.reason,m.kind,m.created_by,m.expected_revision,m.result_quantity,m.result_revision,s.unit,s.threshold FROM inventory_movements m JOIN inventory_stock s ON s.workspace_id=m.workspace_id AND s.entry_id=m.entry_id WHERE m.workspace_id=$1 AND m.operation_key=$2`, workspace, in.OperationKey).Scan(&id, &qty, &date, &reason, &kind, &by, &expected, &resultQty, &resultRev, &unit, &threshold)
 	if err == nil {
-		if id != entry || qty != in.Quantity || date != in.EffectiveOn || reason != in.Reason || kind != "adjustment" || by != actor.UserID || expected != in.ExpectedRevision {
+		var purchase bool
+		if err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM inventory_purchases WHERE workspace_id=$1 AND operation_key=$2)`, workspace, in.OperationKey).Scan(&purchase); err != nil {
+			return Stock{}, err
+		}
+		if purchase || id != entry || qty != in.Quantity || date != in.EffectiveOn || reason != in.Reason || kind != "adjustment" || by != actor.UserID || expected != in.ExpectedRevision {
 			return Stock{}, ErrConflict
 		}
 		if err = tx.Commit(); err != nil {
@@ -342,6 +353,13 @@ func (s *Service) adjust(ctx context.Context, actor identity.Principal, workspac
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
 		return Stock{}, err
+	}
+	var costOperation bool
+	if err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM inventory_cost_lot_revisions WHERE workspace_id=$1 AND operation_key=$2)`, workspace, in.OperationKey).Scan(&costOperation); err != nil {
+		return Stock{}, err
+	}
+	if costOperation {
+		return Stock{}, ErrConflict
 	}
 	if err = entryExists(ctx, tx, workspace, entry, true); err != nil {
 		return Stock{}, err
@@ -371,6 +389,15 @@ func (s *Service) adjust(ctx context.Context, actor identity.Principal, workspac
 	}
 	if n != 1 {
 		return Stock{}, ErrConflict
+	}
+	if in.Quantity < 0 {
+		var costed bool
+		if err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM inventory_purchase_lots WHERE workspace_id=$1 AND entry_id=$2 AND effective_on<=$3) OR EXISTS(SELECT 1 FROM inventory_cost_lots WHERE workspace_id=$1 AND entry_id=$2)`, workspace, entry, in.EffectiveOn).Scan(&costed); err != nil {
+			return Stock{}, err
+		}
+		if costed {
+			return Stock{}, ErrConflict
+		}
 	}
 	// Insert first so every effective-date balance is checked against the proposed history.
 	_, err = tx.ExecContext(ctx, `INSERT INTO inventory_movements(workspace_id,entry_id,quantity,effective_on,reason,kind,created_by,created_at,operation_key,expected_revision,result_quantity,result_revision) VALUES($1,$2,$3,$4,$5,'adjustment',$6,$7,$8,$9,0,$10)`, workspace, entry, in.Quantity, in.EffectiveOn, in.Reason, actor.UserID, time.Now().UTC().Format(time.RFC3339Nano), in.OperationKey, revision, revision+1)

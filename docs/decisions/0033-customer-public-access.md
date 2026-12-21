@@ -1,6 +1,6 @@
 # 0033: Customer and public access boundaries
 
-- Status: accepted
+- Status: accepted; public ingress, rate-limit, link-carrier and JavaScript clauses amended by [0035](0035-self-hosted-public-ingress-and-capability-links.md) and [0036](0036-javascript-first-interactions.md)
 - Date: 2026-12-17
 - Owners: template maintainers and product owner
 
@@ -22,7 +22,7 @@ The existing intake remains the narrow public submission that creates a client a
 
 Each promotional email must include a single-use opaque link bound to the current recipient address, promotional purpose and grant version. Store only the token hash; rate-limit the public path and keep tokens out of logs, referrers and external assets. Address or grant changes invalidate prior links. Re-grant creates a new version.
 
-GET displays the purpose and a no-login, no-JavaScript confirmation form without mutation. Only explicit POST withdraws the bound current grant once. Success, repeat, invalid and stale requests return generic outcomes without revealing other client data or falsely claiming a newer grant was withdrawn. Record source and time. Export authorized withdrawal history without tokens.
+The landing page displays the purpose and an explicit confirmation control without mutation; under ADR 0035 new links carry the opaque token in the URL fragment and the JavaScript page submits it only on an explicit POST, while legacy path links remain capability-redacted. Only the POST withdraws the bound current grant once. Success, repeat, invalid and stale requests return generic outcomes without revealing other client data or falsely claiming a newer grant was withdrawn. Record source and time. Export authorized withdrawal history without tokens.
 
 Serialize withdrawal and promotional dispatch for the same recipient and purpose. Once withdrawal commits, no new promotional send may start and pending affected work is suppressed. An in-flight or provider-accepted send cannot be recalled. A later re-grant permits future eligible events but never revives canceled work. Operational email remains separate.
 

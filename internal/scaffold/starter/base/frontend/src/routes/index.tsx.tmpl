@@ -6,8 +6,7 @@ import { useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { createFileRoute, redirect } from '@tanstack/react-router'
 import type { ShellWorkspace } from '../server/private-ui-types'
 import { loadShellContext } from '../server/shell'
-import { createWorkspace, handleWorkspaceCreateNative } from '../server/workspace-selection'
-
+import { createWorkspace } from '../server/workspace-selection'
 type Locale = 'en' | 'es'
 
 const LABELS: Record<Locale, Record<string, string>> = {
@@ -65,7 +64,6 @@ export const Route = createFileRoute('/')({
     return { shell, csrf }
   },
   head: () => ({ meta: [{ title: 'Select workspace' }] }),
-  server: { handlers: { POST: ({ request }) => handleWorkspaceCreateNative(request) } },
   component: WorkspaceSelection,
 })
 
@@ -138,9 +136,7 @@ function WorkspaceSelection() {
           <span>{error}</span>
         </div>
       ) : null}
-      <form className="mt-4" method="post" action="/" onSubmit={onSubmit} aria-busy={submitting} data-webmcp-tool="workspace-create-v1">
-        <input type="hidden" name="csrf" value={csrf ?? ''} />
-        <input type="hidden" name="locale" value={locale} />
+      <form className="mt-4" onSubmit={onSubmit} aria-busy={submitting} data-webmcp-tool="workspace-create-v1">
         <label className="flex flex-col w-full" htmlFor="workspace-name">
           <span className="text-sm pb-1 font-semibold">{labels.workspaceName}</span>
           <ShadcnInput

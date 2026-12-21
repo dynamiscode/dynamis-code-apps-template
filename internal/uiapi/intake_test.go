@@ -62,8 +62,9 @@ func TestPublicIntakeCheckSubmitAndValidation(t *testing.T) {
 	unknown, _ := json.Marshal(map[string]string{"token": "nope"})
 	response := intakeRequest(t, handler, "/intake/check", string(unknown))
 	var status struct {
-		Available   bool   `json:"available"`
-		ConsentText string `json:"consentText"`
+		Available      bool   `json:"available"`
+		ConsentText    string `json:"consentText"`
+		ConsentVersion string `json:"consentVersion"`
 	}
 	if response.Code != http.StatusOK || json.Unmarshal(response.Body.Bytes(), &status) != nil || status.Available {
 		t.Fatalf("unknown check = %d %s", response.Code, response.Body.String())
@@ -72,7 +73,7 @@ func TestPublicIntakeCheckSubmitAndValidation(t *testing.T) {
 	known, _ := json.Marshal(map[string]string{"token": token})
 	for range 2 {
 		response = intakeRequest(t, handler, "/intake/check", string(known))
-		if response.Code != http.StatusOK || json.Unmarshal(response.Body.Bytes(), &status) != nil || !status.Available || status.ConsentText != consentText {
+		if response.Code != http.StatusOK || json.Unmarshal(response.Body.Bytes(), &status) != nil || !status.Available || status.ConsentText != consentText || status.ConsentVersion != intake.ConsentVersion(consentText) {
 			t.Fatalf("known check = %d %s", response.Code, response.Body.String())
 		}
 	}
@@ -121,6 +122,16 @@ func TestPublicIntakeCheckSubmitAndValidation(t *testing.T) {
 	var email string
 	if err := db.QueryRow(`SELECT email FROM clients`).Scan(&email); err != nil || email != "visitor@example.com" {
 		t.Fatalf("created client email = %q, %v", email, err)
+	}
+
+	// A stale consent version returns a conflict and preserves no new client.
+	staleConsent, _ := json.Marshal(map[string]any{"token": token, "name": "Stale Visitor", "email": "stale@example.com", "notes": "", "consent": true, "consentVersion": "stale"})
+	response = intakeRequest(t, handler, "/intake/submit", string(staleConsent))
+	if response.Code != http.StatusConflict || !strings.Contains(response.Body.String(), `"code":"intake-consent-changed"`) {
+		t.Fatalf("stale consent submit = %d %s", response.Code, response.Body.String())
+	}
+	if clientCount() != 1 {
+		t.Fatalf("clients after stale consent = %d, want 1", clientCount())
 	}
 
 	// Dead token on submit: unavailable, never a validation answer.

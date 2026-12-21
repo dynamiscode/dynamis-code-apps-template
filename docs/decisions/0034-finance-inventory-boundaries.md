@@ -1,6 +1,6 @@
 # 0034: Optional finance and inventory boundaries
 
-- Status: accepted
+- Status: accepted; no-JavaScript browser-path clause superseded by [0036](0036-javascript-first-interactions.md)
 - Date: 2026-12-17
 - Owners: template maintainers
 

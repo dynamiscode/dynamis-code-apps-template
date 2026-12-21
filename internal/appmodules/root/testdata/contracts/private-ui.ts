@@ -862,6 +862,9 @@ export const privateUIContract: PrivateUIContract = {
           "consentText": {
             "type": "string"
           },
+          "consentVersion": {
+            "type": "string"
+          },
           "offerings": {
             "items": {
               "additionalProperties": false,
@@ -2285,6 +2288,9 @@ export const privateUIContract: PrivateUIContract = {
                 },
                 "outputPriceMicrosPerMillion": {
                   "type": "integer"
+                },
+                "privacyStatus": {
+                  "type": "string"
                 },
                 "provider": {
                   "type": "string"
@@ -6022,6 +6028,9 @@ export const privateUIContract: PrivateUIContract = {
                 "outputPriceMicrosPerMillion": {
                   "type": "integer"
                 },
+                "privacyStatus": {
+                  "type": "string"
+                },
                 "provider": {
                   "type": "string"
                 },
@@ -6177,6 +6186,9 @@ export const privateUIContract: PrivateUIContract = {
                 },
                 "outputPriceMicrosPerMillion": {
                   "type": "integer"
+                },
+                "privacyStatus": {
+                  "type": "string"
                 },
                 "provider": {
                   "type": "string"
@@ -11427,6 +11439,9 @@ export const privateUIContract: PrivateUIContract = {
                 "outputPriceMicrosPerMillion": {
                   "type": "integer"
                 },
+                "privacyStatus": {
+                  "type": "string"
+                },
                 "provider": {
                   "type": "string"
                 },
@@ -12135,6 +12150,9 @@ export const privateUIContract: PrivateUIContract = {
                 },
                 "outputPriceMicrosPerMillion": {
                   "type": "integer"
+                },
+                "privacyStatus": {
+                  "type": "string"
                 },
                 "provider": {
                   "type": "string"
@@ -12968,6 +12986,9 @@ export const privateUIContract: PrivateUIContract = {
                 "outputPriceMicrosPerMillion": {
                   "type": "integer"
                 },
+                "privacyStatus": {
+                  "type": "string"
+                },
                 "provider": {
                   "type": "string"
                 },
@@ -13486,6 +13507,9 @@ export const privateUIContract: PrivateUIContract = {
                 },
                 "outputPriceMicrosPerMillion": {
                   "type": "integer"
+                },
+                "privacyStatus": {
+                  "type": "string"
                 },
                 "provider": {
                   "type": "string"
@@ -14285,6 +14309,9 @@ export const privateUIContract: PrivateUIContract = {
                 "outputPriceMicrosPerMillion": {
                   "type": "integer"
                 },
+                "privacyStatus": {
+                  "type": "string"
+                },
                 "provider": {
                   "type": "string"
                 },
@@ -14412,6 +14439,9 @@ export const privateUIContract: PrivateUIContract = {
                 },
                 "outputPriceMicrosPerMillion": {
                   "type": "integer"
+                },
+                "privacyStatus": {
+                  "type": "string"
                 },
                 "provider": {
                   "type": "string"
@@ -14541,6 +14571,9 @@ export const privateUIContract: PrivateUIContract = {
                 "outputPriceMicrosPerMillion": {
                   "type": "integer"
                 },
+                "privacyStatus": {
+                  "type": "string"
+                },
                 "provider": {
                   "type": "string"
                 },
@@ -14669,6 +14702,9 @@ export const privateUIContract: PrivateUIContract = {
                 "outputPriceMicrosPerMillion": {
                   "type": "integer"
                 },
+                "privacyStatus": {
+                  "type": "string"
+                },
                 "provider": {
                   "type": "string"
                 },
@@ -14725,6 +14761,243 @@ export const privateUIContract: PrivateUIContract = {
           "models",
           "defaultProvider",
           "defaultModel"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "useCase": "workspace_ai_provider_privacy_list_v1",
+      "useCaseVersion": "v1",
+      "title": "Read provider privacy reviews",
+      "description": "Read owner-reviewed provider privacy status and non-secret evidence references.",
+      "method": "GET",
+      "path": "/_internal/ui/v1/workspaces/{workspaceId}/settings/ai/provider-privacy",
+      "successStatus": 200,
+      "permissions": [
+        "workspace:read"
+      ],
+      "risk": "read",
+      "classification": {
+        "class": "ordinary",
+        "version": "2026-12-16"
+      },
+      "idempotent": false,
+      "requiresIdempotencyKey": false,
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object"
+      },
+      "outputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "reviews": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "account": {
+                  "type": "string"
+                },
+                "connectionId": {
+                  "type": "integer"
+                },
+                "endpoint": {
+                  "type": "string"
+                },
+                "evidenceReference": {
+                  "type": "string"
+                },
+                "exceptions": {
+                  "type": "string"
+                },
+                "expiresAt": {
+                  "type": "string"
+                },
+                "features": {
+                  "type": "string"
+                },
+                "model": {
+                  "type": "string"
+                },
+                "provider": {
+                  "type": "string"
+                },
+                "region": {
+                  "type": "string"
+                },
+                "reviewedAt": {
+                  "type": "string"
+                },
+                "reviewerEmail": {
+                  "type": "string"
+                },
+                "reviewerName": {
+                  "type": "string"
+                },
+                "reviewerUserId": {
+                  "type": "integer"
+                },
+                "status": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "provider",
+                "model",
+                "connectionId",
+                "account",
+                "evidenceReference",
+                "reviewerUserId",
+                "reviewedAt",
+                "expiresAt",
+                "status"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          }
+        },
+        "required": [
+          "reviews"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "useCase": "workspace_ai_provider_privacy_save_v1",
+      "useCaseVersion": "v1",
+      "title": "Review provider privacy",
+      "description": "Record an owner review of account-specific provider privacy controls and non-secret evidence.",
+      "method": "POST",
+      "path": "/_internal/ui/v1/workspaces/{workspaceId}/settings/ai/provider-privacy",
+      "successStatus": 200,
+      "permissions": [
+        "workspace:update"
+      ],
+      "risk": "write",
+      "classification": {
+        "class": "high_risk",
+        "category": "credentials",
+        "version": "2026-12-16"
+      },
+      "idempotent": false,
+      "requiresIdempotencyKey": false,
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "account": {
+            "type": "string"
+          },
+          "connectionId": {
+            "type": "integer"
+          },
+          "evidenceReference": {
+            "type": "string"
+          },
+          "exceptions": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "retainedContentExcluded": {
+            "type": "boolean"
+          },
+          "trainingProhibited": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "provider",
+          "model",
+          "connectionId",
+          "account",
+          "evidenceReference",
+          "exceptions",
+          "retainedContentExcluded",
+          "trainingProhibited"
+        ],
+        "type": "object"
+      },
+      "outputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "reviews": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "account": {
+                  "type": "string"
+                },
+                "connectionId": {
+                  "type": "integer"
+                },
+                "endpoint": {
+                  "type": "string"
+                },
+                "evidenceReference": {
+                  "type": "string"
+                },
+                "exceptions": {
+                  "type": "string"
+                },
+                "expiresAt": {
+                  "type": "string"
+                },
+                "features": {
+                  "type": "string"
+                },
+                "model": {
+                  "type": "string"
+                },
+                "provider": {
+                  "type": "string"
+                },
+                "region": {
+                  "type": "string"
+                },
+                "reviewedAt": {
+                  "type": "string"
+                },
+                "reviewerEmail": {
+                  "type": "string"
+                },
+                "reviewerName": {
+                  "type": "string"
+                },
+                "reviewerUserId": {
+                  "type": "integer"
+                },
+                "status": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "provider",
+                "model",
+                "connectionId",
+                "account",
+                "evidenceReference",
+                "reviewerUserId",
+                "reviewedAt",
+                "expiresAt",
+                "status"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          }
+        },
+        "required": [
+          "reviews"
         ],
         "type": "object"
       }
@@ -16550,6 +16823,101 @@ export const privateUIContract: PrivateUIContract = {
           "host": {
             "type": "string"
           },
+          "operationalApproval": {
+            "additionalProperties": false,
+            "properties": {
+              "approvedAt": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "approvedByUserId": {
+                "type": [
+                  "null",
+                  "integer"
+                ]
+              },
+              "canManage": {
+                "type": "boolean"
+              },
+              "categories": {
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "effective": {
+                "type": "boolean"
+              },
+              "lawfulBasis": {
+                "type": "string"
+              },
+              "policyVersion": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              },
+              "requiredCategories": {
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "requiredPolicyVersion": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer"
+              },
+              "status": {
+                "type": "string"
+              },
+              "updatedAt": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "withdrawnAt": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "withdrawnByUserId": {
+                "type": [
+                  "null",
+                  "integer"
+                ]
+              }
+            },
+            "required": [
+              "status",
+              "effective",
+              "reason",
+              "lawfulBasis",
+              "policyVersion",
+              "requiredPolicyVersion",
+              "categories",
+              "requiredCategories",
+              "revision",
+              "approvedByUserId",
+              "approvedAt",
+              "withdrawnByUserId",
+              "withdrawnAt",
+              "updatedAt",
+              "canManage"
+            ],
+            "type": "object"
+          },
           "passwordSet": {
             "type": "boolean"
           },
@@ -16557,6 +16925,12 @@ export const privateUIContract: PrivateUIContract = {
             "type": "integer"
           },
           "provider": {
+            "type": "string"
+          },
+          "resendWebhookSecretSet": {
+            "type": "boolean"
+          },
+          "resendWebhookURL": {
             "type": "string"
           },
           "role": {
@@ -16596,8 +16970,11 @@ export const privateUIContract: PrivateUIContract = {
           "username",
           "passwordSet",
           "accountTokenSet",
+          "resendWebhookURL",
+          "resendWebhookSecretSet",
           "senderDomainStatus",
-          "effective"
+          "effective",
+          "operationalApproval"
         ],
         "type": "object"
       }
@@ -16637,6 +17014,9 @@ export const privateUIContract: PrivateUIContract = {
             "type": "integer"
           },
           "provider": {
+            "type": "string"
+          },
+          "resendWebhookSecret": {
             "type": "string"
           },
           "senderAddress": {
@@ -16717,6 +17097,101 @@ export const privateUIContract: PrivateUIContract = {
           "host": {
             "type": "string"
           },
+          "operationalApproval": {
+            "additionalProperties": false,
+            "properties": {
+              "approvedAt": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "approvedByUserId": {
+                "type": [
+                  "null",
+                  "integer"
+                ]
+              },
+              "canManage": {
+                "type": "boolean"
+              },
+              "categories": {
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "effective": {
+                "type": "boolean"
+              },
+              "lawfulBasis": {
+                "type": "string"
+              },
+              "policyVersion": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              },
+              "requiredCategories": {
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "requiredPolicyVersion": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer"
+              },
+              "status": {
+                "type": "string"
+              },
+              "updatedAt": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "withdrawnAt": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "withdrawnByUserId": {
+                "type": [
+                  "null",
+                  "integer"
+                ]
+              }
+            },
+            "required": [
+              "status",
+              "effective",
+              "reason",
+              "lawfulBasis",
+              "policyVersion",
+              "requiredPolicyVersion",
+              "categories",
+              "requiredCategories",
+              "revision",
+              "approvedByUserId",
+              "approvedAt",
+              "withdrawnByUserId",
+              "withdrawnAt",
+              "updatedAt",
+              "canManage"
+            ],
+            "type": "object"
+          },
           "passwordSet": {
             "type": "boolean"
           },
@@ -16724,6 +17199,12 @@ export const privateUIContract: PrivateUIContract = {
             "type": "integer"
           },
           "provider": {
+            "type": "string"
+          },
+          "resendWebhookSecretSet": {
+            "type": "boolean"
+          },
+          "resendWebhookURL": {
             "type": "string"
           },
           "role": {
@@ -16763,8 +17244,263 @@ export const privateUIContract: PrivateUIContract = {
           "username",
           "passwordSet",
           "accountTokenSet",
+          "resendWebhookURL",
+          "resendWebhookSecretSet",
           "senderDomainStatus",
-          "effective"
+          "effective",
+          "operationalApproval"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "useCase": "workspace_email_operational_approval_update_v1",
+      "useCaseVersion": "v1",
+      "title": "Update operational email lawful-basis approval",
+      "description": "Record or withdraw the owner/admin-approved lawful basis and policy version covering booking reminders, group reservation reminders and staff-reviewed operational client messages.",
+      "method": "PATCH",
+      "path": "/_internal/ui/v1/workspaces/{workspaceId}/settings/email/operational-approval",
+      "successStatus": 200,
+      "permissions": [
+        "workspace_email:update"
+      ],
+      "risk": "write",
+      "classification": {
+        "class": "high_risk",
+        "category": "external_delivery",
+        "version": "2026-12-16"
+      },
+      "idempotent": false,
+      "requiresIdempotencyKey": false,
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "expectedRevision": {
+            "type": "integer"
+          },
+          "lawfulBasis": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "expectedRevision"
+        ],
+        "type": "object"
+      },
+      "outputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "accountTokenSet": {
+            "type": "boolean"
+          },
+          "canRead": {
+            "type": "boolean"
+          },
+          "canUpdate": {
+            "type": "boolean"
+          },
+          "configured": {
+            "type": "boolean"
+          },
+          "effective": {
+            "additionalProperties": false,
+            "properties": {
+              "configured": {
+                "type": "boolean"
+              },
+              "instanceDefault": {
+                "type": "boolean"
+              },
+              "locked": {
+                "type": "boolean"
+              },
+              "managerId": {
+                "type": "integer"
+              },
+              "managerName": {
+                "type": "string"
+              },
+              "provider": {
+                "type": "string"
+              },
+              "senderAddress": {
+                "type": "string"
+              },
+              "senderName": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "configured",
+              "provider",
+              "senderAddress",
+              "senderName",
+              "managerId",
+              "managerName",
+              "locked",
+              "instanceDefault"
+            ],
+            "type": "object"
+          },
+          "host": {
+            "type": "string"
+          },
+          "operationalApproval": {
+            "additionalProperties": false,
+            "properties": {
+              "approvedAt": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "approvedByUserId": {
+                "type": [
+                  "null",
+                  "integer"
+                ]
+              },
+              "canManage": {
+                "type": "boolean"
+              },
+              "categories": {
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "effective": {
+                "type": "boolean"
+              },
+              "lawfulBasis": {
+                "type": "string"
+              },
+              "policyVersion": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              },
+              "requiredCategories": {
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "requiredPolicyVersion": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer"
+              },
+              "status": {
+                "type": "string"
+              },
+              "updatedAt": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "withdrawnAt": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "withdrawnByUserId": {
+                "type": [
+                  "null",
+                  "integer"
+                ]
+              }
+            },
+            "required": [
+              "status",
+              "effective",
+              "reason",
+              "lawfulBasis",
+              "policyVersion",
+              "requiredPolicyVersion",
+              "categories",
+              "requiredCategories",
+              "revision",
+              "approvedByUserId",
+              "approvedAt",
+              "withdrawnByUserId",
+              "withdrawnAt",
+              "updatedAt",
+              "canManage"
+            ],
+            "type": "object"
+          },
+          "passwordSet": {
+            "type": "boolean"
+          },
+          "port": {
+            "type": "integer"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "resendWebhookSecretSet": {
+            "type": "boolean"
+          },
+          "resendWebhookURL": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "senderAddress": {
+            "type": "string"
+          },
+          "senderDomainStatus": {
+            "type": "string"
+          },
+          "senderName": {
+            "type": "string"
+          },
+          "username": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "integer"
+          },
+          "workspaceName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "workspaceId",
+          "workspaceName",
+          "role",
+          "canRead",
+          "canUpdate",
+          "configured",
+          "provider",
+          "senderAddress",
+          "senderName",
+          "host",
+          "port",
+          "username",
+          "passwordSet",
+          "accountTokenSet",
+          "resendWebhookURL",
+          "resendWebhookSecretSet",
+          "senderDomainStatus",
+          "effective",
+          "operationalApproval"
         ],
         "type": "object"
       }
@@ -17413,6 +18149,18 @@ export const privateUIContract: PrivateUIContract = {
                 "id": {
                   "type": "string"
                 },
+                "intakeConsentText": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "intakeConsentVersion": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
                 "intakeConsentedAt": {
                   "type": [
                     "null",
@@ -17448,6 +18196,8 @@ export const privateUIContract: PrivateUIContract = {
                 "notes",
                 "archivedAt",
                 "intakeConsentedAt",
+                "intakeConsentText",
+                "intakeConsentVersion",
                 "possibleDuplicate",
                 "version",
                 "createdAt",
@@ -17514,6 +18264,105 @@ export const privateUIContract: PrivateUIContract = {
                 "wording",
                 "address",
                 "createdAt"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "emailDispatches": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "attemptCount": {
+                  "type": "integer"
+                },
+                "channel": {
+                  "type": "string"
+                },
+                "clientId": {
+                  "type": "string"
+                },
+                "completedAt": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "createdAt": {
+                  "type": "string"
+                },
+                "firstAttemptAt": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "grantVersion": {
+                  "type": "integer"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "lastAttemptAt": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "lastError": {
+                  "type": "string"
+                },
+                "providerMessageId": {
+                  "type": "string"
+                },
+                "purpose": {
+                  "type": "string"
+                },
+                "recipientAddress": {
+                  "type": "string"
+                },
+                "sourceId": {
+                  "type": "integer"
+                },
+                "sourceType": {
+                  "type": "string"
+                },
+                "sourceVersion": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string"
+                },
+                "template": {
+                  "type": "string"
+                },
+                "updatedAt": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "clientId",
+                "purpose",
+                "channel",
+                "template",
+                "sourceType",
+                "sourceId",
+                "sourceVersion",
+                "recipientAddress",
+                "grantVersion",
+                "status",
+                "attemptCount",
+                "lastError",
+                "providerMessageId",
+                "createdAt",
+                "updatedAt",
+                "firstAttemptAt",
+                "lastAttemptAt",
+                "completedAt"
               ],
               "type": "object"
             },
@@ -17757,6 +18606,176 @@ export const privateUIContract: PrivateUIContract = {
           "exportedAt": {
             "type": "string"
           },
+          "followUpSettings": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "body": {
+                  "type": "string"
+                },
+                "enabled": {
+                  "type": "boolean"
+                },
+                "revision": {
+                  "type": "integer"
+                },
+                "subject": {
+                  "type": "string"
+                },
+                "template": {
+                  "type": "string"
+                },
+                "updatedAt": {
+                  "type": "string"
+                },
+                "updatedBy": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                }
+              },
+              "required": [
+                "enabled",
+                "template",
+                "revision",
+                "subject",
+                "body",
+                "updatedAt"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "followUps": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "attemptCount": {
+                  "type": "integer"
+                },
+                "body": {
+                  "type": "string"
+                },
+                "bookingId": {
+                  "type": "string"
+                },
+                "canceledAt": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "channel": {
+                  "type": "string"
+                },
+                "clientId": {
+                  "type": "string"
+                },
+                "completedAt": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "createdAt": {
+                  "type": "string"
+                },
+                "dispatchId": {
+                  "type": "string"
+                },
+                "eventId": {
+                  "type": "string"
+                },
+                "eventLabel": {
+                  "type": "string"
+                },
+                "eventType": {
+                  "type": "string"
+                },
+                "firstAttemptAt": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "id": {
+                  "type": "string"
+                },
+                "lastAttemptAt": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "providerMessageId": {
+                  "type": "string"
+                },
+                "purpose": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "recipientAddress": {
+                  "type": "string"
+                },
+                "scheduledAt": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string"
+                },
+                "subject": {
+                  "type": "string"
+                },
+                "template": {
+                  "type": "string"
+                },
+                "templateRevision": {
+                  "type": "integer"
+                },
+                "updatedAt": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "clientId",
+                "eventType",
+                "eventId",
+                "bookingId",
+                "eventLabel",
+                "purpose",
+                "channel",
+                "template",
+                "templateRevision",
+                "recipientAddress",
+                "subject",
+                "body",
+                "scheduledAt",
+                "status",
+                "reason",
+                "attemptCount",
+                "providerMessageId",
+                "dispatchId",
+                "createdAt",
+                "updatedAt",
+                "firstAttemptAt",
+                "lastAttemptAt",
+                "completedAt",
+                "canceledAt"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
           "formatVersion": {
             "type": "string"
           },
@@ -17784,6 +18803,125 @@ export const privateUIContract: PrivateUIContract = {
                 "createdAt"
               ],
               "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "outboundMessages": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "attemptCount": {
+                  "type": "integer"
+                },
+                "body": {
+                  "type": "string"
+                },
+                "channel": {
+                  "type": "string"
+                },
+                "clientId": {
+                  "type": "string"
+                },
+                "completedAt": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "createdAt": {
+                  "type": "string"
+                },
+                "dispatchId": {
+                  "type": "string"
+                },
+                "firstAttemptAt": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "grantVersion": {
+                  "type": "integer"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "lastAttemptAt": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "lastError": {
+                  "type": "string"
+                },
+                "providerMessageId": {
+                  "type": "string"
+                },
+                "purpose": {
+                  "type": "string"
+                },
+                "recipientAddress": {
+                  "type": "string"
+                },
+                "reconciledAt": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "reconciliationNote": {
+                  "type": "string"
+                },
+                "reconciliationOutcome": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string"
+                },
+                "subject": {
+                  "type": "string"
+                },
+                "updatedAt": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "clientId",
+                "purpose",
+                "channel",
+                "recipientAddress",
+                "subject",
+                "body",
+                "grantVersion",
+                "dispatchId",
+                "status",
+                "attemptCount",
+                "lastError",
+                "providerMessageId",
+                "createdAt",
+                "updatedAt",
+                "firstAttemptAt",
+                "lastAttemptAt",
+                "completedAt",
+                "reconciledAt",
+                "reconciliationOutcome",
+                "reconciliationNote"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
             },
             "type": [
               "null",
@@ -17822,7 +18960,8 @@ export const privateUIContract: PrivateUIContract = {
           "members",
           "engagementStages",
           "auditEvents",
-          "excluded"
+          "excluded",
+          "warnings"
         ],
         "type": "object"
       }

@@ -349,6 +349,10 @@ export type UpdateSchedulingTimeZoneRequest = components['schemas']['UpdateSched
 export type UpdateSchedulingHoursRequest = components['schemas']['UpdateSchedulingHoursRequest']
 export type BookSchedulingRequest = components['schemas']['BookSchedulingRequest']
 export type MoveSchedulingBookingRequest = components['schemas']['MoveSchedulingBookingRequest']
+export type GroupSessionMovePreview = components['schemas']['GroupSessionMovePreview']
+export type GroupSessionMoveResult = components['schemas']['GroupSessionMoveResult']
+export type GroupSessionMoveReviewRequest = components['schemas']['GroupSessionMoveReviewRequest']
+export type GroupSessionMoveRequest = components['schemas']['GroupSessionMoveRequest']
 export type SetSchedulingBookingStatusRequest = components['schemas']['SetSchedulingBookingStatusRequest']
 export type SetSchedulingBookingEngagementRequest = components['schemas']['SetSchedulingBookingEngagementRequest']
 export type SchedulingOkResult = components['schemas']['SchedulingTimeZoneActionResult'] | components['schemas']['SchedulingResourceActionResult'] | components['schemas']['SchedulingBookingActionResult']
@@ -444,6 +448,10 @@ export type SetEngagementQuoteRequest = components['schemas']['SetEngagementQuot
 export type SetEngagementAgreementRequest = components['schemas']['SetEngagementAgreementRequest']
 export type SetEngagementAssigneeRequest = components['schemas']['SetEngagementAssigneeRequest']
 export type FilesExportPage = components['schemas']['FilesExportPage']
+export type ReceivableReminderSettings = components['schemas']['ReceivableReminderSettings']
+export type SaveReceivableReminderSettingsRequest = components['schemas']['SaveReceivableReminderSettingsRequest']
+export type ReceivableReminder = components['schemas']['ReceivableReminder']
+export type ReconcileReceivableReminderRequest = components['schemas']['ReconcileReceivableReminderRequest']
 
 // DC-V16 pilot: shared discriminants for load results and their post-select
 // views. Ok carries only the ok-branch payload (no status); signed-out and

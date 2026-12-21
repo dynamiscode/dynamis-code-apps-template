@@ -88,7 +88,7 @@ reservation.listen(0, '127.0.0.1', () => {
         frontend = spawn(command, args, {
           cwd: path.join(root, 'frontend'),
           env: { ...process.env, WEBMCP_FRONTEND_PORT: String(frontendPort), PRIVATE_UI_API_URL: `http://127.0.0.1:${address}`,
-            PRIVATE_UI_SERVICE_CREDENTIAL: credential, PUBLIC_ORIGIN: origin },
+            PRIVATE_UI_SERVICE_CREDENTIAL: credential, PUBLIC_ORIGIN: origin, PUBLIC_LIMIT_HMAC_SECRET: 'webmcp-public-limit-secret' },
           stdio: ['ignore', 'pipe', 'pipe'],
         })
         track(frontend)

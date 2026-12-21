@@ -145,6 +145,12 @@ func (s *Service) catalogModelAvailableTx(ctx context.Context, tx *sql.Tx, works
 // SetWorkspaceModelEnabled adds or removes a model from the workspace allowlist.
 // Model identifiers and traits come only from the active catalog snapshot.
 func (s *Service) SetWorkspaceModelEnabled(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, provider, model string, enabled bool) error {
+	return retrySerializable(ctx, func() error {
+		return s.setWorkspaceModelEnabled(ctx, actor, workspaceID, provider, model, enabled)
+	})
+}
+
+func (s *Service) setWorkspaceModelEnabled(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, provider, model string, enabled bool) error {
 	provider = strings.TrimSpace(provider)
 	model = strings.TrimSpace(model)
 	if !validModel(provider, true) || !validModel(model, true) {
@@ -182,10 +188,29 @@ func (s *Service) SetWorkspaceModelEnabled(ctx context.Context, actor identity.P
 	if err := s.syncDefaultAfterModelTx(ctx, tx, workspaceID, provider, model, enabled, false, now); err != nil {
 		return err
 	}
-	return tx.Commit()
+	if err := s.invalidateProviderPrivacyTx(ctx, tx, workspaceID, provider, model); err != nil {
+		return err
+	}
+	cancelRuns, err := s.reconcileProviderPrivacyTx(ctx, tx, workspaceID, provider, model, now)
+	if err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	if s.effects != nil && len(cancelRuns) > 0 {
+		s.effects.CancelRuns(ctx, workspaceID, cancelRuns)
+	}
+	return nil
 }
 
 func (s *Service) SetWorkspaceModelDefault(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, provider, model string) error {
+	return retrySerializable(ctx, func() error {
+		return s.setWorkspaceModelDefault(ctx, actor, workspaceID, provider, model)
+	})
+}
+
+func (s *Service) setWorkspaceModelDefault(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, provider, model string) error {
 	provider = strings.TrimSpace(provider)
 	model = strings.TrimSpace(model)
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
@@ -210,10 +235,30 @@ func (s *Service) SetWorkspaceModelDefault(ctx context.Context, actor identity.P
 	if _, err := s.exec(ctx, tx, `UPDATE ai_workspace_models SET is_default = CASE WHEN provider = ? AND model = ? THEN 1 ELSE 0 END WHERE workspace_id = ?`, provider, model, workspaceID); err != nil {
 		return err
 	}
-	return tx.Commit()
+	now := s.now().UTC()
+	if err := s.invalidateWorkspaceProviderPrivacyTx(ctx, tx, workspaceID); err != nil {
+		return err
+	}
+	cancelRuns, err := s.reconcileProviderPrivacyTx(ctx, tx, workspaceID, "", "", now)
+	if err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	if s.effects != nil && len(cancelRuns) > 0 {
+		s.effects.CancelRuns(ctx, workspaceID, cancelRuns)
+	}
+	return nil
 }
 
 func (s *Service) DeleteWorkspaceModel(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, provider, model string) error {
+	return retrySerializable(ctx, func() error {
+		return s.deleteWorkspaceModel(ctx, actor, workspaceID, provider, model)
+	})
+}
+
+func (s *Service) deleteWorkspaceModel(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, provider, model string) error {
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil {
 		return err
@@ -225,10 +270,24 @@ func (s *Service) DeleteWorkspaceModel(ctx context.Context, actor identity.Princ
 	if _, err := s.exec(ctx, tx, `DELETE FROM ai_workspace_models WHERE workspace_id = ? AND provider = ? AND model = ?`, workspaceID, provider, model); err != nil {
 		return err
 	}
-	if err := s.clearDefaultIfMatchesTx(ctx, tx, workspaceID, provider, model, s.now().UTC()); err != nil {
+	now := s.now().UTC()
+	if err := s.clearDefaultIfMatchesTx(ctx, tx, workspaceID, provider, model, now); err != nil {
 		return err
 	}
-	return tx.Commit()
+	if err := s.invalidateWorkspaceProviderPrivacyTx(ctx, tx, workspaceID); err != nil {
+		return err
+	}
+	cancelRuns, err := s.reconcileProviderPrivacyTx(ctx, tx, workspaceID, provider, model, now)
+	if err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	if s.effects != nil && len(cancelRuns) > 0 {
+		s.effects.CancelRuns(ctx, workspaceID, cancelRuns)
+	}
+	return nil
 }
 
 func (s *Service) setDefaultModelTx(ctx context.Context, tx *sql.Tx, workspaceID identity.WorkspaceID, provider, model string, now time.Time) error {

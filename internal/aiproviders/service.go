@@ -140,6 +140,9 @@ type Service struct {
 	secrets secretbox.Keyring
 	client  *http.Client
 	now     func() time.Time
+
+	invalidatePrivacy func(context.Context, *sql.Tx, int64, string, string, time.Time) ([]int64, error)
+	cancelPrivacyRuns func(context.Context, int64, []int64)
 }
 
 func New(db *sql.DB, driver config.DatabaseDriver, secrets secretbox.Keyring, client *http.Client, now func() time.Time) *Service {
@@ -150,6 +153,22 @@ func New(db *sql.DB, driver config.DatabaseDriver, secrets secretbox.Keyring, cl
 		now = time.Now
 	}
 	return &Service{db: db, driver: driver, secrets: secrets, client: client, now: now}
+}
+
+// SetPrivacyEffects wires provider-privacy invalidation into the atomic
+// connection write transaction. Callers without a hook still invalidate review
+// rows directly so tests and standalone composition fail closed.
+func (s *Service) SetPrivacyEffects(invalidate func(context.Context, *sql.Tx, int64, string, string, time.Time) ([]int64, error), cancel func(context.Context, int64, []int64)) {
+	s.invalidatePrivacy = invalidate
+	s.cancelPrivacyRuns = cancel
+}
+
+func (s *Service) invalidatePrivacyTx(ctx context.Context, tx *sql.Tx, workspaceID int64, provider string, now time.Time) ([]int64, error) {
+	if s.invalidatePrivacy != nil {
+		return s.invalidatePrivacy(ctx, tx, workspaceID, provider, "", now)
+	}
+	_, err := tx.ExecContext(ctx, s.bind(`UPDATE ai_provider_privacy_reviews SET snapshot = '' WHERE workspace_id = ? AND provider = ?`), workspaceID, provider)
+	return nil, err
 }
 
 func (s *Service) bind(query string) string { return database.Rebind(s.driver, query) }
@@ -292,8 +311,13 @@ func (s *Service) Save(ctx context.Context, workspaceID int64, input SaveInput) 
 		return Connection{}, err
 	}
 	var id int64
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
+	if err != nil {
+		return Connection{}, err
+	}
+	defer tx.Rollback()
 	if input.ID > 0 {
-		result, err := s.db.ExecContext(ctx, s.bind(`
+		result, err := tx.ExecContext(ctx, s.bind(`
 			UPDATE ai_provider_connections SET name = ?, config_encrypted = ?, secret_key_version = ?, status = ?, status_detail = ?, available_models = ?, validated_at = ?, updated_at = ?
 			WHERE workspace_id = ? AND id = ?
 		`), input.Name, sealed, version, status, detail, available, stamp(now), stamp(now), workspaceID, input.ID)
@@ -309,7 +333,7 @@ func (s *Service) Save(ctx context.Context, workspaceID int64, input SaveInput) 
 		}
 		id = input.ID
 	} else {
-		result, err := s.db.ExecContext(ctx, s.bind(`
+		result, err := tx.ExecContext(ctx, s.bind(`
 			INSERT INTO ai_provider_connections (
 				workspace_id, provider, name, config_encrypted, secret_key_version, status, status_detail, available_models, validated_at, created_at, updated_at
 			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -322,10 +346,20 @@ func (s *Service) Save(ctx context.Context, workspaceID int64, input SaveInput) 
 			return Connection{}, err
 		}
 		if s.driver == config.Postgres {
-			if err := s.db.QueryRowContext(ctx, s.bind(`SELECT id FROM ai_provider_connections WHERE workspace_id = ? AND provider = ? AND name = ?`), workspaceID, input.Provider, input.Name).Scan(&id); err != nil {
+			if err := tx.QueryRowContext(ctx, s.bind(`SELECT id FROM ai_provider_connections WHERE workspace_id = ? AND provider = ? AND name = ?`), workspaceID, input.Provider, input.Name).Scan(&id); err != nil {
 				return Connection{}, err
 			}
 		}
+	}
+	cancelRuns, err := s.invalidatePrivacyTx(ctx, tx, workspaceID, input.Provider, now)
+	if err != nil {
+		return Connection{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return Connection{}, err
+	}
+	if s.cancelPrivacyRuns != nil && len(cancelRuns) > 0 {
+		s.cancelPrivacyRuns(ctx, workspaceID, cancelRuns)
 	}
 	list, err := s.List(ctx, workspaceID)
 	if err != nil {
@@ -355,19 +389,27 @@ func (s *Service) Delete(ctx context.Context, workspaceID int64, id int64, input
 	if affected > 0 && !input.Confirmed {
 		return DeleteResult{AffectedModels: affected}, ErrConfirmationRequired
 	}
+	now := s.timestamp()
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil {
 		return DeleteResult{}, err
 	}
 	defer tx.Rollback()
-	if _, err := tx.ExecContext(ctx, s.bind(`UPDATE ai_workspace_models SET enabled = 0, updated_at = ? WHERE workspace_id = ? AND provider = ?`), stamp(s.timestamp()), workspaceID, provider); err != nil {
+	if _, err := tx.ExecContext(ctx, s.bind(`UPDATE ai_workspace_models SET enabled = 0, updated_at = ? WHERE workspace_id = ? AND provider = ?`), stamp(now), workspaceID, provider); err != nil {
 		return DeleteResult{}, err
 	}
 	if _, err := tx.ExecContext(ctx, s.bind(`DELETE FROM ai_provider_connections WHERE workspace_id = ? AND id = ?`), workspaceID, id); err != nil {
 		return DeleteResult{}, err
 	}
+	cancelRuns, err := s.invalidatePrivacyTx(ctx, tx, workspaceID, provider, now)
+	if err != nil {
+		return DeleteResult{}, err
+	}
 	if err := tx.Commit(); err != nil {
 		return DeleteResult{}, err
+	}
+	if s.cancelPrivacyRuns != nil && len(cancelRuns) > 0 {
+		s.cancelPrivacyRuns(ctx, workspaceID, cancelRuns)
 	}
 	return DeleteResult{Deleted: true, AffectedModels: affected}, nil
 }

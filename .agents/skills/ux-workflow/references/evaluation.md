@@ -6,7 +6,7 @@ Review against task success, not a subjective numerical score. Record concrete o
 
 1. **Journey:** Can the user locate the work, identify the correct record, see relevant context, complete the goal, and continue or return? Check first use, repeat work, and multiple similar records.
 2. **Interaction and visual hierarchy:** Are the primary task, current state, and next action apparent? Check component fit, action placement, grouping, density, copy, visual alignment, and whether disclosure hides required information.
-3. **Accessibility and implementation:** Can the same task be completed by keyboard and without JavaScript, with meaningful focus and labels, across relevant roles and sizes? Run applicable accessibility checks; check authorization and error recovery.
+3. **Accessibility and implementation:** Can the same task be completed by keyboard with meaningful focus and labels, across relevant roles and sizes, in the JavaScript-enabled interface (ADR 0036)? Run applicable accessibility checks; check authorization and error recovery.
 
 ## Evidence and disposition
 

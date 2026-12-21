@@ -577,16 +577,16 @@ function WorkspaceClientsPage() {
   }
   // State is seeded from URL search and synced back to the same params.
   // Native <a> sort/pagination links and GET filter forms stay primary
-  // (no-JS); these handlers are the programmatic sync-back path.
+  // navigation; these handlers are the programmatic sync-back path.
   const syncSearch = (patch: Partial<ClientsSearch>) => {
     void navigate({ replace: true, search: (prev: ClientsSearch) => ({ ...prev, ...patch }) })
   }
   // FORM-29 pilot (UNBLOCK-R10): the q search GET form is JS-enhanced with
-  // react-form, but keeps method="get" action={pagePath} + hidden carry-over
-  // inputs, so no-JS submit still navigates natively. With JS, handleSubmit
-  // writes the same state to URL search via navigate() (push, like a native
-  // GET): q set/emptied, page reset. Back/forward then restores filters from
-  // the URL, and the effect below re-seeds the field from search.q.
+  // react-form and keeps method="get" action={pagePath} + hidden carry-over
+  // inputs. handleSubmit writes the same state to URL search via navigate()
+  // (push, like a native GET): q set/emptied, page reset. Back/forward then
+  // restores filters from the URL, and the effect below re-seeds the field
+  // from search.q.
   const searchForm = useAppForm({
     defaultValues: { q: search.q ?? '' },
     onSubmit: async ({ value }) => {
@@ -817,9 +817,8 @@ function WorkspaceClientsPage() {
     else if (addingCondition) onAddFilter(event, true)
   }
 
-  // JS enhancement only: the New client anchors keep href={.../new}, so the
-  // page route stays the no-JS path; with JS the same create opens in the SDK
-  // Dialog (NewClientDialog owns trap/Esc/focus-restore via ui/dialog).
+  // The New client anchors keep href={.../new}; the click handler opens the same
+  // create in the SDK Dialog (NewClientDialog owns trap/Esc/focus-restore via ui/dialog).
   // No key handling here: Enter on an anchor fires click natively.
   // shortcut: modified/non-primary clicks keep native new-tab behavior; drop guard if anchors become buttons.
   const openNewClientDialog = (event: MouseEvent<HTMLAnchorElement>) => {

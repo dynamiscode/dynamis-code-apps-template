@@ -51,6 +51,7 @@ func Compose(shared *base.Services) (*Services, error) {
 		shared.DB, shared.Config.Database.Driver, shared.Identity,
 		secretbox.New(shared.Config.Encryption.Keys, shared.Config.Encryption.Primary), shared.Mailer, shared.Logger,
 	)
+	mailer.SetPublicURL(shared.Config.PublicURL)
 	if err := shared.Jobs.Register(jobs.EmailJobKind, jobs.EmailHandler(shared.Jobs, mailer, shared.Identity)); err != nil {
 		return nil, fmt.Errorf("register email job handler: %w", err)
 	}
@@ -68,6 +69,7 @@ func Compose(shared *base.Services) (*Services, error) {
 		ListViews:       listviews.NewService(shared.DB, shared.Config.Database.Driver, shared.Identity),
 	}
 	services.Portability.AddSource(services.Currency)
+	services.Portability.AddSource(services.Mailer)
 	// Routes invitations through each workspace's SMTP and account email through the instance sender.
 	if err := httpapicore.Register(shared.Router, shared.Identity, webhookService, services.Scheduling, services.Portability, services.Mailer); err != nil {
 		return nil, fmt.Errorf("register Core HTTP routes: %w", err)

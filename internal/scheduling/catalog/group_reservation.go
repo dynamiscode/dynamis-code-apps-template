@@ -36,13 +36,14 @@ type CustomerWorkspace struct {
 }
 
 type CustomerSession struct {
-	ID         string `json:"id"`
-	ResourceID string `json:"resourceId"`
-	EntryName  string `json:"entryName"`
-	Start      string `json:"start"`
-	End        string `json:"end"`
-	Capacity   int    `json:"capacity"`
-	Confirmed  int    `json:"confirmed"`
+	ID           string `json:"id"`
+	ResourceID   string `json:"resourceId"`
+	ResourceName string `json:"resourceName"`
+	EntryName    string `json:"entryName"`
+	Start        string `json:"start"`
+	End          string `json:"end"`
+	Capacity     int    `json:"capacity"`
+	Confirmed    int    `json:"confirmed"`
 }
 
 type CustomerReservation struct {
@@ -55,6 +56,7 @@ type CustomerReservation struct {
 }
 
 type CustomerBookings struct {
+	TimeZone     string                `json:"timeZone"`
 	Sessions     []CustomerSession     `json:"sessions"`
 	Reservations []CustomerReservation `json:"reservations"`
 }
@@ -68,10 +70,14 @@ var (
 	ErrCourtesyConflict    = errors.New("complimentary session correction conflicts with another active reservation or use")
 	ErrAttendanceRecorded  = errors.New("attendance is already recorded; use an owner or admin correction")
 	ErrAttendanceMissing   = errors.New("attendance has not been recorded")
+	ErrAttendanceChanged   = errors.New("attendance changed since it was reviewed")
 	ErrAttendanceInvalid   = errors.New("attendance must be attended or absent")
 	ErrCorrectionReason    = errors.New("a correction reason is required")
 	ErrCancelTooLate       = errors.New("reservation can no longer be cancelled")
 	ErrIdempotencyConflict = errors.New("request key conflicts with a previous operation")
+	ErrSessionAttendance   = errors.New("session has recorded attendance; resolve outcomes before moving")
+	ErrSessionStale        = errors.New("session changed since it was reviewed")
+	ErrSessionMoveSame     = errors.New("session move must change its time or resource")
 )
 
 type reservationRecord struct {
@@ -104,7 +110,7 @@ func (s *Service) withSerializableTx(ctx context.Context, fn func(*sql.Tx) (Grou
 		}
 		_ = tx.Rollback()
 		var state interface{ SQLState() string }
-		if !errors.As(err, &state) || state.SQLState() != "40001" || attempt == 2 {
+		if !errors.As(err, &state) || (state.SQLState() != "40001" && state.SQLState() != "40P01") || attempt == 2 {
 			return GroupReservation{}, err
 		}
 		if ctx.Err() != nil {
@@ -210,6 +216,24 @@ func (s *Service) attendanceEventsForReservationTx(ctx context.Context, tx *sql.
 	return events, rows.Err()
 }
 
+func lockGroupSessionTx(ctx context.Context, tx *sql.Tx, workspace identity.WorkspaceID, booking BookingID) error {
+	result, err := tx.ExecContext(ctx, `UPDATE scheduling_group_sessions SET version = version WHERE workspace_id = $1 AND booking_id = $2`, workspace, booking)
+	if err != nil {
+		return err
+	}
+	if n, err := result.RowsAffected(); err != nil {
+		return err
+	} else if n != 1 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func touchGroupSessionVersionTx(ctx context.Context, tx *sql.Tx, workspace identity.WorkspaceID, booking BookingID) error {
+	_, err := tx.ExecContext(ctx, `UPDATE scheduling_group_sessions SET version = version + 1 WHERE workspace_id = $1 AND booking_id = $2`, workspace, booking)
+	return err
+}
+
 func (s *Service) lockReservationTx(ctx context.Context, tx *sql.Tx, workspace identity.WorkspaceID, booking BookingID, id GroupReservationID) (reservationRecord, error) {
 	result, err := tx.ExecContext(ctx, `UPDATE scheduling_group_reservations SET status = status WHERE workspace_id = $1 AND booking_id = $2 AND id = $3`, workspace, booking, id)
 	if err != nil {
@@ -248,20 +272,20 @@ func (s *Service) sessionStartTx(ctx context.Context, tx *sql.Tx, workspace iden
 
 func (s *Service) reserveTx(ctx context.Context, tx *sql.Tx, workspace identity.WorkspaceID, booking BookingID, clientID clients.ClientID, courtesy bool, requestKey string, requireFuture bool) (GroupReservation, error) {
 	key, err := validRequestKey(requestKey)
-	if err != nil {
-		return GroupReservation{}, err
+	if err != nil || key == "" {
+		return GroupReservation{}, ErrInvalidInput
 	}
 	if key != "" {
 		var existingID int64
-		var existingBooking BookingID
+		var existingBooking, originalBooking BookingID
 		var existingClient clients.ClientID
 		var existingCourtesy string
-		err := tx.QueryRowContext(ctx, `SELECT id, booking_id, client_id, courtesy_state FROM scheduling_group_reservations WHERE workspace_id = $1 AND request_key = $2`, workspace, key).Scan(&existingID, &existingBooking, &existingClient, &existingCourtesy)
+		err := tx.QueryRowContext(ctx, `SELECT r.id, r.booking_id, COALESCE((SELECT m.from_booking_id FROM scheduling_reservation_moves m WHERE m.workspace_id = r.workspace_id AND m.reservation_id = r.id ORDER BY m.id LIMIT 1), r.booking_id), r.client_id, r.courtesy_state FROM scheduling_group_reservations r WHERE r.workspace_id = $1 AND r.request_key = $2`, workspace, key).Scan(&existingID, &existingBooking, &originalBooking, &existingClient, &existingCourtesy)
 		if err == nil {
-			if existingBooking != booking || existingClient != clientID || (existingCourtesy != "none") != courtesy {
+			if originalBooking != booking || existingClient != clientID || (existingCourtesy != "none") != courtesy {
 				return GroupReservation{}, ErrIdempotencyConflict
 			}
-			return s.reservationViewTx(ctx, tx, workspace, booking, GroupReservationID(existingID))
+			return s.reservationViewTx(ctx, tx, workspace, existingBooking, GroupReservationID(existingID))
 		}
 		if !errors.Is(err, sql.ErrNoRows) {
 			return GroupReservation{}, err
@@ -332,6 +356,12 @@ func (s *Service) reserveTx(ctx context.Context, tx *sql.Tx, workspace identity.
 		}
 		return GroupReservation{}, err
 	}
+	if err := touchGroupSessionVersionTx(ctx, tx, workspace, booking); err != nil {
+		return GroupReservation{}, err
+	}
+	if err := s.refreshReservation(ctx, tx, workspace, id, false); err != nil {
+		return GroupReservation{}, err
+	}
 	return s.reservationViewTx(ctx, tx, workspace, booking, GroupReservationID(id))
 }
 
@@ -351,11 +381,14 @@ func (s *Service) ReserveGroupSession(ctx context.Context, actor identity.Princi
 		if !found || !plan.Allows(attrs) {
 			return GroupReservation{}, ErrNotFound
 		}
-		return s.reserveTx(ctx, tx, workspace, booking, clientID, courtesy, requestKey, false)
+		return s.reserveTx(ctx, tx, workspace, booking, clientID, courtesy, requestKey, true)
 	})
 }
 
 func (s *Service) cancelTx(ctx context.Context, tx *sql.Tx, workspace identity.WorkspaceID, booking BookingID, id GroupReservationID, clientFilter clients.ClientID, requireFuture bool) (GroupReservation, error) {
+	if err := lockGroupSessionTx(ctx, tx, workspace, booking); err != nil {
+		return GroupReservation{}, err
+	}
 	record, err := s.lockReservationTx(ctx, tx, workspace, booking, id)
 	if err != nil {
 		return GroupReservation{}, err
@@ -385,6 +418,12 @@ func (s *Service) cancelTx(ctx context.Context, tx *sql.Tx, workspace identity.W
 	if _, err := tx.ExecContext(ctx, `UPDATE scheduling_group_reservations SET status = 'cancelled', courtesy_state = $1 WHERE workspace_id = $2 AND booking_id = $3 AND id = $4`, state, workspace, booking, id); err != nil {
 		return GroupReservation{}, err
 	}
+	if err := touchGroupSessionVersionTx(ctx, tx, workspace, booking); err != nil {
+		return GroupReservation{}, err
+	}
+	if err := s.refreshReservation(ctx, tx, workspace, int64(id), false); err != nil {
+		return GroupReservation{}, err
+	}
 	return s.reservationViewTx(ctx, tx, workspace, booking, id)
 }
 
@@ -395,6 +434,9 @@ func (s *Service) CancelGroupReservation(ctx context.Context, actor identity.Pri
 	return s.withSerializableTx(ctx, func(tx *sql.Tx) (GroupReservation, error) {
 		plan, err := s.staffGroupPlanTx(ctx, tx, actor, workspace, "bookings:update")
 		if err != nil {
+			return GroupReservation{}, err
+		}
+		if err := lockGroupSessionTx(ctx, tx, workspace, booking); err != nil {
 			return GroupReservation{}, err
 		}
 		record, err := s.lockReservationTx(ctx, tx, workspace, booking, id)
@@ -417,11 +459,17 @@ func (s *Service) CancelGroupReservation(ctx context.Context, actor identity.Pri
 		if _, err := tx.ExecContext(ctx, `UPDATE scheduling_group_reservations SET status = 'cancelled', courtesy_state = $1 WHERE workspace_id = $2 AND booking_id = $3 AND id = $4`, state, workspace, booking, id); err != nil {
 			return GroupReservation{}, err
 		}
+		if err := touchGroupSessionVersionTx(ctx, tx, workspace, booking); err != nil {
+			return GroupReservation{}, err
+		}
+		if err := s.refreshReservation(ctx, tx, workspace, int64(id), false); err != nil {
+			return GroupReservation{}, err
+		}
 		return s.reservationViewTx(ctx, tx, workspace, booking, id)
 	})
 }
 
-func (s *Service) attendanceTransaction(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, booking BookingID, id GroupReservationID, status, reason, requestKey string, correction bool) (GroupReservation, error) {
+func (s *Service) attendanceTransaction(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, booking BookingID, id GroupReservationID, status, reason, requestKey, expectedEventID string, correction bool, checkinCode string) (GroupReservation, error) {
 	if status != "attended" && status != "absent" {
 		return GroupReservation{}, ErrAttendanceInvalid
 	}
@@ -433,13 +481,28 @@ func (s *Service) attendanceTransaction(ctx context.Context, actor identity.Prin
 	if correction && (reason == "" || len(reason) > 1000) {
 		return GroupReservation{}, ErrCorrectionReason
 	}
-	if correction && actor.Role != identity.Owner && actor.Role != identity.Admin {
-		return GroupReservation{}, identity.ErrForbidden
-	}
 	return s.withSerializableTx(ctx, func(tx *sql.Tx) (GroupReservation, error) {
 		plan, err := s.staffGroupPlanTx(ctx, tx, actor, workspace, "bookings:update")
 		if err != nil {
 			return GroupReservation{}, err
+		}
+		if err := lockGroupSessionTx(ctx, tx, workspace, booking); err != nil {
+			return GroupReservation{}, err
+		}
+		if checkinCode != "" {
+			id, err = s.checkinReservationTx(ctx, tx, workspace, booking, checkinCode, true)
+			if err != nil {
+				return GroupReservation{}, err
+			}
+		}
+		if correction {
+			current, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspace, "bookings:update")
+			if err != nil {
+				return GroupReservation{}, err
+			}
+			if current.Role != identity.Owner && current.Role != identity.Admin {
+				return GroupReservation{}, identity.ErrForbidden
+			}
 		}
 		record, err := s.lockReservationTx(ctx, tx, workspace, booking, id)
 		if err != nil {
@@ -452,12 +515,21 @@ func (s *Service) attendanceTransaction(ctx context.Context, actor identity.Prin
 			return GroupReservation{}, ErrInvalidTransition
 		}
 		if key != "" {
-			var eventReservation int64
-			var eventStatus string
-			err := tx.QueryRowContext(ctx, `SELECT reservation_id, status FROM scheduling_attendance_events WHERE workspace_id = $1 AND request_key = $2`, workspace, key).Scan(&eventReservation, &eventStatus)
+			var eventID, eventReservation int64
+			var eventStatus, eventReason string
+			err := tx.QueryRowContext(ctx, `SELECT id, reservation_id, status, reason FROM scheduling_attendance_events WHERE workspace_id = $1 AND request_key = $2`, workspace, key).Scan(&eventID, &eventReservation, &eventStatus, &eventReason)
 			if err == nil {
-				if GroupReservationID(eventReservation) != id || eventStatus != status {
+				if GroupReservationID(eventReservation) != id || eventStatus != status || eventReason != reason {
 					return GroupReservation{}, ErrIdempotencyConflict
+				}
+				if correction {
+					var previousID int64
+					if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(id), 0) FROM scheduling_attendance_events WHERE workspace_id = $1 AND reservation_id = $2 AND id < $3`, workspace, id, eventID).Scan(&previousID); err != nil {
+						return GroupReservation{}, err
+					}
+					if expectedEventID != strconv.FormatInt(previousID, 10) {
+						return GroupReservation{}, ErrIdempotencyConflict
+					}
 				}
 				return s.reservationViewTx(ctx, tx, workspace, booking, id)
 			}
@@ -468,6 +540,13 @@ func (s *Service) attendanceTransaction(ctx context.Context, actor identity.Prin
 		if correction {
 			if record.Attendance == "" {
 				return GroupReservation{}, ErrAttendanceMissing
+			}
+			var latestID int64
+			if err := tx.QueryRowContext(ctx, `SELECT id FROM scheduling_attendance_events WHERE workspace_id = $1 AND reservation_id = $2 ORDER BY id DESC LIMIT 1`, workspace, id).Scan(&latestID); err != nil {
+				return GroupReservation{}, err
+			}
+			if expectedEventID != strconv.FormatInt(latestID, 10) {
+				return GroupReservation{}, ErrAttendanceChanged
 			}
 		} else if record.Attendance != "" {
 			if record.Attendance == status {
@@ -511,16 +590,22 @@ func (s *Service) attendanceTransaction(ctx context.Context, actor identity.Prin
 			}
 			return GroupReservation{}, err
 		}
+		if err := touchGroupSessionVersionTx(ctx, tx, workspace, booking); err != nil {
+			return GroupReservation{}, err
+		}
+		if err := s.refreshReservation(ctx, tx, workspace, int64(id), false); err != nil {
+			return GroupReservation{}, err
+		}
 		return s.reservationViewTx(ctx, tx, workspace, booking, id)
 	})
 }
 
 func (s *Service) RecordGroupAttendance(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, booking BookingID, id GroupReservationID, status, requestKey string) (GroupReservation, error) {
-	return s.attendanceTransaction(ctx, actor, workspace, booking, id, status, "", requestKey, false)
+	return s.attendanceTransaction(ctx, actor, workspace, booking, id, status, "", requestKey, "", false, "")
 }
 
-func (s *Service) CorrectGroupAttendance(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, booking BookingID, id GroupReservationID, status, reason, requestKey string) (GroupReservation, error) {
-	return s.attendanceTransaction(ctx, actor, workspace, booking, id, status, reason, requestKey, true)
+func (s *Service) CorrectGroupAttendance(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, booking BookingID, id GroupReservationID, status, reason, requestKey, expectedEventID string) (GroupReservation, error) {
+	return s.attendanceTransaction(ctx, actor, workspace, booking, id, status, reason, requestKey, expectedEventID, true, "")
 }
 
 func courtesyStatusWithoutSource(ctx context.Context, q queryRower, workspace identity.WorkspaceID, clientID clients.ClientID) (CourtesyStatus, error) {
@@ -647,8 +732,12 @@ func (s *Service) CustomerBookings(ctx context.Context, user identity.UserID, wo
 	if err != nil {
 		return CustomerBookings{}, err
 	}
+	var zone string
+	if err := tx.QueryRowContext(ctx, `SELECT time_zone FROM workspaces WHERE id = $1`, workspace).Scan(&zone); err != nil {
+		return CustomerBookings{}, err
+	}
 	sessions := []CustomerSession{}
-	rows, err := tx.QueryContext(ctx, `SELECT b.id, b.resource_id, COALESCE(e.name, ''), b.starts_at, b.ends_at, g.capacity, (SELECT COUNT(*) FROM scheduling_group_reservations c WHERE c.workspace_id = g.workspace_id AND c.booking_id = g.booking_id AND c.status = 'confirmed') FROM scheduling_group_sessions g JOIN scheduling_bookings b ON b.id = g.booking_id AND b.workspace_id = g.workspace_id LEFT JOIN catalog_entries e ON e.id = b.entry_id AND e.workspace_id = b.workspace_id WHERE g.workspace_id = $1 AND b.status = 'group' ORDER BY b.starts_at, g.booking_id`, workspace)
+	rows, err := tx.QueryContext(ctx, `SELECT b.id, b.resource_id, r.name, COALESCE(e.name, ''), b.starts_at, b.ends_at, g.capacity, (SELECT COUNT(*) FROM scheduling_group_reservations c WHERE c.workspace_id = g.workspace_id AND c.booking_id = g.booking_id AND c.status = 'confirmed') FROM scheduling_group_sessions g JOIN scheduling_bookings b ON b.id = g.booking_id AND b.workspace_id = g.workspace_id JOIN scheduling_resources r ON r.id = b.resource_id AND r.workspace_id = b.workspace_id LEFT JOIN catalog_entries e ON e.id = b.entry_id AND e.workspace_id = b.workspace_id WHERE g.workspace_id = $1 AND b.status = 'group' ORDER BY b.starts_at, g.booking_id`, workspace)
 	if err != nil {
 		return CustomerBookings{}, err
 	}
@@ -657,7 +746,7 @@ func (s *Service) CustomerBookings(ctx context.Context, user identity.UserID, wo
 		var resourceID ResourceID
 		var session CustomerSession
 		var start, end string
-		if err := rows.Scan(&bookingID, &resourceID, &session.EntryName, &start, &end, &session.Capacity, &session.Confirmed); err != nil {
+		if err := rows.Scan(&bookingID, &resourceID, &session.ResourceName, &session.EntryName, &start, &end, &session.Capacity, &session.Confirmed); err != nil {
 			rows.Close()
 			return CustomerBookings{}, err
 		}
@@ -720,7 +809,7 @@ func (s *Service) CustomerBookings(ctx context.Context, user identity.UserID, wo
 			visible = append(visible, session)
 		}
 	}
-	return CustomerBookings{Sessions: visible, Reservations: reservations}, tx.Commit()
+	return CustomerBookings{TimeZone: zone, Sessions: visible, Reservations: reservations}, tx.Commit()
 }
 
 func (s *Service) CustomerCourtesy(ctx context.Context, user identity.UserID, workspace identity.WorkspaceID) (CourtesyStatus, error) {

@@ -15,7 +15,7 @@ const LABELS = createLabels({
   dataAudit: 'Data & audit', dangerZone: 'Danger zone', dangerNote: 'Irreversible actions, owners only.',
   general: 'General', currencies: 'Currencies', engagementStages: 'Engagement stages', clientFields: 'Client fields', intake: 'Intake', replySources: 'Reply sources',
   members: 'Members', invitations: 'Invitations', roles: 'Roles',
-  transactionSettings: 'Transaction settings',
+  transactionSettings: 'Transaction settings', receivableReminders: 'Receivable reminders',
   email: 'Email', ai: 'AI assistant',
   webhooks: 'Webhooks', stripe: 'Stripe', provisioning: 'Provisioning', tokens: 'API tokens', memberTokens: 'Member tokens',
   export: 'Workspace export', audit: 'Audit history',
@@ -28,7 +28,7 @@ const LABELS = createLabels({
   dataAudit: 'Datos y auditoría', dangerZone: 'Zona de peligro', dangerNote: 'Acciones irreversibles, solo para propietarios.',
   general: 'General', currencies: 'Monedas', engagementStages: 'Etapas de compromiso', clientFields: 'Campos de cliente', intake: 'Admisión', replySources: 'Fuentes de respuesta',
   members: 'Miembros', invitations: 'Invitaciones', roles: 'Roles',
-  transactionSettings: 'Configuración de transacciones',
+  transactionSettings: 'Configuración de transacciones', receivableReminders: 'Recordatorios de cuentas por cobrar',
   email: 'Correo electrónico', ai: 'Asistente de IA',
   webhooks: 'Webhooks', stripe: 'Stripe', provisioning: 'Aprovisionamiento', tokens: 'Tokens de API', memberTokens: 'Tokens de miembros',
   export: 'Exportación del espacio', audit: 'Historial de auditoría',
@@ -46,7 +46,7 @@ const LABELS = createLabels({
 const SECTION_ICONS: Record<string, LucideIcon> = {
   general: Settings, currencies: Coins, engagementStages: ListOrdered, clientFields: ScanText, intake: Inbox, replySources: ScanText,
   members: Users, invitations: MailPlus, roles: ShieldCheck,
-  transactionSettings: ReceiptText, email: Mail, ai: Sparkles, webhooks: Webhook, stripe: ReceiptText, provisioning: Network,
+  transactionSettings: ReceiptText, receivableReminders: ReceiptText, email: Mail, ai: Sparkles, webhooks: Webhook, stripe: ReceiptText, provisioning: Network,
   tokens: KeyRound, memberTokens: UserRound, export: Download, audit: History,
   managedWorkspaces: Building2, ownership: ArrowRightLeft, deletion: Trash2,
 }

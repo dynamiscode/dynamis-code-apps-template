@@ -1,7 +1,7 @@
 import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
 import { deleteCookie, getCookies, getRequestHeader, setCookie, setResponseHeader } from '@tanstack/react-start/server'
 import type { CreateFirstOwnerRequest, CreateFirstOwnerResponse, Problem, SetupStatus } from './private-ui-types'
-import { plantSessionCookies, privateUIFetch, publicOrigin, readProblem, secureCookies, setupCsrfCookieName } from './private-ui'
+import { plantSessionCookies, privateUIFetch, readProblem, secureCookies, setupCsrfCookieName } from './private-ui'
 
 export type SetupLoadResult = { status: SetupStatus; csrf: string | null }
 
@@ -64,48 +64,3 @@ const submitFirstOwner = createServerOnlyFn(async (data: CreateFirstOwnerInput):
 export const createFirstOwner = createServerFn({ method: 'POST' })
   .validator((input: CreateFirstOwnerInput) => input)
   .handler(async ({ data }) => submitFirstOwner(data))
-
-export const handleSetupForm = createServerOnlyFn(async (request: Request): Promise<Response> => {
-  const redirect = (location: string) => new Response(null, {
-    status: 303,
-    headers: { Location: location, 'Cache-Control': 'private, no-store' },
-  })
-  if (!publicOrigin || request.headers.get('origin') !== publicOrigin) {
-    return new Response('Forbidden', { status: 403, headers: { 'Cache-Control': 'private, no-store' } })
-  }
-  let form: FormData
-  try {
-    form = await request.formData()
-  } catch {
-    return redirect('/setup?error=invalid')
-  }
-  const value = (name: string) => {
-    const entry = form.get(name)
-    return typeof entry === 'string' ? entry : ''
-  }
-  const csrf = value('csrf')
-  if (!csrf || !getCookies()[setupCsrfCookieName]) return redirect('/setup?error=expired')
-  const data: CreateFirstOwnerInput = {
-    email: value('email'),
-    password: value('password'),
-    passwordConfirmation: value('passwordConfirmation'),
-    workspaceName: value('workspaceName'),
-    workspaceLocale: value('workspaceLocale') === 'es' ? 'es' : 'en',
-    setupToken: value('setupToken') || undefined,
-    setupTokenFormat: value('setupTokenFormat') === 'base64' ? 'base64' : 'plain',
-    csrf,
-  }
-  try {
-    const result = await submitFirstOwner(data)
-    if (result.status === 201) return redirect('/')
-    switch (result.problem?.code) {
-      case 'password-mismatch': return redirect('/setup?error=password-mismatch')
-      case 'setup-token-invalid': return redirect('/setup?error=setup-token-invalid')
-      case 'csrf-invalid': return redirect('/setup?error=expired')
-      case 'setup-unavailable': return redirect('/setup')
-      default: return redirect('/setup?error=invalid')
-    }
-  } catch {
-    return redirect('/setup?error=invalid')
-  }
-})

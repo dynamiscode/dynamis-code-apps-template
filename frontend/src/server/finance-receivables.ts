@@ -1,15 +1,34 @@
-import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
-import { getCookies } from '@tanstack/react-start/server'
+import { createServerFn } from '@tanstack/react-start'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
-import { csrfCookieName, fetchAuthed, loadAuthedGet, sessionCookieName } from './private-ui'
-import { SECURITY_HEADERS, checkOrigin, escapeHTML, hiddenField, parseWorkspaceParam, requireSessionRedirect, retryPage } from './native-form'
+import { fetchAuthed, loadAuthedGet, mutateAuthed, publicOrigin } from './private-ui'
+import type { PrivateUIContext } from './private-ui'
+import type { MutationOutcome } from './private-ui-types'
 import { receiptPath, type ReceiptContext } from './finance-receipts'
+import { providerPath, type ProviderCollections } from './finance-provider-collections'
+import type { ReceivableReminderView } from './receivable-reminders'
 
 export type Receivable = { id: string; clientId: number; engagementId: number | null; amount: string; currency: string; issueOn: string; dueOn: string; status: string; asOf: string; revision: number }
 type List = { receivables: Receivable[]; canRead: boolean; canCreate: boolean; locale: string; page: number; hasNext: boolean }
-type Detail = { receivable: Receivable; history: { revision: number; amountMinor: string; currency: string; issueOn: string; dueOn: string; reason: string; canceled: boolean; createdAt: string }[]; canUpdate: boolean; locale: string }
+type Detail = { receivable: Receivable; history: { revision: number; amountMinor: string; currency: string; issueOn: string; dueOn: string; correctionOn: string | null; reason: string; canceled: boolean; createdAt: string }[]; canUpdate: boolean; locale: string; reminder: ReceivableReminderView | null }
+export type CollectionSchedule = { expectedOn: string; revision: number; history: { expectedOn: string; revision: number; createdAt: string }[]; canUpdate: boolean }
+const collectionPath = (workspace: number, id: string) => `${base(workspace)}/${encodeURIComponent(id)}/collection`
 const base = (id: number) => `/_internal/ui/v1/workspaces/${id}/finance/receivables`
+
+type AuthedContext = PrivateUIContext & { csrfCookie: string | null }
+
+function guardMutation(context: AuthedContext, csrf: string): number | null {
+ if (!context.session) return 401
+ if (!publicOrigin || context.origin !== publicOrigin) return 403
+ if (!csrf || csrf !== context.csrfCookie) return 403
+ return null
+}
+
+async function safeMutation<T>(context: AuthedContext, input: { path: string; csrf: string; body: object }): Promise<MutationOutcome<T>> {
+ const outcome = await mutateAuthed<T>(context, input, { onUnauthorized: () => clearSessionCookies() }).catch(() => null)
+ return outcome ?? { status: 502, result: null, problem: null }
+}
+
 export const loadReceivables = createServerFn({ method: 'GET' }).middleware([sessionMiddleware]).validator((input: { workspaceId: number; asOf: string; page: number; clientId?: string; engagementId?: string; status?: string }) => input).handler(async ({ data, context }) => {
  const query = new URLSearchParams({ asOf: data.asOf, page: String(data.page) })
  if (data.clientId) query.set('clientId', data.clientId)
@@ -18,45 +37,130 @@ export const loadReceivables = createServerFn({ method: 'GET' }).middleware([ses
  const result = await loadAuthedGet<List>(context, { path: `${base(data.workspaceId)}?${query}`, deniedStatuses: [403], errorMessage: 'Unable to load receivables' }, { onUnauthorized: () => clearSessionCookies() })
  return result.status === 'ok' ? { status: 'ok' as const, data: result.data, csrf: context.csrfCookie, operationKey: crypto.randomUUID() } : result
 })
-export const loadReceivable = createServerFn({ method: 'GET' }).middleware([sessionMiddleware]).validator((input: { workspaceId: number; id: string; asOf: string; receiptMode: string; accountPage: number; accountId: string }) => input).handler(async ({ data, context }) => {
+export const loadReceivable = createServerFn({ method: 'GET' }).middleware([sessionMiddleware]).validator((input: { workspaceId: number; id: string; asOf: string; receiptMode: string; providerMode: string; accountPage: number; accountId: string; collectionAfter: string; reviewId: string; saved?: string }) => input).handler(async ({ data, context }) => {
  const result = await loadAuthedGet<Detail>(context, { path: `${base(data.workspaceId)}/${encodeURIComponent(data.id)}?${new URLSearchParams({asOf: data.asOf})}`, deniedStatuses: [403,404], errorMessage: 'Unable to load receivable' }, { onUnauthorized: () => clearSessionCookies() })
  if (result.status !== 'ok') return result
- const receipts = await loadAuthedGet<ReceiptContext>(context, { path: `${receiptPath(data.workspaceId, data.id)}?${new URLSearchParams({asOf:data.receiptMode ? '' : data.asOf,accountId:data.accountId})}`, deniedStatuses: [403,404], errorMessage: 'Unable to load receipts' }, { onUnauthorized: () => clearSessionCookies() })
- const accounts = data.receiptMode === 'select' ? await loadAuthedGet<{accounts:{id:string;name:string;currency:string}[];hasNext:boolean}>(context, {path:`/_internal/ui/v1/workspaces/${data.workspaceId}/finance/accounts?page=${data.accountPage}`,deniedStatuses:[403],errorMessage:'Unable to load accounts'}, {onUnauthorized:()=>clearSessionCookies()}) : null
- const methods = data.receiptMode === 'record' ? await loadAuthedGet<{methods:{id:string;name:string;enabled:boolean}[]}>(context, {path:`/_internal/ui/v1/workspaces/${data.workspaceId}/settings/transactions/payment-methods`,deniedStatuses:[403],errorMessage:'Unable to load payment methods'}, {onUnauthorized:()=>clearSessionCookies()}) : null
- return { status: 'ok' as const, data: result.data, receipts: receipts.status === 'ok' ? receipts.data : null, accounts:accounts?.status === 'ok' ? accounts.data : null, methods:methods?.status === 'ok' ? methods.data.methods : null, csrf: context.csrfCookie, operationKey: crypto.randomUUID() }
+ const receipts = await loadAuthedGet<ReceiptContext>(context, { path: `${receiptPath(data.workspaceId, data.id)}?${new URLSearchParams({asOf:data.receiptMode ? '' : data.asOf,accountId:data.accountId})}`, deniedStatuses: [403,404], errorMessage: 'Unable to load receipts' }, { onUnauthorized: () => clearSessionCookies() }).catch(() => null)
+ const collection = await loadAuthedGet<CollectionSchedule>(context, { path: collectionPath(data.workspaceId, data.id), deniedStatuses: [403,404], errorMessage: 'Unable to load collection schedule' }, { onUnauthorized: () => clearSessionCookies() }).catch(() => null)
+ const providerHistory = await loadAuthedGet<ProviderCollections>(context, { path: `${providerPath(data.workspaceId, data.id)}?${new URLSearchParams({after:data.collectionAfter})}`, deniedStatuses: [403,404], errorMessage: 'Unable to load provider collections' }, { onUnauthorized: () => clearSessionCookies() }).catch(() => null)
+ const providerPending = await loadAuthedGet<ProviderCollections>(context, { path: providerPath(data.workspaceId), deniedStatuses: [403,404], errorMessage: 'Unable to load unsettled collections' }, { onUnauthorized: () => clearSessionCookies() }).catch(() => null)
+ const providerCategories = await loadAuthedGet<{categories:{id:string;name:string;archived:boolean}[]}>(context, {path:`/_internal/ui/v1/workspaces/${data.workspaceId}/settings/transactions/categories`,deniedStatuses:[403,404],errorMessage:'Unable to load expense categories'}, {onUnauthorized:()=>clearSessionCookies()}).catch(()=>null)
+ const stripe = await loadAuthedGet<{canRead:boolean;canManage:boolean}>(context, {path:`/_internal/ui/v1/workspaces/${data.workspaceId}/stripe?page=1`,deniedStatuses:[403,404],errorMessage:'Unable to load Stripe settings'}, {onUnauthorized:()=>clearSessionCookies()}).catch(()=>null)
+ const providerReview = data.reviewId ? await loadAuthedGet<{status:'matched'|'unmatched'|'not-applicable';providerStatus?:string;reconciliationStatus?:string}>(context,{path:`${providerPath(data.workspaceId)}/${encodeURIComponent(data.reviewId)}/review`,deniedStatuses:[403,404],errorMessage:'Unable to load provider review'}, {onUnauthorized:()=>clearSessionCookies()}).catch(()=>null) : null
+ if (providerHistory?.status === 'signed-out' || providerPending?.status === 'signed-out' || providerCategories?.status === 'signed-out' || stripe?.status === 'signed-out' || providerReview?.status === 'signed-out') return { status: 'signed-out' as const }
+ if (collection?.status === 'signed-out') return collection
+ if (receipts?.status === 'signed-out') return receipts
+ const accounts = data.receiptMode === 'select' || data.providerMode === 'accounts' ? await loadAuthedGet<{accounts:{id:string;name:string;currency:string}[];hasNext:boolean}>(context, {path:`/_internal/ui/v1/workspaces/${data.workspaceId}/finance/accounts?page=${data.accountPage}`,deniedStatuses:[403],errorMessage:'Unable to load accounts'}, {onUnauthorized:()=>clearSessionCookies()}).catch(() => null) : null
+ const methods = data.receiptMode === 'record' ? await loadAuthedGet<{methods:{id:string;name:string;enabled:boolean}[]}>(context, {path:`/_internal/ui/v1/workspaces/${data.workspaceId}/settings/transactions/payment-methods`,deniedStatuses:[403],errorMessage:'Unable to load payment methods'}, {onUnauthorized:()=>clearSessionCookies()}).catch(() => null) : null
+ return { status: 'ok' as const, data: result.data, collection: collection?.status === 'ok' ? collection.data : null, providerHistory: providerHistory?.status === 'ok' ? providerHistory.data : null, providerPending: providerPending?.status === 'ok' ? providerPending.data : null, providerCategories: providerCategories?.status === 'ok' ? providerCategories.data.categories : null, canReadStripe:stripe?.status === 'ok' && stripe.data.canManage, providerReview:providerReview?.status === 'ok' ? providerReview.data : null, receipts: receipts?.status === 'ok' ? receipts.data : null, accounts:accounts?.status === 'ok' ? accounts.data : null, methods:methods?.status === 'ok' ? methods.data.methods : null, csrf: context.csrfCookie, operationKey: crypto.randomUUID() }
 })
-export const handleReceivableForm = createServerOnlyFn(async (request: Request, workspace: string, id?: string): Promise<Response> => {
- const workspaceId = parseWorkspaceParam(workspace, { safe: true }); const list = `/workspaces/${encodeURIComponent(workspace)}/finance/receivables`; const path = id ? `${list}/${encodeURIComponent(id)}` : `${list}/new`; const headers = { ...SECURITY_HEADERS, 'Cache-Control': 'private, no-store' }
- const cookies = getCookies(); const session = cookies[sessionCookieName]; const signedOut = requireSessionRedirect({ session, returnTo: path, headers }); if (signedOut) return signedOut
- if (workspaceId === null || !checkOrigin(request)) return new Response('Request denied.', {status:403,headers})
- let form: FormData; try { form = await request.formData() } catch { return new Response('Invalid request.', {status:400,headers}) }
- const value = (key: string) => { const v = form.get(key); return typeof v === 'string' ? v : '' }; const csrf = value('csrf'); if (!csrf || csrf !== cookies[csrfCookieName]) return new Response('Request denied.', {status:403,headers})
- const es = value('locale') === 'es'; const t = (en: string, spanish: string) => es ? spanish : en
- const context = new URLSearchParams(); for (const key of ['asOf','page','clientId','engagementId','status']) if (value(key === 'clientId' ? 'returnClientId' : key === 'engagementId' ? 'returnEngagementId' : key === 'status' ? 'returnStatus' : key)) context.set(key, value(key === 'clientId' ? 'returnClientId' : key === 'engagementId' ? 'returnEngagementId' : key === 'status' ? 'returnStatus' : key))
- const body = { clientId: Number(value('clientId')), engagementId: value('engagementId') ? Number(value('engagementId')) : null, amount: value('amount'), currency: value('currency'), issueOn: value('issueOn'), dueOn: value('dueOn'), reason: value('reason'), cancel: value('cancel') === '1', revision: Number(value('revision')), operationKey: value('operationKey') }
- const labels: Record<string,string> = {clientId:t('Client ID','ID de cliente'),engagementId:t('Engagement ID','ID de gestión'),amount:t('Amount','Importe'),currency:t('Currency','Moneda'),issueOn:t('Issue date','Fecha de emisión'),dueOn:t('Due date','Vencimiento'),reason:t('Reason','Motivo'),cancel:t('Cancel receivable','Cancelar cuenta por cobrar')}
- const retry = (status: number, message: string, uncertain = false) => {
-  const fields = ['clientId','engagementId','amount','currency','issueOn','dueOn','reason'].map(key => uncertain ? `${hiddenField(key,value(key))}<p>${escapeHTML(labels[key] ?? key)}: ${escapeHTML(value(key))}</p>` : `<label>${escapeHTML(labels[key] ?? key)} <input name="${key}" value="${escapeHTML(value(key))}" aria-describedby="receivable-error"></label>`).join('')
-  const hidden = ['csrf','operationKey','locale','revision','cancel','asOf','page','returnClientId','returnEngagementId','returnStatus',...(id && !uncertain ? ['review'] : [])].map(key => hiddenField(key,key === 'review' ? '1' : value(key))).join('')
-  return retryPage({ lang:es?'es':'en', title:uncertain ? t('Save result unknown','Resultado del guardado desconocido') : t('Receivable not saved','Cuenta por cobrar no guardada'), content:`<p id="receivable-error" role="alert">${escapeHTML(message)}</p><form method="post" action="${escapeHTML(path)}">${hidden}${fields}<button type="submit">${uncertain ? t('Retry save','Reintentar guardado') : id ? t('Review correction','Revisar corrección') : t('Save receivable','Guardar cuenta por cobrar')}</button></form>`, backLink:{href:escapeHTML(`${list}?${context}`),label:t('Back to receivables','Volver a cuentas por cobrar')},status,headers })
+
+export type ReceivableDraft = {
+ clientId: string
+ engagementId: string
+ amount: string
+ currency: string
+ issueOn: string
+ dueOn: string
+ correctionOn?: string
+ reason: string
+ cancel?: boolean
+ revision?: string
+ operationKey: string
+}
+
+function receivableBody(draft: ReceivableDraft) {
+ return {
+  clientId: Number(draft.clientId),
+  engagementId: draft.engagementId ? Number(draft.engagementId) : null,
+  amount: draft.amount,
+  currency: draft.currency,
+  issueOn: draft.issueOn,
+  dueOn: draft.dueOn,
+  correctionOn: draft.correctionOn ?? '',
+  reason: draft.reason,
+  cancel: Boolean(draft.cancel),
+  revision: Number(draft.revision ?? ''),
+  operationKey: draft.operationKey,
  }
- if (id && value('review') === '1') {
-  const keys = ['csrf','operationKey','locale','revision','amount','currency','issueOn','dueOn','reason','cancel','asOf','page','returnClientId','returnEngagementId','returnStatus']
-  const hidden = keys.map(key => hiddenField(key,value(key))).join('')
-  const details = ['amount','currency','issueOn','dueOn','reason','cancel'].map(key => `<dt>${escapeHTML(labels[key] ?? key)}</dt><dd>${escapeHTML(key === 'cancel' ? (value(key) === '1' ? t('Yes','Sí') : t('No','No')) : value(key) || '—')}</dd>`).join('')
-  let current: Response
-  try { current = await fetchAuthed({session, origin: request.headers.get('origin') ?? undefined, requestId: request.headers.get('x-request-id') ?? undefined}, {path:`${base(workspaceId)}/${encodeURIComponent(id)}`,method:'GET'}) } catch { return retry(502,t('The current receivable is unavailable. Keep your draft and try again.','La cuenta por cobrar actual no está disponible. Conserva el borrador e inténtalo de nuevo.')) }
-  if (!current.ok) return retry(current.status,t('The current receivable is unavailable. Keep your draft and try again.','La cuenta por cobrar actual no está disponible. Conserva el borrador e inténtalo de nuevo.'))
-  const data: Detail = await current.json(); const existing = data.receivable
-  if (existing.revision !== Number(value('revision'))) return retry(409,t('This receivable changed. Keep your draft and review the current values before retrying.','La cuenta por cobrar cambió. Conserva el borrador y revisa los valores actuales antes de reintentar.'))
-  const statuses: Record<string,string> = {open:t('Open','Abierta'),due:t('Due','Vence hoy'),overdue:t('Overdue','Vencida'),canceled:t('Canceled','Cancelada')}
-  const original = `<dt>${labels.amount}</dt><dd>${escapeHTML(existing.amount)} ${escapeHTML(existing.currency)}</dd><dt>${labels.issueOn}</dt><dd>${escapeHTML(existing.issueOn)}</dd><dt>${labels.dueOn}</dt><dd>${escapeHTML(existing.dueOn || t('No due date','Sin vencimiento'))}</dd><dt>${t('Status','Estado')}</dt><dd>${escapeHTML(statuses[existing.status] ?? existing.status)}</dd>`
-  return retryPage({lang:es?'es':'en',title:t('Review correction','Revisar corrección'),content:`<h2>${t('Current receivable','Cuenta por cobrar actual')}</h2><dl>${original}</dl><h2>${t('Proposed correction','Corrección propuesta')}</h2><dl>${details}</dl><p>${t('This change preserves the prior revision.','Este cambio conserva la revisión anterior.')}</p><form method="post" action="${escapeHTML(path)}">${hidden}<button type="submit">${t('Confirm correction','Confirmar corrección')}</button></form>`,backLink:{href:escapeHTML(path),label:t('Return to receivable','Volver a la cuenta por cobrar')},status:200,headers})
- }
- try {
-  const response = await fetchAuthed({ session, origin: request.headers.get('origin') ?? undefined, requestId: request.headers.get('x-request-id') ?? undefined }, { path: id ? `${base(workspaceId)}/${encodeURIComponent(id)}` : base(workspaceId), method:'POST', csrf, body:JSON.stringify(body) })
-  if (!response.ok) return retry(response.status, response.status >= 500 ? t('The result is unknown. Retry using the same form to avoid a duplicate.','Se desconoce el resultado. Reintenta con el mismo formulario para evitar duplicados.') : response.status === 409 ? t('This receivable changed. Review the current record before retrying.','La cuenta por cobrar cambió. Revisa el registro actual antes de reintentar.') : response.status === 403 ? t('You do not have permission to save this receivable.','No tienes permiso para guardar esta cuenta por cobrar.') : response.status === 422 ? t('Check the client, engagement, amount, currency and dates.','Revisa el cliente, la gestión, el importe, la moneda y las fechas.') : t('The receivable could not be saved. Keep your draft and try again.','No se pudo guardar la cuenta por cobrar. Conserva el borrador e inténtalo de nuevo.'), response.status >= 500)
-  const result: {id:string} = await response.json(); context.set('saved','1'); return new Response(null,{status:303,headers:{...headers,Location:`${list}/${encodeURIComponent(result.id)}?${context}`}})
- } catch { return retry(502,t('The result is unknown. Retry using the same form to avoid a duplicate.','Se desconoce el resultado. Reintenta con el mismo formulario para evitar duplicados.'), true) }
-})
+}
+
+export const createReceivable = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
+ .validator((input: { workspaceId: number; csrf: string; draft: ReceivableDraft }) => input)
+ .handler(async ({ data, context }): Promise<MutationOutcome<{ id: string }>> => {
+  const denied = guardMutation(context, data.csrf)
+  if (denied) return { status: denied, result: null, problem: null }
+  return safeMutation<{ id: string }>(context, { path: base(data.workspaceId), csrf: data.csrf, body: receivableBody(data.draft) })
+ })
+
+export const submitReceivableCorrection = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
+ .validator((input: { workspaceId: number; id: string; csrf: string; draft: ReceivableDraft }) => input)
+ .handler(async ({ data, context }): Promise<MutationOutcome<{ id: string }>> => {
+  const denied = guardMutation(context, data.csrf)
+  if (denied) return { status: denied, result: null, problem: null }
+  return safeMutation<{ id: string }>(context, { path: `${base(data.workspaceId)}/${encodeURIComponent(data.id)}`, csrf: data.csrf, body: receivableBody(data.draft) })
+ })
+
+export type ReceivableCorrectionPreview =
+ | { kind: 'ok'; current: Receivable }
+ | { kind: 'stale'; current: Receivable }
+ | { kind: 'unavailable'; status: number }
+
+export const previewReceivableCorrection = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
+ .validator((input: { workspaceId: number; id: string; csrf: string; revision: string }) => input)
+ .handler(async ({ data, context }): Promise<ReceivableCorrectionPreview> => {
+  const denied = guardMutation(context, data.csrf)
+  if (denied) return { kind: 'unavailable', status: denied }
+  const response = await fetchAuthed(context, { path: `${base(data.workspaceId)}/${encodeURIComponent(data.id)}`, method: 'GET' }).catch(() => undefined)
+  if (!response) return { kind: 'unavailable', status: 502 }
+  if (response.status === 401) clearSessionCookies()
+  if (!response.ok) return { kind: 'unavailable', status: response.status }
+  let detail: Detail
+  try { detail = await response.json() as Detail } catch { return { kind: 'unavailable', status: 502 } }
+  if (detail.receivable.revision !== Number(data.revision)) return { kind: 'stale', current: detail.receivable }
+  return { kind: 'ok', current: detail.receivable }
+ })
+
+export const resolveReceivableCorrectionDate = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
+ .validator((input: { workspaceId: number; id: string; csrf: string; revision: number; correctionOn: string; reason: string }) => input)
+ .handler(async ({ data, context }): Promise<MutationOutcome<{ id: string }>> => {
+  const denied = guardMutation(context, data.csrf)
+  if (denied) return { status: denied, result: null, problem: null }
+  const body = { clientId: 0, engagementId: null, amount: '', currency: '', issueOn: '', dueOn: '', correctionOn: data.correctionOn, reason: data.reason, cancel: false, revision: data.revision, operationKey: '' }
+  return safeMutation<{ id: string }>(context, { path: `${base(data.workspaceId)}/${encodeURIComponent(data.id)}/revisions/${encodeURIComponent(String(data.revision))}/resolve-date`, csrf: data.csrf, body })
+ })
+
+export type CollectionUpdateOutcome =
+ | { kind: 'saved' }
+ | { kind: 'conflict'; schedule: CollectionSchedule | null; fetchFailed: boolean }
+ | { kind: 'uncertain'; status: number }
+ | { kind: 'denied'; status: number }
+ | { kind: 'invalid'; status: number }
+ | { kind: 'error'; status: number }
+
+export const updateCollectionSchedule = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
+ .validator((input: { workspaceId: number; id: string; csrf: string; expectedOn: string; revision: number; operationKey: string }) => input)
+ .handler(async ({ data, context }): Promise<CollectionUpdateOutcome> => {
+  const denied = guardMutation(context, data.csrf)
+  if (denied) return { kind: 'denied', status: denied }
+  const response = await fetchAuthed(context, {
+   path: collectionPath(data.workspaceId, data.id),
+   method: 'POST', csrf: data.csrf,
+   body: JSON.stringify({ expectedOn: data.expectedOn, revision: data.revision, operationKey: data.operationKey }),
+  }).catch(() => undefined)
+  if (!response) return { kind: 'uncertain', status: 502 }
+  if (response.status === 401) clearSessionCookies()
+  if (response.ok) return { kind: 'saved' }
+  if (response.status === 409) {
+   try {
+    const current = await fetchAuthed(context, { path: collectionPath(data.workspaceId, data.id), method: 'GET' })
+    if (current.status === 401) clearSessionCookies()
+    if (!current.ok) return { kind: 'conflict', schedule: null, fetchFailed: false }
+    try { return { kind: 'conflict', schedule: await current.json() as CollectionSchedule, fetchFailed: false } } catch { return { kind: 'conflict', schedule: null, fetchFailed: false } }
+   } catch { return { kind: 'conflict', schedule: null, fetchFailed: true } }
+  }
+  if (response.status >= 500) return { kind: 'uncertain', status: response.status }
+  if (response.status === 401 || response.status === 403 || response.status === 404) return { kind: 'denied', status: response.status }
+  if (response.status === 422) return { kind: 'invalid', status: response.status }
+  return { kind: 'error', status: response.status }
+ })

@@ -98,6 +98,8 @@ for commit in $(git rev-list --reverse "$base..$head"); do
 		branch_renamed "template_20200101000215_85169df7-9d1a-43cb-a052-dfb9316d6f5e_review_cases.sql" "template_20200101000255_85169df7-9d1a-43cb-a052-dfb9316d6f5e_review_cases.sql" 4cae2aca7a8ac2c59697148f6d249a5cb3408c62; then deleted=; fi
 	if [ "$commit" = a30b6936c10e1a603b4cc3dde71b3d7f30f48437 ] &&
 		branch_renamed "template_20200101000211_5492be61-b1ea-4a6d-99d2-12ee31ff56d7_client_communication_preferences.sql" "template_20200101000253_5492be61-b1ea-4a6d-99d2-12ee31ff56d7_client_communication_preferences.sql" 31ac081841fbeb82479d0afbeeba6f0c2fe03590; then deleted=; fi
+	if [ "$commit" = e1077cd6db941d0e5c2e120ee889d77cf0499823 ] &&
+		branch_renamed "template_20200101000434_61100000-0000-4000-8000-000000000441_client_outbound_messages.sql" "template_20200101000435_61100000-0000-4000-8000-000000000441_client_outbound_messages.sql" be1e7104efa9f0d7576cc6cdeff1b69d440f1071; then deleted=; fi
 	if [ -n "$deleted" ]; then
 		printf 'Migration removed or renamed in commit %s:\n%s\n' "$commit" "$deleted" >&2
 		exit 1

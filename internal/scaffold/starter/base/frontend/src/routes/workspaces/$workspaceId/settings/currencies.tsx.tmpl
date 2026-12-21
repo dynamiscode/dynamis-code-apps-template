@@ -8,7 +8,6 @@ import { buttonVariants } from '../../../../components/ui/button'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, getRouteApi, useRouter } from '@tanstack/react-router'
 import { loadWorkspaceCurrencies, saveWorkspaceCurrencies } from '../../../../server/workspace-currencies'
-import { submitWorkspaceCurrenciesForm } from '../../../../server/workspace-currencies-form'
 import type { CurrencySettingRow } from '../../../../server/private-ui-types'
 
 type Locale = 'en' | 'es'
@@ -60,7 +59,6 @@ const LABELS: Record<Locale, Record<string, string>> = {
 const rootApi = getRouteApi('__root__')
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/currencies')({
-  server: { handlers: { POST: ({ request, params }) => submitWorkspaceCurrenciesForm(request, params.workspaceId) } },
   head: () => ({ meta: [{ title: 'Currencies' }] }),
   loader: ({ params }) => {
     const workspaceId = Number(params.workspaceId)
@@ -242,8 +240,7 @@ function CurrencySettingsPage() {
         </Card>
       ) : null}
 
-      <form method="post" onSubmit={onSubmit} aria-busy={saving}>
-        <input type="hidden" name="csrf" value={csrfToken} />
+      <form onSubmit={onSubmit} aria-busy={saving}>
         <input type="hidden" name="revision" value={baselineRevision} />
         <input type="hidden" name="current" value={JSON.stringify(contextCanRead ? rows.map(({ code, decimals, default: isDefault }) => ({ code, decimals, default: isDefault })) : [])} />
         <Card>

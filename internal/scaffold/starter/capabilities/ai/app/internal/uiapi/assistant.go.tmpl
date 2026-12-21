@@ -1228,6 +1228,8 @@ func writeAssistantError(w http.ResponseWriter, r *http.Request, err error) {
 	var invalid *assistant.InvalidError
 	var budget *workspaceai.BudgetError
 	switch {
+	case errors.Is(err, workspaceai.ErrProviderPrivacyReview):
+		writeProblem(w, http.StatusConflict, "ai-provider-privacy-review", "The selected model needs a current provider privacy review. Ask a workspace owner or select another eligible model.", requestID(r))
 	case errors.As(err, &budget):
 		status := http.StatusConflict
 		code := "assistant-" + strings.ReplaceAll(budget.Code, "_", "-")

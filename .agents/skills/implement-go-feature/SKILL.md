@@ -25,7 +25,7 @@ application use case and whose adapters contain transport concerns only.
 4. Reuse shared HTTP, Problem Details, authorization, audit, telemetry, and
    rendering infrastructure.
 5. Update OpenAPI for REST behavior. Keep full-page and HTMX fragment behavior
-   consistent; preserve keyboard and non-JavaScript paths where practical.
+   consistent; preserve keyboard paths and accessible controls where practical; no-JavaScript operation is not required (ADR 0036).
 6. Add the smallest use-case and adapter checks that fail on regression.
 7. Update canonical implemented-behavior docs, changelog, and capability
    evidence in the same change.

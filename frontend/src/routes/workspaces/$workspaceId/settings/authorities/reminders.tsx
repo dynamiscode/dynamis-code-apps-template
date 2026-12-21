@@ -1,14 +1,14 @@
 import { Alert } from '../../../../../components/ui/alert'
-import { ComboboxField, busyFormOptions, CsrfHidden, showProblem, submitMutation, useAppForm, FIELD_CLASS } from '../../../../../lib/app-form'
+import { ComboboxField, busyFormOptions, showProblem, submitMutation, useAppForm, FIELD_CLASS } from '../../../../../lib/app-form'
 import { parseRouteId } from '../../../../../lib/route-id'
 import { useSelector } from '@tanstack/react-form'
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { RoutePending, InvalidIdScreen } from '../../../../../lib/route-boundaries'
-import { createLabels, withCommonLabels, useLabels } from '../../../../../lib/locale'
+import { withCommonLabels, useLabels } from '../../../../../lib/locale'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import type { ReminderAuthorityContext } from '../../../../../server/private-ui-types'
-import { updateWorkspaceReminderAuthority, workspaceReminderAuthorityOptions, type WorkspaceReminderAuthorityView } from '../../../../../server/reminder-authority'
+import { updateWorkspaceReminderAuthority, workspaceReminderAuthorityOptions } from '../../../../../server/reminder-authority'
 import { PageHeader } from '../../../../../components/PageHeader'
 import { panelVariants } from '../../../../../components/ui/panel'
 import { headingPageClass, pageStackClass, textLinkClass } from '../../../../../lib/table-classes'
@@ -200,8 +200,7 @@ function ReminderAuthorityContent({ routeWorkspaceId }: { routeWorkspaceId: numb
 
       <section aria-label={labels.title} className={panelVariants({ className: 'p-0' })}>
         <div className="flex flex-col gap-2 p-6 sm:p-8">
-          <form method="post" onSubmit={(event) => { event.preventDefault(); void saveForm.handleSubmit() }} aria-busy={saving}><saveForm.AppForm>
-            <CsrfHidden token={csrfToken} />
+          <form onSubmit={(event) => { event.preventDefault(); void saveForm.handleSubmit() }} aria-busy={saving}><saveForm.AppForm>
             <saveForm.AppField name="tokenId">
               {(field) => (
                 <ComboboxField id="authority-token" name="token_id" required label={labels.token} labelClassName="block font-medium" error={error} errorClassName="mt-1 text-sm" disabled={busy} className={FIELD_CLASS} items={[{ value: '', label: labels.choose }, ...authority.tokens.map((token) => (
@@ -215,8 +214,7 @@ function ReminderAuthorityContent({ routeWorkspaceId }: { routeWorkspaceId: numb
             </div>
           </saveForm.AppForm></form>
 
-          <form method="post" onSubmit={(event) => { event.preventDefault(); void clearForm.handleSubmit() }} aria-busy={clearing}><clearForm.AppForm>
-            <CsrfHidden token={csrfToken} />
+          <form onSubmit={(event) => { event.preventDefault(); void clearForm.handleSubmit() }} aria-busy={clearing}><clearForm.AppForm>
             <clearForm.SubmitButton disabled={busy} variant="outline" className="mt-6 min-h-11 w-full sm:w-auto">{labels.clear}</clearForm.SubmitButton>
           </clearForm.AppForm></form>
         </div>

@@ -9,6 +9,7 @@ import (
 	"os"
 	"time"
 
+	"example.com/dynamis-code/apps-template/internal/catalog"
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/intake"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
@@ -88,6 +89,71 @@ func main() {
 			fail(err)
 		}
 		if err := json.NewEncoder(os.Stdout).Encode(map[string]any{"client": client, "manager": manager, "owner": owner, "member": member, "disposable": disposable, "intake": token}); err != nil {
+			fail(err)
+		}
+		return
+	}
+	if os.Args[2] == "offering" && len(os.Args) == 3 {
+		ctx := context.Background()
+		auth, err := identity.NewService(db, config.SQLite)
+		if err != nil {
+			fail(err)
+		}
+		var owner identity.UserID
+		if err := db.QueryRow(`SELECT id FROM users WHERE email = ?`, "playwright@example.com").Scan(&owner); err != nil {
+			fail(err)
+		}
+		actor, err := auth.Authorize(ctx, owner, identity.WorkspaceID(workspace), identity.WorkspaceUpdate)
+		if err != nil {
+			fail(err)
+		}
+		actor.AuthMethod = "local"
+		if _, err := db.Exec(`INSERT INTO engagement_stages (workspace_id, name, kind, position) VALUES (?, 'Open', 'open', 1)`, workspace); err != nil {
+			fail(err)
+		}
+		intakeService := intake.NewService(db, config.SQLite, auth)
+		intakeService.ConfigureEncryption(secretbox.New(map[int][]byte{config.GeneralKeyVersion: make([]byte, 32)}, config.GeneralKeyVersion))
+		intakeService.ConfigureCatalog()
+		const consent = "We use your details to reply to this request."
+		token, err := intakeService.Create(ctx, actor, identity.WorkspaceID(workspace), consent, identity.AuditContext{})
+		if err != nil {
+			fail(err)
+		}
+		catalogService := catalog.NewService(db, auth, nil)
+		fixedAmount := "125.00"
+		fixed, err := catalogService.Create(ctx, actor, identity.WorkspaceID(workspace), "Initial Consultation", nil, []catalog.PriceOption{{Mode: "fixed", Amount: &fixedAmount, Currency: "USD", Variant: "Standard", Eligibility: "New clients"}})
+		if err != nil {
+			fail(err)
+		}
+		if err := intakeService.SetOfferingPublished(ctx, actor, identity.WorkspaceID(workspace), int64(fixed.ID), int64(fixed.Prices[0].ID), true, identity.AuditContext{}); err != nil {
+			fail(err)
+		}
+		manual, err := catalogService.Create(ctx, actor, identity.WorkspaceID(workspace), "Custom Program", nil, []catalog.PriceOption{{Mode: "manual", Currency: "USD", Variant: "Flexible", Eligibility: "Assessment required"}})
+		if err != nil {
+			fail(err)
+		}
+		if err := intakeService.SetOfferingPublished(ctx, actor, identity.WorkspaceID(workspace), int64(manual.ID), int64(manual.Prices[0].ID), true, identity.AuditContext{}); err != nil {
+			fail(err)
+		}
+		archivedAmount := "40.00"
+		archived, err := catalogService.Create(ctx, actor, identity.WorkspaceID(workspace), "Archived Session", nil, []catalog.PriceOption{{Mode: "fixed", Amount: &archivedAmount, Currency: "USD", Variant: "Standard"}})
+		if err != nil {
+			fail(err)
+		}
+		if err := catalogService.SetArchived(ctx, actor, identity.WorkspaceID(workspace), archived.ID, true); err != nil {
+			fail(err)
+		}
+		draft, err := catalogService.Create(ctx, actor, identity.WorkspaceID(workspace), "Draft Offering", nil, []catalog.PriceOption{{Mode: "manual", Currency: "USD", Variant: "Standard"}})
+		if err != nil {
+			fail(err)
+		}
+		if err := json.NewEncoder(os.Stdout).Encode(map[string]any{
+			"workspace": workspace, "intake": token, "consent": consent,
+			"fixedEntry": int64(fixed.ID), "fixedPrice": int64(fixed.Prices[0].ID),
+			"manualEntry": int64(manual.ID), "manualPrice": int64(manual.Prices[0].ID),
+			"archivedEntry": int64(archived.ID), "archivedPrice": int64(archived.Prices[0].ID),
+			"draftEntry": int64(draft.ID), "draftPrice": int64(draft.Prices[0].ID),
+		}); err != nil {
 			fail(err)
 		}
 		return

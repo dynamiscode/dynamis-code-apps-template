@@ -4,8 +4,8 @@ import { useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { RoutePending, InvalidIdScreen } from '../../../../../../lib/route-boundaries'
 import { parseRouteId } from '../../../../../../lib/route-id'
-import { applyProblem, CsrfHidden } from '../../../../../../lib/app-form'
-import { createLabels, withCommonLabels, useLabels } from '../../../../../../lib/locale'
+import { applyProblem } from '../../../../../../lib/app-form'
+import { withCommonLabels, useLabels } from '../../../../../../lib/locale'
 import { useErrorNotice } from '../../../../../../lib/use-error-notice'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { z } from 'zod'
@@ -57,8 +57,6 @@ const managedFeaturesSearchSchema = z.object({
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/managed-workspaces/$targetId/features')({
   pendingComponent: RoutePending,
-  // Server-only dependencies must stay out of the client bundle.
-  server: { handlers: { POST: async ({ request, params }) => (await import('../../../../../../server/managed-workspaces-native')).handleManagedWorkspaceForm(request, Number(params.workspaceId), Number(params.targetId), 'features') } },
   validateSearch: managedFeaturesSearchSchema,
   loader: async ({ params, context }) => {
     const workspaceId = parseRouteId(params.workspaceId)
@@ -201,8 +199,7 @@ function ManagedFeaturesContent({ workspaceId, targetId }: { workspaceId: number
             <p className="mt-1">{labels.allowed}</p>
           )}
           {context.manager ? (
-            <form method="post" className="mt-2" onSubmit={(event) => { event.preventDefault(); void toggle(feature.name, !feature.direct, feature.revision) }}>
-              <CsrfHidden token={csrf ?? ''} />
+            <form className="mt-2" onSubmit={(event) => { event.preventDefault(); void toggle(feature.name, !feature.direct, feature.revision) }}>
               <input type="hidden" name="feature" value={feature.name} />
               <input type="hidden" name="restricted" value={String(!feature.direct)} />
               <input type="hidden" name="revision" value={feature.revision} />

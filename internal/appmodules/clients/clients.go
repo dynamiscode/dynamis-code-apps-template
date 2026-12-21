@@ -38,6 +38,14 @@ func Compose(shared *base.Services, coreServices *core.Services, cfg config.Clie
 	coreServices.Portability.AddSource(appclients.ReviewCasesExportSource{Service: clientService})
 	coreServices.Portability.AddSource(appclients.OnboardingExportSource{Service: clientService})
 	clientService.ConfigureEmailVerification(coreServices.Mailer, shared.Config.PublicURL)
+	clientService.ConfigureEmailDispatch(coreServices.Mailer, shared.Config.PublicURL, secretbox.New(shared.Config.Encryption.Keys, shared.Config.Encryption.Primary), shared.Jobs)
+	coreServices.Mailer.SetResendWebhookSink(clientService.RecordResendWebhookEvent)
+	if err := shared.Jobs.Register(appclients.EmailDispatchJobKind, clientService.EmailDispatchHandler()); err != nil {
+		return nil, fmt.Errorf("register client email dispatch handler: %w", err)
+	}
+	if err := shared.Jobs.RegisterExhausted(appclients.EmailDispatchJobKind, clientService.EmailDispatchExhaustedHandler()); err != nil {
+		return nil, fmt.Errorf("register exhausted client email dispatch handler: %w", err)
+	}
 
 	engagementService := engagement.NewService(shared.DB, shared.Config.Database.Driver, shared.Identity)
 	clientService.SetClientDetailHome(engagementService)

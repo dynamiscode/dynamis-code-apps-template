@@ -1,6 +1,6 @@
 # 0029: Workspace AI assistant architecture
 
-- Status: accepted
+- Status: accepted; no-JavaScript clauses superseded by [0036](0036-javascript-first-interactions.md)
 - Date: 2026-12-11; amended for DCS-483
 - Owners: product and application maintainers
 - Acceptance scope: architecture and the owner-approved DCS-483 product direction. This decision does not assert that the feature is implemented or that security, provider, or storage guarantees have been verified.

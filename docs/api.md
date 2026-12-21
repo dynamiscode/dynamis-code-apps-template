@@ -85,12 +85,20 @@ the server returns the accepted or generated request ID.
 
 ## Endpoints
 
+- `GET /api/v1/intake/{token}` returns the current consent statement, its
+  version, and owner-published active catalog offerings for that intake link,
+  without workspace or client data. Unknown, disabled and unavailable links
+  return `404`.
 - `POST /api/v1/intake/{token}` accepts a public intake submission. Name,
   consent, and phone or email are required; notes are limited to 2,000
-  characters. Success returns `204` without workspace or submission data;
-  unavailable links and workspaces without an open stage return `404`.
+  characters. Offering selections include the published entry and price
+  revisions, request key and reviewed consent version from discovery; a stale
+  consent version returns `409` without storing a client. Success returns `204`
+  without workspace or submission data; unavailable links, archived or
+  unpublished offerings, and workspaces without an open stage return `404`.
   A matching workspace client flags the new client as a possible duplicate;
-  no existing record is changed.
+  no existing record is changed. Offering interest stores an informational
+  timestamped snapshot, not a sale, contract or binding price.
 - `GET /health/live` reports process liveness without dependencies.
 - `GET /health/ready` checks the database with a bounded timeout.
 - `GET /api/openapi.json` serves the exact embedded contract.
@@ -155,10 +163,10 @@ record exists or changed.
   entire rejected stream, so the server cannot independently verify unseen bytes.
   Results remain recoverable for at least 24 hours. Missing or invalid headers
   return `400` before writing. JSON upload initiation does not require them.
-  In the browser without JavaScript, a retry of a rejected upload can remain
-  unconfirmed if the original body was not fully read. Check the previous upload
-  and acknowledge it before starting another. Temporary storage remains charged
-  until cleanup is verified.
+  In the browser, a retry of a rejected upload can remain unconfirmed if the
+  original body was not fully read. Check the previous upload and acknowledge it
+  before starting another. Temporary storage remains charged until cleanup is
+  verified.
 - SCIM: create/revoke the dedicated credential with
   `POST/DELETE /api/v1/workspaces/{workspaceId}/scim-token`, then use
   `GET/POST /scim/v2/{workspaceId}/Users`, `GET/PATCH/DELETE

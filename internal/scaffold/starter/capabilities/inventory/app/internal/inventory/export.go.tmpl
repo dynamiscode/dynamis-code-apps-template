@@ -12,6 +12,13 @@ import (
 // ExportSection reads inventory from the caller's bounded workspace snapshot.
 func (s *Service) ExportSection(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspace identity.WorkspaceID, limit int) (map[string]any, int, error) {
 	if err := s.authorize(ctx, tx, actor, workspace, "inventory:read", "catalog_entries:read"); errors.Is(err, identity.ErrForbidden) {
+		var hasProvenance bool
+		if err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM inventory_cost_allocations WHERE workspace_id=$1) OR EXISTS(SELECT 1 FROM inventory_cost_returns WHERE workspace_id=$1)`, workspace).Scan(&hasProvenance); err != nil {
+			return nil, 0, err
+		}
+		if hasProvenance {
+			return nil, 0, identity.ErrForbidden
+		}
 		return nil, 0, nil
 	} else if err != nil {
 		return nil, 0, err
@@ -79,5 +86,9 @@ func (s *Service) ExportSection(ctx context.Context, tx *sql.Tx, actor identity.
 	if count >= limit {
 		return nil, count, nil
 	}
-	return map[string]any{"stock": stocks, "movements": movements}, count, nil
+	sections, count, err := s.exportPurchases(ctx, tx, actor, workspace, map[string]any{"stock": stocks, "movements": movements}, count, limit)
+	if err != nil || sections == nil {
+		return nil, count, err
+	}
+	return s.exportCostMovements(ctx, tx, actor, workspace, sections, count, limit)
 }

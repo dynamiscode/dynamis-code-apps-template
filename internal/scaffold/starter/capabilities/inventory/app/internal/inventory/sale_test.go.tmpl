@@ -1,0 +1,44 @@
+package inventory
+
+import (
+ "context"
+ "errors"
+ "testing"
+
+ catalogmigrations "{{.Module}}/internal/appmodules/catalog/migrations"
+ clientsmigrations "{{.Module}}/internal/appmodules/clients/migrations"
+ coremigrations "{{.Module}}/internal/appmodules/core/migrations"
+ financemigrations "{{.Module}}/internal/appmodules/finance/migrations"
+ inventorymigrations "{{.Module}}/internal/appmodules/inventory/migrations"
+ transactionmigrations "{{.Module}}/internal/appmodules/transactions/migrations"
+ "{{.Module}}/internal/catalog"
+ "{{.Module}}/internal/identity"
+ "{{.Module}}/internal/platform/config"
+ "{{.Module}}/internal/platform/database"
+)
+
+func TestGeneratedSaleSQLite(t *testing.T) {
+ ctx := context.Background()
+ db,err := database.Open(ctx,config.Database{Driver:config.SQLite,SQLitePath:":memory:",MaxOpenConns:1,MaxIdleConns:1})
+ if err != nil { t.Fatal(err) }; defer db.Close()
+ if err = database.MigrateFrom(ctx,db,config.SQLite,coremigrations.Migrations(),clientsmigrations.Migrations(),catalogmigrations.Migrations(),transactionmigrations.Migrations(),financemigrations.Migrations(),inventorymigrations.Migrations()); err != nil { t.Fatal(err) }
+ auth,err := identity.NewService(db,config.SQLite); if err != nil { t.Fatal(err) }
+ owner,err := auth.BootstrapFirstOwner(ctx,identity.BootstrapInput{Email:"sale@example.com",Password:"long-enough-password",WorkspaceName:"Sale"},identity.AuditContext{}); if err != nil { t.Fatal(err) }
+ actor,err := auth.Authorize(ctx,owner.UserID,owner.WorkspaceID,identity.ResourcesWrite); if err != nil { t.Fatal(err) }
+ var entry catalog.EntryID
+ if err = db.QueryRowContext(ctx,`INSERT INTO catalog_entries(workspace_id,name) VALUES($1,'Sale') RETURNING id`,owner.WorkspaceID).Scan(&entry); err != nil { t.Fatal(err) }
+ var price int64
+ if err = db.QueryRowContext(ctx,`INSERT INTO catalog_prices(entry_id,mode,amount,currency,variant,eligibility) VALUES($1,'fixed','2.00','USD','Default','') RETURNING id`,entry).Scan(&price); err != nil { t.Fatal(err) }
+ service := NewService(db,auth)
+ if _,err = service.Enable(ctx,actor,owner.WorkspaceID,entry,EnableInput{Unit:"units",Quantity:1,EffectiveOn:"2020-01-01",OperationKey:"opening"}); err != nil { t.Fatal(err) }
+ var movement int64
+ if err = db.QueryRowContext(ctx,`SELECT id FROM inventory_movements WHERE workspace_id=$1 AND entry_id=$2`,owner.WorkspaceID,entry).Scan(&movement); err != nil { t.Fatal(err) }
+ sources := make([]LotSourceInput,1); sources[0] = LotSourceInput{MovementID:movement,Quantity:1}
+ if _,err = service.RecordCostLot(ctx,actor,owner.WorkspaceID,entry,CostLotInput{Quantity:1,Sources:sources,UnitCost:"1.00",Currency:"USD",Locale:"en",AcquiredOn:"2020-01-01",Reason:"invoice",Reference:"invoice",OperationKey:"cost",Attested:true,ExpectedRevision:1}); err != nil { t.Fatal(err) }
+ input := SaleInput{PriceID:price,Quantity:1,AgreedPrice:"0.00",Currency:"USD",Locale:"en",EffectiveOn:"2020-02-01",Reason:"complimentary",OperationKey:"sale",ExpectedRevision:2,ExpectedPriceRevision:1}
+ sale,err := service.RecordSale(ctx,actor,owner.WorkspaceID,entry,input); if err != nil || sale.Stock.Quantity != 0 || sale.AgreedPriceMinor != 0 { t.Fatalf("sell: %+v %v",sale,err) }
+ replay,err := service.RecordSale(ctx,actor,owner.WorkspaceID,entry,input); if err != nil || replay.ID != sale.ID { t.Fatalf("replay: %v %v",replay,err) }
+ over := input; over.OperationKey = "other"; over.ExpectedRevision = sale.Stock.Revision
+ if _,err = service.RecordSale(ctx,actor,owner.WorkspaceID,entry,over); !errors.Is(err,ErrConflict) { t.Fatalf("oversell: %v",err) }
+ correction,err := service.CorrectSale(ctx,actor,owner.WorkspaceID,entry,sale.ID,SaleCorrectionInput{EffectiveOn:"2020-02-02",Reason:"cancel",OperationKey:"cancel",ExpectedRevision:sale.Stock.Revision}); if err != nil || correction.Stock.Quantity != 1 || correction.CorrectionOf != sale.ID { t.Fatalf("correction: %+v %v",correction,err) }
+}

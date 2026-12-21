@@ -4,7 +4,6 @@ import type { FormEvent } from 'react'
 import { createFileRoute, Link, notFound } from '@tanstack/react-router'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { copyFile, fileCopyOptions, type FileCopyLoadResult } from '../../../../../server/file-copy'
-import { handleFileNativePost } from '../../../../../server/file-native'
 import { Button, buttonVariants } from '../../../../../components/ui/button'
 import { withCommonLabels, useLabels } from '../../../../../lib/locale'
 import { RoutePending, InvalidIdScreen } from '../../../../../lib/route-boundaries'
@@ -58,7 +57,6 @@ const LABELS = withCommonLabels({
 
 export const Route = createFileRoute('/workspaces/$workspaceId/files/$fileId/copy')({
   pendingComponent: RoutePending,
-  server: { handlers: { POST: ({ request, params }) => handleFileNativePost(request, params.workspaceId, params.fileId, 'copy') } },
   head: () => ({ meta: [{ title: 'Copy file' }] }),
   loader: async ({ params, context }) => {
     const returnTo = `/workspaces/${encodeURIComponent(params.workspaceId)}/files/${encodeURIComponent(params.fileId)}/copy`
@@ -222,9 +220,7 @@ function FileCopyContent({ workspaceIdNum, loaderData }: { workspaceIdNum: numbe
             <a className={buttonVariants({ variant: 'secondary' })} href={filesPath}>{labels.cancel}</a>
           </p>
           {phase !== 'terminal' ? (
-            <form method="post" action={selfPath} onSubmit={(event) => void submit(event)}>
-              <input type="hidden" name="csrf" value={csrf} />
-              <input type="hidden" name="operationId" value={data.status === 'ok' ? data.context.operationId : ''} />
+            <form onSubmit={(event) => void submit(event)}>
               <Button type="submit" disabled={busy} aria-busy={busy}>
                 {phase === 'pending' ? labels.check : labels.copy}
               </Button>

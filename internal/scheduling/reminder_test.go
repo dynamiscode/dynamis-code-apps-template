@@ -17,7 +17,37 @@ import (
 	"example.com/dynamis-code/apps-template/internal/platform/database"
 	"example.com/dynamis-code/apps-template/internal/platform/mail"
 	"example.com/dynamis-code/apps-template/internal/platform/testdb"
+	"example.com/dynamis-code/apps-template/internal/workspaceemail"
 )
+
+func seedOperationalEmailApproval(t *testing.T, db *sql.DB, driver config.DatabaseDriver, userID identity.UserID, workspace identity.WorkspaceID) {
+	t.Helper()
+	categories, err := json.Marshal(workspaceemail.RequiredOperationalCategories())
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	if _, err := db.Exec(database.Rebind(driver, `INSERT INTO workspace_email_operational_approvals (
+		workspace_id, status, lawful_basis, policy_version, categories, revision,
+		approved_by_user_id, approved_at, withdrawn_by_user_id, withdrawn_at, updated_at
+	) VALUES (?, 'approved', 'Scheduling test operational lawful basis', ?, ?, 1, ?, ?, NULL, NULL, ?)
+	ON CONFLICT (workspace_id) DO UPDATE SET
+		status = 'approved', lawful_basis = excluded.lawful_basis, policy_version = excluded.policy_version,
+		categories = excluded.categories, revision = workspace_email_operational_approvals.revision + 1,
+		approved_by_user_id = excluded.approved_by_user_id, approved_at = excluded.approved_at,
+		withdrawn_by_user_id = NULL, withdrawn_at = NULL, updated_at = excluded.updated_at`),
+		workspace, workspaceemail.OperationalEmailPolicyVersion, string(categories), userID, now, now); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func seedReminderConsent(t *testing.T, ctx context.Context, clientService *clients.Service, actor identity.Principal, workspace identity.WorkspaceID, clientID clients.ClientID) {
+	t.Helper()
+	// Operational reminders require a verified address and the approved workspace template/lawful basis; no per-client grant is required.
+	if err := clientService.AttestEmail(ctx, actor, workspace, clientID, "Test evidence"); err != nil {
+		t.Fatal(err)
+	}
+}
 
 func TestBookingRequestsReminderAndReplacesOrCancelsIt(t *testing.T) {
 	ctx := context.Background()
@@ -37,6 +67,7 @@ func TestBookingRequestsReminderAndReplacesOrCancelsIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	seedOperationalEmailApproval(t, db, config.SQLite, owner.UserID, owner.WorkspaceID)
 	actor, err := auth.Authorize(ctx, owner.UserID, owner.WorkspaceID, "scheduling_resources:create")
 	if err != nil {
 		t.Fatal(err)
@@ -54,6 +85,8 @@ func TestBookingRequestsReminderAndReplacesOrCancelsIt(t *testing.T) {
 	}
 	clientService := clients.NewService(db, config.SQLite, auth, 50)
 	clientService.SetEmailChangeHook(s.RefreshClientRemindersTx)
+	testReminderDispatch = clientService
+	t.Cleanup(func() { testReminderDispatch = nil })
 	r, err := s.Create(ctx, actor, owner.WorkspaceID, "Room", nil)
 	if err != nil {
 		t.Fatal(err)
@@ -70,10 +103,11 @@ func TestBookingRequestsReminderAndReplacesOrCancelsIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	client, err := clients.NewService(db, config.SQLite, auth, 50).Create(ctx, actor, owner.WorkspaceID, clients.Input{DisplayName: "Client", Email: "client@example.com"}, identity.AuditContext{})
+	client, err := clientService.Create(ctx, actor, owner.WorkspaceID, clients.Input{DisplayName: "Client", Email: "client@example.com"}, identity.AuditContext{})
 	if err != nil {
 		t.Fatal(err)
 	}
+	seedReminderConsent(t, ctx, clientService, actor, owner.WorkspaceID, client.ID)
 	es := engagement.NewService(db, config.SQLite, auth)
 	stage, err := es.CreateStage(ctx, actor, owner.WorkspaceID, engagement.StageInput{Name: "Open", Kind: "open"}, identity.AuditContext{})
 	if err != nil {
@@ -195,6 +229,7 @@ func TestBookingRequestsReminderAndReplacesOrCancelsIt(t *testing.T) {
 		}
 		assertReminderRequest(t, db, withoutClient.ID, start.Add(-19*time.Hour))
 	}
+	seedReminderConsent(t, ctx, clientService, actor, owner.WorkspaceID, noEmail.ID)
 	if _, err := db.Exec(`UPDATE background_jobs SET available_at = $1 WHERE kind = $2 AND deduplication_key = $3`, time.Now().Add(-time.Minute).UTC().Format(time.RFC3339Nano), notifications.BookingReminderKind, withoutClient.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -216,7 +251,10 @@ func TestBookingRequestsReminderAndReplacesOrCancelsIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	assertReminderRequest(t, db, withoutClient.ID, start.Add(-19*time.Hour))
+	var reminderStatus string
+	if err := db.QueryRow(`SELECT status FROM background_jobs WHERE kind = $1 AND deduplication_key = $2`, notifications.BookingReminderKind, withoutClient.ID).Scan(&reminderStatus); err != nil || reminderStatus != "succeeded" {
+		t.Fatalf("duplicate accepted reminder status = %q, %v", reminderStatus, err)
+	}
 	sender.calls = 0
 	if err := s.SetEngagement(ctx, actor, owner.WorkspaceID, withoutClient.ID, &e.ID); err != nil {
 		t.Fatal(err)
@@ -236,9 +274,11 @@ func TestBookingRequestsReminderAndReplacesOrCancelsIt(t *testing.T) {
 	if _, err := db.Exec(`UPDATE background_jobs SET status = 'running', lease_token = 'admitted' WHERE id = $1`, admittedJob.ID); err != nil {
 		t.Fatal(err)
 	}
-	admittedSender := &restrictionAfterAdmissionSender{db: db, workspace: owner.WorkspaceID}
-	if err := s.ReminderHandler(admittedSender)(ctx, admittedJob); err != (jobs.Failure{Category: "reminder-authorization"}) || admittedSender.calls != 0 {
-		t.Fatalf("restricted reminder: calls=%d err=%v", admittedSender.calls, err)
+	if _, err := db.Exec(`INSERT INTO managed_feature_restrictions (workspace_id, feature) VALUES (?, 'clients')`, owner.WorkspaceID); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ReminderHandler(sender)(ctx, admittedJob); err != (jobs.Failure{Category: "reminder-authorization"}) || sender.calls != 0 {
+		t.Fatalf("restricted reminder: calls=%d err=%v", sender.calls, err)
 	}
 	if _, err := db.Exec(`DELETE FROM managed_feature_restrictions WHERE workspace_id = ? AND feature = 'clients'`, owner.WorkspaceID); err != nil {
 		t.Fatal(err)
@@ -289,10 +329,12 @@ func TestBookingRequestsReminderAndReplacesOrCancelsIt(t *testing.T) {
 	if status != "succeeded" {
 		t.Fatalf("delivered reminder after email change = %q", status)
 	}
+	seedReminderConsent(t, ctx, clientService, actor, owner.WorkspaceID, client.ID)
 	for _, scopes := range []string{"bookings:read engagements:read", "bookings:read engagements:read clients:read"} {
 		if _, err := db.Exec(`UPDATE api_tokens SET scopes = $1 WHERE id = $2`, scopes, token.ID); err != nil {
 			t.Fatal(err)
 		}
+		clearBookingDispatches(t, db, config.SQLite, owner.WorkspaceID, int64(deliver.ID))
 		if _, err := db.Exec(`UPDATE background_jobs SET status = 'pending', available_at = $1 WHERE kind = $2 AND deduplication_key = $3`, time.Now().Add(-time.Minute).UTC().Format(time.RFC3339Nano), notifications.BookingReminderKind, deliver.ID); err != nil {
 			t.Fatal(err)
 		}
@@ -310,6 +352,7 @@ func TestBookingRequestsReminderAndReplacesOrCancelsIt(t *testing.T) {
 	if _, err := db.Exec(`UPDATE workspace_reminder_authority SET scopes = $1 WHERE workspace_id = $2`, "bookings:read engagements:read", owner.WorkspaceID); err != nil {
 		t.Fatal(err)
 	}
+	clearBookingDispatches(t, db, config.SQLite, owner.WorkspaceID, int64(deliver.ID))
 	if _, err := db.Exec(`UPDATE background_jobs SET status = 'pending', available_at = $1 WHERE kind = $2 AND deduplication_key = $3`, time.Now().Add(-time.Minute).UTC().Format(time.RFC3339Nano), notifications.BookingReminderKind, deliver.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -348,6 +391,7 @@ func TestBookingRequestsReminderAndReplacesOrCancelsIt(t *testing.T) {
 		if _, err := db.Exec(`UPDATE engagements SET assignee_id = $1 WHERE id = $2`, assigned, e.ID); err != nil {
 			t.Fatal(err)
 		}
+		clearBookingDispatches(t, db, config.SQLite, owner.WorkspaceID, int64(deliver.ID))
 		if _, err := db.Exec(`UPDATE background_jobs SET status = 'pending', attempt_count = 0, available_at = $1 WHERE kind = $2 AND deduplication_key = $3`, time.Now().Add(-time.Minute).UTC().Format(time.RFC3339Nano), notifications.BookingReminderKind, deliver.ID); err != nil {
 			t.Fatal(err)
 		}
@@ -365,6 +409,7 @@ func TestBookingRequestsReminderAndReplacesOrCancelsIt(t *testing.T) {
 	if _, err := db.Exec(`UPDATE api_tokens SET revoked_at = $1 WHERE id = $2`, time.Now().UTC().Format(time.RFC3339Nano), token.ID); err != nil {
 		t.Fatal(err)
 	}
+	clearBookingDispatches(t, db, config.SQLite, owner.WorkspaceID, int64(deliver.ID))
 	if _, err := db.Exec(`UPDATE background_jobs SET status = 'pending', attempt_count = 0, available_at = $1 WHERE kind = $2 AND deduplication_key = $3`, time.Now().Add(-time.Minute).UTC().Format(time.RFC3339Nano), notifications.BookingReminderKind, deliver.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -403,6 +448,7 @@ func TestBookingRequestsReminderAndReplacesOrCancelsIt(t *testing.T) {
 	if _, err := db.Exec(`DELETE FROM workspace_members WHERE workspace_id = $1 AND user_id = $2`, owner.WorkspaceID, owner.UserID); err != nil {
 		t.Fatal(err)
 	}
+	clearBookingDispatches(t, db, config.SQLite, owner.WorkspaceID, int64(deliver.ID))
 	if _, err := db.Exec(`UPDATE background_jobs SET status = 'pending', attempt_count = 0, available_at = $1 WHERE kind = $2 AND deduplication_key = $3`, time.Now().Add(-time.Minute).UTC().Format(time.RFC3339Nano), notifications.BookingReminderKind, deliver.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -441,6 +487,7 @@ func TestPostgresRestrictionDuringReminderDispatch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	seedOperationalEmailApproval(t, db, config.Postgres, owner.UserID, child)
 	actor, err := auth.Authorize(ctx, owner.UserID, child, identity.ResourcesWrite)
 	if err != nil {
 		t.Fatal(err)
@@ -470,10 +517,14 @@ func TestPostgresRestrictionDuringReminderDispatch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	client, err := clients.NewService(db, config.Postgres, auth, 50).Create(ctx, actor, child, clients.Input{DisplayName: "Client", Email: "client@example.com"}, identity.AuditContext{})
+	clientService := clients.NewService(db, config.Postgres, auth, 50)
+	testReminderDispatch = clientService
+	t.Cleanup(func() { testReminderDispatch = nil })
+	client, err := clientService.Create(ctx, actor, child, clients.Input{DisplayName: "Client", Email: "client@example.com"}, identity.AuditContext{})
 	if err != nil {
 		t.Fatal(err)
 	}
+	seedReminderConsent(t, ctx, clientService, actor, child, client.ID)
 	es := engagement.NewService(db, config.Postgres, auth)
 	stage, err := es.CreateStage(ctx, actor, child, engagement.StageInput{Name: "Open", Kind: "open"}, identity.AuditContext{})
 	if err != nil {
@@ -512,9 +563,11 @@ func TestPostgresRestrictionDuringReminderDispatch(t *testing.T) {
 	sender := &dispatchRestrictionSender{restrict: func() error {
 		return auth.SetManagedFeatureRestriction(ctx, manager, child, "catalog", true, identity.AuditContext{})
 	}}
+	clearBookingDispatches(t, db, config.Postgres, child, int64(booking.ID))
 	if err := s.ReminderHandler(sender)(ctx, job); err != nil || sender.calls != 1 {
 		t.Fatalf("dispatch admitted before restriction: calls=%d err=%v", sender.calls, err)
 	}
+	clearBookingDispatches(t, db, config.Postgres, child, int64(booking.ID))
 	if err := s.ReminderHandler(sender)(ctx, job); err == nil || sender.calls != 1 {
 		t.Fatalf("subsequent restricted dispatch: calls=%d err=%v", sender.calls, err)
 	}
@@ -525,6 +578,14 @@ type dispatchRestrictionSender struct {
 	calls    int
 }
 
+func (s *dispatchRestrictionSender) SecuritySenderFor(context.Context, identity.WorkspaceID) (mail.Sender, error) {
+	return s, nil
+}
+
+func (s *dispatchRestrictionSender) SendIdempotentResult(ctx context.Context, recipient, subject, body, key string) (mail.ProviderReceipt, error) {
+	return mail.ProviderReceipt{MessageID: "dispatch-restriction"}, s.Send(ctx, recipient, subject, body)
+}
+
 func (s *dispatchRestrictionSender) Send(_ context.Context, _, _, _ string) error {
 	if err := s.restrict(); err != nil {
 		return err
@@ -533,32 +594,39 @@ func (s *dispatchRestrictionSender) Send(_ context.Context, _, _, _ string) erro
 	return nil
 }
 
-type restrictionAfterAdmissionSender struct {
-	recordingReminderSender
-	db        *sql.DB
-	workspace identity.WorkspaceID
-}
-
-func (s *restrictionAfterAdmissionSender) SenderFor(ctx context.Context, _ string) (mail.Sender, error) {
-	_, err := s.db.ExecContext(ctx, `INSERT INTO managed_feature_restrictions (workspace_id, feature) VALUES (?, 'clients')`, s.workspace)
-	return &s.recordingReminderSender, err
-}
-
 type recordingReminderSender struct {
 	calls     int
 	recipient string
 	key       string
+	lastBody  string
 }
 
-func (s *recordingReminderSender) Send(_ context.Context, recipient, _, _ string) error {
+func (s *recordingReminderSender) SecuritySenderFor(context.Context, identity.WorkspaceID) (mail.Sender, error) {
+	return s, nil
+}
+
+func (s *recordingReminderSender) Send(_ context.Context, recipient, _, body string) error {
 	s.calls++
 	s.recipient = recipient
+	s.lastBody = body
 	return nil
 }
 
-func (s *recordingReminderSender) SendIdempotent(ctx context.Context, recipient, subject, body, key string) error {
+func (s *recordingReminderSender) SendIdempotentResult(ctx context.Context, recipient, subject, body, key string) (mail.ProviderReceipt, error) {
 	s.key = key
-	return s.Send(ctx, recipient, subject, body)
+	return mail.ProviderReceipt{MessageID: "recording-reminder"}, s.Send(ctx, recipient, subject, body)
+}
+
+func (s *recordingReminderSender) SendIdempotent(ctx context.Context, recipient, subject, body, key string) error {
+	_, err := s.SendIdempotentResult(ctx, recipient, subject, body, key)
+	return err
+}
+
+func clearBookingDispatches(t *testing.T, db *sql.DB, driver config.DatabaseDriver, workspace identity.WorkspaceID, bookingID int64) {
+	t.Helper()
+	if _, err := db.Exec(database.Rebind(driver, `DELETE FROM client_email_dispatches WHERE workspace_id = ? AND source_type = 'booking' AND source_id = ?`), workspace, bookingID); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func assertReminderRequest(t *testing.T, db *sql.DB, booking BookingID, due time.Time) {
