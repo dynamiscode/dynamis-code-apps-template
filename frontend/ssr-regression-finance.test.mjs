@@ -1234,6 +1234,7 @@ for (const app of ['root', 'generated-finance']) {
         await page.locator('button[value="confirm"]').click()
         await wait(page, `document.body.textContent.includes('Movement saved.') && document.body.textContent.includes('Paper') && document.body.textContent.includes('Cash sale')`, 'expense not recorded')
         await hydrated(page, 'button[value="start-correction"]')
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
 
         await page.locator('tr:has-text("Cash sale") button[value="start-correction"]').click()
         await page.locator('input[name="effectiveOn"]').fill('2026-01-04')

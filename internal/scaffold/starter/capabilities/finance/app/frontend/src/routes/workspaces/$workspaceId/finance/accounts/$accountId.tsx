@@ -41,7 +41,7 @@ function AccountPage() {
   if ((search.page ?? 1) > 1) params.set('page', String(search.page))
   const back = `/workspaces/${encodeURIComponent(workspaceId)}/finance/accounts${params.toString() ? `?${params}` : ''}`
   if (result.status !== 'ok') return <div><h1>{pageLocale === 'es' ? 'Cuenta no disponible' : 'Account unavailable'}</h1><p>{pageLocale === 'es' ? 'No puedes ver esta cuenta o no existe.' : 'You cannot view this account, or it does not exist.'}</p><a href={back}>{pageLocale === 'es' ? 'Volver a cuentas' : 'Back to accounts'}</a><ClosingReturn workspaceId={workspaceId} search={search} locale={pageLocale}/></div>
-  const { account, movements, canUpdate, canRecord, canCorrect, canTransfer, canCorrectTransfer, locale } = result.data
+  const { account, movements, canUpdate, canRecord, canCorrect: canCorrectAllowed, canTransfer, canCorrectTransfer, locale } = result.data
   const es = locale === 'es'
   const csrf = result.csrf ?? ''
   const accountPath = `/workspaces/${encodeURIComponent(workspaceId)}/finance/accounts/${encodeURIComponent(accountId)}`
@@ -50,13 +50,20 @@ function AccountPage() {
   const [transferTrigger, setTransferTrigger] = useState<TransferTrigger | null>(null)
   const [transferResult, setTransferResult] = useState<TransferResult | null>(null)
   const [panelKey, setPanelKey] = useState(0)
+  const [refreshing, setRefreshing] = useState(false)
+  const canCorrect = canCorrectAllowed && !refreshing
   const openMovement = (trigger: MovementTrigger) => { setMovementTrigger(trigger); setTransferTrigger(null); setPanelKey(previous => previous + 1) }
   const openTransfer = (trigger: TransferTrigger) => { setTransferTrigger(trigger); setMovementTrigger(null); setPanelKey(previous => previous + 1) }
   const onMovementSaved = async () => {
     setMovementTrigger(null)
-    await router.invalidate()
-    if (search.movementSaved !== '1') {
-      await navigate({ to: '/workspaces/$workspaceId/finance/accounts/$accountId', params: { workspaceId, accountId }, search: { ...search, movementSaved: '1' }, hash: 'movements' })
+    setRefreshing(true)
+    try {
+      await router.invalidate()
+      if (search.movementSaved !== '1') {
+        await navigate({ to: '/workspaces/$workspaceId/finance/accounts/$accountId', params: { workspaceId, accountId }, search: { ...search, movementSaved: '1' }, hash: 'movements' })
+      }
+    } finally {
+      setRefreshing(false)
     }
   }
   const onAccountSaved = async () => {
