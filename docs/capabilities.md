@@ -7,6 +7,32 @@ group rows describe the supported application.
 
 This ledger records implemented conformance evidence and deferred triggers.
 
+## Reviewed outbound client messages (DCS-441, 2026-12-20)
+
+The optional Clients capability lets authorized staff compose one plain-text
+email for one client, review the recipient, channel, purpose, current
+permission, authorization and exact message, cancel back to the preserved
+draft, and confirm explicitly. Confirmation serializes authority, current
+verified contact and purpose consent through the DCS-517 dispatch boundary with
+a stable idempotency key and the approved 24-hour retry window; withdrawn,
+changed-address, unverified or revoked-authority pending sends suppress without
+a provider call. The client detail history shows queued, provider-accepted,
+failed, unknown, suppressed, canceled and reconciliation outcomes without
+claiming delivery without provider evidence, and never shows request keys,
+idempotency keys, hashes or tokens. Promotional messages include the
+DCS-500/DCS-517 fragment withdrawal link. Ambiguous older outcomes require an
+explicit audited staff reconciliation recorded as not sent before a new
+message is allowed. Authorized bounded workspace export includes
+`outboundMessages` without internal keys or secrets. The JavaScript-first
+compose, review, confirmation, blocked-draft and history journeys are covered
+by the browser regression suite with synthetic data and a fake provider; no
+real provider, legal review, pilot or representative-user validation is
+claimed. Evidence: [`outbound_messages.go`](../internal/clients/outbound_messages.go),
+[`outbound_messages_test.go`](../internal/clients/outbound_messages_test.go),
+[`outbound_messages_test.go`](../internal/uiapi/outbound_messages_test.go),
+migration `template_20200101000435_61100000-0000-4000-8000-000000000441_client_outbound_messages.sql`,
+and `frontend/ssr-regression-clients.test.mjs`.
+
 ## Published catalog offerings in public intake (DCS-437, 2026-12-20)
 
 Authorized workspace owners can publish selected active catalog price options
@@ -32,6 +58,7 @@ frontend server/handler tests, and JavaScript-enabled browser regression for
 fragment/legacy links, fixed and manual prices, keyboard selection, narrow
 layout, validation, unavailable offerings, duplicate flag, owner
 publish/unpublish/disable controls and denied member access.
+
 ## Verified consent-aware email dispatch (DCS-517, 2026-12-20)
 
 The optional Clients capability provides one server-side email dispatch boundary

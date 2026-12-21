@@ -163,6 +163,12 @@ func (s *Service) ConfigureEmailDispatch(delivery EmailVerificationDelivery, pub
 	if _, exists := s.emailDispatchTemplates[EmailDispatchTemplateBookingReminder]; !exists {
 		s.emailDispatchTemplates[EmailDispatchTemplateBookingReminder] = EmailDispatchTemplate{Purpose: EmailDispatchPurposeOperational}
 	}
+	if _, exists := s.emailDispatchTemplates[EmailDispatchTemplateOutboundOperational]; !exists {
+		s.emailDispatchTemplates[EmailDispatchTemplateOutboundOperational] = EmailDispatchTemplate{Purpose: EmailDispatchPurposeOperational, Render: s.renderClientOutboundMessage}
+	}
+	if _, exists := s.emailDispatchTemplates[EmailDispatchTemplateOutboundPromotional]; !exists {
+		s.emailDispatchTemplates[EmailDispatchTemplateOutboundPromotional] = EmailDispatchTemplate{Purpose: EmailDispatchPurposePromotional, Render: s.renderClientOutboundMessage}
+	}
 	if _, exists := s.emailDispatchTemplates[EmailDispatchTemplateGroupReservationReminder]; !exists {
 		s.emailDispatchTemplates[EmailDispatchTemplateGroupReservationReminder] = EmailDispatchTemplate{Purpose: EmailDispatchPurposeOperational}
 	}
@@ -389,71 +395,9 @@ func (s *Service) deliverEmailDispatchAttempt(ctx context.Context, req EmailDisp
 		}
 		return record, nil
 	}
-	snapshot := EmailDispatchSnapshot{Client: client, Recipient: client.Email, Now: now}
-	historyEmail, historyMethod, historyCreated := "", "", ""
-	err = s.queryRow(ctx, tx, `SELECT email, method, created_at FROM client_email_verification_history WHERE workspace_id = ? AND client_id = ? ORDER BY id DESC LIMIT 1`, req.WorkspaceID, clientID).Scan(&historyEmail, &historyMethod, &historyCreated)
-	if errors.Is(err, sql.ErrNoRows) || (err == nil && (client.Email == "" || historyEmail != client.Email || historyMethod == "address_changed")) {
-		record, suppressErr := s.suppressDispatchAttemptTx(ctx, tx, req, existing, existingFound, client, now, "email-unverified")
-		if suppressErr != nil {
-			return emailDispatchRecord{}, suppressErr
-		}
-		if err := tx.Commit(); err != nil {
-			return emailDispatchRecord{}, err
-		}
-		return record, nil
-	}
+	snapshot, suppressionReason, err := s.emailDispatchSnapshotTx(ctx, tx, req.WorkspaceID, clientID, client, req.Purpose, now)
 	if err != nil {
 		return emailDispatchRecord{}, err
-	}
-	verifiedAt, err := time.Parse(emailVerificationTimeLayout, historyCreated)
-	if err != nil {
-		return emailDispatchRecord{}, err
-	}
-	snapshot.VerifiedAt, snapshot.VerificationMethod = verifiedAt, historyMethod
-	var preference CommunicationPreference
-	var actorID sql.NullInt64
-	var prefCreated string
-	err = s.queryRow(ctx, tx, `SELECT id, actor_id, purpose, channel, decision, source, policy_version, wording, address, created_at FROM client_communication_preference_events WHERE workspace_id = ? AND client_id = ? AND purpose = ? AND channel = 'email' ORDER BY id DESC LIMIT 1`, req.WorkspaceID, clientID, req.Purpose).Scan(&preference.Version, &actorID, &preference.Purpose, &preference.Channel, &preference.Decision, &preference.Source, &preference.PolicyVersion, &preference.Wording, &preference.Address, &prefCreated)
-	if errors.Is(err, sql.ErrNoRows) {
-		record, suppressErr := s.suppressDispatchAttemptTx(ctx, tx, req, existing, existingFound, client, now, "consent-missing")
-		if suppressErr != nil {
-			return emailDispatchRecord{}, suppressErr
-		}
-		if err := tx.Commit(); err != nil {
-			return emailDispatchRecord{}, err
-		}
-		return record, nil
-	}
-	if err != nil {
-		return emailDispatchRecord{}, err
-	}
-	if preference.CreatedAt, err = parseTime(prefCreated); err != nil {
-		return emailDispatchRecord{}, err
-	}
-	if actorID.Valid {
-		id := identity.UserID(actorID.Int64)
-		preference.ActorID = &id
-	}
-	preference.ClientID = clientID
-	snapshot.Preference = preference
-	snapshot.GrantVersion = preference.Version
-	suppressionReason := ""
-	switch {
-	case preference.Decision != "granted":
-		suppressionReason = "consent-withdrawn"
-	case strings.TrimSpace(preference.Address) == "" || preference.Address != client.Email:
-		suppressionReason = "address-mismatch"
-	case strings.TrimSpace(preference.PolicyVersion) == "" || strings.TrimSpace(preference.Wording) == "":
-		suppressionReason = "consent-missing"
-	}
-	if suppressionReason == "" {
-		var changed int
-		if err := s.queryRow(ctx, tx, `SELECT COUNT(*) FROM client_email_verification_history WHERE workspace_id = ? AND client_id = ? AND method = 'address_changed' AND created_at >= ?`, req.WorkspaceID, clientID, prefCreated).Scan(&changed); err != nil {
-			return emailDispatchRecord{}, err
-		}
-		if changed > 0 {
-			suppressionReason = "address-changed-after-grant"
-		}
 	}
 	if suppressionReason != "" {
 		record, suppressErr := s.suppressDispatchAttemptTx(ctx, tx, req, existing, existingFound, client, now, suppressionReason)
@@ -807,10 +751,51 @@ func (s *Service) EmailDispatchHandler() jobs.Handler {
 			return jobs.Failure{Category: "email-delivery"}
 		}
 		if errors.Is(err, identity.ErrForbidden) {
-			return jobs.Failure{Category: "email-authorization"}
+			if suppressErr := s.suppressQueuedEmailDispatch(ctx, payload.DispatchID, "authority-revoked"); suppressErr != nil {
+				return suppressErr
+			}
+			return nil
 		}
 		return err
 	}
+}
+
+// suppressQueuedEmailDispatch records that a not-yet-attempted dispatch cannot
+// proceed because the requester no longer has current authority. It never
+// overrides an in-flight or ambiguous attempt that needs reconciliation.
+func (s *Service) suppressQueuedEmailDispatch(ctx context.Context, dispatchID int64, reason string) error {
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var workspaceID identity.WorkspaceID
+	var status string
+	err = s.queryRow(ctx, tx, `SELECT workspace_id, status FROM client_email_dispatches WHERE id = ?`, dispatchID).Scan(&workspaceID, &status)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if status != EmailDispatchStatusQueued && status != EmailDispatchStatusFailed {
+		return nil
+	}
+	now := s.now().UTC()
+	result, err := s.exec(ctx, tx, `UPDATE client_email_dispatches SET status = 'suppressed', last_error = ?, updated_at = ?, completed_at = ? WHERE workspace_id = ? AND id = ? AND status IN ('queued', 'failed')`, reason, formatTime(now), formatTime(now), workspaceID, dispatchID)
+	if err != nil {
+		return err
+	}
+	changed, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if changed == 1 {
+		if _, err := s.exec(ctx, tx, `INSERT INTO client_email_dispatch_events (workspace_id, dispatch_id, kind, status, detail, created_at) VALUES (?, ?, 'suppressed', 'suppressed', ?, ?)`, workspaceID, dispatchID, reason, formatTime(now)); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 func (s *Service) EmailDispatchExhaustedHandler() jobs.Handler {
@@ -875,7 +860,7 @@ func (s *Service) deliverQueuedEmailDispatch(ctx context.Context, dispatchID int
 		}
 		return updated.EmailDispatch, nil
 	}
-	recordView := EmailDispatch{ID: record.ID}
+	recordView := record.EmailDispatch
 	request := EmailDispatchRequest{
 		WorkspaceID:      record.WorkspaceID,
 		ClientID:         record.ClientIDInt,
@@ -1001,6 +986,62 @@ func (s *Service) RecordEmailDispatchDelivery(ctx context.Context, workspaceID i
 		return err
 	}
 	return tx.Commit()
+}
+
+func (s *Service) emailDispatchSnapshotTx(ctx context.Context, tx *sql.Tx, workspaceID identity.WorkspaceID, clientID ClientID, client Client, purpose string, now time.Time) (EmailDispatchSnapshot, string, error) {
+	snapshot := EmailDispatchSnapshot{Client: client, Recipient: client.Email, Now: now}
+	if client.ArchivedAt != nil {
+		return snapshot, "client-archived", nil
+	}
+	historyEmail, historyMethod, historyCreated := "", "", ""
+	err := s.queryRow(ctx, tx, `SELECT email, method, created_at FROM client_email_verification_history WHERE workspace_id = ? AND client_id = ? ORDER BY id DESC LIMIT 1`, workspaceID, clientID).Scan(&historyEmail, &historyMethod, &historyCreated)
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && (client.Email == "" || historyEmail != client.Email || historyMethod == "address_changed")) {
+		return snapshot, "email-unverified", nil
+	}
+	if err != nil {
+		return EmailDispatchSnapshot{}, "", err
+	}
+	verifiedAt, err := time.Parse(emailVerificationTimeLayout, historyCreated)
+	if err != nil {
+		return EmailDispatchSnapshot{}, "", err
+	}
+	snapshot.VerifiedAt, snapshot.VerificationMethod = verifiedAt, historyMethod
+	var preference CommunicationPreference
+	var actorID sql.NullInt64
+	var prefCreated string
+	err = s.queryRow(ctx, tx, `SELECT id, actor_id, purpose, channel, decision, source, policy_version, wording, address, created_at FROM client_communication_preference_events WHERE workspace_id = ? AND client_id = ? AND purpose = ? AND channel = 'email' ORDER BY id DESC LIMIT 1`, workspaceID, clientID, purpose).Scan(&preference.Version, &actorID, &preference.Purpose, &preference.Channel, &preference.Decision, &preference.Source, &preference.PolicyVersion, &preference.Wording, &preference.Address, &prefCreated)
+	if errors.Is(err, sql.ErrNoRows) {
+		return snapshot, "consent-missing", nil
+	}
+	if err != nil {
+		return EmailDispatchSnapshot{}, "", err
+	}
+	if preference.CreatedAt, err = parseTime(prefCreated); err != nil {
+		return EmailDispatchSnapshot{}, "", err
+	}
+	if actorID.Valid {
+		id := identity.UserID(actorID.Int64)
+		preference.ActorID = &id
+	}
+	preference.ClientID = clientID
+	snapshot.Preference = preference
+	snapshot.GrantVersion = preference.Version
+	switch {
+	case preference.Decision != "granted":
+		return snapshot, "consent-withdrawn", nil
+	case strings.TrimSpace(preference.Address) == "" || preference.Address != client.Email:
+		return snapshot, "address-mismatch", nil
+	case strings.TrimSpace(preference.PolicyVersion) == "" || strings.TrimSpace(preference.Wording) == "":
+		return snapshot, "consent-missing", nil
+	}
+	var changed int
+	if err := s.queryRow(ctx, tx, `SELECT COUNT(*) FROM client_email_verification_history WHERE workspace_id = ? AND client_id = ? AND method = 'address_changed' AND created_at >= ?`, workspaceID, clientID, prefCreated).Scan(&changed); err != nil {
+		return EmailDispatchSnapshot{}, "", err
+	}
+	if changed > 0 {
+		return snapshot, "address-changed-after-grant", nil
+	}
+	return snapshot, "", nil
 }
 
 func (s *Service) suppressPendingEmailDispatchesTx(ctx context.Context, tx *sql.Tx, workspaceID identity.WorkspaceID, clientID ClientID, purpose, reason string, now time.Time) error {
