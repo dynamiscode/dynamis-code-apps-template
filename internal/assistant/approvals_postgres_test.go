@@ -75,6 +75,13 @@ func TestPostgresApprovalLifecycle(t *testing.T) {
 	if _, err := settings.Enable(ctx, owner, workspaceID, saved.Revision, identity.AuditContext{}); err != nil {
 		t.Fatal(err)
 	}
+	if err := settings.SaveProviderPrivacy(ctx, owner, workspaceID, workspaceai.ProviderPrivacyInput{
+		Provider: workspaceai.ProviderOpenAI, Model: "gpt-approved", ConnectionID: 0,
+		Account: "test-account", EvidenceReference: "https://example.com/provider-evidence",
+		RetainedContentExcluded: true, TrainingProhibited: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
 	session, err := auth.CreateSession(ctx, ownerID, "local", "", time.Hour, identity.AuditContext{})
 	if err != nil {
 		t.Fatal(err)

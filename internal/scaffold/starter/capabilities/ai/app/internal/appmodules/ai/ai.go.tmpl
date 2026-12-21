@@ -42,7 +42,9 @@ func Compose(shared *base.Services, cfg config.AIConfig) (*Services, error) {
 	settings.SetPolicyEffects(assistantService)
 	secrets := secretbox.New(shared.Config.Encryption.Keys, shared.Config.Encryption.Primary)
 	providers := aiproviders.New(shared.DB, shared.Config.Database.Driver, secrets, nil, nil)
+	providers.SetPrivacyEffects(settings.InvalidateProviderPrivacyForConnection, settings.CancelProviderPrivacyRuns)
 	catalog := aicatalog.New(shared.DB, shared.Config.Database.Driver, aicatalog.Options{})
+	catalog.SetPrivacyEffects(settings.InvalidateProviderPrivacyForConnection, settings.CancelProviderPrivacyRuns)
 	if err := shared.RegisterWorker(assistantRetentionWorker(shared, assistantService)); err != nil {
 		return nil, err
 	}

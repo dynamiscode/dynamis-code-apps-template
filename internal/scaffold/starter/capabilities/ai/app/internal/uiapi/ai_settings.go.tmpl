@@ -531,6 +531,8 @@ func (h *Handler) updateWorkspaceAIExceptions(w http.ResponseWriter, r *http.Req
 func writeAIError(w http.ResponseWriter, r *http.Request, err error) {
 	var invalid *workspaceai.InvalidError
 	switch {
+	case errors.Is(err, workspaceai.ErrProviderPrivacyReview):
+		writeProblem(w, http.StatusConflict, "ai-provider-privacy-review", "The selected model needs a current provider privacy review. Ask a workspace owner or select another eligible model.", requestID(r))
 	case errors.Is(err, identity.ErrForbidden):
 		writeProblem(w, http.StatusForbidden, "ai-settings-denied", "Only the workspace owner can manage AI settings.", requestID(r))
 	case errors.As(err, &invalid):

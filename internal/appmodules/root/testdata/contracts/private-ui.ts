@@ -2286,6 +2286,9 @@ export const privateUIContract: PrivateUIContract = {
                 "outputPriceMicrosPerMillion": {
                   "type": "integer"
                 },
+                "privacyStatus": {
+                  "type": "string"
+                },
                 "provider": {
                   "type": "string"
                 },
@@ -6022,6 +6025,9 @@ export const privateUIContract: PrivateUIContract = {
                 "outputPriceMicrosPerMillion": {
                   "type": "integer"
                 },
+                "privacyStatus": {
+                  "type": "string"
+                },
                 "provider": {
                   "type": "string"
                 },
@@ -6177,6 +6183,9 @@ export const privateUIContract: PrivateUIContract = {
                 },
                 "outputPriceMicrosPerMillion": {
                   "type": "integer"
+                },
+                "privacyStatus": {
+                  "type": "string"
                 },
                 "provider": {
                   "type": "string"
@@ -11427,6 +11436,9 @@ export const privateUIContract: PrivateUIContract = {
                 "outputPriceMicrosPerMillion": {
                   "type": "integer"
                 },
+                "privacyStatus": {
+                  "type": "string"
+                },
                 "provider": {
                   "type": "string"
                 },
@@ -12135,6 +12147,9 @@ export const privateUIContract: PrivateUIContract = {
                 },
                 "outputPriceMicrosPerMillion": {
                   "type": "integer"
+                },
+                "privacyStatus": {
+                  "type": "string"
                 },
                 "provider": {
                   "type": "string"
@@ -12968,6 +12983,9 @@ export const privateUIContract: PrivateUIContract = {
                 "outputPriceMicrosPerMillion": {
                   "type": "integer"
                 },
+                "privacyStatus": {
+                  "type": "string"
+                },
                 "provider": {
                   "type": "string"
                 },
@@ -13486,6 +13504,9 @@ export const privateUIContract: PrivateUIContract = {
                 },
                 "outputPriceMicrosPerMillion": {
                   "type": "integer"
+                },
+                "privacyStatus": {
+                  "type": "string"
                 },
                 "provider": {
                   "type": "string"
@@ -14285,6 +14306,9 @@ export const privateUIContract: PrivateUIContract = {
                 "outputPriceMicrosPerMillion": {
                   "type": "integer"
                 },
+                "privacyStatus": {
+                  "type": "string"
+                },
                 "provider": {
                   "type": "string"
                 },
@@ -14412,6 +14436,9 @@ export const privateUIContract: PrivateUIContract = {
                 },
                 "outputPriceMicrosPerMillion": {
                   "type": "integer"
+                },
+                "privacyStatus": {
+                  "type": "string"
                 },
                 "provider": {
                   "type": "string"
@@ -14541,6 +14568,9 @@ export const privateUIContract: PrivateUIContract = {
                 "outputPriceMicrosPerMillion": {
                   "type": "integer"
                 },
+                "privacyStatus": {
+                  "type": "string"
+                },
                 "provider": {
                   "type": "string"
                 },
@@ -14669,6 +14699,9 @@ export const privateUIContract: PrivateUIContract = {
                 "outputPriceMicrosPerMillion": {
                   "type": "integer"
                 },
+                "privacyStatus": {
+                  "type": "string"
+                },
                 "provider": {
                   "type": "string"
                 },
@@ -14725,6 +14758,243 @@ export const privateUIContract: PrivateUIContract = {
           "models",
           "defaultProvider",
           "defaultModel"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "useCase": "workspace_ai_provider_privacy_list_v1",
+      "useCaseVersion": "v1",
+      "title": "Read provider privacy reviews",
+      "description": "Read owner-reviewed provider privacy status and non-secret evidence references.",
+      "method": "GET",
+      "path": "/_internal/ui/v1/workspaces/{workspaceId}/settings/ai/provider-privacy",
+      "successStatus": 200,
+      "permissions": [
+        "workspace:read"
+      ],
+      "risk": "read",
+      "classification": {
+        "class": "ordinary",
+        "version": "2026-12-16"
+      },
+      "idempotent": false,
+      "requiresIdempotencyKey": false,
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object"
+      },
+      "outputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "reviews": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "account": {
+                  "type": "string"
+                },
+                "connectionId": {
+                  "type": "integer"
+                },
+                "endpoint": {
+                  "type": "string"
+                },
+                "evidenceReference": {
+                  "type": "string"
+                },
+                "exceptions": {
+                  "type": "string"
+                },
+                "expiresAt": {
+                  "type": "string"
+                },
+                "features": {
+                  "type": "string"
+                },
+                "model": {
+                  "type": "string"
+                },
+                "provider": {
+                  "type": "string"
+                },
+                "region": {
+                  "type": "string"
+                },
+                "reviewedAt": {
+                  "type": "string"
+                },
+                "reviewerEmail": {
+                  "type": "string"
+                },
+                "reviewerName": {
+                  "type": "string"
+                },
+                "reviewerUserId": {
+                  "type": "integer"
+                },
+                "status": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "provider",
+                "model",
+                "connectionId",
+                "account",
+                "evidenceReference",
+                "reviewerUserId",
+                "reviewedAt",
+                "expiresAt",
+                "status"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          }
+        },
+        "required": [
+          "reviews"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "useCase": "workspace_ai_provider_privacy_save_v1",
+      "useCaseVersion": "v1",
+      "title": "Review provider privacy",
+      "description": "Record an owner review of account-specific provider privacy controls and non-secret evidence.",
+      "method": "POST",
+      "path": "/_internal/ui/v1/workspaces/{workspaceId}/settings/ai/provider-privacy",
+      "successStatus": 200,
+      "permissions": [
+        "workspace:update"
+      ],
+      "risk": "write",
+      "classification": {
+        "class": "high_risk",
+        "category": "credentials",
+        "version": "2026-12-16"
+      },
+      "idempotent": false,
+      "requiresIdempotencyKey": false,
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "account": {
+            "type": "string"
+          },
+          "connectionId": {
+            "type": "integer"
+          },
+          "evidenceReference": {
+            "type": "string"
+          },
+          "exceptions": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "retainedContentExcluded": {
+            "type": "boolean"
+          },
+          "trainingProhibited": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "provider",
+          "model",
+          "connectionId",
+          "account",
+          "evidenceReference",
+          "exceptions",
+          "retainedContentExcluded",
+          "trainingProhibited"
+        ],
+        "type": "object"
+      },
+      "outputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "reviews": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "account": {
+                  "type": "string"
+                },
+                "connectionId": {
+                  "type": "integer"
+                },
+                "endpoint": {
+                  "type": "string"
+                },
+                "evidenceReference": {
+                  "type": "string"
+                },
+                "exceptions": {
+                  "type": "string"
+                },
+                "expiresAt": {
+                  "type": "string"
+                },
+                "features": {
+                  "type": "string"
+                },
+                "model": {
+                  "type": "string"
+                },
+                "provider": {
+                  "type": "string"
+                },
+                "region": {
+                  "type": "string"
+                },
+                "reviewedAt": {
+                  "type": "string"
+                },
+                "reviewerEmail": {
+                  "type": "string"
+                },
+                "reviewerName": {
+                  "type": "string"
+                },
+                "reviewerUserId": {
+                  "type": "integer"
+                },
+                "status": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "provider",
+                "model",
+                "connectionId",
+                "account",
+                "evidenceReference",
+                "reviewerUserId",
+                "reviewedAt",
+                "expiresAt",
+                "status"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          }
+        },
+        "required": [
+          "reviews"
         ],
         "type": "object"
       }

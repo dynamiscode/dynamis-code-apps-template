@@ -133,6 +133,8 @@ func assistantUseCaseError(err error) error {
 	switch {
 	case err == nil:
 		return nil
+	case errors.Is(err, workspaceai.ErrProviderPrivacyReview):
+		return err
 	case errors.As(err, &invalid), errors.As(err, &workspaceInvalid), errors.Is(err, ErrInvalidInput), errors.Is(err, ErrReferenceUnavailable),
 		errors.Is(err, ErrModeConfirmationRequired), errors.Is(err, ErrModelSelectionRequired),
 		errors.Is(err, ErrRunActive), errors.Is(err, ErrRunNotActive), errors.Is(err, ErrRunNotResumable), errors.Is(err, ErrApprovalNotPending),

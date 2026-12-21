@@ -62,6 +62,8 @@ func TestWorkspaceAIRouteBindingsExposePrivateUIExpectations(t *testing.T) {
 	}
 	prefix := "/_internal/ui/v1/workspaces/{workspaceId}/settings/ai"
 	assertWorkspaceAIRoutes(t, settings, []privateUIRouteExpectation{
+		{"workspace_ai_provider_privacy_list_v1", http.MethodGet, prefix + "/provider-privacy", http.StatusOK},
+		{"workspace_ai_provider_privacy_save_v1", http.MethodPost, prefix + "/provider-privacy", http.StatusOK},
 		{"workspace_ai_settings_get_v1", http.MethodGet, prefix, http.StatusOK},
 		{"workspace_ai_settings_update_v1", http.MethodPatch, prefix, http.StatusOK},
 		{"workspace_ai_enable_v1", http.MethodPost, prefix + "/enable", http.StatusOK},

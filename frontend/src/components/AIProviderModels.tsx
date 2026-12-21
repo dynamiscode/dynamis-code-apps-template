@@ -10,10 +10,11 @@ import { headingSectionClass } from '../lib/table-classes'
 import { useLocale, createLabels } from '../lib/locale'
 import { formatUSDPerMillionFromMicros } from '../lib/ai-settings'
 import {
-  deleteAIProvider, deleteAIModel, loadAICatalog, loadAIModels, loadAIProviders, saveAIProvider,
+  deleteAIProvider, deleteAIModel, loadAICatalog, loadAIModels, loadAIPrivacyReviews, loadAIProviders,
+  saveAIPrivacyReview, saveAIProvider,
   setAIModelDefault, setAIModelEnabled,
   type AICatalogModel, type AICatalogQuery, type AICatalogView, type AIConnection, type AIModelView, type AIModelsView,
-  type AIProviderDraft, type AIProvidersView,
+  type AIPrivacyReview, type AIProviderDraft, type AIProvidersView,
 } from '../server/ai-management'
 import { useEffect, useState } from 'react'
 
@@ -41,6 +42,18 @@ const LABELS = createLabels({
     recommendedConfirm: 'Enable set', noConnectedProviders: 'Connect a provider before adding models.',
     catalogSynced: 'Catalog updated', unverified: 'Unverified', close: 'Close', priceIncomplete: 'Incomplete pricing',
     removeModelConfirm: 'Remove this model from the workspace allowlist?',
+    privacyTitle: 'Data-protection review', privacyHelp: 'Connection status does not establish data protection. Before a model can be used, an owner reviews the actual account or project, endpoint, region, credential scope, model, enabled features, provider agreement, settings and subprocessors.',
+    privacyRisk: 'Confirm routine abuse-monitoring logs and retained application state exclude workspace content except documented exceptions, and that provider training on workspace content is prohibited. Owner-reviewed is not independently verified; provider-side changes can go unnoticed before review expires after 30 days.',
+    privacyAccount: 'Account or project (non-secret)', privacyEvidence: 'Evidence reference (HTTPS URL or document reference, no secrets)', privacyExceptions: 'Exceptions reference (optional, no secrets)',
+    privacyRetentionConfirm: 'I reviewed that routine abuse-monitoring logs and retained application state exclude workspace content, subject to the documented exceptions.',
+    privacyTrainingConfirm: 'I reviewed that provider training on workspace content is prohibited.',
+    privacyReview: 'Review data protection', privacyUnreviewed: 'Unreviewed', privacyUnavailable: 'Status unavailable',
+    privacyOwnerReviewed: 'Owner-reviewed', privacyExpired: 'Expired', privacyInvalid: 'Invalid — configuration changed',
+    privacyExpiry: 'Expires', privacyReviewer: 'Reviewer', privacyReviewedAt: 'Reviewed', privacyScope: 'Covered configuration and evidence',
+    privacyEvidenceRef: 'Evidence', privacyExceptionsRef: 'Exceptions', privacyNone: 'No enabled models for this workspace.',
+    privacyLoadFailed: 'Unable to load data-protection reviews. Do not assume a provider is reviewed.',
+    privacyModel: 'Model', privacyConnection: 'Connection', privacyWorkspaceCredential: 'Workspace credential',
+    privacySave: 'Save owner review', privacyNoneAvailable: 'Not available',
   }, {
     providersTitle: 'Proveedores', modelsTitle: 'Modelos', connectProvider: 'Conectar proveedor', addCustomModel: 'Añadir modelo personalizado',
     providerHelp: 'Conecta cuentas de proveedores con credenciales cifradas del espacio. Solo los proveedores conectados aparecen en Modelos.',
@@ -65,6 +78,18 @@ const LABELS = createLabels({
     recommendedConfirm: 'Activar conjunto', noConnectedProviders: 'Conecta un proveedor antes de añadir modelos.',
     catalogSynced: 'Catálogo actualizado', unverified: 'Sin verificar', close: 'Cerrar', priceIncomplete: 'Precios incompletos',
     removeModelConfirm: '¿Quitar este modelo de la lista del espacio?',
+    privacyTitle: 'Revisión de protección de datos', privacyHelp: 'El estado de la conexión no demuestra protección de datos. Antes de usar un modelo, un propietario revisa la cuenta o proyecto real, endpoint, región, alcance de la credencial, modelo, funciones activadas, acuerdo, configuración y subprocesadores.',
+    privacyRisk: 'Confirma que los registros rutinarios de abuso y el estado retenido excluyen el contenido del espacio salvo excepciones documentadas, y que se prohíbe el entrenamiento del proveedor con contenido del espacio. Revisado por el propietario no significa verificado independientemente; los cambios en el proveedor pueden pasar desapercibidos antes de vencer a los 30 días.',
+    privacyAccount: 'Cuenta o proyecto (sin secretos)', privacyEvidence: 'Referencia de evidencia (URL HTTPS o referencia documental, sin secretos)', privacyExceptions: 'Referencia de excepciones (opcional, sin secretos)',
+    privacyRetentionConfirm: 'Revisé que los registros rutinarios de abuso y el estado retenido excluyen el contenido del espacio, salvo las excepciones documentadas.',
+    privacyTrainingConfirm: 'Revisé que se prohíbe el entrenamiento del proveedor con contenido del espacio.',
+    privacyReview: 'Revisar protección de datos', privacyUnreviewed: 'Sin revisar', privacyUnavailable: 'Estado no disponible',
+    privacyOwnerReviewed: 'Revisado por el propietario', privacyExpired: 'Vencido', privacyInvalid: 'No válido — la configuración cambió',
+    privacyExpiry: 'Vence', privacyReviewer: 'Revisor', privacyReviewedAt: 'Revisado', privacyScope: 'Configuración y evidencia cubiertas',
+    privacyEvidenceRef: 'Evidencia', privacyExceptionsRef: 'Excepciones', privacyNone: 'No hay modelos activados en este espacio.',
+    privacyLoadFailed: 'No se pudieron cargar las revisiones de protección de datos. No supongas que el proveedor está revisado.',
+    privacyModel: 'Modelo', privacyConnection: 'Conexión', privacyWorkspaceCredential: 'Credencial del espacio',
+    privacySave: 'Guardar revisión del propietario', privacyNoneAvailable: 'No disponible',
 })
 
 function providerStatusVariant(status: string): 'success' | 'warning' | 'destructive' | 'secondary' {
@@ -72,6 +97,22 @@ function providerStatusVariant(status: string): 'success' | 'warning' | 'destruc
   if (status === 'limited' || status === 'configured') return 'warning'
   if (status === 'invalid' || status === 'unavailable') return 'destructive'
   return 'secondary'
+}
+
+function privacyStatusVariant(status: string): 'success' | 'warning' | 'destructive' | 'secondary' {
+  if (status === 'owner-reviewed') return 'success'
+  if (status === 'expired' || status === 'invalid') return 'destructive'
+  return 'warning'
+}
+
+function privacyStatusLabel(status: string, t: Record<string, string>): string {
+  switch (status) {
+    case 'owner-reviewed': return t.privacyOwnerReviewed
+    case 'expired': return t.privacyExpired
+    case 'invalid': return t.privacyInvalid
+    case 'unreviewed': return t.privacyUnreviewed
+    default: return t.privacyUnavailable
+  }
 }
 
 function statusLabel(status: string, t: Record<string, string>): string {
@@ -124,10 +165,20 @@ export function AIProvidersPanel({ workspaceId, csrf, onChanged }: { workspaceId
   const [form, setForm] = useState<ProviderDraftLocal>(emptyProviderForm())
   const [saving, setSaving] = useState(false)
   const [removeTarget, setRemoveTarget] = useState<AIConnection | null>(null)
+  const [reviews, setReviews] = useState<AIPrivacyReview[] | null>(null)
+  const [privacyModels, setPrivacyModels] = useState<AIModelView[]>([])
+  const [reviewTarget, setReviewTarget] = useState<{ provider: string; model: string; connectionId: number; label: string } | null>(null)
+  const [reviewForm, setReviewForm] = useState({ account: '', evidenceReference: '', exceptions: '', retainedContentExcluded: false, trainingProhibited: false })
 
   async function refresh() {
-    const result = await loadAIProviders({ data: { workspaceId } })
+    const [result, reviewResult, modelResult] = await Promise.all([
+      loadAIProviders({ data: { workspaceId } }),
+      loadAIPrivacyReviews({ data: { workspaceId } }),
+      loadAIModels({ data: { workspaceId } }),
+    ])
     if (result.status === 'ok') { setView(result.data); setError(null) } else { setError(t.errorGeneric) }
+    setReviews(reviewResult.status === 'ok' ? reviewResult.data.reviews : null)
+    setPrivacyModels(modelResult.status === 'ok' ? modelResult.data.models : [])
   }
 
   useEffect(() => { void refresh() }, [workspaceId])
@@ -157,6 +208,41 @@ export function AIProvidersPanel({ workspaceId, csrf, onChanged }: { workspaceId
       const outcome = await saveAIProvider({ data: { workspaceId, csrf, ...form, name: form.name || definition?.name || form.provider } })
       if (outcome.status >= 200 && outcome.status < 300) {
         setDialogOpen(false)
+        await refresh()
+        onChanged?.()
+      } else setError(outcome.problem?.detail ?? t.errorGeneric)
+    } catch { setError(t.errorGeneric) } finally { setSaving(false) }
+  }
+
+  function activeConnection(provider: string): AIConnection | undefined {
+    return [...(view?.connections ?? [])]
+      .filter((connection) => connection.provider === provider && ['valid', 'limited', 'configured'].includes(connection.status))
+      .sort((left, right) => left.id - right.id)[0]
+  }
+
+  function openReview(model: AIModelView) {
+    const connection = activeConnection(model.provider)
+    setError(null)
+    setReviewForm({ account: '', evidenceReference: '', exceptions: '', retainedContentExcluded: false, trainingProhibited: false })
+    setReviewTarget({
+      provider: model.provider, model: model.model, connectionId: connection?.id ?? 0,
+      label: connection ? `${connection.name} · ${model.displayName || model.model}` : `${t.privacyWorkspaceCredential} · ${model.displayName || model.model}`,
+    })
+  }
+
+  async function saveReview() {
+    if (!reviewTarget || saving || !reviewForm.retainedContentExcluded || !reviewForm.trainingProhibited) return
+    setSaving(true); setError(null)
+    try {
+      const outcome = await saveAIPrivacyReview({
+        data: {
+          workspaceId, csrf, provider: reviewTarget.provider, model: reviewTarget.model, connectionId: reviewTarget.connectionId,
+          account: reviewForm.account, evidenceReference: reviewForm.evidenceReference, exceptions: reviewForm.exceptions,
+          retainedContentExcluded: reviewForm.retainedContentExcluded, trainingProhibited: reviewForm.trainingProhibited,
+        },
+      })
+      if (outcome.status >= 200 && outcome.status < 300) {
+        setReviewTarget(null)
         await refresh()
         onChanged?.()
       } else setError(outcome.problem?.detail ?? t.errorGeneric)
@@ -205,6 +291,70 @@ export function AIProvidersPanel({ workspaceId, csrf, onChanged }: { workspaceId
           ))}
         </div>
       )}
+      <section className="mt-5 min-w-0" aria-labelledby="ai-privacy-heading">
+        <h3 id="ai-privacy-heading" className="font-semibold">{t.privacyTitle}</h3>
+        <p className="mt-1 max-w-3xl text-sm text-muted-foreground">{t.privacyHelp}</p>
+        <p className="mt-1 max-w-3xl text-xs text-muted-foreground">{t.privacyRisk}</p>
+        {reviews === null ? <Alert variant="warning" role="status" className="mt-3"><span>{t.privacyLoadFailed}</span></Alert> : null}
+        {privacyModels.filter((model) => model.enabled).length === 0 ? (
+          <p className="mt-3 text-sm text-muted-foreground">{t.privacyNone}</p>
+        ) : (
+          <div className="mt-3 max-w-full overflow-x-auto">
+            <table className="block w-full text-left text-sm md:table" aria-label={t.privacyTitle}>
+              <thead className="hidden md:table-header-group">
+                <tr>
+                  <th scope="col" className="px-3 py-3 font-semibold">{t.privacyModel}</th>
+                  <th scope="col" className="px-3 py-3 font-semibold">{t.privacyConnection}</th>
+                  <th scope="col" className="px-3 py-3 font-semibold">{t.status}</th>
+                  <th scope="col" className="px-3 py-3 font-semibold">{t.privacyExpiry}</th>
+                  <th scope="col" className="px-3 py-3 font-semibold">{t.actions}</th>
+                </tr>
+              </thead>
+              <tbody className="block md:table-row-group">
+                {privacyModels.filter((model) => model.enabled).map((model) => {
+                  const connection = activeConnection(model.provider)
+                  const review = reviews?.find((item) => item.provider === model.provider && item.model === model.model)
+                  const status = reviews === null ? 'unavailable' : review?.status ?? 'unreviewed'
+                  return (
+                    <tr key={`${model.provider}:${model.model}`} className="mb-3 block rounded-lg border border-border bg-surface p-3 last:mb-0 md:mb-0 md:table-row md:rounded-none md:border-0 md:border-b md:border-border md:p-0">
+                      <th scope="row" className="block font-medium md:table-cell md:px-3 md:py-3 md:align-top">
+                        <span className="break-all">{model.displayName || model.model}</span>
+                        <span className="mt-1 block break-all text-xs text-muted-foreground">{model.provider} · {model.model}</span>
+                        {review ? (
+                          <details className="mt-2 text-xs font-normal text-muted-foreground">
+                            <summary className="cursor-pointer">{t.privacyScope}</summary>
+                            <div className="mt-1 flex flex-col gap-1">
+                              <span className="break-words">{t.privacyAccount}: {review.account}</span>
+                              <span className="break-words">{t.privacyEvidenceRef}: <span className="break-all">{review.evidenceReference}</span></span>
+                              {review.exceptions ? <span className="break-words">{t.privacyExceptionsRef}: <span className="break-all">{review.exceptions}</span></span> : null}
+                              {review.features ? <span className="break-words">{review.features}</span> : null}
+                              {review.endpoint || review.region ? <span className="break-words">{review.endpoint || ''}{review.endpoint && review.region ? ' · ' : ''}{review.region || ''}</span> : null}
+                              <span className="break-words">{t.privacyReviewer}: {review.reviewerName || review.reviewerEmail || `#${review.reviewerUserId}`}</span>
+                              <span className="break-words">{t.privacyReviewedAt}: {review.reviewedAt}</span>
+                            </div>
+                          </details>
+                        ) : null}
+                      </th>
+                      <td className="block py-1 md:table-cell md:px-3 md:py-3 md:align-top">
+                        {connection ? connection.name : t.privacyWorkspaceCredential}
+                        {connection ? <span className="mt-1 block"><Badge variant={providerStatusVariant(connection.status)}>{statusLabel(connection.status, t)}</Badge></span> : null}
+                      </td>
+                      <td className="block py-1 md:table-cell md:px-3 md:py-3 md:align-top">
+                        <Badge variant={privacyStatusVariant(status)}>{privacyStatusLabel(status, t)}</Badge>
+                      </td>
+                      <td className="block py-1 text-xs md:table-cell md:px-3 md:py-3 md:align-top">{review?.expiresAt ?? '—'}</td>
+                      <td className="block py-1 md:table-cell md:px-3 md:py-3 md:align-top">
+                        <Button type="button" variant="outline" size="sm" className="min-h-11" disabled={!csrf || reviews === null} onClick={() => openReview(model)}>{t.privacyReview}</Button>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
       <div className="mt-5">
         <h3 className="font-semibold">{t.providersTitle}</h3>
         <div className="mt-2 flex flex-wrap gap-2">
@@ -282,6 +432,39 @@ export function AIProvidersPanel({ workspaceId, csrf, onChanged }: { workspaceId
           <div className="flex flex-wrap justify-end gap-2">
             <Button type="button" variant="outline" className="min-h-11" onClick={() => setDialogOpen(false)}>{t.cancel}</Button>
             <Button type="button" className="min-h-11" disabled={saving || !csrf || !definition} onClick={() => void save()}>{t.saveProvider}</Button>
+          </div>
+        </div>
+      </Dialog>
+
+      <Dialog open={reviewTarget !== null} onClose={() => setReviewTarget(null)} title={t.privacyTitle} closeLabel={t.close} size="md">
+        <div className="flex flex-col gap-3">
+          <p className="text-sm">{t.privacyHelp}</p>
+          <p className="text-sm">{t.privacyRisk}</p>
+          {reviewTarget ? <p className="break-words text-sm font-medium">{reviewTarget.label}</p> : null}
+          <div>
+            <label htmlFor="privacy-account" className="block text-sm font-medium">{t.privacyAccount}</label>
+            <Input id="privacy-account" value={reviewForm.account} onChange={(event) => setReviewForm((current) => ({ ...current, account: event.target.value }))} className="mt-1 min-h-11 w-full" />
+          </div>
+          <div>
+            <label htmlFor="privacy-evidence" className="block text-sm font-medium">{t.privacyEvidence}</label>
+            <Input id="privacy-evidence" value={reviewForm.evidenceReference} onChange={(event) => setReviewForm((current) => ({ ...current, evidenceReference: event.target.value }))} className="mt-1 min-h-11 w-full" />
+          </div>
+          <div>
+            <label htmlFor="privacy-exceptions" className="block text-sm font-medium">{t.privacyExceptions}</label>
+            <Input id="privacy-exceptions" value={reviewForm.exceptions} onChange={(event) => setReviewForm((current) => ({ ...current, exceptions: event.target.value }))} className="mt-1 min-h-11 w-full" />
+          </div>
+          <label className="flex items-start gap-2 text-sm">
+            <input type="checkbox" checked={reviewForm.retainedContentExcluded} onChange={(event) => setReviewForm((current) => ({ ...current, retainedContentExcluded: event.target.checked }))} className="mt-1 h-4 w-4 shrink-0" />
+            <span>{t.privacyRetentionConfirm}</span>
+          </label>
+          <label className="flex items-start gap-2 text-sm">
+            <input type="checkbox" checked={reviewForm.trainingProhibited} onChange={(event) => setReviewForm((current) => ({ ...current, trainingProhibited: event.target.checked }))} className="mt-1 h-4 w-4 shrink-0" />
+            <span>{t.privacyTrainingConfirm}</span>
+          </label>
+          {error ? <Alert variant="destructive" role="alert"><span>{error}</span></Alert> : null}
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button type="button" variant="outline" className="min-h-11" onClick={() => setReviewTarget(null)}>{t.cancel}</Button>
+            <Button type="button" className="min-h-11" disabled={saving || !csrf || !reviewForm.retainedContentExcluded || !reviewForm.trainingProhibited || !reviewForm.account.trim() || !reviewForm.evidenceReference.trim()} onClick={() => void saveReview()}>{t.privacySave}</Button>
           </div>
         </div>
       </Dialog>
