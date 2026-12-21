@@ -1,0 +1,496 @@
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { buttonVariants } from './ui/button'
+import { FIELD_CLASS } from '../lib/app-form'
+import { goToLogin } from '../lib/auth-redirects'
+import { loadPurchaseContext, reviewPurchase, confirmPurchase, type PurchaseContext, type PurchaseDraft, type PurchaseReview } from '../server/purchase'
+import { loadConsumptionContext, reviewConsumption, confirmConsumption, type ConsumptionContext, type ConsumptionDraft, type ConsumptionReview } from '../server/consumption'
+import { loadCostLotContext, reviewCostLot, confirmCostLot, type CostLotContext, type CostLotDraft, type CostLotReview } from '../server/cost-lot'
+import { loadSaleContext, reviewSale, confirmSale, type SaleContext, type SaleDraft, type SaleReview } from '../server/sale'
+
+export type StockFlow = 'purchase' | 'consumption' | 'cost-lot' | 'sale' | 'sale-correction'
+
+type FlowProps = {
+  flow: StockFlow
+  saleId?: string
+  workspaceId: number
+  entryId: string
+  csrf: string
+  locale: string
+  basePath: string
+  financePath: string
+  onClose: () => void
+  onChanged: () => void
+}
+
+const newKey = () => globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`
+
+function ErrorAlert({ message, field, errorRef, locale }: { message: string | null; field?: string; errorRef: RefObject<HTMLDivElement | null>; locale?: string }) {
+  if (!message) return null
+  return <div ref={errorRef} tabIndex={-1} role="alert" autoFocus className="rounded-md border border-destructive bg-destructive/10 px-4 py-3 outline-none">
+    <p>{message}</p>
+    {field ? <p><a className="text-primary underline underline-offset-4" href={`#${field}`}>{locale === 'es' ? 'Ir al campo' : 'Go to field'}</a></p> : null}
+  </div>
+}
+
+function PanelShell({ title, children, onClose, closeLabel }: { title: string; children: ReactNode; onClose: () => void; closeLabel: string }) {
+  return <section className="mt-4 grid gap-4 rounded-md border border-border p-4" aria-label={title}>
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <h4 className="text-lg font-semibold">{title}</h4>
+      <button type="button" className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-fit' })} onClick={onClose}>{closeLabel}</button>
+    </div>
+    {children}
+  </section>
+}
+
+function PurchaseFlow({ workspaceId, entryId, csrf, locale, financePath, basePath, onClose, onChanged }: Omit<FlowProps, 'flow' | 'saleId'>) {
+  const es = locale === 'es'
+  const t = (en: string, spanish: string) => es ? spanish : en
+  const [loading, setLoading] = useState(true)
+  const [context, setContext] = useState<PurchaseContext | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [draft, setDraft] = useState<PurchaseDraft>({ supplierId: '', quantity: '', unitCost: '', currency: '', effectiveOn: '', reference: '', dueOn: '', accountId: '', categoryId: '', paymentMethod: '', reason: '' })
+  const [error, setError] = useState<string | null>(null)
+  const [errorField, setErrorField] = useState<string | undefined>()
+  const [review, setReview] = useState<PurchaseReview | null>(null)
+  const [stage, setStage] = useState<'edit' | 'review' | 'unknown' | 'success'>('edit')
+  const [busy, setBusy] = useState(false)
+  const [operationKey, setOperationKey] = useState('')
+  const [result, setResult] = useState<{ purchaseId: string; payableId: string; accountMovementId: string } | null>(null)
+  const errorRef = useRef<HTMLDivElement>(null)
+  useEffect(() => { if (error) errorRef.current?.focus() }, [error])
+
+  async function load() {
+    setLoading(true); setLoadError(null)
+    try {
+      const loaded = await loadPurchaseContext({ data: { workspaceId, entryId, locale: es ? 'es' : 'en' } })
+      if ('context' in loaded) setContext(loaded.context)
+      else if (loaded.status === 401) goToLogin(basePath)
+      else setLoadError(loaded.message)
+    } catch { setLoadError(t('Purchase details or required permissions are unavailable.', 'Los datos o permisos necesarios no están disponibles.')) }
+    finally { setLoading(false) }
+  }
+  useEffect(() => { void load() }, [])
+
+  const update = (key: keyof PurchaseDraft, value: string) => setDraft(current => ({ ...current, [key]: value }))
+  async function submitReview() {
+    if (busy) return
+    setError(null); setErrorField(undefined); setBusy(true)
+    try {
+      const outcome = await reviewPurchase({ data: { workspaceId, entryId, draft, locale: es ? 'es' : 'en' } })
+      if ('review' in outcome) { setReview(outcome.review); setStage('review'); return }
+      if (outcome.status === 401) { goToLogin(basePath); return }
+      setError(outcome.message); setErrorField(outcome.field)
+    } catch { setError(t('The purchase could not be reviewed. Try again.', 'No se pudo revisar la compra. Inténtalo de nuevo.')) }
+    finally { setBusy(false) }
+  }
+  async function submitConfirm() {
+    if (!review || busy) return
+    setError(null); setErrorField(undefined); setBusy(true)
+    const key = operationKey || newKey()
+    if (!operationKey) setOperationKey(key)
+    try {
+      const outcome = await confirmPurchase({ data: { workspaceId, entryId, csrf, draft, expectedRevision: review.expectedRevision, operationKey: key, locale: es ? 'es' : 'en' } })
+      if (outcome.status === 401) { goToLogin(basePath); return }
+      if (outcome.ok && outcome.purchaseId) { setResult({ purchaseId: outcome.purchaseId, payableId: outcome.payableId ?? '', accountMovementId: outcome.accountMovementId ?? '' }); setStage('success'); onChanged(); return }
+      if (outcome.unknown) { setStage('unknown'); setError(outcome.message ?? null); return }
+      setStage('edit'); setError(outcome.message ?? null); setErrorField(outcome.field)
+    } catch { setStage('unknown'); setError(t('The result is unknown. Retry the same request to avoid a duplicate.', 'Se desconoce el resultado. Reintenta la misma solicitud para evitar duplicados.')) }
+    finally { setBusy(false) }
+  }
+
+  if (loading) return <PanelShell title={t('Record purchase', 'Registrar compra')} onClose={onClose} closeLabel={t('Close', 'Cerrar')}><p>{t('Loading…', 'Cargando…')}</p></PanelShell>
+  if (loadError || !context) return <PanelShell title={t('Record purchase', 'Registrar compra')} onClose={onClose} closeLabel={t('Close', 'Cerrar')}>
+    <p role="alert">{loadError ?? t('Purchase details or required permissions are unavailable.', 'Los datos o permisos necesarios no están disponibles.')}</p>
+    <button type="button" value="purchase-edit" className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-fit' })} onClick={() => void load()}>{t('Retry', 'Reintentar')}</button>
+  </PanelShell>
+  if (stage === 'success' && result) return <PanelShell title={t('Purchase recorded', 'Compra registrada')} onClose={onClose} closeLabel={t('Close', 'Cerrar')}>
+    <p role="status">{t('The purchase and stock lot were recorded.', 'Se registraron la compra y el lote de existencias.')}</p>
+    <dl className="grid gap-3 break-words"><dt>{t('Quantity', 'Cantidad')}</dt><dd>{draft.quantity}</dd><dt>{t('Unit cost', 'Costo unitario')}</dt><dd>{draft.unitCost} {draft.currency}</dd></dl>
+    <ul className="grid gap-2">
+      {result.payableId ? <li><a className="text-primary underline underline-offset-4" href={`${financePath}/payables/${encodeURIComponent(result.payableId)}`}>{t('View supplier bill', 'Ver factura del proveedor')}</a></li> : null}
+      {result.accountMovementId && draft.accountId ? <li><a className="text-primary underline underline-offset-4" href={`${financePath}/accounts/${encodeURIComponent(draft.accountId)}#movement-${encodeURIComponent(result.accountMovementId)}`}>{t('View account movement', 'Ver movimiento de cuenta')}</a></li> : null}
+      <li><a className="text-primary underline underline-offset-4" href={basePath}>{t('View item and stock', 'Ver elemento y existencias')}</a></li>
+    </ul>
+  </PanelShell>
+  if (stage === 'unknown') return <PanelShell title={t('Purchase result unknown', 'Resultado de la compra desconocido')} onClose={onClose} closeLabel={t('Close', 'Cerrar')}>
+    <ErrorAlert message={error} errorRef={errorRef} />
+    <button type="button" value="purchase-confirm" disabled={busy} className={buttonVariants({ className: 'min-h-11 w-fit' })} onClick={() => void submitConfirm()}>{t('Retry same request', 'Reintentar la misma solicitud')}</button>
+  </PanelShell>
+  if (stage === 'review' && review) return <PanelShell title={t('Review purchase', 'Revisar compra')} onClose={onClose} closeLabel={t('Close', 'Cerrar')}>
+    <dl className="grid gap-3 break-words">{review.details.map(([label, value]) => <div key={label}><dt className="font-medium">{label}</dt><dd>{value || '—'}</dd></div>)}</dl>
+    <p>{review.note}</p>
+    <ErrorAlert message={error} errorRef={errorRef} />
+    <div className="flex flex-wrap gap-3">
+      <button type="button" value="purchase-confirm" disabled={busy} className={buttonVariants({ className: 'min-h-11 w-fit' })} onClick={() => void submitConfirm()}>{t('Confirm purchase', 'Confirmar compra')}</button>
+      <button type="button" value="purchase-edit" disabled={busy} className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-fit' })} onClick={() => { setError(null); setErrorField(undefined); setStage('edit') }}>{t('Edit draft', 'Editar borrador')}</button>
+    </div>
+  </PanelShell>
+  const workspacePath = basePath.split('?')[0].replace(/\/catalog$/, '')
+  const prerequisite = (kind: 'supplier' | 'category', canCreate: boolean) => {
+    const supplier = kind === 'supplier'
+    return <p>{supplier ? t('No active suppliers are available.', 'No hay proveedores activos disponibles.') : t('No active expense categories are available.', 'No hay categorías de gasto activas disponibles.')} {canCreate
+      ? <><a className="text-primary underline underline-offset-4" href={`${workspacePath}${supplier ? '/finance/suppliers/new' : '/settings/transactions/categories'}`} target="_blank" rel="noopener">{supplier ? t('Create a supplier', 'Crear proveedor') : t('Create an expense category', 'Crear categoría de gasto')}</a>. {t('Opens in a new tab. Return here and refresh the options to keep your draft.', 'Se abre en una pestaña nueva. Vuelve aquí y actualiza las opciones para conservar tu borrador.')}</>
+      : t('Ask someone with permission to create one, then refresh the options.', 'Pide a una persona con permiso que cree uno y después actualiza las opciones.')}</p>
+  }
+  return <PanelShell title={t('Record purchase', 'Registrar compra')} onClose={onClose} closeLabel={t('Close', 'Cerrar')}>
+    <p>{t('Enter a due date for credit, or select an account and payment method for immediate payment.', 'Introduce un vencimiento para crédito, o selecciona una cuenta y un método de pago inmediato.')}</p>
+    <ErrorAlert message={error} field={errorField} errorRef={errorRef} locale={locale} />
+    <form className="grid gap-4" noValidate onSubmit={(event) => { event.preventDefault(); void submitReview() }}>
+      {!context.suppliers.active.length ? prerequisite('supplier', context.suppliers.canCreate) : null}
+      <label className="grid min-w-0 gap-1 font-medium">{t('Supplier', 'Proveedor')}<select id="supplierId" name="supplierId" className={FIELD_CLASS} value={draft.supplierId} onChange={(event) => update('supplierId', event.target.value)}><option value="">{t('Select', 'Seleccionar')}</option>{draft.supplierId && !context.suppliers.active.some(item => item.id === draft.supplierId) ? <option value={draft.supplierId}>{t('Unavailable', 'No disponible')}: {draft.supplierId}</option> : null}{context.suppliers.active.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+      <label className="grid min-w-0 gap-1 font-medium">{t('Whole units', 'Unidades enteras')}<input id="quantity" name="quantity" type="number" min="1" step="1" required className={FIELD_CLASS} value={draft.quantity} onChange={(event) => update('quantity', event.target.value)} /></label>
+      <label className="grid min-w-0 gap-1 font-medium">{t('Unit cost', 'Costo unitario')}<input id="unitCost" name="unitCost" type="text" inputMode="decimal" required className={FIELD_CLASS} value={draft.unitCost} onChange={(event) => update('unitCost', event.target.value)} /></label>
+      <label className="grid min-w-0 gap-1 font-medium">{t('Currency', 'Moneda')}<select id="currency" name="currency" required className={FIELD_CLASS} value={draft.currency} onChange={(event) => update('currency', event.target.value)}><option value="">{t('Select', 'Seleccionar')}</option>{context.currencies.map(item => <option key={item.code} value={item.code}>{item.code} ({item.decimals})</option>)}</select></label>
+      <label className="grid min-w-0 gap-1 font-medium">{t('Purchase date', 'Fecha de compra')}<input id="effectiveOn" name="effectiveOn" type="date" required className={FIELD_CLASS} value={draft.effectiveOn} onChange={(event) => update('effectiveOn', event.target.value)} /></label>
+      <label className="grid min-w-0 gap-1 font-medium">{t('External support reference (optional)', 'Referencia externa de respaldo (opcional)')}<input id="reference" name="reference" type="text" className={FIELD_CLASS} value={draft.reference} onChange={(event) => update('reference', event.target.value)} /></label>
+      {!context.categories.active.length ? prerequisite('category', context.categories.canCreate) : null}
+      <label className="grid min-w-0 gap-1 font-medium">{t('Expense category', 'Categoría de gasto')}<select id="categoryId" name="categoryId" required className={FIELD_CLASS} value={draft.categoryId} onChange={(event) => update('categoryId', event.target.value)}><option value="">{t('Select', 'Seleccionar')}</option>{draft.categoryId && !context.categories.active.some(item => item.id === draft.categoryId) ? <option value={draft.categoryId}>{t('Unavailable', 'No disponible')}: {draft.categoryId}</option> : null}{context.categories.active.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+      <label className="grid min-w-0 gap-1 font-medium">{t('Credit due date', 'Vencimiento del crédito')}<input id="dueOn" name="dueOn" type="date" className={FIELD_CLASS} value={draft.dueOn} onChange={(event) => update('dueOn', event.target.value)} /></label>
+      <label className="grid min-w-0 gap-1 font-medium">{t('Immediate payment account', 'Cuenta para pago inmediato')}<select id="accountId" name="accountId" className={FIELD_CLASS} value={draft.accountId} onChange={(event) => update('accountId', event.target.value)}><option value="">{t('Select', 'Seleccionar')}</option>{draft.accountId && !context.accounts.some(item => item.id === draft.accountId) ? <option value={draft.accountId}>{t('Unavailable', 'No disponible')}: {draft.accountId}</option> : null}{context.accounts.map(item => <option key={item.id} value={item.id}>{item.name} ({item.currency})</option>)}</select></label>
+      <label className="grid min-w-0 gap-1 font-medium">{t('Immediate payment method', 'Método de pago inmediato')}<select id="paymentMethod" name="paymentMethod" className={FIELD_CLASS} value={draft.paymentMethod} onChange={(event) => update('paymentMethod', event.target.value)}><option value="">{t('Select', 'Seleccionar')}</option>{draft.paymentMethod && !context.methods.some(item => item.id === draft.paymentMethod) ? <option value={draft.paymentMethod}>{t('Unavailable', 'No disponible')}: {draft.paymentMethod}</option> : null}{context.methods.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+      <label className="grid min-w-0 gap-1 font-medium">{t('Reason (required for a backdated purchase)', 'Motivo (obligatorio para una compra con fecha anterior)')}<input id="reason" name="reason" type="text" className={FIELD_CLASS} value={draft.reason} onChange={(event) => update('reason', event.target.value)} /></label>
+      {!context.suppliers.active.length || !context.categories.active.length ? <button type="button" value="purchase-edit" className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-fit' })} onClick={() => void load()}>{t('Refresh options', 'Actualizar opciones')}</button> : null}
+      <button type="submit" value="purchase-review" disabled={busy} className={buttonVariants({ className: 'min-h-11 w-fit' })}>{t('Review purchase', 'Revisar compra')}</button>
+    </form>
+  </PanelShell>
+}
+
+function ConsumptionFlow({ workspaceId, entryId, csrf, locale, basePath, onClose, onChanged }: Omit<FlowProps, 'flow' | 'saleId' | 'financePath'>) {
+  const es = locale === 'es'
+  const t = (en: string, spanish: string) => es ? spanish : en
+  const [loading, setLoading] = useState(true)
+  const [context, setContext] = useState<ConsumptionContext | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [draft, setDraft] = useState<ConsumptionDraft>({ consumptionId: '', quantity: '', effectiveOn: '', reason: '', categoryId: '', classification: '' })
+  const [error, setError] = useState<string | null>(null)
+  const [review, setReview] = useState<ConsumptionReview | null>(null)
+  const [stage, setStage] = useState<'edit' | 'review' | 'unknown' | 'success'>('edit')
+  const [busy, setBusy] = useState(false)
+  const [operationKey, setOperationKey] = useState('')
+  const [successMessage, setSuccessMessage] = useState('')
+  const errorRef = useRef<HTMLDivElement>(null)
+  useEffect(() => { if (error) errorRef.current?.focus() }, [error])
+
+  async function load() {
+    setLoading(true); setLoadError(null)
+    try {
+      const loaded = await loadConsumptionContext({ data: { workspaceId, entryId, locale: es ? 'es' : 'en' } })
+      if ('context' in loaded) setContext(loaded.context)
+      else if (loaded.status === 401) goToLogin(basePath)
+      else setLoadError(loaded.message)
+    } catch { setLoadError(t('Required details or permissions are unavailable.', 'Los datos o permisos necesarios no están disponibles.')) }
+    finally { setLoading(false) }
+  }
+  useEffect(() => { void load() }, [])
+
+  const update = (key: keyof ConsumptionDraft, value: string) => setDraft(current => ({ ...current, [key]: value }))
+  async function submitReview() {
+    if (busy) return
+    setError(null); setBusy(true)
+    try {
+      const outcome = await reviewConsumption({ data: { workspaceId, entryId, csrf, draft, locale: es ? 'es' : 'en' } })
+      if ('review' in outcome) { setReview(outcome.review); setStage('review'); return }
+      if (outcome.status === 401) { goToLogin(basePath); return }
+      setError(outcome.message)
+    } catch { setError(t('Unable to preview FIFO costs. Your draft is preserved; try again.', 'No se pudieron previsualizar los costos FIFO. Tu borrador se conserva; inténtalo de nuevo.')) }
+    finally { setBusy(false) }
+  }
+  async function submitConfirm() {
+    if (!review || busy) return
+    setError(null); setBusy(true)
+    const key = operationKey || newKey()
+    if (!operationKey) setOperationKey(key)
+    try {
+      const outcome = await confirmConsumption({ data: { workspaceId, entryId, csrf, draft, expectedRevision: review.expectedRevision, operationKey: key, locale: es ? 'es' : 'en' } })
+      if (outcome.status === 401) { goToLogin(basePath); return }
+      if (outcome.ok) { setSuccessMessage(outcome.message ?? ''); setStage('success'); onChanged(); return }
+      if (outcome.unknown) { setStage('unknown'); setError(outcome.message ?? null); return }
+      setStage('edit'); setError(outcome.message ?? null)
+    } catch { setStage('unknown'); setError(t('The result is unknown. Retry the same request to avoid a duplicate.', 'Se desconoce el resultado. Reintenta la misma solicitud para evitar duplicados.')) }
+    finally { setBusy(false) }
+  }
+
+  if (loading) return <PanelShell title={t('Record or correct consumption', 'Registrar o corregir consumo')} onClose={onClose} closeLabel={t('Close', 'Cerrar')}><p>{t('Loading…', 'Cargando…')}</p></PanelShell>
+  if (loadError || !context) return <PanelShell title={t('Consumption unavailable', 'Consumo no disponible')} onClose={onClose} closeLabel={t('Close', 'Cerrar')}>
+    <p role="alert">{loadError ?? t('Required details or permissions are unavailable.', 'Los datos o permisos necesarios no están disponibles.')}</p>
+    <button type="button" value="consumption-edit" className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-fit' })} onClick={() => void load()}>{t('Retry with draft', 'Reintentar con borrador')}</button>
+  </PanelShell>
+  if (stage === 'success') return <PanelShell title={t('Stock consumption recorded', 'Consumo de existencias registrado')} onClose={onClose} closeLabel={t('Close', 'Cerrar')}><p role="status">{successMessage}</p></PanelShell>
+  if (stage === 'unknown') return <PanelShell title={t('Result unknown', 'Resultado desconocido')} onClose={onClose} closeLabel={t('Close', 'Cerrar')}>
+    <ErrorAlert message={error} errorRef={errorRef} />
+    <button type="button" value="consumption-confirm" disabled={busy} className={buttonVariants({ className: 'min-h-11 w-fit' })} onClick={() => void submitConfirm()}>{t('Retry same request', 'Reintentar la misma solicitud')}</button>
+  </PanelShell>
+  if (stage === 'review' && review) return <PanelShell title={t('Review consumption', 'Revisar consumo')} onClose={onClose} closeLabel={t('Close', 'Cerrar')}>
+    {review.original ? <section><h5 className="font-semibold">{t('Original consumption', 'Consumo original')}</h5><dl><dt>{t('Date', 'Fecha')}</dt><dd>{review.original.effectiveOn}</dd><dt>{t('Reason', 'Motivo')}</dt><dd>{review.original.reason}</dd></dl></section> : null}
+    <dl className="grid gap-3">{review.details.map(([label, value]) => <div key={label}><dt className="font-medium">{label}</dt><dd>{value}</dd></div>)}</dl>
+    <h5 className="font-semibold">{review.correction ? t('Original expense to reverse', 'Gasto original a revertir') : t('FIFO expense', 'Gasto FIFO')}</h5>
+    <ul className="grid gap-1">{review.amounts.map(line => <li key={line}>{line}</li>)}</ul>
+    <p>{review.note}</p>
+    <ErrorAlert message={error} errorRef={errorRef} />
+    <div className="flex flex-wrap gap-3">
+      <button type="button" value="consumption-confirm" disabled={busy} className={buttonVariants({ className: 'min-h-11 w-fit' })} onClick={() => void submitConfirm()}>{t('Confirm', 'Confirmar')}</button>
+      <button type="button" value="consumption-edit" disabled={busy} className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-fit' })} onClick={() => { setError(null); setStage('edit') }}>{t('Edit draft', 'Editar borrador')}</button>
+    </div>
+  </PanelShell>
+  return <PanelShell title={t('Record or correct consumption', 'Registrar o corregir consumo')} onClose={onClose} closeLabel={t('Close', 'Cerrar')}>
+    <p>{t('Available stock', 'Existencias disponibles')}: {context.stock.quantity} {context.stock.unit}</p>
+    <ErrorAlert message={error} errorRef={errorRef} />
+    <form className="grid gap-4" noValidate onSubmit={(event) => { event.preventDefault(); void submitReview() }}>
+      <label className="grid gap-1 font-medium">{t('Action', 'Acción')}<select className={FIELD_CLASS} name="consumptionId" value={draft.consumptionId} onChange={(event) => update('consumptionId', event.target.value)}><option value="">{t('Record consumption', 'Registrar consumo')}</option>{draft.consumptionId && !context.originals.some(item => String(item.id) === draft.consumptionId) ? <option value={draft.consumptionId}>{t('Unavailable consumption', 'Consumo no disponible')}</option> : null}{context.originals.map(item => <option key={item.id} value={String(item.id)}>{item.effectiveOn} — {item.quantity} {context.stock.unit} — {item.reason}</option>)}</select></label>
+      <p>{t('To correct a consumption, select it above. Corrections reverse the original consumption and its expense.', 'Para corregir un consumo, selecciónalo arriba. Las correcciones revierten el consumo original y su gasto.')}</p>
+      <label className="grid gap-1 font-medium">{t('Whole units (new consumption only)', 'Unidades enteras (solo para consumo nuevo)')}<input className={FIELD_CLASS} id="quantity" name="quantity" type="number" min="1" step="1" value={draft.quantity} onChange={(event) => update('quantity', event.target.value)} /></label>
+      <label className="grid gap-1 font-medium">{t('Effective date', 'Fecha efectiva')}<input className={FIELD_CLASS} id="effectiveOn" name="effectiveOn" type="date" required value={draft.effectiveOn} onChange={(event) => update('effectiveOn', event.target.value)} /></label>
+      <label className="grid gap-1 font-medium">{t('Reason', 'Motivo')}<input className={FIELD_CLASS} id="reason" name="reason" type="text" required maxLength={1000} value={draft.reason} onChange={(event) => update('reason', event.target.value)} /></label>
+      <label className="grid gap-1 font-medium">{t('Expense category (new consumption only)', 'Categoría de gasto (solo para consumo nuevo)')}<select className={FIELD_CLASS} id="categoryId" name="categoryId" value={draft.categoryId} onChange={(event) => update('categoryId', event.target.value)}><option value="">{t('Select', 'Seleccionar')}</option>{draft.categoryId && !context.categories.some(item => item.id === draft.categoryId) ? <option value={draft.categoryId}>{t('Unavailable category', 'Categoría no disponible')}</option> : null}{context.categories.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+      <label className="grid gap-1 font-medium">{t('Expense classification (new consumption only)', 'Clasificación del gasto (solo para consumo nuevo)')}<select className={FIELD_CLASS} name="classification" value={draft.classification} onChange={(event) => update('classification', event.target.value)}><option value="">{t('Select', 'Seleccionar')}</option><option value="fixed">{t('Fixed', 'Fijo')}</option><option value="variable">{t('Variable', 'Variable')}</option></select></label>
+      <button type="submit" value="consumption-review" disabled={busy} className={buttonVariants({ className: 'min-h-11 w-fit' })}>{t('Review', 'Revisar')}</button>
+    </form>
+  </PanelShell>
+}
+
+function CostLotFlow({ workspaceId, entryId, csrf, locale, basePath, onClose, onChanged }: Omit<FlowProps, 'flow' | 'saleId' | 'financePath'>) {
+  const es = locale === 'es'
+  const t = (en: string, spanish: string) => es ? spanish : en
+  const [loading, setLoading] = useState(true)
+  const [context, setContext] = useState<CostLotContext | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [draft, setDraft] = useState<CostLotDraft>({ lotId: '', quantity: '', unitCost: '', currency: '', acquiredOn: '', effectiveOn: '', reference: '', reason: '', evidenceFileId: '', attested: '', sources: {} })
+  const [error, setError] = useState<string | null>(null)
+  const [review, setReview] = useState<CostLotReview | null>(null)
+  const [stage, setStage] = useState<'edit' | 'review' | 'unknown' | 'success'>('edit')
+  const [busy, setBusy] = useState(false)
+  const [operationKey, setOperationKey] = useState('')
+  const errorRef = useRef<HTMLDivElement>(null)
+  useEffect(() => { if (error) errorRef.current?.focus() }, [error])
+
+  async function load() {
+    setLoading(true); setLoadError(null)
+    try {
+      const loaded = await loadCostLotContext({ data: { workspaceId, entryId, locale: es ? 'es' : 'en' } })
+      if ('context' in loaded) setContext(loaded.context)
+      else if (loaded.status === 401) goToLogin(basePath)
+      else setLoadError(loaded.message)
+    } catch { setLoadError(t('Unable to load stock costs. Try again.', 'No se pudieron cargar los costos. Inténtalo de nuevo.')) }
+    finally { setLoading(false) }
+  }
+  useEffect(() => { void load() }, [])
+
+  const update = (key: Exclude<keyof CostLotDraft, 'sources'>, value: string) => setDraft(current => ({ ...current, [key]: value }))
+  const updateSource = (name: string, value: string) => setDraft(current => ({ ...current, sources: { ...current.sources, [name]: value } }))
+  async function submitReview() {
+    if (busy) return
+    setError(null); setBusy(true)
+    try {
+      const outcome = await reviewCostLot({ data: { workspaceId, entryId, draft, locale: es ? 'es' : 'en' } })
+      if ('review' in outcome) { setReview(outcome.review); setStage('review'); return }
+      if (outcome.status === 401) { goToLogin(basePath); return }
+      setError(outcome.message)
+    } catch { setError(t('The details could not be recorded. Review the fields and try again.', 'No se pudieron registrar los datos. Revisa los campos y vuelve a intentarlo.')) }
+    finally { setBusy(false) }
+  }
+  async function submitConfirm() {
+    if (!review || busy) return
+    setError(null); setBusy(true)
+    const key = operationKey || newKey()
+    if (!operationKey) setOperationKey(key)
+    try {
+      const outcome = await confirmCostLot({ data: { workspaceId, entryId, csrf, draft, expectedRevision: review.expectedRevision, operationKey: key, locale: es ? 'es' : 'en' } })
+      if (outcome.status === 401) { goToLogin(basePath); return }
+      if (outcome.ok) { setStage('success'); onChanged(); return }
+      if (outcome.unknown) { setStage('unknown'); setError(outcome.message ?? null); return }
+      setStage('edit'); setError(outcome.message ?? null)
+    } catch { setStage('unknown'); setError(t('The result is unknown. Retry the same request to avoid a duplicate.', 'Se desconoce el resultado. Reintenta la misma solicitud para evitar duplicados.')) }
+    finally { setBusy(false) }
+  }
+
+  if (loading) return <PanelShell title={t('Stock costs', 'Costos de existencias')} onClose={onClose} closeLabel={t('Close', 'Cerrar')}><p>{t('Loading…', 'Cargando…')}</p></PanelShell>
+  if (loadError || !context) return <PanelShell title={t('Stock costs unavailable', 'Costos de existencias no disponibles')} onClose={onClose} closeLabel={t('Close', 'Cerrar')}>
+    <p role="alert">{loadError ?? t('Unable to load stock costs. Try again.', 'No se pudieron cargar los costos. Inténtalo de nuevo.')}</p>
+    <button type="button" value="cost-lot-edit" className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-fit' })} onClick={() => void load()}>{t('Retry with draft', 'Reintentar con borrador')}</button>
+  </PanelShell>
+  if (stage === 'success') return <PanelShell title={t('Stock cost recorded', 'Costo de existencias registrado')} onClose={onClose} closeLabel={t('Close', 'Cerrar')}><p role="status">{t('The stock cost was recorded.', 'Se registró el costo de existencias.')}</p></PanelShell>
+  if (stage === 'unknown') return <PanelShell title={t('Result unknown', 'Resultado desconocido')} onClose={onClose} closeLabel={t('Close', 'Cerrar')}>
+    <ErrorAlert message={error} errorRef={errorRef} />
+    <button type="button" value="cost-lot-confirm" disabled={busy} className={buttonVariants({ className: 'min-h-11 w-fit' })} onClick={() => void submitConfirm()}>{t('Retry same request', 'Reintentar la misma solicitud')}</button>
+  </PanelShell>
+  if (stage === 'review' && review) return <PanelShell title={t('Review stock cost', 'Revisar costo de existencias')} onClose={onClose} closeLabel={t('Close', 'Cerrar')}>
+    {review.original ? <><h5 className="font-semibold">{t('Current lot', 'Lote actual')}</h5><dl className="grid gap-2 break-words">{review.original.entries.map(([label, value]) => <div key={label}><dt className="font-medium">{label}</dt><dd>{value}</dd></div>)}</dl><h5 className="font-semibold">{t('Proposed correction', 'Corrección propuesta')}</h5></> : null}
+    <dl className="grid gap-2 break-words">{review.details.map(([label, value]) => <div key={label}><dt className="font-medium">{label}</dt><dd>{value || '—'}</dd></div>)}</dl>
+    <h5 className="font-semibold">{t('Source allocations', 'Asignaciones de origen')}</h5>
+    <ul className="grid gap-2">{review.sourceDetails.map(line => <li key={line}>{line}</li>)}</ul>
+    <p>{review.attestedText}</p>
+    <ErrorAlert message={error} errorRef={errorRef} />
+    <div className="flex flex-wrap gap-3">
+      <button type="button" value="cost-lot-confirm" disabled={busy} className={buttonVariants({ className: 'min-h-11 w-fit' })} onClick={() => void submitConfirm()}>{t('Confirm', 'Confirmar')}</button>
+      <button type="button" value="cost-lot-edit" disabled={busy} className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-fit' })} onClick={() => { setError(null); setStage('edit') }}>{t('Edit draft', 'Editar borrador')}</button>
+    </div>
+  </PanelShell>
+  const evidenceStatus = (available: boolean | undefined) => available === true ? t('Evidence available', 'Respaldo disponible') : available === false ? t('Evidence unavailable', 'Respaldo no disponible') : t('No evidence', 'Sin respaldo')
+  const sources = context.sources ?? []
+  const missingSources = Object.entries(draft.sources).filter(([name, amount]) => /^source-\d+$/.test(name) && amount !== '' && amount !== '0' && !sources.some(source => `source-${source.movementId}` === name))
+  const evidenceControl = context.filesAvailable
+    ? <p><label className="grid gap-1 font-medium">{t('Existing evidence file (optional)', 'Archivo existente de respaldo (opcional)')}<select className={FIELD_CLASS} name="evidenceFileId" value={draft.evidenceFileId} onChange={(event) => update('evidenceFileId', event.target.value)}><option value="">{t('None', 'Ninguno')}</option>{draft.evidenceFileId && !context.files.some(file => file.id === draft.evidenceFileId) ? <option value={draft.evidenceFileId}>{t('Unavailable file', 'Archivo no disponible')}: {draft.evidenceFileId}</option> : null}{context.files.map(file => <option key={file.id} value={file.id}>{file.name} ({file.id})</option>)}</select></label></p>
+    : draft.evidenceFileId ? <p role="alert">{t('The selected evidence file cannot be checked right now. Remove it or retry later.', 'No se puede comprobar el archivo de respaldo seleccionado. Elimínalo o vuelve a intentarlo más tarde.')}</p> : null
+  return <PanelShell title={t('Stock costs', 'Costos de existencias')} onClose={onClose} closeLabel={t('Close', 'Cerrar')}>
+    <p>{t('Uncosted units', 'Unidades sin costo')}: {context.uncostedQuantity} {context.stock.unit}</p>
+    <p>{t('Correct only an unconsumed lot. Corrections do not change stock quantity. Lots marked source unresolved have no verified source; past consumption remains unresolved.', 'Corrige solo un lote no consumido. Las correcciones no cambian las existencias. Los lotes con origen sin resolver no tienen origen verificado; el consumo pasado sigue sin resolver.')}</p>
+    <ErrorAlert message={error} errorRef={errorRef} />
+    <form className="grid gap-4" noValidate onSubmit={(event) => { event.preventDefault(); void submitReview() }}>
+      <label className="grid gap-1 font-medium">{t('Action', 'Acción')}<select className={FIELD_CLASS} name="lotId" value={draft.lotId} onChange={(event) => update('lotId', event.target.value)}><option value="">{t('Record uncosted units', 'Registrar unidades sin costo')}</option>{draft.lotId && !context.lots.some(lot => String(lot.id) === draft.lotId) ? <option value={draft.lotId}>{t('Unavailable lot', 'Lote no disponible')}: {draft.lotId}</option> : null}{context.lots.map(lot => <option key={lot.id} value={String(lot.id)}>{lot.acquiredOn} — {lot.quantity} {context.stock.unit} — {lot.reference} — {evidenceStatus(lot.evidenceAvailable)}{!lot.sources?.length ? ` — ${t('Source unresolved', 'Origen sin resolver')}` : ''}</option>)}</select></label>
+      <label className="grid gap-1 font-medium">{t('Whole units', 'Unidades enteras')}<input className={FIELD_CLASS} name="quantity" type="number" min="1" step="1" value={draft.quantity} onChange={(event) => update('quantity', event.target.value)} /></label>
+      <label className="grid gap-1 font-medium">{t('Unit cost', 'Costo unitario')}<input className={FIELD_CLASS} name="unitCost" type="text" inputMode="decimal" value={draft.unitCost} onChange={(event) => update('unitCost', event.target.value)} /></label>
+      <label className="grid gap-1 font-medium">{t('Currency code', 'Código de moneda')}<input className={FIELD_CLASS} name="currency" type="text" value={draft.currency} onChange={(event) => update('currency', event.target.value)} /></label>
+      <label className="grid gap-1 font-medium">{t('Acquisition date', 'Fecha de adquisición')}<input className={FIELD_CLASS} name="acquiredOn" type="date" value={draft.acquiredOn} onChange={(event) => update('acquiredOn', event.target.value)} /></label>
+      <label className="grid gap-1 font-medium">{t('Correction effective date (required for corrections)', 'Fecha efectiva de corrección (obligatoria para correcciones)')}<input className={FIELD_CLASS} name="effectiveOn" type="date" value={draft.effectiveOn} onChange={(event) => update('effectiveOn', event.target.value)} /></label>
+      <label className="grid gap-1 font-medium">{t('Reference', 'Referencia')}<input className={FIELD_CLASS} name="reference" type="text" value={draft.reference} onChange={(event) => update('reference', event.target.value)} /></label>
+      <label className="grid gap-1 font-medium">{t('Reason', 'Motivo')}<input className={FIELD_CLASS} name="reason" type="text" value={draft.reason} onChange={(event) => update('reason', event.target.value)} /></label>
+      {evidenceControl}
+      {!context.filesAvailable && draft.evidenceFileId ? <label className="grid gap-1 font-medium">{t('Evidence', 'Respaldo')}<select className={FIELD_CLASS} name="evidenceFileId" value={draft.evidenceFileId} onChange={(event) => update('evidenceFileId', event.target.value)}><option value={draft.evidenceFileId}>{draft.evidenceFileId}</option><option value="">{t('Remove evidence', 'Eliminar respaldo')}</option></select></label> : null}
+      <fieldset className="grid gap-3"><legend className="text-lg font-semibold">{t('Source movements', 'Movimientos de origen')}</legend>
+        <p>{t('Allocate the lot quantity among source movements. For corrections, the current lot’s allocation is also available.', 'Asigna la cantidad del lote entre movimientos de origen. Para correcciones, también está disponible la asignación del lote actual.')}</p>
+        {sources.length ? sources.map(source => {
+          const name = `source-${source.movementId}`
+          return <div key={name} className="grid gap-2 rounded-md border border-border-strong p-4">
+            <p id={`${name}-description`}>{source.effectiveOn} — {source.kind} — {source.reason}. {t('Movement', 'Movimiento')} {source.movementId}: {source.quantity} {context.stock.unit}; {t('unallocated', 'sin asignar')}: {source.availableQuantity}</p>
+            <label className="grid gap-1 font-medium">{t('Quantity from movement', 'Cantidad del movimiento')} {source.movementId}<input className={FIELD_CLASS} name={name} aria-describedby={`${name}-description`} type="number" min="0" step="1" inputMode="numeric" value={draft.sources[name] ?? ''} onChange={(event) => updateSource(name, event.target.value)} /></label>
+          </div>
+        }) : <p>{t('No source movements available.', 'No hay movimientos de origen disponibles.')}</p>}
+        {missingSources.map(([name, amount]) => <p key={name} role="alert">{t('Movement no longer available', 'Movimiento ya no disponible')}: {name.slice(7)} <label>{t('Quantity from unavailable movement', 'Cantidad del movimiento no disponible')} {name.slice(7)} <input className={FIELD_CLASS} type="number" min="0" step="1" name={name} value={amount} onChange={(event) => updateSource(name, event.target.value)} /></label></p>)}
+      </fieldset>
+      <label className="flex min-h-11 items-center gap-2"><input name="attested" type="checkbox" value="yes" checked={draft.attested === 'yes'} onChange={(event) => update('attested', event.target.checked ? 'yes' : '')} /> {t('I attest that these details are accurate.', 'Declaro que estos datos son correctos.')}</label>
+      <button type="submit" value="cost-lot-review" disabled={busy} className={buttonVariants({ className: 'min-h-11 w-fit' })}>{t('Review', 'Revisar')}</button>
+    </form>
+  </PanelShell>
+}
+
+function SaleFlow({ workspaceId, entryId, csrf, locale, basePath, financePath, saleId, correction, onClose, onChanged }: Omit<FlowProps, 'flow'> & { correction: boolean }) {
+  const es = locale === 'es'
+  const t = (en: string, spanish: string) => es ? spanish : en
+  const [loading, setLoading] = useState(true)
+  const [context, setContext] = useState<SaleContext | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [draft, setDraft] = useState<SaleDraft>({ priceId: '', quantity: '', agreedPrice: '', currency: '', effectiveOn: '', reason: '', saleId: saleId ?? '', recordReceipt: false, accountId: '', paymentMethod: '', supportReference: '' })
+  const [error, setError] = useState<string | null>(null)
+  const [errorField, setErrorField] = useState<string | undefined>()
+  const [review, setReview] = useState<SaleReview | null>(null)
+  const [stage, setStage] = useState<'edit' | 'review' | 'unknown' | 'success'>('edit')
+  const [busy, setBusy] = useState(false)
+  const [operationKey, setOperationKey] = useState('')
+  const [confirmed, setConfirmed] = useState<{ id: string; movementId: string; receipt: { accountId: string; movementId: string } | null } | null>(null)
+  const errorRef = useRef<HTMLDivElement>(null)
+  useEffect(() => { if (error) errorRef.current?.focus() }, [error])
+
+  async function load() {
+    setLoading(true); setLoadError(null)
+    try {
+      const loaded = await loadSaleContext({ data: { workspaceId, entryId, saleId: saleId ?? '', correction, locale: es ? 'es' : 'en' } })
+      if ('context' in loaded) {
+        setContext(loaded.context)
+        if (!correction) {
+          const selected = loaded.context.item.prices[0]
+          setDraft(current => ({ ...current, priceId: current.priceId || selected?.id || '', agreedPrice: current.agreedPrice || selected?.amount || '', currency: selected?.currency || '' }))
+        }
+      } else if (loaded.status === 401) goToLogin(basePath)
+      else setLoadError(loaded.message)
+    } catch { setLoadError(t('Required details or permissions are unavailable.', 'Los datos o permisos necesarios no están disponibles.')) }
+    finally { setLoading(false) }
+  }
+  useEffect(() => { void load() }, [])
+
+  const update = <K extends keyof SaleDraft>(key: K, value: SaleDraft[K]) => setDraft(current => ({ ...current, [key]: value }))
+  async function submitReview() {
+    if (busy) return
+    setError(null); setErrorField(undefined); setBusy(true)
+    try {
+      const outcome = await reviewSale({ data: { workspaceId, entryId, correction, draft, csrf, locale: es ? 'es' : 'en' } })
+      if ('review' in outcome) { setReview(outcome.review); setStage('review'); return }
+      if (outcome.status === 401) { goToLogin(basePath); return }
+      setError(outcome.message); setErrorField(outcome.field)
+    } catch { setError(t('Could not load authorized cost and margin. Review the current details and try again.', 'No se pudieron cargar el costo y el margen autorizados. Revisa los datos actuales e inténtalo de nuevo.')) }
+    finally { setBusy(false) }
+  }
+  async function submitConfirm() {
+    if (!review || busy) return
+    setError(null); setErrorField(undefined); setBusy(true)
+    const key = operationKey || newKey()
+    if (!operationKey) setOperationKey(key)
+    try {
+      const outcome = await confirmSale({ data: { workspaceId, entryId, correction, saleId: saleId ?? '', csrf, draft, meta: review.meta, operationKey: key, locale: es ? 'es' : 'en' } })
+      if (outcome.status === 401) { goToLogin(basePath); return }
+      if (outcome.ok && outcome.sale) { setConfirmed(outcome.sale); setStage('success'); onChanged(); return }
+      if (outcome.unknown) { setStage('unknown'); setError(outcome.message ?? null); return }
+      setStage('edit'); setError(outcome.message ?? null); setErrorField(outcome.field)
+    } catch { setStage('unknown'); setError(t('The result is unknown. Retry the same request to avoid a duplicate.', 'Se desconoce el resultado. Reintenta la misma solicitud para evitar duplicados.')) }
+    finally { setBusy(false) }
+  }
+
+  const title = correction ? t('Cancel sale', 'Cancelar venta') : t('Record sale', 'Registrar venta')
+  if (loading) return <PanelShell title={title} onClose={onClose} closeLabel={t('Close', 'Cerrar')}><p>{t('Loading…', 'Cargando…')}</p></PanelShell>
+  if (loadError || !context) return <PanelShell title={t('Sale unavailable', 'Venta no disponible')} onClose={onClose} closeLabel={t('Close', 'Cerrar')}>
+    <p role="alert">{loadError ?? t('Required details or permissions are unavailable.', 'Los datos o permisos necesarios no están disponibles.')}</p>
+    <button type="button" value={correction ? 'sale-correction-edit' : 'sale-edit'} className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-fit' })} onClick={() => void load()}>{t('Retry', 'Reintentar')}</button>
+  </PanelShell>
+  if (stage === 'success' && confirmed) {
+    const status = correction
+      ? t('Sale canceled with a compensating stock and cost movement. Original history is retained.', 'La venta se canceló con un movimiento compensatorio de existencias y costo. Se conserva el historial original.')
+      : confirmed.receipt
+        ? t('Sale and immediate receipt recorded. Stock was reduced and FIFO cost recognized. The account receipt is not bank settlement evidence.', 'Se registraron la venta y el recibo inmediato. Se redujeron las existencias y se reconoció el costo FIFO. El recibo en la cuenta no es prueba de liquidación bancaria.')
+        : t('Sale recorded without a receipt. No payment was recorded.', 'Se registró la venta sin recibo. No se registró ningún pago.')
+    return <PanelShell title={t('Sale recorded', 'Venta registrada')} onClose={onClose} closeLabel={t('Close', 'Cerrar')}>
+      <p role="status">{status}</p>
+      <ul className="grid gap-2">
+        <li><a className="text-primary underline underline-offset-4" href={`${basePath}#sale-${encodeURIComponent(confirmed.id)}`}>{t('View sale', 'Ver venta')}</a></li>
+        <li><a className="text-primary underline underline-offset-4" href={`${basePath}#movement-${encodeURIComponent(confirmed.movementId)}`}>{t('View stock movement', 'Ver movimiento de existencias')}</a></li>
+        {confirmed.receipt ? <li><a className="text-primary underline underline-offset-4" href={`${financePath}/accounts/${encodeURIComponent(confirmed.receipt.accountId)}#movement-${encodeURIComponent(confirmed.receipt.movementId)}`}>{correction ? t('View account reversal', 'Ver reversión de cuenta') : t('View account receipt', 'Ver recibo de cuenta')}</a></li> : null}
+      </ul>
+    </PanelShell>
+  }
+  if (stage === 'unknown') return <PanelShell title={t('Result unknown', 'Resultado desconocido')} onClose={onClose} closeLabel={t('Close', 'Cerrar')}>
+    <ErrorAlert message={error} errorRef={errorRef} />
+    <button type="button" value={correction ? 'sale-correction-confirm' : 'sale-confirm'} disabled={busy} className={buttonVariants({ className: 'min-h-11 w-fit' })} onClick={() => void submitConfirm()}>{t('Retry same request', 'Reintentar la misma solicitud')}</button>
+  </PanelShell>
+  if (stage === 'review' && review) return <PanelShell title={correction ? t('Review cancellation', 'Revisar cancelación') : t('Review sale', 'Revisar venta')} onClose={onClose} closeLabel={t('Close', 'Cerrar')}>
+    <dl className="grid gap-3 break-words">{review.details.map(([label, value]) => <div key={label}><dt className="font-medium">{label}</dt><dd>{value}</dd></div>)}</dl>
+    <p>{review.note}</p>
+    <ErrorAlert message={error} errorRef={errorRef} />
+    <div className="flex flex-wrap gap-3">
+      <button type="button" value={correction ? 'sale-correction-confirm' : 'sale-confirm'} disabled={busy} className={buttonVariants({ className: 'min-h-11 w-fit' })} onClick={() => void submitConfirm()}>{t('Confirm', 'Confirmar')}</button>
+      <button type="button" value={correction ? 'sale-correction-edit' : 'sale-edit'} disabled={busy} className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-fit' })} onClick={() => { setError(null); setErrorField(undefined); setStage('edit') }}>{t('Edit draft', 'Editar borrador')}</button>
+    </div>
+  </PanelShell>
+  const current = context.stock
+  const canReceipt = !correction && context.history.canReceipt === true
+  const receiptSelected = draft.recordReceipt
+  const prices = context.item.prices.map(price => <option key={price.id} value={price.id}>{price.variant} — {price.amount ?? t('Manual price', 'Precio manual')} {price.currency}</option>)
+  return <PanelShell title={title} onClose={onClose} closeLabel={t('Close', 'Cerrar')}>
+    <ErrorAlert message={error} field={errorField} errorRef={errorRef} locale={locale} />
+    <p>{t('Current quantity', 'Cantidad actual')}: {current.quantity} {current.unit}</p>
+    {correction && context.original ? <p>{t('Original sale', 'Venta original')}: {context.original.quantity} {current.unit} — {context.original.effectiveOn}</p> : <p>{t('The listed price is a starting value. Enter the agreed price. Unpaid sales do not create a receipt.', 'El precio de catálogo es un valor inicial. Introduce el precio acordado. Las ventas sin cobro no crean recibo.')}</p>}
+    {!correction && !canReceipt ? <p role="status">{t('Immediate receipt is unavailable for your permissions or workspace setup. You can still record an unpaid sale.', 'El recibo inmediato no está disponible por tus permisos o la configuración del espacio. Aún puedes registrar una venta sin cobro.')}</p> : null}
+    <form className="grid gap-4" noValidate onSubmit={(event) => { event.preventDefault(); void submitReview() }}>
+      {correction ? null : <>
+        <label className="grid min-w-0 gap-1 font-medium">{t('Catalog price', 'Precio de catálogo')}<select id="priceId" name="priceId" required className={FIELD_CLASS} value={draft.priceId} onChange={(event) => update('priceId', event.target.value)}>{prices}</select></label>
+        <label className="grid min-w-0 gap-1 font-medium">{t('Whole units', 'Unidades enteras')}<input className={FIELD_CLASS} id="quantity" name="quantity" type="number" required min="1" step="1" value={draft.quantity} onChange={(event) => update('quantity', event.target.value)} /></label>
+        <label className="grid min-w-0 gap-1 font-medium">{t('Agreed unit price', 'Precio unitario acordado')}<input className={FIELD_CLASS} id="agreedPrice" name="agreedPrice" type="text" required inputMode="decimal" value={draft.agreedPrice} onChange={(event) => update('agreedPrice', event.target.value)} /></label>
+        <p>{t('Only owners and admins can change a fixed price, and a reason is required.', 'Solo los propietarios y administradores pueden cambiar un precio fijo y deben indicar un motivo.')}</p>
+      </>}
+      <label className="grid min-w-0 gap-1 font-medium">{t('Effective date', 'Fecha efectiva')}<input className={FIELD_CLASS} id="effectiveOn" name="effectiveOn" type="date" required value={draft.effectiveOn} onChange={(event) => update('effectiveOn', event.target.value)} /></label>
+      <label className="grid min-w-0 gap-1 font-medium">{correction ? t('Reason', 'Motivo') : t('Reason for a backdated sale or fixed-price override', 'Motivo de venta con fecha anterior o cambio de precio fijo')}<input className={FIELD_CLASS} id="reason" name="reason" type="text" maxLength={1000} required={correction} value={draft.reason} onChange={(event) => update('reason', event.target.value)} /></label>
+      {canReceipt ? <fieldset className="grid gap-3"><legend className="font-semibold">{t('Payment', 'Pago')}</legend>
+        <label className="flex min-h-11 items-center gap-2"><input type="checkbox" name="recordReceipt" value="1" checked={receiptSelected} onChange={(event) => update('recordReceipt', event.target.checked)} /> {t('Record immediate receipt', 'Registrar recibo inmediato')}</label>
+        <p>{t('Leave unchecked to record an unpaid sale. No receipt is created for an unpaid sale.', 'Déjalo desmarcado para registrar una venta sin cobro. No se crea ningún recibo para una venta sin cobro.')}</p>
+        {context.accounts.length ? <label className="grid min-w-0 gap-1 font-medium">{t('Receipt account', 'Cuenta de recibo')}<select id="accountId" name="accountId" className={FIELD_CLASS} value={draft.accountId} onChange={(event) => update('accountId', event.target.value)}><option value="">{t('Select', 'Seleccionar')}</option>{draft.accountId && !context.accounts.some(item => item.id === draft.accountId) ? <option value={draft.accountId}>{t('Unavailable', 'No disponible')}: {draft.accountId}</option> : null}{context.accounts.map(account => <option key={account.id} value={account.id}>{account.name} ({account.currency})</option>)}</select></label> : <p>{t('No active accounts are available.', 'No hay cuentas activas disponibles.')}{context.canCreateAccount ? <> <a className="text-primary underline underline-offset-4" href={`${basePath.split('?')[0].replace(/\/catalog$/, '')}/finance/accounts/new`} target="_blank" rel="noopener">{t('Create a receipt account', 'Crear cuenta de recibo')}</a>. {t('Opens in a new tab. Return and refresh the options to keep your draft.', 'Se abre en una pestaña nueva. Vuelve y actualiza las opciones para conservar el borrador.')}</> : <> {t('Ask someone with permission to create one, then refresh the options.', 'Pide a una persona con permiso que cree una y actualiza las opciones.')}</>}</p>}
+        {context.methods.length ? <label className="grid min-w-0 gap-1 font-medium">{t('Payment method', 'Método de pago')}<select id="paymentMethod" name="paymentMethod" className={FIELD_CLASS} value={draft.paymentMethod} onChange={(event) => update('paymentMethod', event.target.value)}><option value="">{t('Select', 'Seleccionar')}</option>{draft.paymentMethod && !context.methods.some(item => item.id === draft.paymentMethod) ? <option value={draft.paymentMethod}>{t('Unavailable', 'No disponible')}: {draft.paymentMethod}</option> : null}{context.methods.map(method => <option key={method.id} value={method.id}>{method.name}</option>)}</select></label> : <p>{t('No enabled payment methods are available.', 'No hay métodos de pago habilitados disponibles.')}</p>}
+        <label className="grid min-w-0 gap-1 font-medium">{t('Support reference (optional)', 'Referencia de respaldo (opcional)')}<input className={FIELD_CLASS} id="supportReference" name="supportReference" type="text" maxLength={1000} value={draft.supportReference} onChange={(event) => update('supportReference', event.target.value)} /></label>
+      </fieldset> : null}
+      <button type="submit" value={correction ? 'sale-correction-review' : 'sale-review'} disabled={busy} className={buttonVariants({ className: 'min-h-11 w-fit' })}>{t('Review', 'Revisar')}</button>
+    </form>
+  </PanelShell>
+}
+
+export function CatalogStockFlow(props: FlowProps) {
+  if (props.flow === 'purchase') return <PurchaseFlow workspaceId={props.workspaceId} entryId={props.entryId} csrf={props.csrf} locale={props.locale} basePath={props.basePath} financePath={props.financePath} onClose={props.onClose} onChanged={props.onChanged} />
+  if (props.flow === 'consumption') return <ConsumptionFlow workspaceId={props.workspaceId} entryId={props.entryId} csrf={props.csrf} locale={props.locale} basePath={props.basePath} onClose={props.onClose} onChanged={props.onChanged} />
+  if (props.flow === 'cost-lot') return <CostLotFlow workspaceId={props.workspaceId} entryId={props.entryId} csrf={props.csrf} locale={props.locale} basePath={props.basePath} onClose={props.onClose} onChanged={props.onChanged} />
+  return <SaleFlow workspaceId={props.workspaceId} entryId={props.entryId} csrf={props.csrf} locale={props.locale} basePath={props.basePath} financePath={props.financePath} saleId={props.saleId} correction={props.flow === 'sale-correction'} onClose={props.onClose} onChanged={props.onChanged} />
+}

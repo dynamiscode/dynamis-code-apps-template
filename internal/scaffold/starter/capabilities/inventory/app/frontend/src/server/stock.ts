@@ -1,7 +1,9 @@
 import { createServerFn } from '@tanstack/react-start'
-import { fetchAuthed } from './private-ui'
+import { fetchAuthed, mutateAuthed } from './private-ui'
 import { sessionMiddleware } from './middleware'
-import type { CurrencySettingsContext, ExpenseCategoriesContext } from './private-ui-types'
+import { clearSessionCookies } from './session'
+import { validDate } from './stock-shared'
+import type { CurrencySettingsContext, ExpenseCategoriesContext, MutationOutcome } from './private-ui-types'
 
 export type StockView = {
   canEnable: boolean
@@ -67,4 +69,64 @@ export const loadStock = createServerFn({ method: 'GET' }).middleware([sessionMi
       if (sales?.ok) view.saleHistory = await sales.json()
     }
     return view
+  })
+
+export const enableStock = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
+  .validator((input: { workspaceId: number; entryId: string; csrf: string; unit: string; quantity: number; threshold: number | null; effectiveOn: string; operationKey: string }) => input)
+  .handler(async ({ data, context }): Promise<MutationOutcome<{ revision?: number }>> => {
+    if (!Number.isSafeInteger(data.workspaceId) || data.workspaceId < 1 || !data.entryId || !data.unit.trim() || !Number.isSafeInteger(data.quantity) || data.quantity < 0
+      || (data.threshold !== null && (!Number.isSafeInteger(data.threshold) || data.threshold < 0)) || !validDate(data.effectiveOn) || !data.operationKey) {
+      return { status: 422, result: null, problem: null }
+    }
+    try {
+      return await mutateAuthed<{ revision?: number }>(context, {
+        path: `/_internal/ui/v1/workspaces/${data.workspaceId}/catalog/${encodeURIComponent(data.entryId)}/stock/enable`,
+        csrf: data.csrf,
+        body: { unit: data.unit, quantity: data.quantity, threshold: data.threshold, effectiveOn: data.effectiveOn, operationKey: data.operationKey },
+      }, { onUnauthorized: () => clearSessionCookies() })
+    } catch {
+      return { status: 503, result: null, problem: null }
+    }
+  })
+
+export type StockAdjustmentReview =
+  | { status: 200; review: { current: number; unit: string; quantity: number; resulting: number; effectiveOn: string; reason: string; revision: number } }
+  | { status: number }
+
+export const reviewStockAdjustment = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
+  .validator((input: { workspaceId: number; entryId: string; quantity: number; effectiveOn: string; reason: string }) => input)
+  .handler(async ({ data, context }): Promise<StockAdjustmentReview> => {
+    if (!Number.isSafeInteger(data.workspaceId) || data.workspaceId < 1 || !data.entryId || !Number.isSafeInteger(data.quantity) || data.quantity === 0 || !validDate(data.effectiveOn) || !data.reason.trim()) {
+      return { status: 422 }
+    }
+    try {
+      const response = await fetchAuthed(context, { path: `/_internal/ui/v1/workspaces/${data.workspaceId}/catalog/${encodeURIComponent(data.entryId)}/stock`, method: 'GET' })
+      if (response.status === 401) { clearSessionCookies(); return { status: 401 } }
+      if (!response.ok) return { status: response.status === 403 ? 403 : 503 }
+      const view: StockView = await response.json()
+      if (!view.canAdjust || !view.stock) return { status: 403 }
+      const resulting = view.stock.quantity + data.quantity
+      if (!Number.isSafeInteger(resulting) || resulting < 0) return { status: 422 }
+      return { status: 200, review: { current: view.stock.quantity, unit: view.stock.unit, quantity: data.quantity, resulting, effectiveOn: data.effectiveOn, reason: data.reason, revision: view.stock.revision } }
+    } catch {
+      return { status: 503 }
+    }
+  })
+
+export const adjustStock = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
+  .validator((input: { workspaceId: number; entryId: string; csrf: string; quantity: number; effectiveOn: string; reason: string; expectedRevision: number; operationKey: string }) => input)
+  .handler(async ({ data, context }): Promise<MutationOutcome<{ revision?: number }>> => {
+    if (!Number.isSafeInteger(data.workspaceId) || data.workspaceId < 1 || !data.entryId || !Number.isSafeInteger(data.quantity) || data.quantity === 0
+      || !validDate(data.effectiveOn) || !data.reason.trim() || !Number.isSafeInteger(data.expectedRevision) || data.expectedRevision < 0 || !data.operationKey) {
+      return { status: 422, result: null, problem: null }
+    }
+    try {
+      return await mutateAuthed<{ revision?: number }>(context, {
+        path: `/_internal/ui/v1/workspaces/${data.workspaceId}/catalog/${encodeURIComponent(data.entryId)}/stock/adjustments`,
+        csrf: data.csrf,
+        body: { quantity: data.quantity, effectiveOn: data.effectiveOn, reason: data.reason, operationKey: data.operationKey, expectedRevision: data.expectedRevision },
+      }, { onUnauthorized: () => clearSessionCookies() })
+    } catch {
+      return { status: 503, result: null, problem: null }
+    }
   })

@@ -37,7 +37,6 @@ import { FinanceReportReturn } from '../../../components/finance-report-return'
 import { StatCard } from '../../../components/charts'
 import { Coins, Plus, Tag } from 'lucide-react'
 import { EmptyState } from '../../../lib/empty-state'
-import { handleCatalogMutation } from '../../../server/catalog-native'
 import {
   columnFilteringFeature,
   createFilteredRowModel,
@@ -105,7 +104,6 @@ const catalogSearchSchema = z.object({
   sort: catalogTextParam,
   direction: catalogTextParam,
   created: catalogTextParam,
-  stockSaved: catalogTextParam,
   reportReturn: catalogTextParam,
 })
 
@@ -197,7 +195,6 @@ const LABELS = withCommonLabels({
 })
 
 export const Route = createFileRoute('/workspaces/$workspaceId/catalog')({
-  server: { handlers: { POST: ({ request, params }) => handleCatalogMutation(request, params.workspaceId) } },
   head: () => ({ meta: [{ title: 'Catalog' }] }),
   validateSearch: catalogSearchSchema,
   // Reference data (entries/currencies/prices): bounded 30s freshness; mutations invalidate
@@ -425,12 +422,9 @@ function PriceFields({ form, idPrefix, amountLabel, labels, currencies }: {
   )
 }
 
-function CreateEntryForm({ labels, currencies, csrf, locale, basePath, busy, error, onCancel, onSubmit }: {
+function CreateEntryForm({ labels, currencies, busy, error, onCancel, onSubmit }: {
   labels: CatalogLabels
   currencies: CatalogCurrency[]
-  csrf: string
-  locale: string
-  basePath: string
   busy: boolean
   error: string | null
   onCancel: () => void
@@ -444,9 +438,7 @@ function CreateEntryForm({ labels, currencies, csrf, locale, basePath, busy, err
   const [advancedOpen, setAdvancedOpen] = useState(false)
   useEffect(() => { if (error) setAdvancedOpen(true) }, [error])
   return (
-    <form className="mt-4 flex flex-col gap-4" method="post" action={basePath} noValidate onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}><form.AppForm>
-      <input type="hidden" name="csrf" value={csrf} />
-      <input type="hidden" name="locale" value={locale} />
+    <form className="mt-4 flex flex-col gap-4" noValidate onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}><form.AppForm>
       <h3 className="font-semibold">{labels.entryDetails}</h3>
       <div>
         <form.AppField name="name">
@@ -514,12 +506,9 @@ function CreateEntryForm({ labels, currencies, csrf, locale, basePath, busy, err
   )
 }
 
-function EditEntryForm({ labels, entry, csrf, locale, basePath, busy, onCancel, onSave }: {
+function EditEntryForm({ labels, entry, busy, onCancel, onSave }: {
   labels: CatalogLabels
   entry: CatalogEntry
-  csrf: string
-  locale: string
-  basePath: string
   busy: boolean
   onCancel: () => void
   onSave: (value: EditEntryValues) => void
@@ -532,12 +521,7 @@ function EditEntryForm({ labels, entry, csrf, locale, basePath, busy, onCancel, 
     onSubmit: async ({ value }) => { onSave(value) },
   })
   return (
-    <form className="mt-4 flex flex-col gap-4" method="post" action={basePath} noValidate onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}><form.AppForm>
-      <input type="hidden" name="csrf" value={csrf} />
-      <input type="hidden" name="locale" value={locale} />
-      <input type="hidden" name="action" value="edit-entry" />
-      <input type="hidden" name="entry" value={entry.id} />
-      <input type="hidden" name="revision" value={entry.revision} />
+    <form className="mt-4 flex flex-col gap-4" noValidate onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}><form.AppForm>
       <div>
         <form.AppField name="name">
           {(field) => (
@@ -569,12 +553,9 @@ function EditEntryForm({ labels, entry, csrf, locale, basePath, busy, onCancel, 
   )
 }
 
-function AddPriceForm({ labels, currencies, csrf, locale, basePath, entry, busy, onCancel, onAdd }: {
+function AddPriceForm({ labels, currencies, entry, busy, onCancel, onAdd }: {
   labels: CatalogLabels
   currencies: CatalogCurrency[]
-  csrf: string
-  locale: string
-  basePath: string
   entry: CatalogEntry
   busy: boolean
   onCancel: () => void
@@ -585,11 +566,7 @@ function AddPriceForm({ labels, currencies, csrf, locale, basePath, entry, busy,
     onAdd,
   )
   return (
-    <form className="mt-4 flex flex-col gap-4" method="post" action={basePath} noValidate onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}><form.AppForm>
-      <input type="hidden" name="csrf" value={csrf} />
-      <input type="hidden" name="locale" value={locale} />
-      <input type="hidden" name="action" value="add-price" />
-      <input type="hidden" name="entry" value={entry.id} />
+    <form className="mt-4 flex flex-col gap-4" noValidate onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}><form.AppForm>
       <PriceFields form={form} idPrefix={`catalog-add-${entry.id}`} amountLabel={labels.amount} labels={labels} currencies={currencies} />
       <div className="flex flex-wrap gap-2">
         <form.SubmitButton className="min-h-11" disabled={busy}>{labels.addPrice}</form.SubmitButton>
@@ -599,13 +576,9 @@ function AddPriceForm({ labels, currencies, csrf, locale, basePath, entry, busy,
   )
 }
 
-function EditPriceForm({ labels, currencies, csrf, locale, basePath, entry, price, summary, busy, onCancel, onSave }: {
+function EditPriceForm({ labels, currencies, price, summary, busy, onCancel, onSave }: {
   labels: CatalogLabels
   currencies: CatalogCurrency[]
-  csrf: string
-  locale: string
-  basePath: string
-  entry: CatalogEntry
   price: CatalogPrice
   summary: ReactNode
   busy: boolean
@@ -614,13 +587,7 @@ function EditPriceForm({ labels, currencies, csrf, locale, basePath, entry, pric
 }) {
   const form = useCatalogPriceForm(priceToDraft(price, currencies), onSave)
   return (
-    <form className="flex flex-col gap-4" method="post" action={basePath} noValidate onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}><form.AppForm>
-      <input type="hidden" name="csrf" value={csrf} />
-      <input type="hidden" name="locale" value={locale} />
-      <input type="hidden" name="action" value="edit-price" />
-      <input type="hidden" name="entry" value={entry.id} />
-      <input type="hidden" name="price" value={price.id} />
-      <input type="hidden" name="revision" value={price.revision} />
+    <form className="flex flex-col gap-4" noValidate onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}><form.AppForm>
       {summary}
       <PriceFields form={form} idPrefix={`catalog-edit-${price.id}`} amountLabel={labels.amount} labels={labels} currencies={currencies} />
       <div className="flex flex-wrap gap-2">
@@ -1184,7 +1151,7 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
               </div>
             ) : null}
             {createOpen ? <CreateEntryForm
-              labels={labels} currencies={currencies} csrf={csrf} locale={locale} basePath={basePath}
+              labels={labels} currencies={currencies}
               busy={busy !== null} error={error} onCancel={() => { setError(null); setCreateOpen(false) }} onSubmit={onCreate}
             /> : null}
           </Dialog>
@@ -1363,13 +1330,13 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
 
           {canUpdate && editingEntry ? (
             <EditEntryForm
-              labels={labels} entry={detailEntry} csrf={csrf} locale={locale} basePath={basePath}
+              labels={labels} entry={detailEntry}
               busy={busy !== null} onCancel={() => setEditingEntry(false)}
               onSave={(value) => onEditEntry(detailEntry, value)}
             />
           ) : null}
 
-          <CatalogStock view={stock} entryId={detailEntry.id} archived={detailEntry.archived} csrf={csrf} locale={locale} basePath={buildHref(basePath, search, {}, (merged, query) => { if (merged.includeArchived) query.set('includeArchived', merged.includeArchived); if (merged.sort) query.set('sort', merged.sort); if (merged.direction) query.set('direction', merged.direction) })} saved={search.stockSaved === '1'} />
+          <CatalogStock view={stock} entryId={detailEntry.id} archived={detailEntry.archived} csrf={csrf} locale={locale} basePath={buildHref(basePath, search, {}, (merged, query) => { if (merged.includeArchived) query.set('includeArchived', merged.includeArchived); if (merged.sort) query.set('sort', merged.sort); if (merged.direction) query.set('direction', merged.direction) })} />
 
           <h3 className={`mt-6 ${headingSectionClass}`}>{labels.prices}</h3>
           {canPriceCreate && !detailEntry.archived && !addingPrice ? (
@@ -1382,7 +1349,7 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
 
           {canPriceCreate && !detailEntry.archived && addingPrice ? (
             <AddPriceForm
-              labels={labels} currencies={currencies} csrf={csrf} locale={locale} basePath={basePath}
+              labels={labels} currencies={currencies}
               entry={detailEntry} busy={busy !== null} onCancel={() => setAddingPrice(false)}
               onAdd={(draft) => onAddPrice(detailEntry, draft)}
             />
@@ -1426,8 +1393,8 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
                   ) : null}
                   {editingPrice ? (
                     <EditPriceForm
-                      labels={labels} currencies={currencies} csrf={csrf} locale={locale} basePath={basePath}
-                      entry={detailEntry} price={price} summary={<p>{priceSummary(price)}</p>}
+                      labels={labels} currencies={currencies}
+                      price={price} summary={<p>{priceSummary(price)}</p>}
                       busy={busy !== null} onCancel={() => closeEditPrice(price.id)}
                       onSave={(draft) => onEditPrice(detailEntry, price, draft)}
                     />

@@ -26,7 +26,6 @@ import {
   updateWorkspaceCatalogEntry,
   updateWorkspaceCatalogPrice,
 } from '../../../server/catalog'
-import { handleCatalogMutation } from '../../../server/catalog-native'
 import type {
   CatalogCurrency,
   CatalogEntry,
@@ -43,7 +42,6 @@ type CatalogSearch = {
   sort?: string
   direction?: string
   created?: string
-  stockSaved?: string
   comparisonPeriod?: string
   comparisonStart?: string
   comparisonEnd?: string
@@ -136,7 +134,6 @@ const LABELS: Record<Locale, Record<string, string>> = {
 const rootApi = getRouteApi('__root__')
 
 export const Route = createFileRoute('/workspaces/$workspaceId/catalog')({
-  server: { handlers: { POST: ({ request, params }) => handleCatalogMutation(request, params.workspaceId) } },
   head: () => ({ meta: [{ title: 'Catalog' }] }),
   validateSearch: (search: Record<string, unknown>): CatalogSearch => {
     const text = (value: unknown) =>
@@ -152,7 +149,6 @@ export const Route = createFileRoute('/workspaces/$workspaceId/catalog')({
       sort: text(search.sort),
       direction: text(search.direction),
       created: text(search.created),
-      stockSaved: text(search.stockSaved),
       comparisonPeriod: text(search.comparisonPeriod),
       comparisonStart: text(search.comparisonStart),
       comparisonEnd: text(search.comparisonEnd),
@@ -599,9 +595,7 @@ function CatalogPage() {
                 <span>{error}</span>
               </div>
             ) : null}
-            <form className="mt-4 flex flex-col gap-4" method="post" action={basePath} noValidate onSubmit={(event) => void onCreate(event)}>
-              <input type="hidden" name="csrf" value={csrf} />
-              <input type="hidden" name="locale" value={locale} />
+            <form className="mt-4 flex flex-col gap-4" noValidate onSubmit={(event) => void onCreate(event)}>
               <h3 className="font-semibold">{labels.entryDetails}</h3>
               <div>
                 <label htmlFor="catalog-create-name" className="mt-1 block font-medium">{labels.name}</label>
@@ -859,7 +853,7 @@ function CatalogPage() {
             </form>
           ) : null}
 
-          {{if .Inventory}}<CatalogStock view={data.stock} entryId={detailEntry.id} archived={detailEntry.archived} csrf={csrf} locale={locale} basePath={`${basePath}?${new URLSearchParams(Object.entries({ includeArchived: search.includeArchived, sort: search.sort, direction: search.direction }).filter((entry): entry is [string, string] => entry[1] !== undefined))}`} saved={search.stockSaved === '1'} />{{end}}
+          {{if .Inventory}}<CatalogStock view={data.stock} entryId={detailEntry.id} archived={detailEntry.archived} csrf={csrf} locale={locale} basePath={`${basePath}?${new URLSearchParams(Object.entries({ includeArchived: search.includeArchived, sort: search.sort, direction: search.direction }).filter((entry): entry is [string, string] => entry[1] !== undefined))}`} />{{end}}
 
           <h3 className="mt-6 text-lg font-semibold">{labels.prices}</h3>
           {canPriceCreate && !detailEntry.archived && !addingPrice ? (

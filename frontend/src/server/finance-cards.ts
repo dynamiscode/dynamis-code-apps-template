@@ -1,10 +1,8 @@
-import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
-import { getCookies } from '@tanstack/react-start/server'
+import { createServerFn } from '@tanstack/react-start'
 import { z } from 'zod'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
-import { csrfCookieName, fetchAuthed, loadAuthedGet, sessionCookieName } from './private-ui'
-import { SECURITY_HEADERS, checkOrigin, escapeHTML, hiddenField, parseWorkspaceParam, requireSessionRedirect, retryPage } from './native-form'
+import { fetchAuthed, loadAuthedGet, mutateAuthed } from './private-ui'
 
 export type FinanceCard = { id: string; name: string; currency: string; openingOn: string; openingAmount: string; currentLiability: string; liabilityAsOf: string; openingReference: string; openingReason: string; createdAt: string; revision: number; evidenceFileId?: string; evidenceAvailable?: boolean }
 type CardList = { cards: FinanceCard[]; canCreate: boolean; locale: string }
@@ -40,82 +38,167 @@ export const loadCardDetail = createServerFn({ method: 'GET' }).middleware([sess
     return { status: 'ok' as const, data: result.data, categories, csrf: context.csrfCookie, operationKey: crypto.randomUUID(), paymentKey: crypto.randomUUID(), statementKey: crypto.randomUUID() }
   })
 
-export const handleCardForm = createServerOnlyFn(async (request: Request, workspace: string, cardId?: string): Promise<Response> => {
-  const workspaceId = parseWorkspaceParam(workspace, { safe: true })
-  const listPath = `/workspaces/${encodeURIComponent(workspace)}/finance/cards`
-  const requestQuery = new URL(request.url).searchParams
-  const positionAsOf = requestQuery.get('positionAsOf')
-  const obligationsCutoff = requestQuery.get('obligationsCutoff')
-  const contextQuery = new URLSearchParams()
-  if (positionAsOf) contextQuery.set('positionAsOf', positionAsOf)
-  if (obligationsCutoff) contextQuery.set('obligationsCutoff', obligationsCutoff)
-  const context = contextQuery.toString()
-  const detailPath = cardId ? `${listPath}/${encodeURIComponent(cardId)}` : `${listPath}/new`
-  const returnPath = context ? `${detailPath}?${context}` : detailPath
-  const headers = { ...SECURITY_HEADERS, 'Cache-Control': 'private, no-store' }
-  const cookies = getCookies()
-  const session = cookies[sessionCookieName]
-  const signedOut = requireSessionRedirect({ session, returnTo: returnPath, headers })
-  if (signedOut) return signedOut
-  if (workspaceId === null || !checkOrigin(request)) return new Response('Request denied.', { status: 403, headers })
-  let form: FormData
-  try { form = await request.formData() } catch { return new Response('Invalid request.', { status: 400, headers }) }
-  const value = (name: string) => { const entry = form.get(name); return typeof entry === 'string' ? entry : '' }
-  const csrf = value('csrf')
-  if (!csrf || csrf !== cookies[csrfCookieName]) return new Response('Request denied.', { status: 403, headers })
-  const es = value('locale') === 'es'
-  const t = (en: string, spanish: string) => es ? spanish : en
-  const action = value('cardAction')
-  const keys = cardId ? ['amount', 'effectiveOn', 'reason', 'operationKey', 'revision', 'locale'] : ['name', 'currency', 'amount', 'openingOn', 'reference', 'reason', 'attested', 'evidenceFileId', 'operationKey', 'locale']
-  const hidden = () => hiddenField('csrf', csrf) + keys.map(key => hiddenField(key, value(key))).join('')
-  const page = (title: string, content: string, status = 200) => retryPage({ lang: es ? 'es' : 'en', title, content, backLink: { href: escapeHTML(cardId ? returnPath : listPath), label: t('Cancel and return to cards', 'Cancelar y volver a tarjetas') }, status, headers, focusTitle: true })
-  const input = (key: string, label: string, type = 'text', required = true) => `<p><label>${label} <input name="${key}" type="${type}" value="${escapeHTML(value(key))}"${required ? ' required' : ''}></label></p>`
-  const edit = (message = '', status = 200) => page(cardId ? t('Correct opening liability', 'Corregir deuda inicial') : t('Create card', 'Crear tarjeta'), `${message ? `<p role="alert">${escapeHTML(message)}</p>` : ''}<form method="post" action="${escapeHTML(returnPath)}">${hiddenField('csrf', csrf)}${hiddenField('operationKey', value('operationKey'))}${hiddenField('revision', value('revision'))}${hiddenField('locale', value('locale'))}${cardId ? '' : input('name', t('Name', 'Nombre')) + input('currency', t('Currency code', 'Código de moneda'))}${input('amount', cardId ? t('Corrected opening liability', 'Deuda inicial corregida') : t('Opening liability', 'Deuda inicial'))}${input(cardId ? 'effectiveOn' : 'openingOn', t('Effective date', 'Fecha efectiva'), 'date')}${cardId ? '' : input('reference', t('Support reference', 'Referencia de respaldo'))}${input('reason', t('Reason', 'Motivo'))}${cardId ? '' : input('evidenceFileId', t('Evidence file ID (optional)', 'ID del archivo de evidencia (opcional)'), 'text', false) + `<p><label><input type="checkbox" name="attested" value="1"${value('attested') === '1' ? ' checked' : ''} required> ${t('I attest that the opening liability is supported.', 'Declaro que la deuda inicial tiene respaldo.')}</label></p>`}<button name="cardAction" value="review">${t('Review', 'Revisar')}</button></form>`, status)
-  const auth = { session, origin: request.headers.get('origin') ?? undefined, requestId: request.headers.get('x-request-id') ?? undefined }
-  const api = `${base(workspaceId)}${cardId ? `/${encodeURIComponent(cardId)}` : ''}`
-  if (action === 'confirm') {
-    const evidenceFileId = value('evidenceFileId').trim()
-    const body = cardId ? { amount: value('amount'), locale: value('locale'), effectiveOn: value('effectiveOn'), reason: value('reason'), operationKey: value('operationKey'), revision: Number(value('revision')) } : { name: value('name'), currency: value('currency'), amount: value('amount'), locale: value('locale'), openingOn: value('openingOn'), reference: value('reference'), reason: value('reason'), attested: value('attested') === '1', ...(evidenceFileId ? { evidenceFileId } : {}), operationKey: value('operationKey') }
-    try {
-      const response = await fetchAuthed(auth, { path: cardId ? `${api}/corrections` : api, method: 'POST', csrf, body: JSON.stringify(body) })
-      if (response.ok) {
-        const result: { id?: string } = await response.json()
-        const destination = cardId || result.id
-        const destinationQuery = new URLSearchParams(contextQuery)
-        destinationQuery.set('saved', '1')
-        if (destination) return new Response(null, { status: 303, headers: { ...headers, Location: `${listPath}/${encodeURIComponent(destination)}?${destinationQuery}` } })
-      }
-      if (response.status >= 500 || response.ok) return page(t('Result unknown', 'Resultado desconocido'), `<p role="alert">${t('The result is unknown. Retry the same request to avoid a duplicate.', 'El resultado es desconocido. Reintenta la misma solicitud para evitar duplicados.')}</p><form method="post" action="${escapeHTML(returnPath)}">${hidden()}<button name="cardAction" value="confirm">${t('Retry same request', 'Reintentar la misma solicitud')}</button></form>`, 502)
-      return edit(response.status === 409 ? t('The card changed or this request conflicts. Keep your draft and review the current card before retrying.', 'La tarjeta cambió o la solicitud entra en conflicto. Conserva el borrador y revisa la tarjeta actual antes de reintentar.') : response.status === 403 ? t('You do not have permission to save this card. Your draft is retained.', 'No tienes permiso para guardar esta tarjeta. Se conserva el borrador.') : response.status === 401 ? t('Your session ended. Keep your draft and sign in again before retrying.', 'Tu sesión terminó. Conserva el borrador e inicia sesión antes de reintentar.') : t('Check the amount, date and required details. Your draft is retained.', 'Revisa el importe, la fecha y los datos requeridos. Se conserva el borrador.'), response.status)
-    } catch { return page(t('Result unknown', 'Resultado desconocido'), `<p role="alert">${t('The result is unknown. Retry the same request to avoid a duplicate.', 'El resultado es desconocido. Reintenta la misma solicitud para evitar duplicados.')}</p><form method="post" action="${escapeHTML(returnPath)}">${hidden()}<button name="cardAction" value="confirm">${t('Retry same request', 'Reintentar la misma solicitud')}</button></form>`, 502) }
-  }
-  if (action === 'edit') return edit()
-  if (action !== 'review') return edit(t('Review your draft before confirming.', 'Revisa el borrador antes de confirmar.'), 400)
-  if (!value('amount').trim() || !value(cardId ? 'effectiveOn' : 'openingOn') || !value('reason').trim() || (!cardId && (!value('name').trim() || !value('currency').trim() || !value('reference').trim() || value('attested') !== '1'))) return edit(t('Complete the required fields and attestation.', 'Completa los campos obligatorios y la declaración.'), 422)
-  let current = ''
-  try {
-    const response = await fetchAuthed(auth, { path: api, method: 'GET' })
-    if (!response.ok) return edit(t('Card details are unavailable. Your draft is retained.', 'Los datos de la tarjeta no están disponibles. Se conserva el borrador.'), response.status)
-    const data: CardList | CardDetail = await response.json()
-    if (cardId ? !('canCorrect' in data && data.canCorrect) : !('canCreate' in data && data.canCreate)) return edit(t('You do not have permission to save this card. Your draft is retained.', 'No tienes permiso para guardar esta tarjeta. Se conserva el borrador.'), 403)
-    if ('card' in data) {
-      form.set('revision', String(data.card.revision))
-      const previewResponse = await fetchAuthed(auth, { path: `${api}/corrections/preview`, method: 'POST', csrf, body: JSON.stringify({ amount: value('amount'), locale: value('locale'), effectiveOn: value('effectiveOn'), reason: value('reason'), operationKey: value('operationKey'), revision: data.card.revision }) })
-      if (!previewResponse.ok) return edit(previewResponse.status === 409 ? t('The card changed or a later-dated correction exists. Review the card and choose a date on or after its latest correction before retrying.', 'La tarjeta cambió o existe una corrección posterior. Revisa la tarjeta y elige una fecha igual o posterior a su última corrección antes de reintentar.') : previewResponse.status === 422 ? t('Check the amount, date and required details. Your draft is retained.', 'Revisa el importe, la fecha y los datos requeridos. Se conserva el borrador.') : t('The correction preview is unavailable. Your draft is retained.', 'La vista previa de la corrección no está disponible. Se conserva el borrador.'), previewResponse.status)
-      const parsed = z.object({ revision: z.number().int(), original: z.string().min(1), currentRecorded: z.string().min(1), proposedRecorded: z.string().min(1), delta: z.string().min(1), beforeEffective: z.string().min(1), afterEffective: z.string().min(1), currency: z.string().min(1), effectiveOn: z.string().min(1) }).safeParse(await previewResponse.json())
-      if (!parsed.success || parsed.data.revision !== data.card.revision || parsed.data.effectiveOn !== value('effectiveOn') || parsed.data.currency !== data.card.currency) return edit(t('The correction preview is unavailable. Your draft is retained.', 'La vista previa de la corrección no está disponible. Se conserva el borrador.'), 502)
-      const preview = parsed.data
-      const previewRows = [
-        [t('Original opening liability', 'Deuda inicial original'), preview.original],
-        [t('Recorded opening component before correction (all recorded adjustments)', 'Componente inicial registrado antes de la corrección (todos los ajustes registrados)'), preview.currentRecorded],
-        [t('Recorded opening component after correction (all recorded adjustments)', 'Componente inicial registrado después de la corrección (todos los ajustes registrados)'), preview.proposedRecorded],
-        [t('Compensating adjustment', 'Ajuste compensatorio'), preview.delta],
-        [t('Opening component before correction on the effective date', 'Componente inicial antes de la corrección en la fecha efectiva'), preview.beforeEffective],
-        [t('Opening component after correction on the effective date', 'Componente inicial después de la corrección en la fecha efectiva'), preview.afterEffective],
-      ].map(([label, amount]) => `<dt>${escapeHTML(label)}</dt><dd>${escapeHTML(amount)}</dd>`).join('')
-      current = `<p>${t('Card', 'Tarjeta')}: ${escapeHTML(data.card.name)}</p><p>${t('Recorded totals include every recorded adjustment, including future-dated adjustments; they are not the balance as of today.', 'Los totales registrados incluyen todos los ajustes registrados, incluso los de fecha futura; no son el saldo a la fecha de hoy.')}</p><dl>${previewRows}</dl><p>${t('Previous adjustments', 'Ajustes anteriores')}: ${data.corrections.length ? data.corrections.map(item => `${escapeHTML(item.effectiveOn)}: ${escapeHTML(item.amount)}`).join('; ') : t('None', 'Ninguno')}.</p>`
+export type CardDraft = {
+  name: string
+  currency: string
+  amount: string
+  openingOn: string
+  effectiveOn: string
+  reference: string
+  reason: string
+  attested: boolean
+  evidenceFileId: string
+  operationKey: string
+}
+
+export type CardReviewRow = { label: string; value: string }
+
+export type CardReview = {
+  cardName: string | null
+  notices: string[]
+  previewRows: CardReviewRow[]
+  rows: CardReviewRow[]
+  notes: string[]
+  preconditions: { revision?: number }
+}
+
+export type CardReviewOutcome =
+  | { status: 'review'; review: CardReview }
+  | { status: 'error'; statusCode: number; message: string }
+
+export const reviewCard = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
+  .validator((input: { workspaceId: number; cardId?: string; csrf: string; locale: string; draft: CardDraft }) => input)
+  .handler(async ({ data, context }): Promise<CardReviewOutcome> => {
+    const es = data.locale === 'es'
+    const t = (en: string, spanish: string) => es ? spanish : en
+    if (!Number.isSafeInteger(data.workspaceId) || data.workspaceId < 1 || !data.csrf || data.csrf !== context.csrfCookie) {
+      return { status: 'error', statusCode: 403, message: t('Request denied.', 'Solicitud denegada.') }
     }
-  } catch { return edit(t('Card details are unavailable. Your draft is retained.', 'Los datos de la tarjeta no están disponibles. Se conserva el borrador.'), 502) }
-  const rows = (cardId ? [['amount', t('Corrected opening liability', 'Deuda inicial corregida')], ['effectiveOn', t('Effective date', 'Fecha efectiva')], ['reason', t('Reason', 'Motivo')]] : [['name', t('Name', 'Nombre')], ['currency', t('Currency', 'Moneda')], ['amount', t('Opening liability', 'Deuda inicial')], ['openingOn', t('Effective date', 'Fecha efectiva')], ['reference', t('Support reference', 'Referencia de respaldo')], ['reason', t('Reason', 'Motivo')], ['evidenceFileId', t('Evidence file ID', 'ID del archivo de evidencia')]]).map(([key, label]) => `<dt>${label}</dt><dd>${escapeHTML(value(key) || t('None', 'Ninguno'))}</dd>`).join('')
-  return page(cardId ? t('Review correction', 'Revisar corrección') : t('Review card', 'Revisar tarjeta'), `${current}<dl>${rows}</dl>${cardId ? `<p>${t('This records an adjustment effective on the selected date; the original opening liability remains unchanged.', 'Esto registra un ajuste con la fecha efectiva seleccionada; la deuda inicial original permanece sin cambios.')}</p>` : `<p>${t('You attested that the opening liability is supported. A text reference does not verify the original document.', 'Declaraste que la deuda inicial tiene respaldo. Una referencia de texto no verifica el documento original.')}</p>`}<form method="post" action="${escapeHTML(returnPath)}">${hidden()}<button name="cardAction" value="confirm">${cardId ? t('Confirm correction', 'Confirmar corrección') : t('Create card', 'Crear tarjeta')}</button> <button name="cardAction" value="edit">${t('Edit draft', 'Editar borrador')}</button></form>`)
-})
+    const { draft, cardId } = data
+    if (!draft.amount.trim() || !(cardId ? draft.effectiveOn : draft.openingOn) || !draft.reason.trim() || (!cardId && (!draft.name.trim() || !draft.currency.trim() || !draft.reference.trim() || !draft.attested))) {
+      return { status: 'error', statusCode: 422, message: t('Complete the required fields and attestation.', 'Completa los campos obligatorios y la declaración.') }
+    }
+    const api = `${base(data.workspaceId)}${cardId ? `/${encodeURIComponent(cardId)}` : ''}`
+    const fail = (status: number, message: string): CardReviewOutcome => ({ status: 'error', statusCode: status, message })
+    try {
+      const response = await fetchAuthed(context, { path: api, method: 'GET' })
+      if (!response.ok) return fail(response.status, t('Card details are unavailable. Your draft is retained.', 'Los datos de la tarjeta no están disponibles. Se conserva el borrador.'))
+      const current: CardList | CardDetail = await response.json()
+      if (cardId ? !('canCorrect' in current && current.canCorrect) : !('canCreate' in current && current.canCreate)) {
+        return fail(403, t('You do not have permission to save this card. Your draft is retained.', 'No tienes permiso para guardar esta tarjeta. Se conserva el borrador.'))
+      }
+      const rows: CardReviewRow[] = (cardId
+        ? [['amount', t('Corrected opening liability', 'Deuda inicial corregida')], ['effectiveOn', t('Effective date', 'Fecha efectiva')], ['reason', t('Reason', 'Motivo')]]
+        : [['name', t('Name', 'Nombre')], ['currency', t('Currency', 'Moneda')], ['amount', t('Opening liability', 'Deuda inicial')], ['openingOn', t('Effective date', 'Fecha efectiva')], ['reference', t('Support reference', 'Referencia de respaldo')], ['reason', t('Reason', 'Motivo')], ['evidenceFileId', t('Evidence file ID', 'ID del archivo de evidencia')]]
+      ).map(([key, label]) => {
+        const raw = key === 'name' ? draft.name : key === 'currency' ? draft.currency : key === 'amount' ? draft.amount : key === 'openingOn' ? draft.openingOn : key === 'effectiveOn' ? draft.effectiveOn : key === 'reference' ? draft.reference : key === 'reason' ? draft.reason : draft.evidenceFileId
+        return { label, value: raw || t('None', 'Ninguno') }
+      })
+      if (!cardId) {
+        return {
+          status: 'review',
+          review: {
+            cardName: null,
+            notices: [],
+            previewRows: [],
+            rows,
+            notes: [t('You attested that the opening liability is supported. A text reference does not verify the original document.', 'Declaraste que la deuda inicial tiene respaldo. Una referencia de texto no verifica el documento original.')],
+            preconditions: {},
+          },
+        }
+      }
+      if (!('card' in current)) return fail(502, t('The correction preview is unavailable. Your draft is retained.', 'La vista previa de la corrección no está disponible. Se conserva el borrador.'))
+      const revision = current.card.revision
+      const previewResponse = await fetchAuthed(context, { path: `${api}/corrections/preview`, method: 'POST', csrf: data.csrf, body: { amount: draft.amount, locale: data.locale, effectiveOn: draft.effectiveOn, reason: draft.reason, operationKey: draft.operationKey, revision } })
+      if (!previewResponse.ok) {
+        const message = previewResponse.status === 409
+          ? t('The card changed or a later-dated correction exists. Review the card and choose a date on or after its latest correction before retrying.', 'La tarjeta cambió o existe una corrección posterior. Revisa la tarjeta y elige una fecha igual o posterior a su última corrección antes de reintentar.')
+          : previewResponse.status === 422
+            ? t('Check the amount, date and required details. Your draft is retained.', 'Revisa el importe, la fecha y los datos requeridos. Se conserva el borrador.')
+            : t('The correction preview is unavailable. Your draft is retained.', 'La vista previa de la corrección no está disponible. Se conserva el borrador.')
+        return fail(previewResponse.status, message)
+      }
+      const parsed = z.object({ revision: z.number().int(), original: z.string().min(1), currentRecorded: z.string().min(1), proposedRecorded: z.string().min(1), delta: z.string().min(1), beforeEffective: z.string().min(1), afterEffective: z.string().min(1), currency: z.string().min(1), effectiveOn: z.string().min(1) }).safeParse(await previewResponse.json())
+      if (!parsed.success || parsed.data.revision !== revision || parsed.data.effectiveOn !== draft.effectiveOn || parsed.data.currency !== current.card.currency) {
+        return fail(502, t('The correction preview is unavailable. Your draft is retained.', 'La vista previa de la corrección no está disponible. Se conserva el borrador.'))
+      }
+      const preview = parsed.data
+      const previewRows: CardReviewRow[] = [
+        { label: t('Original opening liability', 'Deuda inicial original'), value: preview.original },
+        { label: t('Recorded opening component before correction (all recorded adjustments)', 'Componente inicial registrado antes de la corrección (todos los ajustes registrados)'), value: preview.currentRecorded },
+        { label: t('Recorded opening component after correction (all recorded adjustments)', 'Componente inicial registrado después de la corrección (todos los ajustes registrados)'), value: preview.proposedRecorded },
+        { label: t('Compensating adjustment', 'Ajuste compensatorio'), value: preview.delta },
+        { label: t('Opening component before correction on the effective date', 'Componente inicial antes de la corrección en la fecha efectiva'), value: preview.beforeEffective },
+        { label: t('Opening component after correction on the effective date', 'Componente inicial después de la corrección en la fecha efectiva'), value: preview.afterEffective },
+      ]
+      const previous = current.corrections.length ? current.corrections.map(item => `${item.effectiveOn}: ${item.amount}`).join('; ') : t('None', 'Ninguno')
+      return {
+        status: 'review',
+        review: {
+          cardName: current.card.name,
+          notices: [
+            t('Recorded totals include every recorded adjustment, including future-dated adjustments; they are not the balance as of today.', 'Los totales registrados incluyen todos los ajustes registrados, incluso los de fecha futura; no son el saldo a la fecha de hoy.'),
+            `${t('Previous adjustments', 'Ajustes anteriores')}: ${previous}.`,
+          ],
+          previewRows,
+          rows,
+          notes: [t('This records an adjustment effective on the selected date; the original opening liability remains unchanged.', 'Esto registra un ajuste con la fecha efectiva seleccionada; la deuda inicial original permanece sin cambios.')],
+          preconditions: { revision },
+        },
+      }
+    } catch {
+      return fail(502, t('Card details are unavailable. Your draft is retained.', 'Los datos de la tarjeta no están disponibles. Se conserva el borrador.'))
+    }
+  })
+
+export type SaveCardInput = {
+  workspaceId: number
+  cardId?: string
+  csrf: string
+  locale: string
+  draft: CardDraft
+  preconditions: { revision?: number }
+}
+
+export type CardSaveOutcome =
+  | { status: 'saved'; id: string }
+  | { status: 'error'; statusCode: number; message: string }
+  | { status: 'unknown'; statusCode: number; message: string }
+
+export const saveCard = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
+  .validator((input: SaveCardInput) => input)
+  .handler(async ({ data, context }): Promise<CardSaveOutcome> => {
+    const es = data.locale === 'es'
+    const t = (en: string, spanish: string) => es ? spanish : en
+    if (!Number.isSafeInteger(data.workspaceId) || data.workspaceId < 1 || !data.csrf || data.csrf !== context.csrfCookie) {
+      return { status: 'error', statusCode: 403, message: t('Request denied.', 'Solicitud denegada.') }
+    }
+    const api = `${base(data.workspaceId)}${data.cardId ? `/${encodeURIComponent(data.cardId)}` : ''}`
+    const evidenceFileId = data.draft.evidenceFileId.trim()
+    const body = data.cardId
+      ? { amount: data.draft.amount, locale: data.locale, effectiveOn: data.draft.effectiveOn, reason: data.draft.reason, operationKey: data.draft.operationKey, revision: Number(data.preconditions.revision) }
+      : { name: data.draft.name, currency: data.draft.currency, amount: data.draft.amount, locale: data.locale, openingOn: data.draft.openingOn, reference: data.draft.reference, reason: data.draft.reason, attested: data.draft.attested === true, ...(evidenceFileId ? { evidenceFileId } : {}), operationKey: data.draft.operationKey }
+    const unknown = (): CardSaveOutcome => ({ status: 'unknown', statusCode: 502, message: t('The result is unknown. Retry the same request to avoid a duplicate.', 'El resultado es desconocido. Reintenta la misma solicitud para evitar duplicados.') })
+    try {
+      const outcome = await mutateAuthed<{ id?: string }>(
+        context,
+        { path: data.cardId ? `${api}/corrections` : api, csrf: data.csrf, body },
+        { onUnauthorized: () => clearSessionCookies() },
+      )
+      if (outcome.status >= 500) return unknown()
+      if (outcome.status >= 200 && outcome.status < 300) {
+        const destination = data.cardId || outcome.result?.id
+        return destination ? { status: 'saved', id: destination } : unknown()
+      }
+      const message = outcome.status === 409
+        ? t('The card changed or this request conflicts. Keep your draft and review the current card before retrying.', 'La tarjeta cambió o la solicitud entra en conflicto. Conserva el borrador y revisa la tarjeta actual antes de reintentar.')
+        : outcome.status === 403
+          ? t('You do not have permission to save this card. Your draft is retained.', 'No tienes permiso para guardar esta tarjeta. Se conserva el borrador.')
+          : outcome.status === 401
+            ? t('Your session ended. Keep your draft and sign in again before retrying.', 'Tu sesión terminó. Conserva el borrador e inicia sesión antes de reintentar.')
+            : t('Check the amount, date and required details. Your draft is retained.', 'Revisa el importe, la fecha y los datos requeridos. Se conserva el borrador.')
+      return { status: 'error', statusCode: outcome.status, message }
+    } catch {
+      return unknown()
+    }
+  })
