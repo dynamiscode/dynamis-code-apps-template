@@ -580,7 +580,7 @@ func (s *Service) FollowUpContext(ctx context.Context, actor identity.Principal,
 		return FollowUpContext{}, err
 	}
 	now := s.now().UTC()
-	snapshot, snapshotReason, err := s.emailDispatchSnapshotTx(ctx, tx, workspaceID, clientID, client, FollowUpPurposePromotional, now)
+	snapshot, snapshotReason, err := s.emailDispatchSnapshotTx(ctx, tx, workspaceID, clientID, client, FollowUpPurposePromotional, FollowUpTemplateComplimentary, now)
 	if err != nil {
 		return FollowUpContext{}, err
 	}
@@ -908,7 +908,7 @@ func (s *Service) scheduleFollowUpOnce(ctx context.Context, actor identity.Princ
 		return FollowUp{}, false, &FollowUpBlockedError{Reason: reason}
 	}
 	now := s.now().UTC()
-	_, reason, err := s.emailDispatchSnapshotTx(ctx, tx, workspaceID, clientID, client, input.Purpose, now)
+	_, reason, err := s.emailDispatchSnapshotTx(ctx, tx, workspaceID, clientID, client, input.Purpose, input.Template, now)
 	if err != nil {
 		return FollowUp{}, false, err
 	}

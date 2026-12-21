@@ -18,6 +18,7 @@ import (
 	"example.com/dynamis-code/apps-template/internal/platform/database"
 	appmail "example.com/dynamis-code/apps-template/internal/platform/mail"
 	"example.com/dynamis-code/apps-template/internal/platform/secretbox"
+	"example.com/dynamis-code/apps-template/internal/workspaceemail"
 )
 
 const (
@@ -402,7 +403,7 @@ func (s *Service) deliverEmailDispatchAttempt(ctx context.Context, req EmailDisp
 		}
 		return record, nil
 	}
-	snapshot, suppressionReason, err := s.emailDispatchSnapshotTx(ctx, tx, req.WorkspaceID, clientID, client, req.Purpose, now)
+	snapshot, suppressionReason, err := s.emailDispatchSnapshotTx(ctx, tx, req.WorkspaceID, clientID, client, req.Purpose, req.Template, now)
 	if err != nil {
 		return emailDispatchRecord{}, err
 	}
@@ -1001,7 +1002,7 @@ func (s *Service) RecordEmailDispatchDelivery(ctx context.Context, workspaceID i
 	return tx.Commit()
 }
 
-func (s *Service) emailDispatchSnapshotTx(ctx context.Context, tx *sql.Tx, workspaceID identity.WorkspaceID, clientID ClientID, client Client, purpose string, now time.Time) (EmailDispatchSnapshot, string, error) {
+func (s *Service) emailDispatchSnapshotTx(ctx context.Context, tx *sql.Tx, workspaceID identity.WorkspaceID, clientID ClientID, client Client, purpose, template string, now time.Time) (EmailDispatchSnapshot, string, error) {
 	snapshot := EmailDispatchSnapshot{Client: client, Recipient: client.Email, Now: now}
 	if client.ArchivedAt != nil {
 		return snapshot, "client-archived", nil
@@ -1019,14 +1020,52 @@ func (s *Service) emailDispatchSnapshotTx(ctx context.Context, tx *sql.Tx, works
 		return EmailDispatchSnapshot{}, "", err
 	}
 	snapshot.VerifiedAt, snapshot.VerificationMethod = verifiedAt, historyMethod
+	if purpose == EmailDispatchPurposeOperational {
+		var preference CommunicationPreference
+		var actorID sql.NullInt64
+		var prefCreated string
+		err = s.queryRow(ctx, tx, `SELECT id, actor_id, purpose, channel, decision, source, policy_version, wording, address, created_at FROM client_communication_preference_events WHERE workspace_id = ? AND client_id = ? AND purpose = ? AND channel = 'email' ORDER BY id DESC LIMIT 1`, workspaceID, clientID, purpose).Scan(&preference.Version, &actorID, &preference.Purpose, &preference.Channel, &preference.Decision, &preference.Source, &preference.PolicyVersion, &preference.Wording, &preference.Address, &prefCreated)
+		if err == nil {
+			if preference.CreatedAt, err = parseTime(prefCreated); err != nil {
+				return EmailDispatchSnapshot{}, "", err
+			}
+			if actorID.Valid {
+				id := identity.UserID(actorID.Int64)
+				preference.ActorID = &id
+			}
+			preference.ClientID = clientID
+			snapshot.Preference = preference
+			snapshot.GrantVersion = preference.Version
+			// A recorded operational withdrawal still suppresses operational mail.
+			if preference.Decision != "granted" {
+				return snapshot, "consent-withdrawn", nil
+			}
+		} else if !errors.Is(err, sql.ErrNoRows) {
+			return EmailDispatchSnapshot{}, "", err
+		}
+		// Receivable reminders carry their own owner/admin-approved template and
+		// lawful-basis settings, rechecked inside the finance dispatch admission.
+		if template == EmailDispatchTemplateReceivableReminder {
+			return snapshot, "", nil
+		}
+		approval, err := workspaceemail.LoadOperationalApprovalTx(ctx, tx, s.driver, workspaceID)
+		if err != nil {
+			return EmailDispatchSnapshot{}, "", err
+		}
+		if !approval.Effective {
+			reason := approval.Reason
+			if reason == "" {
+				reason = workspaceemail.OperationalBasisReasonMissing
+			}
+			return snapshot, reason, nil
+		}
+		return snapshot, "", nil
+	}
 	var preference CommunicationPreference
 	var actorID sql.NullInt64
 	var prefCreated string
 	err = s.queryRow(ctx, tx, `SELECT id, actor_id, purpose, channel, decision, source, policy_version, wording, address, created_at FROM client_communication_preference_events WHERE workspace_id = ? AND client_id = ? AND purpose = ? AND channel = 'email' ORDER BY id DESC LIMIT 1`, workspaceID, clientID, purpose).Scan(&preference.Version, &actorID, &preference.Purpose, &preference.Channel, &preference.Decision, &preference.Source, &preference.PolicyVersion, &preference.Wording, &preference.Address, &prefCreated)
 	if errors.Is(err, sql.ErrNoRows) {
-		if purpose == EmailDispatchPurposeOperational {
-			return snapshot, "", nil
-		}
 		return snapshot, "consent-missing", nil
 	}
 	if err != nil {
@@ -1042,15 +1081,6 @@ func (s *Service) emailDispatchSnapshotTx(ctx context.Context, tx *sql.Tx, works
 	preference.ClientID = clientID
 	snapshot.Preference = preference
 	snapshot.GrantVersion = preference.Version
-	if purpose == EmailDispatchPurposeOperational {
-		// Operational mail rests on the workspace-approved lawful basis and
-		// approved template/source checks, not a per-client grant. A recorded
-		// operational withdrawal still suppresses the send.
-		if preference.Decision != "granted" {
-			return snapshot, "consent-withdrawn", nil
-		}
-		return snapshot, "", nil
-	}
 	switch {
 	case preference.Decision != "granted":
 		return snapshot, "consent-withdrawn", nil

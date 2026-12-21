@@ -76,10 +76,11 @@ type Settings struct {
 	ResendWebhookURL       string `json:"resendWebhookURL"`
 	ResendWebhookSecretSet bool   `json:"resendWebhookSecretSet"`
 	// DomainStatus is the sender domain's status as of the last save (Resend or Postmark).
-	DomainStatus  string            `json:"senderDomainStatus"`
-	UpdatedAt     time.Time         `json:"updatedAt,omitzero"`
-	Effective     ConnectionSummary `json:"effective"`
-	SnapshotCount int               `json:"snapshotCount"`
+	DomainStatus        string              `json:"senderDomainStatus"`
+	UpdatedAt           time.Time           `json:"updatedAt,omitzero"`
+	Effective           ConnectionSummary   `json:"effective"`
+	SnapshotCount       int                 `json:"snapshotCount"`
+	OperationalApproval OperationalApproval `json:"operationalApproval"`
 }
 
 // UsesSMTP reports whether the SMTP fields apply. An unconfigured form defaults to SMTP.
@@ -267,10 +268,15 @@ func (s *Service) Get(ctx context.Context, actor identity.Principal, workspaceID
 	if err := s.queryRow(ctx, tx, `SELECT COUNT(*) FROM managed_email_connections WHERE managing_workspace_id = ?`, workspaceID).Scan(&snapshotCount); err != nil {
 		return Settings{}, err
 	}
+	approval, err := LoadOperationalApprovalTx(ctx, tx, s.driver, workspaceID)
+	if err != nil {
+		return Settings{}, err
+	}
+	approval.CanManage = (actor.Role == identity.Owner || actor.Role == identity.Admin) && actor.Permissions["workspace_email:update"]
 	if err := tx.Commit(); err != nil {
 		return Settings{}, err
 	}
-	settings := Settings{Effective: effective, SnapshotCount: snapshotCount}
+	settings := Settings{Effective: effective, SnapshotCount: snapshotCount, OperationalApproval: approval}
 	if found {
 		settings.Configured, settings.Provider, settings.SenderAddress, settings.SenderName = true, row.Provider, row.SenderAddress, row.SenderName
 		settings.Host, settings.Port, settings.Username, settings.PasswordSet = row.Host, row.Port, row.Username, row.ciphertext != ""

@@ -145,6 +145,12 @@ func outboundBlockCode(reason string) string {
 		return "message-address-changed"
 	case "client-archived":
 		return "message-client-archived"
+	case "operational-basis-missing":
+		return "message-operational-basis-missing"
+	case "operational-basis-withdrawn":
+		return "message-operational-basis-withdrawn"
+	case "operational-basis-changed":
+		return "message-operational-basis-changed"
 	case "message-pending":
 		return "message-pending"
 	case "reconciliation-required":
@@ -165,6 +171,12 @@ func outboundBlockDetail(reason string) string {
 		return "The message was not queued because the address changed."
 	case "client-archived":
 		return "The message was not queued because the client is archived."
+	case "operational-basis-missing":
+		return "The message was not queued because the workspace has no approved operational email lawful basis."
+	case "operational-basis-withdrawn":
+		return "The message was not queued because the workspace operational email approval was withdrawn."
+	case "operational-basis-changed":
+		return "The message was not queued because the approved operational email policy changed and must be approved again."
 	case "message-pending":
 		return "The message was not queued because an earlier message is still pending. Wait for its outcome before sending another."
 	case "reconciliation-required":

@@ -37,6 +37,9 @@ function reasonLabel(locale: 'en' | 'es', reason: string): string {
     'address-changed-after-grant': 'La dirección cambió después de registrar el permiso.',
     'message-pending': 'Hay un mensaje anterior pendiente. Espera su resultado antes de enviar otro.',
     'reconciliation-required': 'Hay un resultado anterior ambiguo que requiere reconciliación manual antes de un nuevo mensaje.',
+    'operational-basis-missing': 'El espacio de trabajo no tiene una base legal operativa aprobada para el correo operativo.',
+    'operational-basis-withdrawn': 'La aprobación de correo operativo del espacio de trabajo fue retirada.',
+    'operational-basis-changed': 'La política aprobada de correo operativo cambió o no cubre este propósito; un propietario o administrador debe aprobarla de nuevo.',
   } : {
     'client-archived': 'The client is archived.',
     'email-unverified': 'The email address is not verified.',
@@ -46,6 +49,9 @@ function reasonLabel(locale: 'en' | 'es', reason: string): string {
     'address-changed-after-grant': 'The address changed after permission was recorded.',
     'message-pending': 'An earlier message is still pending. Wait for its outcome before sending another.',
     'reconciliation-required': 'An earlier ambiguous outcome needs manual reconciliation before a new message.',
+    'operational-basis-missing': 'The workspace has no approved operational email lawful basis.',
+    'operational-basis-withdrawn': 'The workspace operational email approval was withdrawn.',
+    'operational-basis-changed': 'The approved operational email policy changed or does not cover this purpose; an owner or administrator must approve it again.',
   }
   return labels[reason] ?? reason
 }
@@ -60,6 +66,9 @@ function problemLabel(locale: 'en' | 'es', code: string, detail: string): string
     'message-client-archived': 'No se puso en cola: el cliente está archivado. Tu borrador se conserva.',
     'message-pending': 'No se puso en cola: hay un mensaje anterior pendiente. Espera su resultado; tu borrador se conserva.',
     'message-reconciliation-required': 'No se puso en cola: un resultado ambiguo anterior requiere reconciliación manual. Tu borrador se conserva.',
+    'message-operational-basis-missing': 'No se puso en cola: el espacio de trabajo no tiene una base legal operativa aprobada.',
+    'message-operational-basis-withdrawn': 'No se puso en cola: la aprobación de correo operativo fue retirada.',
+    'message-operational-basis-changed': 'No se puso en cola: la política operativa aprobada cambió y debe aprobarse de nuevo.',
     'message-request-conflict': 'No se puso en cola: esta solicitud ya corresponde a otro mensaje. Revisa el borrador y vuelve a intentarlo.',
     'message-invalid': 'Revisa el asunto, el texto y la confirmación explícita antes de reintentar.',
     'message-unavailable': 'El envío de mensajes no está disponible en este momento. Tu borrador se conserva.',
@@ -71,6 +80,9 @@ function problemLabel(locale: 'en' | 'es', code: string, detail: string): string
     'message-client-archived': 'Not queued: the client is archived. Your draft is preserved.',
     'message-pending': 'Not queued: an earlier message is still pending. Wait for its outcome; your draft is preserved.',
     'message-reconciliation-required': 'Not queued: an earlier ambiguous outcome needs manual reconciliation. Your draft is preserved.',
+    'message-operational-basis-missing': 'Not queued: the workspace has no approved operational email lawful basis. Your draft is preserved.',
+    'message-operational-basis-withdrawn': 'Not queued: the workspace operational email approval was withdrawn. Your draft is preserved.',
+    'message-operational-basis-changed': 'Not queued: the approved operational email policy changed and must be approved again. Your draft is preserved.',
     'message-request-conflict': 'Not queued: this request already belongs to a different message. Review the draft and try again.',
     'message-invalid': 'Check the subject, message text and explicit confirmation before retrying.',
     'message-unavailable': 'Message dispatch is unavailable right now. Your draft is preserved.',
@@ -155,10 +167,11 @@ function ComposeMessagePage() {
   const decisionText = (decision?: string) => decision === 'granted' ? (es ? 'Permiso registrado' : 'Permission recorded') : decision === 'withdrawn' ? (es ? 'Retirado' : 'Withdrawn') : (es ? 'Sin registrar' : 'Not recorded')
   const operationalBasisText = es ? 'Base legal operativa aprobada del espacio de trabajo; no se requiere permiso por cliente' : 'Workspace-approved operational lawful basis; no per-client grant is required'
   const currentPermissionText = (item: typeof purposes[number]) => {
+    if (item.purpose === 'operational' && item.reason.startsWith('operational-basis-')) return reasonLabel(locale, item.reason)
     const recorded = item.current
       ? `${decisionText(item.current.decision)} — ${item.current.createdAt} — ${item.current.source} — ${es ? 'Política' : 'Policy'} ${item.current.policyVersion} — ${item.current.address}`
       : (item.purpose === 'operational' ? operationalBasisText : (es ? 'Sin decisión registrada' : 'No decision recorded'))
-    return item.purpose === 'operational' && item.current ? `${recorded} — ${operationalBasisText}` : recorded
+    return item.purpose === 'operational' && item.current ? `${recorded}${item.eligible ? ` — ${operationalBasisText}` : ''}` : recorded
   }
   const reconciliationItems = compose.blocking.filter((item) => item.canReconcile)
 

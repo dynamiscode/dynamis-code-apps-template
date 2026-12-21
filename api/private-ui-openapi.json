@@ -13276,6 +13276,25 @@
         ],
         "type": "object"
       },
+      "UpdateWorkspaceEmailOperationalApprovalRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": ["approve", "withdraw"],
+            "type": "string"
+          },
+          "expectedRevision": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "lawfulBasis": {
+            "maxLength": 2000,
+            "type": "string"
+          }
+        },
+        "required": ["action", "expectedRevision"],
+        "type": "object"
+      },
       "UpdateWorkspaceEmailSettingsRequest": {
         "additionalProperties": false,
         "properties": {
@@ -14767,6 +14786,34 @@
         ],
         "type": "object"
       },
+      "WorkspaceEmailOperationalApproval": {
+        "additionalProperties": false,
+        "properties": {
+          "approvedAt": { "format": "date-time", "type": ["string", "null"] },
+          "approvedByUserId": { "type": ["string", "null"] },
+          "canManage": { "type": "boolean" },
+          "categories": { "items": { "type": "string" }, "type": "array" },
+          "effective": { "type": "boolean" },
+          "lawfulBasis": { "type": "string" },
+          "policyVersion": { "type": "string" },
+          "reason": {
+            "enum": ["", "operational-basis-missing", "operational-basis-withdrawn", "operational-basis-changed"],
+            "type": "string"
+          },
+          "requiredCategories": { "items": { "type": "string" }, "type": "array" },
+          "requiredPolicyVersion": { "type": "string" },
+          "revision": { "type": "integer" },
+          "status": {
+            "enum": ["not_configured", "approved", "withdrawn"],
+            "type": "string"
+          },
+          "updatedAt": { "format": "date-time", "type": ["string", "null"] },
+          "withdrawnAt": { "format": "date-time", "type": ["string", "null"] },
+          "withdrawnByUserId": { "type": ["string", "null"] }
+        },
+        "required": ["status", "effective", "reason", "lawfulBasis", "policyVersion", "requiredPolicyVersion", "categories", "requiredCategories", "revision", "approvedByUserId", "approvedAt", "withdrawnByUserId", "withdrawnAt", "updatedAt", "canManage"],
+        "type": "object"
+      },
       "WorkspaceEmailSettings": {
         "additionalProperties": false,
         "properties": {
@@ -14787,6 +14834,9 @@
           },
           "host": {
             "type": "string"
+          },
+          "operationalApproval": {
+            "$ref": "#/components/schemas/WorkspaceEmailOperationalApproval"
           },
           "passwordSet": {
             "type": "boolean"
@@ -14843,7 +14893,8 @@
           "resendWebhookURL",
           "resendWebhookSecretSet",
           "senderDomainStatus",
-          "effective"
+          "effective",
+          "operationalApproval"
         ],
         "type": "object"
       },
@@ -31685,6 +31736,83 @@
               }
             },
             "description": "Updated workspace email settings facts from Go; the provider check ran before save and no secret is returned"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ]
+      }
+    },
+    "/workspaces/{workspaceId}/settings/email/operational-approval": {
+      "patch": {
+        "operationId": "updateWorkspaceEmailOperationalApproval",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspaceId",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateWorkspaceEmailOperationalApprovalRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceEmailSettings"
+                }
+              }
+            },
+            "description": "Owner/admin recorded or withdrew the workspace operational email lawful basis; secrets are never returned"
           },
           "400": {
             "$ref": "#/components/responses/Problem"
