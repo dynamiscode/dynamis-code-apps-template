@@ -382,6 +382,10 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/finance/receivables/{receivableId}/receipts", h.receiptsContext)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/finance/receivables/{receivableId}/receipts", h.recordReceipt)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/finance/receivables/{receivableId}/receipts/{receiptId}/corrections", h.correctReceipt)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/finance/receivables/{receivableId}/reminder/reconcile", h.reconcileReceivableReminder)
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/clients/{clientId}/receivable-reminders", h.clientReceivableReminders)
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/receivable-reminders", h.receivableReminderSettings)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/receivable-reminders", h.saveReceivableReminderSettings)
 	}
 	if h.financePosition != nil {
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/finance/position", h.financePositionReport)

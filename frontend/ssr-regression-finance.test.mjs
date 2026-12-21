@@ -3120,3 +3120,96 @@ for (const app of ['root', 'generated-finance']) {
     })
   })
 }
+
+for (const app of ['root', 'generated-finance']) {
+  test(`SSR overdue receivable reminder settings, status and read-only states ${app}`, { timeout: 900_000 }, async () => {
+    await appFixture(app, false, async (origin, db) => {
+      const workspace = workspaceId(db)
+      const now = new Date().toISOString()
+      const client = get(db, `INSERT INTO clients(workspace_id, display_name, email, version, created_at, updated_at) VALUES (?, 'Reminder client', 'reminder-client@example.com', 1, ?, ?) RETURNING id`, workspace, now, now).id
+      run(db, `INSERT INTO client_email_verification_history(workspace_id, client_id, email, method, evidence, created_at) VALUES (?, ?, 'reminder-client@example.com', 'attestation', 'Checked identity in person', ?)`, workspace, client, now)
+      run(db, `INSERT INTO client_communication_preference_events(workspace_id, client_id, purpose, channel, decision, source, policy_version, wording, address, created_at) VALUES (?, ?, 'operational', 'email', 'granted', 'Staff conversation', 'v1', 'Operational billing contact', 'reminder-client@example.com', ?)`, workspace, client, now)
+      assert.ok(client > 0, 'reminder client was not seeded')
+      const [context, page] = await openPage(390, 844)
+      const [readerContext, readerPage] = await openPage(1280, 900)
+      const [deniedContext, deniedPage] = await openPage(1280, 900)
+      try {
+        await signIn(page, origin)
+        const newReceivablePath = `/workspaces/${workspace}/finance/receivables/new?clientId=${client}`
+        await go(page, `${origin}${newReceivablePath}`)
+        await page.locator('#amount').fill('25.00')
+        await page.locator('#currency').fill('USD')
+        await page.locator('#issue').fill('2099-01-01')
+        await page.locator('#due').fill('2099-01-02')
+        await page.locator('#reason').fill('Future reminder test receivable')
+        await page.locator('form:has(input[name="clientId"]) button[type="submit"]').click()
+        await wait(page, `document.body.textContent.includes('Receivable saved.')`, 'receivable creation failed')
+        const receivablePath = new URL(page.url()).pathname
+
+        const settingsPath = `/workspaces/${workspace}/settings/receivable-reminders`
+        await go(page, `${origin}${settingsPath}`)
+        await waitVisible(page, page.getByRole('heading', { name: 'Overdue receivable reminders' }))
+        await assertNoOverflow(page, 'reminder settings overflow at 390px')
+        await page.locator('#reminder-body').fill('Missing required placeholders')
+        await page.getByRole('button', { name: 'Approve and enable reminders' }).click()
+        await waitVisible(page, page.getByRole('alert'), 'invalid template error not shown')
+        assert.ok((await page.getByRole('alert').first().innerText()).includes('Check the template placeholders'), 'invalid template message missing')
+        assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('role')), 'alert', 'error alert was not focused')
+        assert.equal(await page.locator('#reminder-body').inputValue(), 'Missing required placeholders', 'invalid draft was not preserved')
+
+        await page.locator('#reminder-subject').focus()
+        await page.keyboard.press('Tab')
+        assert.equal(await page.evaluate(() => document.activeElement?.id), 'reminder-body', 'keyboard focus did not move from subject to body')
+        await page.locator('#reminder-subject').fill('Outstanding balance reminder')
+        await page.locator('#reminder-body').fill('Hello {{clientName}}, outstanding {{amount}} ({{currency}}) was due {{dueDate}}.')
+        await page.locator('#reminder-lawful-basis').fill('Owner approved deployment lawful basis for billing operations')
+        await page.getByRole('button', { name: 'Approve and enable reminders' }).click()
+        await wait(page, `document.body.textContent.includes('Approved. Automatic overdue receivable reminders are enabled.')`, 'reminder settings approval failed', 15000)
+        const approvedText = await page.locator('body').innerText()
+        assert.ok(approvedText.includes('Receivable reminder settings approved and eligible reminders scheduled.'), 'approval confirmation missing')
+        assert.ok(approvedText.includes('Eligible receivables'), 'eligibility counts missing')
+        await assertNoOverflow(page, 'approved reminder settings overflow at 390px')
+
+        await go(page, `${origin}${receivablePath}`)
+        await waitVisible(page, page.getByRole('heading', { name: 'Overdue reminder' }))
+        const detailText = await page.locator('body').innerText()
+        assert.ok(detailText.includes('Pending'), 'pending reminder status missing')
+        assert.ok(detailText.includes('Eligible'), 'reminder eligibility missing')
+        await assertNoOverflow(page, 'receivable reminder detail overflow at 390px')
+
+        await go(page, `${origin}/workspaces/${workspace}/clients/${client}`)
+        await waitVisible(page, page.getByRole('heading', { name: 'Receivable reminders' }))
+        assert.ok((await page.locator('body').innerText()).includes('Pending'), 'client context reminder status missing')
+        await assertNoOverflow(page, 'client reminder context overflow at 390px')
+
+        const reader = get(db, `INSERT INTO users (email, password_hash, email_verified_at, created_at) SELECT 'reminder-reader@example.com', password_hash, email_verified_at, ? FROM users WHERE email = ? RETURNING id`, now, owner).id
+        run(db, `INSERT INTO workspace_members (workspace_id, user_id, role, created_at) VALUES (?, ?, 'member', ?)`, workspace, reader, now)
+        run(db, `INSERT INTO workspace_roles (workspace_id, id, version, name, parents, grants) VALUES (?, 'reminder-reader', 1, 'Reminder reader', '[]', ?)`, workspace, JSON.stringify([{ Permission: 'workspace:read' }, { Permission: 'finance_accounts:read' }, { Permission: 'clients:read' }, { Permission: 'transactions:read' }, { Permission: 'currencies:read' }]))
+        run(db, `INSERT INTO workspace_role_assignments (workspace_id, member_id, role_id) SELECT workspace_id, id, 'reminder-reader' FROM workspace_members WHERE workspace_id = ? AND user_id = ?`, workspace, reader)
+        await signIn(readerPage, origin, 'reminder-reader@example.com')
+        await go(readerPage, `${origin}${settingsPath}`)
+        await wait(readerPage, `document.body.innerText.includes('Workspace not available')`, 'reader settings page was not denied')
+        assert.equal(await readerPage.getByRole('button', { name: 'Approve and enable reminders' }).count(), 0, 'reader saw approval control')
+        await go(readerPage, `${origin}${receivablePath}`)
+        await waitVisible(readerPage, readerPage.getByRole('heading', { name: 'Overdue reminder' }))
+        const readerText = await readerPage.locator('body').innerText()
+        assert.ok(readerText.includes('Pending'), 'reader did not see reminder status')
+        assert.equal(await readerPage.getByRole('button', { name: 'Record reconciliation' }).count(), 0, 'reader saw reconciliation control')
+        assert.equal(await readerPage.locator('#reminder-reconcile-note').count(), 0, 'reader saw reconciliation form')
+
+        const denied = get(db, `INSERT INTO users (email, password_hash, email_verified_at, created_at) SELECT 'reminder-denied@example.com', password_hash, email_verified_at, ? FROM users WHERE email = ? RETURNING id`, now, owner).id
+        run(db, `INSERT INTO workspace_members (workspace_id, user_id, role, created_at) VALUES (?, ?, 'member', ?)`, workspace, denied, now)
+        run(db, `INSERT INTO workspace_roles (workspace_id, id, version, name, parents, grants) VALUES (?, 'reminder-denied', 1, 'Reminder denied', '[]', ?)`, workspace, JSON.stringify([{ Permission: 'workspace:read' }]))
+        run(db, `INSERT INTO workspace_role_assignments (workspace_id, member_id, role_id) SELECT workspace_id, id, 'reminder-denied' FROM workspace_members WHERE workspace_id = ? AND user_id = ?`, workspace, denied)
+        await signIn(deniedPage, origin, 'reminder-denied@example.com')
+        await go(deniedPage, `${origin}${receivablePath}`)
+        await wait(deniedPage, `document.body.innerText.includes('unavailable') || document.body.innerText.includes('not available') || document.body.innerText.includes('do not have permission')`, 'denied receivable page not concealed')
+        assert.equal((await deniedPage.locator('body').innerText()).includes('Overdue reminder'), false, 'denied page leaked reminder content')
+      } finally {
+        await context.close()
+        await readerContext.close()
+        await deniedContext.close()
+      }
+    })
+  })
+}

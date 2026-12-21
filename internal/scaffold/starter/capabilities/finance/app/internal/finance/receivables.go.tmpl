@@ -443,6 +443,9 @@ func (s *Service) createReceivable(ctx context.Context, actor identity.Principal
 	if err != nil {
 		return Receivable{}, err
 	}
+	if err := s.syncReceivableReminderTx(ctx, tx, workspace, id); err != nil {
+		return Receivable{}, err
+	}
 	if err := s.auth.RecordAuditInTx(ctx, tx, identity.AuditEvent{EventType: "finance.receivable.created", ActorUserID: actor.UserID, AuthMethod: actor.AuthMethod, WorkspaceID: workspace, TargetType: "finance_receivable", TargetKey: int64(id), Action: "finance.receivable.create", Outcome: "success", Metadata: "{}", CreatedAt: now}); err != nil {
 		return Receivable{}, err
 	}
@@ -881,6 +884,9 @@ func (s *Service) correctReceivable(ctx context.Context, actor identity.Principa
 		if err != nil {
 			return Receivable{}, err
 		}
+	}
+	if err := s.syncReceivableReminderTx(ctx, tx, workspace, id); err != nil {
+		return Receivable{}, err
 	}
 	if err := s.auth.RecordAuditInTx(ctx, tx, identity.AuditEvent{EventType: "finance.receivable.corrected", ActorUserID: actor.UserID, AuthMethod: actor.AuthMethod, WorkspaceID: workspace, TargetType: "finance_receivable", TargetKey: int64(id), Action: "finance.receivable.correct", Outcome: "success", Metadata: "{}", CreatedAt: now}); err != nil {
 		return Receivable{}, err

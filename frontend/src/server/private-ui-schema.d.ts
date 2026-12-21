@@ -4690,6 +4690,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspaceId}/settings/receivable-reminders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getReceivableReminderSettings"];
+        put?: never;
+        post: operations["saveReceivableReminderSettings"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/finance/receivables/{receivableId}/reminder/reconcile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["reconcileReceivableReminder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/clients/{clientId}/receivable-reminders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listClientReceivableReminders"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{workspaceId}/settings/reminder-authority": {
         parameters: {
             query?: never;
@@ -8404,6 +8452,60 @@ export interface components {
         };
         RecoveryCodesResult: {
             recoveryCodes: string[];
+        };
+        ReceivableReminderSettings: {
+            workspaceId: number;
+            /** @enum {string} */
+            status: "disabled" | "approved";
+            subject: string;
+            body: string;
+            lawfulBasis: string;
+            revision: number;
+            /** Format: date-time */
+            approvedAt?: string | null;
+            approvedByUserId?: string | null;
+            timeZone: string;
+            eligibleCount: number;
+            pendingCount: number;
+            suppressedCount: number;
+            unknownCount: number;
+            canManage: boolean;
+        };
+        SaveReceivableReminderSettingsRequest: {
+            /** @enum {string} */
+            action: "approve" | "disable";
+            subject?: string;
+            body?: string;
+            lawfulBasis?: string;
+            revision: number;
+        };
+        ReceivableReminder: {
+            receivableId: string;
+            clientId: number;
+            status: string;
+            reason: string;
+            eligible: boolean;
+            eligibilityReason: string;
+            /** Format: date-time */
+            scheduledFor?: string | null;
+            dueOn: string;
+            attemptCount: number;
+            /** Format: date-time */
+            lastAttemptAt?: string | null;
+            /** Format: date-time */
+            completedAt?: string | null;
+            reconciliationRequired: boolean;
+            canReconcile: boolean;
+            /** Format: date-time */
+            reconciledAt?: string | null;
+            reconciliationNote?: string;
+        };
+        ReceivableReminderList: {
+            reminders: components["schemas"]["ReceivableReminder"][];
+        };
+        ReconcileReceivableReminderRequest: {
+            note: string;
+            confirmed: boolean;
         };
         ReminderAuthorityContext: {
             failedDeliveries: boolean;
@@ -20958,6 +21060,129 @@ export interface operations {
             403: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
+        };
+    };
+    getReceivableReminderSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Owner/admin approved template, lawful basis and reminder counts */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReceivableReminderSettings"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    saveReceivableReminderSettings: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveReceivableReminderSettingsRequest"];
+            };
+        };
+        responses: {
+            /** @description Approved or disabled reminder settings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReceivableReminderSettings"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    reconcileReceivableReminder: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                receivableId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReconcileReceivableReminderRequest"];
+            };
+        };
+        responses: {
+            /** @description Reconciled ambiguous reminder recorded as not sent */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReceivableReminder"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+        };
+    };
+    listClientReceivableReminders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Bounded authorized receivable reminder statuses for the client */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReceivableReminderList"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
         };
     };
     getWorkspaceReminderAuthority: {

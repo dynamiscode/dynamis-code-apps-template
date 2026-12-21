@@ -149,6 +149,11 @@ func (s *Service) RecordCommunicationPreference(ctx context.Context, actor ident
 			}
 		}
 	}
+	if s.communicationPreferenceHook != nil {
+		if err = s.communicationPreferenceHook(ctx, tx, workspaceID, clientID, input.Purpose, input.Decision); err != nil {
+			return CommunicationPreference{}, err
+		}
+	}
 	if err = s.recordAudit(ctx, tx, actor, workspaceID, audit, auditRecord{eventType: "client.communication_preference_recorded", action: "client.communication_preference.record", targetType: "client", targetKey: int64(clientID), metadata: "{}", at: now}); err != nil {
 		return CommunicationPreference{}, err
 	}

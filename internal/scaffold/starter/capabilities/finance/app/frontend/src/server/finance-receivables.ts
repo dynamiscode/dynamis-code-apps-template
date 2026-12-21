@@ -6,10 +6,11 @@ import { csrfCookieName, fetchAuthed, loadAuthedGet, sessionCookieName } from '.
 import { SECURITY_HEADERS, checkOrigin, escapeHTML, getShellOrNull, hiddenField, parseWorkspaceParam, requireSessionRedirect, retryPage } from './native-form'
 import { receiptPath, type ReceiptContext } from './finance-receipts'
 import { providerPath, type ProviderCollections } from './finance-provider-collections'
+import type { ReceivableReminderView } from './receivable-reminders'
 
 export type Receivable = { id: string; clientId: number; engagementId: number | null; amount: string; currency: string; issueOn: string; dueOn: string; status: string; asOf: string; revision: number }
 type List = { receivables: Receivable[]; canRead: boolean; canCreate: boolean; locale: string; page: number; hasNext: boolean }
-type Detail = { receivable: Receivable; history: { revision: number; amountMinor: string; currency: string; issueOn: string; dueOn: string; correctionOn: string | null; reason: string; canceled: boolean; createdAt: string }[]; canUpdate: boolean; locale: string }
+type Detail = { receivable: Receivable; history: { revision: number; amountMinor: string; currency: string; issueOn: string; dueOn: string; correctionOn: string | null; reason: string; canceled: boolean; createdAt: string }[]; canUpdate: boolean; locale: string; reminder: ReceivableReminderView | null }
 export type CollectionSchedule = { expectedOn: string; revision: number; history: { expectedOn: string; revision: number; createdAt: string }[]; canUpdate: boolean }
 const collectionPath = (workspace: number, id: string) => `${base(workspace)}/${encodeURIComponent(id)}/collection`
 const base = (id: number) => `/_internal/ui/v1/workspaces/${id}/finance/receivables`

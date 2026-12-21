@@ -32,6 +32,7 @@ import { throwSignedOut } from '../../../../lib/auth-redirects'
 import { headingPageClass, headingSectionClass } from '../../../../lib/table-classes'
 import { UndoToast } from '../../../../components/UndoToast'
 import { AskAIButton } from '../../../../components/AskAIButton'
+import { ClientReceivableReminders } from '../../../../components/ClientReceivableReminders'
 import { ClientOnboardingChecklist } from '../../../../components/ClientOnboardingChecklist'
 import { Checkbox } from '../../../../components/ui/checkbox'
 import { Timeline, TimelineConnector, TimelineDescription, TimelineItem, TimelineMarker, TimelineTime, TimelineTitle } from '../../../../components/ui/timeline'
@@ -634,6 +635,8 @@ function ClientDetailPage() {
           </nav>
         </section>
       ) : null}
+
+      {data.status === 'ok' && data.receivableReminders.length > 0 ? <ClientReceivableReminders workspaceId={workspaceId} reminders={data.receivableReminders} locale={locale} /> : null}
 
       <section aria-labelledby="client-timeline-heading" className="flex flex-col rounded-lg border border-border bg-card p-6 shadow-card">
         <div className="flex flex-wrap items-center justify-between gap-3">

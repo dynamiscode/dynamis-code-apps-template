@@ -233,6 +233,7 @@ func (s *Service) exportAccounts(ctx context.Context, tx *sql.Tx, actor identity
 		Currency     string       `json:"currency"`
 	}
 	adjustments := []receivableAdjustment{}
+	reminderExportResult := map[string]any{}
 	if hasReceivables {
 		if err := s.receivableAccess(ctx, tx, actor, workspace, "finance_accounts:read"); err != nil {
 			return nil, 0, err
@@ -338,6 +339,97 @@ func (s *Service) exportAccounts(ctx context.Context, tx *sql.Tx, actor identity
 			return nil, 0, err
 		}
 		total += len(adjustments)
+		if total >= limit {
+			return nil, total, nil
+		}
+		type reminderExport struct {
+			ReceivableID       ReceivableID `json:"receivableId"`
+			ClientID           int64        `json:"clientId"`
+			DueOn              string       `json:"dueOn"`
+			ScheduledFor       string       `json:"scheduledFor"`
+			Status             string       `json:"status"`
+			Reason             string       `json:"reason"`
+			AttemptCount       int          `json:"attemptCount"`
+			LastAttemptAt      *string      `json:"lastAttemptAt,omitempty"`
+			CompletedAt        *string      `json:"completedAt,omitempty"`
+			ReconciledAt       *string      `json:"reconciledAt,omitempty"`
+			ReconciliationNote string       `json:"reconciliationNote,omitempty"`
+			CreatedAt          string       `json:"createdAt"`
+			UpdatedAt          string       `json:"updatedAt"`
+		}
+		reminders := []reminderExport{}
+		rows, err = tx.QueryContext(ctx, `SELECT m.receivable_id,m.client_id,m.due_on,m.scheduled_for,m.status,m.reason,m.attempt_count,m.last_attempt_at,m.completed_at,m.reconciled_at,m.reconciliation_note,m.created_at,m.updated_at
+			FROM finance_receivable_reminders m JOIN finance_receivables r ON r.workspace_id=m.workspace_id AND r.id=m.receivable_id
+			WHERE m.workspace_id=$1 AND `+receivableVisible+` ORDER BY m.id LIMIT $7`, append(scope, limit-total)...)
+		if err != nil {
+			return nil, 0, err
+		}
+		for rows.Next() {
+			var value reminderExport
+			var lastAttempt, completed, reconciled sql.NullString
+			if err := rows.Scan(&value.ReceivableID, &value.ClientID, &value.DueOn, &value.ScheduledFor, &value.Status, &value.Reason, &value.AttemptCount, &lastAttempt, &completed, &reconciled, &value.ReconciliationNote, &value.CreatedAt, &value.UpdatedAt); err != nil {
+				rows.Close()
+				return nil, 0, err
+			}
+			if lastAttempt.Valid {
+				text := lastAttempt.String
+				value.LastAttemptAt = &text
+			}
+			if completed.Valid {
+				text := completed.String
+				value.CompletedAt = &text
+			}
+			if reconciled.Valid {
+				text := reconciled.String
+				value.ReconciledAt = &text
+			}
+			reminders = append(reminders, value)
+		}
+		if err := rows.Err(); err != nil {
+			rows.Close()
+			return nil, 0, err
+		}
+		if err := rows.Close(); err != nil {
+			return nil, 0, err
+		}
+		total += len(reminders)
+		if total >= limit {
+			return nil, total, nil
+		}
+		type reminderSettingsExport struct {
+			Status           string           `json:"status"`
+			Subject          string           `json:"subject"`
+			Body             string           `json:"body"`
+			LawfulBasis      string           `json:"lawfulBasis"`
+			Revision         int64            `json:"revision"`
+			ApprovedByUserID *identity.UserID `json:"approvedByUserId,omitempty"`
+			ApprovedAt       string           `json:"approvedAt,omitempty"`
+			UpdatedAt        string           `json:"updatedAt"`
+		}
+		settingsExport := []reminderSettingsExport{}
+		var settingStatus, settingSubject, settingBody, settingBasis, settingUpdated string
+		var settingRevision int64
+		var settingApprovedBy sql.NullInt64
+		var settingApprovedAt sql.NullString
+		err = tx.QueryRowContext(ctx, `SELECT status,subject,body,lawful_basis,revision,approved_by_user_id,approved_at,updated_at FROM finance_receivable_reminder_settings WHERE workspace_id=$1`, workspace).Scan(&settingStatus, &settingSubject, &settingBody, &settingBasis, &settingRevision, &settingApprovedBy, &settingApprovedAt, &settingUpdated)
+		if err == nil {
+			item := reminderSettingsExport{Status: settingStatus, Subject: settingSubject, Body: settingBody, LawfulBasis: settingBasis, Revision: settingRevision, UpdatedAt: settingUpdated}
+			if settingApprovedBy.Valid {
+				id := identity.UserID(settingApprovedBy.Int64)
+				item.ApprovedByUserID = &id
+			}
+			if settingApprovedAt.Valid {
+				item.ApprovedAt = settingApprovedAt.String
+			}
+			settingsExport = append(settingsExport, item)
+			total++
+			if total >= limit {
+				return nil, total, nil
+			}
+		} else if !errors.Is(err, sql.ErrNoRows) {
+			return nil, 0, err
+		}
+		reminderExportResult = map[string]any{"financeReceivableReminders": reminders, "financeReceivableReminderSettings": settingsExport}
 	}
 	if total >= limit {
 		return nil, total, nil
@@ -448,6 +540,9 @@ func (s *Service) exportAccounts(ctx context.Context, tx *sql.Tx, actor identity
 		return nil, total, nil
 	}
 	result := map[string]any{"financeAccounts": accounts, "financeAccountMovements": movements, "financeAccountRevisions": revisions, "financeReceivables": receivables, "financeReceivableRevisions": history, "financeReceivableCollectionHistory": collections, "financeReceivableAdjustments": adjustments, "financeDirectMovements": direct, "financeReceiptAllocations": receipts, "financeTransfers": transfers}
+	for key, value := range reminderExportResult {
+		result[key] = value
+	}
 	for key, value := range provider {
 		result[key] = value
 	}

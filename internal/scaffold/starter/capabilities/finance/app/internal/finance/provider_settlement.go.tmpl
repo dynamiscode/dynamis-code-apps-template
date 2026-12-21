@@ -17,8 +17,8 @@ import (
 type ProviderCollectionInput struct {
 	ReceivableID                                                                                                                                       ReceivableID
 	Amount, Currency, Locale, CollectedOn, Provider, ProviderAccount, ProviderEnvironment, ProviderObjectType, ProviderReference, Reason, OperationKey string
-	ExpectedStripeEventID string `json:"-"`
-	ExpectedOutstandingMinor string `json:"-"`
+	ExpectedStripeEventID                                                                                                                              string `json:"-"`
+	ExpectedOutstandingMinor                                                                                                                           string `json:"-"`
 }
 type ProviderCollection struct {
 	ID                     int64           `json:"id,string"`
@@ -170,7 +170,9 @@ func retryProvider[T any](ctx context.Context, f func() (T, error)) (T, error) {
 	}
 }
 func (s *Service) IdentifyProviderCollection(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, input ProviderCollectionInput) (ProviderCollection, error) {
-	return retryProvider(ctx, func() (ProviderCollection, error) { return s.identifyProviderCollection(ctx, actor, workspace, input, 0) })
+	return retryProvider(ctx, func() (ProviderCollection, error) {
+		return s.identifyProviderCollection(ctx, actor, workspace, input, 0)
+	})
 }
 
 func (s *StripeService) MatchReview(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, reviewID int64, input ProviderCollectionInput) (ProviderCollection, error) {
@@ -238,9 +240,9 @@ func (s *Service) identifyProviderCollection(ctx context.Context, actor identity
 	}
 	if reviewID != 0 {
 		hash, err = receiptHash(struct {
-			Input ProviderCollectionInput
-			ReviewID int64
-			EventID string
+			Input       ProviderCollectionInput
+			ReviewID    int64
+			EventID     string
 			Outstanding string
 		}{input, reviewID, input.ExpectedStripeEventID, input.ExpectedOutstandingMinor})
 		if err != nil {
@@ -386,6 +388,9 @@ func (s *Service) identifyProviderCollection(ctx context.Context, actor identity
 	}
 	if invalid {
 		return ProviderCollection{}, ErrConflict
+	}
+	if err = s.syncReceivableReminderTx(ctx, tx, workspace, input.ReceivableID); err != nil {
+		return ProviderCollection{}, err
 	}
 	metadata, err := json.Marshal(map[string]string{"reason": input.Reason})
 	if err != nil {

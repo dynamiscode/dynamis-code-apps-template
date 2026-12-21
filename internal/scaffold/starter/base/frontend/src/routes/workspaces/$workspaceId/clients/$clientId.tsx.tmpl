@@ -1,4 +1,5 @@
 import { cardClass } from '../../../../components/ui/card'
+import { ClientReceivableReminders } from '../../../../components/ClientReceivableReminders'
 {{if .CustomerGrants}}import { CustomerGrantSection } from '../../../../components/CustomerGrantSection'
 {{end}}{{if .GroupSessions}}import { CourtesyStatus } from '../../../../components/CourtesyStatus'
 import { ClientAttendanceHistory } from '../../../../components/ClientAttendanceHistory'
@@ -563,6 +564,7 @@ function ClientDetailPage() {
           </nav>
         </section>
       ) : null}
+      {data.status === 'ok' && data.receivableReminders.length > 0 ? <ClientReceivableReminders workspaceId={workspaceId} reminders={data.receivableReminders} locale={locale} /> : null}
       <section aria-labelledby="client-timeline-heading" className={`${cardClass} p-6`}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 id="client-timeline-heading" className="text-xl font-bold">{labels.timeline}</h2>
