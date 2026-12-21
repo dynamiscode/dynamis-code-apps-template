@@ -98,6 +98,7 @@ type Handler struct {
 	listViews               listViewService
 	listViewPrefs           *listprefs.Service
 	roleDetail              roleDetailService
+	publicLimits            publicLimitService
 }
 
 // Option configures optional Handler dependencies.
@@ -260,6 +261,9 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 		opt(h)
 	}
 	mux := http.NewServeMux()
+	if h.publicLimits != nil {
+		mux.HandleFunc("POST "+prefix+"/public/limits/consume", h.consumePublicLimit)
+	}
 	mux.HandleFunc("GET "+prefix+"/session", h.session)
 	mux.HandleFunc("GET "+prefix+"/shell-context", h.shellContext)
 	mux.HandleFunc("POST "+prefix+"/workspaces", h.createWorkspace)
@@ -641,6 +645,7 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/review-cases/{caseId}", h.reviewCaseGet)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/review-cases/{caseId}/resolve", h.reviewCaseResolve)
 		mux.HandleFunc("POST "+prefix+"/public/client-email-verification/{workspaceId}", h.completeClientEmailVerification)
+		mux.HandleFunc("POST "+prefix+"/public/promotional-withdrawal", h.withdrawPromotionalPermission)
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/clients/{clientId}/email-verification", h.clientEmailVerificationStatus)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/clients/{clientId}/email-verification/{action}", h.clientEmailVerificationAction)
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/clients/{clientId}/detail", h.clientDetailContext)

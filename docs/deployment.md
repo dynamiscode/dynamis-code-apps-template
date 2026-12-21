@@ -16,9 +16,11 @@ a "Deploy on Railway" button for each.
   frontend service holds the public domain; the app is reached only over
   Railway private networking (`PRIVATE_UI_API_URL` on the frontend,
   `PRIVATE_UI_SERVICE_CREDENTIAL` shared by both services). `APP_PUBLIC_URL`
-  on the app and `PUBLIC_ORIGIN` on the frontend both resolve to the frontend
-  service's public domain. Do not set an HTTP healthcheck path on the
-  frontend service: Railway's healthcheck Host does not match
+  on the app and `PUBLIC_ORIGIN` on the frontend both resolve to the
+  frontend service's public domain. Set a unique `PUBLIC_LIMIT_HMAC_SECRET` on
+  the frontend service; use `PUBLIC_LIMIT_STORAGE=database` when running more
+  than one frontend instance against PostgreSQL. Do not set an HTTP healthcheck
+  path on the frontend service: Railway's healthcheck Host does not match
   `PUBLIC_ORIGIN`, so the host guard rejects it with 403. Railway's
   port-based detection applies instead.
 
@@ -35,6 +37,34 @@ backups.
 Secure cookies and HSTS are enabled by default, including when `APP_PUBLIC_URL`
 is unset. Railway terminates TLS before forwarding to the application. Do not
 set `HTTP_SECURE=false` on Railway or any public deployment.
+
+## VPS public entry
+
+For a VPS installation, publish only the TanStack frontend and keep the Go
+service on loopback or private networking. The frontend is the public
+application entry and proxies all intended Go public and machine routes
+(`/api/v1/*`, provider webhooks, `/mcp`, `/.well-known/*`, and the public
+OAuth token/register/revoke routes) over private networking. It preserves
+request method, body, provider signatures, exact `Origin`, and required
+protocol headers, strips untrusted forwarding headers and browser cookies,
+and derives the limit source from the verified peer connection. Never publish
+or proxy `/_internal/ui/v1` from the public entry.
+
+Set a unique `PUBLIC_LIMIT_HMAC_SECRET` on every frontend deployment. Single
+instance deployments use the bounded memory limiter by default. Multiple
+frontend instances require PostgreSQL and `PUBLIC_LIMIT_STORAGE=database`; the
+frontend uses the private Go limiter store over the service credential. The
+public boundary fails closed when limiter storage is unavailable and returns
+generic throttling responses without logging raw IP addresses, tokens, or
+query strings.
+
+Public plain HTTP is the default accepted VPS exposure under
+[ADR 0035](decisions/0035-self-hosted-public-ingress-and-capability-links.md);
+traffic, including cookies and capability links, can be intercepted. For
+optional HTTPS termination directly in the frontend, mount the operator
+certificate and key and set `NITRO_SSL_CERT` and `NITRO_SSL_KEY` to their
+paths, then set `PUBLIC_ORIGIN` to the exact HTTPS origin. A separate TLS
+reverse proxy is not required. Keep the Go service private in both modes.
 
 ## Optional Stripe intake
 

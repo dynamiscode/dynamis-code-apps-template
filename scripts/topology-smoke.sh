@@ -24,6 +24,7 @@ go run ./cmd/scaffold \
   -capabilities Core,Identity,Agent
 
 export GO_UI_SERVICE_TOKEN="$(openssl rand -hex 32)"
+export PUBLIC_LIMIT_HMAC_SECRET="$(openssl rand -hex 32)"
 export PUBLIC_ORIGIN="http://127.0.0.1:$port"
 export PUBLIC_HTTP_BIND="127.0.0.1:$port"
 export HTTP_SECURE=true

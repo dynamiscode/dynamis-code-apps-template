@@ -13,6 +13,7 @@ import (
 	"{{.Module}}/internal/identity"
 	identityusecases "{{.Module}}/internal/identity/usecases"
 	appmail "{{.Module}}/internal/platform/mail"
+	"{{.Module}}/internal/platform/publiclimits"
 	"{{.Module}}/internal/realtime"
 	"{{.Module}}/internal/uiapi"
 	"{{.Module}}/internal/usecases"
@@ -292,6 +293,7 @@ func Compose(baseServices *base.Services{{if .Agent}}, agentConfig config.AgentC
 			return ok && exposure.Allows(useCaseRegistry, descriptor, usecases.SurfacePrivateUI)
 		}),
 		uiapi.WithRealtime(streams.Notifications, {{if .Clients}}streams.Clients(clientServices.Clients){{else}}nil{{end}}),
+		uiapi.WithPublicLimits(publiclimits.New(baseServices.DB, baseServices.Config.Database.Driver)),
 		uiapi.WithSetupToken(baseServices.Config.Bootstrap.SetupToken),
 		uiapi.WithOIDC(baseServices.OIDC),
 		uiapi.WithPasswordResetDelivery(baseServices.Mailer, catalog, baseServices.Config.PublicURL),

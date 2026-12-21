@@ -9471,6 +9471,80 @@
         ],
         "type": "object"
       },
+      "PromotionalWithdrawalRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "token": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "type": "object"
+      },
+      "PromotionalWithdrawalResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "accepted": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "accepted"
+        ],
+        "type": "object"
+      },
+      "PublicRateLimitBucket": {
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "integer"
+          },
+          "windowSeconds": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "key",
+          "limit",
+          "windowSeconds"
+        ],
+        "type": "object"
+      },
+      "PublicRateLimitRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "buckets": {
+            "items": {
+              "$ref": "#/components/schemas/PublicRateLimitBucket"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "buckets"
+        ],
+        "type": "object"
+      },
+      "PublicRateLimitResult": {
+        "additionalProperties": false,
+        "properties": {
+          "allowed": {
+            "type": "boolean"
+          },
+          "retryAfterSeconds": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "allowed"
+        ],
+        "type": "object"
+      },
       "ReconcileAssistantBudgetRequest": {
         "additionalProperties": false,
         "properties": {
@@ -18291,6 +18365,114 @@
             "description": "The code was consumed"
           },
           "422": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "ServiceCredential": []
+          }
+        ]
+      }
+    },
+    "/public/limits/consume": {
+      "post": {
+        "operationId": "consumePublicRateLimit",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublicRateLimitRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicRateLimitResult"
+                }
+              }
+            },
+            "description": "The request is within every ceiling"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicRateLimitResult"
+                }
+              }
+            },
+            "description": "The request exceeded a ceiling"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "ServiceCredential": []
+          }
+        ]
+      }
+    },
+    "/public/promotional-withdrawal": {
+      "post": {
+        "operationId": "withdrawPromotionalPermission",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PromotionalWithdrawalRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromotionalWithdrawalResponse"
+                }
+              }
+            },
+            "description": "Generic accepted outcome for valid, repeated, invalid, and stale links"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
             "$ref": "#/components/responses/Problem"
           }
         },
