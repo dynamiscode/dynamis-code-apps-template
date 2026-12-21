@@ -25,7 +25,7 @@ function VerifyClientEmailPage() {
     try {
       const result = await completeClientEmailVerification({ data: { workspaceId, code } })
       if (result.ok) { setVerified(true); return }
-      setError(result.forbidden ? 'This request is not available.' : 'The code could not be verified. Request another code and try again.')
+      setError(result.forbidden ? 'This request is not available.' : result.limited ? 'Too many requests. Please try again later.' : 'The code could not be verified. Request another code and try again.')
     } catch {
       setError('The code could not be verified. Request another code and try again.')
     } finally { setBusy(false) }

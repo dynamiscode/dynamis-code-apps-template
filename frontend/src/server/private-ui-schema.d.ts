@@ -1029,6 +1029,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/public/limits/consume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["consumePublicRateLimit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/promotional-withdrawal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["withdrawPromotionalPermission"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/session": {
         parameters: {
             query?: never;
@@ -8040,6 +8072,24 @@ export interface components {
         PublicIntakeSubmitResponse: {
             submitted: boolean;
         };
+        PromotionalWithdrawalRequest: {
+            token: string;
+        };
+        PromotionalWithdrawalResponse: {
+            accepted: boolean;
+        };
+        PublicRateLimitBucket: {
+            key: string;
+            limit: number;
+            windowSeconds: number;
+        };
+        PublicRateLimitRequest: {
+            buckets: components["schemas"]["PublicRateLimitBucket"][];
+        };
+        PublicRateLimitResult: {
+            allowed: boolean;
+            retryAfterSeconds?: number;
+        };
         ReconcileAssistantBudgetRequest: {
             /** Format: int64 */
             actualCents?: number;
@@ -11792,6 +11842,73 @@ export interface operations {
                 };
             };
             422: components["responses"]["Problem"];
+        };
+    };
+    consumePublicRateLimit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublicRateLimitRequest"];
+            };
+        };
+        responses: {
+            /** @description The request is within every ceiling */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicRateLimitResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            /** @description The request exceeded a ceiling */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicRateLimitResult"];
+                };
+            };
+            503: components["responses"]["Problem"];
+        };
+    };
+    withdrawPromotionalPermission: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PromotionalWithdrawalRequest"];
+            };
+        };
+        responses: {
+            /** @description Generic accepted outcome for valid, repeated, invalid, and stale links */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromotionalWithdrawalResponse"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
     getCurrentSession: {

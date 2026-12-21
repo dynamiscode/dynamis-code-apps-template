@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -958,6 +959,86 @@ test('due action returns to the filtered action queue and rejects external retur
       await wait(page, `document.body.innerText.includes('Engagement not found.')`, 'denied engagement detail unavailable')
       assert.equal(await page.getByRole('link', { name: 'Back to action queue', exact: true }).count(), 0, 'unsafe external returnTo was accepted on denied detail')
       await assertNoOverflow(page, 'due action queue return overflowed narrow viewport')
+    } finally {
+      await context.close()
+    }
+  }, true)
+})
+
+test('SSR promotional withdrawal capability links', { timeout: 900_000 }, async () => {
+  await appFixture('root', false, async (origin, dbPath) => {
+    const fixture = withDb(dbPath, db => {
+      const workspace = db.prepare(`SELECT wm.workspace_id AS id FROM workspace_members wm JOIN users u ON u.id = wm.user_id WHERE u.email = ?`).get(owner).id
+      const ownerID = db.prepare(`SELECT id FROM users WHERE email = ?`).get(owner).id
+      const stamp = '2026-01-01T00:00:00.000000000Z'
+      const addClient = (name, email) => insertId(db, `INSERT INTO clients (workspace_id, created_by_user_id, display_name, email, version, created_at, updated_at) VALUES (?, ?, ?, ?, 1, ?, ?) RETURNING id`, workspace, ownerID, name, email, stamp, stamp)
+      const addGrant = (clientID, email) => insertId(db, `INSERT INTO client_communication_preference_events (workspace_id, client_id, actor_id, purpose, channel, decision, source, policy_version, wording, address, created_at) VALUES (?, ?, ?, 'promotional', 'email', 'granted', 'Staff', 'v1', 'Promotional email', ?, ?) RETURNING id`, workspace, clientID, ownerID, email, stamp)
+      const addToken = (clientID, email, grantID, token) => runSql(db, `INSERT INTO client_promotional_withdrawal_tokens (token_hash, workspace_id, client_id, address, grant_version, created_at) VALUES (?, ?, ?, ?, ?, ?)`, createHash('sha256').update(token).digest('hex'), workspace, clientID, email, grantID, stamp)
+      const tokenA = 'a'.repeat(43)
+      const clientA = addClient('Withdrawal Client', 'withdraw@example.com')
+      addToken(clientA, 'withdraw@example.com', addGrant(clientA, 'withdraw@example.com'), tokenA)
+      const tokenStale = 'b'.repeat(43)
+      const clientB = addClient('Stale Client', 'stale@example.com')
+      const staleGrant = addGrant(clientB, 'stale@example.com')
+      addToken(clientB, 'stale@example.com', staleGrant, tokenStale)
+      addGrant(clientB, 'stale@example.com')
+      const tokenChanged = 'c'.repeat(43)
+      const clientC = addClient('Changed Client', 'before@example.com')
+      addToken(clientC, 'before@example.com', addGrant(clientC, 'before@example.com'), tokenChanged)
+      runSql(db, `UPDATE clients SET email = ?, updated_at = ? WHERE id = ?`, 'after@example.com', '2026-02-01T00:00:00.000000000Z', clientC)
+      runSql(db, `INSERT INTO client_email_verification_history (workspace_id, client_id, email, method, created_at) VALUES (?, ?, ?, 'address_changed', ?)`, workspace, clientC, 'after@example.com', '2026-02-01T00:00:00.000000000Z')
+      return { workspace, clientA, clientB, clientC, tokenA, tokenStale, tokenChanged }
+    })
+    const [context, page] = await openTab(origin, owner, { width: 390, height: 844, javaScript: true })
+    try {
+      const requests = []
+      page.on('request', request => requests.push({ url: request.url(), method: request.method(), postData: request.postData() }))
+      const response = await page.goto(`${origin}/unsubscribe#${fixture.tokenA}`)
+      assert.equal(response.headers()['referrer-policy'], 'no-referrer')
+      await waitVisible(page, page.getByRole('button', { name: 'Withdraw promotional email permission' }))
+      const initialText = await bodyText(page)
+      assert.match(initialText, /promotional email/i)
+      assert.match(initialText, /withdraw permission/i)
+      assert.ok(!requests.some(request => request.url.includes(fixture.tokenA)), 'fragment token reached a request URL')
+      assert.ok(requests.every(request => request.url.startsWith(origin)), 'external asset request on capability page')
+      assert.equal(withDb(dbPath, db => db.prepare(`SELECT COUNT(*) AS count FROM client_communication_preference_events WHERE client_id = ? AND decision = 'withdrawn'`).get(fixture.clientA).count), 0, 'GET withdrew permission')
+      const confirm = page.getByRole('button', { name: 'Withdraw promotional email permission' })
+      await confirm.focus()
+      await page.keyboard.press('Enter')
+      await waitVisible(page, page.locator('[role="status"]').filter({ hasText: /If this link was still valid/ }))
+      await wait(page, `document.activeElement?.getAttribute('role') === 'status' && document.activeElement?.textContent.includes('If this link was still valid')`, 'withdrawal status did not receive focus')
+      assert.match(await page.locator('[role="status"]').filter({ hasText: /If this link was still valid/ }).innerText(), /If this link was still valid, promotional email permission has been withdrawn/)
+      const post = requests.find(request => request.method === 'POST' && request.url === `${origin}/unsubscribe`)
+      assert.ok(post && post.postData?.includes(fixture.tokenA), 'token was not submitted in the explicit POST body')
+      const afterWithdrawal = withDb(dbPath, db => ({
+        events: db.prepare(`SELECT decision, source, created_at FROM client_communication_preference_events WHERE client_id = ? AND purpose = 'promotional' ORDER BY id`).all(fixture.clientA),
+        token: db.prepare(`SELECT token_hash, consumed_at FROM client_promotional_withdrawal_tokens WHERE client_id = ?`).get(fixture.clientA),
+      }))
+      assert.equal(afterWithdrawal.events.length, 2)
+      assert.equal(afterWithdrawal.events[1].decision, 'withdrawn')
+      assert.equal(afterWithdrawal.events[1].source, 'Recipient unsubscribe link')
+      assert.ok(afterWithdrawal.events[1].created_at)
+      assert.ok(afterWithdrawal.token.consumed_at)
+      assert.notEqual(afterWithdrawal.token.token_hash, fixture.tokenA)
+
+      for (const [caseName, token, clientID, expectedDecision, expectedWithdrawals] of [
+        ['repeat', fixture.tokenA, fixture.clientA, 'withdrawn', 1],
+        ['stale', fixture.tokenStale, fixture.clientB, 'granted', 0],
+        ['changed', fixture.tokenChanged, fixture.clientC, 'granted', 0],
+      ]) {
+        await page.goto(`${origin}/unsubscribe?case=${caseName}#${token}`)
+        await waitVisible(page, page.getByRole('button', { name: 'Withdraw promotional email permission' }))
+        await page.getByRole('button', { name: 'Withdraw promotional email permission' }).click()
+        await waitVisible(page, page.locator('[role="status"]').filter({ hasText: /If this link was still valid/ }))
+        assert.match(await page.locator('[role="status"]').filter({ hasText: /If this link was still valid/ }).innerText(), /If this link was still valid, promotional email permission has been withdrawn/)
+        const state = withDb(dbPath, db => ({
+          latest: db.prepare(`SELECT decision FROM client_communication_preference_events WHERE client_id = ? AND purpose = 'promotional' ORDER BY id DESC LIMIT 1`).get(clientID),
+          withdrawals: db.prepare(`SELECT COUNT(*) AS count FROM client_communication_preference_events WHERE client_id = ? AND decision = 'withdrawn'`).get(clientID).count,
+        }))
+        assert.equal(state.latest.decision, expectedDecision, `${caseName} link changed the wrong grant`)
+        assert.equal(state.withdrawals, expectedWithdrawals, `${caseName} link recorded the wrong withdrawal count`)
+      }
+      await assertNoOverflow(page, 'withdrawal capability page overflowed the narrow viewport')
     } finally {
       await context.close()
     }

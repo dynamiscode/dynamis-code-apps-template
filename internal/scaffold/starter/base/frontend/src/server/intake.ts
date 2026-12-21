@@ -2,6 +2,7 @@ import { createServerFn } from '@tanstack/react-start'
 import { getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
 import type { IntakeValidationProblem, Problem, PublicIntakeStatus, PublicIntakeSubmitRequest } from './private-ui-types'
 import { privateUIFetch, readProblem } from './private-ui'
+import { consumePublicLimit } from './public-limit'
 
 // The intake token is a credential-like identifier: it travels only in the
 // JSON body between this server and Go, never in a URL query, log line, or
@@ -13,6 +14,8 @@ export const loadPublicIntake = createServerFn({ method: 'POST' })
   .validator((input: { token: string }) => input)
   .handler(async ({ data }): Promise<PublicIntakeStatus & { requestKey: string }> => {
     setResponseHeader('Cache-Control', 'private, no-store')
+    const limit = await consumePublicLimit({ route: 'intake-page', target: data.token.length <= 256 ? data.token : 'invalid' })
+    if (!limit.allowed) return { available: false, requestKey: crypto.randomUUID() }
     // Checking never mutates and the caller is this server (the document
     // request that runs the loader may carry no Origin); fall back to the
     // configured public origin the Go middleware expects.
@@ -50,6 +53,8 @@ export const submitPublicIntake = createServerFn({ method: 'POST' })
   .validator((input: PublicIntakeSubmitRequest) => input)
   .handler(async ({ data }): Promise<SubmitPublicIntakeOutcome> => {
     setResponseHeader('Cache-Control', 'private, no-store')
+    const limit = await consumePublicLimit({ route: 'intake-submit', target: data.token.length <= 256 ? data.token : 'invalid' })
+    if (!limit.allowed) return { outcome: 'error', detail: 'Too many requests. Please try again later.' }
     const response = await privateUIFetch({
       path: '/_internal/ui/v1/intake/submit',
       method: 'POST',
