@@ -43,7 +43,7 @@ record locally with `node scripts/check-current-pr-ux-review.mjs --local --body-
 
 - [ ] This change contains no credentials, authorization headers, session values, invitation values, connection strings, signed URLs, or personal data.
 - [ ] Workspace authorization and input validation remain enforced in shared policy where applicable.
-- [ ] Browser changes retain accessible controls and ordinary form fallback where applicable.
+- [ ] Browser changes retain SSR with hydrated JavaScript, accessible controls, keyboard/focus/error recovery and narrow layout; no-JavaScript operation is not required (ADR 0036).
 - [ ] Intentional omissions and deferred capabilities are documented.
 
 ## Notes

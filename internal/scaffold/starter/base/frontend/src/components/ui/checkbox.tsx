@@ -6,7 +6,7 @@ import { cn } from '../../lib/utils'
 // bridged here once (SDK-034: SDK renders a real hidden input carrier, so
 // name/value/required submit natively). `onChange` keeps its native
 // ChangeEvent<HTMLInputElement> shape via a synthesized target.
-// Pre-hydration (incl. no-JS) the visible control is a button that cannot
+// Before hydration the visible control is a button that cannot
 // be toggled and `id` lands on it, so a named instance renders a real
 // named `<input type="checkbox">` until mount, then swaps to the SDK
 // control — clicks and required-validation work either way.

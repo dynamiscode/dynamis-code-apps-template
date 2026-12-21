@@ -62,7 +62,7 @@ import { SortHeaderCell } from '../../../lib/sort-header'
 // so rowPaginationFeature is deliberately not registered (it would slice
 // the list). Prices stay rendered inside the cell (TABLE-19 choice): an
 // expanding sub-row model needs a unified entry/price row type and its
-// collapsed state is client-only, which would hide prices from SSR/no-JS.
+// collapsed state is client-only, which would hide prices from SSR.
 const catalogTableFeatures = tableFeatures({
   rowSortingFeature,
   sortedRowModel: createSortedRowModel(),
@@ -758,7 +758,7 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
     { id: 'actions', header: labels.actions, enableSorting: false, enableColumnFilter: false },
   ]
 
-  // URL search stays the source of truth (SSR/no-JS): sorting/filter state is
+  // URL search stays the source of truth (SSR): sorting/filter state is
   // seeded from it, and the sync-back handlers write the same params. The
   // native sort anchors and status form remain the primary controls.
   const seededSorting: SortingState =

@@ -930,7 +930,6 @@ function TimelineForm(props: {
             ))]} />
         </div>
       </div>
-      {/* SDK-050/SDK-083: Collapsible (FE-migrated; twin landed SDK-030). Starter form is dual-mode action=, so no-JS loses only this optional field (absent = no correction); value lives in useState across panel unmount. */}
       <Collapsible className="mt-3" trigger={<>{labels.timelineCorrects} {labels.optional}</>} triggerClassName="px-0 py-0 hover:bg-transparent" panelClassName="mt-2">
         <div>
           <label htmlFor="timeline-corrects" className="block font-medium">{labels.timelineCorrects} {labels.optional}</label>
