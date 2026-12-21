@@ -98,6 +98,7 @@ export function capabilityPageRoute(request: Request, pathname: string): PublicR
   if (request.method !== 'GET' && request.method !== 'HEAD') return null
   if (pathname === '/unsubscribe') return { route: 'unsubscribe-page', target: 'fragment' }
   if (pathname.startsWith('/unsubscribe/')) return { route: 'unsubscribe-page', target: decodedSegment(pathname, 1) }
+  if (pathname === '/intake') return { route: 'intake-page', target: 'fragment' }
   if (pathname.startsWith('/intake/')) return { route: 'intake-page', target: decodedSegment(pathname, 1) }
   if (pathname.startsWith('/verify-client-email/')) {
     return { route: 'verify-client-email-page', target: decodedSegment(pathname, 1) }
@@ -170,7 +171,7 @@ export async function proxyPublicRequest(
 function withCapabilityHeaders(response: Response, pathname: string): Response {
   const headers = new Headers(response.headers)
   headers.set('Referrer-Policy', 'no-referrer')
-  if (pathname === '/unsubscribe' || pathname.startsWith('/unsubscribe/')) headers.set('Cache-Control', 'private, no-store')
+  if (pathname === '/unsubscribe' || pathname.startsWith('/unsubscribe/') || pathname === '/intake' || pathname.startsWith('/intake/')) headers.set('Cache-Control', 'private, no-store')
   return new Response(response.body, { status: response.status, statusText: response.statusText, headers })
 }
 

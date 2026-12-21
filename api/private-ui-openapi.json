@@ -9698,6 +9698,9 @@
           "consentText": {
             "type": "string"
           },
+          "consentVersion": {
+            "type": "string"
+          },
           "offerings": {
             "items": {
               "$ref": "#/components/schemas/IntakeOffering"
@@ -9715,6 +9718,9 @@
         "properties": {
           "consent": {
             "type": "boolean"
+          },
+          "consentVersion": {
+            "type": "string"
           },
           "email": {
             "type": "string"

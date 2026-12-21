@@ -97,6 +97,11 @@ func MountUseCaseAPIRoutes(router *Router, registry *usecases.Registry, kernel *
 	for path, policy := range pathPolicies {
 		policy := policy
 		handler := http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+			method := strings.ToUpper(request.Method)
+			if !policy.methods[method] && !(method == http.MethodHead && policy.methods[http.MethodGet]) {
+				notFoundProblem(writer, request)
+				return
+			}
 			if policy.workspaceMode != workspaceCheckNone {
 				request = request.WithContext(context.WithValue(request.Context(), workspaceCheckKey{}, policy.workspaceMode))
 			}
@@ -124,6 +129,7 @@ func MountUseCaseAPIRoutes(router *Router, registry *usecases.Registry, kernel *
 type publicAPIPathPolicy struct {
 	workspaceMode workspaceCheckMode
 	tokenKinds    map[string]string
+	methods       map[string]bool
 }
 
 func publicAPIPathPolicies(registry *usecases.Registry, exposure usecases.Exposure) (map[string]publicAPIPathPolicy, error) {
@@ -156,6 +162,10 @@ func publicAPIPathPolicies(registry *usecases.Registry, exposure usecases.Exposu
 				return nil, fmt.Errorf("mount use-case API route %s: conflicting workspace checks", binding.Path)
 			}
 			policy.workspaceMode = mode
+			if policy.methods == nil {
+				policy.methods = make(map[string]bool)
+			}
+			policy.methods[strings.ToUpper(binding.Method)] = true
 			if tokenKind != "" {
 				if !strings.Contains(binding.Path, "{token}") {
 					return nil, fmt.Errorf("mount use-case API route %s: token-scoped route requires a {token} path value", descriptor.ID)
