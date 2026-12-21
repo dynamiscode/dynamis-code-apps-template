@@ -1,46 +1,59 @@
 import { beforeEach, expect, mock, test } from 'bun:test'
 
+const cookies = { session: 'session', csrf: 'token' }
 const calls = []
 let status = 200
+let payload = { id: 'reservation-1' }
+let origin = 'https://example.test'
 mock.module('@tanstack/react-start', () => ({
-  createServerFn: () => ({ validator: () => ({ handler: (handler) => handler }) }),
-  createServerOnlyFn: (handler) => handler,
+  createServerFn: () => ({ middleware() { return this }, validator() { return this }, handler: (handler) => handler }),
 }))
 mock.module('@tanstack/react-start/server', () => ({
-  getCookies: () => ({ session: 'session', csrf: 'token' }),
-  getRequestHeader: () => undefined,
+  getCookies: () => cookies,
+  getRequestHeader: (name) => name === 'origin' ? origin : undefined,
   setResponseHeader: () => undefined,
 }))
 mock.module('./private-ui', () => ({
   csrfCookieName: 'csrf', sessionCookieName: 'session', publicOrigin: 'https://example.test',
+  readProblem: async (response) => response.json(),
   privateUIFetch: async (request) => {
     calls.push(request)
-    return status === 200 ? Response.json({ id: 'reservation-1' }) : Response.json({ code: 'group-session-full' }, { status })
+    return Response.json(payload, { status })
   },
-  fetchAuthed: async () => { throw new Error('unexpected fetchAuthed call') },
 }))
-const { handleCustomerBooking } = await import('./customer-bookings')
-const request = () => new Request('https://example.test/my-bookings', {
-  method: 'POST', headers: { origin: 'https://example.test', 'content-type': 'application/x-www-form-urlencoded' },
-  body: new URLSearchParams({ csrf: 'token', workspace: '1', booking: 'source', reservation: 'reservation-1', targetBookingId: 'target', operation: 'move', idempotencyKey: 'move-1' }),
-})
-beforeEach(() => { calls.length = 0; status = 200 })
+const { fetchCustomerCheckInCode, mutateCustomerBooking } = await import('./customer-bookings')
 
-test('customer move retains the attempted target after a full response', async () => {
+beforeEach(() => {
+  calls.length = 0; status = 200; payload = { id: 'reservation-1' }; origin = 'https://example.test'
+  cookies.session = 'session'; cookies.csrf = 'token'
+})
+
+test('customer move forwards the idempotency key and returns the provider error code', async () => {
   status = 409
-  const response = await handleCustomerBooking(request())
-  expect(response.status).toBe(303)
-  const location = new URL(response.headers.get('location'), 'https://example.test')
-  expect(location.searchParams.get('error')).toBe('group-session-full')
-  expect(location.searchParams.get('booking')).toBe('source')
-  expect(location.searchParams.get('targetBookingId')).toBe('target')
-  expect(location.searchParams.get('idempotencyKey')).toBe('move-1')
+  payload = { code: 'group-session-full' }
+  const outcome = await mutateCustomerBooking({ data: { workspaceId: '1', bookingId: 'source', reservationId: 'reservation-1', operation: 'move', targetBookingId: 'target', idempotencyKey: 'move-1', csrf: 'token' } })
+  expect(outcome).toMatchObject({ status: 409, reservationId: null, errorCode: 'group-session-full' })
   expect(JSON.parse(calls[0].body)).toEqual({ targetBookingId: 'target', idempotencyKey: 'move-1' })
 })
 
-test('customer confirmation identifies the saved reservation', async () => {
-  const response = await handleCustomerBooking(request())
-  const location = new URL(response.headers.get('location'), 'https://example.test')
-  expect(location.searchParams.get('saved')).toBe('move')
-  expect(location.searchParams.get('reservation')).toBe('reservation-1')
+test('customer confirmation returns the saved reservation id', async () => {
+  const outcome = await mutateCustomerBooking({ data: { workspaceId: '1', bookingId: 'source', reservationId: 'reservation-1', operation: 'move', targetBookingId: 'target', idempotencyKey: 'move-1', csrf: 'token' } })
+  expect(outcome).toMatchObject({ status: 200, reservationId: 'reservation-1', errorCode: null })
+})
+
+test('missing session, bad CSRF, and cross-origin are rejected before the private UI call', async () => {
+  cookies.session = ''
+  expect((await mutateCustomerBooking({ data: { workspaceId: '1', bookingId: 'source', operation: 'reserve', idempotencyKey: 'k', csrf: 'token' } })).status).toBe(401)
+  cookies.session = 'session'
+  expect((await mutateCustomerBooking({ data: { workspaceId: '1', bookingId: 'source', operation: 'reserve', idempotencyKey: 'k', csrf: 'wrong' } })).status).toBe(403)
+  origin = 'https://evil.test'
+  expect((await mutateCustomerBooking({ data: { workspaceId: '1', bookingId: 'source', operation: 'reserve', idempotencyKey: 'k', csrf: 'token' } })).status).toBe(403)
+  expect(calls).toHaveLength(0)
+})
+
+test('check-in code returns the scoped code and expiry', async () => {
+  payload = { code: 'checkin-code', expiresAt: '2030-01-01T00:00:00Z' }
+  const outcome = await fetchCustomerCheckInCode({ data: { workspaceId: '1', bookingId: 'session', reservationId: 'reservation-1', csrf: 'token' } })
+  expect(outcome).toMatchObject({ status: 200, code: 'checkin-code', expiresAt: '2030-01-01T00:00:00Z' })
+  expect(calls[0].path).toBe('/_internal/ui/v1/workspaces/1/customer/bookings/session/reservations/reservation-1/check-in-code')
 })
