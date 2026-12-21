@@ -1,6 +1,8 @@
 import { createServerFn } from '@tanstack/react-start'
 import { z } from 'zod'
-import { loadAuthedGet } from './private-ui'
+import { loadAuthedGet, mutateAuthed } from './private-ui'
+import type { MutationOutcome } from './private-ui-types'
+import type { GroupSessionMovePreview, GroupSessionMoveRequest, GroupSessionMoveResult, GroupSessionMoveReviewRequest } from './private-ui-types'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
@@ -32,3 +34,39 @@ export const loadGroupRoster = createServerFn({ method: 'GET' }).middleware([ses
     const parsed = rosterSchema.safeParse(result.data)
     return parsed.success ? { status: 'ok' as const, reservations: parsed.data.reservations, canAttend: parsed.data.canAttend, canCorrect: parsed.data.canCorrect } : { status: 'unavailable' as const }
   })
+
+const movePath = (workspaceId: number, bookingId: string) =>
+  `/_internal/ui/v1/workspaces/${workspaceId}/scheduling/group-sessions/${encodeURIComponent(bookingId)}/move`
+
+export type GroupSessionMoveOutcome<T> = MutationOutcome<T>
+
+export const previewGroupSessionMove = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
+  .validator((input: { workspaceId: number; bookingId: string; csrf: string; body: GroupSessionMoveReviewRequest }) => input)
+  .handler(async ({ data, context }): Promise<GroupSessionMoveOutcome<GroupSessionMovePreview>> =>
+    mutateAuthed<GroupSessionMovePreview>(context, {
+      path: `${movePath(data.workspaceId, data.bookingId)}-review`,
+      csrf: data.csrf,
+      body: {
+        resourceId: data.body.resourceId,
+        start: data.body.start,
+        offset: data.body.offset ?? '',
+        expectedVersion: data.body.expectedVersion,
+      },
+    }, { onUnauthorized: () => clearSessionCookies() }),
+  )
+
+export const moveGroupSession = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
+  .validator((input: { workspaceId: number; bookingId: string; csrf: string; body: GroupSessionMoveRequest }) => input)
+  .handler(async ({ data, context }): Promise<GroupSessionMoveOutcome<GroupSessionMoveResult>> =>
+    mutateAuthed<GroupSessionMoveResult>(context, {
+      path: movePath(data.workspaceId, data.bookingId),
+      csrf: data.csrf,
+      body: {
+        resourceId: data.body.resourceId,
+        start: data.body.start,
+        offset: data.body.offset ?? '',
+        expectedVersion: data.body.expectedVersion,
+        idempotencyKey: data.body.idempotencyKey,
+      },
+    }, { onUnauthorized: () => clearSessionCookies() }),
+  )

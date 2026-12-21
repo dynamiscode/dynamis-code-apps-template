@@ -69,6 +69,39 @@ and the JavaScript-enabled browser journey in
 `frontend/ssr-regression-clients.test.mjs`. Production provider-account evidence,
 legal review, and representative-user validation remain enablement gates.
 
+## Reviewed group session moves and reminder replacement (DCS-518, 2026-12-20)
+
+Authorized staff review a proposed time or resource change from the existing
+session detail. The proposal resolves local times with the workspace IANA zone,
+rejects nonexistent times and requires an explicit offset for repeated local
+times. Confirmation rechecks workspace hours, resource overlap, catalog
+duration, capacity and the saved session version in a serializable transaction,
+and fails closed when any reservation has recorded attendance. Active
+reservations keep their identity and booking link; successful moves preserve
+source and audit history in bounded export. Failed, stale, conflicting or
+partially failed moves leave the session, reservations and pending reminders
+unchanged and preserve the draft in the JavaScript-first session detail.
+
+Successful moves update every confirmed reservation's pending
+`group-reservation-reminder` job in the same transaction, replacing the old
+start time and invalidating stale worker leases. Reservation creation, move and
+cancellation keep reminders aligned; attendance cancels pending reminders.
+Delivery uses the DCS-517 verified consent-aware dispatch boundary with a stable
+idempotency key, source checks for the current session start and reservation
+status, and the recorded reminder authority. Withdrawal, address change and
+unknown provider outcomes suppress or reconcile without duplicate sends, and
+no separate automatic change notice is sent; staff are instructed to notify
+affected clients through an approved channel. Evidence: SQLite and targeted
+PostgreSQL move, preview, conflict, attendance, concurrency, rollback and
+reminder replacement tests in
+[`internal/scheduling/catalog/group_session_move_test.go`](../internal/scheduling/catalog/group_session_move_test.go)
+and [`internal/scheduling/group_reminder_test.go`](../internal/scheduling/group_reminder_test.go),
+UI route DST/authorization tests in
+[`internal/uiapi/group_session_move_test.go`](../internal/uiapi/group_session_move_test.go),
+and the JavaScript-enabled browser journey in
+`frontend/ssr-regression-clients.test.mjs`. Representative-user research and
+feature-wide review remain outstanding.
+
 ## Promotional withdrawal and public ingress (DCS-500, 2026-12-20)
 
 The optional Clients capability provides single-use promotional withdrawal

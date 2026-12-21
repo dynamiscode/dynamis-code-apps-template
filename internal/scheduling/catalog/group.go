@@ -89,7 +89,7 @@ func (s *Service) setGroupCapacityOnce(ctx context.Context, actor identity.Princ
 	if capacity < occupied {
 		return ErrCapacityOccupied
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE scheduling_group_sessions SET capacity = $1 WHERE workspace_id = $2 AND booking_id = $3`, capacity, workspace, booking); err != nil {
+	if _, err := tx.ExecContext(ctx, `UPDATE scheduling_group_sessions SET capacity = $1, version = version + 1 WHERE workspace_id = $2 AND booking_id = $3`, capacity, workspace, booking); err != nil {
 		return err
 	}
 	return tx.Commit()

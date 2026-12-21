@@ -45,6 +45,21 @@ type exportGroupReservationMove struct {
 	CreatedAt     string           `json:"createdAt"`
 }
 
+type exportGroupSessionMove struct {
+	ID              string           `json:"id"`
+	BookingID       BookingID        `json:"bookingId"`
+	OldResourceID   ResourceID       `json:"oldResourceId"`
+	NewResourceID   ResourceID       `json:"newResourceId"`
+	OldStart        string           `json:"oldStart"`
+	OldEnd          string           `json:"oldEnd"`
+	NewStart        string           `json:"newStart"`
+	NewEnd          string           `json:"newEnd"`
+	ExpectedVersion int64            `json:"expectedVersion"`
+	RequestKey      string           `json:"requestKey"`
+	ActorUserID     *identity.UserID `json:"actorUserId,omitempty"`
+	CreatedAt       string           `json:"createdAt"`
+}
+
 func (e GroupExportSource) ExportSection(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspace identity.WorkspaceID, limit int) (map[string]any, int, error) {
 	for _, permission := range []identity.Permission{"bookings:read", "scheduling_resources:read", "catalog_entries:read"} {
 		plan, err := e.Service.auth.PlanResourceAccessInTx(ctx, tx, actor, workspace, permission)
@@ -177,5 +192,34 @@ func (e GroupExportSource) ExportSection(ctx context.Context, tx *sql.Tx, actor 
 	if err := rows.Err(); err != nil {
 		return nil, 0, err
 	}
-	return map[string]any{"schedulingGroupSessions": sessions, "schedulingGroupReservations": reservations, "schedulingAttendanceEvents": events, "schedulingReservationMoves": moves}, len(sessions) + len(reservations) + len(events) + len(moves), nil
+	sessionMoves := []exportGroupSessionMove{}
+	remaining := limit - len(sessions) - len(reservations) - len(events) - len(moves)
+	if remaining > 0 {
+		rows, err = tx.QueryContext(ctx, `SELECT m.id, m.booking_id, m.old_resource_id, m.new_resource_id, m.old_start, m.old_end, m.new_start, m.new_end, m.expected_version, m.request_key, m.actor_user_id, m.created_at FROM scheduling_group_session_moves m WHERE m.workspace_id = $1 ORDER BY m.id LIMIT $2`, workspace, remaining)
+		if err != nil {
+			return nil, 0, err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var item exportGroupSessionMove
+			var id int64
+			var actor sql.NullInt64
+			if err := rows.Scan(&id, &item.BookingID, &item.OldResourceID, &item.NewResourceID, &item.OldStart, &item.OldEnd, &item.NewStart, &item.NewEnd, &item.ExpectedVersion, &item.RequestKey, &actor, &item.CreatedAt); err != nil {
+				return nil, 0, err
+			}
+			item.ID = strconv.FormatInt(id, 10)
+			if actor.Valid {
+				user := identity.UserID(actor.Int64)
+				item.ActorUserID = &user
+			}
+			if item.ActorUserID != nil && !readMembers {
+				item.ActorUserID = nil
+			}
+			sessionMoves = append(sessionMoves, item)
+		}
+		if err := rows.Err(); err != nil {
+			return nil, 0, err
+		}
+	}
+	return map[string]any{"schedulingGroupSessions": sessions, "schedulingGroupReservations": reservations, "schedulingAttendanceEvents": events, "schedulingReservationMoves": moves, "schedulingGroupSessionMoves": sessionMoves}, len(sessions) + len(reservations) + len(events) + len(moves) + len(sessionMoves), nil
 }

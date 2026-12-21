@@ -36,14 +36,14 @@ type CustomerWorkspace struct {
 }
 
 type CustomerSession struct {
-	ID         string `json:"id"`
-	ResourceID string `json:"resourceId"`
+	ID           string `json:"id"`
+	ResourceID   string `json:"resourceId"`
 	ResourceName string `json:"resourceName"`
-	EntryName  string `json:"entryName"`
-	Start      string `json:"start"`
-	End        string `json:"end"`
-	Capacity   int    `json:"capacity"`
-	Confirmed  int    `json:"confirmed"`
+	EntryName    string `json:"entryName"`
+	Start        string `json:"start"`
+	End          string `json:"end"`
+	Capacity     int    `json:"capacity"`
+	Confirmed    int    `json:"confirmed"`
 }
 
 type CustomerReservation struct {
@@ -75,6 +75,9 @@ var (
 	ErrCorrectionReason    = errors.New("a correction reason is required")
 	ErrCancelTooLate       = errors.New("reservation can no longer be cancelled")
 	ErrIdempotencyConflict = errors.New("request key conflicts with a previous operation")
+	ErrSessionAttendance   = errors.New("session has recorded attendance; resolve outcomes before moving")
+	ErrSessionStale        = errors.New("session changed since it was reviewed")
+	ErrSessionMoveSame     = errors.New("session move must change its time or resource")
 )
 
 type reservationRecord struct {
@@ -213,6 +216,24 @@ func (s *Service) attendanceEventsForReservationTx(ctx context.Context, tx *sql.
 	return events, rows.Err()
 }
 
+func lockGroupSessionTx(ctx context.Context, tx *sql.Tx, workspace identity.WorkspaceID, booking BookingID) error {
+	result, err := tx.ExecContext(ctx, `UPDATE scheduling_group_sessions SET version = version WHERE workspace_id = $1 AND booking_id = $2`, workspace, booking)
+	if err != nil {
+		return err
+	}
+	if n, err := result.RowsAffected(); err != nil {
+		return err
+	} else if n != 1 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func touchGroupSessionVersionTx(ctx context.Context, tx *sql.Tx, workspace identity.WorkspaceID, booking BookingID) error {
+	_, err := tx.ExecContext(ctx, `UPDATE scheduling_group_sessions SET version = version + 1 WHERE workspace_id = $1 AND booking_id = $2`, workspace, booking)
+	return err
+}
+
 func (s *Service) lockReservationTx(ctx context.Context, tx *sql.Tx, workspace identity.WorkspaceID, booking BookingID, id GroupReservationID) (reservationRecord, error) {
 	result, err := tx.ExecContext(ctx, `UPDATE scheduling_group_reservations SET status = status WHERE workspace_id = $1 AND booking_id = $2 AND id = $3`, workspace, booking, id)
 	if err != nil {
@@ -335,6 +356,12 @@ func (s *Service) reserveTx(ctx context.Context, tx *sql.Tx, workspace identity.
 		}
 		return GroupReservation{}, err
 	}
+	if err := touchGroupSessionVersionTx(ctx, tx, workspace, booking); err != nil {
+		return GroupReservation{}, err
+	}
+	if err := s.refreshReservation(ctx, tx, workspace, id, false); err != nil {
+		return GroupReservation{}, err
+	}
 	return s.reservationViewTx(ctx, tx, workspace, booking, GroupReservationID(id))
 }
 
@@ -359,6 +386,9 @@ func (s *Service) ReserveGroupSession(ctx context.Context, actor identity.Princi
 }
 
 func (s *Service) cancelTx(ctx context.Context, tx *sql.Tx, workspace identity.WorkspaceID, booking BookingID, id GroupReservationID, clientFilter clients.ClientID, requireFuture bool) (GroupReservation, error) {
+	if err := lockGroupSessionTx(ctx, tx, workspace, booking); err != nil {
+		return GroupReservation{}, err
+	}
 	record, err := s.lockReservationTx(ctx, tx, workspace, booking, id)
 	if err != nil {
 		return GroupReservation{}, err
@@ -388,6 +418,12 @@ func (s *Service) cancelTx(ctx context.Context, tx *sql.Tx, workspace identity.W
 	if _, err := tx.ExecContext(ctx, `UPDATE scheduling_group_reservations SET status = 'cancelled', courtesy_state = $1 WHERE workspace_id = $2 AND booking_id = $3 AND id = $4`, state, workspace, booking, id); err != nil {
 		return GroupReservation{}, err
 	}
+	if err := touchGroupSessionVersionTx(ctx, tx, workspace, booking); err != nil {
+		return GroupReservation{}, err
+	}
+	if err := s.refreshReservation(ctx, tx, workspace, int64(id), false); err != nil {
+		return GroupReservation{}, err
+	}
 	return s.reservationViewTx(ctx, tx, workspace, booking, id)
 }
 
@@ -398,6 +434,9 @@ func (s *Service) CancelGroupReservation(ctx context.Context, actor identity.Pri
 	return s.withSerializableTx(ctx, func(tx *sql.Tx) (GroupReservation, error) {
 		plan, err := s.staffGroupPlanTx(ctx, tx, actor, workspace, "bookings:update")
 		if err != nil {
+			return GroupReservation{}, err
+		}
+		if err := lockGroupSessionTx(ctx, tx, workspace, booking); err != nil {
 			return GroupReservation{}, err
 		}
 		record, err := s.lockReservationTx(ctx, tx, workspace, booking, id)
@@ -420,6 +459,12 @@ func (s *Service) CancelGroupReservation(ctx context.Context, actor identity.Pri
 		if _, err := tx.ExecContext(ctx, `UPDATE scheduling_group_reservations SET status = 'cancelled', courtesy_state = $1 WHERE workspace_id = $2 AND booking_id = $3 AND id = $4`, state, workspace, booking, id); err != nil {
 			return GroupReservation{}, err
 		}
+		if err := touchGroupSessionVersionTx(ctx, tx, workspace, booking); err != nil {
+			return GroupReservation{}, err
+		}
+		if err := s.refreshReservation(ctx, tx, workspace, int64(id), false); err != nil {
+			return GroupReservation{}, err
+		}
 		return s.reservationViewTx(ctx, tx, workspace, booking, id)
 	})
 }
@@ -439,6 +484,9 @@ func (s *Service) attendanceTransaction(ctx context.Context, actor identity.Prin
 	return s.withSerializableTx(ctx, func(tx *sql.Tx) (GroupReservation, error) {
 		plan, err := s.staffGroupPlanTx(ctx, tx, actor, workspace, "bookings:update")
 		if err != nil {
+			return GroupReservation{}, err
+		}
+		if err := lockGroupSessionTx(ctx, tx, workspace, booking); err != nil {
 			return GroupReservation{}, err
 		}
 {{if .CustomerGrants}}		if checkinCode != "" {
@@ -541,6 +589,12 @@ func (s *Service) attendanceTransaction(ctx context.Context, actor identity.Prin
 			if isUniqueViolation(err) {
 				return GroupReservation{}, ErrIdempotencyConflict
 			}
+			return GroupReservation{}, err
+		}
+		if err := touchGroupSessionVersionTx(ctx, tx, workspace, booking); err != nil {
+			return GroupReservation{}, err
+		}
+		if err := s.refreshReservation(ctx, tx, workspace, int64(id), false); err != nil {
 			return GroupReservation{}, err
 		}
 		return s.reservationViewTx(ctx, tx, workspace, booking, id)

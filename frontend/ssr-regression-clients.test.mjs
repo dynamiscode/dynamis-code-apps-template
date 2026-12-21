@@ -1258,3 +1258,82 @@ test('SSR client email dispatch history, access and preference draft retention',
     }
   }, true)
 })
+
+test('JavaScript session move review, draft retention, confirmation and read-only access', { timeout: 900_000 }, async () => {
+  await appFixture('root', false, async (origin, dbPath) => {
+    const fixture = withDb(dbPath, db => {
+      const workspace = db.prepare(`SELECT wm.workspace_id AS id FROM workspace_members wm JOIN users u ON u.id = wm.user_id WHERE u.email = ?`).get(owner).id
+      const ownerID = db.prepare(`SELECT id FROM users WHERE email = ?`).get(owner).id
+      const stamp = '2026-01-01T00:00:00.000000000Z'
+      const resource = insertId(db, `INSERT INTO scheduling_resources (workspace_id, name) VALUES (?, 'Move Room') RETURNING id`, workspace)
+      for (let weekday = 0; weekday < 7; weekday += 1) runSql(db, `INSERT INTO scheduling_working_hours (resource_id, weekday, start_time, end_time) VALUES (?, ?, '00:00', '23:59')`, resource, weekday)
+      const entry = insertId(db, `INSERT INTO catalog_entries (workspace_id, name, duration_minutes) VALUES (?, 'Move Session', 60) RETURNING id`, workspace)
+      const session = insertId(db, `INSERT INTO scheduling_bookings (workspace_id, resource_id, entry_id, starts_at, ends_at, status) VALUES (?, ?, ?, '2030-01-07T10:00:00.000000000Z', '2030-01-07T11:00:00.000000000Z', 'group') RETURNING id`, workspace, resource, entry)
+      runSql(db, `INSERT INTO scheduling_group_sessions (booking_id, workspace_id, capacity) VALUES (?, ?, 3)`, session, workspace)
+      runSql(db, `INSERT INTO scheduling_bookings (workspace_id, resource_id, entry_id, starts_at, ends_at, status) VALUES (?, ?, ?, '2030-01-07T12:00:00.000000000Z', '2030-01-07T13:00:00.000000000Z', 'booked')`, workspace, resource, entry)
+      const client = insertId(db, `INSERT INTO clients (workspace_id, created_by_user_id, display_name, version, created_at, updated_at) VALUES (?, ?, 'Move Client', 1, ?, ?) RETURNING id`, workspace, ownerID, stamp, stamp)
+      const reservation = insertId(db, `INSERT INTO scheduling_group_reservations (workspace_id, booking_id, client_id, status) VALUES (?, ?, ?, 'confirmed') RETURNING id`, workspace, session, client)
+      runSql(db, `UPDATE workspace_roles SET grants = ? WHERE workspace_id = ? AND id = 'browser-member'`, `[{"Permission":"workspace:read"},{"Permission":"scheduling_resources:read"},{"Permission":"bookings:read"},{"Permission":"working_hours:read"}]`, workspace)
+      return { workspace, resource, session, reservation, client }
+    })
+    const sessionURL = `${origin}/workspaces/${fixture.workspace}/scheduling?groupSession=${encodeKey('scheduling_booking', fixture.session)}`
+    const [ownerContext, page] = await openTab(origin, owner, { width: 390, height: 844, javaScript: true })
+    const [readerContext, readerPage] = await openTab(origin, member, { width: 390, height: 844, javaScript: true })
+    try {
+      await page.goto(sessionURL)
+      await waitVisible(page, page.getByRole('heading', { name: 'Move session' }))
+      await waitVisible(page, page.getByRole('button', { name: 'Review session move' }))
+      const startInput = page.getByLabel(/New start/)
+      await startInput.fill('2030-01-07T12:00')
+      await page.getByRole('button', { name: 'Review session move' }).click()
+      await waitVisible(page, page.getByRole('alert'))
+      assert.match(await page.getByRole('alert').innerText(), /overlaps another booking/)
+      assert.equal(await startInput.inputValue(), '2030-01-07T12:00', 'conflict did not retain the draft time')
+      assert.equal(withDb(dbPath, db => db.prepare(`SELECT starts_at FROM scheduling_bookings WHERE id = ?`).get(fixture.session).starts_at), '2030-01-07T10:00:00.000000000Z', 'failed review changed the session')
+      assert.equal(withDb(dbPath, db => db.prepare(`SELECT COUNT(*) AS count FROM scheduling_group_session_moves WHERE booking_id = ?`).get(fixture.session).count), 0, 'failed review recorded a move')
+
+      await startInput.fill('2030-01-07T14:00')
+      await startInput.focus()
+      await page.keyboard.press('Tab')
+      await page.keyboard.press('Tab')
+      assert.equal(await page.getByRole('button', { name: 'Review session move' }).evaluate(el => el === document.activeElement), true, 'keyboard did not reach the review button')
+      await page.keyboard.press('Enter')
+      await waitVisible(page, page.getByRole('button', { name: 'Confirm move' }))
+      const reviewText = await bodyText(page)
+      assert.ok(reviewText.includes('Original session') && reviewText.includes('Proposed session') && reviewText.includes('Active reservations preserved: 1'), 'review did not show the proposed change and preserved reservations')
+      assert.ok(reviewText.includes('No automatic change notice is sent.'), 'review did not instruct staff to notify clients separately')
+      assert.equal(withDb(dbPath, db => db.prepare(`SELECT starts_at FROM scheduling_bookings WHERE id = ?`).get(fixture.session).starts_at), '2030-01-07T10:00:00.000000000Z', 'review silently moved the session')
+      await page.getByRole('button', { name: 'Confirm move' }).click()
+      await waitVisible(page, page.getByRole('status').filter({ hasText: 'Session moved.' }))
+      const saved = withDb(dbPath, db => ({
+        booking: db.prepare(`SELECT starts_at, ends_at, resource_id FROM scheduling_bookings WHERE id = ?`).get(fixture.session),
+        reservation: db.prepare(`SELECT booking_id, status FROM scheduling_group_reservations WHERE id = ?`).get(fixture.reservation),
+        moves: db.prepare(`SELECT old_start, new_start, old_resource_id, new_resource_id FROM scheduling_group_session_moves WHERE booking_id = ?`).all(fixture.session),
+      }))
+      assert.equal(saved.booking.starts_at, '2030-01-07T14:00:00.000000000Z')
+      assert.equal(saved.booking.ends_at, '2030-01-07T15:00:00.000000000Z')
+      assert.equal(saved.reservation.booking_id, fixture.session)
+      assert.equal(saved.reservation.status, 'confirmed')
+      assert.equal(saved.moves.length, 1)
+      assert.equal(saved.moves[0].old_start, '2030-01-07T10:00:00.000000000Z')
+      assert.equal(saved.moves[0].new_start, '2030-01-07T14:00:00.000000000Z')
+      await wait(page, `document.body.innerText.includes('14:00')`, 'saved session time was not shown')
+      await assertNoOverflow(page, 'session move detail overflowed the narrow viewport')
+
+      await readerPage.goto(sessionURL)
+      await wait(readerPage, `document.body.innerText.includes('Move Session')`, 'read-only session detail unavailable')
+      assert.equal(await readerPage.getByRole('heading', { name: 'Move session' }).count(), 0, 'read-only member saw move controls')
+      assert.equal(await readerPage.getByRole('button', { name: 'Review session move' }).count(), 0, 'read-only member saw move review')
+      await assertNoOverflow(readerPage, 'read-only session overflowed the narrow viewport')
+
+      withDb(dbPath, db => runSql(db, `UPDATE workspace_roles SET grants = ? WHERE workspace_id = ? AND id = 'browser-member'`, `[{"Permission":"workspace:read"}]`, fixture.workspace))
+      await readerPage.goto(sessionURL)
+      await readerPage.waitForLoadState('networkidle')
+      const deniedText = await bodyText(readerPage)
+      assert.ok(!deniedText.includes('Move session') && !deniedText.includes('Move Session'), 'denied member saw session detail')
+    } finally {
+      await ownerContext.close()
+      await readerContext.close()
+    }
+  }, true)
+})

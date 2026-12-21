@@ -366,7 +366,7 @@ function SchedulingPage() {
   }
   if (search.groupSession) {
     if (!selectedSessionResource || !selectedSession || !('roster' in data) || !data.roster) return <main role="alert"><h1>{labels.denied}</h1><p>{labels.deniedBody}</p></main>
-    return <GroupSessionDetail base={base} csrf={csrf} zone={zone} resource={selectedSessionResource} booking={selectedSession} roster={data.roster} canUpdate={Boolean(enabled && context?.canUpdateBooking)} canReserve={Boolean(enabled && context?.canReserveGroup)} checkinEnabled={{if .CustomerGrants}}{true}{{else}}{false}{{end}} resources={resources} clientSearch={search.groupClientSearch ?? ''} clients={data.clients} />
+    return <GroupSessionDetail base={base} csrf={csrf} zone={zone} resource={selectedSessionResource} booking={selectedSession} roster={data.roster} canUpdate={Boolean(enabled && context?.canUpdateBooking)} canReserve={Boolean(enabled && context?.canReserveGroup)} canMoveSession={Boolean(enabled && context?.canMoveSession)} checkinEnabled={{if .CustomerGrants}}{true}{{else}}{false}{{end}} resources={resources} clientSearch={search.groupClientSearch ?? ''} clients={data.clients} />
   }
 {{end}}
   const onEdit = (event: FormEvent, resource: SchedulingResource) => {
@@ -538,7 +538,7 @@ function SchedulingPage() {
                                   <ul className="flex flex-col gap-1">
                                     {booking.history.map((move, index) => (
                                       <li key={index} className="break-words">
-                                        {move.oldLabel} → {move.newLabel}; {move.actorEmail || move.actorId || ''}; {move.movedLabel}
+                                        {move.oldResourceName && move.newResourceName && move.oldResourceName !== move.newResourceName ? `${move.oldResourceName} → ${move.newResourceName}; ` : ''}{move.oldLabel} → {move.newLabel}; {move.actorEmail || move.actorId || ''}; {move.movedLabel}
                                       </li>
                                     ))}
                                   </ul>
