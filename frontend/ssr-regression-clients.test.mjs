@@ -1305,7 +1305,7 @@ test('SSR public offering intake journey', { timeout: 900_000 }, async () => {
         await page.getByRole('button', { name: 'Disable link' }).click()
         await page.getByRole('button', { name: 'Confirm disable' }).click()
         await wait(page, `document.body.innerText.includes('Link disabled')`, 'disable failed')
-        await go(visitor, `${origin}/intake#${fixture.intake}`)
+        await visitor.reload()
         await waitVisible(visitor, visitor.getByRole('heading', { name: 'Form unavailable' }))
         await assertNoOverflow(visitor, 'intake capability page overflowed narrow viewport')
       } finally {
