@@ -4,11 +4,13 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { CheckInScanner } from './CheckInScanner.tsx'
 
-test('check-in code entry works without camera or JavaScript', () => {
-  const html = renderToStaticMarkup(createElement(CheckInScanner, { action: '/schedule', csrf: 'token', bookingId: 'session', resourceId: 'room', locale: 'en' }))
-  assert.match(html, /<form(?=[^>]*method="post")(?=[^>]*action="\/schedule")[^>]*>/)
-  assert.match(html, /name="intent" value="group-check-in-resolve"/)
-  assert.match(html, /<input(?=[^>]*name="code")(?=[^>]*required)[^>]*>/)
+test('check-in code entry is a JavaScript form with accessible manual entry', () => {
+  const html = renderToStaticMarkup(createElement(CheckInScanner, { workspaceId: 1, csrf: 'token', bookingId: 'session', locale: 'en', reservations: [] }))
+  assert.match(html, /Find by check-in code/)
+  assert.match(html, /<form(?=[^>]*noValidate)/)
+  assert.doesNotMatch(html, /method="post"|action="/)
+  assert.match(html, /<label(?=[^>]*for="check-in-code")/)
+  assert.match(html, /<input(?=[^>]*id="check-in-code")(?=[^>]*name="code")(?=[^>]*required)/)
   assert.match(html, /Find reservation/)
   assert.doesNotMatch(html, /Use camera/)
 })

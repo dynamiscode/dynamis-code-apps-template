@@ -91,7 +91,7 @@ export function ClientFollowUpSettings({ workspaceId }: { workspaceId: number })
       <p>{es ? 'Marcadores disponibles' : 'Available placeholders'}: {'{client_name}'}, {'{workspace_name}'}, {'{session_name}'}.</p>
       {saved ? <p role="status" className="text-foreground">{es ? 'Configuración de seguimientos guardada.' : 'Follow-up settings saved.'}</p> : null}
       {error ? <div ref={errorRef} tabIndex={-1} role="alert" className="rounded-md border border-destructive p-3 text-destructive outline-none">{error}</div> : null}
-      <form method="post" className="flex flex-col gap-3" onSubmit={(event) => { event.preventDefault(); void save() }} noValidate>
+      <form className="flex flex-col gap-3" onSubmit={(event) => { event.preventDefault(); void save() }} noValidate>
         <label className="flex min-h-11 items-start gap-2" htmlFor="followup-settings-enabled">
           <input id="followup-settings-enabled" type="checkbox" checked={enabled} onChange={(event) => setEnabled(event.target.checked)} disabled={busy} />
           <span>{es ? 'Permitir que el personal autorizado programe seguimientos de cortesía.' : 'Allow authorized staff to schedule complimentary follow-ups.'}</span>

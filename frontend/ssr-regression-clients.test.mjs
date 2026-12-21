@@ -449,7 +449,7 @@ test('SSR onboarding scoped access', { timeout: 900_000 }, async () => {
       runSql(db, `UPDATE workspace_roles SET grants = '[{"Permission":"workspace:read"},{"Permission":"clients:read","Conditions":["created_by_current_member"]},{"Permission":"onboarding:read","Conditions":["created_by_current_member"]},{"Permission":"onboarding:update","Conditions":["created_by_current_member"]}]' WHERE workspace_id = ? AND id = 'browser-member'`, workspace)
       return { workspace, own, other, foreignWorkspace, foreign }
     })
-    const [context, page] = await openTab(origin, member, { width: 320, height: 800, loginWhileJavaScriptEnabled: true })
+    const [context, page] = await openTab(origin, member, { width: 320, height: 800 })
     try {
       const path = (workspaceID, client) => `/workspaces/${workspaceID}/clients/${encodeKey('client', client)}`
       await page.goto(origin + path(workspace, own))
