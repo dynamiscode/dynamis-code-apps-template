@@ -63,9 +63,14 @@ and bounded 24-hour retry window, and appends the DCS-500/DCS-517 fragment
 withdrawal link to promotional bodies. The client page and review flow show
 pending, provider accepted, delivered-to-mail-server, failed, unknown,
 suppressed, canceled and reconciliation states with reasons and booking links,
-without claiming provider acceptance proves delivery. The JavaScript-first flow
-covers selection, review, explicit confirmation, draft retention, keyboard
-focus, narrow layout, read-only access, denied access and cancellation.
+without claiming provider acceptance proves delivery. Authorized staff also
+review, explicitly confirm and cancel the follow-up from its related group
+session reservation and from the client booking context, which shows the
+current state and suppression or cancellation reason beside the booking; the
+client bookings response includes group-session bookings holding a reservation
+for the client. The JavaScript-first flow covers selection, context review and
+confirmation from session and booking views, draft retention, keyboard focus,
+narrow layout, read-only access, denied access and cancellation.
 Authorized bounded workspace export includes `followUps` and
 `followUpSettings` without request keys, idempotency keys, tokens, hashes or
 credentials. Evidence: SQLite and PostgreSQL lifecycle, settings, suppression,
@@ -73,6 +78,8 @@ retry/reconciliation and concurrency tests in
 [`internal/scheduling/follow_up_test.go`](../internal/scheduling/follow_up_test.go),
 rest and authorization tests in
 [`internal/uiapi/follow_ups_test.go`](../internal/uiapi/follow_ups_test.go),
+client booking context, session inclusion and follow-up service tests in
+[`internal/scheduling/catalog/clients/client_bookings_test.go`](../internal/scheduling/catalog/clients/client_bookings_test.go),
 bounded export tests in
 [`internal/clients/follow_ups_export_test.go`](../internal/clients/follow_ups_export_test.go),
 migration `template_20200101000436_61100000-0000-4000-8000-000000000436_client_follow_ups.sql`,

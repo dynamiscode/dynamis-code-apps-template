@@ -54,6 +54,21 @@ export const fetchFollowUpContext = createServerOnlyFn(async (context: PrivateUI
   return { status: 'ok' as const, context: contextSchema.parse(result.data) }
 })
 
+export type GroupSessionFollowUpResult = { status: 'ok'; context: FollowUpContext } | { status: 'unavailable' }
+export type GroupSessionFollowUpMap = Record<string, GroupSessionFollowUpResult>
+
+export const loadGroupSessionFollowUps = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
+  .validator((data: { workspaceId: number; clientIds: string[] }) => data)
+  .handler(async ({ data, context }): Promise<GroupSessionFollowUpMap> => {
+    const result: GroupSessionFollowUpMap = {}
+    const unique = [...new Set(data.clientIds.filter(Boolean))].slice(0, 200)
+    for (const clientId of unique) {
+      const outcome = await fetchFollowUpContext(context, { workspaceId: data.workspaceId, clientId }).catch(() => ({ status: 'unavailable' as const }))
+      result[clientId] = outcome.status === 'ok' ? { status: 'ok', context: outcome.context } : { status: 'unavailable' }
+    }
+    return result
+  })
+
 export const loadFollowUpPage = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((data: { workspaceId: number; clientId: string }) => data)
   .handler(async ({ data, context }) => {

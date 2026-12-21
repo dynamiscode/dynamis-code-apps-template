@@ -25,6 +25,7 @@ import type {
 } from '../../../server/private-ui-types'
 import { actionQueueReturn } from '../../../lib/action-queue-return'
 {{if .GroupSessions}}import { loadGroupRoster } from '../../../server/group-scheduling'
+import { loadGroupSessionFollowUps } from '../../../server/follow-ups'
 import { loadWorkspaceClients } from '../../../server/clients'
 import { GroupSessionCreate, GroupSessionDetail } from '../../../components/GroupSessionViews'
 {{end}}
@@ -139,9 +140,12 @@ export const Route = createFileRoute('/workspaces/$workspaceId/scheduling')({
     }
 {{if .GroupSessions}}    const visible = result.status === 'ok' && result.context.resources.some((resource) => resource.bookings.some((booking) => booking.id === deps.groupSession && booking.status === 'group'))
     const roster = visible && deps.groupSession ? await loadGroupRoster({ data: { workspaceId, bookingId: deps.groupSession } }) : null
+    const followUps = roster?.status === 'ok' && roster.reservations.length > 0
+      ? await loadGroupSessionFollowUps({ data: { workspaceId, clientIds: roster.reservations.map((reservation) => reservation.clientId) } })
+      : null
     const clients = visible && result.status === 'ok' && result.context.canReserveGroup && deps.groupClientSearch
       ? await loadWorkspaceClients({ data: { workspaceId, q: deps.groupClientSearch, limit: 50 } }) : null
-    return { ...result, roster, clients }
+    return { ...result, roster, clients, followUps }
 {{else}}    return result
 {{end}}  },
   component: SchedulingPage,
@@ -358,7 +362,7 @@ function SchedulingPage() {
   }
   if (search.groupSession) {
     if (!selectedSessionResource || !selectedSession || !('roster' in data) || !data.roster) return <main role="alert"><h1>{labels.denied}</h1><p>{labels.deniedBody}</p></main>
-    return <GroupSessionDetail base={base} csrf={csrf} zone={zone} resource={selectedSessionResource} booking={selectedSession} roster={data.roster} canUpdate={Boolean(enabled && context?.canUpdateBooking)} canReserve={Boolean(enabled && context?.canReserveGroup)} canMoveSession={Boolean(enabled && context?.canMoveSession)} checkinEnabled={{if .CustomerGrants}}{true}{{else}}{false}{{end}} resources={resources} clientSearch={search.groupClientSearch ?? ''} clients={data.clients} />
+    return <GroupSessionDetail workspaceId={workspaceId} base={base} csrf={csrf} zone={zone} resource={selectedSessionResource} booking={selectedSession} roster={data.roster} canUpdate={Boolean(enabled && context?.canUpdateBooking)} canReserve={Boolean(enabled && context?.canReserveGroup)} canMoveSession={Boolean(enabled && context?.canMoveSession)} checkinEnabled={{if .CustomerGrants}}{true}{{else}}{false}{{end}} resources={resources} clientSearch={search.groupClientSearch ?? ''} clients={data.clients} followUps={'followUps' in data ? data.followUps : null} />
   }
 {{end}}
   const onEdit = (event: FormEvent, resource: SchedulingResource) => {

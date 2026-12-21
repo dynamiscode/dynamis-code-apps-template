@@ -21,7 +21,8 @@ type ClientBookingPage struct {
 	HasNext  bool            `json:"hasNext"`
 }
 
-// ClientBookings returns only bookings linked through an engagement the actor can read.
+// ClientBookings returns bookings the actor can read: engagement bookings and
+// group-session bookings holding a reservation for this client.
 func (s *Service) ClientBookings(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, client clients.ClientID, past bool, page, limit int, now time.Time) (ClientBookingPage, error) {
 	result := ClientBookingPage{Bookings: []ClientBooking{}}
 	if page < 1 || limit < 1 || limit > 100 || page > 100000 {
@@ -70,14 +71,16 @@ func (s *Service) ClientBookings(ctx context.Context, actor identity.Principal, 
 	if past {
 		comparison, order = "<", "DESC"
 	}
-	query := `SELECT b.id, b.resource_id, b.entry_id, ce.name, b.starts_at, b.ends_at, b.status, r.name, w.time_zone, COALESCE(e.assignee_id, 0)
-		FROM scheduling_bookings b JOIN engagements e ON e.id = b.engagement_id AND e.workspace_id = b.workspace_id
+	query := `SELECT b.id, b.resource_id, b.entry_id, ce.name, b.starts_at, b.ends_at, b.status, r.name, w.time_zone,
+		CASE WHEN e.id IS NULL THEN 0 ELSE 1 END, COALESCE(e.assignee_id, 0)
+		FROM scheduling_bookings b LEFT JOIN engagements e ON e.id = b.engagement_id AND e.workspace_id = b.workspace_id
 		JOIN scheduling_resources r ON r.id = b.resource_id AND r.workspace_id = b.workspace_id
 		JOIN catalog_entries ce ON ce.id = b.entry_id AND ce.workspace_id = b.workspace_id
 		JOIN workspaces w ON w.id = b.workspace_id
-		WHERE b.workspace_id = $1 AND e.client_id = $2 AND b.starts_at ` + comparison + ` $3`
+		WHERE b.workspace_id = $1 AND b.starts_at ` + comparison + ` $3
+		AND (e.client_id = $2 OR EXISTS (SELECT 1 FROM scheduling_group_reservations gr WHERE gr.workspace_id = b.workspace_id AND gr.booking_id = b.id AND gr.client_id = $2))`
 	if !past {
-		query += ` AND b.status = 'booked'`
+		query += ` AND (b.status = 'booked' OR b.status = 'group')`
 	}
 	query += ` ORDER BY b.starts_at ` + order + `, b.id ` + order
 	rows, err := tx.QueryContext(ctx, query, workspace, client, now.UTC().Format(bookingTimeLayout))
@@ -89,11 +92,12 @@ func (s *Service) ClientBookings(ctx context.Context, actor identity.Principal, 
 	for rows.Next() {
 		var item ClientBooking
 		var start, end, zone string
+		var linkedEngagement int
 		var assignee identity.UserID
-		if err := rows.Scan(&item.ID, &item.ResourceID, &item.EntryID, &item.EntryName, &start, &end, &item.Status, &item.ResourceName, &zone, &assignee); err != nil {
+		if err := rows.Scan(&item.ID, &item.ResourceID, &item.EntryID, &item.EntryName, &start, &end, &item.Status, &item.ResourceName, &zone, &linkedEngagement, &assignee); err != nil {
 			return result, err
 		}
-		if !engagementPlan.Allows(identity.ResourceAttributes{AssignedTo: assignee}) {
+		if linkedEngagement == 1 && !engagementPlan.Allows(identity.ResourceAttributes{AssignedTo: assignee}) {
 			continue
 		}
 		seen++

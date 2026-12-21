@@ -80,3 +80,30 @@ func TestClientBookingsAuthorizedPaginationAndIsolation(t *testing.T) {
 		t.Fatalf("cross-workspace = %+v, %v", got, err)
 	}
 }
+
+func TestClientBookingsIncludeGroupSessionReservations(t *testing.T) {
+	f := newBookingKernelFixture(t)
+	ctx := context.Background()
+	var clientID clients.ClientID
+	if err := f.service.db.QueryRowContext(ctx, `SELECT client_id FROM engagements WHERE workspace_id = ? AND id = ?`, f.workspace, f.engagement).Scan(&clientID); err != nil {
+		t.Fatal(err)
+	}
+	start := time.Date(2030, 2, 1, 10, 0, 0, 0, time.UTC)
+	session, err := f.service.CreateGroupSession(ctx, f.actor, f.workspace, f.resourceID, f.entryID, start, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.service.CreateGroupSession(ctx, f.actor, f.workspace, f.resourceID, f.entryID, start.Add(2*time.Hour), 2); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.service.db.ExecContext(ctx, `INSERT INTO scheduling_group_reservations (workspace_id, booking_id, client_id, status, courtesy_state, attendance) VALUES (?, ?, ?, 'confirmed', 'used', 'attended')`, f.workspace, int64(session.ID), clientID); err != nil {
+		t.Fatal(err)
+	}
+	page, err := f.service.ClientBookings(ctx, f.actor, f.workspace, clientID, false, 1, 10, start.Add(-time.Hour))
+	if err != nil || len(page.Bookings) != 1 {
+		t.Fatalf("group session bookings = %+v, %v", page, err)
+	}
+	if page.Bookings[0].ID != session.ID || page.Bookings[0].Status != "group" || page.Bookings[0].ResourceName != "Room" {
+		t.Fatalf("group session booking = %+v", page.Bookings[0])
+	}
+}

@@ -2,7 +2,7 @@ import { Alert } from '../../../../components/ui/alert'
 import { CustomerGrantSection } from '../../../../components/CustomerGrantSection'
 import { CourtesyStatus } from '../../../../components/CourtesyStatus'
 import { ClientAttendanceHistory } from '../../../../components/ClientAttendanceHistory'
-import { ClientFollowUpsSection } from '../../../../components/ClientFollowUps'
+import { ClientFollowUpsSection, FollowUpEventPanel } from '../../../../components/ClientFollowUps'
 import { Badge } from '../../../../components/ui/badge'
 import { Button, buttonVariants } from '../../../../components/ui/button'
 import { Collapsible } from '../../../../components/ui/collapsible'
@@ -509,14 +509,19 @@ function ClientDetailPage() {
           {bookingResult.data.bookings.length === 0 ? <p className="mt-2">{labels.bookingsEmpty}</p> : (
             <ul className="mt-3 flex flex-col gap-2">
               {bookingResult.data.bookings.map((booking) => (
-                <li key={booking.id}>
-                  <a className="block break-words underline underline-offset-2" href={`${base}/scheduling?${new URLSearchParams({
-                    client: clientId, ...(search.list ? { list: search.list } : {}),
-                    period: search.bookings ? search.period : 'upcoming',
-                    page: String(search.bookings ? search.booking_page : 1), booking: booking.id,
-                  })}#booking-${encodeURIComponent(booking.id)}`}>
+                <li key={booking.id} className="flex flex-col gap-2">
+                  <a className="block break-words underline underline-offset-2" href={booking.status === 'group'
+                    ? `${base}/scheduling?groupSession=${encodeURIComponent(booking.id)}`
+                    : `${base}/scheduling?${new URLSearchParams({
+                      client: clientId, ...(search.list ? { list: search.list } : {}),
+                      period: search.bookings ? search.period : 'upcoming',
+                      page: String(search.bookings ? search.booking_page : 1), booking: booking.id,
+                    })}#booking-${encodeURIComponent(booking.id)}`}>
                     {booking.start.replace('T', ' ')} · {booking.resourceName}{booking.entryName ? ` · ${booking.entryName}` : ''}
                   </a>
+                  {booking.status === 'group' && data.status === 'ok' ? (
+                    <FollowUpEventPanel workspaceId={workspaceId} clientId={clientId} csrf={csrf} locale={locale} bookingId={booking.id} idPrefix={`booking-${booking.id}`} context={data.followUp} unavailable={data.followUpUnavailable} onUpdated={() => { void refresh() }} />
+                  ) : null}
                 </li>
               ))}
             </ul>

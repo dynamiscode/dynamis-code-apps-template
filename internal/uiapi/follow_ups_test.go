@@ -51,7 +51,8 @@ func newFollowUpRESTFixture(t *testing.T) *followUpRESTFixture {
 		t.Fatal(err)
 	}
 	duration := 60
-	entry, err := catalog.NewService(base.db, base.auth, nil).Create(ctx, ownerActor, base.owner.WorkspaceID, "Follow-up Session", &duration, []catalog.PriceOption{{Mode: "manual", Currency: "USD", Variant: "Standard"}})
+	catalogSvc := catalog.NewService(base.db, base.auth, nil)
+	entry, err := catalogSvc.Create(ctx, ownerActor, base.owner.WorkspaceID, "Follow-up Session", &duration, []catalog.PriceOption{{Mode: "manual", Currency: "USD", Variant: "Standard"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,7 +62,8 @@ func newFollowUpRESTFixture(t *testing.T) *followUpRESTFixture {
 	composite.SetEmailDispatch(base.clientsSvc)
 	base.clientsSvc.SetFollowUpSourceChecker(composite.CheckFollowUpSourceTx)
 	base.handler = NewWithEngagement(base.auth, base.engSvc, "service-secret", "https://app.example",
-		WithClientDetail(base.clientsSvc), WithFollowUps(composite))
+		WithClientDetail(base.clientsSvc), WithFollowUps(composite),
+		WithScheduling(resources, bookings, composite, catalogSvc), WithGroupScheduling(composite))
 	if err := base.clientsSvc.AttestEmail(ctx, ownerActor, base.owner.WorkspaceID, base.client.ID, "Checked identity in person"); err != nil {
 		t.Fatal(err)
 	}
@@ -264,6 +266,77 @@ func TestFollowUpsUISettingsContextScheduleCancelAndAuthorization(t *testing.T) 
 		t.Fatalf("cancel accepted follow-up = %d %s", got.Code, got.Body.String())
 	}
 
+}
+
+func TestFollowUpsBookingContextScheduleStateAndSuppression(t *testing.T) {
+	f := newFollowUpRESTFixture(t)
+	settingsPath := fmt.Sprintf("/workspaces/%d/settings/client-followups", f.owner.WorkspaceID)
+	if got := f.request(http.MethodPatch, settingsPath, `{"enabled":true,"subject":"Hello {client_name}","body":"See you at {session_name}.","expectedRevision":0}`, f.secret, f.csrf); got.Code != http.StatusOK {
+		t.Fatalf("settings = %d %s", got.Code, got.Body.String())
+	}
+	eventID := f.attendance(t, "booking-context")
+	var bookingID bookingcatalog.BookingID
+	if err := f.db.QueryRow(`SELECT booking_id FROM scheduling_group_reservations WHERE workspace_id = ? AND id = ?`, f.owner.WorkspaceID, eventID).Scan(&bookingID); err != nil {
+		t.Fatal(err)
+	}
+	bookingsPath := fmt.Sprintf("/workspaces/%d/scheduling/clients/%s/bookings?period=upcoming&page=1&limit=20", f.owner.WorkspaceID, f.client.ID.String())
+	list := f.request(http.MethodGet, bookingsPath, "", f.secret, "")
+	if list.Code != http.StatusOK || !strings.Contains(list.Body.String(), `"id":"`+bookingID.String()+`"`) || !strings.Contains(list.Body.String(), `"status":"group"`) {
+		t.Fatalf("client bookings = %d %s", list.Code, list.Body.String())
+	}
+	contextPath := f.clientPath() + "/follow-ups"
+	ctx := f.request(http.MethodGet, contextPath, "", f.secret, "")
+	if ctx.Code != http.StatusOK || !strings.Contains(ctx.Body.String(), `"eventId":"`+strconv.FormatInt(eventID, 10)+`"`) || !strings.Contains(ctx.Body.String(), `"bookingId":"`+bookingID.String()+`"`) || !strings.Contains(ctx.Body.String(), `"canSchedule":true`) {
+		t.Fatalf("booking context = %d %s", ctx.Code, ctx.Body.String())
+	}
+	scheduled := f.request(http.MethodPost, contextPath, followUpRequest(eventID, true), f.secret, f.csrf)
+	if scheduled.Code != http.StatusCreated || !strings.Contains(scheduled.Body.String(), `"status":"pending"`) {
+		t.Fatalf("schedule = %d %s", scheduled.Code, scheduled.Body.String())
+	}
+	var created struct {
+		ID string `json:"id"`
+	}
+	if err := json.Unmarshal(scheduled.Body.Bytes(), &created); err != nil || created.ID == "" {
+		t.Fatalf("schedule id = %+v, %v", created, err)
+	}
+	replay := f.request(http.MethodPost, contextPath, followUpRequest(eventID, true), f.secret, f.csrf)
+	if replay.Code != http.StatusOK || !strings.Contains(replay.Body.String(), `"id":"`+created.ID+`"`) {
+		t.Fatalf("schedule replay = %d %s", replay.Code, replay.Body.String())
+	}
+	var rows int
+	if err := f.db.QueryRow(`SELECT COUNT(*) FROM client_follow_ups WHERE workspace_id = ? AND event_id = ?`, f.owner.WorkspaceID, eventID).Scan(&rows); err != nil || rows != 1 {
+		t.Fatalf("follow-up rows = %d, %v", rows, err)
+	}
+	if got := f.request(http.MethodPatch, settingsPath, `{"enabled":false,"subject":"Hello {client_name}","body":"See you at {session_name}.","expectedRevision":1}`, f.secret, f.csrf); got.Code != http.StatusOK {
+		t.Fatalf("disable = %d %s", got.Code, got.Body.String())
+	}
+	blocked := f.request(http.MethodGet, contextPath, "", f.secret, "")
+	var blockedBody struct {
+		FollowUps []struct {
+			Status string `json:"status"`
+			Reason string `json:"reason"`
+		} `json:"followUps"`
+		CanSchedule bool `json:"canSchedule"`
+	}
+	if err := json.Unmarshal(blocked.Body.Bytes(), &blockedBody); err != nil {
+		t.Fatal(err)
+	}
+	if blocked.Code != http.StatusOK || len(blockedBody.FollowUps) != 1 || blockedBody.FollowUps[0].Status != "suppressed" || blockedBody.FollowUps[0].Reason != "follow-ups-disabled" || blockedBody.CanSchedule {
+		t.Fatalf("suppressed context = %d %s", blocked.Code, blocked.Body.String())
+	}
+	if got := f.request(http.MethodGet, bookingsPath, "", f.secret, ""); got.Code != http.StatusOK || !strings.Contains(got.Body.String(), `"id":"`+bookingID.String()+`"`) {
+		t.Fatalf("bookings after suppression = %d %s", got.Code, got.Body.String())
+	}
+	if got := f.request(http.MethodPatch, settingsPath, `{"enabled":true,"subject":"Hello {client_name}","body":"See you at {session_name}.","expectedRevision":2}`, f.secret, f.csrf); got.Code != http.StatusOK {
+		t.Fatalf("re-enable = %d %s", got.Code, got.Body.String())
+	}
+	after := f.request(http.MethodGet, contextPath, "", f.secret, "")
+	if err := json.Unmarshal(after.Body.Bytes(), &blockedBody); err != nil {
+		t.Fatal(err)
+	}
+	if after.Code != http.StatusOK || len(blockedBody.FollowUps) != 1 || blockedBody.FollowUps[0].Status != "suppressed" || blockedBody.FollowUps[0].Reason != "follow-ups-disabled" {
+		t.Fatalf("suppressed not revived = %d %s", after.Code, after.Body.String())
+	}
 }
 
 func TestFollowUpsUISecondClientCancelAndDisabledSettings(t *testing.T) {

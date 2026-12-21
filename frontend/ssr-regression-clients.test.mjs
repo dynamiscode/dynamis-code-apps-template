@@ -1777,3 +1777,169 @@ test(`JavaScript session follow-up setup, review, confirm, cancel, read-only and
   }, true, profile.options)
 })
 }
+
+for (const profile of [
+  { app: 'root', options: {} },
+  { app: 'generated-followups', options: { capabilities: 'Core,Identity,Agent,Clients,Catalog,Transactions,Files,GroupSessions' } },
+]) {
+test(`JavaScript session and booking follow-up context, state, suppression, read-only and denied access ${profile.app}`, { timeout: 900_000 }, async () => {
+  await appFixture(profile.app, false, async (origin, dbPath) => {
+    const fixture = withDb(dbPath, db => {
+      const workspace = db.prepare(`SELECT wm.workspace_id AS id FROM workspace_members wm JOIN users u ON u.id = wm.user_id WHERE u.email = ?`).get(owner).id
+      const ownerID = db.prepare(`SELECT id FROM users WHERE email = ?`).get(owner).id
+      const stamp = timestampWithNanoseconds(new Date())
+      const addClient = (name, email) => {
+        const client = insertId(db, `INSERT INTO clients (workspace_id, created_by_user_id, display_name, email, version, created_at, updated_at) VALUES (?, ?, ?, ?, 1, ?, ?) RETURNING id`, workspace, ownerID, name, email, stamp, stamp)
+        runSql(db, `INSERT INTO client_email_verification_history (workspace_id, client_id, email, method, actor_user_id, evidence, created_at) VALUES (?, ?, ?, 'attestation', ?, 'Checked identity in person', ?)`, workspace, client, email, ownerID, stamp)
+        runSql(db, `INSERT INTO client_communication_preference_events (workspace_id, client_id, actor_id, purpose, channel, decision, source, policy_version, wording, address, created_at) VALUES (?, ?, ?, 'promotional', 'email', 'granted', 'Staff conversation', 'v1', 'May we follow up?', ?, ?)`, workspace, client, ownerID, email, stamp)
+        return client
+      }
+      const activeClient = addClient('Context Client', 'context@example.com')
+      const suppressClient = addClient('Suppress Client', 'suppress@example.com')
+      const resource = insertId(db, `INSERT INTO scheduling_resources (workspace_id, name) VALUES (?, 'Follow Room') RETURNING id`, workspace)
+      const entry = insertId(db, `INSERT INTO catalog_entries (workspace_id, name, duration_minutes) VALUES (?, 'Follow Session', 60) RETURNING id`, workspace)
+      const booking = insertId(db, `INSERT INTO scheduling_bookings (workspace_id, resource_id, entry_id, starts_at, ends_at, status) VALUES (?, ?, ?, '2030-01-02T10:00:00.000000000Z', '2030-01-02T11:00:00.000000000Z', 'group') RETURNING id`, workspace, resource, entry)
+      runSql(db, `INSERT INTO scheduling_group_sessions (booking_id, workspace_id, capacity) VALUES (?, ?, 2)`, booking, workspace)
+      const activeReservation = insertId(db, `INSERT INTO scheduling_group_reservations (workspace_id, booking_id, client_id, status, courtesy_state, attendance) VALUES (?, ?, ?, 'confirmed', 'used', 'attended') RETURNING id`, workspace, booking, activeClient)
+      runSql(db, `INSERT INTO scheduling_attendance_events (workspace_id, reservation_id, status, reason, actor_user_id, request_key, created_at) VALUES (?, ?, 'attended', '', ?, 'browser-context-attendance-1', ?)`, workspace, activeReservation, ownerID, stamp)
+      const suppressReservation = insertId(db, `INSERT INTO scheduling_group_reservations (workspace_id, booking_id, client_id, status, courtesy_state, attendance) VALUES (?, ?, ?, 'confirmed', 'used', 'attended') RETURNING id`, workspace, booking, suppressClient)
+      runSql(db, `INSERT INTO scheduling_attendance_events (workspace_id, reservation_id, status, reason, actor_user_id, request_key, created_at) VALUES (?, ?, 'attended', '', ?, 'browser-context-attendance-2', ?)`, workspace, suppressReservation, ownerID, stamp)
+      return { workspace, booking, activeClient, suppressClient }
+    })
+    const clientBase = id => `${origin}/workspaces/${fixture.workspace}/clients/${encodeKey('client', id)}`
+    const sessionPath = `${origin}/workspaces/${fixture.workspace}/scheduling?groupSession=${encodeKey('scheduling_booking', fixture.booking)}`
+    const [context, page] = await openTab(origin, owner, { width: 390, height: 844, javaScript: true })
+    const [memberContext, memberPage] = await openTab(origin, member, { width: 390, height: 844, javaScript: true })
+    try {
+      await go(page, `${origin}/workspaces/${fixture.workspace}/settings/email`)
+      await waitVisible(page, page.getByRole('heading', { name: 'Complimentary follow-up' }))
+      await page.locator('#followup-settings-enabled').check()
+      await page.locator('#followup-settings-subject').fill('Thank you, {client_name}')
+      await page.locator('#followup-settings-body').fill('We hope to see you again at {session_name}.')
+      await page.getByRole('button', { name: 'Save follow-up settings' }).click()
+      await waitVisible(page, page.getByRole('status').filter({ hasText: 'Follow-up settings saved.' }))
+
+      await go(page, sessionPath)
+      const activeCard = page.locator('li').filter({ hasText: 'Context Client' }).first()
+      const suppressCard = page.locator('li').filter({ hasText: 'Suppress Client' }).first()
+      const activeReview = activeCard.getByRole('button', { name: 'Review follow-up' })
+      await waitVisible(page, activeReview)
+      await activeReview.click()
+      await wait(page, `document.activeElement?.textContent === 'Review follow-up'`, 'session review heading did not focus')
+      const reviewText = await activeCard.innerText()
+      for (const expected of ['Context Client', 'context@example.com', 'Current permission', 'Permission recorded', 'Approved promotional email', '24 hours after attendance is recorded', 'Exact approved subject', 'Thank you, Context Client', 'Exact approved message', 'We hope to see you again at Follow Session.', 'Provider acceptance does not confirm delivery', 'unsubscribe link in the URL fragment']) {
+        assert.ok(reviewText.includes(expected), `session follow-up review missing ${expected}`)
+      }
+      await activeCard.getByRole('button', { name: 'Confirm follow-up' }).click()
+      await waitVisible(page, activeCard.locator('[role="alert"][tabindex="-1"]'))
+      assert.match(await activeCard.locator('[role="alert"][tabindex="-1"]').innerText(), /Confirm the follow-up explicitly\./)
+      await activeCard.locator('input[type="checkbox"]').check()
+      await activeCard.getByRole('button', { name: 'Confirm follow-up' }).click()
+      await waitVisible(page, activeCard.getByText('Pending — scheduled, not sent yet'))
+      await assertNoOverflow(page, 'session follow-up context overflowed narrow viewport')
+      let saved = withDb(dbPath, db => ({
+        followUps: db.prepare(`SELECT status FROM client_follow_ups WHERE client_id = ?`).all(fixture.activeClient),
+        dispatches: db.prepare(`SELECT status FROM client_email_dispatches WHERE client_id = ?`).all(fixture.activeClient),
+        jobs: db.prepare(`SELECT COUNT(*) AS count FROM background_jobs WHERE kind = 'client-email-dispatch'`).get().count,
+      }))
+      assert.equal(saved.followUps.length, 1)
+      assert.equal(saved.followUps[0].status, 'pending')
+      assert.equal(saved.dispatches.length, 1)
+      assert.equal(saved.dispatches[0].status, 'queued')
+      assert.equal(saved.jobs, 1)
+
+      await go(page, clientBase(fixture.activeClient))
+      const activeBookings = page.locator('section[aria-labelledby="bookings-heading"]')
+      await waitVisible(page, activeBookings.getByText('Pending — scheduled, not sent yet'))
+      const activeBookingText = await activeBookings.innerText()
+      for (const expected of ['Pending — scheduled, not sent yet', 'Purpose: Promotional', 'Channel: Email', 'Scheduled:']) {
+        assert.ok(activeBookingText.includes(expected), `client booking follow-up context missing ${expected}`)
+      }
+      await assertNoOverflow(page, 'client booking follow-up context overflowed narrow viewport')
+      await activeBookings.getByRole('button', { name: 'Cancel follow-up' }).click()
+      await wait(page, `document.activeElement?.textContent === 'Confirm cancellation'`, 'client booking cancel confirmation did not receive focus')
+      await activeBookings.getByRole('button', { name: 'Confirm cancellation' }).click()
+      await waitVisible(page, activeBookings.getByText('Canceled — not sent — An authorized staff member canceled this follow-up.'))
+      await assertNoOverflow(page, 'canceled client booking follow-up overflowed narrow viewport')
+      saved = withDb(dbPath, db => ({
+        followUps: db.prepare(`SELECT status FROM client_follow_ups WHERE client_id = ?`).all(fixture.activeClient),
+        dispatches: db.prepare(`SELECT status FROM client_email_dispatches WHERE client_id = ?`).all(fixture.activeClient),
+      }))
+      assert.equal(saved.followUps[0].status, 'canceled')
+      assert.equal(saved.dispatches[0].status, 'canceled')
+
+      await go(page, sessionPath)
+      const canceledCard = page.locator('li').filter({ hasText: 'Context Client' }).first()
+      await waitVisible(page, canceledCard.getByText('Canceled — not sent — An authorized staff member canceled this follow-up.'))
+      assert.equal(await canceledCard.getByRole('button', { name: 'Review follow-up' }).count(), 0, 'canceled follow-up could be scheduled again')
+
+      const suppressReview = page.locator('li').filter({ hasText: 'Suppress Client' }).first().getByRole('button', { name: 'Review follow-up' })
+      await suppressReview.click()
+      await wait(page, `document.activeElement?.textContent === 'Review follow-up'`, 'suppress follow-up review did not open')
+      const suppressCard2 = page.locator('li').filter({ hasText: 'Suppress Client' }).first()
+      await suppressCard2.locator('input[type="checkbox"]').check()
+      await suppressCard2.getByRole('button', { name: 'Confirm follow-up' }).click()
+      await waitVisible(page, suppressCard2.getByText('Pending — scheduled, not sent yet'))
+
+      await go(page, `${origin}/workspaces/${fixture.workspace}/settings/email`)
+      await wait(page, `document.querySelector('#followup-settings-enabled')?.checked === true`, 'follow-up settings did not load for suppression')
+      await waitHydrated(page)
+      await page.locator('#followup-settings-enabled').uncheck()
+      await page.getByRole('button', { name: 'Save follow-up settings' }).click()
+      await waitVisible(page, page.getByRole('status').filter({ hasText: 'Follow-up settings saved.' }))
+
+      await go(page, clientBase(fixture.suppressClient))
+      const suppressBookings = page.locator('section[aria-labelledby="bookings-heading"]')
+      await waitVisible(page, suppressBookings.getByText('Suppressed — not sent — Follow-up delivery was disabled.'))
+      assert.equal(await suppressBookings.getByRole('button', { name: 'Cancel follow-up' }).count(), 0, 'suppressed follow-up can be canceled')
+      await assertNoOverflow(page, 'suppressed client booking follow-up overflowed narrow viewport')
+      saved = withDb(dbPath, db => ({
+        followUps: db.prepare(`SELECT status, suppression_reason FROM client_follow_ups WHERE client_id = ?`).all(fixture.suppressClient),
+        dispatches: db.prepare(`SELECT status FROM client_email_dispatches WHERE client_id = ?`).all(fixture.suppressClient),
+      }))
+      assert.equal(saved.followUps.length, 1)
+      assert.equal(saved.followUps[0].status, 'suppressed')
+      assert.equal(saved.followUps[0].suppression_reason, 'follow-ups-disabled')
+      assert.equal(saved.dispatches[0].status, 'suppressed')
+
+      const readOnlyGrants = JSON.stringify([
+        { Permission: 'workspace:read' }, { Permission: 'clients:read' }, { Permission: 'bookings:read' },
+        { Permission: 'scheduling_resources:read' }, { Permission: 'catalog_entries:read' },
+        { Permission: 'engagements:read' },
+        { Permission: 'communication_preferences:read' }, { Permission: 'client_followups:read' },
+      ])
+      withDb(dbPath, db => runSql(db, `UPDATE workspace_roles SET grants = ? WHERE workspace_id = ? AND id = 'browser-member'`, readOnlyGrants, fixture.workspace))
+      await go(memberPage, sessionPath)
+      const memberSuppressCard = memberPage.locator('li').filter({ hasText: 'Suppress Client' }).first()
+      await waitVisible(memberPage, memberSuppressCard.getByText('Suppressed — not sent — Follow-up delivery was disabled.'))
+      assert.equal(await memberPage.getByRole('button', { name: 'Review follow-up' }).count(), 0, 'read-only member can review a follow-up in session context')
+      assert.equal(await memberPage.getByRole('button', { name: 'Cancel follow-up' }).count(), 0, 'read-only member can cancel a follow-up in session context')
+      await go(memberPage, clientBase(fixture.activeClient))
+      const memberActiveBookings = memberPage.locator('section[aria-labelledby="bookings-heading"]')
+      await waitVisible(memberPage, memberActiveBookings.getByText('Canceled — not sent — An authorized staff member canceled this follow-up.'))
+      assert.equal(await memberActiveBookings.getByRole('button', { name: 'Review follow-up' }).count(), 0, 'read-only member can review a follow-up in booking context')
+      assert.equal(await memberActiveBookings.getByRole('button', { name: 'Cancel follow-up' }).count(), 0, 'read-only member can cancel a follow-up in booking context')
+      await assertNoOverflow(memberPage, 'read-only booking follow-up context overflowed narrow viewport')
+
+      const deniedGrants = JSON.stringify([
+        { Permission: 'workspace:read' }, { Permission: 'clients:read' }, { Permission: 'bookings:read' },
+        { Permission: 'scheduling_resources:read' }, { Permission: 'catalog_entries:read' },
+        { Permission: 'engagements:read' },
+      ])
+      withDb(dbPath, db => runSql(db, `UPDATE workspace_roles SET grants = ? WHERE workspace_id = ? AND id = 'browser-member'`, deniedGrants, fixture.workspace))
+      await go(memberPage, sessionPath)
+      await waitVisible(memberPage, memberPage.getByText('Complimentary follow-up is unavailable or you do not have permission to view it.').first())
+      const deniedSessionText = await bodyText(memberPage)
+      assert.ok(!deniedSessionText.includes('Suppressed — not sent') && !deniedSessionText.includes('Canceled — not sent'), 'denied member saw follow-up state in session context')
+      assert.equal(await memberPage.getByRole('button', { name: 'Review follow-up' }).count(), 0, 'denied member can review a follow-up in session context')
+      await go(memberPage, clientBase(fixture.suppressClient))
+      await waitVisible(memberPage, memberPage.getByText('Complimentary follow-up is unavailable or you do not have permission to view it.').first())
+      const deniedClientText = await bodyText(memberPage)
+      assert.ok(!deniedClientText.includes('Suppressed — not sent'), 'denied member saw follow-up state in booking context')
+    } finally {
+      await context.close()
+      await memberContext.close()
+    }
+  }, true, profile.options)
+})
+}

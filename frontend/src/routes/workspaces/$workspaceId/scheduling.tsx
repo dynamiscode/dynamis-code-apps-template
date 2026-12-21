@@ -36,6 +36,7 @@ import type {
   WorkspaceSchedulingContext,
 } from '../../../server/private-ui-types'
 import { loadGroupRoster } from '../../../server/group-scheduling'
+import { loadGroupSessionFollowUps } from '../../../server/follow-ups'
 import { loadWorkspaceClients } from '../../../server/clients'
 import { GroupSessionCreate, GroupSessionDetail } from '../../../components/GroupSessionViews'
 import { withCommonLabels, useLabels, useLocale } from '../../../lib/locale'
@@ -155,9 +156,12 @@ export const Route = createFileRoute('/workspaces/$workspaceId/scheduling')({
     }
     const visible = result.status === 'ok' && result.context.resources.some((resource) => resource.bookings.some((booking) => booking.id === deps.groupSession && booking.status === 'group'))
     const roster = visible && deps.groupSession ? await loadGroupRoster({ data: { workspaceId, bookingId: deps.groupSession } }) : null
+    const followUps = roster?.status === 'ok' && roster.reservations.length > 0
+      ? await loadGroupSessionFollowUps({ data: { workspaceId, clientIds: roster.reservations.map((reservation) => reservation.clientId) } })
+      : null
     const clients = visible && result.status === 'ok' && result.context.canReserveGroup && deps.groupClientSearch
       ? await loadWorkspaceClients({ data: { workspaceId, q: deps.groupClientSearch, limit: 50 } }) : null
-    return { ...result, roster, clients }
+    return { ...result, roster, clients, followUps }
   },
   pendingComponent: RoutePending,
   errorComponent: ({ error, reset }) => <RouteError title="Something went wrong" message={error instanceof Error && error.message ? error.message : 'Unable to load this page. Please try again.'} onReset={reset} />,
@@ -415,7 +419,7 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
   }
   if (search.groupSession) {
     if (!selectedSessionResource || !selectedSession || !('roster' in loaderData) || !loaderData.roster) return <InvalidIdScreen title={labels.denied} body={labels.deniedBody} />
-    return <GroupSessionDetail workspaceId={workspaceId} base={base} csrf={csrf} zone={zone} resource={selectedSessionResource} booking={selectedSession} roster={loaderData.roster} canUpdate={Boolean(enabled && context?.canUpdateBooking)} canReserve={Boolean(enabled && context?.canReserveGroup)} canMoveSession={Boolean(enabled && context?.canMoveSession)} resources={resources} clientSearch={search.groupClientSearch ?? ''} clients={'clients' in loaderData ? loaderData.clients : null} />
+    return <GroupSessionDetail workspaceId={workspaceId} base={base} csrf={csrf} zone={zone} resource={selectedSessionResource} booking={selectedSession} roster={loaderData.roster} canUpdate={Boolean(enabled && context?.canUpdateBooking)} canReserve={Boolean(enabled && context?.canReserveGroup)} canMoveSession={Boolean(enabled && context?.canMoveSession)} resources={resources} clientSearch={search.groupClientSearch ?? ''} clients={'clients' in loaderData ? loaderData.clients : null} followUps={'followUps' in loaderData ? loaderData.followUps : null} />
 
   }
 

@@ -4,7 +4,7 @@ import { buttonVariants } from '../../../../components/ui/button'
 import { DeniedScreen } from '../../../../lib/status-screen'
 import { throwSignedOut } from '../../../../lib/auth-redirects'
 import { useLocale } from '../../../../lib/locale'
-import { FollowUpList, followUpReasonLabel, followUpStatusLabel, formatFollowUpTime } from '../../../../components/ClientFollowUps'
+import { FollowUpList, followUpProblemLabel, followUpReasonLabel, followUpStatusLabel, formatFollowUpTime } from '../../../../components/ClientFollowUps'
 import { loadFollowUpPage, scheduleFollowUp, type FollowUp, type FollowUpContext } from '../../../../server/follow-ups'
 
 export const Route = createFileRoute('/workspaces/$workspaceId/clients/$clientId_/follow-ups')({
@@ -29,37 +29,6 @@ export const Route = createFileRoute('/workspaces/$workspaceId/clients/$clientId
     )
   },
 })
-
-const PROBLEM_LABELS = {
-  en: {
-    'followup-settings-missing': 'The workspace has no approved follow-up template yet.',
-    'followup-disabled': 'Follow-up delivery is disabled for this workspace.',
-    'followup-consent-missing': 'No current promotional permission supports this follow-up.',
-    'followup-consent-withdrawn': 'Promotional permission is withdrawn.',
-    'followup-email-unverified': 'The email address is not verified.',
-    'followup-address-changed': 'The recipient address changed. Review the current contact.',
-    'followup-client-archived': 'The client is archived.',
-    'followup-template-invalid': 'The approved template is invalid for this recipient or session.',
-    'followup-event-ineligible': 'This session event is no longer eligible for a follow-up.',
-    'followup-invalid': 'Choose an eligible event and confirm the follow-up explicitly.',
-    'followup-unavailable': 'Follow-up delivery is unavailable right now. Your selection is preserved.',
-    'followup-not-cancelable': 'This follow-up can no longer be canceled.',
-  },
-  es: {
-    'followup-settings-missing': 'El espacio de trabajo aún no tiene una plantilla aprobada de seguimiento.',
-    'followup-disabled': 'La entrega de seguimientos está desactivada en este espacio de trabajo.',
-    'followup-consent-missing': 'No hay permiso promocional vigente que respalde este seguimiento.',
-    'followup-consent-withdrawn': 'El permiso promocional fue retirado.',
-    'followup-email-unverified': 'La dirección de correo no está verificada.',
-    'followup-address-changed': 'La dirección del destinatario cambió. Revisa el contacto actual.',
-    'followup-client-archived': 'El cliente está archivado.',
-    'followup-template-invalid': 'La plantilla aprobada no es válida para este destinatario o sesión.',
-    'followup-event-ineligible': 'Este evento de sesión ya no es elegible para un seguimiento.',
-    'followup-invalid': 'Elige un evento elegible y confirma el seguimiento explícitamente.',
-    'followup-unavailable': 'La entrega de seguimientos no está disponible en este momento. Tu selección se conserva.',
-    'followup-not-cancelable': 'Este seguimiento ya no se puede cancelar.',
-  },
-} as const
 
 function FollowUpPage() {
   const loaderData = Route.useLoaderData()
@@ -92,7 +61,6 @@ function FollowUpContent({ initial, csrf, workspaceId, clientId }: { initial: Fo
 
   const clientPath = `/workspaces/${encodeURIComponent(String(workspaceId))}/clients/${encodeURIComponent(clientId)}`
   const selectedEvent = context.events.find((event) => event.eventId === selectedEventId) ?? null
-  const problemText = (code: string, detail: string) => (PROBLEM_LABELS[locale] as Record<string, string>)[code] ?? detail
   const consentText = context.consent
     ? `${context.consent.decision === 'granted' ? (es ? 'Permiso registrado' : 'Permission recorded') : (es ? 'Retirado' : 'Withdrawn')} — ${formatFollowUpTime(context.consent.createdAt)} — ${context.consent.source} — ${es ? 'Política' : 'Policy'} ${context.consent.policyVersion} — ${context.consent.address}`
     : (es ? 'Sin decisión registrada' : 'No decision recorded')
@@ -129,7 +97,7 @@ function FollowUpContent({ initial, csrf, workspaceId, clientId }: { initial: Fo
         return
       }
       if (outcome.status === 'problem') {
-        setError(problemText(outcome.code, outcome.detail))
+        setError(followUpProblemLabel(locale, outcome.code, outcome.detail))
         return
       }
       const followUp = outcome.followUp

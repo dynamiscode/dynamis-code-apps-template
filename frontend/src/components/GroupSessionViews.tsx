@@ -3,9 +3,11 @@ import { useRouter } from '@tanstack/react-router'
 import { buttonVariants } from './ui/button'
 import { GroupAttendance, type AttendanceSubmission } from './GroupAttendance'
 import { CheckInScanner } from './CheckInScanner'
+import { FollowUpEventPanel } from './ClientFollowUps'
 import { formatDateTimeMedium, useLabels, useLocale, withCommonLabels } from '../lib/locale'
 import type { GroupSessionMovePreview, WorkspaceSchedulingContext } from '../server/private-ui-types'
 import { moveGroupSession, previewGroupSessionMove, type GroupRosterResult } from '../server/group-scheduling'
+import type { GroupSessionFollowUpMap } from '../server/follow-ups'
 import type { WorkspaceClientsLoadResult } from '../server/clients'
 import {
   cancelGroupReservation,
@@ -119,7 +121,7 @@ export function GroupSessionCreate({ workspaceId, base, csrf, zone, resource, en
   </div>
 }
 
-export function GroupSessionDetail({ workspaceId, base, csrf, zone, resource, booking, roster: data, canUpdate, canReserve, canMoveSession, resources, clientSearch, clients }: Common & { booking: Booking; roster: GroupRosterResult; canUpdate: boolean; canReserve: boolean; canMoveSession: boolean; resources: Resource[]; clientSearch: string; clients: WorkspaceClientsLoadResult | null }) {
+export function GroupSessionDetail({ workspaceId, base, csrf, zone, resource, booking, roster: data, canUpdate, canReserve, canMoveSession, resources, clientSearch, clients, followUps }: Common & { booking: Booking; roster: GroupRosterResult; canUpdate: boolean; canReserve: boolean; canMoveSession: boolean; resources: Resource[]; clientSearch: string; clients: WorkspaceClientsLoadResult | null; followUps?: GroupSessionFollowUpMap | null }) {
   const labels = useLabels(LABELS)
   const locale = useLocale()
   const router = useRouter()
@@ -299,6 +301,13 @@ export function GroupSessionDetail({ workspaceId, base, csrf, zone, resource, bo
       {reservation.courtesyState && reservation.courtesyState !== 'none' ? <p>{labels.courtesy}: {reservation.courtesyState === 'used' ? labels.used : reservation.courtesyState === 'released' ? labels.released : labels.reserved}</p> : null}
       {reservation.attendance ? <p>{labels.attendance}: {reservation.attendance === 'attended' ? labels.attended : labels.absent}</p> : null}
       {reservation.attendanceEvents && reservation.attendanceEvents.length > 0 ? <div><h3 className="font-semibold">{labels.history}</h3><ul className="mt-1 flex flex-col gap-1">{reservation.attendanceEvents.map((event) => <li key={event.id} className="break-words"><time dateTime={event.createdAt}>{formatDateTimeMedium(locale, event.createdAt, zone)}</time> ({zone}) · {event.status === 'attended' ? labels.attended : labels.absent}{event.actorUserId ? ` · ${labels.actor}: ${event.actorUserId}` : ''}{event.reason ? ` · ${labels.reason}: ${event.reason}` : ''}</li>)}</ul></div> : null}
+      {(() => {
+        const outcome = followUps?.[reservation.clientId]
+        const context = outcome?.status === 'ok' ? outcome.context : null
+        const related = Boolean(context && (context.followUps.some((item) => item.eventId === reservation.id) || context.events.some((item) => item.eventId === reservation.id)))
+        if (!(reservation.courtesyState === 'used' && reservation.attendance === 'attended') && !related) return null
+        return <div className="mt-3"><FollowUpEventPanel workspaceId={workspaceId} clientId={reservation.clientId} csrf={csrf} locale={locale} eventId={reservation.id} idPrefix={`reservation-${reservation.id}`} context={context} unavailable={!outcome || outcome.status !== 'ok'} onUpdated={() => { void router.invalidate() }} showIneligible /></div>
+      })()}
       <GroupAttendance bookingId={booking.id} reservationId={reservation.id} requestKey={`${reservation.id}-${reservation.attendance || 'new'}-${reservation.attendanceEvents.length}`} lastEventId={reservation.attendanceEvents.at(-1)?.id} courtesyState={reservation.courtesyState} attendance={reservation.attendance === 'attended' || reservation.attendance === 'absent' ? reservation.attendance : null} canAttend={canAttend && reservation.status === 'confirmed'} canCorrect={canCorrect && reservation.status === 'confirmed'} locale={locale} busy={busy}
         onSubmit={(input: AttendanceSubmission) => run(async () => input.kind === 'attendance'
           ? recordGroupAttendance({ data: { workspaceId, bookingId: booking.id, reservationId: reservation.id, csrf, body: { status: input.status, idempotencyKey: input.idempotencyKey } } })
