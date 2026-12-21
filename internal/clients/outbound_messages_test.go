@@ -81,7 +81,7 @@ func exerciseOutboundSend(t *testing.T, f fixture, driver config.DatabaseDriver)
 		}
 	}
 	var rows int
-	if err := f.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM client_outbound_messages`).Scan(&rows); err != nil || rows != 0 {
+	if err := f.db.QueryRowContext(ctx, database.Rebind(f.service.driver, `SELECT COUNT(*) FROM client_outbound_messages WHERE workspace_id = ?`), f.workspaceID).Scan(&rows); err != nil || rows != 0 {
 		t.Fatalf("invalid sends created rows = %d, %v", rows, err)
 	}
 	body := "Hello from the workspace.\nSecond line."
@@ -95,20 +95,20 @@ func exerciseOutboundSend(t *testing.T, f fixture, driver config.DatabaseDriver)
 		t.Fatalf("provider called before worker: %d", provider.count())
 	}
 	var messages, dispatches, jobRows int
-	if err := f.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM client_outbound_messages`).Scan(&messages); err != nil || messages != 1 {
+	if err := f.db.QueryRowContext(ctx, database.Rebind(f.service.driver, `SELECT COUNT(*) FROM client_outbound_messages WHERE workspace_id = ?`), f.workspaceID).Scan(&messages); err != nil || messages != 1 {
 		t.Fatalf("message rows = %d, %v", messages, err)
 	}
-	if err := f.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM client_email_dispatches`).Scan(&dispatches); err != nil || dispatches != 1 {
+	if err := f.db.QueryRowContext(ctx, database.Rebind(f.service.driver, `SELECT COUNT(*) FROM client_email_dispatches WHERE workspace_id = ?`), f.workspaceID).Scan(&dispatches); err != nil || dispatches != 1 {
 		t.Fatalf("dispatch rows = %d, %v", dispatches, err)
 	}
-	if err := f.db.QueryRowContext(ctx, database.Rebind(f.service.driver, `SELECT COUNT(*) FROM background_jobs WHERE kind = ?`), EmailDispatchJobKind).Scan(&jobRows); err != nil || jobRows != 1 {
+	if err := f.db.QueryRowContext(ctx, database.Rebind(f.service.driver, `SELECT COUNT(*) FROM background_jobs WHERE kind = ? AND workspace_id = ?`), EmailDispatchJobKind, f.workspaceID).Scan(&jobRows); err != nil || jobRows != 1 {
 		t.Fatalf("job rows = %d, %v", jobRows, err)
 	}
 	replay, created, err := f.service.SendOutboundMessage(ctx, f.owner, f.workspaceID, client.ID, input, identity.AuditContext{})
 	if err != nil || created || replay.ID != message.ID || replay.DispatchID != message.DispatchID {
 		t.Fatalf("replay = %+v, created %v, err %v", replay, created, err)
 	}
-	if err := f.db.QueryRowContext(ctx, database.Rebind(f.service.driver, `SELECT COUNT(*) FROM background_jobs WHERE kind = ?`), EmailDispatchJobKind).Scan(&jobRows); err != nil || jobRows != 1 {
+	if err := f.db.QueryRowContext(ctx, database.Rebind(f.service.driver, `SELECT COUNT(*) FROM background_jobs WHERE kind = ? AND workspace_id = ?`), EmailDispatchJobKind, f.workspaceID).Scan(&jobRows); err != nil || jobRows != 1 {
 		t.Fatalf("replay added jobs = %d, %v", jobRows, err)
 	}
 	conflict := input
@@ -431,10 +431,10 @@ func exerciseOutboundConcurrency(t *testing.T, f fixture) {
 		t.Fatalf("created count = %d", createdCount)
 	}
 	var messages, dispatches, jobRows int
-	if err := f.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM client_outbound_messages WHERE request_key = 'duplicate-1'`).Scan(&messages); err != nil || messages != 1 {
+	if err := f.db.QueryRowContext(ctx, database.Rebind(f.service.driver, `SELECT COUNT(*) FROM client_outbound_messages WHERE workspace_id = ? AND request_key = 'duplicate-1'`), f.workspaceID).Scan(&messages); err != nil || messages != 1 {
 		t.Fatalf("message rows = %d, %v", messages, err)
 	}
-	if err := f.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM client_email_dispatches WHERE request_key = 'client-message:duplicate-1'`).Scan(&dispatches); err != nil || dispatches != 1 {
+	if err := f.db.QueryRowContext(ctx, database.Rebind(f.service.driver, `SELECT COUNT(*) FROM client_email_dispatches WHERE workspace_id = ? AND request_key = 'client-message:duplicate-1'`), f.workspaceID).Scan(&dispatches); err != nil || dispatches != 1 {
 		t.Fatalf("dispatch rows = %d, %v", dispatches, err)
 	}
 	if err := f.db.QueryRowContext(ctx, database.Rebind(f.service.driver, `SELECT COUNT(*) FROM background_jobs WHERE kind = ? AND workspace_id = ?`), EmailDispatchJobKind, f.workspaceID).Scan(&jobRows); err != nil || jobRows != 1 {
