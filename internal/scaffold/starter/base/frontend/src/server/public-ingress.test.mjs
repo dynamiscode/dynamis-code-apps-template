@@ -44,7 +44,7 @@ function requestWithSource(url, init = {}, remoteAddress = '203.0.113.10') {
 
 describe('public ingress routing', () => {
   test('proxies only intended public and machine routes', () => {
-    for (const path of ['/api/v1/auth/login', '/api/v1/intake/abc', '/mcp', '/.well-known/oauth-authorization-server', '/oauth/token', '/oauth/register', '/oauth/revoke', '/webhooks/stripe/token']) {
+    for (const path of ['/api/v1/auth/login', '/api/v1/intake/abc', '/mcp', '/.well-known/oauth-authorization-server', '/oauth/token', '/oauth/register', '/oauth/revoke', '/webhooks/stripe/token', '/webhooks/resend/token']) {
       expect(publicProxyRoute(path)).not.toBeNull()
     }
     for (const path of ['/_internal/ui/v1/shell-context', '/workspaces/1/clients', '/unsubscribe', '/intake/token']) {
@@ -95,6 +95,38 @@ describe('public ingress routing', () => {
 
     const privateResponse = await handler(requestWithSource(`${server.url.origin}/_internal/ui/v1/shell-context`))
     expect(await privateResponse.text()).toBe('ssr')
+  })
+
+  test('Resend webhook forwarding drops browser credentials while preserving raw body and Svix headers', async () => {
+    const request = requestWithSource(`${server.url.origin}/webhooks/resend/abc`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Svix-Id': 'msg_1',
+        'Svix-Timestamp': '1700000000',
+        'Svix-Signature': 'v1,signature',
+        Origin: 'https://app.example',
+        Authorization: 'Bearer browser-token',
+        Cookie: 'session=browser-secret',
+        'Content-Encoding': 'identity',
+      },
+      body: new Uint8Array([0, 1, 2, 255]),
+    })
+    const response = await proxyPublicRequest(request, { env: env() })
+    expect(response.status).toBe(200)
+    expect(received.path).toBe('/webhooks/resend/abc')
+    expect(received.headers.get('svix-id')).toBe('msg_1')
+    expect(received.headers.get('svix-timestamp')).toBe('1700000000')
+    expect(received.headers.get('svix-signature')).toBe('v1,signature')
+    expect(received.headers.get('content-type')).toBe('application/json')
+    expect(received.headers.get('origin')).toBe('https://app.example')
+    expect(received.headers.get('authorization')).toBeNull()
+    expect(received.headers.get('cookie')).toBeNull()
+    expect(received.bytes).toEqual(new Uint8Array([0, 1, 2, 255]))
+    const headers = buildProxyHeaders(request, '/webhooks/resend/abc')
+    expect(headers.get('svix-id')).toBe('msg_1')
+    expect(headers.get('svix-timestamp')).toBe('1700000000')
+    expect(headers.get('svix-signature')).toBe('v1,signature')
   })
 
   test('webhook forwarding drops browser credentials while preserving raw body, signature and origin', async () => {

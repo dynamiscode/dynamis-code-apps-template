@@ -13301,6 +13301,10 @@
             ],
             "type": "string"
           },
+          "resendWebhookSecret": {
+            "description": "Resend webhook signing secret. Write-only; blank keeps the stored secret.",
+            "type": "string"
+          },
           "senderAddress": {
             "type": "string"
           },
@@ -14793,6 +14797,12 @@
           "provider": {
             "type": "string"
           },
+          "resendWebhookSecretSet": {
+            "type": "boolean"
+          },
+          "resendWebhookURL": {
+            "type": "string"
+          },
           "role": {
             "type": "string"
           },
@@ -14830,6 +14840,8 @@
           "username",
           "passwordSet",
           "accountTokenSet",
+          "resendWebhookURL",
+          "resendWebhookSecretSet",
           "senderDomainStatus",
           "effective"
         ],

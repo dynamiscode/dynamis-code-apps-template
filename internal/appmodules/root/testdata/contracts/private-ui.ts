@@ -16832,6 +16832,12 @@ export const privateUIContract: PrivateUIContract = {
           "provider": {
             "type": "string"
           },
+          "resendWebhookSecretSet": {
+            "type": "boolean"
+          },
+          "resendWebhookURL": {
+            "type": "string"
+          },
           "role": {
             "type": "string"
           },
@@ -16869,6 +16875,8 @@ export const privateUIContract: PrivateUIContract = {
           "username",
           "passwordSet",
           "accountTokenSet",
+          "resendWebhookURL",
+          "resendWebhookSecretSet",
           "senderDomainStatus",
           "effective"
         ],
@@ -16910,6 +16918,9 @@ export const privateUIContract: PrivateUIContract = {
             "type": "integer"
           },
           "provider": {
+            "type": "string"
+          },
+          "resendWebhookSecret": {
             "type": "string"
           },
           "senderAddress": {
@@ -16999,6 +17010,12 @@ export const privateUIContract: PrivateUIContract = {
           "provider": {
             "type": "string"
           },
+          "resendWebhookSecretSet": {
+            "type": "boolean"
+          },
+          "resendWebhookURL": {
+            "type": "string"
+          },
           "role": {
             "type": "string"
           },
@@ -17036,6 +17053,8 @@ export const privateUIContract: PrivateUIContract = {
           "username",
           "passwordSet",
           "accountTokenSet",
+          "resendWebhookURL",
+          "resendWebhookSecretSet",
           "senderDomainStatus",
           "effective"
         ],

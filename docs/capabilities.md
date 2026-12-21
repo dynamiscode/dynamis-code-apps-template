@@ -134,10 +134,16 @@ while still eligible and within 24 hours of the local first attempt, expose
 queued, dispatching, accepted, delivered, failed, unknown, suppressed, canceled
 and reconciliation states, and require reconciliation rather than a new send
 when the window expires or content changes. Workspace Resend responses report
-provider acceptance separately from delivery; a deduplicated delivery-evidence
-recorder records verified `email.delivered` outcomes. Provider webhook transport
-and signature verification remain unwired because no per-workspace Resend
-webhook signing secret setting exists. Booking reminders use the boundary and
+provider acceptance separately from delivery. A per-workspace Resend webhook
+signing secret, stored sealed with `ENCRYPTION_KEY` and configured in the
+existing email settings page, protects `POST /webhooks/resend/{endpointToken}`
+through the frontend public ingress and Go route. The route preserves the raw
+body and `Svix-*` headers, verifies the Svix signature and five-minute
+timestamp tolerance, rejects oversized bodies, deduplicates provider event ids
+per workspace, and maps `email.sent`, `email.delivered`, `email.bounced`, and
+`email.failed` to accepted, delivered, failed, and unknown dispatch evidence
+without changing terminal states incorrectly or storing message content. The
+endpoint token is redacted from Go logs and error output. Booking reminders use the boundary and
 remain at-least-once; tests use deterministic provider doubles and never send
 real email. Authorized bounded workspace export includes dispatch status records
 without idempotency keys, request hashes, tokens, credentials, or message bodies.
@@ -145,6 +151,10 @@ The JavaScript-first client communication preference page shows the bounded
 dispatch history and statuses. Evidence: dispatch, outcome, race, replay,
 authorization, export, and delivery-evidence tests in
 [`internal/clients/email_dispatch_test.go`](../internal/clients/email_dispatch_test.go),
+[`internal/workspaceemail/resend_webhook_test.go`](../internal/workspaceemail/resend_webhook_test.go),
+[`internal/clients/resend_webhook_test.go`](../internal/clients/resend_webhook_test.go),
+[`internal/httpapi/core/resend_webhook_test.go`](../internal/httpapi/core/resend_webhook_test.go),
+the frontend public-ingress and webhook-forwarder tests, and
 reminder integration in [`internal/scheduling/reminder_test.go`](../internal/scheduling/reminder_test.go),
 and the JavaScript-enabled browser journey in
 `frontend/ssr-regression-clients.test.mjs`. Production provider-account evidence,

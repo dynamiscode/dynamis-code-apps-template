@@ -29,6 +29,9 @@ const LABELS: Record<Locale, Record<string, string>> = {
     showPassword: 'Show password',
     smtpSection: 'SMTP settings', smtpRequired: 'Required for SMTP.',
     resendSection: 'Resend settings', apiKey: 'API key', apiKeyHelp: 'Stored encrypted and never shown again. Leave blank to keep the stored Resend key.',
+    resendWebhookURL: 'Webhook URL', resendWebhookURLHelp: 'Save Resend settings to create this workspace\'s webhook URL, then add it in Resend with email.sent, email.delivered, email.bounced, and email.failed events.',
+    resendWebhookSecret: 'Webhook signing secret', resendWebhookSecretHelp: 'Stored encrypted and never shown again. Leave blank to keep the stored Resend webhook signing secret.',
+    resendWebhookSecretSet: 'A webhook signing secret is stored. Leave blank to keep it.',
     resendStep1: 'Sign in to resend.com, open Domains, and add your sender domain. Add the DNS records Resend shows.',
     resendStep2: 'Wait until the domain shows Verified. The sender address must use that domain.',
     resendStep3: 'Open API Keys and create a key with Full access. Full access lets the save check read your domains.',
@@ -69,6 +72,9 @@ const LABELS: Record<Locale, Record<string, string>> = {
     showPassword: 'Mostrar contraseña',
     smtpSection: 'Configuración SMTP', smtpRequired: 'Obligatorio para SMTP.',
     resendSection: 'Configuración de Resend', apiKey: 'Clave de API', apiKeyHelp: 'Se guarda cifrada y no se vuelve a mostrar. Déjala en blanco para conservar la clave de Resend guardada.',
+    resendWebhookURL: 'URL del webhook', resendWebhookURLHelp: 'Guarda la configuración de Resend para crear la URL del webhook de este espacio y añádela en Resend con los eventos email.sent, email.delivered, email.bounced y email.failed.',
+    resendWebhookSecret: 'Secreto de firma del webhook', resendWebhookSecretHelp: 'Se guarda cifrado y no se vuelve a mostrar. Déjalo en blanco para conservar el secreto de firma del webhook de Resend guardado.',
+    resendWebhookSecretSet: 'Hay un secreto de firma del webhook guardado. Déjalo en blanco para conservarlo.',
     resendStep1: 'Inicia sesión en resend.com, abre Domains y añade tu dominio remitente. Agrega los registros DNS que muestra Resend.',
     resendStep2: 'Espera a que el dominio muestre Verified. La dirección remitente debe usar ese dominio.',
     resendStep3: 'Abre API Keys y crea una clave con Full access. Full access permite que la comprobación lea tus dominios.',
@@ -135,6 +141,7 @@ function WorkspaceEmailSettingsPage() {
   const [apiKey, setApiKey] = useState('')
   const [serverToken, setServerToken] = useState('')
   const [accountToken, setAccountToken] = useState('')
+  const [resendWebhookSecret, setResendWebhookSecret] = useState('')
   const [saved, setSaved] = useState(search.saved)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(search.error ? labels.unableSave : null)
@@ -198,6 +205,7 @@ function WorkspaceEmailSettingsPage() {
           username: provider === 'smtp' ? username : '',
           password: provider === 'smtp' ? smtpPassword : provider === 'resend' ? apiKey : serverToken,
           accountToken: provider === 'postmark' ? accountToken : '',
+          resendWebhookSecret: provider === 'resend' ? resendWebhookSecret : '',
           csrf: csrfToken,
         },
       })
@@ -224,6 +232,7 @@ function WorkspaceEmailSettingsPage() {
       setApiKey('')
       setServerToken('')
       setAccountToken('')
+      setResendWebhookSecret('')
       if (result.email?.canRead) {
         const next = result.email
         if (next.provider === 'smtp' || next.provider === 'resend' || next.provider === 'postmark') setProvider(next.provider)
@@ -456,6 +465,28 @@ function WorkspaceEmailSettingsPage() {
                     className={inputClass}
                   />
                   {renderFieldError('password', 'email-api-key-error')}
+
+                  <div className="mt-4 max-w-xl">
+                    <p className="font-medium">{labels.resendWebhookURL}</p>
+                    {email.resendWebhookURL ? <p className="break-all"><code>{email.resendWebhookURL}</code></p> : null}
+                    <p className="mt-1 text-sm opacity-80">{labels.resendWebhookURLHelp}</p>
+                  </div>
+                  {email.resendWebhookSecretSet ? <p className="mt-1 max-w-xl text-sm">{labels.resendWebhookSecretSet}</p> : null}
+                  <p id="email-resend-webhook-secret-help" className="mt-3 max-w-xl text-sm opacity-80">{labels.resendWebhookSecretHelp}</p>
+                  <label htmlFor="email-resend-webhook-secret" className={labelClass}>{labels.resendWebhookSecret}</label>
+                  <PasswordInput
+                    id="email-resend-webhook-secret"
+                    name="resend_webhook_secret"
+                    toggleLabel={labels.showPassword}
+                    autoComplete="new-password"
+                    value={resendWebhookSecret}
+                    maxLength={512}
+                    onChange={(event) => setResendWebhookSecret(event.target.value)}
+                    aria-describedby={fieldError('resendWebhookSecret') ? 'email-resend-webhook-secret-error email-resend-webhook-secret-help' : 'email-resend-webhook-secret-help'}
+                    aria-invalid={fieldError('resendWebhookSecret') ? true : undefined}
+                    className={inputClass}
+                  />
+                  {renderFieldError('resendWebhookSecret', 'email-resend-webhook-secret-error')}
                 </fieldset>
               ) : null}
 

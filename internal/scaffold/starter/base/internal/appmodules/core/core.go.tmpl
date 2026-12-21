@@ -51,6 +51,7 @@ func Compose(shared *base.Services) (*Services, error) {
 		shared.DB, shared.Config.Database.Driver, shared.Identity,
 		secretbox.New(shared.Config.Encryption.Keys, shared.Config.Encryption.Primary), shared.Mailer, shared.Logger,
 	)
+	mailer.SetPublicURL(shared.Config.PublicURL)
 	if err := shared.Jobs.Register(jobs.EmailJobKind, jobs.EmailHandler(shared.Jobs, mailer, shared.Identity)); err != nil {
 		return nil, fmt.Errorf("register email job handler: %w", err)
 	}

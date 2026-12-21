@@ -16,14 +16,15 @@ import (
 )
 
 type workspaceEmailUseCaseInput struct {
-	Provider      string `json:"provider"`
-	SenderAddress string `json:"senderAddress"`
-	SenderName    string `json:"senderName"`
-	Host          string `json:"host"`
-	Port          int    `json:"port"`
-	Username      string `json:"username"`
-	Password      string `json:"password,omitempty"`
-	AccountToken  string `json:"accountToken,omitempty"`
+	Provider            string `json:"provider"`
+	SenderAddress       string `json:"senderAddress"`
+	SenderName          string `json:"senderName"`
+	Host                string `json:"host"`
+	Port                int    `json:"port"`
+	Username            string `json:"username"`
+	Password            string `json:"password,omitempty"`
+	AccountToken        string `json:"accountToken,omitempty"`
+	ResendWebhookSecret string `json:"resendWebhookSecret,omitempty"`
 }
 
 type workspaceEmailConnectionView struct {
@@ -38,22 +39,24 @@ type workspaceEmailConnectionView struct {
 }
 
 type workspaceEmailSettingsView struct {
-	WorkspaceID        int64                        `json:"workspaceId"`
-	WorkspaceName      string                       `json:"workspaceName"`
-	Role               identity.Role                `json:"role"`
-	CanRead            bool                         `json:"canRead"`
-	CanUpdate          bool                         `json:"canUpdate"`
-	Configured         bool                         `json:"configured"`
-	Provider           string                       `json:"provider"`
-	SenderAddress      string                       `json:"senderAddress"`
-	SenderName         string                       `json:"senderName"`
-	Host               string                       `json:"host"`
-	Port               int                          `json:"port"`
-	Username           string                       `json:"username"`
-	PasswordSet        bool                         `json:"passwordSet"`
-	AccountTokenSet    bool                         `json:"accountTokenSet"`
-	SenderDomainStatus string                       `json:"senderDomainStatus"`
-	Effective          workspaceEmailConnectionView `json:"effective"`
+	WorkspaceID            int64                        `json:"workspaceId"`
+	WorkspaceName          string                       `json:"workspaceName"`
+	Role                   identity.Role                `json:"role"`
+	CanRead                bool                         `json:"canRead"`
+	CanUpdate              bool                         `json:"canUpdate"`
+	Configured             bool                         `json:"configured"`
+	Provider               string                       `json:"provider"`
+	SenderAddress          string                       `json:"senderAddress"`
+	SenderName             string                       `json:"senderName"`
+	Host                   string                       `json:"host"`
+	Port                   int                          `json:"port"`
+	Username               string                       `json:"username"`
+	PasswordSet            bool                         `json:"passwordSet"`
+	AccountTokenSet        bool                         `json:"accountTokenSet"`
+	ResendWebhookURL       string                       `json:"resendWebhookURL"`
+	ResendWebhookSecretSet bool                         `json:"resendWebhookSecretSet"`
+	SenderDomainStatus     string                       `json:"senderDomainStatus"`
+	Effective              workspaceEmailConnectionView `json:"effective"`
 }
 
 func (s *Service) workspaceEmailView(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, settings Settings, canRead bool) workspaceEmailSettingsView {
@@ -81,6 +84,8 @@ func (s *Service) workspaceEmailView(ctx context.Context, actor identity.Princip
 	view.Username = settings.Username
 	view.PasswordSet = settings.PasswordSet
 	view.AccountTokenSet = settings.AccountTokenSet
+	view.ResendWebhookURL = settings.ResendWebhookURL
+	view.ResendWebhookSecretSet = settings.ResendWebhookSecretSet
 	view.SenderDomainStatus = settings.DomainStatus
 	view.Effective = workspaceEmailConnectionView{
 		Configured: settings.Effective.Configured, Provider: settings.Effective.Provider,
@@ -210,6 +215,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 				Provider: input.Provider, SenderAddress: input.SenderAddress, SenderName: input.SenderName,
 				Host: input.Host, Port: input.Port, Username: input.Username,
 				Password: input.Password, AccountToken: input.AccountToken,
+				ResendWebhookSecret: input.ResendWebhookSecret,
 			}, identity.AuditContext{RequestID: ex.RequestID})
 			if err != nil {
 				return usecases.Reply[workspaceEmailSettingsView]{}, workspaceEmailUseCaseError(input.Provider, err)
@@ -245,6 +251,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 				"provider": input.Provider, "senderAddress": input.SenderAddress, "senderName": input.SenderName,
 				"host": input.Host, "port": input.Port, "username": input.Username,
 				"passwordProvided": input.Password != "", "accountTokenProvided": input.AccountToken != "",
+				"resendWebhookSecretProvided": input.ResendWebhookSecret != "",
 			}
 			raw, err := json.Marshal(arguments)
 			if err != nil {
@@ -253,16 +260,19 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 			// The fingerprint covers masked settings only: provider, sender,
 			// host, port, username, and whether each secret is configured.
 			// No secret value is ever hashed.
-			flag1, flag2 := "false", "false"
+			flag1, flag2, flag3 := "false", "false", "false"
 			if current.PasswordSet {
 				flag1 = "true"
 			}
 			if current.AccountTokenSet {
 				flag2 = "true"
 			}
+			if current.ResendWebhookSecretSet {
+				flag3 = "true"
+			}
 			precondition := strings.Join([]string{
 				current.Provider, current.SenderAddress, current.SenderName, current.Host,
-				fmt.Sprint(current.Port), current.Username, flag1, flag2,
+				fmt.Sprint(current.Port), current.Username, flag1, flag2, flag3,
 			}, "|")
 			sum := sha256.Sum256([]byte(precondition))
 			return workspacetools.Proposal{

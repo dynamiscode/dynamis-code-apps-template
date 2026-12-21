@@ -117,14 +117,14 @@ func TestWorkspaceEmailUseCasesMaskSecretsAndPropose(t *testing.T) {
 		}
 	}
 	// The precondition fingerprint covers masked settings only (secret values
-	// are never hashed): provider|sender|name|host|port|username|passwordSet|tokenSet.
+	// are never hashed): provider|sender|name|host|port|username|passwordSet|tokenSet|webhookSecretSet.
 	var decodedProposal struct {
 		PreconditionHash string `json:"PreconditionHash"`
 	}
 	if err := json.Unmarshal(proposalJSON, &decodedProposal); err != nil {
 		t.Fatal(err)
 	}
-	sum := sha256.Sum256([]byte("smtp|mailer@alpha.example|Alpha|smtp.alpha.example|587|alpha|true|false"))
+	sum := sha256.Sum256([]byte("smtp|mailer@alpha.example|Alpha|smtp.alpha.example|587|alpha|true|false|false"))
 	if decodedProposal.PreconditionHash != hex.EncodeToString(sum[:]) {
 		t.Fatalf("precondition hash = %q, want masked-settings fingerprint %q", decodedProposal.PreconditionHash, hex.EncodeToString(sum[:]))
 	}

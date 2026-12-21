@@ -9973,6 +9973,12 @@
           "provider": {
             "type": "string"
           },
+          "resendWebhookSecretSet": {
+            "type": "boolean"
+          },
+          "resendWebhookURL": {
+            "type": "string"
+          },
           "role": {
             "type": "string"
           },
@@ -10010,6 +10016,8 @@
           "username",
           "passwordSet",
           "accountTokenSet",
+          "resendWebhookURL",
+          "resendWebhookSecretSet",
           "senderDomainStatus",
           "effective"
         ],
@@ -10050,6 +10058,9 @@
             "type": "integer"
           },
           "provider": {
+            "type": "string"
+          },
+          "resendWebhookSecret": {
             "type": "string"
           },
           "senderAddress": {
@@ -10139,6 +10150,12 @@
           "provider": {
             "type": "string"
           },
+          "resendWebhookSecretSet": {
+            "type": "boolean"
+          },
+          "resendWebhookURL": {
+            "type": "string"
+          },
           "role": {
             "type": "string"
           },
@@ -10176,6 +10193,8 @@
           "username",
           "passwordSet",
           "accountTokenSet",
+          "resendWebhookURL",
+          "resendWebhookSecretSet",
           "senderDomainStatus",
           "effective"
         ],

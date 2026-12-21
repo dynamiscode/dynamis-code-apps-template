@@ -494,6 +494,8 @@ for (const app of ['root', 'generated']) {
         }
         await pick('Resend')
         await wait(interactive, `document.querySelector('#email-api-key') && !document.querySelector('#email-host') && !document.querySelector('#email-server-token')`, 'Resend disclosure did not replace SMTP')
+        await interactive.locator('#email-resend-webhook-secret').waitFor({ state: 'visible', timeout: 15000 })
+        await wait(interactive, `document.body.innerText.includes('Webhook URL')`, 'Resend webhook settings did not render')
         await interactive.locator('#email-sender-address').fill('sender@example.com')
         await interactive.locator('form:has(#email-sender-address) button[type="submit"]').click()
         await wait(interactive, `!!document.querySelector('[role="alert"]')`, 'unselected SMTP port blocked Resend submission')

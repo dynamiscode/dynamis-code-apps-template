@@ -28,33 +28,36 @@ type workspaceEmailService interface {
 }
 
 type workspaceEmailSettingsJSON struct {
-	WorkspaceID        int64                        `json:"workspaceId"`
-	WorkspaceName      string                       `json:"workspaceName"`
-	Role               identity.Role                `json:"role"`
-	CanRead            bool                         `json:"canRead"`
-	CanUpdate          bool                         `json:"canUpdate"`
-	Configured         bool                         `json:"configured"`
-	Provider           string                       `json:"provider"`
-	SenderAddress      string                       `json:"senderAddress"`
-	SenderName         string                       `json:"senderName"`
-	Host               string                       `json:"host"`
-	Port               int                          `json:"port"`
-	Username           string                       `json:"username"`
-	PasswordSet        bool                         `json:"passwordSet"`
-	AccountTokenSet    bool                         `json:"accountTokenSet"`
-	SenderDomainStatus string                       `json:"senderDomainStatus"`
-	Effective          managedConnectionSummaryJSON `json:"effective"`
+	WorkspaceID            int64                        `json:"workspaceId"`
+	WorkspaceName          string                       `json:"workspaceName"`
+	Role                   identity.Role                `json:"role"`
+	CanRead                bool                         `json:"canRead"`
+	CanUpdate              bool                         `json:"canUpdate"`
+	Configured             bool                         `json:"configured"`
+	Provider               string                       `json:"provider"`
+	SenderAddress          string                       `json:"senderAddress"`
+	SenderName             string                       `json:"senderName"`
+	Host                   string                       `json:"host"`
+	Port                   int                          `json:"port"`
+	Username               string                       `json:"username"`
+	PasswordSet            bool                         `json:"passwordSet"`
+	AccountTokenSet        bool                         `json:"accountTokenSet"`
+	ResendWebhookURL       string                       `json:"resendWebhookURL"`
+	ResendWebhookSecretSet bool                         `json:"resendWebhookSecretSet"`
+	SenderDomainStatus     string                       `json:"senderDomainStatus"`
+	Effective              managedConnectionSummaryJSON `json:"effective"`
 }
 
 type updateWorkspaceEmailRequest struct {
-	Provider      string `json:"provider"`
-	SenderName    string `json:"senderName"`
-	SenderAddress string `json:"senderAddress"`
-	Host          string `json:"host"`
-	Port          int    `json:"port"`
-	Username      string `json:"username"`
-	Password      string `json:"password"`
-	AccountToken  string `json:"accountToken"`
+	Provider            string `json:"provider"`
+	SenderName          string `json:"senderName"`
+	SenderAddress       string `json:"senderAddress"`
+	Host                string `json:"host"`
+	Port                int    `json:"port"`
+	Username            string `json:"username"`
+	Password            string `json:"password"`
+	AccountToken        string `json:"accountToken"`
+	ResendWebhookSecret string `json:"resendWebhookSecret"`
 }
 
 // workspaceEmailContext builds the facts the email settings page renders.
@@ -105,6 +108,8 @@ func (h *Handler) workspaceEmailContext(w http.ResponseWriter, r *http.Request, 
 		result.Username = settings.Username
 		result.PasswordSet = settings.PasswordSet
 		result.AccountTokenSet = settings.AccountTokenSet
+		result.ResendWebhookURL = settings.ResendWebhookURL
+		result.ResendWebhookSecretSet = settings.ResendWebhookSecretSet
 		result.SenderDomainStatus = settings.DomainStatus
 		result.Effective = summaryJSON(settings.Effective)
 	}
@@ -172,6 +177,7 @@ func (h *Handler) updateWorkspaceEmailSettings(w http.ResponseWriter, r *http.Re
 		Provider: provider, SenderAddress: input.SenderAddress, SenderName: input.SenderName,
 		Host: input.Host, Port: input.Port, Username: input.Username,
 		Password: input.Password, AccountToken: input.AccountToken,
+		ResendWebhookSecret: input.ResendWebhookSecret,
 	}, audit)
 	if err == nil {
 		settings, ok := h.workspaceEmailContext(w, r, session, workspaceID)
@@ -254,6 +260,9 @@ func validateWorkspaceEmailInput(input updateWorkspaceEmailRequest) (map[string]
 	}
 	if provider == workspaceemail.ProviderPostmark && (len(input.AccountToken) > 1024 || strings.ContainsAny(input.AccountToken, "\r\n")) {
 		fields["accountToken"] = "Account API token must be 1024 characters or fewer."
+	}
+	if provider == workspaceemail.ProviderResend && input.ResendWebhookSecret != "" && !workspaceemail.ValidResendWebhookSecret(input.ResendWebhookSecret) {
+		fields["resendWebhookSecret"] = "Enter the Resend webhook signing secret from Resend."
 	}
 	return fields, provider
 }

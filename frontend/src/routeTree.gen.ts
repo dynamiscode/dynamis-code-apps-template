@@ -42,6 +42,7 @@ import { Route as WorkspacesRecoverableRouteImport } from './routes/workspaces/r
 import { Route as AccountVerifyEmailTokenRouteImport } from './routes/account/verify-email/$token'
 import { Route as InvitationsTokenVerifyRouteImport } from './routes/invitations/$token/verify'
 import { Route as ManagedInvitationsVerifyTokenRouteImport } from './routes/managed-invitations/verify/$token'
+import { Route as WebhooksResendEndpointTokenRouteImport } from './routes/webhooks/resend/$endpointToken'
 import { Route as WebhooksStripeEndpointTokenRouteImport } from './routes/webhooks/stripe/$endpointToken'
 import { Route as WorkspacesWorkspaceIdIndexRouteImport } from './routes/workspaces/$workspaceId/index'
 import { Route as WorkspacesWorkspaceIdCatalogRouteImport } from './routes/workspaces/$workspaceId/catalog'
@@ -321,6 +322,12 @@ const ManagedInvitationsVerifyTokenRoute =
   ManagedInvitationsVerifyTokenRouteImport.update({
     id: '/managed-invitations/verify/$token',
     path: '/managed-invitations/verify/$token',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const WebhooksResendEndpointTokenRoute =
+  WebhooksResendEndpointTokenRouteImport.update({
+    id: '/webhooks/resend/$endpointToken',
+    path: '/webhooks/resend/$endpointToken',
     getParentRoute: () => rootRouteImport,
   } as any)
 const WebhooksStripeEndpointTokenRoute =
@@ -1046,6 +1053,7 @@ export interface FileRoutesByFullPath {
   '/account/verify-email/$token': typeof AccountVerifyEmailTokenRoute
   '/invitations/$token/verify': typeof InvitationsTokenVerifyRoute
   '/managed-invitations/verify/$token': typeof ManagedInvitationsVerifyTokenRoute
+  '/webhooks/resend/$endpointToken': typeof WebhooksResendEndpointTokenRoute
   '/webhooks/stripe/$endpointToken': typeof WebhooksStripeEndpointTokenRoute
   '/workspaces/$workspaceId/catalog': typeof WorkspacesWorkspaceIdCatalogRoute
   '/workspaces/$workspaceId/conversations': typeof WorkspacesWorkspaceIdConversationsRoute
@@ -1185,6 +1193,7 @@ export interface FileRoutesByTo {
   '/account/verify-email/$token': typeof AccountVerifyEmailTokenRoute
   '/invitations/$token/verify': typeof InvitationsTokenVerifyRoute
   '/managed-invitations/verify/$token': typeof ManagedInvitationsVerifyTokenRoute
+  '/webhooks/resend/$endpointToken': typeof WebhooksResendEndpointTokenRoute
   '/webhooks/stripe/$endpointToken': typeof WebhooksStripeEndpointTokenRoute
   '/workspaces/$workspaceId/catalog': typeof WorkspacesWorkspaceIdCatalogRoute
   '/workspaces/$workspaceId/conversations': typeof WorkspacesWorkspaceIdConversationsRoute
@@ -1328,6 +1337,7 @@ export interface FileRoutesById {
   '/account/verify-email/$token': typeof AccountVerifyEmailTokenRoute
   '/invitations/$token/verify': typeof InvitationsTokenVerifyRoute
   '/managed-invitations/verify/$token': typeof ManagedInvitationsVerifyTokenRoute
+  '/webhooks/resend/$endpointToken': typeof WebhooksResendEndpointTokenRoute
   '/webhooks/stripe/$endpointToken': typeof WebhooksStripeEndpointTokenRoute
   '/workspaces/$workspaceId/catalog': typeof WorkspacesWorkspaceIdCatalogRoute
   '/workspaces/$workspaceId/conversations': typeof WorkspacesWorkspaceIdConversationsRoute
@@ -1475,6 +1485,7 @@ export interface FileRouteTypes {
     | '/account/verify-email/$token'
     | '/invitations/$token/verify'
     | '/managed-invitations/verify/$token'
+    | '/webhooks/resend/$endpointToken'
     | '/webhooks/stripe/$endpointToken'
     | '/workspaces/$workspaceId/catalog'
     | '/workspaces/$workspaceId/conversations'
@@ -1614,6 +1625,7 @@ export interface FileRouteTypes {
     | '/account/verify-email/$token'
     | '/invitations/$token/verify'
     | '/managed-invitations/verify/$token'
+    | '/webhooks/resend/$endpointToken'
     | '/webhooks/stripe/$endpointToken'
     | '/workspaces/$workspaceId/catalog'
     | '/workspaces/$workspaceId/conversations'
@@ -1756,6 +1768,7 @@ export interface FileRouteTypes {
     | '/account/verify-email/$token'
     | '/invitations/$token/verify'
     | '/managed-invitations/verify/$token'
+    | '/webhooks/resend/$endpointToken'
     | '/webhooks/stripe/$endpointToken'
     | '/workspaces/$workspaceId/catalog'
     | '/workspaces/$workspaceId/conversations'
@@ -1890,6 +1903,7 @@ export interface RootRouteChildren {
   VerifyClientEmailWorkspaceIdRoute: typeof VerifyClientEmailWorkspaceIdRoute
   WorkspacesRecoverableRoute: typeof WorkspacesRecoverableRoute
   ManagedInvitationsVerifyTokenRoute: typeof ManagedInvitationsVerifyTokenRoute
+  WebhooksResendEndpointTokenRoute: typeof WebhooksResendEndpointTokenRoute
   WebhooksStripeEndpointTokenRoute: typeof WebhooksStripeEndpointTokenRoute
   AuthOidcProviderIdCallbackRoute: typeof AuthOidcProviderIdCallbackRoute
   AuthOidcProviderIdIndexRoute: typeof AuthOidcProviderIdIndexRoute
@@ -2126,6 +2140,13 @@ declare module '@tanstack/react-router' {
       path: '/managed-invitations/verify/$token'
       fullPath: '/managed-invitations/verify/$token'
       preLoaderRoute: typeof ManagedInvitationsVerifyTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/webhooks/resend/$endpointToken': {
+      id: '/webhooks/resend/$endpointToken'
+      path: '/webhooks/resend/$endpointToken'
+      fullPath: '/webhooks/resend/$endpointToken'
+      preLoaderRoute: typeof WebhooksResendEndpointTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/webhooks/stripe/$endpointToken': {
@@ -3395,6 +3416,7 @@ const rootRouteChildren: RootRouteChildren = {
   VerifyClientEmailWorkspaceIdRoute: VerifyClientEmailWorkspaceIdRoute,
   WorkspacesRecoverableRoute: WorkspacesRecoverableRoute,
   ManagedInvitationsVerifyTokenRoute: ManagedInvitationsVerifyTokenRoute,
+  WebhooksResendEndpointTokenRoute: WebhooksResendEndpointTokenRoute,
   WebhooksStripeEndpointTokenRoute: WebhooksStripeEndpointTokenRoute,
   AuthOidcProviderIdCallbackRoute: AuthOidcProviderIdCallbackRoute,
   AuthOidcProviderIdIndexRoute: AuthOidcProviderIdIndexRoute,

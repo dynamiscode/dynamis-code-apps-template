@@ -9447,6 +9447,8 @@ export interface components {
             port?: number;
             /** @enum {string} */
             provider: "smtp" | "resend" | "postmark";
+            /** @description Resend webhook signing secret. Write-only; blank keeps the stored secret. */
+            resendWebhookSecret?: string;
             senderAddress: string;
             senderName?: string;
             username?: string;
@@ -9854,6 +9856,8 @@ export interface components {
             passwordSet: boolean;
             port: number;
             provider: string;
+            resendWebhookSecretSet: boolean;
+            resendWebhookURL: string;
             role: string;
             senderAddress: string;
             senderDomainStatus: string;

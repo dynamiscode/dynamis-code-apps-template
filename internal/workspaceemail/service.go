@@ -70,6 +70,11 @@ type Settings struct {
 	PasswordSet   bool   `json:"passwordSet"`
 	// AccountTokenSet reports whether a Postmark account token is stored. The token is never returned.
 	AccountTokenSet bool `json:"accountTokenSet"`
+	// ResendWebhookURL is the provider callback path for this workspace's Resend
+	// delivery webhook. ResendWebhookSecretSet reports whether a signing secret is
+	// stored; the secret itself is never returned.
+	ResendWebhookURL       string `json:"resendWebhookURL"`
+	ResendWebhookSecretSet bool   `json:"resendWebhookSecretSet"`
 	// DomainStatus is the sender domain's status as of the last save (Resend or Postmark).
 	DomainStatus  string            `json:"senderDomainStatus"`
 	UpdatedAt     time.Time         `json:"updatedAt,omitzero"`
@@ -86,33 +91,40 @@ func (s Settings) UsesSMTP() bool {
 // it is the API key; for Postmark it is the Server Token and AccountToken is the
 // Account Token. An empty secret keeps the stored one for the same provider.
 type SaveInput struct {
-	Provider      string
-	SenderAddress string
-	SenderName    string
-	Host          string
-	Port          int
-	Username      string
-	Password      string
-	AccountToken  string
+	Provider            string
+	SenderAddress       string
+	SenderName          string
+	Host                string
+	Port                int
+	Username            string
+	Password            string
+	AccountToken        string
+	ResendWebhookSecret string
 }
 
 type stored struct {
 	SaveInput
-	ciphertext        string
-	keyVersion        int
-	accountCiphertext string
-	accountKeyVersion int
-	domainStatus      string
-	updatedAt         time.Time
+	ciphertext           string
+	keyVersion           int
+	accountCiphertext    string
+	accountKeyVersion    int
+	webhookEndpointToken string
+	webhookCiphertext    string
+	webhookKeyVersion    int
+	domainStatus         string
+	updatedAt            time.Time
 }
 
 // sealedSecrets are the encrypted values written to a row. An empty account
 // ciphertext clears any stored Postmark account token.
 type sealedSecrets struct {
-	ciphertext        string
-	keyVersion        int
-	accountCiphertext string
-	accountKeyVersion int
+	ciphertext           string
+	keyVersion           int
+	accountCiphertext    string
+	accountKeyVersion    int
+	webhookEndpointToken string
+	webhookCiphertext    string
+	webhookKeyVersion    int
 }
 
 type Service struct {
@@ -123,8 +135,10 @@ type Service struct {
 	fallback appmail.Sender
 	logger   *slog.Logger
 	// resendBase and postmarkBase are provider API origins; tests point them at fake servers.
-	resendBase   string
-	postmarkBase string
+	resendBase        string
+	postmarkBase      string
+	resendWebhookSink ResendWebhookSink
+	publicURL         string
 	// login runs the SMTP login test; tests replace it to avoid a network server.
 	login func(context.Context, config.Mail, string) error
 }
@@ -261,6 +275,10 @@ func (s *Service) Get(ctx context.Context, actor identity.Principal, workspaceID
 		settings.Configured, settings.Provider, settings.SenderAddress, settings.SenderName = true, row.Provider, row.SenderAddress, row.SenderName
 		settings.Host, settings.Port, settings.Username, settings.PasswordSet = row.Host, row.Port, row.Username, row.ciphertext != ""
 		settings.AccountTokenSet, settings.DomainStatus, settings.UpdatedAt = row.accountCiphertext != "", row.domainStatus, row.updatedAt
+		settings.ResendWebhookSecretSet = row.webhookCiphertext != ""
+		if row.Provider == ProviderResend {
+			settings.ResendWebhookURL = s.resendWebhookURL(row.webhookEndpointToken)
+		}
 	}
 	return settings, nil
 }
@@ -318,6 +336,12 @@ func (s *Service) Save(ctx context.Context, actor identity.Principal, workspaceI
 		}
 		if err := s.login(ctx, cfg, input.SenderName); err != nil {
 			return &LoginError{Reason: err.Error()}
+		}
+	}
+	if input.Provider == ProviderResend {
+		sealed.webhookEndpointToken, sealed.webhookCiphertext, sealed.webhookKeyVersion, err = s.resolveResendWebhook(input, existing, found)
+		if err != nil {
+			return err
 		}
 	}
 	if input.Password != "" {
@@ -465,8 +489,9 @@ func (s *Service) store(
 		INSERT INTO workspace_email_settings (
 			workspace_id, provider, sender_address, sender_name, host, port, username,
 			encrypted_password, secret_key_version, encrypted_account_token, account_secret_key_version,
+			resend_webhook_endpoint_token, encrypted_resend_webhook_secret, resend_webhook_secret_key_version,
 			sender_domain_status, created_at, updated_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (workspace_id) DO UPDATE SET
 			provider = excluded.provider,
 			sender_address = excluded.sender_address,
@@ -478,10 +503,14 @@ func (s *Service) store(
 			secret_key_version = excluded.secret_key_version,
 			encrypted_account_token = excluded.encrypted_account_token,
 			account_secret_key_version = excluded.account_secret_key_version,
+			resend_webhook_endpoint_token = excluded.resend_webhook_endpoint_token,
+			encrypted_resend_webhook_secret = excluded.encrypted_resend_webhook_secret,
+			resend_webhook_secret_key_version = excluded.resend_webhook_secret_key_version,
 			sender_domain_status = excluded.sender_domain_status,
 			updated_at = excluded.updated_at
 	`, workspaceID, input.Provider, input.SenderAddress, input.SenderName, input.Host, input.Port, input.Username,
 		sealed.ciphertext, sealed.keyVersion, sealed.accountCiphertext, sealed.accountKeyVersion,
+		sealed.webhookEndpointToken, sealed.webhookCiphertext, sealed.webhookKeyVersion,
 		domainStatus, stamp(now), stamp(now)); err != nil {
 		return err
 	}
@@ -512,10 +541,13 @@ func (s *Service) loadFrom(ctx context.Context, queryer interface {
 	err := s.queryRow(ctx, queryer, `
 		SELECT provider, sender_address, sender_name, host, port, username,
 			encrypted_password, secret_key_version, encrypted_account_token, account_secret_key_version,
+			resend_webhook_endpoint_token, encrypted_resend_webhook_secret, resend_webhook_secret_key_version,
 			sender_domain_status, updated_at
 		FROM workspace_email_settings WHERE workspace_id = ?
 	`, workspaceID).Scan(&row.Provider, &row.SenderAddress, &row.SenderName, &row.Host, &row.Port, &row.Username,
-		&row.ciphertext, &row.keyVersion, &row.accountCiphertext, &row.accountKeyVersion, &row.domainStatus, &updated)
+		&row.ciphertext, &row.keyVersion, &row.accountCiphertext, &row.accountKeyVersion,
+		&row.webhookEndpointToken, &row.webhookCiphertext, &row.webhookKeyVersion,
+		&row.domainStatus, &updated)
 	if errors.Is(err, sql.ErrNoRows) {
 		return stored{}, false, nil
 	}
@@ -550,6 +582,11 @@ func normalize(input SaveInput) (SaveInput, error) {
 	if input.Provider != ProviderPostmark {
 		input.AccountToken = ""
 	} else if len(input.AccountToken) > maxPasswordLength || strings.ContainsAny(input.AccountToken, "\r\n") {
+		return SaveInput{}, ErrInvalidInput
+	}
+	if input.Provider != ProviderResend {
+		input.ResendWebhookSecret = ""
+	} else if input.ResendWebhookSecret != "" && !ValidResendWebhookSecret(input.ResendWebhookSecret) {
 		return SaveInput{}, ErrInvalidInput
 	}
 	if input.Provider == ProviderSMTP {

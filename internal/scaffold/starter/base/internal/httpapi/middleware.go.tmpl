@@ -371,7 +371,7 @@ func loggingMiddleware(next http.Handler, logger *slog.Logger) http.Handler {
 }
 
 func logPath(path string) string {
-	for _, prefix := range []string{"/intake/", "/api/v1/intake/", "/webhooks/stripe/", "/unsubscribe/"} {
+	for _, prefix := range []string{"/intake/", "/api/v1/intake/", "/webhooks/stripe/", "/webhooks/resend/", "/unsubscribe/"} {
 		if strings.HasPrefix(path, prefix) {
 			return prefix + "[redacted]"
 		}

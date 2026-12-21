@@ -185,6 +185,16 @@ its own column. Both must be set before they can be saved, and neither is shown
 again. Account email (verification and password reset) always uses only the
 instance provider.
 
+The same Resend settings page shows the workspace's delivery webhook URL and
+accepts Resend's webhook signing secret (`whsec_...`). The secret is sealed with
+`ENCRYPTION_KEY`, never shown again, and a blank value keeps the stored secret
+for the same provider. Add the shown URL in Resend for `email.sent`,
+`email.delivered`, `email.bounced`, and `email.failed` events. The public
+frontend forwards `/webhooks/resend/*` to the private Go service without
+changing the raw body or `Svix-*` signature headers; endpoint tokens are
+redacted from Go request logs. Keep the callback token out of reverse-proxy
+and observability logs.
+
 Cloudflare Email Sending requires `APP_PUBLIC_URL`, `CLOUDFLARE_EMAIL_ACCOUNT_ID`,
 `CLOUDFLARE_EMAIL_API_TOKEN`, and `CLOUDFLARE_EMAIL_FROM`. The sender domain
 must be verified in Cloudflare before any message is delivered. Delivery calls

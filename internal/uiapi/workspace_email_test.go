@@ -66,8 +66,9 @@ func newWorkspaceEmailFixture(t *testing.T) workspaceEmailFixture {
 	fake := &fakeWorkspaceEmail{settings: workspaceemail.Settings{
 		Configured: true, Provider: "smtp", SenderAddress: "mailer@alpha.example", SenderName: "Alpha Mail",
 		Host: "smtp.alpha.example", Port: 587, Username: "alpha-user", PasswordSet: true,
-		DomainStatus: "verified",
-		Effective:    workspaceemail.ConnectionSummary{Configured: true, Provider: "smtp", SenderAddress: "mailer@alpha.example", SenderName: "Alpha Mail"},
+		DomainStatus:     "verified",
+		ResendWebhookURL: "https://app.example/webhooks/resend/token", ResendWebhookSecretSet: true,
+		Effective: workspaceemail.ConnectionSummary{Configured: true, Provider: "smtp", SenderAddress: "mailer@alpha.example", SenderName: "Alpha Mail"},
 	}}
 	return workspaceEmailFixture{
 		handler: New(service, "service-secret", "https://app.example", WithWorkspaceEmail(fake)),
@@ -111,7 +112,7 @@ func TestWorkspaceEmailSettingsRedactedReadAndGates(t *testing.T) {
 		t.Fatalf("owner read = %d, body=%s", response.Code, response.Body.String())
 	}
 	body := response.Body.String()
-	for _, want := range []string{`"canRead":true`, `"canUpdate":true`, `"configured":true`, `"provider":"smtp"`, `"senderAddress":"mailer@alpha.example"`, `"host":"smtp.alpha.example"`, `"passwordSet":true`, `"accountTokenSet":false`, `"locked":false`} {
+	for _, want := range []string{`"canRead":true`, `"canUpdate":true`, `"configured":true`, `"provider":"smtp"`, `"senderAddress":"mailer@alpha.example"`, `"host":"smtp.alpha.example"`, `"passwordSet":true`, `"accountTokenSet":false`, `"resendWebhookURL":"https://app.example/webhooks/resend/token"`, `"resendWebhookSecretSet":true`, `"locked":false`} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("owner read missing %s: %s", want, body)
 		}
@@ -144,6 +145,22 @@ func TestWorkspaceEmailSaveValidationAndSecretHandling(t *testing.T) {
 	badPort := fixture.request(http.MethodPatch, fixture.secret, fixture.csrf, strings.Replace(validEmailBody, `"port":587`, `"port":0`, 1))
 	if badPort.Code != http.StatusUnprocessableEntity || !strings.Contains(badPort.Body.String(), `"port"`) {
 		t.Fatalf("bad port = %d, body=%s", badPort.Code, badPort.Body.String())
+	}
+
+	badWebhook := fixture.request(http.MethodPatch, fixture.secret, fixture.csrf, `{"provider":"resend","senderAddress":"mailer@alpha.example","password":"re_good","resendWebhookSecret":"not-a-secret"}`)
+	if badWebhook.Code != http.StatusUnprocessableEntity || !strings.Contains(badWebhook.Body.String(), `"resendWebhookSecret"`) {
+		t.Fatalf("bad webhook secret = %d, body=%s", badWebhook.Code, badWebhook.Body.String())
+	}
+	if fixture.fake.saved != nil {
+		t.Fatal("invalid webhook secret reached the email service")
+	}
+	fixture.fake.saveErr = nil
+	validWebhook := fixture.request(http.MethodPatch, fixture.secret, fixture.csrf, `{"provider":"resend","senderAddress":"mailer@alpha.example","password":"re_good","resendWebhookSecret":"whsec_MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE="}`)
+	if validWebhook.Code != http.StatusOK || fixture.fake.saved == nil || fixture.fake.saved.ResendWebhookSecret == "" {
+		t.Fatalf("valid webhook secret = %d, body=%s", validWebhook.Code, validWebhook.Body.String())
+	}
+	if strings.Contains(validWebhook.Body.String(), "whsec_") {
+		t.Fatalf("valid webhook response leaked secret: %s", validWebhook.Body.String())
 	}
 
 	fixture.fake.saveErr = &workspaceemail.LoginError{Reason: "dial tcp: connection refused"}

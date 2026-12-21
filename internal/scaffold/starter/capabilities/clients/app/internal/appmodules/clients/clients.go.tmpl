@@ -39,6 +39,7 @@ func Compose(shared *base.Services, coreServices *core.Services, cfg config.Clie
 {{if .Onboarding}}	coreServices.Portability.AddSource(appclients.OnboardingExportSource{Service: clientService})
 {{end}}	clientService.ConfigureEmailVerification(coreServices.Mailer, shared.Config.PublicURL)
 	clientService.ConfigureEmailDispatch(coreServices.Mailer, shared.Config.PublicURL, secretbox.New(shared.Config.Encryption.Keys, shared.Config.Encryption.Primary), shared.Jobs)
+	coreServices.Mailer.SetResendWebhookSink(clientService.RecordResendWebhookEvent)
 	if err := shared.Jobs.Register(appclients.EmailDispatchJobKind, clientService.EmailDispatchHandler()); err != nil {
 		return nil, fmt.Errorf("register client email dispatch handler: %w", err)
 	}
