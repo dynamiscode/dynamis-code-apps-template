@@ -239,7 +239,7 @@ func (s *Service) saveOperationalApproval(ctx context.Context, actor identity.Pr
 	if input.ExpectedRevision != existingRevision {
 		return OperationalApproval{}, ErrOperationalApprovalConflict
 	}
-	now := s.now().UTC()
+	now := time.Now().UTC()
 	if input.Action == OperationalApprovalActionWithdraw {
 		if existing.Status == OperationalApprovalStatusNotConfigured {
 			return existing, nil
