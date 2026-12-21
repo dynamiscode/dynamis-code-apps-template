@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useRef, useState, type FormEvent } from 'react'
-import { createFileRoute, useNavigate } from '@tanstack/react-router'
+import { createFileRoute, useNavigate, useRouter } from '@tanstack/react-router'
 import { z } from 'zod'
 import { reviewCard, saveCard, loadCardDetail, type CardDraft, type CardReview } from '../../../../../server/finance-cards'
 import { loadCardStatementForm, previewCardStatement, saveCardStatement, type CardStatementDraft, type CardStatementKind, type CardStatementReview } from '../../../../../server/finance-card-statement'
@@ -28,6 +28,7 @@ function CardPage() {
   const { workspaceId, cardId } = Route.useParams()
   const search = Route.useSearch()
   const navigate = useNavigate()
+  const router = useRouter()
   const back = `/workspaces/${encodeURIComponent(workspaceId)}/finance/cards`
   if (result.status !== 'ok') return <div><h1>Card unavailable</h1><p>You cannot view this card, or it does not exist.</p><a href={back}>Back to cards</a>{search.positionAsOf && <p><a href={`/workspaces/${encodeURIComponent(workspaceId)}/finance/position?${new URLSearchParams({ asOf: search.positionAsOf })}`}>Back to financial position</a></p>}</div>
   const { card, corrections, cardPurchases, cardCredits, payments, statements, canCorrect, canPay, canConfirmStatement, locale } = result.data
@@ -38,7 +39,8 @@ function CardPage() {
   if (search.obligationsCutoff) contextParams.set('obligationsCutoff', search.obligationsCutoff)
   const returnHref = `${back}/${encodeURIComponent(cardId)}${contextParams.size ? `?${contextParams}` : ''}`
   const csrf = result.csrf ?? ''
-  const saveAndReload = (saved: string) => {
+  const saveAndReload = async (saved: string) => {
+    await router.invalidate()
     void navigate({ to: '/workspaces/$workspaceId/finance/cards/$cardId', params: { workspaceId, cardId }, search: { ...search, saved } })
   }
   const accountHref = (accountId: string, movementId?: string) => `/workspaces/${encodeURIComponent(workspaceId)}/finance/accounts/${encodeURIComponent(accountId)}${positionQuery}${movementId ? `#movement-${encodeURIComponent(movementId)}` : ''}`
@@ -107,8 +109,9 @@ function CorrectionSection({ workspaceId, cardId, csrf, operationKey, locale, re
     } catch { setUnknown(true); setFailure(es ? 'El resultado es desconocido. Reintenta la misma solicitud para evitar duplicados.' : 'The result is unknown. Retry the same request to avoid a duplicate.') } finally { setBusy(false) }
   }
   const editDraft = () => { setReview(null); setUnknown(false); setFailure(null) }
+  const cancel = () => { setDraft({ amount: '', effectiveOn: '', reason: '' }); setReview(null); setUnknown(false); setFailure(null) }
   return <section className="max-w-xl space-y-3">
-    <a href={returnHref}>{es ? 'Cancelar y volver a la tarjeta' : 'Cancel and return to card'}</a>
+    <a href={returnHref} onClick={cancel}>{es ? 'Cancelar y volver a la tarjeta' : 'Cancel and return to card'}</a>
     <h2 className="text-xl font-semibold">{review ? (es ? 'Revisar corrección' : 'Review correction') : (es ? 'Corregir deuda inicial' : 'Correct opening liability')}</h2>
     {failure && <div ref={alertRef} tabIndex={-1} role="alert" id="correction-error" className="rounded-md border border-destructive bg-destructive/10 px-4 py-3 outline-none">{failure}</div>}
     {review ? <>
@@ -178,9 +181,10 @@ function PaymentSection({ workspaceId, cardId, csrf, operationKey, locale, retur
     } catch { setUnknown(true); setFailure(es ? 'Se desconoce el resultado. Reintenta la misma solicitud para evitar duplicados.' : 'The result is unknown. Retry the same request to avoid a duplicate.') } finally { setBusy(false) }
   }
   const editDraft = () => { setReview(null); setUnknown(false); setFailure(null) }
+  const cancel = () => { setStarted(false); setDraft({ accountId: '', amount: '', effectiveOn: '', reference: '', reason: '' }); setReview(null); setUnknown(false); setFailure(null); setWarning(null) }
   const selectedAvailable = accounts.some(account => account.id === draft.accountId)
   return <section id="record-card-payment" className="max-w-xl space-y-3">
-    {started && <a href={returnHref}>{es ? 'Cancelar y volver a la tarjeta' : 'Cancel and return to card'}</a>}
+    {started && <a href={returnHref} onClick={cancel}>{es ? 'Cancelar y volver a la tarjeta' : 'Cancel and return to card'}</a>}
     <h2 className="text-xl font-semibold">{es ? 'Registrar pago de tarjeta' : 'Record card payment'}</h2>
     <p>{es ? 'Registra el pago después de realizarlo. Esta acción no envía dinero al emisor.' : 'Record the payment after making it. This action does not send money to the issuer.'}</p>
     {failure && <div ref={alertRef} tabIndex={-1} role="alert" id="payment-error" className="rounded-md border border-destructive bg-destructive/10 px-4 py-3 outline-none">{failure}</div>}
@@ -238,9 +242,10 @@ function StatementSection({ workspaceId, cardId, csrf, operationKey, locale, ret
     } catch { setUnknown(true); setFailure(es ? 'Se desconoce el resultado. Reintenta la misma solicitud para evitar duplicados.' : 'The result is unknown. Retry the same request to avoid a duplicate.') } finally { setBusy(false) }
   }
   const editDraft = () => { setReview(null); setUnknown(false); setFailure(null) }
+  const cancel = () => { setDraft({ statementOn: '', issuerBalance: '', availableCredit: '', annualRate: '', minimumPayment: '', dueOn: '', reference: '', adjustmentType: '', categoryId: '', classification: '', reason: '' }); setReview(null); setUnknown(false); setFailure(null) }
   const setField = (key: keyof typeof draft, value: string) => setDraft(previous => ({ ...previous, [key]: value }))
   return <section className="max-w-xl space-y-3">
-    <a href={returnHref}>{es ? 'Cancelar y volver a la tarjeta' : 'Cancel and return to card'}</a>
+    <a href={returnHref} onClick={cancel}>{es ? 'Cancelar y volver a la tarjeta' : 'Cancel and return to card'}</a>
     <h2 className="text-xl font-semibold">{es ? 'Comparar extracto' : 'Compare statement'}</h2>
     <p>{es ? 'Opcional: comparar no registra ni revierte un pago. La tasa y el pago mínimo son informativos; el mínimo no es el capital total.' : 'Optional: comparison does not record or reverse a payment. The rate and minimum payment are informational; the minimum is not the full principal.'}</p>
     {failure && <div ref={alertRef} tabIndex={-1} role="alert" id="statement-error" className="rounded-md border border-destructive bg-destructive/10 px-4 py-3 outline-none">{failure}</div>}

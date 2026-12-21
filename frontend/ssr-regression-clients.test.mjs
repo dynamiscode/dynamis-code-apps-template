@@ -1099,8 +1099,9 @@ test('due action returns to the filtered action queue and rejects external retur
   }, true)
 })
 
-test('SSR promotional withdrawal capability links', { timeout: 900_000 }, async () => {
-  await appFixture('root', false, async (origin, dbPath) => {
+for (const app of ['root', 'generated-full']) {
+test(`SSR promotional withdrawal capability links ${app}`, { timeout: 900_000 }, async () => {
+  await appFixture(app, false, async (origin, dbPath) => {
     const fixture = withDb(dbPath, db => {
       const workspace = db.prepare(`SELECT wm.workspace_id AS id FROM workspace_members wm JOIN users u ON u.id = wm.user_id WHERE u.email = ?`).get(owner).id
       const ownerID = db.prepare(`SELECT id FROM users WHERE email = ?`).get(owner).id
@@ -1178,6 +1179,7 @@ test('SSR promotional withdrawal capability links', { timeout: 900_000 }, async 
     }
   }, true)
 })
+}
 
 test('SSR public offering intake journey', { timeout: 900_000 }, async () => {
   for (const app of ['root', 'generated-full']) {
@@ -1303,7 +1305,7 @@ test('SSR public offering intake journey', { timeout: 900_000 }, async () => {
         await page.getByRole('button', { name: 'Disable link' }).click()
         await page.getByRole('button', { name: 'Confirm disable' }).click()
         await wait(page, `document.body.innerText.includes('Link disabled')`, 'disable failed')
-        await go(visitor, `${origin}/intake#${fixture.intake}`)
+        await visitor.reload()
         await waitVisible(visitor, visitor.getByRole('heading', { name: 'Form unavailable' }))
         await assertNoOverflow(visitor, 'intake capability page overflowed narrow viewport')
       } finally {
@@ -1388,8 +1390,9 @@ test(`SSR public ingress capability headers, legacy links and keyed limits ${app
 })
 }
 
-test('SSR client email dispatch history, access and preference draft retention', { timeout: 900_000 }, async () => {
-  await appFixture('root', false, async (origin, dbPath) => {
+for (const app of ['root', 'generated-full']) {
+test(`SSR client email dispatch history, access and preference draft retention ${app}`, { timeout: 900_000 }, async () => {
+  await appFixture(app, false, async (origin, dbPath) => {
     const fixture = withDb(dbPath, db => {
       const workspace = db.prepare(`SELECT wm.workspace_id AS id FROM workspace_members wm JOIN users u ON u.id = wm.user_id WHERE u.email = ?`).get(owner).id
       const ownerID = db.prepare(`SELECT id FROM users WHERE email = ?`).get(owner).id
@@ -1455,6 +1458,7 @@ test('SSR client email dispatch history, access and preference draft retention',
     }
   }, true)
 })
+}
 
 test('JavaScript session move review, draft retention, confirmation and read-only access', { timeout: 900_000 }, async () => {
   await appFixture('root', false, async (origin, dbPath) => {
@@ -1672,8 +1676,12 @@ test('SSR client outbound message compose review cancel confirm and history', { 
     }
   }, true)
 })
-test('JavaScript session follow-up setup, review, confirm, cancel, read-only and denied access', { timeout: 900_000 }, async () => {
-  await appFixture('root', false, async (origin, dbPath) => {
+for (const profile of [
+  { app: 'root', options: {} },
+  { app: 'generated-followups', options: { capabilities: 'Core,Identity,Agent,Clients,Catalog,Transactions,Files,GroupSessions' } },
+]) {
+test(`JavaScript session follow-up setup, review, confirm, cancel, read-only and denied access ${profile.app}`, { timeout: 900_000 }, async () => {
+  await appFixture(profile.app, false, async (origin, dbPath) => {
     const fixture = withDb(dbPath, db => {
       const workspace = db.prepare(`SELECT wm.workspace_id AS id FROM workspace_members wm JOIN users u ON u.id = wm.user_id WHERE u.email = ?`).get(owner).id
       const ownerID = db.prepare(`SELECT id FROM users WHERE email = ?`).get(owner).id
@@ -1766,5 +1774,6 @@ test('JavaScript session follow-up setup, review, confirm, cancel, read-only and
       await context.close()
       await memberContext.close()
     }
-  }, true)
+  }, true, profile.options)
 })
+}
