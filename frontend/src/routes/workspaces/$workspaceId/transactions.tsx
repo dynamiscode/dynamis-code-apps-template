@@ -1160,7 +1160,7 @@ function WorkspaceTransactionsPage() {
       note: '',
       replacesEntryId: '',
       refundOfEntryId: entry.id,
-    })
+    }, { keepDefaultValues: true })
     setCreateError(null)
   }
 
@@ -1179,7 +1179,7 @@ function WorkspaceTransactionsPage() {
       note: entry.note,
       replacesEntryId: entry.id,
       refundOfEntryId: entry.refundOfEntryId,
-    })
+    }, { keepDefaultValues: true })
     setCreateError(null)
   }
 
