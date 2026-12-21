@@ -350,6 +350,22 @@ func engagementStageReorderError(surface usecases.Surface, err error) error {
 	return engagementContractError(surface, err)
 }
 
+func engagementDueActionError(surface usecases.Surface, err error) error {
+	if surface == usecases.SurfacePrivateUI && err != nil {
+		switch {
+		case errors.Is(err, ErrStaleNextAction):
+			return engagementStageProblem{status: http.StatusConflict, code: "due-actions-stale", detail: "This action has changed or is no longer available. Review the current queue and try again.", cause: err}
+		case errors.Is(err, ErrInvalidInput):
+			return engagementStageProblem{status: http.StatusUnprocessableEntity, code: "due-actions-invalid-date", detail: "Enter a valid due date.", cause: err}
+		case errors.Is(err, identity.ErrForbidden):
+			return engagementStageProblem{status: http.StatusForbidden, code: "due-actions-denied", detail: "The requested due-action queue action is not available.", cause: err}
+		case errors.Is(err, ErrNotFound):
+			return engagementStageProblem{status: http.StatusNotFound, code: "due-actions-not-found", detail: "The requested action is not available.", cause: err}
+		}
+	}
+	return engagementContractError(surface, err)
+}
+
 func engagementContractError(surface usecases.Surface, err error) error {
 	if err == nil {
 		return nil

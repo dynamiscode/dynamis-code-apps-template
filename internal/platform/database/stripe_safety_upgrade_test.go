@@ -249,8 +249,11 @@ func testStripeSafetyUpgrade(t *testing.T, driver config.DatabaseDriver) {
 				t.Fatal(err)
 			}
 			service := finance.NewService(db, auth)
-			receivable, err := service.CreateReceivable(ctx, actor, owner.WorkspaceID, finance.ReceivableInput{ClientID: client, Amount: "10.00", Currency: "USD", Locale: "en", IssueOn: "2020-01-01", Reason: "Historical", OperationKey: "upgrade-receivable"})
-			if err != nil {
+			var receivable finance.Receivable
+			if err = db.QueryRowContext(ctx, `INSERT INTO finance_receivables(workspace_id,client_id,amount_minor,currency,issue_on,due_on,created_by,created_at) VALUES($1,$2,1000,'USD','2020-01-01','2020-01-01',$3,'2020') RETURNING id`, owner.WorkspaceID, client, owner.UserID).Scan(&receivable.ID); err != nil {
+				t.Fatal(err)
+			}
+			if _, err = db.ExecContext(ctx, `INSERT INTO finance_receivable_revisions(workspace_id,receivable_id,revision,amount_minor,currency,issue_on,due_on,canceled,reason,operation_key,created_by,created_at) VALUES($1,$2,1,1000,'USD','2020-01-01','2020-01-01',FALSE,'Historical','upgrade-receivable',$3,'2020')`, owner.WorkspaceID, receivable.ID, owner.UserID); err != nil {
 				t.Fatal(err)
 			}
 			if _, err = db.ExecContext(ctx, `INSERT INTO finance_provider_collections(workspace_id,receivable_id,amount_minor,currency,collected_on,provider,provider_account,provider_environment,provider_object_type,provider_reference,reason,operation_key,request_hash,created_by,created_at) VALUES($1,$2,1000,'USD','2021-01-01','stripe','acct_test','test','payment_intent','pi_upgrade','Historical','old-writer','hash',$3,'2021')`, owner.WorkspaceID, receivable.ID, owner.UserID); err != nil {

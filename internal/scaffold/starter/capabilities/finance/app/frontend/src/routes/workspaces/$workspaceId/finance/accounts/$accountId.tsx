@@ -55,7 +55,9 @@ function AccountPage() {
   const onMovementSaved = async () => {
     setMovementTrigger(null)
     await router.invalidate()
-    void navigate({ to: '/workspaces/$workspaceId/finance/accounts/$accountId', params: { workspaceId, accountId }, search: { ...search, movementSaved: '1' }, hash: 'movements' })
+    if (search.movementSaved !== '1') {
+      await navigate({ to: '/workspaces/$workspaceId/finance/accounts/$accountId', params: { workspaceId, accountId }, search: { ...search, movementSaved: '1' }, hash: 'movements' })
+    }
   }
   const onAccountSaved = async () => {
     await router.invalidate()

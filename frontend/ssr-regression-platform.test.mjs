@@ -175,7 +175,7 @@ test('SSR workspace export limit', { timeout: 900_000 }, async () => {
       await signIn(page, origin)
       await page.goto(`${origin}${path}`)
       await page.locator('a[data-webmcp-tool="workspace-export-v1"]').click()
-      const alert = page.locator('[role="alert"]').first()
+      const alert = page.locator('[role="alert"]:not([data-ui-sdk-announcer])').first()
       await alert.waitFor({ state: 'visible', timeout: 15000 })
       const message = await alert.textContent()
       assert.ok(message.includes('exceeds the export limit'), `export recovery message = ${JSON.stringify(message)}`)
