@@ -2,7 +2,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { PromotionalWithdrawalForm } from '../components/PromotionalWithdrawalForm'
 import { handlePromotionalWithdrawal } from '../server/promotional-withdrawal'
 
-export const Route = createFileRoute('/unsubscribe')({
+export const Route = createFileRoute('/unsubscribe_')({
   head: () => ({
     meta: [
       { title: 'Promotional email permission' },

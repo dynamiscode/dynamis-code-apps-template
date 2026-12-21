@@ -3,8 +3,8 @@ import { PublicIntake } from '../components/PublicIntake'
 
 export const Route = createFileRoute('/intake_')({
   validateSearch: (search: Record<string, unknown>) => ({
-    entry: typeof search.entry === 'string' || typeof search.entry === 'number' ? String(search.entry) : '',
-    price: typeof search.price === 'string' || typeof search.price === 'number' ? String(search.price) : '',
+    ...(typeof search.entry === 'string' || typeof search.entry === 'number' ? { entry: String(search.entry) } : {}),
+    ...(typeof search.price === 'string' || typeof search.price === 'number' ? { price: String(search.price) } : {}),
   }),
   head: () => ({
     meta: [
@@ -21,5 +21,5 @@ export const Route = createFileRoute('/intake_')({
 
 function FragmentIntakePage() {
   const search = Route.useSearch()
-  return <PublicIntake mode="fragment" entry={search.entry} price={search.price} />
+  return <PublicIntake mode="fragment" entry={search.entry ?? ''} price={search.price ?? ''} />
 }

@@ -20,7 +20,7 @@ import { Route as MyBookingsRouteImport } from './routes/my-bookings'
 import { Route as NotificationsRouteImport } from './routes/notifications'
 import { Route as PasswordResetRouteImport } from './routes/password-reset'
 import { Route as SetupRouteImport } from './routes/setup'
-import { Route as UnsubscribeRouteImport } from './routes/unsubscribe'
+import { Route as UnsubscribeRouteImport } from './routes/unsubscribe_'
 import { Route as AccountIndexRouteImport } from './routes/account/index'
 import { Route as AccountAiRouteImport } from './routes/account/ai'
 import { Route as AccountLanguageRouteImport } from './routes/account/language'
@@ -209,7 +209,7 @@ const SetupRoute = SetupRouteImport.update({
   getParentRoute: () => rootRouteImport,
 } as any)
 const UnsubscribeRoute = UnsubscribeRouteImport.update({
-  id: '/unsubscribe',
+  id: '/unsubscribe_',
   path: '/unsubscribe',
   getParentRoute: () => rootRouteImport,
 } as any)
@@ -286,9 +286,9 @@ const PasswordResetTokenRoute = PasswordResetTokenRouteImport.update({
   getParentRoute: () => PasswordResetRoute,
 } as any)
 const UnsubscribeTokenRoute = UnsubscribeTokenRouteImport.update({
-  id: '/$token',
-  path: '/$token',
-  getParentRoute: () => UnsubscribeRoute,
+  id: '/unsubscribe/$token',
+  path: '/unsubscribe/$token',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const VerifyClientEmailWorkspaceIdRoute =
   VerifyClientEmailWorkspaceIdRouteImport.update({
@@ -1020,7 +1020,7 @@ export interface FileRoutesByFullPath {
   '/notifications': typeof NotificationsRoute
   '/password-reset': typeof PasswordResetRouteWithChildren
   '/setup': typeof SetupRoute
-  '/unsubscribe': typeof UnsubscribeRouteWithChildren
+  '/unsubscribe': typeof UnsubscribeRoute
   '/workspaces/$workspaceId': typeof WorkspacesWorkspaceIdRouteRouteWithChildren
   '/account/ai': typeof AccountAiRoute
   '/account/language': typeof AccountLanguageRoute
@@ -1164,7 +1164,7 @@ export interface FileRoutesByTo {
   '/notifications': typeof NotificationsRoute
   '/password-reset': typeof PasswordResetRouteWithChildren
   '/setup': typeof SetupRoute
-  '/unsubscribe': typeof UnsubscribeRouteWithChildren
+  '/unsubscribe': typeof UnsubscribeRoute
   '/account/ai': typeof AccountAiRoute
   '/account/language': typeof AccountLanguageRoute
   '/account/security': typeof AccountSecurityRoute
@@ -1302,7 +1302,7 @@ export interface FileRoutesById {
   '/notifications': typeof NotificationsRoute
   '/password-reset': typeof PasswordResetRouteWithChildren
   '/setup': typeof SetupRoute
-  '/unsubscribe': typeof UnsubscribeRouteWithChildren
+  '/unsubscribe_': typeof UnsubscribeRoute
   '/workspaces/$workspaceId': typeof WorkspacesWorkspaceIdRouteRouteWithChildren
   '/account/ai': typeof AccountAiRoute
   '/account/language': typeof AccountLanguageRoute
@@ -1730,7 +1730,7 @@ export interface FileRouteTypes {
     | '/notifications'
     | '/password-reset'
     | '/setup'
-    | '/unsubscribe'
+    | '/unsubscribe_'
     | '/workspaces/$workspaceId'
     | '/account/ai'
     | '/account/language'
@@ -1876,7 +1876,7 @@ export interface RootRouteChildren {
   NotificationsRoute: typeof NotificationsRoute
   PasswordResetRoute: typeof PasswordResetRouteWithChildren
   SetupRoute: typeof SetupRoute
-  UnsubscribeRoute: typeof UnsubscribeRouteWithChildren
+  UnsubscribeRoute: typeof UnsubscribeRoute
   WorkspacesWorkspaceIdRouteRoute: typeof WorkspacesWorkspaceIdRouteRouteWithChildren
   AdminWorkspaceAllowancesRoute: typeof AdminWorkspaceAllowancesRoute
   IntakeTokenRoute: typeof IntakeTokenRoute
@@ -1886,6 +1886,7 @@ export interface RootRouteChildren {
   ManagedInvitationsContinueRoute: typeof ManagedInvitationsContinueRoute
   NotificationsEventsRoute: typeof NotificationsEventsRoute
   OauthAuthorizeRoute: typeof OauthAuthorizeRoute
+  UnsubscribeTokenRoute: typeof UnsubscribeTokenRoute
   VerifyClientEmailWorkspaceIdRoute: typeof VerifyClientEmailWorkspaceIdRoute
   WorkspacesRecoverableRoute: typeof WorkspacesRecoverableRoute
   ManagedInvitationsVerifyTokenRoute: typeof ManagedInvitationsVerifyTokenRoute
@@ -1973,8 +1974,8 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SetupRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/unsubscribe': {
-      id: '/unsubscribe'
+    '/unsubscribe_': {
+      id: '/unsubscribe_'
       path: '/unsubscribe'
       fullPath: '/unsubscribe'
       preLoaderRoute: typeof UnsubscribeRouteImport
@@ -2080,10 +2081,10 @@ declare module '@tanstack/react-router' {
     }
     '/unsubscribe/$token': {
       id: '/unsubscribe/$token'
-      path: '/$token'
+      path: '/unsubscribe/$token'
       fullPath: '/unsubscribe/$token'
       preLoaderRoute: typeof UnsubscribeTokenRouteImport
-      parentRoute: typeof UnsubscribeRoute
+      parentRoute: typeof rootRouteImport
     }
     '/verify-client-email/$workspaceId': {
       id: '/verify-client-email/$workspaceId'
@@ -2934,18 +2935,6 @@ const PasswordResetRouteWithChildren = PasswordResetRoute._addFileChildren(
   PasswordResetRouteChildren,
 )
 
-interface UnsubscribeRouteChildren {
-  UnsubscribeTokenRoute: typeof UnsubscribeTokenRoute
-}
-
-const UnsubscribeRouteChildren: UnsubscribeRouteChildren = {
-  UnsubscribeTokenRoute: UnsubscribeTokenRoute,
-}
-
-const UnsubscribeRouteWithChildren = UnsubscribeRoute._addFileChildren(
-  UnsubscribeRouteChildren,
-)
-
 interface WorkspacesWorkspaceIdClientsRouteRouteChildren {
   WorkspacesWorkspaceIdClientsClientIdRoute: typeof WorkspacesWorkspaceIdClientsClientIdRoute
   WorkspacesWorkspaceIdClientsNewRoute: typeof WorkspacesWorkspaceIdClientsNewRoute
@@ -3392,7 +3381,7 @@ const rootRouteChildren: RootRouteChildren = {
   NotificationsRoute: NotificationsRoute,
   PasswordResetRoute: PasswordResetRouteWithChildren,
   SetupRoute: SetupRoute,
-  UnsubscribeRoute: UnsubscribeRouteWithChildren,
+  UnsubscribeRoute: UnsubscribeRoute,
   WorkspacesWorkspaceIdRouteRoute: WorkspacesWorkspaceIdRouteRouteWithChildren,
   AdminWorkspaceAllowancesRoute: AdminWorkspaceAllowancesRoute,
   IntakeTokenRoute: IntakeTokenRoute,
@@ -3402,6 +3391,7 @@ const rootRouteChildren: RootRouteChildren = {
   ManagedInvitationsContinueRoute: ManagedInvitationsContinueRoute,
   NotificationsEventsRoute: NotificationsEventsRoute,
   OauthAuthorizeRoute: OauthAuthorizeRoute,
+  UnsubscribeTokenRoute: UnsubscribeTokenRoute,
   VerifyClientEmailWorkspaceIdRoute: VerifyClientEmailWorkspaceIdRoute,
   WorkspacesRecoverableRoute: WorkspacesRecoverableRoute,
   ManagedInvitationsVerifyTokenRoute: ManagedInvitationsVerifyTokenRoute,

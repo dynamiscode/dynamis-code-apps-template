@@ -386,16 +386,17 @@ async function inventorySaleReceiptJourney(app, options = {}) {
       await go(page, detailURL)
       await wait(page, `document.body.innerText.includes('Available quantity: 10 units') && !!document.querySelector('button[value="sale-start"]')`, 'sale entry unavailable')
       await page.locator('button[value="sale-start"]').click()
-      await wait(page, `document.body.innerText.includes('Record sale') && !!document.querySelector('input[name="quantity"]')`, 'sale form unavailable')
-      await page.locator('input[name="quantity"]').fill('1')
-      await page.locator('input[name="agreedPrice"]').fill('5.00')
-      await page.locator('input[name="effectiveOn"]').fill(today)
-      await page.locator('input[name="reason"]').fill('Browser sale')
-      await page.locator('input[name="recordReceipt"]').check()
-      await page.locator('select[name="accountId"]').selectOption({ label: 'Cash (USD)' })
-      await page.locator('select[name="paymentMethod"]').selectOption({ label: 'cash' })
-      await page.locator('input[name="supportReference"]').fill('POS-1')
-      await page.locator('button[value="sale-review"]').click()
+      const salePanel = page.locator('section[aria-label="Record sale"]')
+      await waitVisible(page, salePanel.locator('input[name="quantity"]'), 'sale form unavailable')
+      await salePanel.locator('input[name="quantity"]').fill('1')
+      await salePanel.locator('input[name="agreedPrice"]').fill('5.00')
+      await salePanel.locator('input[name="effectiveOn"]').fill(today)
+      await salePanel.locator('input[name="reason"]').fill('Browser sale')
+      await salePanel.locator('input[name="recordReceipt"]').check()
+      await salePanel.locator('select[name="accountId"]').selectOption({ label: 'Cash (USD)' })
+      await salePanel.locator('select[name="paymentMethod"]').selectOption({ label: 'cash' })
+      await salePanel.locator('input[name="supportReference"]').fill('POS-1')
+      await salePanel.locator('button[value="sale-review"]').click()
       await wait(page, `document.body.innerText.includes('Review sale') && document.body.innerText.includes('FIFO inventory cost') && document.body.innerText.includes('Gross margin') && document.body.innerText.includes('Resulting stock')`, 'sale review unavailable')
       const review = await bodyText(page)
       for (const expected of ['5.00 USD', '2.00 USD', '3.00 USD', '9 units', 'Cash (USD)', 'POS-1', 'not proof of bank settlement']) assert.ok(review.includes(expected), `sale review missing ${expected}`)
@@ -408,26 +409,48 @@ async function inventorySaleReceiptJourney(app, options = {}) {
       assert.ok((await bodyText(page)).includes('View account movement'), 'sale history did not link the account movement')
 
       await page.locator('button[value="sale-start"]').click()
-      await wait(page, `document.body.innerText.includes('Record sale') && !!document.querySelector('input[name="quantity"]')`, 'second sale form unavailable')
-      await page.locator('input[name="quantity"]').fill('1')
-      await page.locator('input[name="agreedPrice"]').fill('5.00')
-      await page.locator('input[name="effectiveOn"]').fill(today)
-      await page.locator('input[name="reason"]').fill('Second sale')
-      await page.locator('button[value="sale-review"]').click()
+      await waitVisible(page, salePanel.locator('input[name="quantity"]'), 'second sale form unavailable')
+      await salePanel.locator('input[name="quantity"]').fill('1')
+      await salePanel.locator('input[name="agreedPrice"]').fill('5.00')
+      await salePanel.locator('input[name="effectiveOn"]').fill(today)
+      await salePanel.locator('input[name="reason"]').fill('Second sale')
+      await salePanel.locator('button[value="sale-review"]').click()
       await wait(page, `document.body.innerText.includes('Review sale') && document.body.innerText.includes('Unpaid sale (no receipt)')`, 'second sale review unavailable')
       withDb(dbPath, db => runSql(db, `UPDATE inventory_stock SET revision=revision+1 WHERE workspace_id=? AND entry_id=?`, workspace, entryID))
       await page.locator('button[value="sale-confirm"]').click()
-      await wait(page, `document.body.innerText.includes('Stock, the listed price or related receipt records changed') && document.querySelector('input[name="quantity"]')?.value === '1'`, 'stale sale did not preserve draft')
-      await page.locator('input[name="quantity"]').fill('10')
-      await page.locator('button[value="sale-review"]').click()
-      await wait(page, `document.body.innerText.includes('Enter a quantity available in stock') && document.querySelector('input[name="quantity"]')?.value === '10'`, 'insufficient stock did not preserve draft')
+      await wait(page, `document.body.innerText.includes('Stock, the listed price or related receipt records changed') && document.querySelector('section[aria-label="Record sale"] input[name="quantity"]')?.value === '1'`, 'stale sale did not preserve draft')
+      await salePanel.locator('input[name="quantity"]').fill('10')
+      await salePanel.locator('button[value="sale-review"]').click()
+      await wait(page, `document.body.innerText.includes('Enter a quantity available in stock') && document.querySelector('section[aria-label="Record sale"] input[name="quantity"]')?.value === '10'`, 'insufficient stock did not preserve draft')
       assert.equal(withDb(dbPath, db => db.prepare(`SELECT COUNT(*) AS count FROM inventory_sales WHERE workspace_id=?`).get(workspace).count), 1, 'failed sale attempts recorded a sale')
       assert.equal(withDb(dbPath, db => db.prepare(`SELECT COUNT(*) AS count FROM finance_account_movements WHERE workspace_id=? AND account_id=?`).get(workspace, accountID).count), 2, 'failed sale attempts moved money')
 
+      await go(page, detailURL)
+      await wait(page, `document.body.innerText.includes('Available quantity: 9 units') && !!document.querySelector('button[value="sale-correction-start"]')`, 'sale history correction action missing')
+      await page.locator('button[value="sale-correction-start"]').focus()
+      await page.keyboard.press('Enter')
+      const cancelPanel = page.locator('section[aria-label="Cancel sale"]')
+      await waitVisible(page, cancelPanel.locator('#reason'), 'sale cancellation form unavailable')
+      await cancelPanel.locator('#effectiveOn').fill(today)
+      await cancelPanel.locator('#reason').fill('Customer return')
+      await cancelPanel.locator('button[value="sale-correction-review"]').click()
+      await wait(page, `document.body.innerText.includes('Review cancellation') && document.body.innerText.includes('Compensating reversal recorded') && document.body.innerText.includes('Resulting stock')`, 'sale cancellation review missing')
+      const cancellationReview = await bodyText(page)
+      for (const expected of ['Customer return', 'Receipt reversal', 'Compensating reversal recorded', '10 units', '5.00 USD', '3.00 USD']) assert.ok(cancellationReview.includes(expected), `sale cancellation review missing ${expected}`)
+      await page.locator('button[value="sale-correction-confirm"]').click()
+      await wait(page, `document.body.innerText.includes('Sale canceled with a compensating stock and cost movement')`, 'sale cancellation was not recorded')
+      const cancellationSuccess = await bodyText(page)
+      for (const expected of ['View sale', 'View stock movement', 'View account reversal']) assert.ok(cancellationSuccess.includes(expected), `sale cancellation success missing ${expected}`)
+      await go(page, detailURL)
+      await wait(page, `document.body.innerText.includes('Available quantity: 10 units') && document.body.innerText.includes('Canceled') && document.body.innerText.includes('Compensating cancellation') && document.body.innerText.includes('Receipt reversal')`, 'sale cancellation history missing')
+      await page.locator('li', { hasText: 'Receipt reversal' }).getByRole('link', { name: 'View account movement' }).click()
+      await wait(page, `document.body.innerText.includes('Current balance') && document.body.innerText.includes('10.00')`, 'sale receipt reversal did not restore account balance')
+
       await go(readerPage, detailURL)
-      await wait(readerPage, `document.body.innerText.includes('Available quantity: 9 units')`, 'reader cannot see stock')
+      await wait(readerPage, `document.body.innerText.includes('Available quantity: 10 units')`, 'reader cannot see stock')
       const readerText = await bodyText(readerPage)
       assert.ok(!readerText.includes('Record sale') && !readerText.includes('Record immediate receipt'), 'reader saw sale controls')
+      assert.ok(!readerText.includes('Cancel sale'), 'reader saw sale correction controls')
       await assertNoOverflow(page, 'sale journey overflowed at 390px')
     } finally {
       await ownerContext.close()
@@ -442,6 +465,111 @@ test('SSR inventory sale receipt journey', { timeout: 900_000 }, async () => {
 
 test('SSR inventory sale receipt journey generated Finance+Inventory', { timeout: 900_000 }, async () => {
   await inventorySaleReceiptJourney('generated-finance', { capabilities: 'Core,Identity,Agent,Clients,Catalog,Transactions,Files,Finance,Inventory' })
+})
+
+async function inventoryPurchaseConsumptionJourney(app, options = {}) {
+  await appFixture(app, false, async (origin, dbPath) => {
+    const { workspace, entryKey, today } = withDb(dbPath, db => {
+      const workspace = db.prepare(`SELECT wm.workspace_id AS id FROM workspace_members wm JOIN users u ON u.id = wm.user_id WHERE u.email = ?`).get(owner).id
+      const entryID = insertId(db, `INSERT INTO catalog_entries(workspace_id,name) VALUES (?,'Synthetic supplies') RETURNING id`, workspace)
+      runSql(db, `INSERT INTO catalog_prices(entry_id,mode,amount,currency,variant,eligibility) VALUES (?,'fixed','5.00','USD','Default','')`, entryID)
+      runSql(db, `INSERT INTO transactions_expense_categories(workspace_id,name) VALUES (?,'Supplies')`, workspace)
+      runSql(db, `UPDATE workspace_roles SET grants='[{"Permission":"workspace:read"},{"Permission":"catalog_entries:read"},{"Permission":"inventory:read"}]' WHERE workspace_id=? AND id='browser-member'`, workspace)
+      return { workspace, entryKey: encodeKey('catalog_entry', entryID), today: db.prepare(`SELECT date('now') AS value`).get().value }
+    })
+    const detailURL = `${origin}/workspaces/${workspace}/catalog?entry=${entryKey}`
+    const [context, page] = await openTab(origin, owner, { width: 390, height: 844, javaScript: true })
+    const [readerContext, readerPage] = await openTab(origin, member, { width: 390, height: 844, javaScript: true })
+    try {
+      await go(page, detailURL)
+      await wait(page, `document.body.innerText.includes('Not tracked')`, 'untracked inventory state missing')
+      await page.locator(`section:has(#catalog-stock-title) summary`).focus()
+      await page.keyboard.press('Enter')
+      await page.locator(`section:has(#catalog-stock-title) input[name="unit"]`).fill('units')
+      await page.locator(`section:has(#catalog-stock-title) input[name="quantity"]`).fill('0')
+      await page.locator(`section:has(#catalog-stock-title) input[name="effectiveOn"]`).fill('2020-01-01')
+      await page.locator(`section:has(#catalog-stock-title) button:has-text("Enable tracking")`).focus()
+      await page.keyboard.press('Enter')
+      await wait(page, `document.body.innerText.includes('Stock saved.') && document.body.innerText.includes('Available quantity: 0 units')`, 'opening stock was not saved')
+
+      await go(page, `${origin}/workspaces/${workspace}/finance/suppliers/new`)
+      await page.locator('#supplier-name').fill('Stock supplier')
+      await page.locator('form:has(#supplier-name) button[type="submit"]').click()
+      await wait(page, `document.body.innerText.includes('Supplier saved.')`, 'supplier creation failed')
+      await go(page, detailURL)
+      await wait(page, `!!document.querySelector('button[value="purchase-start"]')`, 'purchase action missing')
+      await page.locator('button[value="purchase-start"]').focus()
+      await page.keyboard.press('Enter')
+      const purchasePanel = page.locator('section[aria-label="Record purchase"]')
+      await waitVisible(page, purchasePanel.locator('#quantity'), 'purchase form unavailable')
+      await purchasePanel.locator('#supplierId').selectOption({ label: 'Stock supplier' })
+      await purchasePanel.locator('#quantity').fill('3')
+      await purchasePanel.locator('#unitCost').fill('5.00')
+      await purchasePanel.locator('#currency').selectOption('USD')
+      await purchasePanel.locator('#effectiveOn').fill(today)
+      await purchasePanel.locator('#reference').fill('PO-1')
+      await purchasePanel.locator('#categoryId').selectOption({ label: 'Supplies' })
+      await purchasePanel.locator('#dueOn').fill(today)
+      await purchasePanel.locator('button[value="purchase-review"]').click()
+      await wait(page, `document.body.innerText.includes('Review purchase') && document.body.innerText.includes('This creates a supplier bill and adds a FIFO stock lot.') && document.body.innerText.includes('3 units') && document.body.innerText.includes('15.00 USD')`, 'purchase review missing')
+      await page.locator('button[value="purchase-confirm"]').click()
+      await wait(page, `document.body.innerText.includes('Purchase recorded') && document.body.innerText.includes('The purchase and stock lot were recorded.')`, 'purchase was not recorded')
+      await page.getByRole('link', { name: 'View supplier bill' }).click()
+      await wait(page, `document.body.innerText.includes('Supplier bill') && document.body.innerText.includes('15.00 USD') && document.body.innerText.includes('Record payment')`, 'purchase supplier bill missing')
+      await go(page, detailURL)
+      await wait(page, `document.body.innerText.includes('Available quantity: 3 units') && document.body.innerText.includes('Purchases') && document.body.innerText.includes('Stock supplier') && document.body.innerText.includes('PO-1') && document.body.innerText.includes('5.00 USD')`, 'purchase history missing')
+
+      await page.locator('button[value="consumption-start"]').focus()
+      await page.keyboard.press('Enter')
+      const consumptionPanel = page.locator('section[aria-label="Record or correct consumption"]')
+      await waitVisible(page, consumptionPanel.locator('#quantity'), 'consumption form unavailable')
+      await consumptionPanel.locator('#quantity').fill('2')
+      await consumptionPanel.locator('#effectiveOn').fill(today)
+      await consumptionPanel.locator('#reason').fill('Job use')
+      await consumptionPanel.locator('#categoryId').selectOption({ label: 'Supplies' })
+      await consumptionPanel.locator('select[name="classification"]').selectOption('variable')
+      await consumptionPanel.locator('button[value="consumption-review"]').click()
+      await wait(page, `document.body.innerText.includes('Review consumption') && document.body.innerText.includes('FIFO expense') && document.body.innerText.includes('10.00 USD') && document.body.innerText.includes('1 units')`, 'consumption review missing')
+      await page.locator('button[value="consumption-confirm"]').click()
+      await wait(page, `document.body.innerText.includes('Stock consumption recorded') && document.body.innerText.includes('The consumption and classified expense were recorded.')`, 'consumption was not recorded')
+      await go(page, detailURL)
+      await wait(page, `document.body.innerText.includes('Available quantity: 1 units') && document.body.innerText.includes('Consumption history') && document.body.innerText.includes('Job use') && document.body.innerText.includes('Variable') && document.body.innerText.includes('10.00 USD')`, 'consumption history missing')
+
+      await page.locator('button[value="consumption-start"]').focus()
+      await page.keyboard.press('Enter')
+      const correctionPanel = page.locator('section[aria-label="Record or correct consumption"]')
+      await waitVisible(page, correctionPanel.locator('#quantity'), 'consumption correction form unavailable')
+      const originalOption = await correctionPanel.locator('select[name="consumptionId"] option:not([value=""])').first().getAttribute('value')
+      assert.ok(originalOption, 'consumption original missing')
+      await correctionPanel.locator('select[name="consumptionId"]').selectOption(originalOption)
+      await correctionPanel.locator('#effectiveOn').fill(today)
+      await correctionPanel.locator('#reason').fill('Corrected use')
+      await correctionPanel.locator('button[value="consumption-review"]').click()
+      await wait(page, `document.body.innerText.includes('Review consumption') && document.body.innerText.includes('Original consumption') && document.body.innerText.includes('Original expense to reverse') && document.body.innerText.includes('10.00 USD')`, 'consumption correction review missing')
+      await page.locator('button[value="consumption-confirm"]').click()
+      await wait(page, `document.body.innerText.includes('Stock consumption recorded') && document.body.innerText.includes('The consumption was corrected.')`, 'consumption correction was not recorded')
+      await go(page, detailURL)
+      await wait(page, `document.body.innerText.includes('Available quantity: 3 units') && document.body.innerText.includes('Corrected consumption') && document.body.innerText.includes('Compensating correction') && document.body.innerText.includes('Corrected use') && document.body.innerText.includes('10.00 USD')`, 'consumption correction history missing')
+
+      await go(readerPage, detailURL)
+      await wait(readerPage, `document.body.innerText.includes('Available quantity: 3 units') && document.body.innerText.includes('Corrected use')`, 'reader cannot see stock history')
+      const readerText = await bodyText(readerPage)
+      assert.ok(!readerText.includes('Record purchase') && !readerText.includes('Record or correct consumption') && !readerText.includes('Record sale'), 'reader saw inventory mutation controls')
+      await assertNoOverflow(readerPage, 'read-only inventory view overflowed at 390px')
+      await assertNoOverflow(page, 'inventory purchase and consumption journey overflowed at 390px')
+    } finally {
+      await context.close()
+      await readerContext.close()
+    }
+  }, true, options)
+}
+
+test('SSR inventory purchase consumption and correction journey', { timeout: 900_000 }, async () => {
+  await inventoryPurchaseConsumptionJourney('root')
+})
+
+test('SSR inventory purchase consumption and correction journey generated Finance+Inventory', { timeout: 900_000 }, async () => {
+  await inventoryPurchaseConsumptionJourney('generated-finance', { capabilities: 'Core,Identity,Agent,Clients,Catalog,Transactions,Files,Finance,Inventory' })
 })
 
 test('SSR onboarding scoped access', { timeout: 900_000 }, async () => {
@@ -1194,6 +1322,71 @@ test('SSR public offering intake journey', { timeout: 900_000 }, async () => {
     }, true)
   }
 })
+
+for (const app of ['root', 'generated-full']) {
+test(`SSR public ingress capability headers, legacy links and keyed limits ${app}`, { timeout: 900_000 }, async () => {
+  await appFixture(app, false, async (origin, dbPath) => {
+    const fixture = JSON.parse(run(seedBinary, [dbPath, 'offering']))
+    const [visitorContext, visitor] = await contextPage(390, 844)
+    try {
+      await visitor.route('**/*', async route => {
+        if (route.request().url().startsWith(`${origin}/`)) return route.continue()
+        return route.abort()
+      })
+      const requests = []
+      visitor.on('request', request => requests.push({ url: request.url(), method: request.method() }))
+      const fragment = await visitor.goto(`${origin}/intake#${fixture.intake}`)
+      assert.equal(fragment.status(), 200)
+      assert.equal(fragment.headers()['referrer-policy'], 'no-referrer')
+      assert.equal(fragment.headers()['cache-control'], 'private, no-store')
+      await waitVisible(visitor, visitor.getByRole('heading', { name: 'Ask about an offering' }))
+      assert.ok(requests.every(request => !request.url.includes(fixture.intake)), 'fragment token reached a request URL')
+      assert.ok(requests.every(request => request.url.startsWith(origin)), 'external asset request on capability page')
+
+      const legacy = await visitor.goto(`${origin}/intake/${fixture.intake}`)
+      assert.equal(legacy.status(), 200, 'legacy intake page was throttled or unavailable')
+      assert.equal(legacy.headers()['referrer-policy'], 'no-referrer')
+      assert.equal(legacy.headers()['cache-control'], 'private, no-store')
+      await waitVisible(visitor, visitor.getByRole('heading', { name: 'Ask about an offering' }), 'legacy intake form unavailable after a single page load')
+
+      const otherTarget = await visitor.goto(`${origin}/intake/other-token`)
+      assert.equal(otherTarget.status(), 200, 'per-target limit blocked a different token')
+      await waitVisible(visitor, visitor.getByRole('heading', { name: 'Form unavailable' }))
+
+      const legacyUnsubscribe = await visitor.goto(`${origin}/unsubscribe/${'d'.repeat(43)}`)
+      assert.equal(legacyUnsubscribe.status(), 200)
+      assert.equal(legacyUnsubscribe.headers()['referrer-policy'], 'no-referrer')
+      assert.equal(legacyUnsubscribe.headers()['cache-control'], 'private, no-store')
+      await waitVisible(visitor, visitor.getByRole('button', { name: 'Withdraw promotional email permission' }))
+
+      let throttled = null
+      for (let attempt = 0; attempt < 8 && !throttled; attempt++) {
+        const response = await visitor.goto(`${origin}/unsubscribe/${'e'.repeat(43)}${attempt ? `?attempt=${attempt}` : ''}`)
+        if (response.status() === 429) { throttled = response; break }
+        assert.equal(response.status(), 200, 'per-target limit throttled before reaching the ceiling')
+        assert.equal(response.headers()['referrer-policy'], 'no-referrer')
+        assert.equal(response.headers()['cache-control'], 'private, no-store')
+      }
+      assert.ok(throttled, 'per-target limit never throttled repeated capability requests')
+      assert.equal(await throttled.text(), 'Too many requests.')
+      assert.equal(throttled.headers()['referrer-policy'], 'no-referrer')
+      assert.equal(throttled.headers()['cache-control'], 'no-store')
+
+      const proxiedLogin = await fetch(`${origin}/api/v1/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: origin, 'X-Forwarded-For': '198.51.100.20' },
+        body: JSON.stringify({ email: 'nobody@example.test', password: 'wrong-password-123' }),
+      })
+      assert.ok([400, 401, 403, 422].includes(proxiedLogin.status), `public API route was not proxied: ${proxiedLogin.status}`)
+      const proxiedLoginBody = await proxiedLogin.text()
+      assert.ok(!proxiedLoginBody.includes('<!DOCTYPE') && !proxiedLoginBody.includes('Invalid Host'), 'public API proxy returned an HTML page or host guard error')
+      await assertNoOverflow(visitor, 'public capability page overflowed narrow viewport')
+    } finally {
+      await visitorContext.close()
+    }
+  }, true, { frontendEnv: { PUBLIC_LIMIT_PER_TARGET_PER_MINUTE: '2', PUBLIC_LIMIT_PER_SOURCE_PER_MINUTE: '20', PUBLIC_LIMIT_GLOBAL_PER_MINUTE: '50' } })
+})
+}
 
 test('SSR client email dispatch history, access and preference draft retention', { timeout: 900_000 }, async () => {
   await appFixture('root', false, async (origin, dbPath) => {

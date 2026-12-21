@@ -6,8 +6,8 @@ import { RoutePending } from '../../lib/route-boundaries'
 
 export const Route = createFileRoute('/intake/$token')({
   validateSearch: (search: Record<string, unknown>) => ({
-    entry: typeof search.entry === 'string' || typeof search.entry === 'number' ? String(search.entry) : '',
-    price: typeof search.price === 'string' || typeof search.price === 'number' ? String(search.price) : '',
+    ...(typeof search.entry === 'string' || typeof search.entry === 'number' ? { entry: String(search.entry) } : {}),
+    ...(typeof search.price === 'string' || typeof search.price === 'number' ? { price: String(search.price) } : {}),
   }),
   loader: ({ params, context }) => context.queryClient.query(publicIntakeOptions(params.token)),
   pendingComponent: RoutePending,
@@ -29,5 +29,5 @@ function PublicIntakePage() {
   const { token } = Route.useParams()
   const search = Route.useSearch()
   const { data: queryData } = useSuspenseQuery(publicIntakeOptions(token))
-  return <PublicIntake mode="path" token={token} initial={queryData ?? loaderData} entry={search.entry} price={search.price} />
+  return <PublicIntake mode="path" token={token} initial={queryData ?? loaderData} entry={search.entry ?? ''} price={search.price ?? ''} />
 }
