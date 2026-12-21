@@ -15,18 +15,28 @@ func (s *Service) moveReservationTx(ctx context.Context, tx *sql.Tx, workspace i
 	if err != nil || source == target {
 		return GroupReservation{}, ErrInvalidInput
 	}
-	result, err := tx.ExecContext(ctx, `UPDATE scheduling_group_reservations SET status = status WHERE workspace_id = $1 AND id = $2`, workspace, id)
+	var current BookingID
+	err = tx.QueryRowContext(ctx, `SELECT booking_id FROM scheduling_group_reservations WHERE workspace_id = $1 AND id = $2`, workspace, id).Scan(&current)
+	if errors.Is(err, sql.ErrNoRows) {
+		return GroupReservation{}, ErrNotFound
+	}
 	if err != nil {
 		return GroupReservation{}, err
 	}
-	if n, err := result.RowsAffected(); err != nil {
-		return GroupReservation{}, err
-	} else if n != 1 {
-		return GroupReservation{}, ErrNotFound
-	}
-	var current BookingID
-	if err := tx.QueryRowContext(ctx, `SELECT booking_id FROM scheduling_group_reservations WHERE workspace_id = $1 AND id = $2`, workspace, id).Scan(&current); err != nil {
-		return GroupReservation{}, err
+	if source < target {
+		if err := lockGroupSessionTx(ctx, tx, workspace, source); err != nil {
+			return GroupReservation{}, err
+		}
+		if err := lockGroupSessionTx(ctx, tx, workspace, target); err != nil {
+			return GroupReservation{}, err
+		}
+	} else {
+		if err := lockGroupSessionTx(ctx, tx, workspace, target); err != nil {
+			return GroupReservation{}, err
+		}
+		if err := lockGroupSessionTx(ctx, tx, workspace, source); err != nil {
+			return GroupReservation{}, err
+		}
 	}
 	record, err := s.lockReservationTx(ctx, tx, workspace, current, id)
 	if err != nil {
@@ -64,15 +74,6 @@ func (s *Service) moveReservationTx(ctx context.Context, tx *sql.Tx, workspace i
 			return GroupReservation{}, ErrCancelTooLate
 		}
 	}
-	result, err = tx.ExecContext(ctx, `UPDATE scheduling_group_sessions SET capacity = capacity WHERE workspace_id = $1 AND booking_id = $2`, workspace, target)
-	if err != nil {
-		return GroupReservation{}, err
-	}
-	if n, err := result.RowsAffected(); err != nil {
-		return GroupReservation{}, err
-	} else if n != 1 {
-		return GroupReservation{}, ErrNotFound
-	}
 	var capacity, confirmed, duplicates int
 	var starts, status string
 	err = tx.QueryRowContext(ctx, `SELECT g.capacity, b.starts_at, b.status, (SELECT COUNT(*) FROM scheduling_group_reservations r WHERE r.workspace_id = g.workspace_id AND r.booking_id = g.booking_id AND r.status = 'confirmed'), (SELECT COUNT(*) FROM scheduling_group_reservations r WHERE r.workspace_id = g.workspace_id AND r.booking_id = g.booking_id AND r.client_id = $3 AND r.status = 'confirmed') FROM scheduling_group_sessions g JOIN scheduling_bookings b ON b.id = g.booking_id AND b.workspace_id = g.workspace_id WHERE g.workspace_id = $1 AND g.booking_id = $2`, workspace, target, record.ClientID).Scan(&capacity, &starts, &status, &confirmed, &duplicates)
@@ -109,6 +110,15 @@ func (s *Service) moveReservationTx(ctx context.Context, tx *sql.Tx, workspace i
 		if isUniqueViolation(err) {
 			return GroupReservation{}, ErrIdempotencyConflict
 		}
+		return GroupReservation{}, err
+	}
+	if err := touchGroupSessionVersionTx(ctx, tx, workspace, source); err != nil {
+		return GroupReservation{}, err
+	}
+	if err := touchGroupSessionVersionTx(ctx, tx, workspace, target); err != nil {
+		return GroupReservation{}, err
+	}
+	if err := s.refreshReservation(ctx, tx, workspace, int64(id), true); err != nil {
 		return GroupReservation{}, err
 	}
 	return s.reservationViewTx(ctx, tx, workspace, target, id)

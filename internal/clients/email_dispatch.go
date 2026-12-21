@@ -36,7 +36,8 @@ const (
 	EmailDispatchStatusCanceled       = "canceled"
 	EmailDispatchStatusReconciliation = "reconciliation"
 
-	EmailDispatchTemplateBookingReminder = "booking-reminder"
+	EmailDispatchTemplateBookingReminder          = "booking-reminder"
+	EmailDispatchTemplateGroupReservationReminder = "group-reservation-reminder"
 
 	emailDispatchRetryWindow = 24 * time.Hour
 	maxDispatchRequestKey    = 200
@@ -162,6 +163,9 @@ func (s *Service) ConfigureEmailDispatch(delivery EmailVerificationDelivery, pub
 	if _, exists := s.emailDispatchTemplates[EmailDispatchTemplateBookingReminder]; !exists {
 		s.emailDispatchTemplates[EmailDispatchTemplateBookingReminder] = EmailDispatchTemplate{Purpose: EmailDispatchPurposeOperational}
 	}
+	if _, exists := s.emailDispatchTemplates[EmailDispatchTemplateGroupReservationReminder]; !exists {
+		s.emailDispatchTemplates[EmailDispatchTemplateGroupReservationReminder] = EmailDispatchTemplate{Purpose: EmailDispatchPurposeOperational}
+	}
 }
 
 // RegisterEmailDispatchTemplate adds or replaces an approved queued template.
@@ -183,7 +187,7 @@ func (s *Service) emailDispatchTemplate(name string) (EmailDispatchTemplate, boo
 	s.emailDispatchTemplatesMu.RLock()
 	defer s.emailDispatchTemplatesMu.RUnlock()
 	template, ok := s.emailDispatchTemplates[name]
-	if !ok && name == EmailDispatchTemplateBookingReminder {
+	if !ok && (name == EmailDispatchTemplateBookingReminder || name == EmailDispatchTemplateGroupReservationReminder) {
 		return EmailDispatchTemplate{Purpose: EmailDispatchPurposeOperational}, true
 	}
 	return template, ok

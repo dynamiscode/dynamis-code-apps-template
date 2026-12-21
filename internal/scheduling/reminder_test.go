@@ -587,15 +587,17 @@ type recordingReminderSender struct {
 	calls     int
 	recipient string
 	key       string
+	lastBody  string
 }
 
 func (s *recordingReminderSender) SecuritySenderFor(context.Context, identity.WorkspaceID) (mail.Sender, error) {
 	return s, nil
 }
 
-func (s *recordingReminderSender) Send(_ context.Context, recipient, _, _ string) error {
+func (s *recordingReminderSender) Send(_ context.Context, recipient, _, body string) error {
 	s.calls++
 	s.recipient = recipient
+	s.lastBody = body
 	return nil
 }
 

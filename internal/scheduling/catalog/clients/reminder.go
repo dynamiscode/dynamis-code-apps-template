@@ -129,7 +129,7 @@ func (s *Service) ReconcileReminders(ctx context.Context) error {
 			return err
 		}
 		if len(batch) == 0 {
-			return nil
+			return s.reconcileGroupReservationReminders(ctx)
 		}
 		for _, c := range batch {
 			tx, err := s.db.BeginTx(ctx, nil)
@@ -165,6 +165,98 @@ func (s *Service) ReconcileReminders(ctx context.Context) error {
 					tx.Rollback()
 					return err
 				}
+			}
+			if err := tx.Commit(); err != nil {
+				return err
+			}
+			after = c.id
+		}
+	}
+}
+
+func refreshGroupReservationReminder(ctx context.Context, tx *sql.Tx, workspace identity.WorkspaceID, reservation int64, force bool) error {
+	var bookingID, clientID int64
+	var status, attendance string
+	err := tx.QueryRowContext(ctx, `SELECT booking_id, client_id, status, attendance FROM scheduling_group_reservations WHERE workspace_id = $1 AND id = $2`, workspace, reservation).Scan(&bookingID, &clientID, &status, &attendance)
+	if errors.Is(err, sql.ErrNoRows) {
+		return notifications.CancelGroupReservationReminderTx(ctx, tx, workspace, reservation)
+	}
+	if err != nil {
+		return err
+	}
+	if status != "confirmed" || attendance != "" {
+		return notifications.CancelGroupReservationReminderTx(ctx, tx, workspace, reservation)
+	}
+	var start, bookingStatus string
+	err = tx.QueryRowContext(ctx, `SELECT b.starts_at, b.status FROM scheduling_group_sessions g JOIN scheduling_bookings b ON b.id = g.booking_id AND b.workspace_id = g.workspace_id WHERE g.workspace_id = $1 AND g.booking_id = $2`, workspace, bookingID).Scan(&start, &bookingStatus)
+	if errors.Is(err, sql.ErrNoRows) {
+		return notifications.CancelGroupReservationReminderTx(ctx, tx, workspace, reservation)
+	}
+	if err != nil {
+		return err
+	}
+	when, err := time.Parse(bookingTimeLayout, start)
+	if err != nil {
+		return err
+	}
+	if bookingStatus != "group" || !when.After(time.Now()) {
+		return notifications.CancelGroupReservationReminderTx(ctx, tx, workspace, reservation)
+	}
+	return notifications.RequestGroupReservationReminderTx(ctx, tx, workspace, reservation, bookingID, clientID, when, force)
+}
+
+func (s *Service) reconcileGroupReservationReminders(ctx context.Context) error {
+	var after int64
+	for {
+		rows, err := s.db.QueryContext(ctx, `SELECT r.id, r.workspace_id FROM scheduling_group_reservations r JOIN scheduling_group_sessions g ON g.booking_id = r.booking_id AND g.workspace_id = r.workspace_id JOIN scheduling_bookings b ON b.id = g.booking_id AND b.workspace_id = g.workspace_id WHERE r.id > $1 AND r.status = 'confirmed' AND r.attendance = '' AND b.status = 'group' AND b.starts_at > $2 ORDER BY r.id LIMIT 100`, after, time.Now().UTC().Format(bookingTimeLayout))
+		if err != nil {
+			return err
+		}
+		type candidate struct {
+			id        int64
+			workspace identity.WorkspaceID
+		}
+		var batch []candidate
+		for rows.Next() {
+			var c candidate
+			if err := rows.Scan(&c.id, &c.workspace); err != nil {
+				rows.Close()
+				return err
+			}
+			batch = append(batch, c)
+		}
+		if err := rows.Err(); err != nil {
+			rows.Close()
+			return err
+		}
+		if err := rows.Close(); err != nil {
+			return err
+		}
+		if len(batch) == 0 {
+			return nil
+		}
+		for _, c := range batch {
+			tx, err := s.db.BeginTx(ctx, nil)
+			if err != nil {
+				return err
+			}
+			for _, feature := range []string{"catalog", "clients"} {
+				err = s.requireFeatureInTx(ctx, tx, c.workspace, feature)
+				if err != nil {
+					break
+				}
+			}
+			if err != nil {
+				tx.Rollback()
+				if errors.Is(err, identity.ErrForbidden) {
+					after = c.id
+					continue
+				}
+				return err
+			}
+			if err := refreshGroupReservationReminder(ctx, tx, c.workspace, c.id, false); err != nil {
+				tx.Rollback()
+				return err
 			}
 			if err := tx.Commit(); err != nil {
 				return err
@@ -224,6 +316,38 @@ func (s *Service) RefreshClientRemindersTx(ctx context.Context, tx *sql.Tx, work
 			return err
 		}
 		if err := refreshReminder(ctx, tx, workspace, booking, true); err != nil {
+			return err
+		}
+	}
+	rows, err = tx.QueryContext(ctx, `SELECT r.id, r.booking_id FROM scheduling_group_reservations r JOIN scheduling_group_sessions g ON g.booking_id = r.booking_id AND g.workspace_id = r.workspace_id JOIN scheduling_bookings b ON b.id = g.booking_id AND b.workspace_id = g.workspace_id WHERE r.workspace_id = $1 AND r.client_id = $2 AND r.status = 'confirmed' AND r.attendance = '' AND b.status = 'group' AND b.starts_at > $3 ORDER BY r.id`, workspace, client, time.Now().UTC().Format(bookingTimeLayout))
+	if err != nil {
+		return err
+	}
+	type groupReminder struct {
+		id      int64
+		booking int64
+	}
+	var groupReminders []groupReminder
+	for rows.Next() {
+		var item groupReminder
+		if err := rows.Scan(&item.id, &item.booking); err != nil {
+			rows.Close()
+			return err
+		}
+		groupReminders = append(groupReminders, item)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return err
+	}
+	if err := rows.Close(); err != nil {
+		return err
+	}
+	for _, item := range groupReminders {
+		if _, err := tx.ExecContext(ctx, `UPDATE scheduling_group_sessions SET version = version WHERE workspace_id = $1 AND booking_id = $2`, workspace, item.booking); err != nil {
+			return err
+		}
+		if err := refreshGroupReservationReminder(ctx, tx, workspace, item.id, true); err != nil {
 			return err
 		}
 	}

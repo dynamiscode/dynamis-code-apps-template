@@ -35,6 +35,9 @@ func Compose(shared *base.Services, core *coremodule.Services, catalog *catalogm
 	if err := shared.Jobs.Register(notifications.BookingReminderKind, service.ReminderHandler(core.Mailer)); err != nil {
 		return nil, fmt.Errorf("register booking reminder handler: %w", err)
 	}
+	if err := shared.Jobs.Register(notifications.GroupReservationReminderKind, service.GroupReservationReminderHandler(core.Mailer)); err != nil {
+		return nil, fmt.Errorf("register group reservation reminder handler: %w", err)
+	}
 	if err := httpclients.Register(shared.Router, service); err != nil {
 		return nil, fmt.Errorf("register Clients+Catalog HTTP routes: %w", err)
 	}

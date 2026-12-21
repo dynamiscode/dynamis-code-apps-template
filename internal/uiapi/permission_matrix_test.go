@@ -40,6 +40,8 @@ var requiredPermissionRoutes = []struct {
 	{"group-sessions", "GET", "/workspaces/{workspaceId}/clients/{clientId}/courtesy"},
 	{"group-sessions", "POST", "/workspaces/{workspaceId}/scheduling/group-sessions/{bookingId}/reservations"},
 	{"group-sessions", "POST", "/workspaces/{workspaceId}/scheduling/group-sessions/{bookingId}/reservations/{reservationId}/cancel"},
+	{"group-sessions", "POST", "/workspaces/{workspaceId}/scheduling/group-sessions/{bookingId}/move-review"},
+	{"group-sessions", "POST", "/workspaces/{workspaceId}/scheduling/group-sessions/{bookingId}/move"},
 	{"group-sessions", "POST", "/workspaces/{workspaceId}/scheduling/group-sessions/{bookingId}/reservations/{reservationId}/attendance"},
 	{"group-sessions", "POST", "/workspaces/{workspaceId}/scheduling/group-sessions/{bookingId}/reservations/{reservationId}/attendance/corrections"},
 	{"customer-group-sessions", "GET", "/customer/workspaces"},
