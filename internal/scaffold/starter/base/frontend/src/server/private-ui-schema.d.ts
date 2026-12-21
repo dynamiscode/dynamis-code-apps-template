@@ -2002,6 +2002,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspaceId}/clients/{clientId}/outbound-messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listClientOutboundMessages"];
+        put?: never;
+        post: operations["sendOutboundMessage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/clients/{clientId}/outbound-messages/compose": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getOutboundMessageComposeContext"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/clients/{clientId}/outbound-messages/{messageId}/reconcile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["reconcileOutboundMessage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{workspaceId}/engagements": {
         parameters: {
             query?: never;
@@ -5993,6 +6041,109 @@ export interface components {
             dispatches: components["schemas"]["EmailDispatch"][];
             hasMore: boolean;
             page: number;
+        };
+        OutboundMessage: {
+            attemptCount: number;
+            body: string;
+            channel: string;
+            clientId: string;
+            /** Format: date-time */
+            completedAt: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            dispatchId: string;
+            /** Format: date-time */
+            firstAttemptAt: string | null;
+            grantVersion: number;
+            id: string;
+            /** Format: date-time */
+            lastAttemptAt: string | null;
+            lastError: string;
+            providerMessageId: string;
+            purpose: string;
+            recipientAddress: string;
+            /** Format: date-time */
+            reconciledAt: string | null;
+            reconciliationDue: boolean;
+            reconciliationNote: string;
+            reconciliationOutcome: string;
+            /** @enum {string} */
+            status: "queued" | "dispatching" | "accepted" | "delivered" | "failed" | "unknown" | "suppressed" | "canceled" | "reconciliation";
+            subject: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        OutboundMessageList: {
+            hasMore: boolean;
+            messages: components["schemas"]["OutboundMessage"][];
+            page: number;
+        };
+        OutboundMessagePreference: {
+            actorId: string | null;
+            address: string;
+            channel: string;
+            clientId: string;
+            /** Format: date-time */
+            createdAt: string;
+            decision: string;
+            policyVersion: string;
+            purpose: string;
+            source: string;
+            version: number;
+            wording: string;
+        };
+        OutboundMessageBlock: {
+            attemptCount: number;
+            canReconcile: boolean;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            firstAttemptAt: string | null;
+            id: string;
+            lastError: string;
+            purpose: string;
+            reason: string;
+            recipientAddress: string;
+            status: string;
+            subject: string;
+        };
+        OutboundMessageComposeContext: {
+            blocking: components["schemas"]["OutboundMessageBlock"][];
+            canSend: boolean;
+            challengeState: string;
+            channel: string;
+            client: {
+                archived: boolean;
+                displayName: string;
+                email: string;
+                id: string;
+            };
+            purposes: {
+                blocked: boolean;
+                blockedReason: string;
+                current: components["schemas"]["OutboundMessagePreference"] | null;
+                eligible: boolean;
+                purpose: string;
+                reason: string;
+            }[];
+            verificationMethod: string;
+            verified: boolean;
+            /** Format: date-time */
+            verifiedAt: string | null;
+        };
+        SendOutboundMessageRequest: {
+            body: string;
+            /** @enum {string} */
+            channel: "email";
+            confirmed: boolean;
+            /** @enum {string} */
+            purpose: "operational" | "promotional";
+            requestKey: string;
+            subject: string;
+        };
+        ReconcileOutboundMessageRequest: {
+            confirmed: boolean;
+            note: string;
         };
         ClientDetailChoice: {
             label: string;
@@ -14480,6 +14631,137 @@ export interface operations {
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+        };
+    };
+    listClientOutboundMessages: {
+        parameters: {
+            query?: {
+                page?: number;
+            };
+            header?: never;
+            path: {
+                workspaceId: number;
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Bounded newest-first outbound message history without request keys or credentials */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutboundMessageList"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
+    sendOutboundMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SendOutboundMessageRequest"];
+            };
+        };
+        responses: {
+            /** @description Idempotent replay of an earlier message request */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutboundMessage"];
+                };
+            };
+            /** @description Message queued through the verified dispatch boundary */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutboundMessage"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    getOutboundMessageComposeContext: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current recipient, channel, verification, purpose permission and blocking state */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutboundMessageComposeContext"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
+    reconcileOutboundMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                clientId: string;
+                messageId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReconcileOutboundMessageRequest"];
+            };
+        };
+        responses: {
+            /** @description Authorized staff confirmed with the provider that an ambiguous older message was not sent */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutboundMessage"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
         };
     };
     getWorkspaceEngagements: {

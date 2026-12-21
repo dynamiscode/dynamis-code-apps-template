@@ -106,6 +106,38 @@ const LABELS = withCommonLabels({
 
 const TYPE_LABELS = createLabels({ note: 'Note', call: 'Call', visit: 'Visit', document: 'Document', update: 'Update', change: 'Change', delay: 'Delay' }, { note: 'Nota', call: 'Llamada', visit: 'Visita', document: 'Documento', update: 'Actualización', change: 'Cambio', delay: 'Demora' })
 const CHANNEL_LABELS = createLabels({ '': 'None', phone: 'Phone', whatsapp: 'WhatsApp', email: 'Email', in_person: 'In person', other: 'Other' }, { '': 'Ninguno', phone: 'Teléfono', whatsapp: 'WhatsApp', email: 'Correo electrónico', in_person: 'En persona', other: 'Otro' })
+const MESSAGE_STATUS_LABELS = createLabels({
+  queued: 'Queued — not sent yet', dispatching: 'Dispatching — not confirmed', accepted: 'Provider accepted — not yet delivered',
+  delivered: 'Delivered to mail server — does not confirm reading', failed: 'Failed', unknown: 'Outcome unknown',
+  suppressed: 'Not sent — suppressed', canceled: 'Canceled — not sent', reconciliation: 'Needs reconciliation',
+}, {
+  queued: 'En cola — aún no enviado', dispatching: 'Enviando — sin confirmar', accepted: 'Aceptado por el proveedor — aún no entregado',
+  delivered: 'Entregado al servidor de correo — no confirma lectura', failed: 'Falló', unknown: 'Resultado desconocido',
+  suppressed: 'No enviado — suprimido', canceled: 'Cancelado — no enviado', reconciliation: 'Requiere reconciliación',
+})
+const MESSAGE_REASON_LABELS = createLabels({
+  withdrawn: 'Permission was withdrawn before sending.', 'consent-withdrawn': 'Permission was withdrawn before sending.',
+  'consent-missing': 'No current recorded permission.', 'email-unverified': 'The email address is not verified.',
+  'address-mismatch': 'The address changed before sending.', 'address-changed': 'The address changed before sending.',
+  'address-changed-after-grant': 'The address changed after permission was recorded.', 'client-archived': 'The client is archived.',
+  'authority-revoked': 'The sender no longer has authority to send.', 'provider-unavailable': 'The workspace Resend configuration is unavailable.',
+  'provider-unsupported': 'The configured provider does not support idempotent dispatch.', 'provider-rejected': 'The provider rejected the message.',
+  'provider-outcome-unknown': 'The provider outcome is unknown. Retry is limited to 24 hours.', 'retry-window-expired': 'The outcome is ambiguous after 24 hours; manual reconciliation is required.',
+  'request-changed': 'The message content changed from the pending request; manual reconciliation is required.', 'template-unavailable': 'The approved template is unavailable.',
+  'withdrawal-link-unavailable': 'The withdrawal link could not be created.', 'attempts-exhausted': 'Attempts were exhausted.', 'lease-lost': 'Another worker claimed the job.',
+  'message-unavailable': 'The approved message is unavailable.', 'reconciled-not-sent': 'Staff confirmed with the provider that the message was not sent.',
+}, {
+  withdrawn: 'El permiso se retiró antes del envío.', 'consent-withdrawn': 'El permiso se retiró antes del envío.',
+  'consent-missing': 'No hay permiso vigente registrado.', 'email-unverified': 'La dirección de correo no está verificada.',
+  'address-mismatch': 'La dirección cambió antes del envío.', 'address-changed': 'La dirección cambió antes del envío.',
+  'address-changed-after-grant': 'La dirección cambió después de registrar el permiso.', 'client-archived': 'El cliente está archivado.',
+  'authority-revoked': 'El remitente ya no tiene autoridad para enviar.', 'provider-unavailable': 'La configuración de Resend del espacio de trabajo no está disponible.',
+  'provider-unsupported': 'El proveedor configurado no admite envíos idempotentes.', 'provider-rejected': 'El proveedor rechazó el mensaje.',
+  'provider-outcome-unknown': 'El resultado del proveedor es desconocido. Solo se reintenta dentro de 24 horas.', 'retry-window-expired': 'El resultado es ambiguo después de 24 horas; requiere reconciliación manual.',
+  'request-changed': 'El contenido cambió respecto al envío pendiente; requiere reconciliación manual.', 'template-unavailable': 'La plantilla aprobada no está disponible.',
+  'withdrawal-link-unavailable': 'No se pudo crear el enlace de retirada.', 'attempts-exhausted': 'Se agotaron los intentos.', 'lease-lost': 'Otro proceso reclamó el trabajo.',
+  'message-unavailable': 'El mensaje aprobado no está disponible.', 'reconciled-not-sent': 'El personal confirmó con el proveedor que el mensaje no se envió.',
+})
 
 
 // Manual semantics kept: string-only, Number(value) > 0 (Infinity kept), else 1 (key always present).
@@ -115,6 +147,7 @@ const clientDetailSearchSchema = z.object({
   bookings: z.literal('all').optional().catch(undefined),
   period: z.enum(['upcoming', 'past']).catch('upcoming').prefault('upcoming'),
   booking_page: z.coerce.number().int().min(1).max(100000).catch(1).prefault(1),
+  messages_page: z.coerce.number().int().min(1).max(1000000).catch(1).prefault(1),
 })
 
 // ROUTER-16 pattern (audit): outlet-local skeleton; the root AppShell
@@ -123,13 +156,13 @@ const clientDetailSearchSchema = z.object({
 export const Route = createFileRoute('/workspaces/$workspaceId/clients/$clientId')({
   pendingComponent: RoutePending,
   validateSearch: clientDetailSearchSchema,
-  loaderDeps: ({ search }) => ({ timelinePage: search.timeline_page, bookings: search.bookings, period: search.period, bookingPage: search.booking_page }),
+  loaderDeps: ({ search }) => ({ timelinePage: search.timeline_page, messagesPage: search.messages_page, bookings: search.bookings, period: search.period, bookingPage: search.booking_page }),
   loader: async ({ params, deps, context }) => {
     const returnTo = `/workspaces/${encodeURIComponent(params.workspaceId)}/clients/${encodeURIComponent(params.clientId)}`
     // QUERY-17: client detail is critical page data, so await (no .catch
     // noop); a failed load propagates to the error boundary as before.
     const result = await context.queryClient.query(
-      clientDetailOptions({ workspaceId: Number(params.workspaceId), clientId: params.clientId, timelinePage: deps.timelinePage }),
+      clientDetailOptions({ workspaceId: Number(params.workspaceId), clientId: params.clientId, timelinePage: deps.timelinePage, messagesPage: deps.messagesPage }),
     )
     if (result.status === 'signed-out') {
       throwSignedOut({ returnTo })
@@ -211,7 +244,7 @@ function ClientDetailPage() {
   // previous client's data/forms. Params + timeline_page search stay
   // the source of truth above.
   const { data: queryData } = useSuspenseQuery(
-    clientDetailOptions({ workspaceId: Number(params.workspaceId), clientId: params.clientId, timelinePage: search.timeline_page }),
+    clientDetailOptions({ workspaceId: Number(params.workspaceId), clientId: params.clientId, timelinePage: search.timeline_page, messagesPage: search.messages_page }),
   )
   const data = queryData.status === 'ok' ? queryData : loaderData
   const clientId = data.status === 'ok' ? (data.context.client.id || params.clientId) : params.clientId
@@ -548,8 +581,45 @@ function ClientDetailPage() {
       </section>}
       {context.onboarding ? <ClientOnboardingChecklist state={context.onboarding} canUpdate={Boolean(context.canUpdateOnboarding) && !archived} transactions={Boolean(context.onboardingTransactions)} workspacePath={base} locale={locale} engagements={context.engagements} busy={busy} onSubmit={async (body) => run(() => updateClientOnboarding({ data: { workspaceId, clientId, csrf, body } }), 'onboarding')} /> : null}
 
+      {data.status === 'ok' && (data.messagesUnavailable || data.outboundMessages.length > 0 || data.messagesPage > 1 || data.preferences) ? (
+        <section aria-labelledby="outbound-messages-heading" className="flex flex-col gap-3 rounded-lg border border-border bg-card p-6 shadow-card">
+          <h2 id="outbound-messages-heading" className="text-xl font-bold">{locale === 'es' ? 'Mensajes salientes' : 'Outbound messages'}</h2>
+          <p>{locale === 'es' ? 'El historial refleja resultados reales del proveedor; aceptado no confirma entrega ni lectura.' : 'History reflects actual provider outcomes; accepted does not confirm delivery or reading.'}</p>
+          {data.messagesUnavailable ? <p role="status">{locale === 'es' ? 'El historial de mensajes no está disponible.' : 'Message history is unavailable.'}</p> : null}
+          {!data.messagesUnavailable && data.outboundMessages.length === 0 ? <p>{locale === 'es' ? 'No hay mensajes salientes registrados.' : 'No outbound messages recorded.'}</p> : null}
+          {data.outboundMessages.length > 0 ? (
+            <ol className="flex flex-col gap-4">
+              {data.outboundMessages.map((item) => (
+                <li key={item.id} className="border-t pt-3">
+                  <p className="font-medium break-words">{item.subject}</p>
+                  <p>{MESSAGE_STATUS_LABELS[locale][item.status] ?? item.status}</p>
+                  <p>{locale === 'es' ? 'Destinatario' : 'Recipient'}: {item.recipientAddress} · {locale === 'es' ? 'Canal' : 'Channel'}: {locale === 'es' ? 'Correo electrónico' : 'Email'} · {item.purpose === 'operational' ? (locale === 'es' ? 'Operativo' : 'Operational') : (locale === 'es' ? 'Promocional' : 'Promotional')}</p>
+                  <p>{locale === 'es' ? 'Intentos' : 'Attempts'}: {item.attemptCount} · {item.createdAt.replace('T', ' ').replace(/Z$/, ' UTC')}</p>
+                  {item.lastError ? <p>{locale === 'es' ? 'Motivo' : 'Reason'}: {MESSAGE_REASON_LABELS[locale][item.lastError] ?? item.lastError}</p> : null}
+                  {item.reconciliationDue && item.status !== 'canceled' ? <p role="status">{locale === 'es' ? 'Requiere reconciliación manual antes de un nuevo mensaje.' : 'Manual reconciliation is required before a new message.'}</p> : null}
+                  {item.reconciliationNote ? <p>{locale === 'es' ? 'Reconciliación' : 'Reconciliation'}: {item.reconciliationNote}</p> : null}
+                  <details className="mt-2">
+                    <summary className="min-h-11 cursor-pointer">{locale === 'es' ? 'Ver mensaje' : 'View message'}</summary>
+                    <p className="whitespace-pre-wrap break-words">{item.body}</p>
+                  </details>
+                </li>
+              ))}
+            </ol>
+          ) : null}
+          <nav aria-label={locale === 'es' ? 'Mensajes salientes' : 'Outbound messages'} className="flex flex-wrap gap-2">
+            {data.messagesPage > 1 ? <a href={`?${new URLSearchParams({ messages_page: String(data.messagesPage - 1), ...(search.timeline_page > 1 ? { timeline_page: String(search.timeline_page) } : {}), ...(search.list ? { list: search.list } : {}) })}#outbound-messages-heading`} className={buttonVariants({ variant: 'secondary', size: 'sm', className: 'min-h-11' })}>{locale === 'es' ? 'Página anterior' : 'Previous messages'}</a> : null}
+            {data.messagesHasMore ? <a href={`?${new URLSearchParams({ messages_page: String(data.messagesPage + 1), ...(search.timeline_page > 1 ? { timeline_page: String(search.timeline_page) } : {}), ...(search.list ? { list: search.list } : {}) })}#outbound-messages-heading`} className={buttonVariants({ variant: 'secondary', size: 'sm', className: 'min-h-11' })}>{locale === 'es' ? 'Página siguiente' : 'Next messages'}</a> : null}
+          </nav>
+        </section>
+      ) : null}
+
       <section aria-labelledby="client-timeline-heading" className="flex flex-col rounded-lg border border-border bg-card p-6 shadow-card">
-        <h2 id="client-timeline-heading" className="text-xl font-bold">{labels.timeline}</h2>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 id="client-timeline-heading" className="text-xl font-bold">{labels.timeline}</h2>
+          {data.status === 'ok' && !archived && data.preferences?.canRecord ? (
+            <a href={`${base}/clients/${encodeURIComponent(clientId)}/messages/new`} className={buttonVariants({ variant: 'secondary', className: 'min-h-11' })}>{locale === 'es' ? 'Redactar mensaje' : 'Compose message'}</a>
+          ) : null}
+        </div>
         {context.timeline.length === 0 ? (
           <p className="mt-2">{labels.timelineEmpty}</p>
         ) : (

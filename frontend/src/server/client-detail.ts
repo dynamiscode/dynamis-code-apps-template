@@ -24,14 +24,15 @@ import { readCourtesy } from './courtesy'
 import type { CourtesyEligibility } from '../components/CourtesyStatus'
 import { fetchCommunicationPreferences, type CommunicationPreferences } from './communication-preferences'
 import { readClientAttendanceHistory, type ClientAttendanceHistory } from './client-attendance-history'
+import { fetchOutboundMessages, type OutboundMessage } from './outbound-messages'
 
-export type ClientDetailLoadResult = PostSelectView<{ context: ClientDetailContext; csrf: string | null; preferences: CommunicationPreferences | null; preferencesUnavailable: boolean; messageRequestKey: string; customerGrant: CustomerGrant | null; courtesy: CourtesyEligibility | null; courtesyUnavailable: boolean; attendanceHistory: ClientAttendanceHistory | null; attendanceHistoryUnavailable: boolean }>
+export type ClientDetailLoadResult = PostSelectView<{ context: ClientDetailContext; csrf: string | null; preferences: CommunicationPreferences | null; preferencesUnavailable: boolean; messageRequestKey: string; outboundMessages: OutboundMessage[]; messagesPage: number; messagesHasMore: boolean; messagesUnavailable: boolean; customerGrant: CustomerGrant | null; courtesy: CourtesyEligibility | null; courtesyUnavailable: boolean; attendanceHistory: ClientAttendanceHistory | null; attendanceHistoryUnavailable: boolean }>
 
 const detailPath = (workspaceId: number, clientId: string) =>
   `/_internal/ui/v1/workspaces/${workspaceId}/clients/${encodeURIComponent(clientId)}/detail`
 
 export const loadClientDetail = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
-  .validator((input: { workspaceId: number; clientId: string; timelinePage?: number }) => input)
+  .validator((input: { workspaceId: number; clientId: string; timelinePage?: number; messagesPage?: number }) => input)
   .handler(async ({ data, context }): Promise<ClientDetailLoadResult> => {
     const suffix = data.timelinePage && data.timelinePage > 1 ? `?timeline_page=${data.timelinePage}` : ''
     const result = await loadAuthedGet<ClientDetailContext>(
@@ -45,6 +46,7 @@ export const loadClientDetail = createServerFn({ method: 'GET' }).middleware([se
     )
     if (result.status !== 'ok') return result
     const preferences = await fetchCommunicationPreferences(context, data).catch(() => ({ status: 'unavailable' as const }))
+    const outbound = await fetchOutboundMessages(context, { workspaceId: data.workspaceId, clientId: data.clientId, page: data.messagesPage }).catch(() => ({ status: 'unavailable' as const }))
     const courtesy = await readCourtesy(data.workspaceId, data.clientId, context.session, context.requestId).then((value) => ({ value, unavailable: false })).catch(() => ({ value: null, unavailable: true }))
     const attendanceHistory = await readClientAttendanceHistory(data.workspaceId, data.clientId, context.session, context.requestId).then((value) => ({ value, unavailable: false })).catch(() => ({ value: null, unavailable: true }))
     return {
@@ -54,6 +56,10 @@ export const loadClientDetail = createServerFn({ method: 'GET' }).middleware([se
       preferences: preferences.status === 'ok' ? preferences.preferences : null,
       preferencesUnavailable: preferences.status === 'unavailable',
       messageRequestKey: crypto.randomUUID(),
+      outboundMessages: outbound.status === 'ok' ? outbound.messages : [],
+      messagesPage: outbound.status === 'ok' ? outbound.page : (data.messagesPage ?? 1),
+      messagesHasMore: outbound.status === 'ok' ? outbound.hasMore : false,
+      messagesUnavailable: outbound.status === 'unavailable',
       customerGrant: await readCustomerGrant(data.workspaceId, data.clientId, context.session, context.requestId),
       courtesy: courtesy.value,
       courtesyUnavailable: courtesy.unavailable,
@@ -70,6 +76,7 @@ export type ClientDetailQuery = {
   workspaceId: number
   clientId: string
   timelinePage?: number
+  messagesPage?: number
 }
 
 export function clientDetailOptions(query: ClientDetailQuery) {
@@ -83,6 +90,7 @@ export function clientDetailOptions(query: ClientDetailQuery) {
         workspaceId: query.workspaceId,
         clientId: query.clientId,
         timelinePage: query.timelinePage,
+        messagesPage: query.messagesPage,
       },
     ] as const,
     queryFn: () => loadClientDetail({ data: query }),

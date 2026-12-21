@@ -1919,6 +1919,135 @@
         ],
         "type": "object"
       },
+      "OutboundMessage": {
+        "properties": {
+          "attemptCount": { "type": "integer" },
+          "body": { "type": "string" },
+          "channel": { "type": "string" },
+          "clientId": { "type": "string" },
+          "completedAt": { "format": "date-time", "type": ["string", "null"] },
+          "createdAt": { "format": "date-time", "type": "string" },
+          "dispatchId": { "type": "string" },
+          "firstAttemptAt": { "format": "date-time", "type": ["string", "null"] },
+          "grantVersion": { "type": "integer" },
+          "id": { "type": "string" },
+          "lastAttemptAt": { "format": "date-time", "type": ["string", "null"] },
+          "lastError": { "type": "string" },
+          "providerMessageId": { "type": "string" },
+          "purpose": { "type": "string" },
+          "recipientAddress": { "type": "string" },
+          "reconciledAt": { "format": "date-time", "type": ["string", "null"] },
+          "reconciliationDue": { "type": "boolean" },
+          "reconciliationNote": { "type": "string" },
+          "reconciliationOutcome": { "type": "string" },
+          "status": { "enum": ["queued", "dispatching", "accepted", "delivered", "failed", "unknown", "suppressed", "canceled", "reconciliation"], "type": "string" },
+          "subject": { "type": "string" },
+          "updatedAt": { "format": "date-time", "type": "string" }
+        },
+        "required": ["id", "clientId", "purpose", "channel", "recipientAddress", "subject", "body", "grantVersion", "dispatchId", "status", "attemptCount", "lastError", "providerMessageId", "createdAt", "updatedAt", "firstAttemptAt", "lastAttemptAt", "completedAt", "reconciliationDue", "reconciledAt", "reconciliationOutcome", "reconciliationNote"],
+        "type": "object"
+      },
+      "OutboundMessageList": {
+        "properties": {
+          "hasMore": { "type": "boolean" },
+          "messages": { "items": { "$ref": "#/components/schemas/OutboundMessage" }, "type": "array" },
+          "page": { "type": "integer" }
+        },
+        "required": ["messages", "page", "hasMore"],
+        "type": "object"
+      },
+      "OutboundMessagePreference": {
+        "properties": {
+          "actorId": { "type": ["string", "null"] },
+          "address": { "type": "string" },
+          "channel": { "type": "string" },
+          "clientId": { "type": "string" },
+          "createdAt": { "format": "date-time", "type": "string" },
+          "decision": { "type": "string" },
+          "policyVersion": { "type": "string" },
+          "purpose": { "type": "string" },
+          "source": { "type": "string" },
+          "version": { "type": "integer" },
+          "wording": { "type": "string" }
+        },
+        "required": ["version", "clientId", "actorId", "purpose", "channel", "decision", "source", "policyVersion", "wording", "address", "createdAt"],
+        "type": "object"
+      },
+      "OutboundMessageBlock": {
+        "properties": {
+          "attemptCount": { "type": "integer" },
+          "canReconcile": { "type": "boolean" },
+          "createdAt": { "format": "date-time", "type": "string" },
+          "firstAttemptAt": { "format": "date-time", "type": ["string", "null"] },
+          "id": { "type": "string" },
+          "lastError": { "type": "string" },
+          "purpose": { "type": "string" },
+          "reason": { "type": "string" },
+          "recipientAddress": { "type": "string" },
+          "status": { "type": "string" },
+          "subject": { "type": "string" }
+        },
+        "required": ["id", "purpose", "subject", "recipientAddress", "status", "lastError", "attemptCount", "createdAt", "firstAttemptAt", "reason", "canReconcile"],
+        "type": "object"
+      },
+      "OutboundMessageComposeContext": {
+        "properties": {
+          "blocking": { "items": { "$ref": "#/components/schemas/OutboundMessageBlock" }, "type": "array" },
+          "canSend": { "type": "boolean" },
+          "challengeState": { "type": "string" },
+          "channel": { "type": "string" },
+          "client": {
+            "properties": {
+              "archived": { "type": "boolean" },
+              "displayName": { "type": "string" },
+              "email": { "type": "string" },
+              "id": { "type": "string" }
+            },
+            "required": ["id", "displayName", "email", "archived"],
+            "type": "object"
+          },
+          "purposes": {
+            "items": {
+              "properties": {
+                "blocked": { "type": "boolean" },
+                "blockedReason": { "type": "string" },
+                "current": { "anyOf": [{ "$ref": "#/components/schemas/OutboundMessagePreference" }, { "type": "null" }] },
+                "eligible": { "type": "boolean" },
+                "purpose": { "type": "string" },
+                "reason": { "type": "string" }
+              },
+              "required": ["purpose", "current", "eligible", "reason", "blocked", "blockedReason"],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "verificationMethod": { "type": "string" },
+          "verified": { "type": "boolean" },
+          "verifiedAt": { "format": "date-time", "type": ["string", "null"] }
+        },
+        "required": ["client", "channel", "verified", "verificationMethod", "verifiedAt", "challengeState", "purposes", "canSend", "blocking"],
+        "type": "object"
+      },
+      "SendOutboundMessageRequest": {
+        "properties": {
+          "body": { "type": "string", "maxLength": 2000 },
+          "channel": { "enum": ["email"], "type": "string" },
+          "confirmed": { "type": "boolean" },
+          "purpose": { "enum": ["operational", "promotional"], "type": "string" },
+          "requestKey": { "type": "string", "maxLength": 128 },
+          "subject": { "type": "string", "maxLength": 200 }
+        },
+        "required": ["requestKey", "channel", "purpose", "subject", "body", "confirmed"],
+        "type": "object"
+      },
+      "ReconcileOutboundMessageRequest": {
+        "properties": {
+          "confirmed": { "type": "boolean" },
+          "note": { "type": "string", "maxLength": 1000 }
+        },
+        "required": ["note", "confirmed"],
+        "type": "object"
+      },
       "ClientDetailChoice": {
         "properties": {
           "label": {
@@ -23568,6 +23697,101 @@
             "SessionCookie": []
           }
         ]
+      }
+    },
+    "/workspaces/{workspaceId}/clients/{clientId}/outbound-messages": {
+      "get": {
+        "operationId": "listClientOutboundMessages",
+        "parameters": [
+          { "in": "path", "name": "workspaceId", "required": true, "schema": { "type": "integer" } },
+          { "in": "path", "name": "clientId", "required": true, "schema": { "type": "string" } },
+          { "in": "query", "name": "page", "required": false, "schema": { "minimum": 1, "type": "integer" } }
+        ],
+        "responses": {
+          "200": {
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/OutboundMessageList" } } },
+            "description": "Bounded newest-first outbound message history without request keys or credentials"
+          },
+          "400": { "$ref": "#/components/responses/Problem" },
+          "401": { "$ref": "#/components/responses/Problem" },
+          "403": { "$ref": "#/components/responses/Problem" },
+          "404": { "$ref": "#/components/responses/Problem" }
+        },
+        "security": [{ "ServiceCredential": [], "SessionCookie": [] }]
+      },
+      "post": {
+        "operationId": "sendOutboundMessage",
+        "parameters": [
+          { "in": "path", "name": "workspaceId", "required": true, "schema": { "type": "integer" } },
+          { "in": "path", "name": "clientId", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SendOutboundMessageRequest" } } }
+        },
+        "responses": {
+          "200": {
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/OutboundMessage" } } },
+            "description": "Idempotent replay of an earlier message request"
+          },
+          "201": {
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/OutboundMessage" } } },
+            "description": "Message queued through the verified dispatch boundary"
+          },
+          "401": { "$ref": "#/components/responses/Problem" },
+          "403": { "$ref": "#/components/responses/Problem" },
+          "404": { "$ref": "#/components/responses/Problem" },
+          "409": { "$ref": "#/components/responses/Problem" },
+          "422": { "$ref": "#/components/responses/Problem" },
+          "503": { "$ref": "#/components/responses/Problem" }
+        },
+        "security": [{ "ServiceCredential": [], "SessionCookie": [] }]
+      }
+    },
+    "/workspaces/{workspaceId}/clients/{clientId}/outbound-messages/compose": {
+      "get": {
+        "operationId": "getOutboundMessageComposeContext",
+        "parameters": [
+          { "in": "path", "name": "workspaceId", "required": true, "schema": { "type": "integer" } },
+          { "in": "path", "name": "clientId", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/OutboundMessageComposeContext" } } },
+            "description": "Current recipient, channel, verification, purpose permission and blocking state"
+          },
+          "401": { "$ref": "#/components/responses/Problem" },
+          "403": { "$ref": "#/components/responses/Problem" },
+          "404": { "$ref": "#/components/responses/Problem" }
+        },
+        "security": [{ "ServiceCredential": [], "SessionCookie": [] }]
+      }
+    },
+    "/workspaces/{workspaceId}/clients/{clientId}/outbound-messages/{messageId}/reconcile": {
+      "post": {
+        "operationId": "reconcileOutboundMessage",
+        "parameters": [
+          { "in": "path", "name": "workspaceId", "required": true, "schema": { "type": "integer" } },
+          { "in": "path", "name": "clientId", "required": true, "schema": { "type": "string" } },
+          { "in": "path", "name": "messageId", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ReconcileOutboundMessageRequest" } } }
+        },
+        "responses": {
+          "200": {
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/OutboundMessage" } } },
+            "description": "Authorized staff confirmed with the provider that an ambiguous older message was not sent"
+          },
+          "400": { "$ref": "#/components/responses/Problem" },
+          "401": { "$ref": "#/components/responses/Problem" },
+          "403": { "$ref": "#/components/responses/Problem" },
+          "404": { "$ref": "#/components/responses/Problem" },
+          "409": { "$ref": "#/components/responses/Problem" },
+          "422": { "$ref": "#/components/responses/Problem" }
+        },
+        "security": [{ "ServiceCredential": [], "SessionCookie": [] }]
       }
     },
     "/workspaces/{workspaceId}/engagements": {

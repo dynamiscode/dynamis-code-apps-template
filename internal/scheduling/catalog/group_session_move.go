@@ -195,7 +195,7 @@ func (s *Service) PreviewGroupSessionMove(ctx context.Context, actor identity.Pr
 	if expectedVersion <= 0 || start.IsZero() {
 		return GroupSessionMovePreview{}, ErrInvalidInput
 	}
-	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return GroupSessionMovePreview{}, err
 	}
