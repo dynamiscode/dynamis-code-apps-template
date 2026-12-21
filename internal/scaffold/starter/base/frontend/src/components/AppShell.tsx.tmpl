@@ -33,6 +33,7 @@ import {
   type AssistantReferenceInput,
 } from '../lib/assistant-references'
 import type { ShellContext, ShellWorkspace } from '../server/private-ui-types'
+import { signOutCurrentSession } from '../server/sessions'
 
 const LABELS = createLabels({
     skip: 'Skip to content', menu: 'Menu', closeMenu: 'Close menu', workspaceNav: 'Workspace navigation',
@@ -612,7 +613,7 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
                 value: 'sign-out',
                 label: labels.signOut,
                 icon: <LogOut size={16} strokeWidth={2} aria-hidden="true" className="shrink-0" />,
-                form: { action: '/account/sessions', method: 'post' as const, fields: { csrf } },
+                onSelect: () => { void signOutCurrentSession({ data: { csrf } }).then((result) => { if (result.ok) window.location.assign('/login') }) },
               }] satisfies MenuItemDef[] : []),
             ]}
           />

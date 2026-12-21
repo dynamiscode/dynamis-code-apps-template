@@ -411,11 +411,11 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
 
   if (search.groupResource) {
     if (!context?.canCreateGroup || !selectedResource) return <InvalidIdScreen title={labels.denied} body={labels.deniedBody} />
-    return <GroupSessionCreate base={base} csrf={csrf} zone={zone} resource={selectedResource} entries={entries} />
+    return <GroupSessionCreate workspaceId={workspaceId} base={base} csrf={csrf} zone={zone} resource={selectedResource} entries={entries} />
   }
   if (search.groupSession) {
     if (!selectedSessionResource || !selectedSession || !('roster' in loaderData) || !loaderData.roster) return <InvalidIdScreen title={labels.denied} body={labels.deniedBody} />
-    return <GroupSessionDetail base={base} csrf={csrf} zone={zone} resource={selectedSessionResource} booking={selectedSession} roster={loaderData.roster} canUpdate={Boolean(enabled && context?.canUpdateBooking)} canReserve={Boolean(enabled && context?.canReserveGroup)} resources={resources} clientSearch={search.groupClientSearch ?? ''} clients={'clients' in loaderData ? loaderData.clients : null} />
+    return <GroupSessionDetail workspaceId={workspaceId} base={base} csrf={csrf} zone={zone} resource={selectedSessionResource} booking={selectedSession} roster={loaderData.roster} canUpdate={Boolean(enabled && context?.canUpdateBooking)} canReserve={Boolean(enabled && context?.canReserveGroup)} resources={resources} clientSearch={search.groupClientSearch ?? ''} clients={'clients' in loaderData ? loaderData.clients : null} />
   }
 
   const memberOptions: ListData = [

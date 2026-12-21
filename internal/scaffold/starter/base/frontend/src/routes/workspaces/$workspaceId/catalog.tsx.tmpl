@@ -563,7 +563,6 @@ function CatalogPage() {
 
   return (
     <div className="catalog-page flex flex-col gap-6">
-      <noscript><style>{'.catalog-page button[type="button"] { display: none; }'}</style></noscript>
       {search.entry ? (
         <p><a href={basePath} className="text-primary underline underline-offset-4">{labels.back}</a></p>
       ) : null}
@@ -593,22 +592,6 @@ function CatalogPage() {
         </div>
       ) : null}
 
-      {canCreate && !search.entry ? <noscript><details open={search.create === 'true' || !context?.canRead}>
-        <summary className={buttonVariants({ className: 'min-h-11 w-fit cursor-pointer' })}>{labels.create}</summary>
-        <form method="post" action={basePath} className="mt-4 flex flex-col gap-4">
-          <input type="hidden" name="csrf" value={csrf} />
-          <input type="hidden" name="locale" value={locale} />
-          <label className="mt-1 block font-medium">{labels.name}<input className="mt-1 min-h-11 w-full max-w-md" name="name" required /></label>
-          <label className="mt-1 block font-medium">{labels.duration}<input className="mt-1 min-h-11 w-full max-w-md" name="duration_minutes" type="number" min="1" step="1" /></label>
-          <label className="mt-1 block font-medium">{labels.createAmount}<input className="mt-1 min-h-11 w-full max-w-md" name="amount" inputMode="decimal" /></label>
-          <label className="mt-1 block font-medium">{labels.currency}
-            <select className="mt-1 min-h-11 w-full max-w-md" name="currency" defaultValue={defaultCurrency(currencies)} required>
-              {currencies.map((currency) => <option key={currency.code} value={currency.code}>{currency.code} — {currency.decimals}</option>)}
-            </select>
-          </label>
-          <button className={buttonVariants({ className: 'min-h-11 w-fit' })} type="submit">{labels.createAction}</button>
-        </form>
-      </details></noscript> : null}
       {canCreate && !search.entry ? (
         <Dialog open={hydrated && createOpen} onClose={() => { setError(null); setCreateOpen(false) }} title={labels.newItem} closeLabel={labels.close} size="sm" preventClose={busy !== null}>
             {error ? (
@@ -875,20 +858,6 @@ function CatalogPage() {
               </div>
             </form>
           ) : null}
-
-          {canUpdate ? <noscript><details>
-            <summary className={buttonVariants({ variant: 'secondary', size: 'sm', className: 'min-h-11 w-fit cursor-pointer' })}>{labels.editEntry}</summary>
-            <form method="post" action={basePath} className="mt-4 flex flex-col gap-4">
-              <input type="hidden" name="csrf" value={csrf} />
-              <input type="hidden" name="locale" value={locale} />
-              <input type="hidden" name="action" value="edit-entry" />
-              <input type="hidden" name="entry" value={detailEntry.id} />
-              <input type="hidden" name="revision" value={detailEntry.revision} />
-              <label className="mt-1 block font-medium">{labels.name}<input className="mt-1 min-h-11 w-full max-w-md" name="name" defaultValue={detailEntry.name} required /></label>
-              <label className="mt-1 block font-medium">{labels.duration}<input className="mt-1 min-h-11 w-full max-w-md" name="duration_minutes" type="number" min="1" step="1" defaultValue={detailEntry.durationMinutes ?? ''} /></label>
-              <button className={buttonVariants({ className: 'min-h-11 w-fit' })} type="submit">{labels.save}</button>
-            </form>
-          </details></noscript> : null}
 
           {{if .Inventory}}<CatalogStock view={data.stock} entryId={detailEntry.id} archived={detailEntry.archived} csrf={csrf} locale={locale} basePath={`${basePath}?${new URLSearchParams(Object.entries({ includeArchived: search.includeArchived, sort: search.sort, direction: search.direction }).filter((entry): entry is [string, string] => entry[1] !== undefined))}`} saved={search.stockSaved === '1'} />{{end}}
 

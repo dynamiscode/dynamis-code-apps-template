@@ -1104,7 +1104,6 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
 
   return (
     <div className={`catalog-page ${pageStackClass}`}>
-      <noscript><style>{'.catalog-page button[type="button"] { display: none; }'}</style></noscript>
       {search.entry ? (
         <p><a href={basePath} className="text-primary underline underline-offset-4 hover:text-primary/80">{labels.back}</a></p>
       ) : null}
@@ -1175,24 +1174,6 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
 
       {canCreate && !search.entry ? (
         <>
-          <noscript>
-            <details open={search.create === 'true' || !context?.canRead}>
-              <summary className={buttonVariants({ className: 'min-h-11 w-fit cursor-pointer' })}>{labels.create}</summary>
-              <form method="post" action={basePath} className="mt-4 flex flex-col gap-4">
-                <input type="hidden" name="csrf" value={csrf} />
-                <input type="hidden" name="locale" value={locale} />
-                <label className={formLabelClass}>{labels.name}<input className={FIELD_CLASS} name="name" required /></label>
-                <label className={formLabelClass}>{labels.duration}<input className={FIELD_CLASS} name="duration_minutes" type="number" min="1" step="1" /></label>
-                <label className={formLabelClass}>{labels.createAmount}<input className={FIELD_CLASS} name="amount" inputMode="decimal" /></label>
-                <label className={formLabelClass}>{labels.currency}
-                  <select className={FIELD_CLASS} name="currency" defaultValue={defaultCurrency(currencies)} required>
-                    {currencies.map((currency) => <option key={currency.code} value={currency.code}>{currency.code} — {currency.decimals}</option>)}
-                  </select>
-                </label>
-                <button className={buttonVariants({ className: 'min-h-11 w-fit' })} type="submit">{labels.createAction}</button>
-              </form>
-            </details>
-          </noscript>
           <button type="button" className={buttonVariants({ className: "min-h-11 w-fit" })} onClick={() => { setError(null); setCreateOpen(true) }}>
             <Plus size={16} aria-hidden /> {labels.create}
           </button>
@@ -1387,20 +1368,6 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
               onSave={(value) => onEditEntry(detailEntry, value)}
             />
           ) : null}
-
-          {canUpdate ? <noscript><details>
-            <summary className={buttonVariants({ variant: 'secondary', size: 'sm', className: 'min-h-11 w-fit cursor-pointer' })}>{labels.editEntry}</summary>
-            <form method="post" action={basePath} className="mt-4 flex flex-col gap-4">
-              <input type="hidden" name="csrf" value={csrf} />
-              <input type="hidden" name="locale" value={locale} />
-              <input type="hidden" name="action" value="edit-entry" />
-              <input type="hidden" name="entry" value={detailEntry.id} />
-              <input type="hidden" name="revision" value={detailEntry.revision} />
-              <label className={formLabelClass}>{labels.name}<input className={FIELD_CLASS} name="name" defaultValue={detailEntry.name} required /></label>
-              <label className={formLabelClass}>{labels.duration}<input className={FIELD_CLASS} name="duration_minutes" type="number" min="1" step="1" defaultValue={detailEntry.durationMinutes ?? ''} /></label>
-              <button className={buttonVariants({ className: 'min-h-11 w-fit' })} type="submit">{labels.save}</button>
-            </form>
-          </details></noscript> : null}
 
           <CatalogStock view={stock} entryId={detailEntry.id} archived={detailEntry.archived} csrf={csrf} locale={locale} basePath={buildHref(basePath, search, {}, (merged, query) => { if (merged.includeArchived) query.set('includeArchived', merged.includeArchived); if (merged.sort) query.set('sort', merged.sort); if (merged.direction) query.set('direction', merged.direction) })} saved={search.stockSaved === '1'} />
 

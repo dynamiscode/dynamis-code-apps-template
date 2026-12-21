@@ -354,7 +354,7 @@ function SchedulingPage() {
   const selectedSession = selectedSessionResource?.bookings.find((booking) => booking.id === search.groupSession)
   if (search.groupResource) {
     if (!context?.canCreateGroup || !selectedResource) return <main role="alert"><h1>{labels.denied}</h1><p>{labels.deniedBody}</p></main>
-    return <GroupSessionCreate base={base} csrf={csrf} zone={zone} resource={selectedResource} entries={entries} />
+    return <GroupSessionCreate workspaceId={workspaceId} base={base} csrf={csrf} zone={zone} resource={selectedResource} entries={entries} />
   }
   if (search.groupSession) {
     if (!selectedSessionResource || !selectedSession || !('roster' in data) || !data.roster) return <main role="alert"><h1>{labels.denied}</h1><p>{labels.deniedBody}</p></main>
