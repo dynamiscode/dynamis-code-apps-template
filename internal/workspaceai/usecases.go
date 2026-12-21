@@ -93,6 +93,8 @@ func workspaceAIUseCaseError(err error) error {
 	switch {
 	case err == nil:
 		return nil
+	case errors.Is(err, ErrProviderPrivacyReview):
+		return err
 	case errors.As(err, &invalid):
 		return fmt.Errorf("%w: %v", usecases.ErrInvalidInput, err)
 	case errors.Is(err, identity.ErrForbidden), errors.Is(err, ErrAccessNotGranted), errors.Is(err, ErrDisabled), errors.Is(err, ErrActivationBlocked):
@@ -116,6 +118,16 @@ func workspaceAIReadMeta(id, title, description string, permission identity.Perm
 		Risk: usecases.RiskRead, Classification: usecases.OrdinaryAction(),
 		SupportedSurfaces: []usecases.Surface{usecases.SurfacePrivateUI, usecases.SurfaceAssistant},
 		DefaultSurfaces:   []usecases.Surface{usecases.SurfacePrivateUI, usecases.SurfaceAssistant},
+	}
+}
+
+func workspaceAIProviderPrivacyReadMeta(id, title, description string) usecases.Meta {
+	return usecases.Meta{
+		ID: id, Version: "v1", Title: title, Description: description,
+		Permissions: []identity.Permission{identity.WorkspaceRead}, PrincipalKinds: usecases.UserPrincipalKinds(),
+		Risk: usecases.RiskRead, Classification: usecases.OrdinaryAction(),
+		SupportedSurfaces: []usecases.Surface{usecases.SurfacePrivateUI},
+		DefaultSurfaces:   []usecases.Surface{usecases.SurfacePrivateUI},
 	}
 }
 
@@ -158,6 +170,47 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 		}
 		descriptors = append(descriptors, descriptor)
 		return nil
+	}
+
+	listPrivacy, err := usecases.Define(
+		workspaceAIProviderPrivacyReadMeta("workspace_ai_provider_privacy_list_v1", "Read provider privacy reviews",
+			"Read owner-reviewed provider privacy status and non-secret evidence references."),
+		func(ctx context.Context, ex usecases.Execution, _ struct{}) (usecases.Reply[providerPrivacyReviews], error) {
+			reviews, err := s.ListProviderPrivacy(ctx, ex.Actor, ex.WorkspaceID)
+			if err != nil {
+				return usecases.Reply[providerPrivacyReviews]{}, workspaceAIUseCaseError(err)
+			}
+			if reviews == nil {
+				reviews = []ProviderPrivacyReview{}
+			}
+			return usecases.Reply[providerPrivacyReviews]{Data: providerPrivacyReviews{Reviews: reviews}, Summary: "Read provider privacy reviews."}, nil
+		},
+		privateUIRoute("GET", privateUIWorkspaceAIPrefix+"/provider-privacy", usecases.DefaultJSONRoute),
+	)
+	if err := add(listPrivacy, err); err != nil {
+		return nil, err
+	}
+	savePrivacy, err := usecases.Define(
+		workspaceAIWriteMeta("workspace_ai_provider_privacy_save_v1", "Review provider privacy",
+			"Record an owner review of account-specific provider privacy controls and non-secret evidence.",
+			identity.WorkspaceUpdate, usecases.HighRiskAction(usecases.ActionCategoryCredentials)),
+		func(ctx context.Context, ex usecases.Execution, input ProviderPrivacyInput) (usecases.Reply[providerPrivacyReviews], error) {
+			if err := s.SaveProviderPrivacy(ctx, ex.Actor, ex.WorkspaceID, input); err != nil {
+				return usecases.Reply[providerPrivacyReviews]{}, workspaceAIUseCaseError(err)
+			}
+			reviews, err := s.ListProviderPrivacy(ctx, ex.Actor, ex.WorkspaceID)
+			if err != nil {
+				return usecases.Reply[providerPrivacyReviews]{}, workspaceAIUseCaseError(err)
+			}
+			if reviews == nil {
+				reviews = []ProviderPrivacyReview{}
+			}
+			return usecases.Reply[providerPrivacyReviews]{Data: providerPrivacyReviews{Reviews: reviews}, Summary: "Saved provider privacy review."}, nil
+		},
+		privateUIRoute("POST", privateUIWorkspaceAIPrefix+"/provider-privacy", usecases.DefaultJSONRoute),
+	)
+	if err := add(savePrivacy, err); err != nil {
+		return nil, err
 	}
 
 	getSettings, err := usecases.Define(

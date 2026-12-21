@@ -90,7 +90,7 @@ createRoot(document.getElementById('root')).render(React.createElement(App))`
       initialConversationId: 'c1',
       context: {
         available: true, canUse: true, provider: 'openai', model: 'gpt-approved', reasoningLevel: '', modelState: 'available',
-        models: [{ model: 'gpt-approved', reasoningLevels: [] }], mode: 'require_approval', autoAllowed: true, unrestrictedAllowed: true,
+        models: [{ model: 'gpt-approved', reasoningLevels: [], privacyStatus: 'owner-reviewed' }], mode: 'require_approval', autoAllowed: true, unrestrictedAllowed: true,
         status: 'enabled', activationGateOpen: true,
       },
       view: {
@@ -132,7 +132,7 @@ createRoot(document.getElementById('root')).render(React.createElement(App))`
       initialConversationId: 'c1',
       context: {
         available: true, canUse: true, provider: 'openai', model: 'gpt-approved', reasoningLevel: '', modelState: 'available',
-        models: [{ model: 'gpt-approved', reasoningLevels: [] }], mode: 'require_approval', autoAllowed: true, unrestrictedAllowed: false, unrestrictedReason: 'unrestricted_not_granted',
+        models: [{ model: 'gpt-approved', reasoningLevels: [], privacyStatus: 'owner-reviewed' }], mode: 'require_approval', autoAllowed: true, unrestrictedAllowed: false, unrestrictedReason: 'unrestricted_not_granted',
         status: 'enabled', activationGateOpen: true,
       },
       view: {
@@ -154,7 +154,7 @@ createRoot(document.getElementById('root')).render(React.createElement(App))`
       initialConversationId: 'c1',
       context: {
         available: true, canUse: true, provider: 'openai', model: 'gpt-approved', reasoningLevel: '', modelState: 'available',
-        models: [{ model: 'gpt-approved', reasoningLevels: [] }], mode: 'require_approval', autoAllowed: true, unrestrictedAllowed: false, unrestrictedReason: 'unrestricted_not_granted',
+        models: [{ model: 'gpt-approved', reasoningLevels: [], privacyStatus: 'owner-reviewed' }], mode: 'require_approval', autoAllowed: true, unrestrictedAllowed: false, unrestrictedReason: 'unrestricted_not_granted',
         status: 'enabled', activationGateOpen: true,
       },
       view: {
@@ -186,7 +186,7 @@ createRoot(document.getElementById('root')).render(React.createElement(App))`
       initialConversationId: 'c1',
       context: {
         available: true, canUse: true, provider: 'openai', model: 'gpt-approved', reasoningLevel: '', modelState: 'available',
-        models: [{ model: 'gpt-approved', reasoningLevels: [] }], mode: 'require_approval', autoAllowed: true, unrestrictedAllowed: true,
+        models: [{ model: 'gpt-approved', reasoningLevels: [], privacyStatus: 'owner-reviewed' }], mode: 'require_approval', autoAllowed: true, unrestrictedAllowed: true,
         status: 'enabled', activationGateOpen: true,
       },
       view: {

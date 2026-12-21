@@ -107,6 +107,7 @@ func runPath(ref RunRef, suffix string) string {
 
 func (b *HTTPBackend) RunContext(ctx context.Context, ref RunRef, delegation string) (ConversationContext, error) {
 	var response struct {
+		Provider string             `json:"provider"`
 		Model    string             `json:"model"`
 		Mode     string             `json:"mode"`
 		Policy   string             `json:"policy"`
@@ -162,7 +163,7 @@ func (b *HTTPBackend) RunContext(ctx context.Context, ref RunRef, delegation str
 		references = append(references, string(encoded))
 	}
 	return ConversationContext{
-		Model: response.Model, Messages: messages, Mode: response.Mode,
+		Provider: response.Provider, Model: response.Model, Messages: messages, Mode: response.Mode,
 		Policy: response.Policy, Guidance: response.Guidance, Tools: response.Tools,
 		References: references, ProviderState: response.ProviderState,
 	}, nil
