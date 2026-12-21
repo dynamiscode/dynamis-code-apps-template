@@ -3125,8 +3125,8 @@ for (const app of ['root', 'generated-finance']) {
   test(`SSR overdue receivable reminder settings, status and read-only states ${app}`, { timeout: 900_000 }, async () => {
     await appFixture(app, false, async (origin, db) => {
       const workspace = workspaceId(db)
-      const now = new Date().toISOString()
-      const client = get(db, `INSERT INTO clients(workspace_id, display_name, email, version, created_at, updated_at) VALUES (?, 'Reminder client', 'reminder-client@example.com', 1, ?, ?) RETURNING id`, workspace, now, now).id
+      const now = new Date().toISOString().replace(/Z$/, '000000Z')
+      const client = get(db, `INSERT INTO clients(workspace_id, created_by_user_id, display_name, email, version, created_at, updated_at) SELECT ?, id, 'Reminder client', 'reminder-client@example.com', 1, ?, ? FROM users WHERE email = ? RETURNING id`, workspace, now, now, owner).id
       run(db, `INSERT INTO client_email_verification_history(workspace_id, client_id, email, method, evidence, created_at) VALUES (?, ?, 'reminder-client@example.com', 'attestation', 'Checked identity in person', ?)`, workspace, client, now)
       run(db, `INSERT INTO client_communication_preference_events(workspace_id, client_id, purpose, channel, decision, source, policy_version, wording, address, created_at) VALUES (?, ?, 'operational', 'email', 'granted', 'Staff conversation', 'v1', 'Operational billing contact', 'reminder-client@example.com', ?)`, workspace, client, now)
       assert.ok(client > 0, 'reminder client was not seeded')
@@ -3150,10 +3150,13 @@ for (const app of ['root', 'generated-finance']) {
         await go(page, `${origin}${settingsPath}`)
         await waitVisible(page, page.getByRole('heading', { name: 'Overdue receivable reminders' }))
         await assertNoOverflow(page, 'reminder settings overflow at 390px')
+        await wait(page, `(() => { const b = document.querySelector('form button[type="submit"]'); return !!b && Object.keys(b).some(k => k.startsWith('__reactProps')); })()`, 'reminder settings did not hydrate', 15000)
+        await page.locator('#reminder-lawful-basis').fill('Owner approved deployment lawful basis for billing operations')
         await page.locator('#reminder-body').fill('Missing required placeholders')
         await page.getByRole('button', { name: 'Approve and enable reminders' }).click()
-        await waitVisible(page, page.getByRole('alert'), 'invalid template error not shown')
-        assert.ok((await page.getByRole('alert').first().innerText()).includes('Check the template placeholders'), 'invalid template message missing')
+        const invalidAlert = page.getByRole('alert').filter({ hasText: 'Check the template placeholders' })
+        await waitVisible(page, invalidAlert, 'invalid template error not shown')
+        assert.ok((await invalidAlert.innerText()).includes('Check the template placeholders'), 'invalid template message missing')
         assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('role')), 'alert', 'error alert was not focused')
         assert.equal(await page.locator('#reminder-body').inputValue(), 'Missing required placeholders', 'invalid draft was not preserved')
 
@@ -3162,7 +3165,6 @@ for (const app of ['root', 'generated-finance']) {
         assert.equal(await page.evaluate(() => document.activeElement?.id), 'reminder-body', 'keyboard focus did not move from subject to body')
         await page.locator('#reminder-subject').fill('Outstanding balance reminder')
         await page.locator('#reminder-body').fill('Hello {{clientName}}, outstanding {{amount}} ({{currency}}) was due {{dueDate}}.')
-        await page.locator('#reminder-lawful-basis').fill('Owner approved deployment lawful basis for billing operations')
         await page.getByRole('button', { name: 'Approve and enable reminders' }).click()
         await wait(page, `document.body.textContent.includes('Approved. Automatic overdue receivable reminders are enabled.')`, 'reminder settings approval failed', 15000)
         const approvedText = await page.locator('body').innerText()
@@ -3177,7 +3179,7 @@ for (const app of ['root', 'generated-finance']) {
         assert.ok(detailText.includes('Eligible'), 'reminder eligibility missing')
         await assertNoOverflow(page, 'receivable reminder detail overflow at 390px')
 
-        await go(page, `${origin}/workspaces/${workspace}/clients/${client}`)
+        await go(page, `${origin}/workspaces/${workspace}/clients/${encodeKey('client', client)}`)
         await waitVisible(page, page.getByRole('heading', { name: 'Receivable reminders' }))
         assert.ok((await page.locator('body').innerText()).includes('Pending'), 'client context reminder status missing')
         await assertNoOverflow(page, 'client reminder context overflow at 390px')
