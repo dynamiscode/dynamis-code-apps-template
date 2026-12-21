@@ -129,8 +129,9 @@ func (s *Service) ReconcileReminders(ctx context.Context) error {
 			return err
 		}
 		if len(batch) == 0 {
-			return s.reconcileGroupReservationReminders(ctx)
-		}
+{{if .GroupSessions}}			return s.reconcileGroupReservationReminders(ctx)
+{{else}}			return nil
+{{end}}		}
 		for _, c := range batch {
 			tx, err := s.db.BeginTx(ctx, nil)
 			if err != nil {
@@ -174,7 +175,7 @@ func (s *Service) ReconcileReminders(ctx context.Context) error {
 	}
 }
 
-func refreshGroupReservationReminder(ctx context.Context, tx *sql.Tx, workspace identity.WorkspaceID, reservation int64, force bool) error {
+{{if .GroupSessions}}func refreshGroupReservationReminder(ctx context.Context, tx *sql.Tx, workspace identity.WorkspaceID, reservation int64, force bool) error {
 	var bookingID, clientID int64
 	var status, attendance string
 	err := tx.QueryRowContext(ctx, `SELECT booking_id, client_id, status, attendance FROM scheduling_group_reservations WHERE workspace_id = $1 AND id = $2`, workspace, reservation).Scan(&bookingID, &clientID, &status, &attendance)
@@ -265,6 +266,7 @@ func (s *Service) reconcileGroupReservationReminders(ctx context.Context) error 
 		}
 	}
 }
+{{end}}
 
 func refreshReminder(ctx context.Context, tx *sql.Tx, workspace identity.WorkspaceID, booking BookingID, force bool) error {
 	var start, status string
@@ -319,7 +321,7 @@ func (s *Service) RefreshClientRemindersTx(ctx context.Context, tx *sql.Tx, work
 			return err
 		}
 	}
-	rows, err = tx.QueryContext(ctx, `SELECT r.id, r.booking_id FROM scheduling_group_reservations r JOIN scheduling_group_sessions g ON g.booking_id = r.booking_id AND g.workspace_id = r.workspace_id JOIN scheduling_bookings b ON b.id = g.booking_id AND b.workspace_id = g.workspace_id WHERE r.workspace_id = $1 AND r.client_id = $2 AND r.status = 'confirmed' AND r.attendance = '' AND b.status = 'group' AND b.starts_at > $3 ORDER BY r.id`, workspace, client, time.Now().UTC().Format(bookingTimeLayout))
+{{if .GroupSessions}}	rows, err = tx.QueryContext(ctx, `SELECT r.id, r.booking_id FROM scheduling_group_reservations r JOIN scheduling_group_sessions g ON g.booking_id = r.booking_id AND g.workspace_id = r.workspace_id JOIN scheduling_bookings b ON b.id = g.booking_id AND b.workspace_id = g.workspace_id WHERE r.workspace_id = $1 AND r.client_id = $2 AND r.status = 'confirmed' AND r.attendance = '' AND b.status = 'group' AND b.starts_at > $3 ORDER BY r.id`, workspace, client, time.Now().UTC().Format(bookingTimeLayout))
 	if err != nil {
 		return err
 	}
@@ -351,7 +353,7 @@ func (s *Service) RefreshClientRemindersTx(ctx context.Context, tx *sql.Tx, work
 			return err
 		}
 	}
-	return nil
+{{end}}	return nil
 }
 
 var errReminderAuthorization = errors.New("reminder authorization unavailable")
