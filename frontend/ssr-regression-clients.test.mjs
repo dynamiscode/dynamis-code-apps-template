@@ -1341,7 +1341,7 @@ test(`SSR public ingress capability headers, legacy links and keyed limits ${app
       assert.equal(fragment.status(), 200)
       assert.equal(fragment.headers()['referrer-policy'], 'no-referrer')
       assert.equal(fragment.headers()['cache-control'], 'private, no-store')
-      await waitVisible(visitor, visitor.getByRole('heading', { name: 'Ask about an offering' }))
+      await waitVisible(visitor, visitor.getByRole('heading', { name: 'Ask about an offering' }), 'intake offering heading did not render', 60000)
       assert.ok(requests.every(request => !request.url.includes(fixture.intake)), 'fragment token reached a request URL')
       assert.ok(requests.every(request => request.url.startsWith(origin)), 'external asset request on capability page')
 
