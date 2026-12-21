@@ -387,7 +387,7 @@ function WorkspaceEngagementsContent() {
     event.preventDefault()
     setCreateOpen(true)
   }
-  // Panel defaults open so SSR/no-JS render keeps the stage fields visible
+  // Panel defaults open so SSR render keeps the stage fields visible
   // exactly as before; the Edit toggle only collapses/re-expands them.
   const [bulkEditOpen, setBulkEditOpen] = useState(true)
   const navigate = Route.useNavigate()
@@ -445,8 +445,8 @@ function WorkspaceEngagementsContent() {
     pageSize: okContext && okContext.limit > 0 ? okContext.limit : 25,
   }
   // State is seeded from URL search and synced back to the same params.
-  // Native sort/pagination links and the GET facet forms stay
-  // primary (no-JS); these handlers are the programmatic sync-back path.
+  // Native sort/pagination links and the GET facet forms remain primary
+  // navigation; these handlers are the programmatic sync-back path.
   const syncSearch = (patch: Partial<EngagementsSearch>) => {
     void navigate({ replace: true, search: (prev: EngagementsSearch) => ({ ...prev, ...patch }) })
   }

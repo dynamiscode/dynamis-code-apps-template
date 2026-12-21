@@ -1,12 +1,21 @@
 import assert from 'node:assert/strict'
 import { after, before, test } from 'node:test'
 import { DatabaseSync } from 'node:sqlite'
-import { appFixture, assertNoOverflow, go, member, nativeMode, openPage, owner, setupHarness, signIn, teardownHarness, wait } from './ssr-regression-harness.mjs'
+import { appFixture, assertNoOverflow, go, member, openPage, owner, setupHarness, signIn, teardownHarness, wait } from './ssr-regression-harness.mjs'
 
 before(setupHarness)
 after(teardownHarness)
 
-for (const app of ['root', 'generated-finance']) test(`no-JavaScript mobile exception defer and confirmed match ${app}`, { timeout: 900_000 }, async () => {
+async function hydrated(page) {
+  await page.waitForLoadState('load')
+  await page.waitForFunction(() => {
+    const elements = [...document.querySelectorAll('main, form, button, input, select')]
+    if (elements.length === 0) return true
+    return elements.every((element) => Object.keys(element).some((key) => key.startsWith('__reactFiber') || key.startsWith('__reactProps')))
+  }, null, { timeout: 30000 })
+}
+
+for (const app of ['root', 'generated-finance']) test(`mobile exception defer and confirmed match ${app}`, { timeout: 900_000 }, async () => {
   await appFixture(app, false, async (origin, dbPath) => {
     const db = new DatabaseSync(dbPath)
     const workspace = db.prepare(`SELECT wm.workspace_id AS id FROM workspace_members wm JOIN users u ON u.id=wm.user_id WHERE u.email=?`).get(owner).id
@@ -24,7 +33,6 @@ for (const app of ['root', 'generated-finance']) test(`no-JavaScript mobile exce
     const [context, page] = await openPage(390, 844)
     try {
       await signIn(page, origin)
-      await nativeMode(context, page, 'no-javascript', origin)
       await go(page, `${origin}/workspaces/${workspace}/finance/receivables/new?clientId=${client}`)
       await page.locator('#amount').fill('100.00')
       await page.locator('#currency').fill('USD')
@@ -44,7 +52,6 @@ for (const app of ['root', 'generated-finance']) test(`no-JavaScript mobile exce
       const [restrictedContext, restrictedPage] = await openPage(390, 844)
       try {
         await signIn(restrictedPage, origin, member)
-        await nativeMode(restrictedContext, restrictedPage, 'no-javascript', origin)
         await go(restrictedPage, queue)
         const restricted = await restrictedPage.content()
         assert.doesNotMatch(restricted, /Some provider records could not be resolved|Provide evidence|ch_unresolved_private|evt_unresolved|private unresolved note|76543|pi_held/)
@@ -99,13 +106,18 @@ for (const app of ['root', 'generated-finance']) test(`no-JavaScript mobile exce
       await page.getByRole('link', { name: 'Defer and return to the queue' }).click()
       assert.equal(db.prepare(`SELECT COUNT(*) AS n FROM finance_provider_collections WHERE workspace_id=? AND provider_reference='pi_pending'`).get(workspace).n, 0)
       await page.locator('li').filter({ hasText: 'pi_pending' }).getByRole('link', { name: 'Match to a receivable' }).click()
+      await hydrated(page)
       await page.locator('#match-receivable').selectOption(String(receivable))
+      await wait(page, `document.querySelector('#match-receivable')?.value === ${JSON.stringify('52')} || document.querySelector('#match-receivable')?.value === ${JSON.stringify(String(receivable))}`, 'receivable selection did not register')
+      assert.equal(await page.locator('#match-receivable').inputValue(), String(receivable), 'receivable selection not retained before pagination')
       await page.locator('#match-amount').fill('0')
+      assert.equal(await page.locator('#match-receivable').inputValue(), String(receivable), 'receivable selection lost after amount edit')
       await page.locator('#match-date').fill('2021-01-01')
       await page.locator('#match-reason').fill('Historical')
       const operationKey = await page.locator('input[name="operationKey"]').inputValue()
       await page.getByRole('button', { name: 'Next' }).focus()
       await page.keyboard.press('Enter')
+      await page.getByText('Page 2', { exact: true }).waitFor({ state: 'visible' })
       assert.equal(await page.locator('#match-receivable').inputValue(), String(receivable))
       assert.equal(await page.locator('#match-amount').inputValue(), '0')
       assert.equal(await page.locator('#match-date').inputValue(), '2021-01-01')
@@ -113,11 +125,14 @@ for (const app of ['root', 'generated-finance']) test(`no-JavaScript mobile exce
       assert.equal(await page.locator('input[name="operationKey"]').inputValue(), operationKey)
       assert.doesNotMatch(page.url(), /Historical|operationKey|receivableId|amount=/)
       await page.getByRole('button', { name: 'Previous' }).click()
+      await page.getByText('Page 1', { exact: true }).waitFor({ state: 'visible' })
       assert.equal(await page.locator('#match-receivable').inputValue(), String(receivable))
+      await wait(page, `!document.querySelector('#match-amount')?.closest('form')?.querySelector('button[type="submit"]')?.disabled`, 'receivable page still loading')
       await page.locator('#match-amount').press('Enter')
       await page.getByRole('heading', { name: 'Received Stripe record' }).waitFor()
       assert.equal(db.prepare(`SELECT COUNT(*) AS n FROM finance_provider_collections WHERE workspace_id=? AND provider_reference='pi_pending'`).get(workspace).n, 0)
       await page.getByRole('button', { name: 'Confirm match' }).click()
+      await page.getByText('The match was not accepted. Check the details and permissions, then review again.').waitFor({ state: 'visible' })
       await page.getByRole('button', { name: 'Back to review' }).focus()
       await page.keyboard.press('Enter')
       assert.equal(await page.locator('#match-receivable').inputValue(), String(receivable))

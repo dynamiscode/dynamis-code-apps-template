@@ -1,6 +1,6 @@
 # 0024: Persisted TanStack Query mutations are rejected
 
-- Status: proposed
+- Status: proposed; no-JavaScript premise superseded by [0036](0036-javascript-first-interactions.md)
 - Date: 2026-12-11
 - Owners: product and application maintainers
 

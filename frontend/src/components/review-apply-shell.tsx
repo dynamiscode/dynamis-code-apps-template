@@ -1,6 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { Button } from './ui/button'
-import { CsrfHidden } from '../lib/app-form'
 import { headingSectionClass } from '../lib/table-classes'
 
 export type ReviewApplyShellProps = {
@@ -12,7 +11,6 @@ export type ReviewApplyShellProps = {
   /** Optional alert rendered after children, before the confirm form (e.g. stale/unavailable). */
   staleAlert?: ReactNode
   children?: ReactNode
-  csrfToken: string | null | undefined
   /** Extra hidden inputs between the CSRF input and the reviewToken input. */
   hiddenInputs?: ReactNode
   reviewToken: string
@@ -35,7 +33,6 @@ export function ReviewApplyShell({
   focusSignal,
   staleAlert,
   children,
-  csrfToken,
   hiddenInputs,
   reviewToken,
   onReviewTokenChange,
@@ -73,8 +70,7 @@ export function ReviewApplyShell({
       <h2 id={titleId} className={headingSectionClass}>{title}</h2>
       {children}
       {staleAlert}
-      <form method="post" onSubmit={(event) => { event.preventDefault(); onSubmit() }} aria-busy={submitting} className={formClassName}>
-        <CsrfHidden token={csrfToken} />
+      <form onSubmit={(event) => { event.preventDefault(); onSubmit() }} aria-busy={submitting} className={formClassName}>
         {hiddenInputs}
         <input type="hidden" name="reviewToken" value={reviewToken} onChange={(event) => onReviewTokenChange(event.target.value)} />
         {buttonsClassName ? <div className={buttonsClassName}>{buttons}</div> : buttons}

@@ -1,3 +1,4 @@
+import { useState, type FormEvent } from 'react'
 import { buttonVariants } from './ui/button'
 import type { OnboardingState } from '../server/private-ui-types'
 
@@ -5,11 +6,11 @@ type Props = {
   state: OnboardingState
   canUpdate: boolean
   transactions: boolean
-  actionPath: string
   workspacePath: string
-  csrf: string
   locale: 'en' | 'es'
   engagements: { id: string; name: string }[]
+  onSubmit: (body: OnboardingRequest) => Promise<boolean>
+  busy?: boolean
 }
 
 const text = {
@@ -37,7 +38,16 @@ const text = {
   },
 }
 
-export function ClientOnboardingChecklist({ state, canUpdate, transactions, actionPath, workspacePath, csrf, locale, engagements }: Props) {
+export type OnboardingRequest = {
+  action: 'agreement' | 'payment' | 'revoke_agreement' | 'revoke_payment' | 'activate' | 'orientation' | 'welcome'
+  evidenceType: string
+  evidenceReference: string
+  engagementId: string
+  confirm: boolean
+}
+
+export function ClientOnboardingChecklist({ state, canUpdate, transactions, workspacePath, locale, engagements, onSubmit, busy }: Props) {
+  const [submitting, setSubmitting] = useState(false)
   const t = locale === 'es' ? text.es : text.en
   const eventLabels: Record<string, string> = t.events
   const attestations = { agreement: false, payment: false }
@@ -48,28 +58,48 @@ export function ClientOnboardingChecklist({ state, canUpdate, transactions, acti
     if (event.type === 'revoke_payment') attestations.payment = false
   }
   const status = state.status === 'needs_review' ? t.review : state.status === 'ready' ? t.ready : state.status === 'active' ? t.active : state.status === 'completed' ? t.complete : t.pending
-  const base = (action: string) => <><input type="hidden" name="csrf" value={csrf} /><input type="hidden" name="locale" value={locale} /><input type="hidden" name="operation" value="onboarding" /><input type="hidden" name="step" value={action} /></>
-  const submit = (action: string, label: string) => <form method="post" action={actionPath}>{base(action)}<button type="submit" className={buttonVariants({ variant: 'outline', className: 'min-h-11' })}>{label}</button></form>
+  const disabled = Boolean(busy || submitting)
+  async function submit(event: FormEvent<HTMLFormElement>, body: OnboardingRequest) {
+    event.preventDefault()
+    if (disabled) return
+    setSubmitting(true)
+    try { await onSubmit(body) } finally { setSubmitting(false) }
+  }
+  const simpleButton = (action: OnboardingRequest['action'], label: string) => <form noValidate onSubmit={(event) => void submit(event, { action, evidenceType: '', evidenceReference: '', engagementId: '', confirm: false })}><button type="submit" disabled={disabled} className={buttonVariants({ variant: 'outline', className: 'min-h-11' })}>{label}</button></form>
   const evidence = (kind: 'agreement' | 'payment', saved: boolean) => (
     <li className="flex flex-col gap-2 border-t border-border py-4">
       <div><strong>{kind === 'agreement' ? t.agreement : t.payment}</strong><p>{saved ? t.done : t.required}</p></div>
       {canUpdate && !saved ? <details><summary className="cursor-pointer underline underline-offset-2">{t.attest}</summary>
         <div className="mt-3 flex flex-col gap-4">
-          <form method="post" action={actionPath} className="flex flex-col items-start gap-2">{base(kind)}<input type="hidden" name="evidenceType" value="external" /><label htmlFor={`onboarding-${kind}-external`}>{t.external}</label><input id={`onboarding-${kind}-external`} name="evidenceReference" required maxLength={500} className="min-h-11 w-full rounded-md border border-input bg-background px-3" /><button className={buttonVariants({ className: 'min-h-11' })}>{t.attest}</button></form>
-          {kind === 'agreement' && engagements.length > 0 ? <form method="post" action={actionPath} className="flex flex-col items-start gap-2">{base(kind)}<input type="hidden" name="evidenceType" value="engagement" /><label htmlFor="onboarding-engagement">{t.agreementSource}</label><select id="onboarding-engagement" name="engagementId" required defaultValue="" className="min-h-11 w-full rounded-md border border-input bg-background px-3"><option value="" disabled>{t.choose}</option>{engagements.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select><button className={buttonVariants({ className: 'min-h-11' })}>{t.attest}</button></form> : null}
-          {kind === 'payment' && transactions ? <form method="post" action={actionPath} className="flex flex-col items-start gap-2">{base(kind)}<input type="hidden" name="evidenceType" value="transaction" /><label htmlFor="onboarding-transaction">{t.transactionSource}</label><p id="onboarding-transaction-help">{t.transactionHelp}</p><input id="onboarding-transaction" name="evidenceReference" aria-describedby="onboarding-transaction-help" required maxLength={64} className="min-h-11 w-full rounded-md border border-input bg-background px-3" /><button className={buttonVariants({ className: 'min-h-11' })}>{t.attest}</button></form> : null}
+          <form noValidate onSubmit={(event) => {
+            const form = new FormData(event.currentTarget)
+            void submit(event, { action: kind, evidenceType: 'external', evidenceReference: String(form.get('evidenceReference') ?? ''), engagementId: '', confirm: false })
+          }} className="flex flex-col items-start gap-2"><label htmlFor={`onboarding-${kind}-external`}>{t.external}</label><input id={`onboarding-${kind}-external`} name="evidenceReference" required maxLength={500} className="min-h-11 w-full rounded-md border border-input bg-background px-3" /><button disabled={disabled} className={buttonVariants({ className: 'min-h-11' })}>{t.attest}</button></form>
+          {kind === 'agreement' && engagements.length > 0 ? <form noValidate onSubmit={(event) => {
+            const form = new FormData(event.currentTarget)
+            void submit(event, { action: kind, evidenceType: 'engagement', evidenceReference: '', engagementId: String(form.get('engagementId') ?? ''), confirm: false })
+          }} className="flex flex-col items-start gap-2"><label htmlFor="onboarding-engagement">{t.agreementSource}</label><select id="onboarding-engagement" name="engagementId" required defaultValue="" className="min-h-11 w-full rounded-md border border-input bg-background px-3"><option value="" disabled>{t.choose}</option>{engagements.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select><button disabled={disabled} className={buttonVariants({ className: 'min-h-11' })}>{t.attest}</button></form> : null}
+          {kind === 'payment' && transactions ? <form noValidate onSubmit={(event) => {
+            const form = new FormData(event.currentTarget)
+            void submit(event, { action: kind, evidenceType: 'transaction', evidenceReference: String(form.get('evidenceReference') ?? ''), engagementId: '', confirm: false })
+          }} className="flex flex-col items-start gap-2"><label htmlFor="onboarding-transaction">{t.transactionSource}</label><p id="onboarding-transaction-help">{t.transactionHelp}</p><input id="onboarding-transaction" name="evidenceReference" aria-describedby="onboarding-transaction-help" required maxLength={64} className="min-h-11 w-full rounded-md border border-input bg-background px-3" /><button disabled={disabled} className={buttonVariants({ className: 'min-h-11' })}>{t.attest}</button></form> : null}
         </div>
       </details> : null}
-      {canUpdate && attestations[kind] ? submit(`revoke_${kind}`, t.revoke) : null}
+      {canUpdate && attestations[kind] ? simpleButton(`revoke_${kind}`, t.revoke) : null}
     </li>
   )
   return <section aria-labelledby="onboarding-heading" className="rounded-lg border border-border bg-card p-6">
     <h2 id="onboarding-heading" className="text-xl font-bold">{t.title}</h2><p className="mt-2">{t.summary}</p><p className="mt-2 font-semibold" role="status">{status}</p>
     {state.status === 'needs_review' ? <p>{t.blockedReview}</p> : !state.activated && (!state.agreement || !state.payment) ? <p>{t.blocked}</p> : null}
     <ul className="mt-3">{evidence('agreement', state.agreement)}{evidence('payment', state.payment)}
-      <li className="border-t border-border py-4"><strong>{t.activate}</strong><p>{state.activated ? t.done : t.pending}</p>{canUpdate && !state.activated && state.agreement && state.payment ? <form method="post" action={actionPath} className="mt-2 flex flex-col items-start gap-2">{base('activate')}<label><input type="checkbox" name="confirm" value="yes" required /> {t.confirm}</label><button className={buttonVariants({ className: 'min-h-11' })}>{t.activate}</button></form> : null}</li>
-      {([['orientation', t.orientation, state.orientation], ['welcome', t.welcome, state.welcome]] as const).map(([step, label, done]) => <li key={step} className="border-t border-border py-4"><strong>{label}</strong><p>{done ? t.done : t.pending}</p>{canUpdate && state.activated && state.status !== 'needs_review' && !done ? submit(step, t.save) : null}</li>)}
+      <li className="border-t border-border py-4"><strong>{t.activate}</strong><p>{state.activated ? t.done : t.pending}</p>{canUpdate && !state.activated && state.agreement && state.payment ? <form noValidate className="mt-2 flex flex-col items-start gap-2" onSubmit={(event) => {
+        const form = event.currentTarget
+        if (!form.reportValidity()) { event.preventDefault(); return }
+        const data = new FormData(form)
+        void submit(event, { action: 'activate', evidenceType: '', evidenceReference: '', engagementId: '', confirm: data.get('confirm') === 'yes' })
+      }}><label><input type="checkbox" name="confirm" value="yes" required /> {t.confirm}</label><button disabled={disabled} className={buttonVariants({ className: 'min-h-11' })}>{t.activate}</button></form> : null}</li>
+      {([['orientation', t.orientation, state.orientation], ['welcome', t.welcome, state.welcome]] as const).map(([step, label, done]) => <li key={step} className="border-t border-border py-4"><strong>{label}</strong><p>{done ? t.done : t.pending}</p>{canUpdate && state.activated && state.status !== 'needs_review' && !done ? simpleButton(step, t.save) : null}</li>)}
     </ul>
-    <details open={state.history.length > 0} className="border-t border-border pt-4"><summary className="cursor-pointer underline underline-offset-2">{t.history}</summary>{state.history.length === 0 ? <p>{t.none}</p> : <ol className="mt-3 flex flex-col gap-3">{state.history.map((event, index) => <li key={`${event.createdAt}-${index}`}><strong>{eventLabels[event.type] || event.type}</strong><p>{event.actorName || event.actorId || t.unknownActor} · <time dateTime={event.createdAt}>{event.createdAt}</time></p>{event.engagementId ? <a className="underline" href={`${workspacePath}/engagements/${encodeURIComponent(event.engagementId)}`}>{t.agreementSource}</a> : event.evidenceType === 'transaction' && event.evidenceReference ? <a className="underline" href={`${workspacePath}/transactions?details=${encodeURIComponent(event.evidenceReference)}`}>{t.transactionSource}: {event.evidenceReference}</a> : event.evidenceReference ? <p>{t.source}: {event.evidenceReference}</p> : event.type === 'agreement' || event.type === 'payment' ? <p>{t.sourceUnavailable}</p> : null}</li>)}</ol>}</details>
+    <details open={state.history.length > 0} className="border-t border-border pt-4"><summary className="cursor-pointer underline underline-offset-2">{t.history}</summary>{state.history.length === 0 ? <p>{t.none}</p> : <ol className="mt-3 flex flex-col gap-3">{state.history.map((event, index) => <li key={`${event.createdAt}-${index}`}><strong>{eventLabels[event.type] || event.type}</strong><p>{event.actorName || event.actorId || t.unknownActor} · <time dateTime={event.createdAt}>{event.createdAt}</time></p>{event.engagementId ? <a className="underline" href={`${workspacePath}/engagements/${encodeURIComponent(event.engagementId)}`}>{t.agreementSource}</a> : event.evidenceType === 'transaction' && event.evidenceReference ? <a className="underline" href={`${workspacePath}/transactions`}>{t.source}: {event.evidenceReference}</a> : event.evidenceReference ? <span>{t.source}: {event.evidenceReference}</span> : null}</li>)}</ol>}</details>
   </section>
 }

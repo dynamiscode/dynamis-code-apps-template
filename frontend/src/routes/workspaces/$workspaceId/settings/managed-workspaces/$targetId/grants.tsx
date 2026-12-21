@@ -1,17 +1,16 @@
 import { Alert } from '../../../../../../components/ui/alert'
 import { useEffect, useState } from 'react'
 import { useSelector } from '@tanstack/react-form'
-import { busyFormOptions, CsrfHidden, useAppForm } from '../../../../../../lib/app-form'
+import { busyFormOptions, useAppForm } from '../../../../../../lib/app-form'
 import { parseRouteId } from '../../../../../../lib/route-id'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { RoutePending } from '../../../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../../../lib/status-screen'
-import { createLabels, withCommonLabels, useLocale, useLabels, formatDateTimeMedium } from '../../../../../../lib/locale'
+import { withCommonLabels, useLocale, useLabels, formatDateTimeMedium } from '../../../../../../lib/locale'
 import { useErrorNotice } from '../../../../../../lib/use-error-notice'
 import type { ManagementGrants, ManagementRight } from '../../../../../../server/private-ui-types'
 import { useSuspenseQuery, useQueryClient } from '@tanstack/react-query'
 import { applyManagedGrants, managedGrantsOptions, previewManagedGrants } from '../../../../../../server/managed-grants'
-import { handleManagedControlsForm } from '../../../../../../server/managed-controls-form'
 import { headingPageClass, headingSectionClass, pageStackClass, textLinkClass, MUTED_TEXT} from '../../../../../../lib/table-classes'
 import { ReviewApplyShell } from '../../../../../../components/review-apply-shell'
 
@@ -89,7 +88,6 @@ const LABELS = withCommonLabels({
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/managed-workspaces/$targetId/grants')({
   pendingComponent: RoutePending,
-  server: { handlers: { POST: ({ request, params }) => handleManagedControlsForm(request, params.workspaceId, params.targetId, 'grants') } },
   loader: async ({ params, context }) => {
     const workspaceId = parseRouteId(params.workspaceId)
     const targetId = parseRouteId(params.targetId)
@@ -392,7 +390,6 @@ function ManagedGrantsContent({ workspaceId, targetId }: { workspaceId: number; 
             titleId="grants-review-title"
             title={labels.review}
             focusSignal={reviewToken ?? ''}
-            csrfToken={csrf ?? ''}
             hiddenInputs={
               <>
                 <input type="hidden" name="revision" value={context.revision} />
@@ -450,8 +447,7 @@ function ManagedGrantsContent({ workspaceId, targetId }: { workspaceId: number; 
             )}
           </ReviewApplyShell>
         ) : (
-          <form method="post" onSubmit={(event) => { event.preventDefault(); void reviewForm.handleSubmit() }} className="flex flex-col gap-4" aria-busy={busy}><reviewForm.AppForm>
-            <CsrfHidden token={csrf ?? ''} />
+          <form onSubmit={(event) => { event.preventDefault(); void reviewForm.handleSubmit() }} className="flex flex-col gap-4" aria-busy={busy}><reviewForm.AppForm>
             <input type="hidden" name="revision" value={context.revision} />
             <fieldset className="grid gap-1">
               <legend className="py-2 text-sm font-semibold">{labels.grants}</legend>

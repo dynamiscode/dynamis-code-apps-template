@@ -401,29 +401,20 @@ function FilesPage() {
               {recovery.state === 'pending' ? (
                 <div className="flex flex-wrap gap-3">
                   <a className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} href={pagePath}>{labels.checkUpload}</a>
-                  <form method="post" action={`${pagePath}/actions`} onSubmit={(event) => { event.preventDefault(); void act('cancel') {{"}}"}}>
-                    <input type="hidden" name="csrf" value={csrf} />
-                    <input type="hidden" name="fileId" value={recovery.fileId} />
-                    <input type="hidden" name="action" value="cancel" />
+                  <form onSubmit={(event) => { event.preventDefault(); void act('cancel') {{"}}"}}>
                     <button type="submit" className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} disabled={busy}>{labels.cancelUpload}</button>
                   </form>
                 </div>
               ) : (
-                <form method="post" action={`${pagePath}/actions`} onSubmit={(event) => { event.preventDefault(); void act('acknowledge') {{"}}"}}>
-                  <input type="hidden" name="csrf" value={csrf} />
-                  <input type="hidden" name="fileId" value={recovery.fileId} />
-                  <input type="hidden" name="action" value="acknowledge" />
+                <form onSubmit={(event) => { event.preventDefault(); void act('acknowledge') {{"}}"}}>
                   <button type="submit" className={buttonVariants({ variant: 'outline', className: 'min-h-11 self-start' })} disabled={busy}>{labels.done}</button>
                 </form>
               )}
             </div>
           ) : null}
 
-          <form method="post" action={`${pagePath}/actions`} encType="multipart/form-data" onSubmit={(event) => void submit(event)} className="flex flex-col gap-3">
-            <input type="hidden" name="csrf" value={csrf} />
-            <input type="hidden" name="operationId" value={context.operationId ?? ''} />
+          <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-3">
             <label htmlFor="file-upload" className="font-bold">{labels.choose}</label>
-            {/* SDK-083 re-verified KEEP NATIVE: starter ships a live no-JS multipart endpoint (files/actions POST) and submit reads the carrier via namedItem('file'); the FileInput trigger is inert pre-hydration, so migrating would kill no-JS upload. Frontend SDK-055.2 migrated in its JS-only server-fn context. */}
             <ShadcnInput id="file-upload" name="file" type="file" required className="w-full max-w-lg" disabled={busy} />
             {busy ? (
               <>

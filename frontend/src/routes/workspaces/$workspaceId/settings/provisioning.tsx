@@ -2,14 +2,14 @@ import { Alert } from '../../../../components/ui/alert'
 import { Checkbox } from '../../../../components/ui/checkbox'
 import { Button } from '../../../../components/ui/button'
 import { Input } from '../../../../components/ui/input'
-import { SelectField, busyFormOptions, CsrfHidden, showProblem, submitMutation, useAppForm } from '../../../../lib/app-form'
+import { SelectField, busyFormOptions, showProblem, submitMutation, useAppForm } from '../../../../lib/app-form'
 import { parseRouteId } from '../../../../lib/route-id'
 import { useSelector } from '@tanstack/react-form'
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { RoutePending, InvalidIdScreen } from '../../../../lib/route-boundaries'
 import { throwSignedOut } from '../../../../lib/auth-redirects'
-import { createLabels, withCommonLabels, useLabels } from '../../../../lib/locale'
+import { withCommonLabels, useLabels } from '../../../../lib/locale'
 import { useSuspenseQuery, useQueryClient } from '@tanstack/react-query'
 import {
   createProvisioningCredential,
@@ -20,8 +20,6 @@ import {
 import { PageHeader } from '../../../../components/PageHeader'
 import { panelVariants } from '../../../../components/ui/panel'
 import { headingSectionClass, pageStackClass, textLinkClass } from '../../../../lib/table-classes'
-import { handleProvisioningForm } from '../../../../server/provisioning-form'
-
 
 // Legacy SCIM strings, kept word for word in both locales.
 const LABELS = withCommonLabels({
@@ -86,7 +84,6 @@ const LABELS = withCommonLabels({
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/provisioning')({
   head: () => ({ meta: [{ title: 'SCIM provisioning' }] }),
-  server: { handlers: { POST: ({ request, params }) => handleProvisioningForm(request, params.workspaceId) } },
   loader: async ({ params, context }) => {
     const workspaceId = parseRouteId(params.workspaceId)
     const returnTo = `/workspaces/${encodeURIComponent(params.workspaceId)}/settings/provisioning`
@@ -279,13 +276,9 @@ function WorkspaceProvisioningContent({ routeWorkspaceId }: { routeWorkspaceId: 
           ) : (
             <form
               className="mt-4 flex flex-col gap-4"
-              method="post"
-              action={`/workspaces/${workspaceId}/settings/provisioning`}
               onSubmit={(event) => { event.preventDefault(); void roleForm.handleSubmit() }}
               aria-busy={savingRole}
             ><roleForm.AppForm>
-              <CsrfHidden token={csrf} />
-              <input type="hidden" name="operation" value="default-role" />
               <div>
                 <label htmlFor="scim-default-role" className="mt-1 block font-medium">{labels.defaultRole}</label>
                 <p id="scim-default-role-scroll" className="mt-1 text-sm text-muted-foreground">{labels.defaultRoleScroll}</p>
@@ -336,9 +329,7 @@ function WorkspaceProvisioningContent({ routeWorkspaceId }: { routeWorkspaceId: 
               </div>
             </>
           ) : null}
-          <form method="post" action={`/workspaces/${workspaceId}/settings/provisioning`} className="mt-4" onSubmit={(event) => { event.preventDefault(); void onCreate() }}>
-            <CsrfHidden token={csrf} />
-            <input type="hidden" name="operation" value="create" />
+          <form className="mt-4" onSubmit={(event) => { event.preventDefault(); void onCreate() }}>
             <Button type="submit" className="min-h-11" disabled={busy !== null}>
               {labels.create}
             </Button>
@@ -350,9 +341,7 @@ function WorkspaceProvisioningContent({ routeWorkspaceId }: { routeWorkspaceId: 
         <div className="flex flex-col gap-2 p-6 sm:p-8">
           <h2 id="scim-revoke-heading" className={headingSectionClass}>{labels.revokeTitle}</h2>
           <p className="mt-2">{labels.revokeDescription}</p>
-          <form method="post" action={`/workspaces/${workspaceId}/settings/provisioning`} className="mt-4 flex flex-wrap items-center gap-4" onSubmit={(event) => { event.preventDefault(); void onRevoke() }}>
-            <CsrfHidden token={csrf} />
-            <input type="hidden" name="operation" value="revoke" />
+          <form className="mt-4 flex flex-wrap items-center gap-4" onSubmit={(event) => { event.preventDefault(); void onRevoke() }}>
             <label className="flex min-h-11 items-center gap-2">
               <Checkbox
                 name="confirm" required

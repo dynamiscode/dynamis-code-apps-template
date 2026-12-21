@@ -174,7 +174,7 @@ function InvitationContinuationPage() {
             </Alert>
           ) : null}
 
-          <form className="mt-4" method="post" onSubmit={onSubmit} aria-busy={submitting}>
+          <form className="mt-4" onSubmit={onSubmit} aria-busy={submitting}>
             <Button type="submit" disabled={submitting || !csrf} className="min-h-11 w-full">
               {submitting ? '…' : labels.accept}
             </Button>

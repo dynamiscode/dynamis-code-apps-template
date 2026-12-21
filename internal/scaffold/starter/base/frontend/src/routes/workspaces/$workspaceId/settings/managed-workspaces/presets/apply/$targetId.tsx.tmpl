@@ -9,8 +9,6 @@ import type { FormEvent } from 'react'
 import { createFileRoute, getRouteApi } from '@tanstack/react-router'
 import type { ManagementPresetControls, PresetPreviewResult } from '../../../../../../../server/private-ui-types'
 import { applyPreset, loadPresetApply, previewPresetApply } from '../../../../../../../server/workspace-preset-apply'
-import { handleNativePresetApply } from '../../../../../../../server/preset-apply-native'
-
 type Locale = 'en' | 'es'
 type Action = '' | 'set' | 'reset'
 type LimitName = 'descendants' | 'memberships' | 'clients' | 'retainedBytes'
@@ -174,7 +172,6 @@ const LABELS: Record<Locale, Labels> = {
 const rootApi = getRouteApi('__root__')
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/managed-workspaces/presets/apply/$targetId')({
-  server: { handlers: { POST: ({ request, params }) => handleNativePresetApply(request, params.workspaceId, params.targetId) } },
   loader: ({ params }) => {
     const workspaceId = Number(params.workspaceId)
     const targetId = Number(params.targetId)

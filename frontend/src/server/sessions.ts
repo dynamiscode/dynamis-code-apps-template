@@ -2,7 +2,7 @@ import { createServerFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
 
 import type { AccountSessionsContext, MutationOutcome, Problem, RevokeSessionResult, SignedOutOnlyView } from './private-ui-types'
-import { loadAuthedGet, mutateAuthed } from './private-ui'
+import { fetchAuthed, loadAuthedGet, mutateAuthed } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
@@ -58,4 +58,26 @@ export const revokeSession = createServerFn({ method: 'POST' }).middleware([sess
     // Revoking the current session ends this local session too.
     if (outcome.result?.currentSessionRevoked) clearSessionCookies()
     return outcome
+  })
+
+export type SignOutOutcome = { ok: boolean }
+
+export const signOutCurrentSession = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
+  .validator((input: { csrf: string }) => input)
+  .handler(async ({ data, context }): Promise<SignOutOutcome> => {
+    const sessionResponse = await fetchAuthed(context, { path: '/_internal/ui/v1/session', method: 'GET' }).catch(() => undefined)
+    if (sessionResponse?.status === 401) { clearSessionCookies(); return { ok: true } }
+    if (!sessionResponse?.ok) return { ok: false }
+    const current = await sessionResponse.json().catch(() => null) as { sessionId?: unknown } | null
+    if (typeof current?.sessionId !== 'string' || !current.sessionId) return { ok: false }
+    const outcome = await mutateAuthed<RevokeSessionResult>(
+      context,
+      { path: `/_internal/ui/v1/account/sessions/${encodeURIComponent(current.sessionId)}/revoke`, csrf: data.csrf },
+      { onUnauthorized: () => clearSessionCookies() },
+    ).catch(() => null)
+    if (outcome && (outcome.status >= 200 && outcome.status < 300 || outcome.status === 401)) {
+      clearSessionCookies()
+      return { ok: true }
+    }
+    return { ok: false }
   })

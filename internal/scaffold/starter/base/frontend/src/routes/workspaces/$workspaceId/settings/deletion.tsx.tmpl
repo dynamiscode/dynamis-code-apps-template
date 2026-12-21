@@ -5,13 +5,7 @@ import { Input as ShadcnInput } from '../../../../components/ui/input'
 import { buttonVariants } from '../../../../components/ui/button'
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
-import {
-  cancelWorkspaceDeletion,
-  deleteWorkspace,
-  handleWorkspaceDeletionNative,
-  loadWorkspaceDeletion,
-  scheduleWorkspaceDeletion,
-} from '../../../../server/workspace-deletion'
+import { cancelWorkspaceDeletion, deleteWorkspace, loadWorkspaceDeletion, scheduleWorkspaceDeletion } from '../../../../server/workspace-deletion'
 import type { WorkspaceDeletionControl, WorkspaceDeletionPreview } from '../../../../server/private-ui-types'
 
 type Locale = 'en' | 'es'
@@ -82,7 +76,6 @@ const rootApi = getRouteApi('__root__')
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/deletion')({
   head: () => ({ meta: [{ title: 'Delete workspace' }] }),
-  server: { handlers: { POST: ({ request, params }) => handleWorkspaceDeletionNative(request, params.workspaceId) } },
   loader: ({ params }) => {
     const workspaceId = Number(params.workspaceId)
     const returnTo = `/workspaces/${encodeURIComponent(params.workspaceId)}/settings/deletion`
@@ -369,16 +362,11 @@ function DeletionPreview(props: DeletionPreviewProps) {
             <time dateTime={preview.scheduledAt}>{formatTime(locale, preview.scheduledAt)}</time>
           </p>
           <form
-            method="post"
-            action={props.page}
             onSubmit={(event) => {
               event.preventDefault()
               props.onCancelScheduled()
             }}
           >
-            <input type="hidden" name="csrf" value={props.csrf} />
-            <input type="hidden" name="locale" value={locale} />
-            <input type="hidden" name="operation" value="cancel-scheduled" />
             <button
               type="submit"
               className={buttonVariants({ variant: 'outline', className: 'min-h-11 self-start' })}
@@ -392,8 +380,6 @@ function DeletionPreview(props: DeletionPreviewProps) {
 
       <form
         className="mt-6 flex flex-col gap-4"
-        method="post"
-        action={props.page}
         onSubmit={(event) => {
           event.preventDefault()
           const submitter = (event.nativeEvent as SubmitEvent).submitter
@@ -401,8 +387,6 @@ function DeletionPreview(props: DeletionPreviewProps) {
           else props.onDelete()
         }}
       >
-        <input type="hidden" name="csrf" value={props.csrf} />
-        <input type="hidden" name="locale" value={locale} />
         <input type="hidden" name="consequenceToken" value={preview.consequenceToken} />
         <label className="flex min-w-0 items-start gap-2">
           <Checkbox

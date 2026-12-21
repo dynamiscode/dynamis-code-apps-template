@@ -1,6 +1,7 @@
 import { beforeEach, expect, mock, test } from 'bun:test'
 
-const requests = []
+const gets = []
+const mutations = []
 let postOutcome = 201
 let previewOutcome = 200
 let denySupplier = false
@@ -20,20 +21,16 @@ let purchase = { ...basePurchase }
 let credits = []
 let card = { ...baseCard }
 let previewResponse = { ...preview }
-mock.module('@tanstack/react-start', () => ({ createServerOnlyFn: handler => handler }))
-mock.module('@tanstack/react-start/server', () => ({ getCookies: () => ({ session: 'session', csrf: 'token' }) }))
+mock.module('@tanstack/react-start', () => ({
+  createServerOnlyFn: handler => handler,
+  createServerFn: () => ({ middleware() { return this }, validator() { return this }, handler(fn) { return fn } }),
+}))
+mock.module('./middleware', () => ({ sessionMiddleware: {} }))
+mock.module('./session', () => ({ clearSessionCookies: () => {} }))
 mock.module('./private-ui', () => ({
   publicOrigin: 'https://example.test', sessionCookieName: 'session', csrfCookieName: 'csrf',
   fetchAuthed: async (_context, request) => {
-    requests.push(request)
-    if (request.method === 'POST' && request.path.endsWith('/credits/preview')) {
-      if (previewOutcome === 'network') throw new Error('connection lost')
-      return previewOutcome === 200 ? Response.json(previewResponse) : Response.json({}, { status: previewOutcome })
-    }
-    if (request.method === 'POST' && request.path.endsWith('/credits')) {
-      if (postOutcome === 'network') throw new Error('connection lost')
-      return postOutcome === 201 ? Response.json({ id: 'credit-1', status: 'applied' }) : Response.json({}, { status: postOutcome })
-    }
+    gets.push(request)
     if (request.path.endsWith('/finance/cards/card-1')) return Response.json({ card, canPay })
     if (request.path.endsWith('/finance/suppliers/supplier-1')) {
       return denySupplier ? Response.json({}, { status: 403 }) : Response.json({ supplier: { name: 'Office supplier' } })
@@ -43,19 +40,30 @@ mock.module('./private-ui', () => ({
       canCredit: true, cardPurchases: [purchase], cardCredits: credits,
     })
   },
+  mutateAuthed: async (_context, input) => {
+    mutations.push(input)
+    if (input.path.endsWith('/credits/preview')) {
+      if (previewOutcome === 'network') throw new Error('connection lost')
+      return previewOutcome === 200 ? { status: 200, result: previewResponse, problem: null } : { status: previewOutcome, result: null, problem: {} }
+    }
+    if (input.path.endsWith('/credits')) {
+      if (postOutcome === 'network') throw new Error('connection lost')
+      return postOutcome === 201 ? { status: 201, result: { id: 'credit-1', status: 'applied' }, problem: null } : { status: postOutcome, result: null, problem: {} }
+    }
+    return { status: 404, result: null, problem: null }
+  },
 }))
-const { handleCardPurchaseCreditForm } = await import('./finance-card-credit')
+const { startCardCredit, previewCardCredit, saveCardCredit } = await import('./finance-card-credit')
+const context = { session: 'session', csrfCookie: 'token', origin: 'https://example.test', requestId: 'request-1' }
 const draft = {
-  csrf: 'token', locale: 'en', kind: 'cardPurchaseCredit', purchaseId: 'purchase-1', operationKey: 'operation-1',
+  purchaseId: 'purchase-1', operationKey: 'operation-1',
   amount: '15.00', reference: 'CN-1', effectiveOn: '2026-12-10', reason: 'Historical credit',
 }
-const submit = fields => handleCardPurchaseCreditForm(new Request('https://example.test/workspaces/1/finance/payables/bill-1?positionAsOf=2026-12-01', {
-  method: 'POST', headers: { origin: 'https://example.test' }, body: new URLSearchParams(fields),
-}), '1', 'bill-1')
-const hiddenFields = html => Object.fromEntries([...html.matchAll(/<input type="hidden" name="([^"]+)" value="([^"]*)">/g)].map(([, name, value]) => [name, value]))
+const row = (rows, label) => rows.find(([name]) => name === label)?.[1]
 
 beforeEach(() => {
-  requests.length = 0
+  gets.length = 0
+  mutations.length = 0
   postOutcome = 201
   previewOutcome = 200
   denySupplier = false
@@ -69,120 +77,99 @@ beforeEach(() => {
 test('starts from the original purchase with prior credits, remaining amount and position context', async () => {
   credits = [{ id: 'credit-0', cardId: 'card-1', purchaseId: 'purchase-1', payableId: 'bill-1', supplierId: 'supplier-1', amount: '5.00', amountMinor: '500', currency: 'USD', effectiveOn: '2021-02-02', reference: 'CN-0', reason: 'Prior', status: 'applied', createdAt: '2026-12-11T00:00:00Z' }]
   purchase = { ...purchase, creditableMinor: '5500', creditable: '55.00', hasCredits: true }
-  const response = await submit({ csrf: 'token', locale: 'en', kind: 'cardPurchaseCredit', purchaseId: 'purchase-1', step: 'start' })
-  const html = await response.text()
-  expect(response.status).toBe(200)
-  expect(html).toContain('Record supplier credit')
-  expect(html).toContain('Original purchase')
-  expect(html).toContain('60.00 USD')
-  expect(html).toContain('CN-0')
-  expect(html).toContain('55.00 USD')
-  expect(html).toContain('name="amount"')
-  expect(html).toContain('name="reference"')
-  expect(html).toContain('name="effectiveOn"')
-  expect(html).toContain('name="reason"')
-  expect(html).toContain('/workspaces/1/finance/payables/bill-1?positionAsOf=2026-12-01')
-  expect(hiddenFields(html).operationKey).toBeTruthy()
-  expect(requests.every(request => request.method === 'GET')).toBe(true)
+  const result = await startCardCredit({ context, data: { workspaceId: 1, payableId: 'bill-1', purchaseId: 'purchase-1', locale: 'en' } })
+  expect(result.status).toBe('ok')
+  expect(result.data.canSubmit).toBe(true)
+  expect(result.data.operationKey).toBeTruthy()
+  expect(row(result.data.rows, 'Original purchase')).toContain('60.00 USD')
+  expect(row(result.data.rows, 'Prior credits')).toContain('CN-0')
+  expect(row(result.data.rows, 'Remaining creditable amount')).toBe('55.00 USD')
+  expect(mutations).toHaveLength(0)
+  expect(gets.every(request => request.method === 'GET')).toBe(true)
 })
 
-test('reviews exact card debt and expense effects, then confirms and preserves position context', async () => {
-  const review = await submit({ ...draft, step: 'review' })
-  const html = await review.text()
-  expect(review.status).toBe(200)
-  expect(html).toContain('Review before confirming')
-  expect(html).toContain('Office supplier')
-  expect(html).toContain('Business card')
-  expect(html).toContain('70.00 USD')
-  expect(html).toContain('55.00 USD')
-  expect(html).toContain('15.00 USD')
-  expect(html).toContain('reduces card debt and recognized supplier expense')
-  expect(html).toContain('Bank cash is unchanged')
-  const reviewed = hiddenFields(html)
-  expect(reviewed.expectedCreditableMinor).toBe('6000')
-  expect(reviewed.expectedCardRevision).toBe('2')
-  expect(requests.filter(request => request.method === 'POST').map(request => request.path)).toEqual(['/_internal/ui/v1/workspaces/1/finance/payables/bill-1/card-purchases/purchase-1/credits/preview'])
-  const saved = await submit({ ...reviewed, step: 'confirm' })
-  expect(saved.status).toBe(303)
-  expect(saved.headers.get('location')).toBe('/workspaces/1/finance/payables/bill-1?positionAsOf=2026-12-01&saved=credit')
-  const sent = requests.at(-1)
+test('reviews exact card debt and expense effects, then confirms with preconditions', async () => {
+  const reviewed = await previewCardCredit({ context, data: { workspaceId: 1, payableId: 'bill-1', csrf: 'token', locale: 'en', draft } })
+  expect(reviewed.status).toBe('review')
+  expect(row(reviewed.review.rows, 'Supplier')).toBe('Office supplier')
+  expect(row(reviewed.review.rows, 'Card')).toBe('Business card · USD')
+  expect(row(reviewed.review.rows, 'Card liability before')).toBe('70.00 USD')
+  expect(row(reviewed.review.rows, 'Card liability after')).toBe('55.00 USD')
+  expect(row(reviewed.review.rows, 'Recognized expense reduction')).toBe('15.00 USD')
+  expect(reviewed.review.explanation).toContain('reduces card debt and recognized supplier expense')
+  expect(reviewed.review.explanation).toContain('Bank cash is unchanged')
+  expect(reviewed.review.preconditions).toEqual({ expectedCreditableMinor: '6000', expectedCardRevision: 2 })
+  expect(reviewed.operationKey).toBe('operation-1')
+  expect(mutations.map(request => request.path)).toEqual(['/_internal/ui/v1/workspaces/1/finance/payables/bill-1/card-purchases/purchase-1/credits/preview'])
+  const saved = await saveCardCredit({ context, data: { workspaceId: 1, payableId: 'bill-1', csrf: 'token', locale: 'en', draft, preconditions: reviewed.review.preconditions } })
+  expect(saved).toEqual({ status: 'saved', id: 'credit-1' })
+  const sent = mutations.at(-1)
   expect(sent.path).toBe('/_internal/ui/v1/workspaces/1/finance/payables/bill-1/card-purchases/purchase-1/credits')
-  expect(JSON.parse(sent.body)).toEqual({ amount: '15.00', effectiveOn: '2026-12-10', reference: 'CN-1', reason: 'Historical credit', operationKey: 'operation-1', expectedCreditableMinor: '6000', expectedCardRevision: 2 })
+  expect(sent.body).toEqual({ amount: '15.00', effectiveOn: '2026-12-10', reference: 'CN-1', reason: 'Historical credit', operationKey: 'operation-1', expectedCreditableMinor: '6000', expectedCardRevision: 2 })
 })
 
 test('shows pending review without claiming a card or expense change', async () => {
   previewResponse = { ...preview, status: 'pending_review', cardAfter: '70.00', cardAfterMinor: '7000', expenseReduction: '0.00', expenseReductionMinor: '0' }
-  const response = await submit({ ...draft, step: 'review' })
-  const html = await response.text()
-  expect(response.status).toBe(200)
-  expect(html).toContain('held pending review')
-  expect(html).toContain('unchanged until review')
-  expect(html).toContain('Pending review')
+  const result = await previewCardCredit({ context, data: { workspaceId: 1, payableId: 'bill-1', csrf: 'token', locale: 'en', draft } })
+  expect(result.status).toBe('review')
+  expect(result.review.explanation).toContain('held pending review')
+  expect(result.review.explanation).toContain('unchanged until review')
+  expect(row(result.review.rows, 'Status')).toBe('Pending review')
 })
 
-test('invalid and stale reviews preserve the draft without allowing confirmation', async () => {
-  const early = await submit({ ...draft, effectiveOn: '2021-01-31', step: 'review' })
-  const earlyHTML = await early.text()
-  expect(early.status).toBe(422)
-  expect(earlyHTML).toContain('on or after the purchase and card opening dates')
-  expect(earlyHTML).toContain('value="15.00"')
-  expect(earlyHTML).toContain('value="CN-1"')
-  expect(earlyHTML).not.toContain('value="confirm"')
-  expect(requests.filter(request => request.method === 'POST')).toHaveLength(0)
+test('invalid and stale reviews return errors without a review or save', async () => {
+  const early = await previewCardCredit({ context, data: { workspaceId: 1, payableId: 'bill-1', csrf: 'token', locale: 'en', draft: { ...draft, effectiveOn: '2021-01-31' } } })
+  expect(early.status).toBe('error')
+  expect(early.statusCode).toBe(422)
+  expect(early.message).toContain('on or after the purchase and card opening dates')
+  expect(mutations.filter(request => request.path.endsWith('/credits/preview'))).toHaveLength(0)
   previewOutcome = 409
-  const stale = await submit({ ...draft, step: 'review' })
-  const staleHTML = await stale.text()
-  expect(stale.status).toBe(409)
-  expect(staleHTML).toContain('Review current values and your draft')
-  expect(staleHTML).toContain('value="15.00"')
-  expect(staleHTML).toContain('value="CN-1"')
-  expect(staleHTML).not.toContain('value="confirm"')
+  const stale = await previewCardCredit({ context, data: { workspaceId: 1, payableId: 'bill-1', csrf: 'token', locale: 'en', draft } })
+  expect(stale.status).toBe('error')
+  expect(stale.statusCode).toBe(409)
+  expect(stale.message).toContain('Review current values and your draft')
 })
 
-test('denied supplier retains the draft and reveals no authorized financial context', async () => {
+test('denied supplier returns an error without authorized financial context', async () => {
   denySupplier = true
-  const response = await submit({ ...draft, step: 'review' })
-  const html = await response.text()
-  expect(response.status).toBe(403)
-  expect(html).toContain('Supplier unavailable. Your draft is retained.')
-  expect(html).toContain('value="15.00"')
-  expect(html).toContain('value="CN-1"')
-  expect(html).not.toContain('Office supplier')
-  expect(html).not.toContain('Business card')
-  expect(html).not.toContain('60.00 USD')
+  const result = await previewCardCredit({ context, data: { workspaceId: 1, payableId: 'bill-1', csrf: 'token', locale: 'en', draft } })
+  expect(result.status).toBe('error')
+  expect(result.statusCode).toBe(403)
+  expect(result.message).toBe('Supplier unavailable. Your draft is retained.')
+  expect(JSON.stringify(result)).not.toContain('Office supplier')
+  expect(JSON.stringify(result)).not.toContain('Business card')
+  expect(JSON.stringify(result)).not.toContain('60.00 USD')
 })
 
 test('missing card update permission and fully credited purchases stop the start state', async () => {
   canPay = false
-  const denied = await submit({ csrf: 'token', locale: 'en', kind: 'cardPurchaseCredit', purchaseId: 'purchase-1', step: 'start' })
-  expect(denied.status).toBe(403)
-  expect(await denied.text()).toContain('cannot record a credit for this card')
+  const denied = await startCardCredit({ context, data: { workspaceId: 1, payableId: 'bill-1', purchaseId: 'purchase-1', locale: 'en' } })
+  expect(denied.status).toBe('error')
+  expect(denied.statusCode).toBe(403)
+  expect(denied.message).toContain('cannot record a credit for this card')
   canPay = true
   purchase = { ...purchase, creditableMinor: '0', creditable: '0.00', hasCredits: true }
-  const complete = await submit({ csrf: 'token', locale: 'en', kind: 'cardPurchaseCredit', purchaseId: 'purchase-1', step: 'start' })
-  const completeHTML = await complete.text()
-  expect(complete.status).toBe(409)
-  expect(completeHTML).toContain('fully credited')
-  expect(completeHTML).not.toContain('name="amount"')
+  const complete = await startCardCredit({ context, data: { workspaceId: 1, payableId: 'bill-1', purchaseId: 'purchase-1', locale: 'en' } })
+  expect(complete.status).toBe('error')
+  expect(complete.statusCode).toBe(409)
+  expect(complete.message).toContain('fully credited')
 })
 
-test('conflicting confirmation preserves the draft and unknown outcomes retry the identical request', async () => {
+test('conflicting confirmation returns the conflict and unknown outcomes retry the identical request', async () => {
+  const preconditions = { expectedCreditableMinor: '6000', expectedCardRevision: 2 }
   postOutcome = 409
-  const conflict = await submit({ ...draft, expectedCreditableMinor: '6000', expectedCardRevision: '2', step: 'confirm' })
-  const conflictHTML = await conflict.text()
-  expect(conflict.status).toBe(409)
-  expect(conflictHTML).toContain('value="15.00"')
-  expect(conflictHTML).toContain('value="CN-1"')
-  expect(conflictHTML).toContain('value="review"')
+  const conflict = await saveCardCredit({ context, data: { workspaceId: 1, payableId: 'bill-1', csrf: 'token', locale: 'en', draft, preconditions } })
+  expect(conflict.status).toBe('error')
+  expect(conflict.statusCode).toBe(409)
+  expect(conflict.message).toContain('Review current values and your draft')
   postOutcome = 503
-  const unknown = await submit({ ...draft, expectedCreditableMinor: '6000', expectedCardRevision: '2', step: 'confirm' })
-  const unknownHTML = await unknown.text()
-  expect(unknown.status).toBe(502)
-  expect(unknownHTML).toContain('result is unknown')
-  expect(unknownHTML).toContain('value="confirm"')
-  const original = requests.at(-1)
+  const unknown = await saveCardCredit({ context, data: { workspaceId: 1, payableId: 'bill-1', csrf: 'token', locale: 'en', draft, preconditions } })
+  expect(unknown.status).toBe('unknown')
+  expect(unknown.statusCode).toBe(502)
+  expect(unknown.message).toContain('result is unknown')
+  const original = mutations.at(-1)
   postOutcome = 201
-  const retried = await submit({ ...hiddenFields(unknownHTML), step: 'confirm' })
-  expect(retried.status).toBe(303)
-  expect(requests.at(-1)).toEqual(original)
+  const retried = await saveCardCredit({ context, data: { workspaceId: 1, payableId: 'bill-1', csrf: 'token', locale: 'en', draft, preconditions } })
+  expect(retried).toEqual({ status: 'saved', id: 'credit-1' })
+  expect(mutations.at(-1)).toEqual(original)
 })

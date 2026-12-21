@@ -1,61 +1,166 @@
-import { createServerOnlyFn } from '@tanstack/react-start'
-import { getCookies } from '@tanstack/react-start/server'
-import { csrfCookieName, fetchAuthed, sessionCookieName } from './private-ui'
-import { SECURITY_HEADERS, checkOrigin, escapeHTML, getShellOrNull, hiddenField, parseWorkspaceParam, requireSessionRedirect } from './native-form'
-import { providerPath, type ProviderCollections } from './finance-provider-collections'
+import { createServerFn } from '@tanstack/react-start'
+import { sessionMiddleware } from './middleware'
+import { clearSessionCookies } from './session'
+import { fetchAuthed, publicOrigin } from './private-ui'
+import type { PrivateUIContext } from './private-ui'
+import { providerPath, type ProviderCollection, type ProviderCollections } from './finance-provider-collections'
 
-export const handleProviderRefundForm = createServerOnlyFn(async (request: Request, workspace: string, receivable: string): Promise<Response> => {
- const workspaceId = parseWorkspaceParam(workspace,{safe:true})
- const url = new URL(request.url); const context = new URLSearchParams()
- for (const key of ['asOf','clientId','engagementId','status','page','positionAsOf','collectionAfter','closingAccount','closingPeriod','closingStart','closingEnd']) { const v=url.searchParams.get(key); if(v) context.set(key,v) }
- const pathname=`/workspaces/${encodeURIComponent(workspace)}/finance/receivables/${encodeURIComponent(receivable)}`
- const path=`${pathname}${context.size?`?${context}`:''}`; const headers={...SECURITY_HEADERS,'Cache-Control':'private, no-store'}
- const cookies=getCookies(); const session=cookies[sessionCookieName]; const signedOut=requireSessionRedirect({session,returnTo:path,headers}); if(signedOut)return signedOut
- if(workspaceId===null||!checkOrigin(request))return new Response('Request denied.',{status:403,headers})
- let form:FormData; try { form=await request.formData() } catch { return new Response('Invalid request.',{status:400,headers}) }
- const value=(key:string)=>{const v=form.get(key);return typeof v==='string'?v:''}; const csrf=value('csrf')
- if(!csrf||csrf!==cookies[csrfCookieName])return new Response('Request denied.',{status:403,headers})
- const es=value('locale')==='es'; const t=(en:string,spanish:string)=>es?spanish:en
- const auth={session,origin:request.headers.get('origin')??undefined,requestId:request.headers.get('x-request-id')??undefined}
- const collectionId=value('collectionId'); const endpoint=`${providerPath(workspaceId)}/${encodeURIComponent(collectionId)}/refunds`
- const fields=['amount','effectiveOn','reference','reason','accountId']; const labels:Record<string,string>={amount:t('Refund amount','Importe del reembolso'),effectiveOn:t('Effective date','Fecha efectiva'),reference:t('Unique reversal reference','Referencia única de reversión'),reason:t('Reason for a past date','Motivo para fecha pasada'),accountId:t('Bank account ID','ID de cuenta bancaria')}
- const controls=['csrf','locale','operationKey','collectionId'].map(k=>hiddenField(k,value(k))).join('')+hiddenField('providerAction','refund')
- const page=async(title:string,content:string,status:number)=>{const shell=await getShellOrNull(auth,workspaceId);const theme=shell?.user.theme==='light'?'brand-light':shell?.user.theme==='dark'?'brand-dark':'brand';return new Response(`<!doctype html><html lang="${es?'es':'en'}" data-theme="${theme}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHTML(title)}</title><link rel="stylesheet" href="/workspaces/${workspaceId}/engagements/actions/recovery-style"></head><body class="min-h-screen bg-background text-foreground"><main class="mx-auto flex w-full max-w-2xl flex-col gap-6 p-4"><h1 class="text-2xl font-semibold">${escapeHTML(title)}</h1>${content}<p><a href="${escapeHTML(path)}">${t('Return to receivable history','Volver al historial de la cuenta por cobrar')}</a></p></main></body></html>`,{status,headers:{...headers,'Content-Security-Policy':"default-src 'none'; style-src 'self'; font-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"}})}
- const edit=(settled:boolean,message='',status=200,summary='',defaultAccount='',errors:Record<string,string>={})=>page(t('Record collection refund','Registrar reembolso del cobro'),`${message?`<p role="alert" tabindex="-1" autofocus>${escapeHTML(message)}</p>`:''}${Object.keys(errors).length?`<div id="refund-errors" role="alert" tabindex="-1"><h2>${t('Correct the following errors','Corrige los siguientes errores')}</h2><ul>${Object.entries(errors).map(([k,error])=>`<li><a href="#refund-${k}">${escapeHTML(labels[k])}: ${escapeHTML(error)}</a></li>`).join('')}</ul></div>`:''}${summary}<p>${t('This records a refund already made. It does not contact the provider or initiate a refund.','Esto registra un reembolso ya realizado. No contacta al proveedor ni inicia un reembolso.')}</p>${settled?`<p><a href="/workspaces/${encodeURIComponent(workspace)}/finance/accounts" target="_blank" rel="noreferrer">${t('Find a bank account','Buscar una cuenta bancaria')}</a></p>`:''}<form method="post" action="${escapeHTML(path)}" class="space-y-4" novalidate>${controls}${!settled&&value('accountId')?hiddenField('accountId',value('accountId')):''}${fields.filter(k=>settled||k!=='accountId').map(k=>`<div><label class="block space-y-1" for="refund-${k}">${escapeHTML(labels[k])}</label><input id="refund-${k}" class="min-h-10 w-full rounded border border-input bg-background p-2" name="${k}" value="${escapeHTML(value(k)||(k==='accountId'?defaultAccount:''))}" ${k==='effectiveOn'?'type="date"':''} ${k==='amount'?'inputmode="decimal"':''} ${k==='reason'?'':'required'} ${errors[k]?`aria-invalid="true" aria-describedby="refund-${k}-error" ${Object.keys(errors)[0]===k?"autofocus":""}`:''}>${errors[k]?`<p id="refund-${k}-error">${escapeHTML(errors[k])}</p>`:''}</div>`).join('')}<button class="min-h-10 rounded bg-primary px-4 py-2 text-primary-foreground" name="refundStep" value="review">${t('Review refund','Revisar reembolso')}</button></form>`,status)
- if(!/^[1-9]\d{0,18}$/.test(collectionId))return page(t('Refund unavailable','Reembolso no disponible'),`<p role="alert">${t('Choose a valid collection.','Selecciona un cobro válido.')}</p>`,400)
- let collectionData:ProviderCollections; let refunds:{remaining:string;refunds:{amount:string;effectiveOn:string;reference:string;accountId:string;movementId:string}[]}
- try { const [c,r]=await Promise.all([fetchAuthed(auth,{path:`${providerPath(workspaceId,receivable)}?${new URLSearchParams({after:String(BigInt(collectionId)-1n)})}`,method:'GET'}),fetchAuthed(auth,{path:endpoint,method:'GET'})]); if(!c.ok||!r.ok){const status=!c.ok?c.status:r.status;return edit(false,status===409?t('Collection or refund history is unavailable and may require reconciliation. Your draft is preserved.','El cobro o el historial de reembolsos no está disponible y puede requerir conciliación. Se conserva tu borrador.'):t('Collection or refund history is unavailable. Your draft is preserved.','El cobro o el historial de reembolsos no está disponible. Se conserva tu borrador.'),status)} collectionData=await c.json();refunds=await r.json() } catch { return edit(false,t('Could not load collection history. Your draft is preserved.','No se pudo cargar el historial del cobro. Se conserva tu borrador.'),502) }
- const collection=collectionData.collections.find(c=>c.id===collectionId&&c.receivableId===receivable)
- if(!collection)return edit(false,t('The collection is unavailable. Your draft is preserved.','El cobro no está disponible. Se conserva tu borrador.'),409)
- let settlement:{fee:string;accountId:string;settledOn:string;reconciliationRequired:boolean}|null=null
- if(collection.settlementId){try{const r=await fetchAuthed(auth,{path:`/_internal/ui/v1/workspaces/${workspaceId}/finance/provider-settlements/${encodeURIComponent(collection.settlementId)}`,method:'GET'});if(!r.ok)return edit(true,t('Settlement is unavailable.','La liquidación no está disponible.'),409);settlement=await r.json();if(settlement?.reconciliationRequired)return edit(true,t('The settlement requires reconciliation.','La liquidación requiere conciliación.'),409)}catch{return edit(true,t('Settlement is unavailable.','La liquidación no está disponible.'),502)}}
- const original=`<h2>${t('Original collection','Cobro original')}</h2><p>${escapeHTML(collection.amount)} · ${escapeHTML(collection.collectedOn)} · ${escapeHTML(collection.provider)} · ${escapeHTML(collection.providerReference)}</p>${settlement?`<p>${t('Settlement date','Fecha de liquidación')}: ${escapeHTML(settlement.settledOn)} · ${t('Original fees','Comisiones originales')}: ${escapeHTML(settlement.fee)} · <a href="/workspaces/${encodeURIComponent(workspace)}/finance/settlements/${encodeURIComponent(collection.settlementId ?? '')}">${t('View settlement','Ver liquidación')}</a></p>`:''}<h2>${t('Previous refunds','Reembolsos anteriores')}</h2>${refunds.refunds.length?`<ul>${refunds.refunds.map(r=>`<li>${escapeHTML(r.amount)} · ${escapeHTML(r.effectiveOn)} · ${escapeHTML(r.reference)} ${r.movementId?`<a href="/workspaces/${encodeURIComponent(workspace)}/finance/accounts/${encodeURIComponent(r.accountId)}#movement-${encodeURIComponent(r.movementId)}">${t('Bank movement','Movimiento bancario')}</a>`:''}</li>`).join('')}</ul>`:`<p>${t('No refunds recorded.','No hay reembolsos registrados.')}</p>`}`
- if(!collectionData.canRefund||collection.reconciliationRequired)return page(t('Collection refund history','Historial de reembolsos del cobro'),`${original}<p role="status">${collection.reconciliationRequired?t('Reconciliation is required before recording a refund.','Se requiere conciliación antes de registrar un reembolso.'):t('You cannot record refunds.','No tienes permiso para registrar reembolsos.')}</p>${value('refundStep')!=='start'?`<h2>${t('Your draft','Tu borrador')}</h2><dl>${fields.map(k=>`<dt>${escapeHTML(labels[k])}</dt><dd>${escapeHTML(value(k)||'—')}</dd>`).join('')}</dl>`:''}`,200)
- if(value('refundStep')==='start'||value('refundStep')==='edit')return edit(Boolean(settlement),'',200,`${original}<p>${t('Remaining refundable amount','Importe reembolsable restante')}: ${escapeHTML(refunds.remaining)}</p>`,settlement?.accountId)
- const submittedFields=['amount','currency','effectiveOn','reference','reason','accountId','expectedRevision','operationKey']
- const submittedDetails=fields.map(k=>`<dt>${escapeHTML(labels[k])}</dt><dd>${escapeHTML(value(k)||'—')}</dd>`).join('')
- const submittedControls=controls+submittedFields.filter(k=>k!=='operationKey').map(k=>hiddenField(k,value(k))).join('')
- if(value('refundStep')==='recover')return page(t('Review the same refund submission','Revisar el mismo envío del reembolso'),`${original}<p>${t('Check the current history above. Confirm only if you need to retry the same submission; its operation key and reviewed account revision are unchanged.','Revisa el historial actual arriba. Confirma solo si necesitas reintentar el mismo envío; su clave de operación y la revisión de cuenta revisada no cambian.')}</p><dl>${submittedDetails}</dl><form method="post" action="${escapeHTML(path)}">${submittedControls}<button name="refundStep" value="confirm">${t('Retry the same submission','Reintentar el mismo envío')}</button></form>`,200)
- if(value('refundStep')==='review'){
-  const errors:Record<string,string>={}
-  try {
-   const r=await fetchAuthed(auth,{path:`${endpoint}/validate-amount`,method:'POST',csrf,body:JSON.stringify({amount:value('amount')})})
-   if(!r.ok){const message=r.status===409?t('Could not validate the amount. Check the current refund history and resolve any reconciliation hold before reviewing again. Your draft is preserved.','No se pudo validar el importe. Comprueba el historial actual de reembolsos y resuelve cualquier bloqueo de conciliación antes de revisar de nuevo. Se conserva tu borrador.'):r.status===403?t('Could not validate the amount. Check your access with a workspace administrator. Your draft is preserved.','No se pudo validar el importe. Comprueba tu acceso con un administrador del espacio de trabajo. Se conserva tu borrador.'):r.status===400||r.status===422?t('Could not validate the amount. Check the refund details before reviewing again. Your draft is preserved.','No se pudo validar el importe. Comprueba los datos del reembolso antes de revisar de nuevo. Se conserva tu borrador.'):t('Could not validate the amount. Your draft is preserved; try again.','No se pudo validar el importe. Se conserva tu borrador; inténtalo de nuevo.');return edit(Boolean(settlement),message,r.status,original)}
-   const result:unknown=await r.json()
-   if(typeof result!=='object'||result===null||!('valid' in result)||typeof result.valid!=='boolean')return edit(Boolean(settlement),t('Could not validate the amount. Your draft is preserved; try again.','No se pudo validar el importe. Se conserva tu borrador; inténtalo de nuevo.'),502,original)
-   if(!result.valid)errors.amount=t('Enter a valid positive refund amount.','Introduce un importe de reembolso positivo y válido.')
-  } catch { return edit(Boolean(settlement),t('Could not validate the amount. Your draft is preserved; try again.','No se pudo validar el importe. Se conserva tu borrador; inténtalo de nuevo.'),502,original) }
-  const date=value('effectiveOn'); const parsedDate=new Date(`${date}T00:00:00Z`)
-  if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(parsedDate.getTime())||parsedDate.toISOString().slice(0,10)!==date||date<collection.collectedOn||(settlement&&date<settlement.settledOn))errors.effectiveOn=settlement?t('Enter a valid effective date on or after the collection and settlement dates.','Introduce una fecha efectiva válida igual o posterior a las fechas del cobro y la liquidación.'):t('Enter a valid effective date on or after the collection date.','Introduce una fecha efectiva válida igual o posterior a la fecha del cobro.')
-  if(!value('reference').trim()||[...value('reference').trim()].length>200)errors.reference=t('Enter a reversal reference of at most 200 characters.','Introduce una referencia de reversión de 200 caracteres como máximo.')
-  if(settlement&&!/^[23456789abcdefghjkmnpqrstuvwxyz]+$/.test(value('accountId')))errors.accountId=t('Enter a valid bank account ID.','Introduce un ID de cuenta bancaria válido.')
-  if(Object.keys(errors).length)return edit(Boolean(settlement),'',422,original,'',errors)
-  let revision='';let accountDetail=''
-  if(settlement){try{const r=await fetchAuthed(auth,{path:`/_internal/ui/v1/workspaces/${workspaceId}/finance/accounts/${encodeURIComponent(value('accountId'))}`,method:'GET'});if(!r.ok)return edit(true,t('Bank account unavailable. Your draft is preserved.','La cuenta bancaria no está disponible. Se conserva tu borrador.'),r.status);const data:{account:{name:string;currency:string;balance:string;movementVersion:string;archived:boolean}}=await r.json();if(data.account.archived||data.account.currency!==collection.currency)return edit(true,'',422,original,'',{accountId:t('Choose an active bank account in the collection currency.','Elige una cuenta bancaria activa en la moneda del cobro.')});revision=data.account.movementVersion;accountDetail=`<p>${t('Bank account','Cuenta bancaria')}: ${escapeHTML(data.account.name)} · ${t('Current balance','Saldo actual')}: ${escapeHTML(data.account.balance)}</p>`}catch{return edit(true,t('Bank account unavailable. Your draft is preserved.','La cuenta bancaria no está disponible. Se conserva tu borrador.'),502)}}
-  const hidden=controls+fields.map(k=>hiddenField(k,value(k))).join('')+hiddenField('currency',collection.currency)+hiddenField('expectedRevision',revision)
-  return page(t('Review collection refund','Revisar reembolso del cobro'),`${original}<h2>${t('Proposed refund','Reembolso propuesto')}</h2><dl>${fields.filter(k=>settlement||k!=='accountId').map(k=>`<dt>${escapeHTML(labels[k])}</dt><dd>${escapeHTML(value(k)||'—')}</dd>`).join('')}</dl>${accountDetail}<p>${settlement?t('This records a bank outflow and reopens the receivable. Original settlement and fees remain unchanged.','Esto registra una salida bancaria y reabre la cuenta por cobrar. La liquidación y las comisiones originales no cambian.'):t('This reduces funds in transit and reopens the receivable. No bank movement is created.','Esto reduce los fondos en tránsito y reabre la cuenta por cobrar. No se crea ningún movimiento bancario.')}</p><p>${t('No provider refund is initiated.','No se inicia ningún reembolso al proveedor.')}</p><form method="post" action="${escapeHTML(path)}">${hidden}<button name="refundStep" value="confirm">${t('Confirm refund','Confirmar reembolso')}</button> <button name="refundStep" value="edit">${t('Edit refund','Editar reembolso')}</button></form>`,200)
+export type ProviderRefundDraft = { amount: string; effectiveOn: string; reference: string; reason: string; accountId: string }
+export type ProviderRefundHistory = { remaining: string; refunds: { amount: string; effectiveOn: string; reference: string; accountId: string; movementId: string; reason?: string }[] }
+export type ProviderRefundSettlement = { fee: string; accountId: string; settledOn: string; reconciliationRequired: boolean }
+export type ProviderRefundContextOk = { collection: ProviderCollection; refunds: ProviderRefundHistory; settlement: ProviderRefundSettlement | null; canRefund: boolean }
+export type ProviderRefundLoadError =
+ | { kind: 'invalid'; status: 400 }
+ | { kind: 'history-error'; status: number; held: boolean; network: boolean }
+ | { kind: 'collection-unavailable'; status: number }
+ | { kind: 'settlement-error'; status: number; reconciliation: boolean }
+export type ProviderRefundContextResult = { kind: 'ok'; data: ProviderRefundContextOk } | ProviderRefundLoadError
+
+type AuthedContext = PrivateUIContext & { csrfCookie: string | null }
+
+function guardMutation(context: AuthedContext, csrf: string): number | null {
+ if (!context.session) return 401
+ if (!publicOrigin || context.origin !== publicOrigin) return 403
+ if (!csrf || csrf !== context.csrfCookie) return 403
+ return null
+}
+
+async function loadRefundContext(context: AuthedContext, workspaceId: number, receivableId: string, collectionId: string): Promise<ProviderRefundContextResult> {
+ if (!/^[1-9]\d{0,18}$/.test(collectionId)) return { kind: 'invalid', status: 400 }
+ const endpoint = `${providerPath(workspaceId)}/${encodeURIComponent(collectionId)}/refunds`
+ const query = new URLSearchParams({ after: String(BigInt(collectionId) - 1n) })
+ const loaded = await Promise.all([
+  fetchAuthed(context, { path: `${providerPath(workspaceId, receivableId)}?${query}`, method: 'GET' }),
+  fetchAuthed(context, { path: endpoint, method: 'GET' }),
+ ]).catch(() => undefined)
+ if (!loaded) return { kind: 'history-error', status: 502, held: false, network: true }
+ const [collectionResponse, refundsResponse] = loaded
+ if (collectionResponse.status === 401 || refundsResponse.status === 401) clearSessionCookies()
+ if (!collectionResponse.ok || !refundsResponse.ok) {
+  const status = !collectionResponse.ok ? collectionResponse.status : refundsResponse.status
+  return { kind: 'history-error', status, held: status === 409, network: false }
  }
- if(value('refundStep')!=='confirm')return new Response('Invalid request.',{status:400,headers})
- const unknown=(status:number)=>page(t('Result unknown','Resultado desconocido'),`<p role="alert">${t('The refund may have been recorded. Check the current refund history before retrying.','El reembolso puede haberse registrado. Consulta el historial actual antes de reintentar.')}</p><p><a href="${escapeHTML(path)}" target="_blank" rel="noreferrer">${t('Open receivable history in a new tab','Abrir el historial de la cuenta por cobrar en otra pestaña')}</a></p><dl>${submittedDetails}</dl><form method="post" action="${escapeHTML(path)}">${submittedControls}<button name="refundStep" value="recover">${t('Review the same submission after checking history','Revisar el mismo envío después de consultar el historial')}</button></form>`,status)
- try{const r=await fetchAuthed(auth,{path:endpoint,method:'POST',csrf,body:JSON.stringify(Object.fromEntries(submittedFields.map(k=>[k,value(k)])))});if(!r.ok){if(r.status>=500)return unknown(r.status);const message=r.status===400||r.status===422?t('Refund not saved. Check the refund details and review them again. Your draft is preserved.','Reembolso no guardado. Comprueba los datos del reembolso y revísalos de nuevo. Se conserva tu borrador.'):r.status===403?t('Refund not saved. Check your access with a workspace administrator before trying again. Your draft is preserved.','Reembolso no guardado. Comprueba tu acceso con un administrador del espacio de trabajo antes de volver a intentarlo. Se conserva tu borrador.'):r.status===409?t('Refund not saved. Check the current refund history and account details, and resolve any reconciliation hold before reviewing again. Your draft is preserved.','Reembolso no guardado. Comprueba el historial de reembolsos y los datos de la cuenta actuales, y resuelve cualquier bloqueo de conciliación antes de revisar de nuevo. Se conserva tu borrador.'):t('Refund not saved. Review the details and try again. Your draft is preserved.','Reembolso no guardado. Revisa los datos e inténtalo de nuevo. Se conserva tu borrador.');return edit(Boolean(settlement),message,r.status,original)}context.set('saved','provider-refund');return new Response(null,{status:303,headers:{...headers,Location:`${pathname}?${context}`}})}catch{return unknown(502)}
-})
+ let collectionData: ProviderCollections
+ let refunds: ProviderRefundHistory
+ try {
+  collectionData = await collectionResponse.json() as ProviderCollections
+  refunds = await refundsResponse.json() as ProviderRefundHistory
+ } catch { return { kind: 'history-error', status: 502, held: false, network: true } }
+ const collection = collectionData.collections.find(item => item.id === collectionId && item.receivableId === receivableId)
+ if (!collection) return { kind: 'collection-unavailable', status: 409 }
+ let settlement: ProviderRefundSettlement | null = null
+ if (collection.settlementId) {
+  try {
+   const settlementResponse = await fetchAuthed(context, { path: `/_internal/ui/v1/workspaces/${workspaceId}/finance/provider-settlements/${encodeURIComponent(collection.settlementId)}`, method: 'GET' })
+   if (settlementResponse.status === 401) clearSessionCookies()
+   if (!settlementResponse.ok) return { kind: 'settlement-error', status: 409, reconciliation: false }
+   let parsed: ProviderRefundSettlement
+   try { parsed = await settlementResponse.json() as ProviderRefundSettlement } catch { return { kind: 'settlement-error', status: 502, reconciliation: false } }
+   if (parsed.reconciliationRequired) return { kind: 'settlement-error', status: 409, reconciliation: true }
+   settlement = parsed
+  } catch { return { kind: 'settlement-error', status: 502, reconciliation: false } }
+ }
+ return { kind: 'ok', data: { collection, refunds, settlement, canRefund: collectionData.canRefund } }
+}
+
+export const loadProviderRefundContext = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
+ .validator((input: { workspaceId: number; receivableId: string; collectionId: string }) => input)
+ .handler(async ({ data, context }): Promise<ProviderRefundContextResult> => {
+  if (!context.session) return { kind: 'history-error', status: 401, held: false, network: false }
+  return loadRefundContext(context, data.workspaceId, data.receivableId, data.collectionId)
+ })
+
+export type ProviderRefundField = 'amount' | 'effectiveOn' | 'reference' | 'accountId'
+export type ProviderRefundFieldError = 'invalid-amount' | 'invalid-date' | 'invalid-date-settled' | 'invalid-reference' | 'invalid-account' | 'account-mismatch'
+
+export type ProviderRefundReviewOutcome =
+ | { kind: 'ok'; context: ProviderRefundContextOk; account: { name: string; balance: string } | null; expectedRevision: string }
+ | { kind: 'context-error'; error: ProviderRefundLoadError }
+ | { kind: 'status'; reason: 'reconciliation' | 'permission'; context: ProviderRefundContextOk }
+ | { kind: 'field-errors'; errors: Partial<Record<ProviderRefundField, ProviderRefundFieldError>>; context: ProviderRefundContextOk }
+ | { kind: 'validate-error'; reason: 'hold' | 'forbidden' | 'invalid' | 'failed'; status: number; context: ProviderRefundContextOk }
+ | { kind: 'account-error'; reason: 'unavailable'; status: number; context: ProviderRefundContextOk }
+ | { kind: 'denied'; status: number }
+
+export const reviewProviderRefund = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
+ .validator((input: { workspaceId: number; receivableId: string; collectionId: string; csrf: string; draft: ProviderRefundDraft }) => input)
+ .handler(async ({ data, context }): Promise<ProviderRefundReviewOutcome> => {
+  const denied = guardMutation(context, data.csrf)
+  if (denied) return { kind: 'denied', status: denied }
+  const loaded = await loadRefundContext(context, data.workspaceId, data.receivableId, data.collectionId)
+  if (loaded.kind !== 'ok') return { kind: 'context-error', error: loaded }
+  const ctx = loaded.data
+  if (!ctx.canRefund || ctx.collection.reconciliationRequired) return { kind: 'status', reason: ctx.collection.reconciliationRequired ? 'reconciliation' : 'permission', context: ctx }
+  const endpoint = `${providerPath(data.workspaceId)}/${encodeURIComponent(data.collectionId)}/refunds`
+  const validation = await fetchAuthed(context, { path: `${endpoint}/validate-amount`, method: 'POST', csrf: data.csrf, body: JSON.stringify({ amount: data.draft.amount }) }).catch(() => undefined)
+  if (!validation) return { kind: 'validate-error', reason: 'failed', status: 502, context: ctx }
+  if (validation.status === 401) clearSessionCookies()
+  if (!validation.ok) {
+   const reason = validation.status === 409 ? 'hold' : validation.status === 403 ? 'forbidden' : validation.status === 400 || validation.status === 422 ? 'invalid' : 'failed'
+   return { kind: 'validate-error', reason, status: validation.status, context: ctx }
+  }
+  let result: unknown
+  try { result = await validation.json() } catch { return { kind: 'validate-error', reason: 'failed', status: 502, context: ctx } }
+  if (typeof result !== 'object' || result === null || !('valid' in result) || typeof result.valid !== 'boolean') return { kind: 'validate-error', reason: 'failed', status: 502, context: ctx }
+  const errors: Partial<Record<ProviderRefundField, ProviderRefundFieldError>> = {}
+  if (!result.valid) errors.amount = 'invalid-amount'
+  const date = data.draft.effectiveOn
+  const parsedDate = new Date(`${date}T00:00:00Z`)
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(parsedDate.getTime()) || parsedDate.toISOString().slice(0, 10) !== date || date < ctx.collection.collectedOn || (ctx.settlement && date < ctx.settlement.settledOn)) {
+   errors.effectiveOn = ctx.settlement ? 'invalid-date-settled' : 'invalid-date'
+  }
+  if (!data.draft.reference.trim() || [...data.draft.reference.trim()].length > 200) errors.reference = 'invalid-reference'
+  if (ctx.settlement && !/^[23456789abcdefghjkmnpqrstuvwxyz]+$/.test(data.draft.accountId)) errors.accountId = 'invalid-account'
+  if (Object.keys(errors).length) return { kind: 'field-errors', errors, context: ctx }
+  let expectedRevision = ''
+  let account: { name: string; balance: string } | null = null
+  if (ctx.settlement) {
+   const accountResponse = await fetchAuthed(context, { path: `/_internal/ui/v1/workspaces/${data.workspaceId}/finance/accounts/${encodeURIComponent(data.draft.accountId)}`, method: 'GET' }).catch(() => undefined)
+   if (!accountResponse) return { kind: 'account-error', reason: 'unavailable', status: 502, context: ctx }
+   if (accountResponse.status === 401) clearSessionCookies()
+   if (!accountResponse.ok) return { kind: 'account-error', reason: 'unavailable', status: accountResponse.status, context: ctx }
+   let accountData: { account: { name: string; currency: string; balance: string; movementVersion: string; archived: boolean } }
+   try { accountData = await accountResponse.json() as typeof accountData } catch { return { kind: 'account-error', reason: 'unavailable', status: 502, context: ctx } }
+   if (accountData.account.archived || accountData.account.currency !== ctx.collection.currency) return { kind: 'field-errors', errors: { accountId: 'account-mismatch' }, context: ctx }
+   expectedRevision = accountData.account.movementVersion
+   account = { name: accountData.account.name, balance: accountData.account.balance }
+  }
+  return { kind: 'ok', context: ctx, account, expectedRevision }
+ })
+
+export type ProviderRefundSubmitOutcome =
+ | { kind: 'saved' }
+ | { kind: 'unknown'; status: number }
+ | { kind: 'failed'; reason: 'invalid' | 'forbidden' | 'conflict' | 'failed'; status: number; context: ProviderRefundContextOk }
+ | { kind: 'context-error'; error: ProviderRefundLoadError }
+ | { kind: 'status'; reason: 'reconciliation' | 'permission'; context: ProviderRefundContextOk }
+ | { kind: 'denied'; status: number }
+
+export const submitProviderRefund = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
+ .validator((input: { workspaceId: number; receivableId: string; collectionId: string; csrf: string; draft: ProviderRefundDraft; currency: string; expectedRevision: string; operationKey: string }) => input)
+ .handler(async ({ data, context }): Promise<ProviderRefundSubmitOutcome> => {
+  const denied = guardMutation(context, data.csrf)
+  if (denied) return { kind: 'denied', status: denied }
+  const loaded = await loadRefundContext(context, data.workspaceId, data.receivableId, data.collectionId)
+  if (loaded.kind !== 'ok') return { kind: 'context-error', error: loaded }
+  const ctx = loaded.data
+  if (!ctx.canRefund || ctx.collection.reconciliationRequired) return { kind: 'status', reason: ctx.collection.reconciliationRequired ? 'reconciliation' : 'permission', context: ctx }
+  const body = {
+   amount: data.draft.amount,
+   currency: data.currency,
+   effectiveOn: data.draft.effectiveOn,
+   reference: data.draft.reference,
+   reason: data.draft.reason,
+   accountId: data.draft.accountId,
+   expectedRevision: data.expectedRevision,
+   operationKey: data.operationKey,
+  }
+  const endpoint = `${providerPath(data.workspaceId)}/${encodeURIComponent(data.collectionId)}/refunds`
+  const response = await fetchAuthed(context, { path: endpoint, method: 'POST', csrf: data.csrf, body: JSON.stringify(body) }).catch(() => undefined)
+  if (!response) return { kind: 'unknown', status: 502 }
+  if (response.status === 401) clearSessionCookies()
+  if (response.ok) return { kind: 'saved' }
+  if (response.status >= 500) return { kind: 'unknown', status: response.status }
+  const reason = response.status === 400 || response.status === 422 ? 'invalid' : response.status === 403 ? 'forbidden' : response.status === 409 ? 'conflict' : 'failed'
+  return { kind: 'failed', reason, status: response.status, context: ctx }
+ })

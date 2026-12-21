@@ -2,24 +2,18 @@ import { Alert } from '../../../../components/ui/alert'
 import { Button, buttonVariants } from '../../../../components/ui/button'
 import { Input } from '../../../../components/ui/input'
 import { Textarea } from '../../../../components/ui/textarea'
-import { CsrfHidden, useAppForm } from '../../../../lib/app-form'
+import { useAppForm } from '../../../../lib/app-form'
 import { parseRouteId } from '../../../../lib/route-id'
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { RoutePending, InvalidIdScreen } from '../../../../lib/route-boundaries'
-import { createLabels, withCommonLabels, useLocale, useLabels } from '../../../../lib/locale'
+import { withCommonLabels, useLocale, useLabels } from '../../../../lib/locale'
 import { useSuspenseQuery, type QueryClient } from '@tanstack/react-query'
-import {
-  intakeSettingsOptions,
-  mutateIntakeSettings,
-  type IntakeSettingsAction,
-  type IntakeSettingsView,
-} from '../../../../server/intake-settings'
+import { intakeSettingsOptions, mutateIntakeSettings, type IntakeSettingsAction } from '../../../../server/intake-settings'
 import { PageHeader } from '../../../../components/PageHeader'
 import { panelVariants } from '../../../../components/ui/panel'
 import { headingPageClass, headingSectionClass, pageStackClass, textLinkClass } from '../../../../lib/table-classes'
 import { goToLogin } from '../../../../lib/auth-redirects'
-import { handleIntakeSettingsForm } from '../../../../server/intake-settings-form'
 import type { IntakeSettingsContext, IntakeSettingsRequest } from '../../../../server/private-ui-types'
 
 
@@ -100,7 +94,6 @@ const LABELS = withCommonLabels({
 
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/intake')({
-  server: { handlers: { POST: ({ request, params }) => handleIntakeSettingsForm(request, params.workspaceId) } },
   loader: async ({ params, context }: { params: { workspaceId: string }; context: { queryClient: QueryClient } }) => {
     const workspaceId = parseRouteId(params.workspaceId)
     if (workspaceId === null) return { status: 'denied' as const }
@@ -316,6 +309,7 @@ function IntakeSettingsContent({ routeWorkspaceId }: { routeWorkspaceId: number 
               onClick={() => { void run('offering', { entryId: item.entryId, priceId: item.priceId, published: !item.published }) }}
             >
               {item.published ? labels.unpublish : labels.publish}
+
             </Button>
           </li>)}</ul>
         </div>
@@ -324,9 +318,7 @@ function IntakeSettingsContent({ routeWorkspaceId }: { routeWorkspaceId: number 
       <section aria-labelledby="intake-consent-title" className={panelVariants({ className: 'p-0' })}>
         <div className="flex flex-col gap-2 p-6 sm:p-8">
           <h2 id="intake-consent-title" className={headingSectionClass}>{labels.consent}</h2>
-          <form id="intake-settings-form" method="post" onSubmit={(event) => { event.preventDefault(); void consentForm.handleSubmit() }} aria-busy={busyAction === 'consent'} className="mt-4">
-            <CsrfHidden token={csrfToken} />
-            <input type="hidden" name="locale" value={locale} />
+          <form id="intake-settings-form" onSubmit={(event) => { event.preventDefault(); void consentForm.handleSubmit() }} aria-busy={busyAction === 'consent'} className="mt-4">
             <p id="intake-consent-help">{labels.consentHelp}</p>
             <label htmlFor="intake-consent" className="mt-4 block font-medium">{labels.consent}</label>
             <consentForm.AppField name="consent">
@@ -355,7 +347,6 @@ function IntakeSettingsContent({ routeWorkspaceId }: { routeWorkspaceId: number 
             <div className="mt-6 flex flex-wrap gap-3">
               <Button
                 type="submit"
-                name="action" value="consent"
                 disabled={busy}
                 variant={context.active ? 'default' : 'outline'} className="min-h-11"
               >
@@ -412,7 +403,7 @@ function IntakeSettingsContent({ routeWorkspaceId }: { routeWorkspaceId: number 
           {context.active ? (
             <div className="mt-6">
               <Button
-                type="submit" form="intake-settings-form" formNoValidate name="action" value="disable"
+                type="button"
                 disabled={busy}
                 onClick={(event) => { event.preventDefault(); setConfirmAction('disable') }}
                 variant="outline" className="min-h-11 border-destructive text-destructive hover:text-destructive"

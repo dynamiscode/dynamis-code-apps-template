@@ -260,7 +260,7 @@ function ComposeMessagePage() {
             <p role={compose.verified ? undefined : 'status'}>{compose.verified ? (es ? 'Dirección verificada.' : 'Address verified.') : (es ? 'La dirección debe verificarse antes de enviar.' : 'The address must be verified before sending.')}</p>
           </section>
 
-          <form method="post" className="flex flex-col gap-4 rounded-lg border border-border bg-card p-6" onSubmit={(event) => { event.preventDefault(); goReview() }} noValidate>
+          <form className="flex flex-col gap-4 rounded-lg border border-border bg-card p-6" onSubmit={(event) => { event.preventDefault(); goReview() }} noValidate>
             <fieldset className="flex flex-col gap-3">
               <legend className="text-xl font-semibold">{es ? 'Propósito y permiso actual' : 'Purpose and current permission'}</legend>
               {purposes.map((item) => (
@@ -296,7 +296,7 @@ function ComposeMessagePage() {
           <BlockingReconcile locale={locale} csrf={csrf} workspaceId={workspaceId} clientId={clientId} items={reconciliationItems} />
         </>
       ) : (
-        <form method="post" className="flex flex-col gap-4" onSubmit={(event) => { event.preventDefault(); void confirmSend() }} noValidate>
+        <form className="flex flex-col gap-4" onSubmit={(event) => { event.preventDefault(); void confirmSend() }} noValidate>
           <section aria-labelledby="review-details-heading" className="flex flex-col gap-3 rounded-lg border border-border bg-card p-6">
             <h2 id="review-details-heading" ref={reviewHeadingRef} tabIndex={-1} className="text-xl font-semibold outline-none">{es ? 'Revisar mensaje' : 'Review message'}</h2>
             <dl className="grid grid-cols-1 gap-3">

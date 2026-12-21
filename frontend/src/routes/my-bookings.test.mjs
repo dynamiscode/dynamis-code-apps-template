@@ -1,8 +1,8 @@
 import { expect, mock, test } from 'bun:test'
 import { parseSearchWith } from '@tanstack/router-core'
 
-mock.module('@tanstack/react-router', () => ({ createFileRoute: () => (options) => options }))
-mock.module('../server/customer-bookings', () => ({ handleCustomerBooking: () => {}, loadCustomerBookings: () => {} }))
+mock.module('@tanstack/react-router', () => ({ createFileRoute: () => (options) => options, useNavigate: () => () => {} }))
+mock.module('../server/customer-bookings', () => ({ fetchCustomerCheckInCode: () => {}, mutateCustomerBooking: () => {}, loadCustomerBookings: () => {} }))
 mock.module('../lib/locale', () => ({ useLabels: () => ({}), formatDateTimeMedium: () => '', useLocale: () => 'en' }))
 
 const { Route } = await import('./my-bookings')

@@ -59,7 +59,6 @@ import { buttonVariants } from '../../../components/ui/button'
 import { Collapsible } from '../../../components/ui/collapsible'
 import { Dialog } from '../../../components/ui/dialog'
 import { Input, InputClear, InputGroup } from '../../../components/ui/input'
-import { handleTransactionForm } from '../../../server/transaction-form'
 import { useSelector } from '@tanstack/react-form'
 import { SelectField, ComboboxField, DateField, useAppForm, FIELD_CLASS } from '../../../lib/app-form'
 
@@ -337,7 +336,6 @@ function transactionsQueryFor(workspaceId: number, search: TransactionsSearch): 
 
 
 export const Route = createFileRoute('/workspaces/$workspaceId/transactions')({
-  server: { handlers: { POST: ({ request, params }) => handleTransactionForm(request, params.workspaceId) } },
   validateSearch: transactionsSearchSchema,
   loaderDeps: ({ search }: { search: TransactionsSearch }) => search,
   // Financial records: staleTime 0 + blocking reload — no stale list painted on revisit.
@@ -414,8 +412,7 @@ function correctionKind(entry: TransactionEntry): 'refund' | 'non_refund' {
   return entry.refundOfEntryId ? 'refund' : 'non_refund'
 }
 
-// Zero-field prefill buttons: JS submit prefills the create form; no-JS
-// posts csrf/action/entryId to the route handler (review page).
+// Zero-field prefill buttons: submit prefills the create form.
 function CorrectionPrefillForm({
   action,
   entryId,
@@ -439,16 +436,11 @@ function CorrectionPrefillForm({
   })
   return (
     <form
-      method="post"
-      action={basePath}
       onSubmit={(event) => {
         event.preventDefault()
         void form.handleSubmit()
       }}
     ><form.AppForm>
-      <input type="hidden" name="csrf" value={csrfToken} />
-      <input type="hidden" name="action" value={action} />
-      <input type="hidden" name="entryId" value={entryId} />
       <form.SubmitButton variant="outline" className="min-h-11 w-full sm:w-auto">
         {label}
       </form.SubmitButton>
@@ -456,8 +448,7 @@ function CorrectionPrefillForm({
   )
 }
 
-// Per-detail void form (hook lives here, not conditional in the page):
-// native names reason/confirm_void=yes preserved for the no-JS POST.
+// Per-detail void form (hook lives here, not conditional in the page).
 function VoidTransactionForm({
   detail,
   csrfToken,
@@ -477,15 +468,11 @@ function VoidTransactionForm({
   })
   return (
     <form
-      method="post"
       onSubmit={(event) => {
         event.preventDefault()
         void form.handleSubmit()
       }}
     ><form.AppForm>
-      <input type="hidden" name="csrf" value={csrfToken} />
-      <input type="hidden" name="action" value="void" />
-      <input type="hidden" name="entryId" value={detail.id} />
       <input type="hidden" name="kind" value={correctionKind(detail)} />
       <p className={MUTED_TEXT}>{labels.voidConfirm}</p>
       <form.AppField name="reason">
@@ -518,10 +505,9 @@ function VoidTransactionForm({
   )
 }
 
-// Per-field detail edit form (hook lives here, not conditional in the page):
-// native names value/csrf/action/entryId/field/version/kind preserved for
-// the no-JS POST; `key` at the call site remounts per entry+field so
-// defaultValues never carry a previous entry's value.
+// Per-field detail edit form (hook lives here, not conditional in the page);
+// `key` at the call site remounts per entry+field so defaultValues never
+// carry a previous entry's value.
 function EditTransactionFieldForm({
   entry,
   field,
@@ -548,16 +534,12 @@ function EditTransactionFieldForm({
   })
   return (
     <form
-      method="post"
       className="mt-2 flex flex-wrap items-end gap-2"
       onSubmit={(event) => {
         event.preventDefault()
         void form.handleSubmit()
       }}
     ><form.AppForm>
-      <input type="hidden" name="csrf" value={csrfToken} />
-      <input type="hidden" name="action" value="edit" />
-      <input type="hidden" name="entryId" value={entry.id} />
       <input type="hidden" name="field" value={field} />
       <input type="hidden" name="version" value={entry.revision} />
       <input type="hidden" name="kind" value={correctionKind(entry)} />
@@ -793,7 +775,7 @@ function WorkspaceTransactionsPage() {
   const [columnSizing, setColumnSizing] = useState<ColumnSizingState>({})
   // TABLE-14: resize handles render only after hydration (effect runs
   // client-side only), so SSR markup has no handle and the first client
-  // render matches it — no hydration mismatch, no-JS keeps the plain table.
+  // render matches it — no hydration mismatch.
   const [hydrated, setHydrated] = useState(false)
   useEffect(() => {
     setHydrated(true)
@@ -891,7 +873,7 @@ function WorkspaceTransactionsPage() {
   }
   // State is seeded from URL search and synced back to the same params.
   // Sort/pagination Links (SSR-rendered anchors) and the GET filter form
-  // stay primary (no-JS); these handlers are the programmatic sync-back path.
+  // stay primary; these handlers are the programmatic sync-back path.
   const syncSearch = (patch: Partial<TransactionsSearch>) => {
     void navigate({ replace: true, search: (prev: TransactionsSearch) => ({ ...prev, ...patch }) })
   }
@@ -1712,8 +1694,7 @@ function WorkspaceTransactionsPage() {
                 </button>
               </p>
             ) : null}
-            <form method="post" action={basePath} onSubmit={(event) => { event.preventDefault(); void createForm.handleSubmit() }} className="grid gap-4 sm:grid-cols-2"><createForm.AppForm>
-              <input type="hidden" name="csrf" value={csrfToken} />
+            <form onSubmit={(event) => { event.preventDefault(); void createForm.handleSubmit() }} className="grid gap-4 sm:grid-cols-2"><createForm.AppForm>
               <input type="hidden" name="replacesEntryId" value={formDraft.replacesEntryId} />
               <input type="hidden" name="refundOfEntryId" value={formDraft.refundOfEntryId} />
               <div>

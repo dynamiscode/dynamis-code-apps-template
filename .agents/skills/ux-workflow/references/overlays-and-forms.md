@@ -13,7 +13,7 @@ trade-offs, not a mandate to use any one pattern.
   real implementation against W3C's modal pattern, including initial focus.
 - A menu should expose actual actions with clear labels, keyboard operation,
   visible focus, and a way to close. Do not hide the primary task behind a menu
-  without a reason. Test focus and non-JavaScript fallback for chosen behavior.
+  without a reason. Test focus, keyboard operation, and recovery in the JavaScript-enabled interface for the chosen behavior; no-JavaScript fallback is not required (ADR 0036).
 - Explain irreversible consequences and scope before commitment. Confirmations
   are not substitutes for authorization or safe defaults.
 

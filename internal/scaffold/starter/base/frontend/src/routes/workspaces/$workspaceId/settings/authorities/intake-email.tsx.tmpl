@@ -233,7 +233,7 @@ function IntakeEmailAuthorityPage() {
             {retryError ? (
               <div ref={retryErrorRef} tabIndex={-1} role="alert" className={alertVariants({ variant: 'destructive', className: 'mt-4 outline-none' })}><span>{retryError}</span></div>
             ) : null}
-            <form method="post" onSubmit={onRetry} aria-busy={retrying} className="mt-4">
+            <form onSubmit={onRetry} aria-busy={retrying} className="mt-4">
               <button type="submit" disabled={busy} className={buttonVariants({ variant: 'default', className: 'min-h-11 w-full sm:w-auto' })}>
                 {retrying ? labels.retrying : labels.retry}
               </button>
@@ -256,7 +256,7 @@ function IntakeEmailAuthorityPage() {
           {context.tokens.length === 0 ? (
             <p className="mt-4 text-sm opacity-80">{labels.empty}</p>
           ) : (
-            <form method="post" onSubmit={onSave} aria-busy={saving}>
+            <form onSubmit={onSave} aria-busy={saving}>
               <label htmlFor="authority-token" className="mt-4 block font-medium">{labels.token}</label>
               <Combobox id="authority-token" name="token_id" required value={choice} disabled={busy} onValueChange={(next) => setChoice((typeof next === 'string' ? next : ''))} aria-describedby={saveError ? 'intake-email-scopes-help intake-email-token-error' : 'intake-email-scopes-help'} aria-invalid={saveError ? true : undefined} className="mt-1 min-h-11 w-full max-w-md" items={[{ value: '', label: labels.choose }, ...context.tokens.map((token) => (
                   ({ value: String(token.id), label: `${token.name} (${token.id})` })

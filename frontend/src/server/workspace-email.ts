@@ -1,8 +1,7 @@
-import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
+import { createServerFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
-import { getCookies } from '@tanstack/react-start/server'
 import type { PostSelectView, Problem, UpdateWorkspaceEmailSettingsRequest, WorkspaceEmailSettings } from './private-ui-types'
-import { fetchAuthed, loadAuthedGet, mutateAuthed, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { loadAuthedGet, mutateAuthed } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
@@ -58,38 +57,3 @@ export const updateWorkspaceEmailSettings = createServerFn({ method: 'POST' }).m
     )
     return { status: outcome.status, email: outcome.result, problem: outcome.problem }
   })
-
-export const handleWorkspaceEmailForm = createServerOnlyFn(async (request: Request, workspaceId: number): Promise<Response> => {
-  const base = `/workspaces/${workspaceId}/settings/email`
-  const cookies = getCookies()
-  if (!publicOrigin || request.headers.get('origin') !== publicOrigin) return new Response('Forbidden', { status: 403, headers: { 'Cache-Control': 'private, no-store' } })
-  if (!cookies[sessionCookieName]) return Response.redirect(new URL(`/login?return_to=${encodeURIComponent(base)}`, request.url), 303)
-  let form: FormData
-  try { form = await request.formData() } catch { return new Response('Invalid form', { status: 400, headers: { 'Cache-Control': 'private, no-store' } }) }
-  const value = (name: string) => { const entry = form.get(name); return typeof entry === 'string' ? entry : '' }
-  const csrf = value('csrf')
-  if (!Number.isSafeInteger(workspaceId) || workspaceId <= 0 || !csrf || csrf !== cookies[csrfCookieName]) return new Response('Forbidden', { status: 403, headers: { 'Cache-Control': 'private, no-store' } })
-  const provider = value('provider')
-  const context = {
-    session: cookies[sessionCookieName],
-    origin: request.headers.get('origin') ?? undefined,
-    requestId: request.headers.get('x-request-id') ?? undefined,
-  }
-  const response = await fetchAuthed(context, {
-    path: `/_internal/ui/v1/workspaces/${workspaceId}/settings/email`,
-    method: 'PATCH',
-    csrf,
-    body: {
-      provider, senderName: value('sender_name'), senderAddress: value('sender_address'),
-      host: provider === 'smtp' ? value('host') : '', port: provider === 'smtp' ? Number(value('port')) || 0 : 0,
-      username: provider === 'smtp' ? value('username') : '',
-      password: value(provider === 'smtp' ? 'password' : provider === 'resend' ? 'api_key' : 'server_token'),
-      accountToken: provider === 'postmark' ? value('account_token') : '',
-    },
-  })
-  if (response.status === 401) return Response.redirect(new URL(`/login?return_to=${encodeURIComponent(base)}`, request.url), 303)
-  const problem = response.ok ? null : await readProblem(response)
-  const code = problem?.code ?? 'failed'
-  const query = response.ok ? 'saved=1' : `error=${encodeURIComponent(code)}`
-  return new Response(null, { status: 303, headers: { Location: `${base}?${query}`, 'Cache-Control': 'private, no-store' } })
-})

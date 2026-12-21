@@ -10,7 +10,7 @@ import { cn } from '../../lib/utils'
 import { focusRingClass } from './class-names'
 
 // Single-component wrapper (Tooltip precedent): the trigger is a real link,
-// so navigation survives with no JS; the card is a hover/focus preview of
+// so navigation is available before JavaScript loads; the card is a hover/focus preview of
 // where it goes. Everything in `content` must also be reachable on the
 // target page — touch and screen-reader users may never see it. SDK parts
 // stay internal. No arrow: no sibling wrapper uses one.
