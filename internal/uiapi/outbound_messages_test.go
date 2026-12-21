@@ -17,6 +17,7 @@ import (
 	"example.com/dynamis-code/apps-template/internal/platform/config"
 	appmail "example.com/dynamis-code/apps-template/internal/platform/mail"
 	"example.com/dynamis-code/apps-template/internal/platform/secretbox"
+	"example.com/dynamis-code/apps-template/internal/workspaceemail"
 )
 
 type uiDispatchProvider struct {
@@ -52,8 +53,30 @@ func configureUIDispatch(t *testing.T, f clientDetailFixture) (*uiDispatchProvid
 	return provider, queue
 }
 
+func approveUIOperationalEmail(t *testing.T, f clientDetailFixture) {
+	t.Helper()
+	categories, err := json.Marshal(workspaceemail.RequiredOperationalCategories())
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	if _, err := f.db.Exec(`INSERT INTO workspace_email_operational_approvals (
+		workspace_id, status, lawful_basis, policy_version, categories, revision,
+		approved_by_user_id, approved_at, withdrawn_by_user_id, withdrawn_at, updated_at
+	) VALUES (?, 'approved', 'UI approved operational lawful basis', ?, ?, 1, ?, ?, NULL, NULL, ?)
+	ON CONFLICT (workspace_id) DO UPDATE SET
+		status = 'approved', lawful_basis = excluded.lawful_basis, policy_version = excluded.policy_version,
+		categories = excluded.categories, revision = workspace_email_operational_approvals.revision + 1,
+		approved_by_user_id = excluded.approved_by_user_id, approved_at = excluded.approved_at,
+		withdrawn_by_user_id = NULL, withdrawn_at = NULL, updated_at = excluded.updated_at`,
+		f.owner.WorkspaceID, workspaceemail.OperationalEmailPolicyVersion, string(categories), f.owner.UserID, now, now); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func prepareUIMessageClient(t *testing.T, f clientDetailFixture, purposes ...string) string {
 	t.Helper()
+	approveUIOperationalEmail(t, f)
 	base := fmt.Sprintf("/workspaces/%d/clients/%s", f.owner.WorkspaceID, f.client.ID.String())
 	if got := f.request(http.MethodPost, base+"/email-verification/attest", `{"evidence":"Checked identity in person"}`, f.secret, f.csrf); got.Code != http.StatusOK {
 		t.Fatalf("attest = %d %s", got.Code, got.Body.String())
@@ -224,6 +247,29 @@ func TestOutboundMessagesUIAuthorizationSendReplayAndList(t *testing.T) {
 	}
 	if got := f.request(http.MethodPost, fmt.Sprintf("/workspaces/%d/clients/%s/outbound-messages", otherWorkspace, f.client.ID.String()), sendBody, otherSession.Secret, otherSession.CSRFSecret); got.Code != http.StatusNotFound && got.Code != http.StatusForbidden {
 		t.Fatalf("cross-workspace send = %d %s", got.Code, got.Body.String())
+	}
+}
+
+func TestOutboundMessagesUIRequireOperationalApproval(t *testing.T) {
+	f := newClientDetailFixture(t)
+	configureUIDispatch(t, f)
+	base := prepareUIMessageClient(t, f)
+	if _, err := f.db.Exec(`DELETE FROM workspace_email_operational_approvals WHERE workspace_id = ?`, f.owner.WorkspaceID); err != nil {
+		t.Fatal(err)
+	}
+	compose := f.request(http.MethodGet, base+"/compose", "", f.secret, "")
+	if compose.Code != http.StatusOK || !strings.Contains(compose.Body.String(), `"reason":"operational-basis-missing"`) {
+		t.Fatalf("compose without approval = %d %s", compose.Code, compose.Body.String())
+	}
+	sendBody := `{"requestKey":"no-basis","channel":"email","purpose":"operational","subject":"Hi","body":"Body","confirmed":true}`
+	blocked := f.request(http.MethodPost, base, sendBody, f.secret, f.csrf)
+	if blocked.Code != http.StatusConflict || !strings.Contains(blocked.Body.String(), "message-operational-basis-missing") {
+		t.Fatalf("send without approval = %d %s", blocked.Code, blocked.Body.String())
+	}
+	approveUIOperationalEmail(t, f)
+	sent := f.request(http.MethodPost, base, sendBody, f.secret, f.csrf)
+	if sent.Code != http.StatusCreated {
+		t.Fatalf("send after approval = %d %s", sent.Code, sent.Body.String())
 	}
 }
 

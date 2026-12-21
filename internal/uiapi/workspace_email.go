@@ -25,27 +25,29 @@ const (
 type workspaceEmailService interface {
 	Get(context.Context, identity.Principal, identity.WorkspaceID) (workspaceemail.Settings, error)
 	Save(context.Context, identity.Principal, identity.WorkspaceID, workspaceemail.SaveInput, identity.AuditContext) error
+	SaveOperationalApproval(context.Context, identity.Principal, identity.WorkspaceID, workspaceemail.OperationalApprovalInput, identity.AuditContext) (workspaceemail.OperationalApproval, error)
 }
 
 type workspaceEmailSettingsJSON struct {
-	WorkspaceID            int64                        `json:"workspaceId"`
-	WorkspaceName          string                       `json:"workspaceName"`
-	Role                   identity.Role                `json:"role"`
-	CanRead                bool                         `json:"canRead"`
-	CanUpdate              bool                         `json:"canUpdate"`
-	Configured             bool                         `json:"configured"`
-	Provider               string                       `json:"provider"`
-	SenderAddress          string                       `json:"senderAddress"`
-	SenderName             string                       `json:"senderName"`
-	Host                   string                       `json:"host"`
-	Port                   int                          `json:"port"`
-	Username               string                       `json:"username"`
-	PasswordSet            bool                         `json:"passwordSet"`
-	AccountTokenSet        bool                         `json:"accountTokenSet"`
-	ResendWebhookURL       string                       `json:"resendWebhookURL"`
-	ResendWebhookSecretSet bool                         `json:"resendWebhookSecretSet"`
-	SenderDomainStatus     string                       `json:"senderDomainStatus"`
-	Effective              managedConnectionSummaryJSON `json:"effective"`
+	WorkspaceID            int64                              `json:"workspaceId"`
+	WorkspaceName          string                             `json:"workspaceName"`
+	Role                   identity.Role                      `json:"role"`
+	CanRead                bool                               `json:"canRead"`
+	CanUpdate              bool                               `json:"canUpdate"`
+	Configured             bool                               `json:"configured"`
+	Provider               string                             `json:"provider"`
+	SenderAddress          string                             `json:"senderAddress"`
+	SenderName             string                             `json:"senderName"`
+	Host                   string                             `json:"host"`
+	Port                   int                                `json:"port"`
+	Username               string                             `json:"username"`
+	PasswordSet            bool                               `json:"passwordSet"`
+	AccountTokenSet        bool                               `json:"accountTokenSet"`
+	ResendWebhookURL       string                             `json:"resendWebhookURL"`
+	ResendWebhookSecretSet bool                               `json:"resendWebhookSecretSet"`
+	SenderDomainStatus     string                             `json:"senderDomainStatus"`
+	Effective              managedConnectionSummaryJSON       `json:"effective"`
+	OperationalApproval    workspaceemail.OperationalApproval `json:"operationalApproval"`
 }
 
 type updateWorkspaceEmailRequest struct {
@@ -58,6 +60,12 @@ type updateWorkspaceEmailRequest struct {
 	Password            string `json:"password"`
 	AccountToken        string `json:"accountToken"`
 	ResendWebhookSecret string `json:"resendWebhookSecret"`
+}
+
+type updateWorkspaceEmailOperationalApprovalRequest struct {
+	Action           string `json:"action"`
+	LawfulBasis      string `json:"lawfulBasis"`
+	ExpectedRevision int64  `json:"expectedRevision"`
 }
 
 // workspaceEmailContext builds the facts the email settings page renders.
@@ -87,7 +95,8 @@ func (h *Handler) workspaceEmailContext(w http.ResponseWriter, r *http.Request, 
 	result := workspaceEmailSettingsJSON{
 		WorkspaceID: int64(workspaceID), WorkspaceName: name, Role: principal.Role,
 		CanRead: readErr == nil, CanUpdate: principal.Permissions[permissionWorkspaceEmailUpdate],
-		Effective: summaryJSON(workspaceemail.ConnectionSummary{}),
+		Effective:           summaryJSON(workspaceemail.ConnectionSummary{}),
+		OperationalApproval: workspaceemail.DefaultOperationalApproval(),
 	}
 	if readErr == nil {
 		settings, err := h.workspaceEmail.Get(ctx, principal, workspaceID)
@@ -112,6 +121,10 @@ func (h *Handler) workspaceEmailContext(w http.ResponseWriter, r *http.Request, 
 		result.ResendWebhookSecretSet = settings.ResendWebhookSecretSet
 		result.SenderDomainStatus = settings.DomainStatus
 		result.Effective = summaryJSON(settings.Effective)
+		result.OperationalApproval = settings.OperationalApproval
+		if result.OperationalApproval.Status == "" {
+			result.OperationalApproval = workspaceemail.DefaultOperationalApproval()
+		}
 	}
 	return result, true
 }
@@ -218,6 +231,60 @@ func (h *Handler) updateWorkspaceEmailSettings(w http.ResponseWriter, r *http.Re
 		writeProblem(w, http.StatusUnprocessableEntity, "email-save-failed", "The email settings could not be saved.", requestID(r))
 	default:
 		writeProblem(w, http.StatusInternalServerError, "email-settings-failed", "Unable to save workspace email settings.", requestID(r))
+	}
+}
+
+// updateWorkspaceEmailOperationalApproval records or withdraws the owner/admin
+// operational email lawful-basis approval through the workspaceemail service,
+// which rechecks the owner/admin role and expected revision in its transaction.
+func (h *Handler) updateWorkspaceEmailOperationalApproval(w http.ResponseWriter, r *http.Request) {
+	if h.workspaceEmail == nil {
+		writeProblem(w, http.StatusNotFound, "not-found", "The requested resource was not found.", requestID(r))
+		return
+	}
+	session, ok := h.accountSession(w, r)
+	if !ok {
+		return
+	}
+	workspaceID, ok := parseGeneralWorkspaceID(w, r)
+	if !ok {
+		return
+	}
+	if !h.accountCSRF(w, r, session) {
+		return
+	}
+	principal, err := h.identity.Authorize(r.Context(), session.UserID, workspaceID, permissionWorkspaceEmailUpdate)
+	if err != nil {
+		writeProblem(w, http.StatusForbidden, "email-settings-denied", "Only workspace owners and administrators can update operational email approval.", requestID(r))
+		return
+	}
+	var input updateWorkspaceEmailOperationalApprovalRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192)).Decode(&input); err != nil {
+		writeProblem(w, http.StatusBadRequest, "invalid-request", "The request body is invalid.", requestID(r))
+		return
+	}
+	audit := identity.AuditContext{RequestID: requestID(r), SourceAddress: r.RemoteAddr}
+	_, err = h.workspaceEmail.SaveOperationalApproval(r.Context(), principal, workspaceID, workspaceemail.OperationalApprovalInput{
+		Action: input.Action, LawfulBasis: input.LawfulBasis, ExpectedRevision: input.ExpectedRevision,
+	}, audit)
+	if err == nil {
+		settings, ok := h.workspaceEmailContext(w, r, session, workspaceID)
+		if !ok {
+			return
+		}
+		writeJSON(w, http.StatusOK, settings)
+		return
+	}
+	switch {
+	case errors.Is(err, identity.ErrForbidden):
+		writeProblem(w, http.StatusForbidden, "email-settings-denied", "Only workspace owners and administrators can update operational email approval.", requestID(r))
+	case errors.Is(err, workspaceemail.ErrOperationalApprovalInvalid):
+		detail := "Enter the approved operational email lawful basis."
+		writeWorkspaceEmailProblem(w, r, http.StatusUnprocessableEntity, "email-operational-invalid", detail, map[string]string{"lawfulBasis": detail}, "")
+	case errors.Is(err, workspaceemail.ErrOperationalApprovalConflict):
+		writeProblem(w, http.StatusConflict, "email-operational-stale", "Operational email approval changed while you were saving. Review the current approval and try again.", requestID(r))
+	default:
+		writeProblem(w, http.StatusInternalServerError, "email-settings-failed", "Unable to save operational email approval.", requestID(r))
 	}
 }
 

@@ -17,7 +17,29 @@ import (
 	"example.com/dynamis-code/apps-template/internal/platform/database"
 	"example.com/dynamis-code/apps-template/internal/platform/mail"
 	"example.com/dynamis-code/apps-template/internal/platform/testdb"
+	"example.com/dynamis-code/apps-template/internal/workspaceemail"
 )
+
+func seedOperationalEmailApproval(t *testing.T, db *sql.DB, driver config.DatabaseDriver, userID identity.UserID, workspace identity.WorkspaceID) {
+	t.Helper()
+	categories, err := json.Marshal(workspaceemail.RequiredOperationalCategories())
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	if _, err := db.Exec(database.Rebind(driver, `INSERT INTO workspace_email_operational_approvals (
+		workspace_id, status, lawful_basis, policy_version, categories, revision,
+		approved_by_user_id, approved_at, withdrawn_by_user_id, withdrawn_at, updated_at
+	) VALUES (?, 'approved', 'Scheduling test operational lawful basis', ?, ?, 1, ?, ?, NULL, NULL, ?)
+	ON CONFLICT (workspace_id) DO UPDATE SET
+		status = 'approved', lawful_basis = excluded.lawful_basis, policy_version = excluded.policy_version,
+		categories = excluded.categories, revision = workspace_email_operational_approvals.revision + 1,
+		approved_by_user_id = excluded.approved_by_user_id, approved_at = excluded.approved_at,
+		withdrawn_by_user_id = NULL, withdrawn_at = NULL, updated_at = excluded.updated_at`),
+		workspace, workspaceemail.OperationalEmailPolicyVersion, string(categories), userID, now, now); err != nil {
+		t.Fatal(err)
+	}
+}
 
 func seedReminderConsent(t *testing.T, ctx context.Context, clientService *clients.Service, actor identity.Principal, workspace identity.WorkspaceID, clientID clients.ClientID) {
 	t.Helper()
@@ -45,6 +67,7 @@ func TestBookingRequestsReminderAndReplacesOrCancelsIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	seedOperationalEmailApproval(t, db, config.SQLite, owner.UserID, owner.WorkspaceID)
 	actor, err := auth.Authorize(ctx, owner.UserID, owner.WorkspaceID, "scheduling_resources:create")
 	if err != nil {
 		t.Fatal(err)
@@ -464,6 +487,7 @@ func TestPostgresRestrictionDuringReminderDispatch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	seedOperationalEmailApproval(t, db, config.Postgres, owner.UserID, child)
 	actor, err := auth.Authorize(ctx, owner.UserID, child, identity.ResourcesWrite)
 	if err != nil {
 		t.Fatal(err)

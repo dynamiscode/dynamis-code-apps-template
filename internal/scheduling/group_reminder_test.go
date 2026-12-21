@@ -74,6 +74,7 @@ func newGroupReminderFixture(t *testing.T, db *sql.DB, driver config.DatabaseDri
 		t.Fatal(err)
 	}
 	workspace := boot.WorkspaceID
+	seedOperationalEmailApproval(t, db, driver, boot.UserID, workspace)
 	actor, err := auth.Authorize(ctx, boot.UserID, workspace, "scheduling_resources:create")
 	if err != nil {
 		t.Fatal(err)

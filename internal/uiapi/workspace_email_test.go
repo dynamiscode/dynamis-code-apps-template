@@ -14,10 +14,15 @@ import (
 )
 
 type fakeWorkspaceEmail struct {
-	settings workspaceemail.Settings
-	saveErr  error
-	saved    *workspaceemail.SaveInput
-	getCalls int
+	settings           workspaceemail.Settings
+	saveErr            error
+	saved              *workspaceemail.SaveInput
+	getCalls           int
+	approval           workspaceemail.OperationalApproval
+	approvalErr        error
+	savedApproval      *workspaceemail.OperationalApprovalInput
+	savedApprovalAudit identity.AuditContext
+	savedApprovalActor identity.Principal
 }
 
 func (f *fakeWorkspaceEmail) Get(_ context.Context, _ identity.Principal, _ identity.WorkspaceID) (workspaceemail.Settings, error) {
@@ -29,6 +34,26 @@ func (f *fakeWorkspaceEmail) Save(_ context.Context, _ identity.Principal, _ ide
 	saved := input
 	f.saved = &saved
 	return f.saveErr
+}
+
+func (f *fakeWorkspaceEmail) SaveOperationalApproval(_ context.Context, actor identity.Principal, _ identity.WorkspaceID, input workspaceemail.OperationalApprovalInput, audit identity.AuditContext) (workspaceemail.OperationalApproval, error) {
+	saved := input
+	f.savedApproval = &saved
+	f.savedApprovalActor = actor
+	f.savedApprovalAudit = audit
+	if f.approvalErr != nil {
+		return workspaceemail.OperationalApproval{}, f.approvalErr
+	}
+	if f.approval.Status == "" {
+		f.approval = workspaceemail.OperationalApproval{
+			Status: workspaceemail.OperationalApprovalStatusApproved, Effective: true,
+			LawfulBasis: input.LawfulBasis, PolicyVersion: workspaceemail.OperationalEmailPolicyVersion,
+			RequiredPolicyVersion: workspaceemail.OperationalEmailPolicyVersion,
+			Categories:            workspaceemail.RequiredOperationalCategories(), RequiredCategories: workspaceemail.RequiredOperationalCategories(),
+			Revision: 1, ApprovedByUserID: &actor.UserID, CanManage: true,
+		}
+	}
+	return f.approval, nil
 }
 
 type workspaceEmailFixture struct {
@@ -112,7 +137,7 @@ func TestWorkspaceEmailSettingsRedactedReadAndGates(t *testing.T) {
 		t.Fatalf("owner read = %d, body=%s", response.Code, response.Body.String())
 	}
 	body := response.Body.String()
-	for _, want := range []string{`"canRead":true`, `"canUpdate":true`, `"configured":true`, `"provider":"smtp"`, `"senderAddress":"mailer@alpha.example"`, `"host":"smtp.alpha.example"`, `"passwordSet":true`, `"accountTokenSet":false`, `"resendWebhookURL":"https://app.example/webhooks/resend/token"`, `"resendWebhookSecretSet":true`, `"locked":false`} {
+	for _, want := range []string{`"canRead":true`, `"canUpdate":true`, `"configured":true`, `"provider":"smtp"`, `"senderAddress":"mailer@alpha.example"`, `"host":"smtp.alpha.example"`, `"passwordSet":true`, `"accountTokenSet":false`, `"resendWebhookURL":"https://app.example/webhooks/resend/token"`, `"resendWebhookSecretSet":true`, `"locked":false`, `"operationalApproval"`, `"status":"not_configured"`, `"reason":"operational-basis-missing"`} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("owner read missing %s: %s", want, body)
 		}
@@ -128,6 +153,40 @@ func TestWorkspaceEmailSettingsRedactedReadAndGates(t *testing.T) {
 	}
 	if fixture.fake.saved != nil {
 		t.Fatal("save without CSRF reached the email service")
+	}
+}
+
+func TestWorkspaceEmailOperationalApprovalEndpoint(t *testing.T) {
+	fixture := newWorkspaceEmailFixture(t)
+	path := prefix + fixture.path() + "/operational-approval"
+	request := func(method, secret, csrf, body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, path, strings.NewReader(body))
+		req.Header.Set("Authorization", "Bearer service-secret")
+		req.Header.Set("Origin", "https://app.example")
+		if csrf != "" {
+			req.Header.Set("X-CSRF-Token", csrf)
+		}
+		req.AddCookie(&http.Cookie{Name: "session", Value: secret})
+		rec := httptest.NewRecorder()
+		fixture.handler.ServeHTTP(rec, req)
+		return rec
+	}
+	if got := request(http.MethodPatch, fixture.secret, "", `{"action":"approve","lawfulBasis":"Deployment lawful basis","expectedRevision":0}`); got.Code != http.StatusForbidden {
+		t.Fatalf("approval without CSRF = %d %s", got.Code, got.Body.String())
+	}
+	if got := request(http.MethodPatch, fixture.secret, fixture.csrf, `{"action":"approve","lawfulBasis":"Deployment lawful basis","expectedRevision":0}`); got.Code != http.StatusOK || fixture.fake.savedApproval == nil || fixture.fake.savedApproval.Action != "approve" || fixture.fake.savedApproval.LawfulBasis != "Deployment lawful basis" {
+		t.Fatalf("approval save = %d %s saved=%+v", got.Code, got.Body.String(), fixture.fake.savedApproval)
+	}
+	if got := request(http.MethodPatch, "", "", `{}`); got.Code != http.StatusUnauthorized {
+		t.Fatalf("signed-out approval = %d %s", got.Code, got.Body.String())
+	}
+	fixture.fake.approvalErr = workspaceemail.ErrOperationalApprovalInvalid
+	if got := request(http.MethodPatch, fixture.secret, fixture.csrf, `{"action":"approve","lawfulBasis":"","expectedRevision":1}`); got.Code != http.StatusUnprocessableEntity || !strings.Contains(got.Body.String(), "email-operational-invalid") {
+		t.Fatalf("invalid approval = %d %s", got.Code, got.Body.String())
+	}
+	fixture.fake.approvalErr = workspaceemail.ErrOperationalApprovalConflict
+	if got := request(http.MethodPatch, fixture.secret, fixture.csrf, `{"action":"withdraw","expectedRevision":0}`); got.Code != http.StatusConflict || !strings.Contains(got.Body.String(), "email-operational-stale") {
+		t.Fatalf("stale approval = %d %s", got.Code, got.Body.String())
 	}
 }
 

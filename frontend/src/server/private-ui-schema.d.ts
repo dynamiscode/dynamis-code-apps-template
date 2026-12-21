@@ -3810,6 +3810,22 @@ export interface paths {
         patch: operations["updateWorkspaceEmailSettings"];
         trace?: never;
     };
+    "/workspaces/{workspaceId}/settings/email/operational-approval": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["updateWorkspaceEmailOperationalApproval"];
+        trace?: never;
+    };
     "/workspaces/{workspaceId}/settings/engagement-stages": {
         parameters: {
             query?: never;
@@ -9438,6 +9454,12 @@ export interface components {
                 id: string;
             }[];
         };
+        UpdateWorkspaceEmailOperationalApprovalRequest: {
+            /** @enum {string} */
+            action: "approve" | "withdraw";
+            expectedRevision: number;
+            lawfulBasis?: string;
+        };
         UpdateWorkspaceEmailSettingsRequest: {
             /** @description Postmark account API token. Write-only; blank keeps the stored token. */
             accountToken?: string;
@@ -9846,6 +9868,28 @@ export interface components {
             workspaceId: number;
             workspaceName: string;
         };
+        WorkspaceEmailOperationalApproval: {
+            /** Format: date-time */
+            approvedAt: string | null;
+            approvedByUserId: string | null;
+            canManage: boolean;
+            categories: string[];
+            effective: boolean;
+            lawfulBasis: string;
+            policyVersion: string;
+            /** @enum {string} */
+            reason: "" | "operational-basis-missing" | "operational-basis-withdrawn" | "operational-basis-changed";
+            requiredCategories: string[];
+            requiredPolicyVersion: string;
+            revision: number;
+            /** @enum {string} */
+            status: "not_configured" | "approved" | "withdrawn";
+            /** Format: date-time */
+            updatedAt: string | null;
+            /** Format: date-time */
+            withdrawnAt: string | null;
+            withdrawnByUserId: string | null;
+        };
         WorkspaceEmailSettings: {
             accountTokenSet: boolean;
             canRead: boolean;
@@ -9853,6 +9897,7 @@ export interface components {
             configured: boolean;
             effective: components["schemas"]["ManagedConnectionSummary"];
             host: string;
+            operationalApproval: components["schemas"]["WorkspaceEmailOperationalApproval"];
             passwordSet: boolean;
             port: number;
             provider: string;
@@ -19309,6 +19354,41 @@ export interface operations {
         };
         responses: {
             /** @description Updated workspace email settings facts from Go; the provider check ran before save and no secret is returned */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceEmailSettings"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    updateWorkspaceEmailOperationalApproval: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateWorkspaceEmailOperationalApprovalRequest"];
+            };
+        };
+        responses: {
+            /** @description Owner/admin recorded or withdrew the workspace operational email lawful basis; secrets are never returned */
             200: {
                 headers: {
                     [name: string]: unknown;

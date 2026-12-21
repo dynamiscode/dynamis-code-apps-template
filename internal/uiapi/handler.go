@@ -498,6 +498,7 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 	if h.workspaceEmail != nil {
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/email", h.workspaceEmailSettings)
 		mux.HandleFunc("PATCH "+prefix+"/workspaces/{workspaceId}/settings/email", h.updateWorkspaceEmailSettings)
+		mux.HandleFunc("PATCH "+prefix+"/workspaces/{workspaceId}/settings/email/operational-approval", h.updateWorkspaceEmailOperationalApproval)
 	}
 	if h.ai != nil {
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/ai", h.workspaceAISettings)

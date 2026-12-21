@@ -20,6 +20,7 @@ import (
 	appmail "example.com/dynamis-code/apps-template/internal/platform/mail"
 	"example.com/dynamis-code/apps-template/internal/platform/secretbox"
 	"example.com/dynamis-code/apps-template/internal/portability"
+	"example.com/dynamis-code/apps-template/internal/workspaceemail"
 )
 
 type dispatchCall struct {
@@ -111,6 +112,28 @@ func configureTestDispatch(f fixture, provider *dispatchProvider, queue *jobs.Qu
 	f.service.ConfigureEmailDispatch(provider, "https://app.example", testDispatchKeyring(), queue)
 }
 
+func approveOperationalEmailTest(t *testing.T, f fixture) {
+	t.Helper()
+	categories, err := json.Marshal(workspaceemail.RequiredOperationalCategories())
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := formatTime(time.Now().UTC())
+	_, err = f.db.ExecContext(f.ctx, database.Rebind(f.service.driver, `INSERT INTO workspace_email_operational_approvals (
+		workspace_id, status, lawful_basis, policy_version, categories, revision,
+		approved_by_user_id, approved_at, withdrawn_by_user_id, withdrawn_at, updated_at
+	) VALUES (?, 'approved', 'Workspace approved operational lawful basis', ?, ?, 1, ?, ?, NULL, NULL, ?)
+	ON CONFLICT (workspace_id) DO UPDATE SET
+		status = 'approved', lawful_basis = excluded.lawful_basis, policy_version = excluded.policy_version,
+		categories = excluded.categories, revision = workspace_email_operational_approvals.revision + 1,
+		approved_by_user_id = excluded.approved_by_user_id, approved_at = excluded.approved_at,
+		withdrawn_by_user_id = NULL, withdrawn_at = NULL, updated_at = excluded.updated_at`),
+		f.workspaceID, workspaceemail.OperationalEmailPolicyVersion, string(categories), f.owner.UserID, now, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
 func registerTestDispatchTemplates(t *testing.T, service *Service) {
 	t.Helper()
 	render := func(_ context.Context, _ *sql.Tx, snapshot EmailDispatchSnapshot, _ EmailDispatch) (EmailDispatchContent, error) {
@@ -135,6 +158,7 @@ func verifiedClient(t *testing.T, f fixture, email string, purposes ...string) C
 	if err := f.service.AttestEmail(f.ctx, f.owner, f.workspaceID, client.ID, "checked identity"); err != nil {
 		t.Fatal(err)
 	}
+	approveOperationalEmailTest(t, f)
 	for _, purpose := range purposes {
 		current, _, err := f.service.CurrentCommunicationPreferences(f.ctx, f.owner, f.workspaceID, client.ID)
 		if err != nil {
@@ -189,6 +213,7 @@ func exerciseEmailDispatchEligibility(t *testing.T, f fixture, _ config.Database
 	if err := f.service.AttestEmail(ctx, f.owner, f.workspaceID, client.ID, "checked"); err != nil {
 		t.Fatal(err)
 	}
+	approveOperationalEmailTest(t, f)
 	record, err = f.service.DeliverClientEmail(ctx, directDispatchRequest(f, client.ID, EmailDispatchPurposeOperational, "client-message", "eligibility-2", "hello"))
 	if err != nil || record.Status != EmailDispatchStatusAccepted || provider.count() != 1 || record.RecipientAddress != "recipient@example.com" {
 		t.Fatalf("operational dispatch without client grant = %+v, %v, calls %d", record, err, provider.count())
@@ -235,6 +260,89 @@ func exerciseEmailDispatchEligibility(t *testing.T, f fixture, _ config.Database
 	}
 	if _, err := f.service.DeliverClientEmail(ctx, EmailDispatchRequest{WorkspaceID: f.workspaceID, ClientID: client.ID, Purpose: EmailDispatchPurposeOperational, Template: "unknown", SourceType: "test", SourceID: 1, RequestKey: "unknown-template", Admit: denied.Admit}); !errors.Is(err, ErrInvalidInput) {
 		t.Fatalf("unknown template = %v", err)
+	}
+}
+
+func TestEmailDispatchOperationalBasisSQLite(t *testing.T) {
+	exerciseEmailDispatchOperationalBasis(t, newFixture(t))
+}
+
+func TestEmailDispatchOperationalBasisPostgres(t *testing.T) {
+	exerciseEmailDispatchOperationalBasis(t, newPostgresFixture(t))
+}
+
+func exerciseEmailDispatchOperationalBasis(t *testing.T, f fixture) {
+	t.Helper()
+	provider := newDispatchProvider()
+	configureTestDispatch(f, provider, nil)
+	registerTestDispatchTemplates(t, f.service)
+	ctx := f.ctx
+	client, err := f.service.Create(ctx, f.owner, f.workspaceID, Input{DisplayName: "Basis", Email: "basis@example.com"}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.service.AttestEmail(ctx, f.owner, f.workspaceID, client.ID, "checked identity"); err != nil {
+		t.Fatal(err)
+	}
+	compose, err := f.service.OutboundMessageComposeContext(ctx, f.owner, f.workspaceID, client.ID)
+	if err != nil || len(compose.Purposes) != 2 || compose.Purposes[0].Eligible || compose.Purposes[0].Reason != workspaceemail.OperationalBasisReasonMissing ||
+		compose.Purposes[1].Eligible || compose.Purposes[1].Reason != "consent-missing" {
+		t.Fatalf("missing approval compose = %+v, %v", compose, err)
+	}
+	record, err := f.service.DeliverClientEmail(ctx, directDispatchRequest(f, client.ID, EmailDispatchPurposeOperational, "client-message", "basis-missing", "hello"))
+	if err != nil || record.Status != EmailDispatchStatusSuppressed || record.LastError != workspaceemail.OperationalBasisReasonMissing || provider.count() != 0 {
+		t.Fatalf("missing approval dispatch = %+v, %v, calls %d", record, err, provider.count())
+	}
+	// Receivable reminders use their own approved finance template and lawful basis.
+	receivable, err := f.service.DeliverClientEmail(ctx, directDispatchRequest(f, client.ID, EmailDispatchPurposeOperational, EmailDispatchTemplateReceivableReminder, "receivable-basis", "hello"))
+	if err != nil || receivable.Status != EmailDispatchStatusAccepted || provider.count() != 1 {
+		t.Fatalf("receivable dispatch without workspace approval = %+v, %v, calls %d", receivable, err, provider.count())
+	}
+	approveOperationalEmailTest(t, f)
+	compose, err = f.service.OutboundMessageComposeContext(ctx, f.owner, f.workspaceID, client.ID)
+	if err != nil || len(compose.Purposes) != 2 || !compose.Purposes[0].Eligible || compose.Purposes[1].Eligible || compose.Purposes[1].Reason != "consent-missing" {
+		t.Fatalf("approved compose = %+v, %v", compose, err)
+	}
+	record, err = f.service.DeliverClientEmail(ctx, directDispatchRequest(f, client.ID, EmailDispatchPurposeOperational, "client-message", "basis-approved", "hello"))
+	if err != nil || record.Status != EmailDispatchStatusAccepted || provider.count() != 2 {
+		t.Fatalf("approved dispatch = %+v, %v, calls %d", record, err, provider.count())
+	}
+	if _, err := f.db.ExecContext(ctx, database.Rebind(f.service.driver, `UPDATE workspace_email_operational_approvals SET status = 'withdrawn', withdrawn_by_user_id = ?, withdrawn_at = ?, updated_at = ? WHERE workspace_id = ?`), f.owner.UserID, formatTime(time.Now().UTC()), formatTime(time.Now().UTC()), f.workspaceID); err != nil {
+		t.Fatal(err)
+	}
+	record, err = f.service.DeliverClientEmail(ctx, directDispatchRequest(f, client.ID, EmailDispatchPurposeOperational, "client-message", "basis-withdrawn", "hello"))
+	if err != nil || record.Status != EmailDispatchStatusSuppressed || record.LastError != workspaceemail.OperationalBasisReasonWithdrawn || provider.count() != 2 {
+		t.Fatalf("withdrawn approval dispatch = %+v, %v, calls %d", record, err, provider.count())
+	}
+	approveOperationalEmailTest(t, f)
+	if _, err := f.db.ExecContext(ctx, database.Rebind(f.service.driver, `UPDATE workspace_email_operational_approvals SET policy_version = 'changed-policy', updated_at = ? WHERE workspace_id = ?`), formatTime(time.Now().UTC()), f.workspaceID); err != nil {
+		t.Fatal(err)
+	}
+	record, err = f.service.DeliverClientEmail(ctx, directDispatchRequest(f, client.ID, EmailDispatchPurposeOperational, "client-message", "basis-policy-changed", "hello"))
+	if err != nil || record.Status != EmailDispatchStatusSuppressed || record.LastError != workspaceemail.OperationalBasisReasonChanged || provider.count() != 2 {
+		t.Fatalf("changed policy dispatch = %+v, %v, calls %d", record, err, provider.count())
+	}
+	approveOperationalEmailTest(t, f)
+	categories, err := json.Marshal([]string{"booking-reminder"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.db.ExecContext(ctx, database.Rebind(f.service.driver, `UPDATE workspace_email_operational_approvals SET categories = ?, updated_at = ? WHERE workspace_id = ?`), string(categories), formatTime(time.Now().UTC()), f.workspaceID); err != nil {
+		t.Fatal(err)
+	}
+	record, err = f.service.DeliverClientEmail(ctx, directDispatchRequest(f, client.ID, EmailDispatchPurposeOperational, "client-message", "basis-category-changed", "hello"))
+	if err != nil || record.Status != EmailDispatchStatusSuppressed || record.LastError != workspaceemail.OperationalBasisReasonChanged || provider.count() != 2 {
+		t.Fatalf("changed categories dispatch = %+v, %v, calls %d", record, err, provider.count())
+	}
+	approveOperationalEmailTest(t, f)
+	if _, err := f.service.RecordCommunicationPreference(ctx, f.owner, f.workspaceID, client.ID, CommunicationPreferenceInput{
+		Purpose: "operational", Channel: "email", Decision: "withdrawn", Source: "Test", PolicyVersion: "v1", Wording: "Operational withdrawal",
+	}, identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	record, err = f.service.DeliverClientEmail(ctx, directDispatchRequest(f, client.ID, EmailDispatchPurposeOperational, "client-message", "basis-client-withdrawn", "hello"))
+	if err != nil || record.Status != EmailDispatchStatusSuppressed || record.LastError != "consent-withdrawn" || provider.count() != 2 {
+		t.Fatalf("client operational withdrawal dispatch = %+v, %v, calls %d", record, err, provider.count())
 	}
 }
 

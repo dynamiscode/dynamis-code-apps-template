@@ -57,3 +57,20 @@ export const updateWorkspaceEmailSettings = createServerFn({ method: 'POST' }).m
     )
     return { status: outcome.status, email: outcome.result, problem: outcome.problem }
   })
+
+export const updateWorkspaceEmailOperationalApproval = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
+  .validator((input: { workspaceId: number; csrf: string; action: 'approve' | 'withdraw'; lawfulBasis?: string; expectedRevision: number }) => input)
+  .handler(async ({ data, context }): Promise<UpdateWorkspaceEmailResult> => {
+    const { workspaceId, csrf, action, lawfulBasis, expectedRevision } = data
+    const outcome = await mutateAuthed<WorkspaceEmailSettings>(
+      context,
+      {
+        path: `/_internal/ui/v1/workspaces/${workspaceId}/settings/email/operational-approval`,
+        method: 'PATCH',
+        csrf,
+        body: { action, lawfulBasis: lawfulBasis ?? '', expectedRevision },
+      },
+      { onUnauthorized: () => clearSessionCookies() },
+    )
+    return { status: outcome.status, email: outcome.result, problem: outcome.problem }
+  })

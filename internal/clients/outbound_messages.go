@@ -200,7 +200,11 @@ func (s *Service) OutboundMessageComposeContext(ctx context.Context, actor ident
 		if err != nil {
 			return OutboundMessageComposeContext{}, err
 		}
-		_, reason, err := s.emailDispatchSnapshotTx(ctx, tx, workspaceID, clientID, client, purpose, now)
+		template := EmailDispatchTemplateOutboundOperational
+		if purpose == EmailDispatchPurposePromotional {
+			template = EmailDispatchTemplateOutboundPromotional
+		}
+		_, reason, err := s.emailDispatchSnapshotTx(ctx, tx, workspaceID, clientID, client, purpose, template, now)
 		if err != nil {
 			return OutboundMessageComposeContext{}, err
 		}
@@ -314,7 +318,11 @@ func (s *Service) sendOutboundMessageOnce(ctx context.Context, actor identity.Pr
 		}
 		return existing.OutboundMessage, false, nil
 	}
-	snapshot, reason, err := s.emailDispatchSnapshotTx(ctx, tx, workspaceID, clientID, client, input.Purpose, now)
+	template := EmailDispatchTemplateOutboundOperational
+	if input.Purpose == EmailDispatchPurposePromotional {
+		template = EmailDispatchTemplateOutboundPromotional
+	}
+	snapshot, reason, err := s.emailDispatchSnapshotTx(ctx, tx, workspaceID, clientID, client, input.Purpose, template, now)
 	if err != nil {
 		return OutboundMessage{}, false, err
 	}
@@ -335,10 +343,6 @@ func (s *Service) sendOutboundMessageOnce(ctx context.Context, actor identity.Pr
 	if err := s.queryRow(ctx, tx, `INSERT INTO client_outbound_messages (workspace_id, client_id, purpose, channel, recipient_address, subject, body, request_key, grant_version, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
 		workspaceID, clientID, input.Purpose, input.Channel, snapshot.Recipient, input.Subject, input.Body, input.RequestKey, snapshot.GrantVersion, formatTime(now), formatTime(now)).Scan(&messageID); err != nil {
 		return OutboundMessage{}, false, err
-	}
-	template := EmailDispatchTemplateOutboundOperational
-	if input.Purpose == EmailDispatchPurposePromotional {
-		template = EmailDispatchTemplateOutboundPromotional
 	}
 	var tokenID any
 	if actor.TokenKind != "" && actor.TokenKey != 0 {

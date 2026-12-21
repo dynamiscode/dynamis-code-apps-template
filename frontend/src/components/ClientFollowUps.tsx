@@ -224,7 +224,7 @@ export function FollowUpEventPanel({
     }
   }
 
-  const bookingHref = `/workspaces/${encodeURIComponent(String(workspaceId))}/scheduling?booking=${encodeURIComponent(event?.bookingId ?? bookingId ?? '')}`
+  const bookingHref = `/workspaces/${encodeURIComponent(String(workspaceId))}/scheduling?groupSession=${encodeURIComponent(event?.bookingId ?? bookingId ?? '')}`
   return (
     <div role="group" aria-label={es ? 'Seguimiento de cortesía' : 'Complimentary follow-up'} className="flex flex-col gap-2 rounded-md border border-border p-3">
       <p className="font-semibold">{es ? 'Seguimiento de cortesía' : 'Complimentary follow-up'}</p>
@@ -346,7 +346,7 @@ export function FollowUpList({ workspaceId, clientId, csrf, locale, followUps, o
               {' · '}{es ? 'Plantilla' : 'Template'}: {item.template} (v{item.templateRevision})
             </p>
             <p className="break-words text-sm">
-              <a className="underline underline-offset-2" href={`${base}/scheduling?booking=${encodeURIComponent(item.bookingId)}#booking-${encodeURIComponent(item.bookingId)}`}>
+              <a className="underline underline-offset-2" href={`${base}/scheduling?groupSession=${encodeURIComponent(item.bookingId)}`}>
                 {item.eventLabel || (es ? 'Reserva relacionada' : 'Related booking')}
               </a>
               {' · '}{es ? 'Intentos' : 'Attempts'}: {item.attemptCount}

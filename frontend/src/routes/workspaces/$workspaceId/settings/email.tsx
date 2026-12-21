@@ -8,7 +8,7 @@ import { RoutePending, InvalidIdScreen } from '../../../../lib/route-boundaries'
 import { withCommonLabels, useLabels } from '../../../../lib/locale'
 import { z } from 'zod'
 import { useQueryClient, useSuspenseQuery, type QueryClient } from '@tanstack/react-query'
-import { updateWorkspaceEmailSettings, workspaceEmailSettingsOptions } from '../../../../server/workspace-email'
+import { updateWorkspaceEmailOperationalApproval, updateWorkspaceEmailSettings, workspaceEmailSettingsOptions } from '../../../../server/workspace-email'
 import { PageHeader } from '../../../../components/PageHeader'
 import { panelVariants } from '../../../../components/ui/panel'
 import { headingPageClass, pageStackClass, textLinkClass } from '../../../../lib/table-classes'
@@ -59,6 +59,16 @@ const LABELS = withCommonLabels({
     stale: 'Email settings changed while you were saving. Review the current settings and try again.',
     secretKey: 'Secret encryption is not configured. Set ENCRYPTION_KEY and restart the server.',
     owner: 'Owner', admin: 'Admin', member: 'Member', viewer: 'Viewer',
+    operationalTitle: 'Operational email approval', operationalIntro: 'Booking reminders, group reservation reminders and staff-reviewed operational client messages require an owner or administrator approved lawful basis. Operational email is suppressed until that approval is current.',
+    operationalNotApproved: 'Not approved — operational email is suppressed.', operationalApproved: 'Approved — operational email is enabled under the recorded lawful basis.',
+    operationalMissing: 'No operational email lawful basis is recorded.', operationalWithdrawn: 'The operational email approval was withdrawn.', operationalChanged: 'The approved policy version or covered categories changed. Review and approve again.',
+    operationalBasis: 'Approved operational lawful basis', operationalBasisHelp: 'Record the deployment-approved lawful basis for operational email. Legal review and production enablement remain separate gates.',
+    operationalPolicy: 'Policy version', operationalCategories: 'Covered categories', operationalApprovedBy: 'Approved by', operationalApprovedAt: 'Approved at', operationalWithdrawnBy: 'Withdrawn by', operationalWithdrawnAt: 'Withdrawn at',
+    operationalCategoryBooking: 'Booking reminders', operationalCategoryGroup: 'Group reservation reminders', operationalCategoryOutbound: 'Operational client messages',
+    operationalApprove: 'Approve operational email', operationalWithdraw: 'Withdraw approval', operationalSaving: 'Saving approval…',
+    operationalSavedApproved: 'Operational email lawful basis approved.', operationalSavedWithdrawn: 'Operational email approval withdrawn; operational email is suppressed.',
+    operationalReadOnly: 'Read-only access: only a workspace owner or administrator can approve or withdraw operational email.', operationalInvalid: 'Enter the approved operational lawful basis.',
+    operationalStale: 'Operational email approval changed while you were saving. Review the current approval and try again.',
     communicationsNav: 'Communications', tabEmail: 'Email', tabIntakeEmail: 'Intake email', tabReminders: 'Reminders',
 }, {
     communicationsNav: 'Comunicaciones', tabEmail: 'Correo electrónico', tabIntakeEmail: 'Correo de admisión', tabReminders: 'Recordatorios',
@@ -101,6 +111,16 @@ const LABELS = withCommonLabels({
     stale: 'La configuración de correo cambió mientras guardabas. Revisa la configuración actual y vuelve a intentarlo.',
     secretKey: 'La clave de cifrado de secretos no está configurada. Define ENCRYPTION_KEY y reinicia el servidor.',
     owner: 'Propietario', admin: 'Administrador', member: 'Miembro', viewer: 'Visualizador',
+    operationalTitle: 'Aprobación de correo operativo', operationalIntro: 'Los recordatorios de reserva, los recordatorios de sesiones grupales y los mensajes operativos revisados por personal requieren una base legal aprobada por un propietario o administrador. El correo operativo se suprime hasta que esa aprobación esté vigente.',
+    operationalNotApproved: 'No aprobado — el correo operativo está suprimido.', operationalApproved: 'Aprobado — el correo operativo está habilitado bajo la base legal registrada.',
+    operationalMissing: 'No hay una base legal operativa registrada.', operationalWithdrawn: 'La aprobación de correo operativo fue retirada.', operationalChanged: 'La versión de política aprobada o las categorías cubiertas cambiaron. Revisa y aprueba de nuevo.',
+    operationalBasis: 'Base legal operativa aprobada', operationalBasisHelp: 'Registra la base legal aprobada para el correo operativo. La revisión legal y la habilitación en producción siguen siendo controles separados.',
+    operationalPolicy: 'Versión de política', operationalCategories: 'Categorías cubiertas', operationalApprovedBy: 'Aprobado por', operationalApprovedAt: 'Aprobado en', operationalWithdrawnBy: 'Retirado por', operationalWithdrawnAt: 'Retirado en',
+    operationalCategoryBooking: 'Recordatorios de reserva', operationalCategoryGroup: 'Recordatorios de sesiones grupales', operationalCategoryOutbound: 'Mensajes operativos a clientes',
+    operationalApprove: 'Aprobar correo operativo', operationalWithdraw: 'Retirar aprobación', operationalSaving: 'Guardando aprobación…',
+    operationalSavedApproved: 'Base legal de correo operativo aprobada.', operationalSavedWithdrawn: 'Aprobación de correo operativo retirada; el correo operativo está suprimido.',
+    operationalReadOnly: 'Acceso de solo lectura: solo un propietario o administrador del espacio de trabajo puede aprobar o retirar el correo operativo.', operationalInvalid: 'Escribe la base legal operativa aprobada.',
+    operationalStale: 'La aprobación de correo operativo cambió mientras guardabas. Revisa la aprobación actual y vuelve a intentarlo.',
   })
 
 
@@ -163,6 +183,12 @@ function WorkspaceEmailSettingsContent({ routeWorkspaceId }: { routeWorkspaceId:
   const [reason, setReason] = useState<string | null>(null)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const errorRef = useRef<HTMLDivElement>(null)
+  const [approvalBasis, setApprovalBasis] = useState(email?.operationalApproval?.lawfulBasis ?? '')
+  const [approvalBusy, setApprovalBusy] = useState(false)
+  const [approvalNotice, setApprovalNotice] = useState<string | null>(null)
+  const [approvalError, setApprovalError] = useState<string | null>(null)
+  const [approvalFieldError, setApprovalFieldError] = useState<string | null>(null)
+  const approvalErrorRef = useRef<HTMLDivElement>(null)
   const [submitBusy, setSubmitBusy] = useState<string | null>(null)
   const form = useAppForm(busyFormOptions({
     busyKey: 'submit', setBusy: setSubmitBusy,
@@ -220,6 +246,7 @@ function WorkspaceEmailSettingsContent({ routeWorkspaceId }: { routeWorkspaceId:
   const provider = useSelector(form.store, (state) => state.values.provider)
   useEffect(() => { setHydrated(true) }, [])
   useEffect(() => { if (error) errorRef.current?.focus() }, [error])
+  useEffect(() => { if (approvalError) approvalErrorRef.current?.focus() }, [approvalError])
   if (data.status === 'signed-out') {
     return (
       <main>
@@ -239,7 +266,54 @@ function WorkspaceEmailSettingsContent({ routeWorkspaceId }: { routeWorkspaceId:
   const locked = email.effective.locked
   const formDisabled = !email.canUpdate || locked
   const fieldError = (key: string) => fieldErrors[key] ?? null
-    
+  const operationalApproval = email.operationalApproval
+  const operationalReason = operationalApproval.reason === 'operational-basis-withdrawn' ? labels.operationalWithdrawn
+    : operationalApproval.reason === 'operational-basis-changed' ? labels.operationalChanged
+      : labels.operationalMissing
+  const operationalCategoryLabel = (category: string) => category === 'booking-reminder' ? labels.operationalCategoryBooking
+    : category === 'group-reservation-reminder' ? labels.operationalCategoryGroup
+      : category === 'client-outbound-message-operational' ? labels.operationalCategoryOutbound
+        : category
+  const displayTime = (value: string | null | undefined) => value ? value.replace('T', ' ').replace(/\.\d+(Z|[+-]\d{2}:\d{2})$/, ' $1') : ''
+
+  async function submitOperationalApproval(action: 'approve' | 'withdraw') {
+    if (approvalBusy) return
+    setApprovalError(null)
+    setApprovalNotice(null)
+    setApprovalFieldError(null)
+    if (action === 'approve' && (!approvalBasis.trim() || approvalBasis.length > 2000)) {
+      setApprovalFieldError(labels.operationalInvalid)
+      return
+    }
+    if (!csrfToken) {
+      setApprovalError(labels.unableSave)
+      return
+    }
+    setApprovalBusy(true)
+    try {
+      const result = await updateWorkspaceEmailOperationalApproval({
+        data: { workspaceId, csrf: csrfToken, action, lawfulBasis: action === 'approve' ? approvalBasis : '', expectedRevision: operationalApproval.revision },
+      })
+      if (result.status === 401) {
+        window.location.assign(`/login?return_to=${encodeURIComponent(`/workspaces/${workspaceId}/settings/email`)}`)
+        return
+      }
+      if (result.status >= 200 && result.status < 300 && result.email) {
+        setApprovalBasis(result.email.operationalApproval?.lawfulBasis ?? '')
+        setApprovalNotice(action === 'approve' ? labels.operationalSavedApproved : labels.operationalSavedWithdrawn)
+        await queryClient.invalidateQueries({ queryKey: ['workspace-email-settings', { workspaceId: routeWorkspaceId }] })
+        return
+      }
+      if (result.problem?.code === 'email-operational-stale') setApprovalError(labels.operationalStale)
+      else if (result.problem?.code === 'email-operational-invalid') setApprovalFieldError(labels.operationalInvalid)
+      else if (result.status === 403) setApprovalError(labels.deniedBody)
+      else setApprovalError(result.problem?.detail ?? labels.unableSave)
+    } catch {
+      setApprovalError(labels.unableSave)
+    } finally {
+      setApprovalBusy(false)
+    }
+  }
 
   return (
     <div className={pageStackClass}>
@@ -249,6 +323,69 @@ function WorkspaceEmailSettingsContent({ routeWorkspaceId }: { routeWorkspaceId:
 
       <p className="max-w-3xl">{labels.intro}</p>
       {email.workspaceId ? <ClientFollowUpSettings workspaceId={email.workspaceId} /> : null}
+
+      {email.canRead ? (
+        <section aria-labelledby="operational-approval-title" className={panelVariants({ className: 'p-5' })}>
+          <h2 id="operational-approval-title" className="text-xl font-semibold">{labels.operationalTitle}</h2>
+          <p className="mt-2 max-w-3xl text-sm text-muted-foreground">{labels.operationalIntro}</p>
+          <p role="status" className="mt-3 font-medium">
+            {operationalApproval.effective ? labels.operationalApproved : `${labels.operationalNotApproved} ${operationalReason}`}
+          </p>
+          {!operationalApproval.canManage ? <p className="mt-2 text-sm">{labels.operationalReadOnly}</p> : null}
+          <dl className="mt-3 grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
+            <div><dt className="font-medium">{labels.operationalBasis}</dt><dd className="break-words">{operationalApproval.lawfulBasis || '—'}</dd></div>
+            <div><dt className="font-medium">{labels.operationalPolicy}</dt><dd className="break-words">{operationalApproval.policyVersion || '—'} {operationalApproval.requiredPolicyVersion && operationalApproval.policyVersion !== operationalApproval.requiredPolicyVersion ? `(${operationalApproval.requiredPolicyVersion})` : null}</dd></div>
+            <div><dt className="font-medium">{labels.operationalCategories}</dt><dd className="break-words">{operationalApproval.requiredCategories.map(operationalCategoryLabel).join(', ')}</dd></div>
+            {operationalApproval.approvedByUserId ? <div><dt className="font-medium">{labels.operationalApprovedBy}</dt><dd className="break-words">{operationalApproval.approvedByUserId}</dd></div> : null}
+            {operationalApproval.approvedAt ? <div><dt className="font-medium">{labels.operationalApprovedAt}</dt><dd className="break-words">{displayTime(operationalApproval.approvedAt)}</dd></div> : null}
+            {operationalApproval.withdrawnByUserId ? <div><dt className="font-medium">{labels.operationalWithdrawnBy}</dt><dd className="break-words">{operationalApproval.withdrawnByUserId}</dd></div> : null}
+            {operationalApproval.withdrawnAt ? <div><dt className="font-medium">{labels.operationalWithdrawnAt}</dt><dd className="break-words">{displayTime(operationalApproval.withdrawnAt)}</dd></div> : null}
+          </dl>
+          {approvalNotice ? <Alert variant="success" role="status" className="mt-3"><span>{approvalNotice}</span></Alert> : null}
+          {approvalError ? (
+            <Alert variant="destructive" ref={approvalErrorRef} tabIndex={-1} role="alert" className="mt-3 outline-none"><span>{approvalError}</span></Alert>
+          ) : null}
+          {operationalApproval.canManage ? (
+            <div className="mt-4 flex max-w-3xl flex-col gap-3">
+              <label htmlFor="operational-lawful-basis" className="block font-medium">{labels.operationalBasis}</label>
+              <textarea
+                id="operational-lawful-basis"
+                name="operationalLawfulBasis"
+                rows={3}
+                maxLength={2000}
+                value={approvalBasis}
+                disabled={approvalBusy}
+                aria-invalid={Boolean(approvalFieldError) || undefined}
+                aria-describedby={approvalFieldError ? 'operational-lawful-basis-error operational-lawful-basis-help' : 'operational-lawful-basis-help'}
+                onChange={(event) => { setApprovalBasis(event.target.value); setApprovalFieldError(null) }}
+                className="min-h-11 w-full rounded-md border border-input bg-background px-3 py-2"
+              />
+              {approvalFieldError ? <p id="operational-lawful-basis-error" role="alert" className="text-sm text-destructive">{approvalFieldError}</p> : null}
+              <p id="operational-lawful-basis-help" className="text-sm text-muted-foreground">{labels.operationalBasisHelp}</p>
+              <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+                <button
+                  type="button"
+                  disabled={approvalBusy}
+                  className={buttonVariants({ className: 'min-h-11 w-full sm:w-auto' })}
+                  onClick={() => { void submitOperationalApproval('approve') }}
+                >
+                  {approvalBusy ? labels.operationalSaving : labels.operationalApprove}
+                </button>
+                {operationalApproval.status === 'approved' ? (
+                  <button
+                    type="button"
+                    disabled={approvalBusy}
+                    className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-full sm:w-auto' })}
+                    onClick={() => { void submitOperationalApproval('withdraw') }}
+                  >
+                    {labels.operationalWithdraw}
+                  </button>
+                ) : null}
+              </div>
+            </div>
+          ) : null}
+        </section>
+      ) : null}
 
       {error ? (
         <Alert variant="destructive" ref={errorRef} tabIndex={-1} role="alert" className="outline-none">

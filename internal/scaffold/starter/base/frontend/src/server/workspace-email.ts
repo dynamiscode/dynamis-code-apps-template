@@ -56,3 +56,22 @@ export const updateWorkspaceEmailSettings = createServerFn({ method: 'POST' })
     if (!response.ok) return { status: response.status, email: null, problem: (await readProblem(response)) ?? null }
     return { status: response.status, email: (await response.json()) as WorkspaceEmailSettings, problem: null }
   })
+
+export const updateWorkspaceEmailOperationalApproval = createServerFn({ method: 'POST' })
+  .validator((input: { workspaceId: number; csrf: string; action: 'approve' | 'withdraw'; lawfulBasis?: string; expectedRevision: number }) => input)
+  .handler(async ({ data }): Promise<UpdateWorkspaceEmailResult> => {
+    const { workspaceId, csrf, action, lawfulBasis, expectedRevision } = data
+    setResponseHeader('Cache-Control', 'private, no-store')
+    const response = await privateUIFetch({
+      path: `/_internal/ui/v1/workspaces/${workspaceId}/settings/email/operational-approval`,
+      method: 'PATCH',
+      session: getCookies()[sessionCookieName],
+      csrf,
+      origin: getRequestHeader('origin'),
+      requestId: getRequestHeader('x-request-id'),
+      body: JSON.stringify({ action, lawfulBasis: lawfulBasis ?? '', expectedRevision }),
+    })
+    if (response.status === 401) clearSessionCookies()
+    if (!response.ok) return { status: response.status, email: null, problem: (await readProblem(response)) ?? null }
+    return { status: response.status, email: (await response.json()) as WorkspaceEmailSettings, problem: null }
+  })
