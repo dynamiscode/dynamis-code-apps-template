@@ -7,7 +7,7 @@ export const REVIEW_CASE_LABELS = createLabels({
   backCases: 'Back to cases', backCase: 'Back to case', backClient: 'Back to client', returnClient: 'Return to client', source: 'View source entry',
   reason: 'Reason', state: 'State', resolution: 'Resolution', resolve: 'Resolve case', create: 'Create review case', createButton: 'Create case',
   sourceLinked: 'Source: linked client timeline entry', openClient: 'Open a client to create a case.', cannotCreate: 'You cannot create a case for this client.',
-  noEligible: 'No authorized assignee is available for this client.', cannotResolve: 'You cannot resolve this case.',
+  noEligible: 'No authorized assignee is available for this client.', cannotResolve: 'You cannot resolve this case.', saving: 'Saving…', notSaved: 'The review case was not saved.', conflict: 'The case changed. Review it and try again.', invalid: 'Check your details and try again.',
 }, {
   unavailable: 'Caso no disponible', denied: 'No puedes ver este caso.', deniedWorkspace: 'No puedes ver casos en este espacio de trabajo.',
   title: 'Casos de revisión', detail: 'Caso de revisión', status: 'Estado', assignee: 'Responsable', all: 'Todos', open: 'Abierto', resolved: 'Resuelto', apply: 'Aplicar filtros',
@@ -15,5 +15,5 @@ export const REVIEW_CASE_LABELS = createLabels({
   backCases: 'Volver a los casos', backCase: 'Volver al caso', backClient: 'Volver al cliente', returnClient: 'Volver al cliente', source: 'Ver entrada de origen',
   reason: 'Motivo', state: 'Estado', resolution: 'Resolución', resolve: 'Resolver caso', create: 'Crear caso de revisión', createButton: 'Crear caso',
   sourceLinked: 'Origen: entrada vinculada de la cronología del cliente', openClient: 'Abre un cliente para crear un caso.', cannotCreate: 'No puedes crear un caso para este cliente.',
-  noEligible: 'No hay una persona autorizada para este cliente.', cannotResolve: 'No puedes resolver este caso.',
+  noEligible: 'No hay una persona autorizada para este cliente.', cannotResolve: 'No puedes resolver este caso.', saving: 'Guardando…', notSaved: 'No se guardó el caso de revisión.', conflict: 'El caso cambió. Revísalo e inténtalo de nuevo.', invalid: 'Revisa los datos e inténtalo de nuevo.',
 })

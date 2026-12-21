@@ -4,7 +4,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { CustomerGrantSection } from './CustomerGrantSection.tsx'
 
-const render = (status, canManage) => renderToStaticMarkup(createElement(CustomerGrantSection, { grant: { status, canManage, email: 'customer@example.test' }, action: '/client', csrf: 'csrf', locale: 'en' }))
+const render = (status, canManage) => renderToStaticMarkup(createElement(CustomerGrantSection, { grant: { status, canManage, email: 'customer@example.test' }, workspaceId: 1, clientId: 'client-1', csrf: 'csrf', locale: 'en' }))
 
 test('grant status and permitted ordinary form reflect current access', () => {
   for (const status of ['none', 'expired', 'revoked']) {

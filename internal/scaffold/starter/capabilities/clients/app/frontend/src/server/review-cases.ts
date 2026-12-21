@@ -1,8 +1,9 @@
 import { createServerFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
-import { loadAuthedGet } from './private-ui'
+import { loadAuthedGet, mutateAuthed } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
+import type { MutationOutcome } from './private-ui-types'
 
 export type ReviewCase = { id: string; clientId: string; assigneeId: string; sourceId: string | null; reason: string; nextAction: string; createdAt: string; resolution: string; resolvedAt: string }
 export type ReviewQueue = { cases: ReviewCase[]; page: number; members: { id: string; email: string }[]; eligibleAssignees: { id: string; email: string }[]; currentUserId: string; canCreate: boolean }
@@ -36,3 +37,18 @@ export function reviewQueueOptions(input: Query) {
 export function reviewDetailOptions(input: { workspaceId: number; caseId: string }) {
   return queryOptions({ queryKey: ['review-case', input] as const, queryFn: () => loadReviewDetail({ data: input }), staleTime: 0 })
 }
+
+export type CreateReviewCaseRequest = { clientId: string; assigneeId: string; sourceId: string; reason: string; nextAction: string; requestKey: string }
+export type ResolveReviewCaseRequest = { note: string; requestKey: string }
+
+export const createReviewCase = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
+  .validator((input: { workspaceId: number; csrf: string; body: CreateReviewCaseRequest }) => input)
+  .handler(({ data, context }): Promise<MutationOutcome<ReviewCase>> =>
+    mutateAuthed<ReviewCase>(context, { path: base(data.workspaceId), csrf: data.csrf, body: data.body }, { onUnauthorized: () => clearSessionCookies() }),
+  )
+
+export const resolveReviewCase = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
+  .validator((input: { workspaceId: number; caseId: string; csrf: string; body: ResolveReviewCaseRequest }) => input)
+  .handler(({ data, context }): Promise<MutationOutcome<ReviewCase>> =>
+    mutateAuthed<ReviewCase>(context, { path: `${base(data.workspaceId)}/${encodeURIComponent(data.caseId)}/resolve`, csrf: data.csrf, body: data.body }, { onUnauthorized: () => clearSessionCookies() }),
+  )
