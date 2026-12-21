@@ -1551,14 +1551,11 @@ test('SSR client outbound message compose review cancel confirm and history', { 
       const grant = (clientID, email, purpose) => runSql(db, `INSERT INTO client_communication_preference_events (workspace_id, client_id, actor_id, purpose, channel, decision, source, policy_version, wording, address, created_at) VALUES (?, ?, ?, ?, 'email', 'granted', 'Staff conversation', 'v1', 'May we email you?', ?, ?)`, workspace, clientID, ownerID, purpose, email, stamp)
       const messageClient = addClient('Message Client', 'message@example.com')
       verify(messageClient, 'message@example.com')
-      grant(messageClient, 'message@example.com', 'operational')
       grant(messageClient, 'message@example.com', 'promotional')
       const blockedClient = addClient('Blocked Client', 'blocked@example.com')
       verify(blockedClient, 'blocked@example.com')
-      grant(blockedClient, 'blocked@example.com', 'operational')
       const historyClient = addClient('History Client', 'history@example.com')
       verify(historyClient, 'history@example.com')
-      grant(historyClient, 'history@example.com', 'operational')
       const addHistory = (purpose, status, lastError, providerID, requestKey, completed) => {
         const dispatchID = insertId(db, `INSERT INTO client_email_dispatches (workspace_id, client_id, purpose, channel, template, source_type, source_id, source_version, request_key, recipient_address, grant_version, status, attempt_count, idempotency_key, request_hash, token_key_version, provider_message_id, last_error, created_at, updated_at, completed_at) VALUES (?, ?, ?, 'email', ?, 'client_outbound_message', 1, '1', ?, 'history@example.com', 1, ?, 1, ?, ?, 0, ?, ?, ?, ?, ?) RETURNING id`, workspace, historyClient, purpose, `client-outbound-message-${purpose}`, `client-message:${requestKey}`, status, `client-email/secret-${requestKey}`, 'hash-secret', providerID, lastError, stamp, stamp, completed)
         runSql(db, `INSERT INTO client_outbound_messages (workspace_id, client_id, purpose, channel, recipient_address, subject, body, request_key, grant_version, dispatch_id, created_at, updated_at) VALUES (?, ?, ?, 'email', 'history@example.com', ?, ?, ?, 1, ?, ?, ?)`, workspace, historyClient, purpose, `History ${status}`, `Body for ${status}`, requestKey, dispatchID, stamp, stamp)
@@ -1597,7 +1594,7 @@ test('SSR client outbound message compose review cancel confirm and history', { 
       await page.getByRole('button', { name: 'Review message' }).click()
       await wait(page, `document.activeElement?.tagName === 'H2' && document.activeElement.textContent === 'Review message'`, 'review heading did not receive focus')
       const reviewText = await bodyText(page)
-      for (const expected of ['Recipient', 'message@example.com', 'Email', 'Operational email', 'Permission recorded', 'Staff conversation', 'Authorization', 'exact message', 'Exact subject', 'Reviewed subject', 'Exact reviewed body.', 'Second line.', 'Provider acceptance does not confirm delivery', 'withdrawal link']) {
+      for (const expected of ['Recipient', 'message@example.com', 'Email', 'Operational email', 'Workspace-approved operational lawful basis', 'Authorization', 'exact message', 'Exact subject', 'Reviewed subject', 'Exact reviewed body.', 'Second line.', 'Provider acceptance does not confirm delivery', 'withdrawal link']) {
         assert.ok(reviewText.includes(expected), `review missing ${expected}`)
       }
       assert.equal(withDb(dbPath, db => db.prepare(`SELECT COUNT(*) AS count FROM client_outbound_messages WHERE client_id = ?`).get(fixture.messageClient).count), 0, 'review created a message before confirmation')

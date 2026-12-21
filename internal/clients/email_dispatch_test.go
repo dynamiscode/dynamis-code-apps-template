@@ -190,46 +190,43 @@ func exerciseEmailDispatchEligibility(t *testing.T, f fixture, _ config.Database
 		t.Fatal(err)
 	}
 	record, err = f.service.DeliverClientEmail(ctx, directDispatchRequest(f, client.ID, EmailDispatchPurposeOperational, "client-message", "eligibility-2", "hello"))
-	if err != nil || record.Status != EmailDispatchStatusSuppressed || record.LastError != "consent-missing" || provider.count() != 0 {
-		t.Fatalf("unconsented dispatch = %+v, %v, calls %d", record, err, provider.count())
+	if err != nil || record.Status != EmailDispatchStatusAccepted || provider.count() != 1 || record.RecipientAddress != "recipient@example.com" {
+		t.Fatalf("operational dispatch without client grant = %+v, %v, calls %d", record, err, provider.count())
+	}
+	record, err = f.service.DeliverClientEmail(ctx, directDispatchRequest(f, client.ID, EmailDispatchPurposePromotional, "promotional-follow-up", "eligibility-3", "hello"))
+	if err != nil || record.Status != EmailDispatchStatusSuppressed || record.LastError != "consent-missing" || provider.count() != 1 {
+		t.Fatalf("unconsented promotional dispatch = %+v, %v, calls %d", record, err, provider.count())
 	}
 	if _, err := f.service.RecordCommunicationPreference(ctx, f.owner, f.workspaceID, client.ID, CommunicationPreferenceInput{Purpose: "promotional", Channel: "email", Decision: "granted", Source: "Test", PolicyVersion: "v1", Wording: "Promotional consent"}, identity.AuditContext{}); err != nil {
 		t.Fatal(err)
 	}
-	record, err = f.service.DeliverClientEmail(ctx, directDispatchRequest(f, client.ID, EmailDispatchPurposeOperational, "client-message", "eligibility-3", "hello"))
-	if err != nil || record.Status != EmailDispatchStatusSuppressed || record.LastError != "consent-missing" || provider.count() != 0 {
-		t.Fatalf("cross-purpose dispatch = %+v, %v, calls %d", record, err, provider.count())
+	record, err = f.service.DeliverClientEmail(ctx, directDispatchRequest(f, client.ID, EmailDispatchPurposePromotional, "promotional-follow-up", "eligibility-4", "hello"))
+	if err != nil || record.Status != EmailDispatchStatusAccepted || provider.count() != 2 || record.RecipientAddress != "recipient@example.com" {
+		t.Fatalf("eligible promotional dispatch = %+v, %v, calls %d", record, err, provider.count())
 	}
-	current, _, err := f.service.CurrentCommunicationPreferences(ctx, f.owner, f.workspaceID, client.ID)
-	if err != nil {
+	withdrawn := verifiedClient(t, f, "withdrawn@example.com")
+	if _, err := f.service.RecordCommunicationPreference(ctx, f.owner, f.workspaceID, withdrawn.ID, CommunicationPreferenceInput{Purpose: "operational", Channel: "email", Decision: "withdrawn", Source: "Test", PolicyVersion: "v1", Wording: "Operational withdrawal", ExpectedVersion: 0}, identity.AuditContext{}); err != nil {
 		t.Fatal(err)
 	}
-	var expected int64
-	if event, ok := current["operational"]; ok {
-		expected = event.Version
-	}
-	if _, err := f.service.RecordCommunicationPreference(ctx, f.owner, f.workspaceID, client.ID, CommunicationPreferenceInput{Purpose: "operational", Channel: "email", Decision: "granted", Source: "Test", PolicyVersion: "v1", Wording: "Operational basis", ExpectedVersion: expected}, identity.AuditContext{}); err != nil {
-		t.Fatal(err)
-	}
-	record, err = f.service.DeliverClientEmail(ctx, directDispatchRequest(f, client.ID, EmailDispatchPurposeOperational, "client-message", "eligibility-4", "hello"))
-	if err != nil || record.Status != EmailDispatchStatusAccepted || provider.count() != 1 || record.RecipientAddress != "recipient@example.com" {
-		t.Fatalf("eligible dispatch = %+v, %v, calls %d", record, err, provider.count())
+	record, err = f.service.DeliverClientEmail(ctx, directDispatchRequest(f, withdrawn.ID, EmailDispatchPurposeOperational, "client-message", "eligibility-5", "hello"))
+	if err != nil || record.Status != EmailDispatchStatusSuppressed || record.LastError != "consent-withdrawn" || provider.count() != 2 {
+		t.Fatalf("operational withdrawal dispatch = %+v, %v, calls %d", record, err, provider.count())
 	}
 	changed := "new@example.com"
 	client, err = f.service.Update(ctx, f.owner, f.workspaceID, client.ID, client.Version, UpdateInput{Email: &changed}, identity.AuditContext{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	record, err = f.service.DeliverClientEmail(ctx, directDispatchRequest(f, client.ID, EmailDispatchPurposeOperational, "client-message", "eligibility-5", "hello"))
-	if err != nil || record.Status != EmailDispatchStatusSuppressed || provider.count() != 1 {
+	record, err = f.service.DeliverClientEmail(ctx, directDispatchRequest(f, client.ID, EmailDispatchPurposeOperational, "client-message", "eligibility-6", "hello"))
+	if err != nil || record.Status != EmailDispatchStatusSuppressed || record.LastError != "email-unverified" || provider.count() != 2 {
 		t.Fatalf("changed address dispatch = %+v, %v, calls %d", record, err, provider.count())
 	}
-	deniedClient := verifiedClient(t, f, "denied@example.com", "operational")
-	denied := directDispatchRequest(f, deniedClient.ID, EmailDispatchPurposeOperational, "client-message", "eligibility-6", "hello")
+	deniedClient := verifiedClient(t, f, "denied@example.com")
+	denied := directDispatchRequest(f, deniedClient.ID, EmailDispatchPurposeOperational, "client-message", "eligibility-7", "hello")
 	denied.Admit = func(context.Context, *sql.Tx, EmailDispatchSnapshot) (EmailDispatchContent, error) {
 		return EmailDispatchContent{}, identity.ErrForbidden
 	}
-	if _, err := f.service.DeliverClientEmail(ctx, denied); !errors.Is(err, identity.ErrForbidden) || provider.count() != 1 {
+	if _, err := f.service.DeliverClientEmail(ctx, denied); !errors.Is(err, identity.ErrForbidden) || provider.count() != 2 {
 		t.Fatalf("unauthorized dispatch = %v, calls %d", err, provider.count())
 	}
 	other := newPostgresWorkspace(t, f)
@@ -418,7 +415,7 @@ func exerciseEmailDispatchOutcomes(t *testing.T, f fixture) {
 	configureTestDispatch(f, provider, nil)
 	registerTestDispatchTemplates(t, f.service)
 	ctx := f.ctx
-	client := verifiedClient(t, f, "outcome@example.com", "operational")
+	client := verifiedClient(t, f, "outcome@example.com")
 	now := time.Date(2026, 3, 1, 10, 0, 0, 0, time.UTC)
 	f.service.now = func() time.Time { return now }
 
@@ -544,7 +541,7 @@ func TestEmailDispatchQueuedDuplicateExportAndDeliveryEvidenceSQLite(t *testing.
 	configureTestDispatch(f, provider, queue)
 	registerTestDispatchTemplates(t, f.service)
 	ctx := f.ctx
-	client := verifiedClient(t, f, "queued@example.com", "operational")
+	client := verifiedClient(t, f, "queued@example.com")
 	input := EmailDispatchInput{ClientID: client.ID, Purpose: EmailDispatchPurposeOperational, Template: "client-message", SourceType: "test", SourceID: 1, SourceVersion: "v1", RequestKey: "queue-1"}
 	first, err := f.service.EnqueueEmailDispatch(ctx, f.owner, f.workspaceID, input)
 	if err != nil {

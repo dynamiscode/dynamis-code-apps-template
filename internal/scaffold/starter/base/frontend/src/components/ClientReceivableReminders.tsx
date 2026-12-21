@@ -10,8 +10,8 @@ const STATUS_LABELS: Record<string, { en: string; es: string }> = {
 const REASON_LABELS: Record<string, { en: string; es: string }> = {
   'receivable-paid': { en: 'Receivable paid', es: 'Cuenta pagada' },
   'receivable-canceled': { en: 'Receivable canceled', es: 'Cuenta cancelada' },
-  'consent-withdrawn': { en: 'Operational email permission withdrawn', es: 'Permiso operativo de correo retirado' },
-  'consent-missing': { en: 'No current operational email permission', es: 'Sin permiso operativo de correo vigente' },
+  'consent-withdrawn': { en: 'Operational communication withdrawal recorded', es: 'Retirada de comunicación operativa registrada' },
+  'consent-missing': { en: 'No approved operational lawful basis', es: 'Sin base legal operativa aprobada' },
   'email-unverified': { en: 'Email address not verified', es: 'Correo no verificado' },
   'address-mismatch': { en: 'Address changed', es: 'Dirección cambiada' },
   'address-changed': { en: 'Address changed', es: 'Dirección cambiada' },

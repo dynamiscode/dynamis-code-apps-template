@@ -73,7 +73,7 @@ function CommunicationPreferencesPage() {
 
   const labels = spanish ? {
     back: 'Volver a', title: 'Preferencias de comunicación',
-    note: 'Son declaraciones del personal, no pruebas de identidad ni de verificación del correo. Los mensajes operativos también requieren una base jurídica aprobada.',
+    note: 'Son declaraciones del personal, no pruebas de identidad ni de verificación del correo. El correo operativo usa la base legal aprobada del espacio de trabajo; una retirada registrada sigue suprimiendo el correo operativo. El correo promocional requiere permiso vigente.',
     grant: 'Registrar permiso', withdraw: 'Registrar retirada', current: 'Decisión guardada', unset: 'Sin registrar', granted: 'Permiso registrado', withdrawn: 'Retirado',
     withdrawalNote: 'Registra la retirada. No se puede recuperar un mensaje ya aceptado por el proveedor.',
     grantNote: 'Registra el texto exacto presentado. Esto no verifica la dirección ni envía un mensaje.',
@@ -87,7 +87,7 @@ function CommunicationPreferencesPage() {
 
   } : {
     back: 'Back to', title: 'Communication preferences',
-    note: 'These are staff attestations, not proof of customer identity or email address verification. Operational email also requires an approved lawful basis.',
+    note: 'These are staff attestations, not proof of customer identity or email address verification. Operational email uses the workspace-approved lawful basis; a recorded withdrawal still suppresses operational email. Promotional email requires current permission.',
     grant: 'Record permission', withdraw: 'Record withdrawal', current: 'Current saved decision', unset: 'Not recorded', granted: 'Permission recorded', withdrawn: 'Withdrawn',
     withdrawalNote: 'Record the withdrawal. A message already accepted by a provider cannot be recalled.',
     grantNote: 'Record the exact wording presented. This does not verify the address or send a message.',

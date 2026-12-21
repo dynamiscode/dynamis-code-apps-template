@@ -119,7 +119,7 @@ const MESSAGE_STATUS_LABELS = createLabels({
 })
 const MESSAGE_REASON_LABELS = createLabels({
   withdrawn: 'Permission was withdrawn before sending.', 'consent-withdrawn': 'Permission was withdrawn before sending.',
-  'consent-missing': 'No current recorded permission.', 'email-unverified': 'The email address is not verified.',
+  'consent-missing': 'No current permission or approved operational lawful basis.', 'email-unverified': 'The email address is not verified.',
   'address-mismatch': 'The address changed before sending.', 'address-changed': 'The address changed before sending.',
   'address-changed-after-grant': 'The address changed after permission was recorded.', 'client-archived': 'The client is archived.',
   'authority-revoked': 'The sender no longer has authority to send.', 'provider-unavailable': 'The workspace Resend configuration is unavailable.',
@@ -130,7 +130,7 @@ const MESSAGE_REASON_LABELS = createLabels({
   'message-unavailable': 'The approved message is unavailable.', 'reconciled-not-sent': 'Staff confirmed with the provider that the message was not sent.',
 }, {
   withdrawn: 'El permiso se retiró antes del envío.', 'consent-withdrawn': 'El permiso se retiró antes del envío.',
-  'consent-missing': 'No hay permiso vigente registrado.', 'email-unverified': 'La dirección de correo no está verificada.',
+  'consent-missing': 'No hay permiso vigente ni base legal operativa aprobada.', 'email-unverified': 'La dirección de correo no está verificada.',
   'address-mismatch': 'La dirección cambió antes del envío.', 'address-changed': 'La dirección cambió antes del envío.',
   'address-changed-after-grant': 'La dirección cambió después de registrar el permiso.', 'client-archived': 'El cliente está archivado.',
   'authority-revoked': 'El remitente ya no tiene autoridad para enviar.', 'provider-unavailable': 'La configuración de Resend del espacio de trabajo no está disponible.',

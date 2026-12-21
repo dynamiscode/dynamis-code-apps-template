@@ -58,14 +58,14 @@ func exerciseOutboundSend(t *testing.T, f fixture, driver config.DatabaseDriver)
 	provider := newDispatchProvider()
 	queue := configureOutboundTest(t, f, provider)
 	ctx := f.ctx
-	client := verifiedClient(t, f, "message@example.com", EmailDispatchPurposeOperational, EmailDispatchPurposePromotional)
+	client := verifiedClient(t, f, "message@example.com")
 
 	compose, err := f.service.OutboundMessageComposeContext(ctx, f.owner, f.workspaceID, client.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if compose.Client.ID != client.ID.String() || compose.Client.Email != "message@example.com" || compose.Channel != OutboundMessageChannelEmail ||
-		!compose.Verified || !compose.CanSend || len(compose.Purposes) != 2 || compose.Purposes[0].Current == nil || !compose.Purposes[0].Eligible || !compose.Purposes[1].Eligible {
+		!compose.Verified || !compose.CanSend || len(compose.Purposes) != 2 || compose.Purposes[0].Current != nil || !compose.Purposes[0].Eligible || compose.Purposes[1].Eligible || compose.Purposes[1].Reason != "consent-missing" {
 		t.Fatalf("compose context = %+v", compose)
 	}
 	for _, bad := range []OutboundMessageInput{
@@ -292,16 +292,12 @@ func exerciseOutboundEligibility(t *testing.T, f fixture) {
 	}
 
 	// Operational withdrawal also suppresses a queued operational message at dispatch.
-	operationalClient := verifiedClient(t, f, "operations@example.com", EmailDispatchPurposeOperational)
+	operationalClient := verifiedClient(t, f, "operations@example.com")
 	if _, _, err := f.service.SendOutboundMessage(ctx, f.owner, f.workspaceID, operationalClient.ID, outboundInput(EmailDispatchPurposeOperational, "op-1", "Operational", "Body."), identity.AuditContext{}); err != nil {
 		t.Fatal(err)
 	}
-	current, _, err = f.service.CurrentCommunicationPreferences(ctx, f.owner, f.workspaceID, operationalClient.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
 	if _, err := f.service.RecordCommunicationPreference(ctx, f.owner, f.workspaceID, operationalClient.ID, CommunicationPreferenceInput{
-		Purpose: EmailDispatchPurposeOperational, Channel: "email", Decision: "withdrawn", Source: "Staff", PolicyVersion: "v1", Wording: "Withdrawn", ExpectedVersion: current[EmailDispatchPurposeOperational].Version,
+		Purpose: EmailDispatchPurposeOperational, Channel: "email", Decision: "withdrawn", Source: "Staff", PolicyVersion: "v1", Wording: "Withdrawn", ExpectedVersion: 0,
 	}, identity.AuditContext{}); err != nil {
 		t.Fatal(err)
 	}
@@ -366,7 +362,7 @@ func exerciseOutboundRevokedAuthority(t *testing.T, driver config.DatabaseDriver
 	provider := newDispatchProvider()
 	queue := configureOutboundTest(t, f, provider)
 	ctx := f.ctx
-	client := verifiedClient(t, f, "authority@example.com", EmailDispatchPurposeOperational)
+	client := verifiedClient(t, f, "authority@example.com")
 	if _, _, err := f.service.SendOutboundMessage(ctx, actor, f.workspaceID, client.ID, outboundInput(EmailDispatchPurposeOperational, "authority-1", "Subject", "Body"), identity.AuditContext{}); err != nil {
 		t.Fatal(err)
 	}
@@ -396,7 +392,7 @@ func exerciseOutboundConcurrency(t *testing.T, f fixture) {
 	provider := newDispatchProvider()
 	queue := configureOutboundTest(t, f, provider)
 	ctx := f.ctx
-	client := verifiedClient(t, f, "duplicate@example.com", EmailDispatchPurposeOperational, EmailDispatchPurposePromotional)
+	client := verifiedClient(t, f, "duplicate@example.com", EmailDispatchPurposePromotional)
 	input := outboundInput(EmailDispatchPurposeOperational, "duplicate-1", "Duplicate", "One send only.")
 	start := make(chan struct{})
 	var wg sync.WaitGroup
@@ -504,7 +500,7 @@ func exerciseOutboundAmbiguous(t *testing.T, f fixture) {
 	provider := newDispatchProvider()
 	queue := configureOutboundTest(t, f, provider)
 	ctx := f.ctx
-	client := verifiedClient(t, f, "ambiguous@example.com", EmailDispatchPurposeOperational)
+	client := verifiedClient(t, f, "ambiguous@example.com")
 	now := time.Date(2026, 4, 1, 12, 0, 0, 0, time.UTC)
 	f.service.now = func() time.Time { return now }
 
@@ -590,6 +586,67 @@ func exerciseOutboundAmbiguous(t *testing.T, f fixture) {
 	var audit int
 	if err := f.db.QueryRowContext(ctx, database.Rebind(f.service.driver, `SELECT COUNT(*) FROM audit_events WHERE workspace_id = ? AND event_type = 'client.outbound_message_reconciled'`), f.workspaceID).Scan(&audit); err != nil || audit != 1 {
 		t.Fatalf("reconciliation audit = %d, %v", audit, err)
+	}
+}
+
+func TestOutboundMessageFailedRetryPendingBlocksManualSendSQLite(t *testing.T) {
+	exerciseOutboundFailedRetryBlock(t, newFixture(t))
+}
+
+func TestOutboundMessageFailedRetryPendingBlocksManualSendPostgres(t *testing.T) {
+	exerciseOutboundFailedRetryBlock(t, newPostgresFixture(t))
+}
+
+func exerciseOutboundFailedRetryBlock(t *testing.T, f fixture) {
+	t.Helper()
+	provider := newDispatchProvider()
+	queue := configureOutboundTest(t, f, provider)
+	ctx := f.ctx
+	client := verifiedClient(t, f, "retry-blocked@example.com", EmailDispatchPurposeOperational)
+	provider.setSend(func(dispatchCall) (appmail.ProviderReceipt, error) {
+		return appmail.ProviderReceipt{}, appmail.ErrProviderRejected
+	})
+	first, created, err := f.service.SendOutboundMessage(ctx, f.owner, f.workspaceID, client.ID, outboundInput(EmailDispatchPurposeOperational, "retry-block-1", "First attempt", "Will fail once."), identity.AuditContext{})
+	if err != nil || !created || first.Status != EmailDispatchStatusQueued {
+		t.Fatalf("first send = %+v, created %v, err %v", first, created, err)
+	}
+	waitForQueueWork(t, queue, ctx)
+	history, err := f.service.ListOutboundMessages(ctx, f.owner, f.workspaceID, client.ID, 20, 1)
+	if err != nil || len(history) != 1 || history[0].Status != EmailDispatchStatusFailed {
+		t.Fatalf("failed history = %+v, %v", history, err)
+	}
+	var jobStatus string
+	if err := f.db.QueryRowContext(ctx, database.Rebind(f.service.driver, `SELECT status FROM background_jobs WHERE workspace_id = ? AND kind = ? AND deduplication_key = ?`), f.workspaceID, EmailDispatchJobKind, parseOutboundID(history[0].DispatchID)).Scan(&jobStatus); err != nil || jobStatus != "pending" {
+		t.Fatalf("retry job status = %q, %v", jobStatus, err)
+	}
+	compose, err := f.service.OutboundMessageComposeContext(ctx, f.owner, f.workspaceID, client.ID)
+	if err != nil || !compose.Purposes[0].Blocked || compose.Purposes[0].BlockedReason != "message-pending" || len(compose.Blocking) != 1 || compose.Blocking[0].Reason != "message-pending" || compose.Blocking[0].CanReconcile {
+		t.Fatalf("failed retry compose = %+v, %v", compose, err)
+	}
+	if _, _, err := f.service.SendOutboundMessage(ctx, f.owner, f.workspaceID, client.ID, outboundInput(EmailDispatchPurposeOperational, "retry-block-2", "Second", "Manual duplicate."), identity.AuditContext{}); !errors.Is(err, ErrOutboundMessageBlocked) {
+		t.Fatalf("manual send while retry pending = %v", err)
+	} else {
+		var blocked *OutboundMessageBlockedError
+		if !errors.As(err, &blocked) || blocked.Reason != "message-pending" {
+			t.Fatalf("retry block reason = %v", err)
+		}
+	}
+	var count int
+	if err := f.db.QueryRowContext(ctx, database.Rebind(f.service.driver, `SELECT COUNT(*) FROM client_outbound_messages WHERE workspace_id = ? AND client_id = ?`), f.workspaceID, client.ID).Scan(&count); err != nil || count != 1 {
+		t.Fatalf("manual duplicate message rows = %d, %v", count, err)
+	}
+	provider.setSend(nil)
+	if _, err := f.db.ExecContext(ctx, database.Rebind(f.service.driver, `UPDATE background_jobs SET available_at = ? WHERE workspace_id = ? AND kind = ? AND status = 'pending'`), formatTime(time.Now().Add(-time.Second).UTC()), f.workspaceID, EmailDispatchJobKind); err != nil {
+		t.Fatal(err)
+	}
+	waitForQueueWork(t, queue, ctx)
+	history, err = f.service.ListOutboundMessages(ctx, f.owner, f.workspaceID, client.ID, 20, 1)
+	if err != nil || len(history) != 1 || history[0].Status != EmailDispatchStatusAccepted || history[0].AttemptCount != 2 {
+		t.Fatalf("retried accepted history = %+v, %v", history, err)
+	}
+	next, created, err := f.service.SendOutboundMessage(ctx, f.owner, f.workspaceID, client.ID, outboundInput(EmailDispatchPurposeOperational, "retry-block-3", "After retry", "New message."), identity.AuditContext{})
+	if err != nil || !created || next.Status != EmailDispatchStatusQueued {
+		t.Fatalf("send after retry = %+v, created %v, err %v", next, created, err)
 	}
 }
 

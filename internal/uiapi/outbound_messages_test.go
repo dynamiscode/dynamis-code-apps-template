@@ -70,7 +70,7 @@ func prepareUIMessageClient(t *testing.T, f clientDetailFixture, purposes ...str
 func TestOutboundMessagesUIAuthorizationSendReplayAndList(t *testing.T) {
 	f := newClientDetailFixture(t)
 	provider, queue := configureUIDispatch(t, f)
-	base := prepareUIMessageClient(t, f, "operational")
+	base := prepareUIMessageClient(t, f)
 	composePath := base + "/compose"
 
 	if got := f.request(http.MethodGet, composePath, "", f.reader, ""); got.Code != http.StatusForbidden {
@@ -230,12 +230,12 @@ func TestOutboundMessagesUIAuthorizationSendReplayAndList(t *testing.T) {
 func TestOutboundMessagesUIRecurrenceBlockAndReconciliation(t *testing.T) {
 	f := newClientDetailFixture(t)
 	_, queue := configureUIDispatch(t, f)
-	base := prepareUIMessageClient(t, f, "operational")
+	base := prepareUIMessageClient(t, f)
 	composePath := base + "/compose"
 
 	// Withdraw permission before sending: no message rows, clear blocked response.
 	if got := f.request(http.MethodPost, fmt.Sprintf("/workspaces/%d/clients/%s/communication-preferences", f.owner.WorkspaceID, f.client.ID.String()),
-		`{"purpose":"operational","decision":"withdrawn","source":"Staff","policyVersion":"v1","wording":"Withdrawn","expectedVersion":1}`, f.secret, f.csrf); got.Code != http.StatusOK {
+		`{"purpose":"operational","decision":"withdrawn","source":"Staff","policyVersion":"v1","wording":"Withdrawn","expectedVersion":0}`, f.secret, f.csrf); got.Code != http.StatusOK {
 		t.Fatalf("withdraw preference = %d %s", got.Code, got.Body.String())
 	}
 	blocked := f.request(http.MethodPost, base, `{"requestKey":"blocked-1","channel":"email","purpose":"operational","subject":"Hi","body":"Body","confirmed":true}`, f.secret, f.csrf)
@@ -248,7 +248,7 @@ func TestOutboundMessagesUIRecurrenceBlockAndReconciliation(t *testing.T) {
 	}
 	// Regrant and send, then simulate an old ambiguous outcome requiring reconciliation.
 	if got := f.request(http.MethodPost, fmt.Sprintf("/workspaces/%d/clients/%s/communication-preferences", f.owner.WorkspaceID, f.client.ID.String()),
-		`{"purpose":"operational","decision":"granted","source":"Staff","policyVersion":"v2","wording":"Granted again","expectedVersion":2}`, f.secret, f.csrf); got.Code != http.StatusOK {
+		`{"purpose":"operational","decision":"granted","source":"Staff","policyVersion":"v2","wording":"Granted again","expectedVersion":1}`, f.secret, f.csrf); got.Code != http.StatusOK {
 		t.Fatalf("regrant preference = %d %s", got.Code, got.Body.String())
 	}
 	sent := f.request(http.MethodPost, base, `{"requestKey":"amb-1","channel":"email","purpose":"operational","subject":"Old","body":"Old body","confirmed":true}`, f.secret, f.csrf)

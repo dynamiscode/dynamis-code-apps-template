@@ -259,8 +259,9 @@ func (s *Service) emailVerificationStatusTx(ctx context.Context, tx *sql.Tx, wor
 }
 
 // SendOutboundMessage validates a reviewed staff message, rechecks authority,
-// current contact verification and purpose consent, then queues one serialized
-// dispatch through the shared email boundary with a stable request key.
+// current contact verification and promotional consent or approved operational
+// eligibility, then queues one serialized dispatch through the shared email
+// boundary with a stable request key.
 func (s *Service) SendOutboundMessage(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, clientID ClientID, input OutboundMessageInput, audit identity.AuditContext) (OutboundMessage, bool, error) {
 	if clientID == 0 || validateOutboundMessageInput(input) != nil {
 		return OutboundMessage{}, false, ErrInvalidInput
@@ -505,7 +506,7 @@ func (s *Service) ReconcileOutboundMessage(ctx context.Context, actor identity.P
 }
 
 func (s *Service) outboundMessageBlocksTx(ctx context.Context, tx *sql.Tx, workspaceID identity.WorkspaceID, clientID ClientID, purpose string, now time.Time, mutate bool) ([]OutboundMessageBlock, string, error) {
-	rows, err := tx.QueryContext(ctx, database.Rebind(s.driver, `SELECT `+outboundMessageColumns+outboundMessageFrom+` WHERE m.workspace_id = ? AND m.client_id = ? AND m.purpose = ? AND m.channel = 'email' AND d.status IN ('queued', 'dispatching', 'unknown', 'reconciliation') ORDER BY m.id DESC LIMIT 20`), workspaceID, clientID, purpose)
+	rows, err := tx.QueryContext(ctx, database.Rebind(s.driver, `SELECT `+outboundMessageColumns+outboundMessageFrom+` WHERE m.workspace_id = ? AND m.client_id = ? AND m.purpose = ? AND m.channel = 'email' AND (d.status IN ('queued', 'dispatching', 'unknown', 'reconciliation') OR (d.status = 'failed' AND EXISTS (SELECT 1 FROM background_jobs j WHERE j.workspace_id = d.workspace_id AND j.kind = ? AND j.deduplication_key = d.id AND j.status IN ('pending', 'running')))) ORDER BY m.id DESC LIMIT 20`), workspaceID, clientID, purpose, EmailDispatchJobKind)
 	if err != nil {
 		return nil, "", err
 	}
@@ -531,7 +532,7 @@ func (s *Service) outboundMessageBlocksTx(ctx context.Context, tx *sql.Tx, works
 		reason := ""
 		canReconcile := false
 		switch record.Status {
-		case EmailDispatchStatusQueued:
+		case EmailDispatchStatusQueued, EmailDispatchStatusFailed:
 			reason = "message-pending"
 		case EmailDispatchStatusDispatching, EmailDispatchStatusUnknown:
 			if record.ReconciliationDue {
@@ -579,7 +580,8 @@ func (s *Service) renderClientOutboundMessage(ctx context.Context, tx *sql.Tx, s
 	if err != nil {
 		return EmailDispatchContent{}, err
 	}
-	if purpose != dispatch.Purpose || purpose != snapshot.Preference.Purpose || channel != OutboundMessageChannelEmail {
+	if purpose != dispatch.Purpose || channel != OutboundMessageChannelEmail ||
+		(dispatch.Purpose == EmailDispatchPurposePromotional && snapshot.Preference.Purpose != purpose) {
 		return EmailDispatchContent{}, fmt.Errorf("%w: message-unavailable", ErrEmailDispatchSuppressed)
 	}
 	if recipient != snapshot.Recipient {

@@ -153,9 +153,13 @@ function ComposeMessagePage() {
   const selectedPurpose = purposes.find((item) => item.purpose === purpose)
   const purposeName = (value: string) => value === 'operational' ? (es ? 'Correo operativo' : 'Operational email') : (es ? 'Correo promocional' : 'Promotional email')
   const decisionText = (decision?: string) => decision === 'granted' ? (es ? 'Permiso registrado' : 'Permission recorded') : decision === 'withdrawn' ? (es ? 'Retirado' : 'Withdrawn') : (es ? 'Sin registrar' : 'Not recorded')
-  const currentPermissionText = (item: typeof purposes[number]) => item.current
-    ? `${decisionText(item.current.decision)} — ${item.current.createdAt} — ${item.current.source} — ${es ? 'Política' : 'Policy'} ${item.current.policyVersion} — ${item.current.address}`
-    : (es ? 'Sin decisión registrada' : 'No decision recorded')
+  const operationalBasisText = es ? 'Base legal operativa aprobada del espacio de trabajo; no se requiere permiso por cliente' : 'Workspace-approved operational lawful basis; no per-client grant is required'
+  const currentPermissionText = (item: typeof purposes[number]) => {
+    const recorded = item.current
+      ? `${decisionText(item.current.decision)} — ${item.current.createdAt} — ${item.current.source} — ${es ? 'Política' : 'Policy'} ${item.current.policyVersion} — ${item.current.address}`
+      : (item.purpose === 'operational' ? operationalBasisText : (es ? 'Sin decisión registrada' : 'No decision recorded'))
+    return item.purpose === 'operational' && item.current ? `${recorded} — ${operationalBasisText}` : recorded
+  }
   const reconciliationItems = compose.blocking.filter((item) => item.canReconcile)
 
   function validateCompose(): boolean {

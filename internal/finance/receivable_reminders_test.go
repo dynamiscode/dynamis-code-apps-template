@@ -171,7 +171,6 @@ func (f *reminderFixture) createClient(name, email string) appclients.Client {
 	if err := f.clients.AttestEmail(f.ctx, f.owner, f.workspace, client.ID, "Checked identity out of band"); err != nil {
 		f.t.Fatal(err)
 	}
-	f.setOperationalDecision(client.ID, "granted")
 	return client
 }
 

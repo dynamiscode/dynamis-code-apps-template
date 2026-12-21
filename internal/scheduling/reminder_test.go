@@ -21,21 +21,8 @@ import (
 
 func seedReminderConsent(t *testing.T, ctx context.Context, clientService *clients.Service, actor identity.Principal, workspace identity.WorkspaceID, clientID clients.ClientID) {
 	t.Helper()
+	// Operational reminders require a verified address and the approved workspace template/lawful basis; no per-client grant is required.
 	if err := clientService.AttestEmail(ctx, actor, workspace, clientID, "Test evidence"); err != nil {
-		t.Fatal(err)
-	}
-	current, _, err := clientService.CurrentCommunicationPreferences(ctx, actor, workspace, clientID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var expectedVersion int64
-	if event, ok := current["operational"]; ok {
-		expectedVersion = event.Version
-	}
-	if _, err := clientService.RecordCommunicationPreference(ctx, actor, workspace, clientID, clients.CommunicationPreferenceInput{
-		Purpose: "operational", Channel: "email", Decision: "granted", Source: "Test", PolicyVersion: "v1",
-		Wording: "Operational email", ExpectedVersion: expectedVersion,
-	}, identity.AuditContext{}); err != nil {
 		t.Fatal(err)
 	}
 }

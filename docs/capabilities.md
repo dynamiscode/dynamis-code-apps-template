@@ -18,10 +18,10 @@ The optional Clients capability lets authorized staff compose one plain-text
 email for one client, review the recipient, channel, purpose, current
 permission, authorization and exact message, cancel back to the preserved
 draft, and confirm explicitly. Confirmation serializes authority, current
-verified contact and purpose consent through the DCS-517 dispatch boundary with
-a stable idempotency key and the approved 24-hour retry window; withdrawn,
-changed-address, unverified or revoked-authority pending sends suppress without
-a provider call. The client detail history shows queued, provider-accepted,
+verified contact and promotional consent or approved operational lawful basis
+through the DCS-517 dispatch boundary with a stable idempotency key and the
+approved 24-hour retry window; withdrawn, changed-address, unverified or
+revoked-authority pending sends suppress without a provider call. The client detail history shows queued, provider-accepted,
 failed, unknown, suppressed, canceled and reconciliation outcomes without
 claiming delivery without provider evidence, and never shows request keys,
 idempotency keys, hashes or tokens. Promotional messages include the
@@ -119,10 +119,12 @@ The optional Clients capability provides one server-side email dispatch boundary
 for client operational and promotional mail through the workspace's explicit
 Resend configuration only; SMTP, Postmark, and the instance sender are never
 fallbacks. Every attempt rechecks workspace feature availability, current
-recipient authority, the exact current verified address, a current recorded
-purpose decision and grant version, absence of a later address change, and
-source/template eligibility inside a serializable transaction that locks the
-client row. Withdrawal and address changes that commit first suppress pending
+recipient authority, the exact current verified address, promotional permission
+and grant version where applicable, the approved operational template/lawful
+basis for operational mail, and source/template eligibility inside a serializable
+transaction that locks the client row. Operational mail does not require a
+per-client permission grant; a recorded operational withdrawal still suppresses.
+Promotional withdrawal and address changes that commit first suppress pending
 queued work and prevent new sends; an already admitted in-flight or
 provider-accepted request is reported honestly and cannot be recalled. Re-grant
 does not revive canceled rows. Promotional bodies include a deterministic,
@@ -236,7 +238,7 @@ Other prior decisions remain applicable except where explicitly superseded.
 
 ## Overdue receivable reminders (DCS-478, 2026-12-21)
 
-The optional finance capability lets authorized workspace owners and administrators approve one plain-text operational email template and a deployment lawful basis before any automatic overdue reminder is scheduled. Eligible receivables with a due date schedule at most one reminder for 09:00 workspace-local time on the next local day; nonexistent local times use the first valid later time, ambiguous times use the earlier occurrence, and undated receivables schedule none. Changing the expected collection date alone has no effect. Before dispatch the finance handler atomically rechecks the receivable, current authorized outstanding balance, approved settings, current approving actor authority, recipient verification, operational permission, provider configuration, and overdue state through the DCS-517 client email dispatch boundary with a stable request key and bounded idempotent retry. Payment, cancellation, withdrawal, disabled settings, revoked authority, or other disqualifying changes suppress obsolete work; suppressed, canceled, or completed work is never revived. Ambiguous outcomes outside the provider window require explicit owner/admin reconciliation recorded as not sent. Authorized receivable and client views show pending, suppressed, accepted, delivered, failed, or unknown with safe reasons, and exports include reminder history and settings without queue, idempotency, token, or provider secrets. The JavaScript-first settings, receivable, and client status journeys cover keyboard, error, narrow, read-only, and denied states with synthetic data and a fake provider; no real send, provider-account evidence, legal review, production pilot, or representative-user validation is claimed. Evidence: [reminder service and SQLite/PostgreSQL tests](../internal/finance/receivable_reminders_test.go), [REST authorization and reconciliation tests](../internal/uiapi/receivable_reminders_test.go), migration `template_20200101000437_61100000-0000-4000-8000-000000000478_receivable_reminders.sql`, and `frontend/ssr-regression-finance.test.mjs`.
+The optional finance capability lets authorized workspace owners and administrators approve one plain-text operational email template and a deployment lawful basis before any automatic overdue reminder is scheduled. Eligible receivables with a due date schedule at most one reminder for 09:00 workspace-local time on the next local day; nonexistent local times use the first valid later time, ambiguous times use the earlier occurrence, and undated receivables schedule none. Changing the expected collection date alone has no effect. Before dispatch the finance handler atomically rechecks the receivable, current authorized outstanding balance, approved settings and lawful basis, current approving actor authority, recipient verification, recorded operational withdrawal, provider configuration, and overdue state through the DCS-517 client email dispatch boundary with a stable request key and bounded idempotent retry. Payment, cancellation, withdrawal, disabled settings, revoked authority, or other disqualifying changes suppress obsolete work; suppressed, canceled, or completed work is never revived. Ambiguous outcomes outside the provider window require explicit owner/admin reconciliation recorded as not sent. Authorized receivable and client views show pending, suppressed, accepted, delivered, failed, or unknown with safe reasons, and exports include reminder history and settings without queue, idempotency, token, or provider secrets. The JavaScript-first settings, receivable, and client status journeys cover keyboard, error, narrow, read-only, and denied states with synthetic data and a fake provider; no real send, provider-account evidence, legal review, production pilot, or representative-user validation is claimed. Evidence: [reminder service and SQLite/PostgreSQL tests](../internal/finance/receivable_reminders_test.go), [REST authorization and reconciliation tests](../internal/uiapi/receivable_reminders_test.go), migration `template_20200101000437_61100000-0000-4000-8000-000000000478_receivable_reminders.sql`, and `frontend/ssr-regression-finance.test.mjs`.
 
 ## Finance and inventory reports (DCS-467)
 

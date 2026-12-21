@@ -1039,9 +1039,9 @@ func (s *Service) ListClientReceivableReminders(ctx context.Context, actor ident
 
 // ReceivableReminderHandler delivers one automatic overdue reminder through the
 // shared client email dispatch boundary. Every attempt rechecks the current
-// neighbor state, authorized outstanding balance, settings approval, actor
-// authority, verified address and operational permission inside the dispatch
-// transaction.
+// neighbor state, authorized outstanding balance, settings approval and lawful
+// basis, actor authority, verified address and recorded operational withdrawal
+// inside the dispatch transaction.
 func (s *Service) ReceivableReminderHandler() jobs.Handler {
 	return func(ctx context.Context, job jobs.Job) error {
 		var payload struct {

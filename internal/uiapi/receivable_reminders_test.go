@@ -57,12 +57,6 @@ func TestReceivableReminderRESTAuthorizationSettingsAndReconciliation(t *testing
 	if err := clientsSvc.AttestEmail(ctx, ownerActor, owner.WorkspaceID, client.ID, "Checked identity"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := clientsSvc.RecordCommunicationPreference(ctx, ownerActor, owner.WorkspaceID, client.ID, appclients.CommunicationPreferenceInput{
-		Purpose: "operational", Channel: "email", Decision: "granted", Source: "Staff conversation",
-		PolicyVersion: "v1", Wording: "Operational billing contact", ExpectedVersion: 0,
-	}, identity.AuditContext{}); err != nil {
-		t.Fatal(err)
-	}
 	send := func(method, path, body, secret, csrf string) *httptest.ResponseRecorder {
 		request := httptest.NewRequest(method, prefix+path, strings.NewReader(body))
 		request.Header.Set("Authorization", "Bearer service-secret")

@@ -1024,6 +1024,9 @@ func (s *Service) emailDispatchSnapshotTx(ctx context.Context, tx *sql.Tx, works
 	var prefCreated string
 	err = s.queryRow(ctx, tx, `SELECT id, actor_id, purpose, channel, decision, source, policy_version, wording, address, created_at FROM client_communication_preference_events WHERE workspace_id = ? AND client_id = ? AND purpose = ? AND channel = 'email' ORDER BY id DESC LIMIT 1`, workspaceID, clientID, purpose).Scan(&preference.Version, &actorID, &preference.Purpose, &preference.Channel, &preference.Decision, &preference.Source, &preference.PolicyVersion, &preference.Wording, &preference.Address, &prefCreated)
 	if errors.Is(err, sql.ErrNoRows) {
+		if purpose == EmailDispatchPurposeOperational {
+			return snapshot, "", nil
+		}
 		return snapshot, "consent-missing", nil
 	}
 	if err != nil {
@@ -1039,6 +1042,15 @@ func (s *Service) emailDispatchSnapshotTx(ctx context.Context, tx *sql.Tx, works
 	preference.ClientID = clientID
 	snapshot.Preference = preference
 	snapshot.GrantVersion = preference.Version
+	if purpose == EmailDispatchPurposeOperational {
+		// Operational mail rests on the workspace-approved lawful basis and
+		// approved template/source checks, not a per-client grant. A recorded
+		// operational withdrawal still suppresses the send.
+		if preference.Decision != "granted" {
+			return snapshot, "consent-withdrawn", nil
+		}
+		return snapshot, "", nil
+	}
 	switch {
 	case preference.Decision != "granted":
 		return snapshot, "consent-withdrawn", nil
