@@ -1190,3 +1190,67 @@ test('SSR public offering intake journey', { timeout: 900_000 }, async () => {
     }, true)
   }
 })
+
+test('SSR client email dispatch history, access and preference draft retention', { timeout: 900_000 }, async () => {
+  await appFixture('root', false, async (origin, dbPath) => {
+    const fixture = withDb(dbPath, db => {
+      const workspace = db.prepare(`SELECT wm.workspace_id AS id FROM workspace_members wm JOIN users u ON u.id = wm.user_id WHERE u.email = ?`).get(owner).id
+      const ownerID = db.prepare(`SELECT id FROM users WHERE email = ?`).get(owner).id
+      const stamp = '2026-01-01T00:00:00.000000000Z'
+      const clientID = insertId(db, `INSERT INTO clients (workspace_id, created_by_user_id, display_name, email, version, created_at, updated_at) VALUES (?, ?, 'Dispatch Client', 'dispatch@example.com', 1, ?, ?) RETURNING id`, workspace, ownerID, stamp, stamp)
+      const addDispatch = (purpose, status, lastError, messageID, requestKey, completed) => insertId(db, `INSERT INTO client_email_dispatches (workspace_id, client_id, purpose, channel, template, source_type, source_id, source_version, request_key, recipient_address, grant_version, status, attempt_count, idempotency_key, request_hash, token_key_version, provider_message_id, last_error, created_at, updated_at, completed_at) VALUES (?, ?, ?, 'email', 'client-message', 'test', 1, 'v1', ?, 'dispatch@example.com', 1, ?, 1, '', '', 0, ?, ?, ?, ?, ?) RETURNING id`, workspace, clientID, purpose, requestKey, status, messageID, lastError, stamp, stamp, completed)
+      addDispatch('operational', 'queued', '', '', 'browser-queued', null)
+      addDispatch('operational', 'accepted', '', 'msg-accepted', 'browser-accepted', null)
+      addDispatch('operational', 'delivered', '', 'msg-delivered', 'browser-delivered', stamp)
+      addDispatch('operational', 'failed', 'provider-rejected', '', 'browser-failed', null)
+      addDispatch('operational', 'unknown', 'provider-outcome-unknown', '', 'browser-unknown', null)
+      addDispatch('promotional', 'reconciliation', 'retry-window-expired', '', 'browser-reconciliation', stamp)
+      addDispatch('promotional', 'suppressed', 'withdrawn', '', 'browser-suppressed', stamp)
+      runSql(db, `UPDATE workspace_roles SET grants = ? WHERE workspace_id = ? AND id = 'browser-member'`, `[{"Permission":"workspace:read"},{"Permission":"clients:read"},{"Permission":"communication_preferences:read"}]`, workspace)
+      return { workspace, clientID, actorID: ownerID }
+    })
+    const clientPath = `${origin}/workspaces/${fixture.workspace}/clients/${encodeKey('client', fixture.clientID)}`
+    const preferencePath = `${clientPath}/communication-preferences`
+    const [ownerContext, ownerPage] = await openTab(origin, owner, { width: 390, height: 844, javaScript: true })
+    const [readerContext, readerPage] = await openTab(origin, member, { width: 390, height: 844, javaScript: true })
+    try {
+      await ownerPage.goto(clientPath)
+      await waitVisible(ownerPage, ownerPage.getByRole('link', { name: 'View email delivery history' }))
+      const historyLink = ownerPage.getByRole('link', { name: 'View email delivery history' })
+      await historyLink.focus()
+      await ownerPage.keyboard.press('Enter')
+      await wait(ownerPage, `location.pathname.endsWith('/communication-preferences') && location.search.includes('view=dispatches') && document.body.innerText.includes('Email delivery history')`, 'delivery history did not open')
+      const historyText = await bodyText(ownerPage)
+      for (const expected of ['Queued', 'Provider accepted', 'Delivered to mail server', 'Failed', 'Outcome unknown', 'Needs reconciliation', 'Suppressed', 'Provider acceptance does not confirm reading.', 'The provider rejected the message.', 'manual reconciliation is required.', 'Permission was withdrawn before sending.']) {
+        assert.ok(historyText.includes(expected), `delivery history missing ${expected}`)
+      }
+      await assertNoOverflow(ownerPage, 'delivery history overflowed at 390px')
+
+      await readerPage.goto(preferencePath)
+      await waitVisible(readerPage, readerPage.getByRole('heading', { name: 'Communication preferences' }))
+      assert.equal(await readerPage.getByRole('link', { name: 'Record permission' }).count(), 0, 'read-only member can open permission controls')
+      assert.equal(await readerPage.getByRole('link', { name: 'Record withdrawal' }).count(), 0, 'read-only member can open withdrawal controls')
+      await readerPage.goto(`${preferencePath}?view=dispatches`)
+      await waitVisible(readerPage, readerPage.getByRole('heading', { name: 'Email delivery history' }))
+      await assertNoOverflow(readerPage, 'read-only delivery history overflowed at 390px')
+
+      await ownerPage.goto(`${preferencePath}?purpose=promotional&decision=granted`)
+      await waitVisible(ownerPage, '#preference-source')
+      await ownerPage.locator('#preference-source').fill('Draft source kept')
+      await ownerPage.locator('#preference-policy').fill('Policy v2')
+      await ownerPage.locator('#preference-wording').fill('Draft wording kept')
+      withDb(dbPath, db => runSql(db, `INSERT INTO client_communication_preference_events (workspace_id, client_id, actor_id, purpose, channel, decision, source, policy_version, wording, address, created_at) VALUES (?, ?, ?, 'promotional', 'email', 'granted', 'Concurrent staff', 'v1', 'Concurrent wording', 'dispatch@example.com', ?)`, fixture.workspace, fixture.clientID, fixture.actorID, timestampWithNanoseconds(new Date())))
+      await ownerPage.getByRole('button', { name: 'Record permission' }).click()
+      await wait(ownerPage, `document.body.innerText.includes('The preference changed.') && document.querySelector('#preference-source')?.value === 'Draft source kept' && document.querySelector('#preference-wording')?.value === 'Draft wording kept'`, 'preference conflict did not preserve the draft')
+
+      withDb(dbPath, db => runSql(db, `UPDATE workspace_roles SET grants = ? WHERE workspace_id = ? AND id = 'browser-member'`, `[{"Permission":"workspace:read"},{"Permission":"clients:read"}]`, fixture.workspace))
+      await readerPage.goto(`${preferencePath}?view=dispatches`)
+      await readerPage.waitForLoadState('networkidle')
+      const deniedText = await bodyText(readerPage)
+      assert.ok(!deniedText.includes('Email delivery history') && !deniedText.includes('Provider accepted'), 'member without consent read permission saw delivery history')
+    } finally {
+      await ownerContext.close()
+      await readerContext.close()
+    }
+  }, true)
+})

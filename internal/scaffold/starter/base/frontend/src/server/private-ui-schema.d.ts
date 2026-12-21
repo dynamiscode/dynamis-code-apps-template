@@ -1986,6 +1986,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspaceId}/clients/{clientId}/communication-dispatches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listClientEmailDispatches"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{workspaceId}/engagements": {
         parameters: {
             query?: never;
@@ -5913,6 +5929,38 @@ export interface components {
         };
         ClearClientValueRequest: {
             version: number;
+        };
+        EmailDispatch: {
+            attemptCount: number;
+            channel: string;
+            clientId: string;
+            /** Format: date-time */
+            completedAt: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            firstAttemptAt: string | null;
+            grantVersion: number;
+            id: string;
+            /** Format: date-time */
+            lastAttemptAt: string | null;
+            lastError: string;
+            providerMessageId: string;
+            purpose: string;
+            recipientAddress: string;
+            sourceId: number;
+            sourceType: string;
+            sourceVersion: string;
+            /** @enum {string} */
+            status: "queued" | "dispatching" | "accepted" | "delivered" | "failed" | "unknown" | "suppressed" | "canceled" | "reconciliation";
+            template: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        EmailDispatchList: {
+            dispatches: components["schemas"]["EmailDispatch"][];
+            hasMore: boolean;
+            page: number;
         };
         ClientDetailChoice: {
             label: string;
@@ -14314,6 +14362,35 @@ export interface operations {
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
+        };
+    };
+    listClientEmailDispatches: {
+        parameters: {
+            query?: {
+                page?: number;
+            };
+            header?: never;
+            path: {
+                workspaceId: number;
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Bounded newest-first email dispatch history */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailDispatchList"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
         };
     };
     getWorkspaceEngagements: {

@@ -32,6 +32,42 @@ frontend server/handler tests, and JavaScript-enabled browser regression for
 fragment/legacy links, fixed and manual prices, keyboard selection, narrow
 layout, validation, unavailable offerings, duplicate flag, owner
 publish/unpublish/disable controls and denied member access.
+## Verified consent-aware email dispatch (DCS-517, 2026-12-20)
+
+The optional Clients capability provides one server-side email dispatch boundary
+for client operational and promotional mail through the workspace's explicit
+Resend configuration only; SMTP, Postmark, and the instance sender are never
+fallbacks. Every attempt rechecks workspace feature availability, current
+recipient authority, the exact current verified address, a current recorded
+purpose decision and grant version, absence of a later address change, and
+source/template eligibility inside a serializable transaction that locks the
+client row. Withdrawal and address changes that commit first suppress pending
+queued work and prevent new sends; an already admitted in-flight or
+provider-accepted request is reported honestly and cannot be recalled. Re-grant
+does not revive canceled rows. Promotional bodies include a deterministic,
+version-bound fragment withdrawal link whose raw token is never stored, and the
+existing withdrawal service consumes it through the DCS-500 endpoint.
+
+Dispatches keep stable idempotency keys, retry failed or ambiguous attempts only
+while still eligible and within 24 hours of the local first attempt, expose
+queued, dispatching, accepted, delivered, failed, unknown, suppressed, canceled
+and reconciliation states, and require reconciliation rather than a new send
+when the window expires or content changes. Workspace Resend responses report
+provider acceptance separately from delivery; a deduplicated delivery-evidence
+recorder records verified `email.delivered` outcomes. Provider webhook transport
+and signature verification remain unwired because no per-workspace Resend
+webhook signing secret setting exists. Booking reminders use the boundary and
+remain at-least-once; tests use deterministic provider doubles and never send
+real email. Authorized bounded workspace export includes dispatch status records
+without idempotency keys, request hashes, tokens, credentials, or message bodies.
+The JavaScript-first client communication preference page shows the bounded
+dispatch history and statuses. Evidence: dispatch, outcome, race, replay,
+authorization, export, and delivery-evidence tests in
+[`internal/clients/email_dispatch_test.go`](../internal/clients/email_dispatch_test.go),
+reminder integration in [`internal/scheduling/reminder_test.go`](../internal/scheduling/reminder_test.go),
+and the JavaScript-enabled browser journey in
+`frontend/ssr-regression-clients.test.mjs`. Production provider-account evidence,
+legal review, and representative-user validation remain enablement gates.
 
 ## Promotional withdrawal and public ingress (DCS-500, 2026-12-20)
 

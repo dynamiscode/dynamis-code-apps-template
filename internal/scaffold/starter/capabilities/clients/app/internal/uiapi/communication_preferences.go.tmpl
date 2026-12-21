@@ -53,6 +53,42 @@ func (h *Handler) communicationPreferences(w http.ResponseWriter, r *http.Reques
 	writeJSON(w, http.StatusOK, map[string]any{"client": detailClientJSON(client), "current": current, "canRecord": canRecord, "history": history, "page": page, "hasMore": more})
 }
 
+func (h *Handler) communicationDispatches(w http.ResponseWriter, r *http.Request) {
+	session, ok := h.accountSession(w, r)
+	if !ok {
+		return
+	}
+	workspaceID, ok := txnWorkspaceID(w, r)
+	if !ok {
+		return
+	}
+	clientID := clientDetailID(r)
+	if clientID == 0 {
+		writeProblem(w, http.StatusNotFound, "client-not-found", "The requested client is not available.", requestID(r))
+		return
+	}
+	principal, ok := h.clientDetailActor(w, r, session, workspaceID, "clients:read")
+	if !ok {
+		return
+	}
+	page := 1
+	if value := r.URL.Query().Get("page"); value != "" {
+		var err error
+		page, err = strconv.Atoi(value)
+		if err != nil || page < 1 || page > 1000000 {
+			writeProblem(w, http.StatusBadRequest, "invalid-page", "Invalid page.", requestID(r))
+			return
+		}
+	}
+	dispatches, err := h.clientDetail.ListEmailDispatches(r.Context(), principal, workspaceID, clientID, 20, page)
+	if err != nil {
+		h.clientDetailProblem(w, r, err)
+		return
+	}
+	more := len(dispatches) == 20 && page < 1000000
+	writeJSON(w, http.StatusOK, map[string]any{"dispatches": dispatches, "page": page, "hasMore": more})
+}
+
 type recordCommunicationPreferenceInput struct {
 	Purpose         string `json:"purpose"`
 	Decision        string `json:"decision"`

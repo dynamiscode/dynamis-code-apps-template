@@ -8,6 +8,24 @@ import (
 // ErrNotConfigured means no sender exists for the workspace or the instance.
 var ErrNotConfigured = errors.New("email delivery is not configured")
 
+var (
+	// ErrProviderRejected means the provider definitely refused the request.
+	ErrProviderRejected = errors.New("provider rejected the message")
+	// ErrProviderUnknown means the provider outcome cannot be established.
+	ErrProviderUnknown = errors.New("provider outcome is unknown")
+)
+
+// ProviderReceipt is the provider's acceptance evidence for one submission.
+type ProviderReceipt struct {
+	MessageID string
+}
+
+// IdempotentResultSender submits with a stable idempotency key and reports the
+// provider acceptance evidence and outcome class.
+type IdempotentResultSender interface {
+	SendIdempotentResult(ctx context.Context, recipient, subject, body, key string) (ProviderReceipt, error)
+}
+
 // WorkspaceSender routes invitation mail through a workspace's own SMTP settings
 // when present, and through the instance sender otherwise.
 type WorkspaceSender interface {

@@ -1798,6 +1798,127 @@
         ],
         "type": "object"
       },
+      "EmailDispatch": {
+        "properties": {
+          "attemptCount": {
+            "type": "integer"
+          },
+          "channel": {
+            "type": "string"
+          },
+          "clientId": {
+            "type": "string"
+          },
+          "completedAt": {
+            "format": "date-time",
+            "type": ["string", "null"]
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "firstAttemptAt": {
+            "format": "date-time",
+            "type": ["string", "null"]
+          },
+          "grantVersion": {
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "lastAttemptAt": {
+            "format": "date-time",
+            "type": ["string", "null"]
+          },
+          "lastError": {
+            "type": "string"
+          },
+          "providerMessageId": {
+            "type": "string"
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "recipientAddress": {
+            "type": "string"
+          },
+          "sourceId": {
+            "type": "integer"
+          },
+          "sourceType": {
+            "type": "string"
+          },
+          "sourceVersion": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "queued",
+              "dispatching",
+              "accepted",
+              "delivered",
+              "failed",
+              "unknown",
+              "suppressed",
+              "canceled",
+              "reconciliation"
+            ],
+            "type": "string"
+          },
+          "template": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "clientId",
+          "purpose",
+          "channel",
+          "template",
+          "sourceType",
+          "sourceId",
+          "sourceVersion",
+          "recipientAddress",
+          "grantVersion",
+          "status",
+          "attemptCount",
+          "lastError",
+          "providerMessageId",
+          "createdAt",
+          "updatedAt",
+          "firstAttemptAt",
+          "lastAttemptAt",
+          "completedAt"
+        ],
+        "type": "object"
+      },
+      "EmailDispatchList": {
+        "properties": {
+          "dispatches": {
+            "items": {
+              "$ref": "#/components/schemas/EmailDispatch"
+            },
+            "type": "array"
+          },
+          "hasMore": {
+            "type": "boolean"
+          },
+          "page": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "dispatches",
+          "page",
+          "hasMore"
+        ],
+        "type": "object"
+      },
       "ClientDetailChoice": {
         "properties": {
           "label": {
@@ -23186,6 +23307,68 @@
             "$ref": "#/components/responses/Problem"
           },
           "422": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ]
+      }
+    },
+    "/workspaces/{workspaceId}/clients/{clientId}/communication-dispatches": {
+      "get": {
+        "operationId": "listClientEmailDispatches",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspaceId",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "clientId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailDispatchList"
+                }
+              }
+            },
+            "description": "Bounded newest-first email dispatch history"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
             "$ref": "#/components/responses/Problem"
           }
         },

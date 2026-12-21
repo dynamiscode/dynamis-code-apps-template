@@ -6,7 +6,9 @@ package secretbox
 import (
 	"crypto/aes"
 	"crypto/cipher"
+	"crypto/hmac"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/base64"
 	"errors"
 )
@@ -73,6 +75,23 @@ func (k Keyring) Open(version int, value string) (string, error) {
 		return "", ErrInvalidValue
 	}
 	return string(plain), nil
+}
+
+// PrimaryVersion returns the key version new values use.
+func (k Keyring) PrimaryVersion() int { return k.primary }
+
+// MAC derives a deterministic keyed digest for a purpose and message using
+// one versioned key. Raw key material stays inside the keyring.
+func (k Keyring) MAC(version int, purpose string, data []byte) ([]byte, error) {
+	key, ok := k.keys[version]
+	if !ok || len(key) != 32 {
+		return nil, ErrUnknownKey
+	}
+	mac := hmac.New(sha256.New, key)
+	mac.Write([]byte(purpose))
+	mac.Write([]byte{0})
+	mac.Write(data)
+	return mac.Sum(nil), nil
 }
 
 func newGCM(key []byte) (cipher.AEAD, error) {

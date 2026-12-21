@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"time"
 
 	"{{.Module}}/internal/identity"
@@ -79,6 +80,10 @@ func (s *Service) ExportClients(
 		if err != nil {
 			return portability.ClientExport{}, err
 		}
+		result.EmailDispatches, err = s.exportEmailDispatches(ctx, tx, workspaceID, limit, plan, preferences)
+		if err != nil {
+			return portability.ClientExport{}, err
+		}
 	}
 	for _, grant := range plan.Grants {
 		if len(grant) == 0 {
@@ -127,6 +132,79 @@ func (s *Service) exportCommunicationPreferences(ctx context.Context, tx *sql.Tx
 			return nil, err
 		}
 		result = append(result, event)
+	}
+	return result, rows.Err()
+}
+
+func (s *Service) exportEmailDispatches(ctx context.Context, tx *sql.Tx, workspaceID identity.WorkspaceID, limit int, clientsPlan, preferencesPlan identity.ResourceAccessPlan) ([]portability.EmailDispatch, error) {
+	clientFilter, clientArgs := clientPredicate(clientsPlan)
+	preferenceFilter, preferenceArgs := clientPredicate(preferencesPlan)
+	args := []any{workspaceID}
+	args = append(args, clientArgs...)
+	args = append(args, preferenceArgs...)
+	args = append(args, limit)
+	rows, err := tx.QueryContext(ctx, database.Rebind(s.driver, `SELECT d.id, d.client_id, d.purpose, d.channel, d.template, d.source_type, d.source_id, d.source_version, d.recipient_address, d.grant_version, d.status, d.attempt_count, d.last_error, d.provider_message_id, d.created_at, d.updated_at, d.first_attempt_at, d.last_attempt_at, d.completed_at FROM client_email_dispatches d JOIN clients c ON c.id = d.client_id AND c.workspace_id = d.workspace_id WHERE d.workspace_id = ? AND `+clientFilter+` AND `+preferenceFilter+` ORDER BY d.id LIMIT ?`), args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	result := make([]portability.EmailDispatch, 0)
+	for rows.Next() {
+		var record emailDispatchRecord
+		var created, updated string
+		var firstAttempt, lastAttempt, completed sql.NullString
+		if err := rows.Scan(&record.IDInt, &record.ClientIDInt, &record.Purpose, &record.Channel, &record.Template, &record.SourceType, &record.SourceID, &record.SourceVersion, &record.RecipientAddress, &record.GrantVersion, &record.Status, &record.AttemptCount, &record.LastError, &record.ProviderMessageID, &created, &updated, &firstAttempt, &lastAttempt, &completed); err != nil {
+			return nil, err
+		}
+		var parseErr error
+		if record.CreatedAt, parseErr = parseTime(created); parseErr != nil {
+			return nil, parseErr
+		}
+		if record.UpdatedAt, parseErr = parseTime(updated); parseErr != nil {
+			return nil, parseErr
+		}
+		if firstAttempt.Valid {
+			value, err := parseTime(firstAttempt.String)
+			if err != nil {
+				return nil, err
+			}
+			record.FirstAttemptAt = &value
+		}
+		if lastAttempt.Valid {
+			value, err := parseTime(lastAttempt.String)
+			if err != nil {
+				return nil, err
+			}
+			record.LastAttemptAt = &value
+		}
+		if completed.Valid {
+			value, err := parseTime(completed.String)
+			if err != nil {
+				return nil, err
+			}
+			record.CompletedAt = &value
+		}
+		result = append(result, portability.EmailDispatch{
+			ID:                fmt.Sprintf("%d", record.IDInt),
+			ClientID:          record.ClientIDInt.String(),
+			Purpose:           record.Purpose,
+			Channel:           record.Channel,
+			Template:          record.Template,
+			SourceType:        record.SourceType,
+			SourceID:          record.SourceID,
+			SourceVersion:     record.SourceVersion,
+			RecipientAddress:  record.RecipientAddress,
+			GrantVersion:      record.GrantVersion,
+			Status:            record.Status,
+			AttemptCount:      record.AttemptCount,
+			LastError:         record.LastError,
+			ProviderMessageID: record.ProviderMessageID,
+			CreatedAt:         record.CreatedAt,
+			UpdatedAt:         record.UpdatedAt,
+			FirstAttemptAt:    record.FirstAttemptAt,
+			LastAttemptAt:     record.LastAttemptAt,
+			CompletedAt:       record.CompletedAt,
+		})
 	}
 	return result, rows.Err()
 }

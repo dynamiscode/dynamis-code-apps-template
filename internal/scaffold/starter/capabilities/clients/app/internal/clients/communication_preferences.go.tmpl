@@ -143,6 +143,11 @@ func (s *Service) RecordCommunicationPreference(ctx context.Context, actor ident
 		if _, err = s.exec(ctx, tx, `UPDATE client_promotional_withdrawal_tokens SET invalidated_at = ? WHERE workspace_id = ? AND client_id = ? AND consumed_at IS NULL AND invalidated_at IS NULL`, formatTime(now), workspaceID, clientID); err != nil {
 			return CommunicationPreference{}, err
 		}
+		if input.Decision == "withdrawn" {
+			if err = s.suppressPendingEmailDispatchesTx(ctx, tx, workspaceID, clientID, EmailDispatchPurposePromotional, "withdrawn", now); err != nil {
+				return CommunicationPreference{}, err
+			}
+		}
 	}
 	if err = s.recordAudit(ctx, tx, actor, workspaceID, audit, auditRecord{eventType: "client.communication_preference_recorded", action: "client.communication_preference.record", targetType: "client", targetKey: int64(clientID), metadata: "{}", at: now}); err != nil {
 		return CommunicationPreference{}, err
