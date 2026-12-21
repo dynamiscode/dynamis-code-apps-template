@@ -31,7 +31,7 @@ const LABELS = withCommonLabels({
   reviewCancel: 'Review cancellation', reviewMove: 'Review move', target: 'Target session',
   noClients: 'No clients found. Try another search.', clientsUnavailable: 'Clients are unavailable or you do not have permission to view them.',
   courtesyChoice: 'Reserve as a complimentary session', choose: 'Choose', confirm: 'Confirm', cancelAction: 'Cancel',
-  saved: 'Saved.', failure: 'Unable to save the session change. Review the current state and try again.',
+  saved: 'Saved.', conflict: 'Your update was not applied. Review the saved outcome.', failure: 'Unable to save the session change. Review the current state and try again.',
   clientLabel: 'Client', sessionLabel: 'Session', targetLabel: 'Target session', originalLabel: 'Original session', courtesyYes: 'Yes', courtesyNo: 'No',
 }, {
   createSession: 'Crear sesión', back: 'Volver a la agenda', service: 'Servicio', start: 'Inicio',
@@ -45,7 +45,7 @@ const LABELS = withCommonLabels({
   reviewCancel: 'Revisar cancelación', reviewMove: 'Revisar cambio', target: 'Sesión de destino',
   noClients: 'No se encontraron clientes. Prueba otra búsqueda.', clientsUnavailable: 'Los clientes no están disponibles o no tienes permiso para verlos.',
   courtesyChoice: 'Reservar como sesión de cortesía', choose: 'Elegir', confirm: 'Confirmar', cancelAction: 'Cancelar',
-  saved: 'Guardado.', failure: 'No se pudo guardar el cambio de la sesión. Revisa el estado actual e inténtalo de nuevo.',
+  saved: 'Guardado.', conflict: 'Tu actualización no se aplicó. Revisa el resultado guardado.', failure: 'No se pudo guardar el cambio de la sesión. Revisa el estado actual e inténtalo de nuevo.',
   clientLabel: 'Cliente', sessionLabel: 'Sesión', targetLabel: 'Sesión de destino', originalLabel: 'Sesión original', courtesyYes: 'Sí', courtesyNo: 'No',
 })
 
@@ -124,6 +124,11 @@ export function GroupSessionDetail({ workspaceId, base, csrf, zone, resource, bo
         await router.invalidate()
         setNotice(labels.saved)
         return true
+      }
+      if (outcome.status === 409) {
+        setError(labels.conflict)
+        await router.invalidate()
+        return false
       }
       setError(labels.failure)
       return false

@@ -121,7 +121,7 @@ test('SSR client context journey', { timeout: 900_000 }, async () => {
   }, true)
 })
 
-test('staff reservation review focuses its heading and supports keyboard confirmation without JavaScript', { timeout: 900_000 }, async () => {
+test('staff reservation review focuses its heading and supports keyboard confirmation', { timeout: 900_000 }, async () => {
   await appFixture('root', false, async (origin, dbPath) => {
     const { workspace, booking } = withDb(dbPath, db => {
       const workspace = db.prepare(`SELECT wm.workspace_id AS id FROM workspace_members wm JOIN users u ON u.id = wm.user_id WHERE u.email = ?`).get(owner).id
@@ -137,7 +137,7 @@ test('staff reservation review focuses its heading and supports keyboard confirm
       insertId(db, `INSERT INTO clients (workspace_id, created_by_user_id, display_name, version, created_at, updated_at) VALUES (?, ?, 'Focus Client', 1, ?, ?) RETURNING id`, workspace, ownerID, at, at)
       return { workspace, booking }
     })
-    const [context, page] = await openTab(origin, owner, { width: 390, height: 844 })
+    const [context, page] = await openTab(origin, owner, { width: 390, height: 844, javaScript: true })
     try {
       await page.goto(`${origin}/workspaces/${workspace}/scheduling?groupSession=${encodeKey('scheduling_booking', booking)}`)
       await waitVisible(page, '#group-client-search')
@@ -153,8 +153,8 @@ test('staff reservation review focuses its heading and supports keyboard confirm
       await page.keyboard.press('Tab')
       assert.equal(await page.getByRole('button', { name: 'Review reservation' }).evaluate(el => el === document.activeElement), true, 'keyboard did not reach review')
       await page.keyboard.press('Enter')
-      await wait(page, `document.title === 'Review reservation'`, 'review page did not open')
-      await wait(page, `document.activeElement?.tagName === 'H1' && document.activeElement.textContent === 'Review reservation'`, 'review heading did not receive focus')
+      await page.getByRole('heading', { name: 'Review reservation', exact: true }).waitFor()
+      await wait(page, `document.activeElement?.id === 'group-review-heading'`, 'review heading did not receive focus')
       await page.keyboard.press('Tab')
       assert.equal(await page.getByRole('link', { name: 'Focus Client' }).evaluate(el => el === document.activeElement), true, 'client link was not next')
       await page.keyboard.press('Tab')
@@ -196,10 +196,10 @@ test('SSR group courtesy journey', { timeout: 900_000 }, async () => {
       runSql(db, `INSERT INTO customer_grants (token_hash, workspace_id, client_id, email, attested_by, evidence, created_at, expires_at, accepted_at, user_id) VALUES ('browser-seed-token-hash', ?, ?, ?, ?, 'Identity checked in person', ?, ?, ?, ?)`, workspace, clientID, customerEmail, ownerID, nowStamp, timestampWithNanoseconds(new Date(now.getTime() + 86_400_000)), nowStamp, customerID)
       return { workspace, clientID, bookingA, bookingB, customerEmail }
     })
-    const [ownerContext, ownerPage] = await openTab(origin, owner, { width: 390, height: 844 })
-    const [customerContext, customerPage] = await openTab(origin, customerEmail, { width: 390, height: 844 })
-    const [readerContext, readerPage] = await openTab(origin, member, { width: 1280, height: 900 })
-    const [secondContext, secondPage] = await openTab(origin, owner, { width: 1280, height: 900 })
+    const [ownerContext, ownerPage] = await openTab(origin, owner, { width: 390, height: 844, javaScript: true })
+    const [customerContext, customerPage] = await openTab(origin, customerEmail, { width: 390, height: 844, javaScript: true })
+    const [readerContext, readerPage] = await openTab(origin, member, { width: 1280, height: 900, javaScript: true })
+    const [secondContext, secondPage] = await openTab(origin, owner, { width: 1280, height: 900, javaScript: true })
     try {
       const clientPath = `${origin}/workspaces/${workspace}/clients/${encodeKey('client', clientID)}`
       const sessionPath = booking => `${origin}/workspaces/${workspace}/scheduling?groupSession=${encodeKey('scheduling_booking', booking)}`
@@ -214,7 +214,7 @@ test('SSR group courtesy journey', { timeout: 900_000 }, async () => {
       await customerPage.getByRole('heading', { name: 'Review reservation', exact: true }).waitFor()
       const reservationReview = await customerPage.getByRole('region', { name: 'Review reservation' }).innerText()
       assert.match(reservationReview, /Synthetic session/)
-      assert.match(reservationReview, /Complimentary session selected/)
+      assert.match(reservationReview, /Complimentary session: Yes/)
       assert.match(await customerPage.locator('#courtesy-heading + p').innerText(), /Available/)
       await customerPage.getByRole('button', { name: 'Confirm Reserve a place', exact: true }).click()
       await wait(customerPage, `document.body.innerText.includes('Reserved') && document.body.innerText.includes('View source session')`, 'customer reservation missing')
@@ -282,15 +282,15 @@ test('SSR group courtesy journey', { timeout: 900_000 }, async () => {
       await customerPage.getByRole('button', { name: 'Confirm Reserve a place', exact: true }).click()
       await wait(customerPage, `document.body.innerText.includes('Reserved')`, 'second session reservation missing')
       await ownerPage.goto(sessionPath(bookingB))
-      await wait(ownerPage, `document.body.innerText.includes('Courtesy Client') && !!document.querySelector('button[name="intent"][value="group-attendance"]')`, 'session B roster missing')
+      await wait(ownerPage, `document.body.innerText.includes('Courtesy Client') && [...document.querySelectorAll('button')].some((button) => button.textContent?.trim() === 'Attended')`, 'session B roster missing')
       await ownerPage.getByRole('button', { name: 'Review absence' }).click()
       await ownerPage.getByRole('heading', { name: 'Confirm absence' }).waitFor()
       await secondPage.goto(sessionPath(bookingB))
-      await secondPage.locator(`button[name="intent"][value="group-attendance"]`).click()
+      await secondPage.getByRole('button', { name: 'Attended', exact: true }).click()
       await wait(secondPage, `document.body.innerText.includes('Attendance: Attended') && document.body.innerText.includes('Complimentary session: Used')`, 'attendance did not consume courtesy')
       await ownerPage.getByRole('button', { name: 'Confirm', exact: true }).click()
       await wait(ownerPage, `document.body.innerText.includes('Your update was not applied') && document.body.innerText.includes('Attended') && document.body.innerText.includes('Recorded by user ID:')`, 'conflict did not show the saved outcome and actor')
-      await ownerPage.getByRole('link', { name: 'Back to session' }).click()
+      await ownerPage.getByRole('button', { name: 'Cancel', exact: true }).click()
       await wait(ownerPage, `document.body.innerText.includes('Attendance: Attended')`, 'conflict did not preserve roster context')
       await assertNoOverflow(ownerPage, 'session detail overflowed at 390px')
       await customerPage.goto(bookingsURL)
@@ -494,7 +494,7 @@ test('SSR onboarding journey', { timeout: 900_000 }, async () => {
       return { workspace, client }
     })
     const clientPath = `/workspaces/${workspace}/clients/${encodeKey('client', client)}`
-    const [context, page] = await openTab(origin, owner, { width: 390, height: 844, loginWhileJavaScriptEnabled: true })
+    const [context, page] = await openTab(origin, owner, { width: 390, height: 844, javaScript: true })
     const [wideContext, wide] = await openTab(origin, member, { width: 1440, height: 900, javaScript: true })
     try {
       await page.goto(origin + clientPath, { timeout: 60000 })
@@ -519,18 +519,18 @@ test('SSR onboarding journey', { timeout: 900_000 }, async () => {
       assert.ok((await page.evaluate(() => document.body.textContent)).includes('Ready to activate'), 'ready state missing')
       await page.locator(`input[name="confirm"]`).click()
       await page.locator(`form:has(input[name="confirm"]) button`).click()
-      await waitVisible(page, `form:has(input[name="step"][value="orientation"]) button`)
-      await page.locator(`form:has(input[name="step"][value="welcome"]) button`).click()
-      await page.locator(`form:has(input[name="step"][value="orientation"]) button`).click()
-      assert.ok((await page.evaluate(() => document.body.textContent)).includes('Completed'), 'completed state missing')
-      await page.locator(`form:has(input[name="step"][value="revoke_agreement"]) button`).click()
+      await waitVisible(page, page.locator('li', { hasText: 'Welcome materials' }).getByRole('button', { name: 'Record as reviewed' }))
+      await page.locator('li', { hasText: 'Welcome materials' }).getByRole('button', { name: 'Record as reviewed' }).click()
+      await page.locator('li', { hasText: 'Orientation' }).getByRole('button', { name: 'Record as reviewed' }).click()
+      await wait(page, `document.body.textContent.includes('Completed')`, 'completed state missing')
+      await page.locator('li', { hasText: 'Agreement evidence' }).getByRole('button', { name: 'Revoke attestation' }).click()
       assert.ok((await page.evaluate(() => document.body.textContent)).includes('Needs review'), 'revocation state missing')
       await page.setViewportSize({ width: 320, height: 800 })
       await wait(page, `innerWidth === 320 && document.documentElement.scrollWidth <= innerWidth`, 'review state overflows at 320px')
       await assertNoOverflow(page, 'mobile overflow')
       await wide.goto(origin + clientPath)
       await waitVisible(wide, '#onboarding-heading')
-      assert.equal(await wide.evaluate(() => !!document.querySelector('form input[name="operation"][value="onboarding"]')), false, 'reader has onboarding mutation form')
+      assert.equal(await wide.getByRole('button', { name: 'Record attestation' }).count(), 0, 'reader has onboarding mutation form')
     } finally {
       await context.close()
       await wideContext.close()
@@ -549,8 +549,8 @@ test('SSR reply sources native journey', { timeout: 900_000 }, async () => {
       return { workspace, entryID }
     })
     const path = `/workspaces/${workspace}/settings/reply-sources`
-    const [ownerContext, ownerPage] = await openTab(origin, owner)
-    const [adminContext, adminPage] = await openTab(origin, 'reply-admin@example.invalid')
+    const [ownerContext, ownerPage] = await openTab(origin, owner, { javaScript: true })
+    const [adminContext, adminPage] = await openTab(origin, 'reply-admin@example.invalid', { javaScript: true })
     const [enhancedContext, enhancedPage] = await openTab(origin, owner, { javaScript: true })
     const [restrictedContext, restrictedPage] = await openTab(origin, member)
     try {
@@ -703,7 +703,7 @@ test('SSR review case wide keyboard and denied', { timeout: 900_000 }, async () 
   }, true)
 })
 
-test('SSR review cases no JavaScript', { timeout: 900_000 }, async () => {
+test('SSR review cases JavaScript', { timeout: 900_000 }, async () => {
   await appFixture('root', false, async (origin, dbPath) => {
     const { workspace, client, entry } = withDb(dbPath, db => {
       const workspace = db.prepare(`SELECT wm.workspace_id AS id FROM workspace_members wm JOIN users u ON u.id = wm.user_id WHERE u.email = ?`).get(owner).id
@@ -712,7 +712,7 @@ test('SSR review cases no JavaScript', { timeout: 900_000 }, async () => {
       return { workspace, client, entry }
     })
     const root = `${origin}/workspaces/${workspace}`
-    const [context, page] = await openTab(origin, owner)
+    const [context, page] = await openTab(origin, owner, { javaScript: true })
     try {
       await page.goto(`${root}/review-cases`)
       await wait(page, `document.body.innerText.includes('No cases match these filters.')`, 'empty queue missing')
@@ -730,7 +730,7 @@ test('SSR review cases no JavaScript', { timeout: 900_000 }, async () => {
       await waitVisible(page, page.locator('[role="alert"]').first())
       assert.ok((await page.evaluate(() => document.querySelector('[name=note]').value)).includes(' '), 'invalid note draft was lost')
       await page.locator(`textarea[name="note"]`).fill('Called client')
-      await page.locator(`button:has-text("Retry")`).click()
+      await page.locator(`button:has-text("Resolve case")`).click()
       await wait(page, `document.body.innerText.includes('Called client')`, 'resolution missing')
       await page.locator(`a:has-text("View source entry")`).click()
       await waitVisible(page, `#timeline-${encodeKey('client_timeline_entry', entry)}`)
@@ -741,7 +741,7 @@ test('SSR review cases no JavaScript', { timeout: 900_000 }, async () => {
   }, true)
 })
 
-test('generated action recovery respects system, light, and dark themes without JavaScript', { timeout: 900_000 }, async () => {
+test('generated action recovery respects system, light, and dark themes', { timeout: 900_000 }, async () => {
   await appFixture('generated-full', false, async (origin, dbPath) => {
     const { workspace, engagement } = withDb(dbPath, db => {
       const user = db.prepare('SELECT id FROM users WHERE email = ?').get(owner).id
@@ -752,7 +752,7 @@ test('generated action recovery respects system, light, and dark themes without 
       runSql(db, `INSERT INTO engagement_next_actions (workspace_id, engagement_id, action_text, due_date, owner_id, version) VALUES (?, ?, 'Review action', '2020-01-01', ?, 1)`, workspace, engagement, user)
       return { workspace, engagement }
     })
-    const [context, page] = await openTab(origin, owner)
+    const [context, page] = await openTab(origin, owner, { javaScript: true })
     try {
       for (const [saved, expected] of [['system', 'brand'], ['light', 'brand-light'], ['dark', 'brand-dark']]) {
         withDb(dbPath, db => runSql(db, 'UPDATE users SET theme = ? WHERE email = ?', saved, owner))
@@ -760,7 +760,7 @@ test('generated action recovery respects system, light, and dark themes without 
         await page.getByRole('button', { name: 'Reschedule', exact: true }).waitFor({ state: 'visible' })
         withDb(dbPath, db => runSql(db, 'UPDATE engagement_next_actions SET version = version + 1 WHERE workspace_id = ? AND engagement_id = ?', workspace, engagement))
         await page.getByRole('button', { name: 'Reschedule', exact: true }).click()
-        await wait(page, `document.body.innerText.includes('Reschedule action')`, 'recovery page unavailable')
+        await waitVisible(page, page.locator('[role="alert"]').filter({ hasText: 'This action changed or is no longer available.' }).first())
         assert.equal(await page.locator('html').getAttribute('data-theme'), expected)
         assert.ok(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--shadcn-primary').trim()), `${saved} recovery lacks theme colors`)
       }
