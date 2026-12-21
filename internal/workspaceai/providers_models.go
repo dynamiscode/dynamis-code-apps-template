@@ -145,6 +145,12 @@ func (s *Service) catalogModelAvailableTx(ctx context.Context, tx *sql.Tx, works
 // SetWorkspaceModelEnabled adds or removes a model from the workspace allowlist.
 // Model identifiers and traits come only from the active catalog snapshot.
 func (s *Service) SetWorkspaceModelEnabled(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, provider, model string, enabled bool) error {
+	return retrySerializable(ctx, func() error {
+		return s.setWorkspaceModelEnabled(ctx, actor, workspaceID, provider, model, enabled)
+	})
+}
+
+func (s *Service) setWorkspaceModelEnabled(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, provider, model string, enabled bool) error {
 	provider = strings.TrimSpace(provider)
 	model = strings.TrimSpace(model)
 	if !validModel(provider, true) || !validModel(model, true) {
@@ -199,6 +205,12 @@ func (s *Service) SetWorkspaceModelEnabled(ctx context.Context, actor identity.P
 }
 
 func (s *Service) SetWorkspaceModelDefault(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, provider, model string) error {
+	return retrySerializable(ctx, func() error {
+		return s.setWorkspaceModelDefault(ctx, actor, workspaceID, provider, model)
+	})
+}
+
+func (s *Service) setWorkspaceModelDefault(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, provider, model string) error {
 	provider = strings.TrimSpace(provider)
 	model = strings.TrimSpace(model)
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
@@ -241,6 +253,12 @@ func (s *Service) SetWorkspaceModelDefault(ctx context.Context, actor identity.P
 }
 
 func (s *Service) DeleteWorkspaceModel(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, provider, model string) error {
+	return retrySerializable(ctx, func() error {
+		return s.deleteWorkspaceModel(ctx, actor, workspaceID, provider, model)
+	})
+}
+
+func (s *Service) deleteWorkspaceModel(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, provider, model string) error {
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil {
 		return err

@@ -421,6 +421,12 @@ func (s *Service) CheckProviderPrivacy(ctx context.Context, workspaceID identity
 // SaveProviderPrivacy records an owner review for the exact active connection
 // or workspace credential, model and enabled features.
 func (s *Service) SaveProviderPrivacy(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, input ProviderPrivacyInput) error {
+	return retrySerializable(ctx, func() error {
+		return s.saveProviderPrivacy(ctx, actor, workspaceID, input)
+	})
+}
+
+func (s *Service) saveProviderPrivacy(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, input ProviderPrivacyInput) error {
 	input.Provider = strings.TrimSpace(input.Provider)
 	input.Model = strings.TrimSpace(input.Model)
 	input.Account = strings.TrimSpace(input.Account)

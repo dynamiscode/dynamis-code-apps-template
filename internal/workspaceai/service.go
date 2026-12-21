@@ -799,6 +799,16 @@ func (s *Service) Get(ctx context.Context, actor identity.Principal, workspaceID
 // serializable transaction as the owner authorization and audit event. Access
 // grants that revoke a member require ConfirmRevocation.
 func (s *Service) Save(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, input SaveInput, audit identity.AuditContext) (Settings, error) {
+	var out Settings
+	err := retrySerializable(ctx, func() error {
+		var err error
+		out, err = s.save(ctx, actor, workspaceID, input, audit)
+		return err
+	})
+	return out, err
+}
+
+func (s *Service) save(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, input SaveInput, audit identity.AuditContext) (Settings, error) {
 	normalized, err := normalizeSave(input)
 	if err != nil {
 		return Settings{}, err
@@ -2348,4 +2358,24 @@ func metadata(value map[string]any) string {
 		return "{}"
 	}
 	return string(encoded)
+}
+
+type sqlStateError interface {
+	SQLState() string
+}
+
+func retrySerializable(ctx context.Context, operation func() error) error {
+	var err error
+	for attempt := 0; attempt < 3; attempt++ {
+		err = operation()
+		var state sqlStateError
+		if !errors.As(err, &state) || (state.SQLState() != "40001" && state.SQLState() != "40P01") {
+			return err
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		time.Sleep(time.Duration(attempt+1) * 20 * time.Millisecond)
+	}
+	return err
 }
