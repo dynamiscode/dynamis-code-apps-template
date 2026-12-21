@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { createFileRoute, useNavigate } from '@tanstack/react-router'
+import { createFileRoute, useNavigate, useRouter } from '@tanstack/react-router'
 import { z } from 'zod'
 import { saveFinanceAccount, loadFinanceDetail } from '../../../../../server/finance-accounts'
 import { loadMovementForm, previewMovement, saveMovement, type MovementDraft, type MovementFormContext, type MovementReview } from '../../../../../server/finance-movements'
@@ -35,6 +35,7 @@ function AccountPage() {
   const search = Route.useSearch()
   const pageLocale = useLocale()
   const navigate = useNavigate()
+  const router = useRouter()
   const params = new URLSearchParams()
   if (search.archived === '1') params.set('archived', '1')
   if ((search.page ?? 1) > 1) params.set('page', String(search.page))
@@ -51,11 +52,13 @@ function AccountPage() {
   const [panelKey, setPanelKey] = useState(0)
   const openMovement = (trigger: MovementTrigger) => { setMovementTrigger(trigger); setTransferTrigger(null); setPanelKey(previous => previous + 1) }
   const openTransfer = (trigger: TransferTrigger) => { setTransferTrigger(trigger); setMovementTrigger(null); setPanelKey(previous => previous + 1) }
-  const onMovementSaved = () => {
+  const onMovementSaved = async () => {
     setMovementTrigger(null)
+    await router.invalidate()
     void navigate({ to: '/workspaces/$workspaceId/finance/accounts/$accountId', params: { workspaceId, accountId }, search: { ...search, movementSaved: '1' }, hash: 'movements' })
   }
-  const onAccountSaved = () => {
+  const onAccountSaved = async () => {
+    await router.invalidate()
     void navigate({ to: '/workspaces/$workspaceId/finance/accounts/$accountId', params: { workspaceId, accountId }, search: { ...search, saved: '1' } })
   }
   const destinationPath = transferResult?.destinationAccountId ? `/workspaces/${encodeURIComponent(workspaceId)}/finance/accounts/${encodeURIComponent(transferResult.destinationAccountId)}` : ''
@@ -64,8 +67,8 @@ function AccountPage() {
     {search.movementSaved === '1' && <p role="status">{es ? 'Movimiento guardado.' : 'Movement saved.'}</p>}
     {canRecord && csrf && <div className="flex flex-wrap gap-2"><Button type="button" name="movementAction" value="start-in" onClick={() => openMovement({ direction: 'in' })}>{es ? 'Registrar ingreso' : 'Record money in'}</Button><Button type="button" name="movementAction" value="start-out" onClick={() => openMovement({ direction: 'out' })}>{es ? 'Registrar gasto' : 'Record money out'}</Button></div>}
     {canTransfer && csrf && <div><Button type="button" variant="outline" name="transferAction" value="start" onClick={() => openTransfer({})}>{es ? 'Transferir fondos' : 'Transfer funds'}</Button></div>}
-    {movementTrigger && <MovementPanel key={`movement-${panelKey}`} workspaceId={Number(workspaceId)} accountId={accountId} account={account} returnHref={returnHref} csrf={csrf} trigger={movementTrigger} onSaved={onMovementSaved} />}
-    {transferTrigger && <TransferPanel key={`transfer-${panelKey}`} workspaceId={Number(workspaceId)} accountId={accountId} returnHref={returnHref} csrf={csrf} trigger={transferTrigger} onRecorded={(saved, review) => { if (!saved.result) return; setTransferResult({ id: saved.result.id, sourceMovementId: saved.result.sourceMovementId, destinationMovementId: saved.result.destinationMovementId, correction: review.correction, destinationAccountId: review.destination.id }); setTransferTrigger(null) }} />}
+    {movementTrigger && <MovementPanel key={`movement-${panelKey}`} workspaceId={Number(workspaceId)} accountId={accountId} account={account} returnHref={returnHref} csrf={csrf} trigger={movementTrigger} onSaved={onMovementSaved} onCancel={() => setMovementTrigger(null)} />}
+    {transferTrigger && <TransferPanel key={`transfer-${panelKey}`} workspaceId={Number(workspaceId)} accountId={accountId} returnHref={returnHref} csrf={csrf} trigger={transferTrigger} onRecorded={async (saved, review) => { if (!saved.result) return; setTransferResult({ id: saved.result.id, sourceMovementId: saved.result.sourceMovementId, destinationMovementId: saved.result.destinationMovementId, correction: review.correction, destinationAccountId: review.destination.id }); setTransferTrigger(null); await router.invalidate() }} onCancel={() => setTransferTrigger(null)} />}
     {transferResult && <section aria-live="polite" className="max-w-xl space-y-2"><h2 className="text-xl font-semibold">{transferResult.correction ? 'Transfer corrected' : 'Transfer recorded'}</h2><p role="status">{transferResult.correction ? 'The compensating transfer was recorded.' : 'The transfer was recorded.'}</p><p>Transfer: {transferResult.id}</p><ul className="space-y-1"><li><a className="underline underline-offset-2" href={`${accountPath}?movementSaved=1#movement-${encodeURIComponent(transferResult.sourceMovementId)}`}>View source movement</a></li><li><a className="underline underline-offset-2" href={`${destinationPath}#movement-${encodeURIComponent(transferResult.destinationMovementId)}`}>View destination movement</a></li></ul></section>}
     <p>{account.archived ? (es ? 'Archivada' : 'Archived') : (es ? 'Activa' : 'Active')}</p>
     <dl><dt>{es ? 'Saldo actual' : 'Current balance'}</dt><dd>{account.balance}</dd><dt>{es ? 'Saldo inicial' : 'Opening balance'}</dt><dd>{account.openingAmount}</dd><dt>{es ? 'Fecha efectiva' : 'Effective date'}</dt><dd>{account.openingOn}</dd><dt>{es ? 'Referencia de respaldo' : 'Support reference'}</dt><dd>{account.openingReference}</dd></dl>
@@ -106,7 +109,7 @@ function AccountUpdateSection({ workspaceId, accountId, csrf, operationKey, acco
   </section>
 }
 
-function MovementPanel({ workspaceId, accountId, account, returnHref, csrf: routeCsrf, trigger, onSaved }: { workspaceId: number; accountId: string; account: { name: string; balance: string; currency: string }; returnHref: string; csrf: string; trigger: MovementTrigger; onSaved: () => void }) {
+function MovementPanel({ workspaceId, accountId, account, returnHref, csrf: routeCsrf, trigger, onSaved, onCancel }: { workspaceId: number; accountId: string; account: { name: string; balance: string; currency: string }; returnHref: string; csrf: string; trigger: MovementTrigger; onSaved: () => void; onCancel: () => void }) {
   const [context, setContext] = useState<MovementFormContext | null>(null)
   const [csrf, setCsrf] = useState(routeCsrf)
   const [draft, setDraft] = useState<MovementDraft | null>(null)
@@ -160,10 +163,10 @@ function MovementPanel({ workspaceId, accountId, account, returnHref, csrf: rout
     } catch { setUnknown(true); setError('The result is unknown. Check the same request before starting another.') } finally { setBusy(false) }
   }
   const editDraft = () => { setReview(null); setUnknown(false); setError(null) }
-  if (!draft) return <section className="max-w-xl space-y-3"><a href={returnHref}>Cancel and return to account</a>{error && <div ref={alertRef} tabIndex={-1} role="alert" className="rounded-md border border-destructive bg-destructive/10 px-4 py-3 outline-none">{error}</div>}</section>
+  if (!draft) return <section className="max-w-xl space-y-3"><a href={returnHref} onClick={onCancel}>Cancel and return to account</a>{error && <div ref={alertRef} tabIndex={-1} role="alert" className="rounded-md border border-destructive bg-destructive/10 px-4 py-3 outline-none">{error}</div>}</section>
   const correction = context?.correction ?? false
   return <section className="max-w-xl space-y-3">
-    <a href={returnHref}>Cancel and return to account</a>
+    <a href={returnHref} onClick={onCancel}>Cancel and return to account</a>
     <h2 className="text-xl font-semibold">{correction ? 'Correct movement' : 'Record movement'}</h2>
     {error && <div ref={alertRef} tabIndex={-1} role="alert" id="movement-error" className="rounded-md border border-destructive bg-destructive/10 px-4 py-3 outline-none">{error}</div>}
     {review ? <>
@@ -197,7 +200,7 @@ function MovementPanel({ workspaceId, accountId, account, returnHref, csrf: rout
   </section>
 }
 
-function TransferPanel({ workspaceId, accountId, returnHref, csrf: routeCsrf, trigger, onRecorded }: { workspaceId: number; accountId: string; returnHref: string; csrf: string; trigger: TransferTrigger; onRecorded: (saved: TransferSaveResult, review: TransferReview) => void }) {
+function TransferPanel({ workspaceId, accountId, returnHref, csrf: routeCsrf, trigger, onRecorded, onCancel }: { workspaceId: number; accountId: string; returnHref: string; csrf: string; trigger: TransferTrigger; onRecorded: (saved: TransferSaveResult, review: TransferReview) => void; onCancel: () => void }) {
   const [context, setContext] = useState<TransferFormContext | null>(null)
   const [csrf, setCsrf] = useState(routeCsrf)
   const [destinationAccountId, setDestinationAccountId] = useState('')
@@ -254,10 +257,10 @@ function TransferPanel({ workspaceId, accountId, returnHref, csrf: routeCsrf, tr
     } catch { setUnknown(true); setError('The result is unknown. Check the same request before starting another.') } finally { setBusy(false) }
   }
   const editDraft = () => { setReview(null); setUnknown(false); setError(null) }
-  if (!context) return <section className="max-w-xl space-y-3"><a href={returnHref}>Cancel and return to account</a>{error && <div ref={alertRef} tabIndex={-1} role="alert" className="rounded-md border border-destructive bg-destructive/10 px-4 py-3 outline-none">{error}</div>}</section>
+  if (!context) return <section className="max-w-xl space-y-3"><a href={returnHref} onClick={onCancel}>Cancel and return to account</a>{error && <div ref={alertRef} tabIndex={-1} role="alert" className="rounded-md border border-destructive bg-destructive/10 px-4 py-3 outline-none">{error}</div>}</section>
   const correction = context.correction
   return <section className="max-w-xl space-y-3">
-    <a href={returnHref}>Cancel and return to account</a>
+    <a href={returnHref} onClick={onCancel}>Cancel and return to account</a>
     <h2 className="text-xl font-semibold">{correction ? 'Correct transfer' : 'Transfer funds'}</h2>
     {error && <div ref={alertRef} tabIndex={-1} role="alert" id="transfer-error" className="rounded-md border border-destructive bg-destructive/10 px-4 py-3 outline-none">{error}</div>}
     {review ? <>

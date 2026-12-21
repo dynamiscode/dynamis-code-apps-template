@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useRef, useState, type FormEvent } from 'react'
-import { createFileRoute, useNavigate } from '@tanstack/react-router'
+import { createFileRoute, useNavigate, useRouter } from '@tanstack/react-router'
 import { z } from 'zod'
 import { reviewCard, saveCard, loadCardDetail, type CardDraft, type CardReview } from '../../../../../server/finance-cards'
 import { loadCardStatementForm, previewCardStatement, saveCardStatement, type CardStatementDraft, type CardStatementKind, type CardStatementReview } from '../../../../../server/finance-card-statement'
@@ -28,6 +28,7 @@ function CardPage() {
   const { workspaceId, cardId } = Route.useParams()
   const search = Route.useSearch()
   const navigate = useNavigate()
+  const router = useRouter()
   const back = `/workspaces/${encodeURIComponent(workspaceId)}/finance/cards`
   if (result.status !== 'ok') return <div><h1>Card unavailable</h1><p>You cannot view this card, or it does not exist.</p><a href={back}>Back to cards</a>{search.positionAsOf && <p><a href={`/workspaces/${encodeURIComponent(workspaceId)}/finance/position?${new URLSearchParams({ asOf: search.positionAsOf })}`}>Back to financial position</a></p>}</div>
   const { card, corrections, cardPurchases, cardCredits, payments, statements, canCorrect, canPay, canConfirmStatement, locale } = result.data
@@ -38,7 +39,8 @@ function CardPage() {
   if (search.obligationsCutoff) contextParams.set('obligationsCutoff', search.obligationsCutoff)
   const returnHref = `${back}/${encodeURIComponent(cardId)}${contextParams.size ? `?${contextParams}` : ''}`
   const csrf = result.csrf ?? ''
-  const saveAndReload = (saved: string) => {
+  const saveAndReload = async (saved: string) => {
+    await router.invalidate()
     void navigate({ to: '/workspaces/$workspaceId/finance/cards/$cardId', params: { workspaceId, cardId }, search: { ...search, saved } })
   }
   const accountHref = (accountId: string, movementId?: string) => `/workspaces/${encodeURIComponent(workspaceId)}/finance/accounts/${encodeURIComponent(accountId)}${positionQuery}${movementId ? `#movement-${encodeURIComponent(movementId)}` : ''}`
