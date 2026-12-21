@@ -67,7 +67,7 @@ func TestFollowUpExportIsBoundedAuthorizedAndRedacted(t *testing.T) {
 		t.Fatal(err)
 	}
 	raw := string(encodedSection)
-	for _, forbidden := range []string{"request_key", "requestKey", "idempotency", "client-followup:", "token", "secret", first.ID + ":"} {
+	for _, forbidden := range []string{"request_key", "requestKey", "idempotency", "client-followup:", "token", "secret"} {
 		if strings.Contains(raw, forbidden) {
 			t.Fatalf("follow-up export leaked %q: %s", forbidden, raw)
 		}

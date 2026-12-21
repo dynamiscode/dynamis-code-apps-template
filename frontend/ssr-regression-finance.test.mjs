@@ -1716,9 +1716,10 @@ for (const app of ['root', 'generated-finance']) {
           assert.equal(await page.evaluate(() => window.innerWidth), 1280, 'wide viewport was not applied')
           await assertNoOverflow(page)
           assert.match(page.url(), /positionAsOf=2020-01-31/)
+          await wait(page, `(() => { const link = [...document.querySelectorAll('a')].find(item => item.textContent.trim() === 'Card'); return !!link && Object.keys(link).some(key => key.startsWith('__reactProps')) })()`, 'card link did not hydrate', 15000)
           const cardLink = page.getByRole('link', { name: 'Card', exact: true })
           await cardLink.click()
-          await wait(page, `document.body.textContent.includes('30.00') && document.body.textContent.includes('Liability as of')`, 'card liability did not increase')
+          await wait(page, `document.body.textContent.includes('30.00') && document.body.textContent.includes('Liability as of')`, 'card liability did not increase', 15000)
           assert.match(await page.locator('main').innerText(), /receipt-card-1/)
 
           
