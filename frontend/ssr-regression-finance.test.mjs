@@ -396,7 +396,7 @@ for (const app of ['root', 'generated-finance']) {
         await page.getByRole('link', { name: 'Cancel', exact: true }).click()
         await wait(page, `document.body.textContent.includes('pi_unmatched')`, 'collection history page lost after reviewing a form')
         await complete(page, 'collection history page did not finish loading')
-        await hydrated(page)
+        await hydrated(page, '#expectedOn')
         await page.locator('#expectedOn').fill('2027-01-01')
         await page.getByRole('button', { name: 'Save expected date' }).click()
         await wait(page, `document.body.textContent.includes('Expected collection date saved.') && document.body.textContent.includes('pi_unmatched')`, 'collection history page lost after schedule update')
@@ -426,7 +426,7 @@ for (const app of ['root', 'generated-finance']) {
         for (const failure of ['status', 'disconnect']) {
           const reference = `uncertain-${failure}`
           await page.getByRole('link', { name: 'Identify a collection' }).click()
-          await hydrated(page)
+          await hydrated(page, 'form:has(input[name="providerReference"])')
           await page.locator('input[name="amount"]').fill('1.00')
           await page.locator('input[name="collectedOn"]').fill('2021-01-02')
           await page.locator('input[name="reason"]').fill('Historical')

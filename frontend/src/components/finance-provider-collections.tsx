@@ -376,6 +376,7 @@ function ProviderIdentifyForm({ workspaceId, receivableId, currency, csrf, local
  const [recovering, setRecovering] = useState(false)
  const [draft, setDraft] = useState<IdentifyCollectionDraft>({ amount:'', currency, collectedOn:'', provider:'manual', providerReference:'', providerAccount:'', providerEnvironment:'', providerObjectType:'', reason:'' })
  const [submitted, setSubmitted] = useState<IdentifyCollectionDraft | null>(null)
+ const [attemptKey, setAttemptKey] = useState('')
  const [error, setError] = useState<string | null>(null)
  const [busy, setBusy] = useState(false)
  const errorRef = useRef<HTMLParagraphElement>(null)
@@ -385,13 +386,13 @@ function ProviderIdentifyForm({ workspaceId, receivableId, currency, csrf, local
  }
  function toReview(event: FormEvent<HTMLFormElement>) {
   event.preventDefault()
-  setError(null); setSubmitted(draft); setRecovering(false); setStage('review')
+  setError(null); setAttemptKey(crypto.randomUUID()); setSubmitted(draft); setRecovering(false); setStage('review')
  }
  async function confirm() {
   if (busy) return
   setError(null); setBusy(true)
   try {
-   const outcome = await identifyProviderCollection({ data: { workspaceId, receivableId, csrf, operationKey, draft: submitted ?? draft } })
+   const outcome = await identifyProviderCollection({ data: { workspaceId, receivableId, csrf, operationKey: attemptKey || operationKey, draft: submitted ?? draft } })
    if (outcome.ok) { onSaved(); return }
    if (outcome.uncertain) { setError(t('The result is unknown; the collection or settlement may have been saved.','Se desconoce el resultado; es posible que se haya guardado el cobro o la liquidación.')); setStage('unknown'); return }
    setStage('edit'); setRecovering(true)

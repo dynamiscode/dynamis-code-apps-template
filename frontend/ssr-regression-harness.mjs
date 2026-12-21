@@ -195,7 +195,7 @@ export async function waitVisible(page, target, message = 'element not visible',
   return action(page, message, () => locator.waitFor({ state: 'visible', timeout }))
 }
 
-async function waitHydrated(page) {
+export async function waitHydrated(page) {
   await page.waitForFunction(() => {
     const elements = [...document.querySelectorAll('main, form, button, input, select')]
     if (elements.length === 0) return true
