@@ -25,6 +25,10 @@ const problem = (status, code, extra = {}) =>
 process.env.PUBLIC_ORIGIN = 'https://example.test'
 process.env.PRIVATE_UI_API_URL = 'https://private-ui.example.test'
 process.env.PRIVATE_UI_SERVICE_CREDENTIAL = 'service-credential'
+process.env.PUBLIC_LIMIT_HMAC_SECRET = 'remaining-native-forms-public-limit-secret'
+process.env.PUBLIC_LIMIT_PER_SOURCE_PER_MINUTE = '1000'
+process.env.PUBLIC_LIMIT_PER_TARGET_PER_MINUTE = '1000'
+process.env.PUBLIC_LIMIT_GLOBAL_PER_MINUTE = '10000'
 
 mock.module('@tanstack/react-start', () => ({
   createServerOnlyFn: (handler) => handler,

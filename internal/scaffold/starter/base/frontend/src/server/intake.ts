@@ -2,6 +2,7 @@ import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
 import { getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
 import type { IntakeValidationProblem, Problem, PublicIntakeStatus, PublicIntakeSubmitRequest } from './private-ui-types'
 import { privateUIFetch, readProblem } from './private-ui'
+import { consumePublicLimit } from './public-limit'
 
 // The intake token is a credential-like identifier: it travels only in the
 // JSON body between this server and Go, never in a URL query, log line, or
@@ -13,6 +14,8 @@ export const loadPublicIntake = createServerFn({ method: 'POST' })
   .validator((input: { token: string }) => input)
   .handler(async ({ data }): Promise<PublicIntakeStatus & { requestKey: string }> => {
     setResponseHeader('Cache-Control', 'private, no-store')
+    const limit = await consumePublicLimit({ route: 'intake-page', target: data.token.length <= 256 ? data.token : 'invalid' })
+    if (!limit.allowed) return { available: false, requestKey: crypto.randomUUID() }
     // Checking never mutates and the caller is this server (the document
     // request that runs the loader may carry no Origin); fall back to the
     // configured public origin the Go middleware expects.
@@ -50,6 +53,8 @@ export const submitPublicIntake = createServerFn({ method: 'POST' })
   .validator((input: PublicIntakeSubmitRequest) => input)
   .handler(async ({ data }): Promise<SubmitPublicIntakeOutcome> => {
     setResponseHeader('Cache-Control', 'private, no-store')
+    const limit = await consumePublicLimit({ route: 'intake-submit', target: data.token.length <= 256 ? data.token : 'invalid' })
+    if (!limit.allowed) return { outcome: 'error', detail: 'Too many requests. Please try again later.' }
     const response = await privateUIFetch({
       path: '/_internal/ui/v1/intake/submit',
       method: 'POST',
@@ -106,10 +111,12 @@ const escapeHTML = (value: string) => value.replace(/[&<>"']/g, (character) => (
 // query string. Validation failures re-render the form with drafts and
 // per-field errors preserved.
 export const handlePublicIntakeNative = createServerOnlyFn(async (request: Request, token: string): Promise<Response> => {
-  const headers = { 'Cache-Control': 'private, no-store' }
+  const headers = { 'Cache-Control': 'private, no-store', 'Referrer-Policy': 'no-referrer' }
   const page = (body: string, status: number) => new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Contact us</title></head><body><main>${body}</main></body></html>`, { status, headers: { ...headers, 'Content-Type': 'text/html; charset=utf-8' } })
   const requestOrigin = request.headers.get('origin')
   if (!publicOrigin || (requestOrigin !== null && requestOrigin !== publicOrigin)) return new Response('Forbidden', { status: 403, headers })
+  const limit = await consumePublicLimit({ route: 'intake-submit', target: token.length <= 256 ? token : 'invalid' })
+  if (!limit.allowed) return page(`<h1>Contact us</h1><p role="alert">Too many requests. Please try again later.</p>`, limit.failClosed ? 503 : 429)
   let form: FormData
   try { form = await request.formData() } catch { return new Response('Invalid form', { status: 400, headers }) }
   const text = (key: string) => { const value = form.get(key); return typeof value === 'string' ? value : '' }
