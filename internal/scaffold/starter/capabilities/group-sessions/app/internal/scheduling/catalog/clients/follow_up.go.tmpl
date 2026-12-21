@@ -119,7 +119,7 @@ func (s *Service) loadComplimentaryFollowUpEventsTx(ctx context.Context, tx *sql
 	// Context reads run in a read-only transaction, so they cannot take the
 	// managed-feature admission lock used by write paths.
 	for _, feature := range []string{"catalog", "clients"} {
-		available, err := s.auth.FeatureAvailable(ctx, workspace, feature)
+		available, err := s.auth.FeatureAvailableReadTx(ctx, tx, workspace, feature)
 		if err != nil {
 			return nil, err
 		}
