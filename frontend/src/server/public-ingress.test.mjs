@@ -175,5 +175,36 @@ describe('public ingress routing', () => {
     expect(nextCalled).toBe(1)
     expect(capabilityPageRoute(new Request('https://app.example/unsubscribe', { method: 'POST' }), '/unsubscribe')).toBeNull()
     expect(capabilityPageRoute(new Request('https://app.example/unsubscribe'), '/unsubscribe').target).toBe('fragment')
+    expect(capabilityPageRoute(new Request('https://app.example/intake', { method: 'POST' }), '/intake')).toBeNull()
+    expect(capabilityPageRoute(new Request('https://app.example/intake'), '/intake').target).toBe('fragment')
+  })
+
+  test('applies capability headers and keyed limits to fragment and legacy intake pages', async () => {
+    let nextCalled = 0
+    let limited
+    const handler = createPublicIngressHandler({
+      env: env({ PUBLIC_LIMIT_PER_TARGET_PER_MINUTE: '1' }),
+      next: async (request) => {
+        nextCalled += 1
+        if (new URL(request.url).pathname === '/intake/legacy-token') limited = request
+        return new Response('page', { headers: { 'Content-Type': 'text/html' } })
+      },
+    })
+    const fragment = await handler(requestWithSource('https://app.example/intake#opaque-token'))
+    expect(fragment.status).toBe(200)
+    expect(fragment.headers.get('referrer-policy')).toBe('no-referrer')
+    expect(fragment.headers.get('cache-control')).toBe('private, no-store')
+    expect(limited).toBeUndefined()
+    const throttled = await handler(requestWithSource('https://app.example/intake#another-token', {}, '203.0.113.11'))
+    expect(throttled.status).toBe(429)
+    expect(nextCalled).toBe(1)
+
+    const legacyHandler = createPublicIngressHandler({
+      env: env(),
+      next: async () => new Response('legacy', { headers: { 'Content-Type': 'text/html' } }),
+    })
+    const legacy = await legacyHandler(requestWithSource('https://app.example/intake/legacy-token'))
+    expect(legacy.headers.get('referrer-policy')).toBe('no-referrer')
+    expect(legacy.headers.get('cache-control')).toBe('private, no-store')
   })
 })

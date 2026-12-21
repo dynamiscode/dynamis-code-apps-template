@@ -30,6 +30,10 @@ const LABELS = withCommonLabels({
     unavailable: 'Client request form settings are not available.',
     readiness: 'Form readiness', share: 'Share the form', consent: 'Consent text',
     delivery: 'Notifications and follow-up',
+    offerings: 'Public offerings',
+    offeringsHelp: 'Only published price options appear on the request form. Requests are not purchases.',
+    published: 'Published', notPublished: 'Not published', publish: 'Publish', unpublish: 'Unpublish',
+    priceOnRequest: 'Price on request', priceUnavailable: 'Price unavailable',
     saved: 'Consent text saved.',
     stageUnavailable: 'Stage availability is unavailable. Ask a stage manager to check it.',
     noOpenStage: 'The public form is unavailable until you create an open engagement stage.',
@@ -62,6 +66,10 @@ const LABELS = withCommonLabels({
     unavailable: 'La configuración del formulario de solicitud no está disponible.',
     readiness: 'Estado del formulario', share: 'Compartir el formulario', consent: 'Texto de consentimiento',
     delivery: 'Notificaciones y seguimiento',
+    offerings: 'Ofertas públicas',
+    offeringsHelp: 'Solo las opciones de precio publicadas aparecen en el formulario de solicitud. Las solicitudes no son compras.',
+    published: 'Publicada', notPublished: 'No publicada', publish: 'Publicar', unpublish: 'Despublicar',
+    priceOnRequest: 'Precio a consultar', priceUnavailable: 'Precio no disponible',
     saved: 'Texto de consentimiento guardado.',
     stageUnavailable: 'No se puede comprobar la disponibilidad de etapas. Pide a una persona que gestione las etapas que la compruebe.',
     noOpenStage: 'El formulario público no estará disponible hasta que crees una etapa abierta de gestión.',
@@ -294,20 +302,21 @@ function IntakeSettingsContent({ routeWorkspaceId }: { routeWorkspaceId: number 
 
       {context.offerings?.length ? <section aria-labelledby="intake-offerings-title" className={panelVariants({ className: 'p-0' })}>
         <div className="flex flex-col gap-2 p-6 sm:p-8">
-          <h2 id="intake-offerings-title" className={headingSectionClass}>Public offerings</h2>
-          <p>Only published price options appear on the request form. Requests are not purchases.</p>
+          <h2 id="intake-offerings-title" className={headingSectionClass}>{labels.offerings}</h2>
+          <p>{labels.offeringsHelp}</p>
           <ul>{context.offerings.map((item) => <li key={`${item.entryId}-${item.priceId}`} className="mt-4">
-            <p><strong>{item.name}</strong> — {item.variant}: {item.mode === 'manual' ? 'Price on request' : item.amount === null ? 'Price unavailable' : `${item.amount} ${item.currency}`}</p>
+            <p><strong>{item.name}</strong> — {item.variant}: {item.mode === 'manual' ? labels.priceOnRequest : item.amount === null ? labels.priceUnavailable : `${item.amount} ${item.currency}`}</p>
             {item.eligibility ? <p>{item.eligibility}</p> : null}
-            <p>{item.published ? 'Published' : 'Not published'}</p>
-            <form method="post">
-              <CsrfHidden token={csrfToken} />
-              <input type="hidden" name="locale" value={locale} />
-              <input type="hidden" name="entryId" value={item.entryId} />
-              <input type="hidden" name="priceId" value={item.priceId} />
-              <input type="hidden" name="published" value={item.published ? 'false' : 'true'} />
-              <Button type="submit" name="action" value="offering" variant="outline" className="min-h-11">{item.published ? 'Unpublish' : 'Publish'}</Button>
-            </form>
+            <p>{item.published ? labels.published : labels.notPublished}</p>
+            <Button
+              type="button"
+              disabled={busy}
+              variant="outline"
+              className="min-h-11"
+              onClick={() => { void run('offering', { entryId: item.entryId, priceId: item.priceId, published: !item.published }) }}
+            >
+              {item.published ? labels.unpublish : labels.publish}
+            </Button>
           </li>)}</ul>
         </div>
       </section> : null}

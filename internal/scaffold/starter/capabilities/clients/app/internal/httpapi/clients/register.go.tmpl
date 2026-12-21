@@ -35,7 +35,7 @@ func Register(router *httpapi.Router, services Services) error {
 	h := &handler{Core: router.Core(), clients: services.Clients, engagement: services.Engagement, intake: services.Intake}
 	excluded := map[string]bool{}
 	for _, operation := range []string{
-		"submitPublicIntake",
+		"discoverPublicIntake", "submitPublicIntake",
 		"listClientFields", "createClientField", "deleteClientField", "archiveClientField",
 		"listClientFieldOptions", "createClientFieldOption", "deleteClientFieldOption", "restoreClientField",
 		"listClients", "createClient", "getClient", "updateClient", "deleteClient", "archiveClient",

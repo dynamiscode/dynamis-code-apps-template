@@ -7,6 +7,32 @@ group rows describe the supported application.
 
 This ledger records implemented conformance evidence and deferred triggers.
 
+## Published catalog offerings in public intake (DCS-437, 2026-12-20)
+
+Authorized workspace owners can publish selected active catalog price options
+(including configured fixed prices, manual prices, variants and eligibility)
+on the public intake flow. New intake links place the opaque token in the URL
+fragment and use the JavaScript-first `/intake` route; copied legacy
+`/intake/$token` links remain capability-redacted and accepted. Visitors see
+the exact configured fixed price, `Price on request` or `Price unavailable`
+and the terms, then explicitly select one offering for the intake form; the
+selection stays visible when validation fails, and the request is not a
+purchase. Invalid input, unavailable or unpublished offerings, disabled links
+and missing catalog/stage configuration preserve the draft and create nothing.
+A valid submission stores an informational timestamped offering and price
+snapshot and reviewed consent version, creates one client and first-stage
+engagement through the existing intake service with the existing honeypot,
+possible-duplicate flag and no automatic merge, and shows one generic
+confirmation without workspace, client or submitted data. Offerings with
+historical requests cannot be deleted, and authorized workspace export includes
+published offerings and offering request snapshots only when their catalog,
+price, currency, engagement and client access is verified. Evidence: SQLite
+and PostgreSQL service/REST tests in `internal/intake` and `internal/httpapi`,
+frontend server/handler tests, and JavaScript-enabled browser regression for
+fragment/legacy links, fixed and manual prices, keyboard selection, narrow
+layout, validation, unavailable offerings, duplicate flag, owner
+publish/unpublish/disable controls and denied member access.
+
 ## Promotional withdrawal and public ingress (DCS-500, 2026-12-20)
 
 The optional Clients capability provides single-use promotional withdrawal

@@ -22,6 +22,7 @@ import (
 type Submission struct {
 	DisplayName, Email, Phone, Notes string
 	Consent                          bool
+	ConsentVersion                   string
 	EntryID, PriceID                 int64
 	EntryRevision, PriceRevision     int64
 	RequestKey                       string
@@ -80,13 +81,14 @@ func (s *Service) Submit(ctx context.Context, token string, input Submission, au
 		return err
 	}
 	var workspace identity.WorkspaceID
+	var consentText string
 	defer func() {
 		if workspace != 0 && errors.Is(result, identity.ErrManagedWorkspaceCapacityUncertain) {
 			result = s.auth.ReportManagedCapacityUncertainty(ctx, identity.Principal{AuthMethod: "public_intake"}, workspace, audit, result)
 		}
 	}()
 	defer tx.Rollback()
-	err = tx.QueryRowContext(ctx, database.Rebind(s.driver, `SELECT l.workspace_id FROM public_intake_links l WHERE l.token_hash = ? AND NOT EXISTS (SELECT 1 FROM managed_workspace_deletions d WHERE d.workspace_id = l.workspace_id)`), hashToken(token)).Scan(&workspace)
+	err = tx.QueryRowContext(ctx, database.Rebind(s.driver, `SELECT l.workspace_id, l.consent_text FROM public_intake_links l WHERE l.token_hash = ? AND NOT EXISTS (SELECT 1 FROM managed_workspace_deletions d WHERE d.workspace_id = l.workspace_id)`), hashToken(token)).Scan(&workspace, &consentText)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrNotFound
 	}
@@ -128,6 +130,9 @@ func (s *Service) Submit(ctx context.Context, token string, input Submission, au
 		if !errors.Is(err, sql.ErrNoRows) {
 			return err
 		}
+		if input.ConsentVersion == "" || !hmac.Equal([]byte(input.ConsentVersion), []byte(ConsentVersion(consentText))) {
+			return ErrConsentChanged
+		}
 		offering, err = s.offeringInTx(ctx, tx, workspace, input.EntryID, input.PriceID)
 		if err != nil {
 			return err
@@ -135,6 +140,8 @@ func (s *Service) Submit(ctx context.Context, token string, input Submission, au
 		if offering.EntryRevision != input.EntryRevision || offering.PriceRevision != input.PriceRevision {
 			return ErrNotFound
 		}
+	} else if input.ConsentVersion != "" && !hmac.Equal([]byte(input.ConsentVersion), []byte(ConsentVersion(consentText))) {
+		return ErrConsentChanged
 	}
 	client, err := s.clients.CreateIntakeInTx(ctx, tx, token, workspace, clients.Input{DisplayName: input.DisplayName, Email: input.Email, Phone: input.Phone, Notes: input.Notes}, audit)
 	if errors.Is(err, clients.ErrInvalidInput) {
@@ -145,6 +152,11 @@ func (s *Service) Submit(ctx context.Context, token string, input Submission, au
 	}
 	if err != nil {
 		return err
+	}
+	if input.ConsentVersion != "" && hmac.Equal([]byte(input.ConsentVersion), []byte(ConsentVersion(consentText))) {
+		if _, err := tx.ExecContext(ctx, database.Rebind(s.driver, `UPDATE clients SET intake_consent_text = ?, intake_consent_version = ? WHERE workspace_id = ? AND id = ?`), consentText, input.ConsentVersion, workspace, client.ID); err != nil {
+			return err
+		}
 	}
 	engagementRecord, err := s.engagement.CreateIntakeInTx(ctx, tx, token, workspace, &client, audit)
 	if errors.Is(err, engagement.ErrNoOpenStage) || errors.Is(err, identity.ErrForbidden) {

@@ -72,7 +72,7 @@ func TestIntakeRoutesMatchLegacyRawShapeAndKeepTokenScope(t *testing.T) {
 		t.Fatalf("POST intake/create = %d: %s", created.Code, created.Body.String())
 	}
 	createdView := decodeMap(t, created.Body.Bytes())
-	if createdView["active"] != true || createdView["linkState"] != "available" || !strings.HasPrefix(fmt.Sprint(createdView["publicLink"]), "https://app.example/intake/") {
+	if createdView["active"] != true || createdView["linkState"] != "available" || !strings.HasPrefix(fmt.Sprint(createdView["publicLink"]), "https://app.example/intake#") {
 		t.Fatalf("created intake = %#v", createdView)
 	}
 

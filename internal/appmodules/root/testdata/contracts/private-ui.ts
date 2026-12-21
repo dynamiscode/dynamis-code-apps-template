@@ -862,6 +862,9 @@ export const privateUIContract: PrivateUIContract = {
           "consentText": {
             "type": "string"
           },
+          "consentVersion": {
+            "type": "string"
+          },
           "offerings": {
             "items": {
               "additionalProperties": false,
@@ -17683,6 +17686,18 @@ export const privateUIContract: PrivateUIContract = {
                 "id": {
                   "type": "string"
                 },
+                "intakeConsentText": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "intakeConsentVersion": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
                 "intakeConsentedAt": {
                   "type": [
                     "null",
@@ -17718,6 +17733,8 @@ export const privateUIContract: PrivateUIContract = {
                 "notes",
                 "archivedAt",
                 "intakeConsentedAt",
+                "intakeConsentText",
+                "intakeConsentVersion",
                 "possibleDuplicate",
                 "version",
                 "createdAt",
