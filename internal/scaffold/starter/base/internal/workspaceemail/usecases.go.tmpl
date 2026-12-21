@@ -16,14 +16,15 @@ import (
 )
 
 type workspaceEmailUseCaseInput struct {
-	Provider      string `json:"provider"`
-	SenderAddress string `json:"senderAddress"`
-	SenderName    string `json:"senderName"`
-	Host          string `json:"host"`
-	Port          int    `json:"port"`
-	Username      string `json:"username"`
-	Password      string `json:"password,omitempty"`
-	AccountToken  string `json:"accountToken,omitempty"`
+	Provider            string `json:"provider"`
+	SenderAddress       string `json:"senderAddress"`
+	SenderName          string `json:"senderName"`
+	Host                string `json:"host"`
+	Port                int    `json:"port"`
+	Username            string `json:"username"`
+	Password            string `json:"password,omitempty"`
+	AccountToken        string `json:"accountToken,omitempty"`
+	ResendWebhookSecret string `json:"resendWebhookSecret,omitempty"`
 }
 
 type workspaceEmailConnectionView struct {
@@ -50,16 +51,29 @@ type workspaceEmailSettingsView struct {
 	Host               string                       `json:"host"`
 	Port               int                          `json:"port"`
 	Username           string                       `json:"username"`
-	PasswordSet        bool                         `json:"passwordSet"`
-	AccountTokenSet    bool                         `json:"accountTokenSet"`
-	SenderDomainStatus string                       `json:"senderDomainStatus"`
-	Effective          workspaceEmailConnectionView `json:"effective"`
+	PasswordSet            bool                         `json:"passwordSet"`
+	AccountTokenSet        bool                         `json:"accountTokenSet"`
+	ResendWebhookURL       string                       `json:"resendWebhookURL"`
+	ResendWebhookSecretSet bool                         `json:"resendWebhookSecretSet"`
+	SenderDomainStatus     string                       `json:"senderDomainStatus"`
+	Effective              workspaceEmailConnectionView `json:"effective"`
+	OperationalApproval    OperationalApproval          `json:"operationalApproval"`
+}
+
+type workspaceEmailOperationalApprovalUseCaseInput struct {
+	Action           string `json:"action"`
+	LawfulBasis      string `json:"lawfulBasis,omitempty"`
+	ExpectedRevision int64  `json:"expectedRevision"`
 }
 
 func (s *Service) workspaceEmailView(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, settings Settings, canRead bool) workspaceEmailSettingsView {
 	view := workspaceEmailSettingsView{
 		WorkspaceID: int64(workspaceID), Role: actor.Role, CanRead: canRead,
-		CanUpdate: actor.Permissions["workspace_email:update"],
+		CanUpdate:           actor.Permissions["workspace_email:update"],
+		OperationalApproval: initialOperationalApproval(),
+	}
+	if settings.OperationalApproval.Status != "" {
+		view.OperationalApproval = settings.OperationalApproval
 	}
 	if summaries, err := s.auth.ListWorkspaces(ctx, actor.UserID); err == nil {
 		for _, summary := range summaries {
@@ -81,6 +95,8 @@ func (s *Service) workspaceEmailView(ctx context.Context, actor identity.Princip
 	view.Username = settings.Username
 	view.PasswordSet = settings.PasswordSet
 	view.AccountTokenSet = settings.AccountTokenSet
+	view.ResendWebhookURL = settings.ResendWebhookURL
+	view.ResendWebhookSecretSet = settings.ResendWebhookSecretSet
 	view.SenderDomainStatus = settings.DomainStatus
 	view.Effective = workspaceEmailConnectionView{
 		Configured: settings.Effective.Configured, Provider: settings.Effective.Provider,
@@ -145,6 +161,11 @@ func workspaceEmailUseCaseError(provider string, err error) error {
 		return workspaceEmailHTTPProblem{status: http.StatusUnprocessableEntity, code: "email-secret-key", detail: "Secret encryption is not configured. Set ENCRYPTION_KEY and restart the server.", cause: err}
 	case errors.Is(err, ErrUnreadable):
 		return workspaceEmailHTTPProblem{status: http.StatusUnprocessableEntity, code: "email-save-failed", detail: "The email settings could not be saved.", cause: err}
+	case errors.Is(err, ErrOperationalApprovalInvalid):
+		detail := "Enter the approved operational email lawful basis."
+		return workspaceEmailHTTPProblem{status: http.StatusUnprocessableEntity, code: "email-operational-invalid", detail: detail, fields: map[string]string{"lawfulBasis": detail}, cause: fmt.Errorf("%w: %w", usecases.ErrInvalidInput, err)}
+	case errors.Is(err, ErrOperationalApprovalConflict):
+		return workspaceEmailHTTPProblem{status: http.StatusConflict, code: "email-operational-stale", detail: "Operational email approval changed while you were saving. Review the current approval and try again.", cause: err}
 	case errors.Is(err, ErrInvalidInput):
 		return workspaceEmailHTTPProblem{status: http.StatusUnprocessableEntity, code: "email-invalid", detail: "The email settings are invalid.", cause: fmt.Errorf("%w: %w", usecases.ErrInvalidInput, err)}
 	default:
@@ -210,6 +231,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 				Provider: input.Provider, SenderAddress: input.SenderAddress, SenderName: input.SenderName,
 				Host: input.Host, Port: input.Port, Username: input.Username,
 				Password: input.Password, AccountToken: input.AccountToken,
+				ResendWebhookSecret: input.ResendWebhookSecret,
 			}, identity.AuditContext{RequestID: ex.RequestID})
 			if err != nil {
 				return usecases.Reply[workspaceEmailSettingsView]{}, workspaceEmailUseCaseError(input.Provider, err)
@@ -245,6 +267,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 				"provider": input.Provider, "senderAddress": input.SenderAddress, "senderName": input.SenderName,
 				"host": input.Host, "port": input.Port, "username": input.Username,
 				"passwordProvided": input.Password != "", "accountTokenProvided": input.AccountToken != "",
+				"resendWebhookSecretProvided": input.ResendWebhookSecret != "",
 			}
 			raw, err := json.Marshal(arguments)
 			if err != nil {
@@ -252,7 +275,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 			}
 			precondition := strings.Join([]string{
 				current.Provider, current.SenderAddress, current.SenderName, current.Host,
-				fmt.Sprint(current.Port), current.Username, fmt.Sprint(current.PasswordSet), fmt.Sprint(current.AccountTokenSet),
+				fmt.Sprint(current.Port), current.Username, fmt.Sprint(current.PasswordSet), fmt.Sprint(current.AccountTokenSet), fmt.Sprint(current.ResendWebhookSecretSet),
 			}, "|")
 			sum := sha256.Sum256([]byte(precondition))
 			return workspacetools.Proposal{
@@ -268,5 +291,72 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 	if err != nil {
 		return nil, err
 	}
-	return []*usecases.Descriptor{get, update}, nil
+	operationalApproval, err := usecases.Define(
+		workspaceEmailMeta(
+			"workspace_email_operational_approval_update_v1", "Update operational email lawful-basis approval",
+			"Record or withdraw the owner/admin-approved lawful basis and policy version covering booking reminders, group reservation reminders and staff-reviewed operational client messages.",
+			"workspace_email.operational_approval.update",
+			"Approve the operational lawful basis again to resume operational email; withdrawal suppresses new and pending operational dispatch.",
+			usecases.RiskWrite, usecases.HighRiskAction(usecases.ActionCategoryExternalDelivery), "workspace_email:update",
+		),
+		func(ctx context.Context, ex usecases.Execution, input workspaceEmailOperationalApprovalUseCaseInput) (usecases.Reply[workspaceEmailSettingsView], error) {
+			approval, err := s.SaveOperationalApproval(ctx, ex.Actor, ex.WorkspaceID, OperationalApprovalInput{
+				Action: input.Action, LawfulBasis: input.LawfulBasis, ExpectedRevision: input.ExpectedRevision,
+			}, identity.AuditContext{RequestID: ex.RequestID})
+			if err != nil {
+				return usecases.Reply[workspaceEmailSettingsView]{}, workspaceEmailUseCaseError("", err)
+			}
+			canRead := ex.Actor.Permissions["workspace_email:read"]
+			settings := Settings{OperationalApproval: approval}
+			if canRead {
+				loaded, getErr := s.Get(ctx, ex.Actor, ex.WorkspaceID)
+				if getErr == nil {
+					settings = loaded
+				} else if !errors.Is(getErr, identity.ErrForbidden) {
+					return usecases.Reply[workspaceEmailSettingsView]{}, workspaceEmailUseCaseError("", getErr)
+				}
+			}
+			return usecases.Reply[workspaceEmailSettingsView]{
+				Data:      s.workspaceEmailView(ctx, ex.Actor, ex.WorkspaceID, settings, canRead),
+				Summary:   "Updated operational email lawful-basis approval.",
+				Reference: &usecases.Reference{Type: "workspace_email", ID: ex.WorkspaceID.String(), WorkspaceID: int64(ex.WorkspaceID)},
+			}, nil
+		},
+		usecases.WithRoute(usecases.RouteBinding{
+			Surface: usecases.SurfacePrivateUI, Method: http.MethodPatch,
+			Path:          "/_internal/ui/v1/workspaces/{workspaceId}/settings/email/operational-approval",
+			DecodeRequest: usecases.DefaultJSONRoute,
+		}),
+		usecases.WithPropose(func(ctx context.Context, ex usecases.Execution, value any) (any, error) {
+			input := value.(workspaceEmailOperationalApprovalUseCaseInput)
+			current, err := s.Get(ctx, ex.Actor, ex.WorkspaceID)
+			if err != nil {
+				return nil, workspaceEmailUseCaseError("", err)
+			}
+			arguments, err := json.Marshal(map[string]any{
+				"action": input.Action, "lawfulBasis": input.LawfulBasis, "expectedRevision": input.ExpectedRevision,
+			})
+			if err != nil {
+				return nil, err
+			}
+			precondition := strings.Join([]string{
+				current.OperationalApproval.Status, fmt.Sprint(current.OperationalApproval.Revision),
+				current.OperationalApproval.PolicyVersion, current.OperationalApproval.LawfulBasis,
+				fmt.Sprint(current.OperationalApproval.Effective),
+			}, "|")
+			sum := sha256.Sum256([]byte(precondition))
+			return workspacetools.Proposal{
+				TargetType: "workspace_email_operational_approval", TargetKey: int64(ex.WorkspaceID),
+				TargetSummary:       "Update operational email lawful-basis approval",
+				Consequences:        "Approving enables operational booking, group reservation and staff-reviewed operational client email under the recorded lawful basis; withdrawing suppresses new and pending operational dispatch until approved again.",
+				PreconditionHash:    hex.EncodeToString(sum[:]),
+				PreconditionSummary: "Current operational approval status, revision, policy version and lawful basis are read before approval; dispatch rechecks the recorded approval before provider initiation.",
+				Arguments:           arguments,
+			}, nil
+		}),
+	)
+	if err != nil {
+		return nil, err
+	}
+	return []*usecases.Descriptor{get, update, operationalApproval}, nil
 }

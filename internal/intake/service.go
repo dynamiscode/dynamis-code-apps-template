@@ -23,9 +23,10 @@ import (
 )
 
 var (
-	ErrActive       = errors.New("intake link already active")
-	ErrNotFound     = errors.New("intake link not found")
-	ErrInvalidInput = errors.New("invalid consent text")
+	ErrActive         = errors.New("intake link already active")
+	ErrNotFound       = errors.New("intake link not found")
+	ErrInvalidInput   = errors.New("invalid consent text")
+	ErrConsentChanged = errors.New("consent text changed")
 )
 
 type Service struct {
@@ -98,6 +99,11 @@ func NewService(db *sql.DB, driver config.DatabaseDriver, auth *identity.Service
 
 func hashToken(token string) string {
 	sum := sha256.Sum256([]byte(token))
+	return hex.EncodeToString(sum[:])
+}
+
+func ConsentVersion(text string) string {
+	sum := sha256.Sum256([]byte(text))
 	return hex.EncodeToString(sum[:])
 }
 

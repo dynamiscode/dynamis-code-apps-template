@@ -953,8 +953,14 @@ func (s *Service) NextRunRequestKey(ctx context.Context, tx *sql.Tx, workspaceID
 
 // LatestHeldReservationForRun returns the newest held reservation for a run.
 func (s *Service) LatestHeldReservationForRun(ctx context.Context, workspaceID identity.WorkspaceID, runID int64) (BudgetReservation, bool, error) {
+	return s.LatestHeldReservationForRunTx(ctx, s.db, workspaceID, runID)
+}
+
+// LatestHeldReservationForRunTx returns the newest held reservation inside the
+// caller's transaction so dispatch gating and budget reservation serialize.
+func (s *Service) LatestHeldReservationForRunTx(ctx context.Context, queryer queryer, workspaceID identity.WorkspaceID, runID int64) (BudgetReservation, bool, error) {
 	var requestKey string
-	err := s.queryRow(ctx, s.db, `
+	err := s.queryRow(ctx, queryer, `
 		SELECT request_key FROM ai_budget_reservations
 		WHERE workspace_id = ? AND run_id = ? AND status = ?
 		ORDER BY id DESC LIMIT 1
@@ -965,5 +971,5 @@ func (s *Service) LatestHeldReservationForRun(ctx context.Context, workspaceID i
 	if err != nil {
 		return BudgetReservation{}, false, err
 	}
-	return s.loadBudgetReservation(ctx, s.db, workspaceID, requestKey)
+	return s.loadBudgetReservation(ctx, queryer, workspaceID, requestKey)
 }

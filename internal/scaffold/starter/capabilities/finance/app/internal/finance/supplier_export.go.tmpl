@@ -23,6 +23,10 @@ func (s *Service) ExportSection(ctx context.Context, tx *sql.Tx, actor identity.
 	if err != nil || count >= limit {
 		return sections, count, err
 	}
+	sections, count, err = s.exportCards(ctx, tx, actor, workspace, sections, count, limit)
+	if err != nil || count >= limit {
+		return sections, count, err
+	}
 	if err := s.authorize(ctx, tx, actor, workspace, "suppliers:read"); errors.Is(err, identity.ErrForbidden) {
 		return sections, count, nil
 	} else if err != nil {

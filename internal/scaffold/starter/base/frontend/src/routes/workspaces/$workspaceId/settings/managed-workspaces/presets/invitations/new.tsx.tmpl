@@ -75,7 +75,6 @@ const rootApi = getRouteApi('__root__')
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/managed-workspaces/presets/invitations/new')({
   // Keep the server-only handler out of the client bundle.
-  server: { handlers: { POST: async ({ request, params }) => (await import('../../../../../../../server/preset-invitation-form')).handlePresetInvitationForm(request, params.workspaceId) } },
   head: () => ({ meta: [{ title: 'Send a preset invitation' }] }),
   loader: ({ params }) => {
     const workspaceId = Number(params.workspaceId)
@@ -286,8 +285,7 @@ function PresetInvitationPage() {
           </div>
         </section>
       ) : (
-        <form method="post" onSubmit={(event) => void submitReview(event)} noValidate className="flex flex-col gap-6">
-          <input type="hidden" name="csrf" value={csrf} />
+        <form onSubmit={(event) => void submitReview(event)} noValidate className="flex flex-col gap-6">
           <input type="hidden" name="attachedPresetId" value={attachedPresetId} />
           <div className="flex flex-col gap-1">
             <label htmlFor="preset-email">{labels.email}</label>

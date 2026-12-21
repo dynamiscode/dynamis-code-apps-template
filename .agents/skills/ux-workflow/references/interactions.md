@@ -1,6 +1,6 @@
 # Interactions and states
 
-Check the full action lifecycle, not just the happy path. Keep normal forms and accessible controls usable without JavaScript.
+Check the full action lifecycle, not just the happy path. Keep normal forms and accessible controls complete, labeled, keyboard operable, and recoverable in the JavaScript-enabled interface; no-JavaScript operation is not required (ADR 0036).
 
 ## Controls and input
 - Use links for navigation and buttons for actions. Pick controls that match the decision and number of choices; do not require precise memory or manual identifiers when a safe, available selection pattern fits.

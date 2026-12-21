@@ -9,7 +9,6 @@ import { Input } from '../components/ui/input'
 import { PasswordInput } from '../components/ui/password-input'
 import { loadShellContext } from '../server/shell'
 import { loadSignInContext, signIn } from '../server/sign-in'
-import { publicOrigin } from '../server/private-ui'
 import { safeReturnTo } from '../lib/auth-redirects'
 import { catchPrefault } from '../lib/search-schemas'
 import { headingPageClass } from '../lib/table-classes'
@@ -78,40 +77,6 @@ const loginSearchSchema = z.object({
 })
 
 export const Route = createFileRoute('/login')({
-  server: {
-    handlers: {
-      POST: async ({ request }) => {
-        const headers = { 'Cache-Control': 'private, no-store' }
-        if (!publicOrigin || request.headers.get('origin') !== publicOrigin) {
-          return new Response('Forbidden', { status: 403, headers })
-        }
-        let returnTo = '/'
-        let error = 'unavailable'
-        try {
-          const form = await request.formData()
-          const email = form.get('email')
-          const password = form.get('password')
-          const target = form.get('returnTo')
-          returnTo = safeReturnTo(typeof target === 'string' ? target : undefined)
-          if (typeof email === 'string' && typeof password === 'string') {
-            const result = await signIn({ data: { email, password, returnTo } })
-            if (result.outcome === 'signed_in') {
-              return new Response(null, { status: 303, headers: { ...headers, Location: safeReturnTo(result.returnTo) } })
-            }
-            if (result.outcome === 'mfa_required') {
-              return new Response(null, { status: 303, headers: { ...headers, Location: `/mfa?return_to=${encodeURIComponent(safeReturnTo(result.returnTo))}` } })
-            }
-            error = result.status === 400 || result.status === 401 ? 'invalid' : 'unavailable'
-          } else {
-            error = 'invalid'
-          }
-        } catch {
-          // Return to a usable form without putting credentials in the URL.
-        }
-        return new Response(null, { status: 303, headers: { ...headers, Location: `/login?return_to=${encodeURIComponent(returnTo)}&error=${error}` } })
-      },
-    },
-  },
   validateSearch: loginSearchSchema,
   loaderDeps: ({ search }) => ({ returnTo: search.return_to, mfa: search.mfa, oidc: search.oidc, error: search.error }),
   loader: async ({ deps }) => {
@@ -212,8 +177,6 @@ function SignIn() {
           ) : null}
 
           <form
-            method="post"
-            action="/login"
             className="mt-4"
             onSubmit={(event) => {
               event.preventDefault()

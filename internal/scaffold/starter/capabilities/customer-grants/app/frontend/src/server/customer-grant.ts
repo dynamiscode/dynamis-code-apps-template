@@ -1,9 +1,7 @@
-import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
-import { createElement, type ReactNode } from 'react'
-import { renderToStaticMarkup } from 'react-dom/server'
-import { CustomerGrantAccepted, CustomerGrantDocument, CustomerGrantFailure, CustomerGrantIssued, CustomerGrantReview } from '../components/CustomerGrantResponse'
+import { createServerFn } from '@tanstack/react-start'
 import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
-import { csrfCookieName, privateUIFetch, publicOrigin, sessionCookieName } from './private-ui'
+import { csrfCookieName, privateUIFetch, publicOrigin, readProblem, sessionCookieName } from './private-ui'
+import type { Problem } from './private-ui-types'
 
 export type CustomerGrant = { email: string; status: 'none' | 'pending' | 'accepted' | 'expired' | 'revoked'; canManage: boolean }
 
@@ -20,39 +18,94 @@ export const loadCustomerGrantPage = createServerFn({ method: 'GET' }).handler((
   return { signedIn: Boolean(cookies[sessionCookieName]), csrf: cookies[csrfCookieName] ?? '' }
 })
 
-const headers = { 'Cache-Control': 'private, no-store', 'Content-Type': 'text/html; charset=utf-8', 'Referrer-Policy': 'same-origin', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'" }
-const page = (title: string, body: ReactNode, status = 200) => new Response(`<!doctype html>${renderToStaticMarkup(createElement(CustomerGrantDocument, { title, children: body }))}`, { status, headers })
-const failure = (back: string) => page('Customer access', createElement(CustomerGrantFailure, { back }), 400)
+export type CustomerGrantOutcome = {
+  status: number
+  invitation: { code: string; expiresAt: string } | null
+  review: { workspaceName: string; clientName: string; email: string } | null
+  problem: Problem | null
+}
 
-export const handleCustomerGrantForm = createServerOnlyFn(async (request: Request, workspaceId?: string, clientId?: string): Promise<Response> => {
+type Guard = { session: string; csrf: string } | { status: number; invitation: null; review: null; problem: Problem | null }
+
+function guard(csrf: string): Guard {
   const cookies = getCookies()
-  const staff = Boolean(workspaceId && clientId)
-  const back = staff ? `/workspaces/${encodeURIComponent(workspaceId!)}/clients/${encodeURIComponent(clientId!)}` : '/customer-grants'
-  if (!cookies[sessionCookieName]) return new Response(null, { status: 303, headers: { ...headers, Location: `/login?return_to=${encodeURIComponent(back)}` } })
-  if (!publicOrigin || request.headers.get('origin') !== publicOrigin) return failure(back)
-  let form: FormData
-  try { form = await request.formData() } catch { return failure(back) }
-  const text = (name: string) => { const value = form.get(name); return typeof value === 'string' ? value : '' }
-  const csrf = text('csrf')
-  if (!csrf || csrf !== cookies[csrfCookieName]) return failure(back)
-  const operation = text('operation').replace(/^customer-grant-/, '')
-  if (staff ? !['issue', 'revoke'].includes(operation) : !['review', 'accept'].includes(operation)) return failure(back)
-  if (operation === 'revoke' && text('confirm') !== 'yes') return failure(back)
-  const code = text('code').trim()
-  const evidence = text('evidence').trim()
-  if ((operation === 'issue' && !evidence) || (!staff && !code)) return failure(back)
-  const path = staff ? `/_internal/ui/v1/workspaces/${encodeURIComponent(workspaceId!)}/clients/${encodeURIComponent(clientId!)}/customer-grant/${operation}` : `/_internal/ui/v1/customer-grants/${operation}`
-  let response: Response
-  try {
-    response = await privateUIFetch({ path, method: 'POST', session: cookies[sessionCookieName], csrf, origin: request.headers.get('origin') ?? undefined, requestId: getRequestHeader('x-request-id'), body: JSON.stringify(staff ? (operation === 'issue' ? { evidence } : {}) : { code }) })
-  } catch { return failure(back) }
-  if (!response.ok) return failure(back)
-  if (operation === 'revoke') return new Response(null, { status: 303, headers: { ...headers, Location: back } })
-  if (operation === 'issue') {
-    const result: { code: string; expiresAt: string } = await response.json()
-    return page('Customer invitation', createElement(CustomerGrantIssued, { code: result.code, back }))
+  const session = cookies[sessionCookieName]
+  if (!session) return { status: 401, invitation: null, review: null, problem: null }
+  const origin = getRequestHeader('origin')
+  if (!publicOrigin || origin !== publicOrigin || !csrf || csrf !== cookies[csrfCookieName]) {
+    return { status: 403, invitation: null, review: null, problem: null }
   }
-  if (operation === 'accept') return page('Customer access', createElement(CustomerGrantAccepted))
-  const result: { workspaceName: string; clientName: string; email: string } = await response.json()
-  return page('Review customer access', createElement(CustomerGrantReview, { ...result, csrf, code }))
-})
+  return { session, csrf }
+}
+
+async function postGrant(path: string, session: string, csrf: string, body: Record<string, unknown>): Promise<Response | undefined> {
+  return privateUIFetch({
+    path,
+    method: 'POST',
+    session,
+    csrf,
+    origin: getRequestHeader('origin') ?? undefined,
+    requestId: getRequestHeader('x-request-id'),
+    body: JSON.stringify(body),
+  }).catch(() => undefined)
+}
+
+export const mutateStaffCustomerGrant = createServerFn({ method: 'POST' })
+  .validator((input: { workspaceId: number; clientId: string; csrf: string; operation: 'issue' | 'revoke'; evidence?: string; confirm?: string }) => input)
+  .handler(async ({ data }): Promise<CustomerGrantOutcome> => {
+    setResponseHeader('Cache-Control', 'private, no-store')
+    const checked = guard(data.csrf)
+    if ('status' in checked) return checked
+    const evidence = (data.evidence ?? '').trim()
+    if ((data.operation === 'issue' && !evidence) || (data.operation === 'revoke' && data.confirm !== 'yes')) {
+      return { status: 422, invitation: null, review: null, problem: null }
+    }
+    const response = await postGrant(
+      `/_internal/ui/v1/workspaces/${data.workspaceId}/clients/${encodeURIComponent(data.clientId)}/customer-grant/${data.operation}`,
+      checked.session,
+      checked.csrf,
+      data.operation === 'issue' ? { evidence } : {},
+    )
+    if (!response) return { status: 502, invitation: null, review: null, problem: null }
+    if (!response.ok) return { status: response.status, invitation: null, review: null, problem: await readProblem(response).catch(() => null) ?? null }
+    if (data.operation === 'issue') {
+      const result = await response.json() as { code?: unknown; expiresAt?: unknown }
+      if (typeof result.code !== 'string' || typeof result.expiresAt !== 'string') {
+        return { status: 502, invitation: null, review: null, problem: null }
+      }
+      return { status: response.status, invitation: { code: result.code, expiresAt: result.expiresAt }, review: null, problem: null }
+    }
+    return { status: response.status, invitation: null, review: null, problem: null }
+  })
+
+export const reviewCustomerGrant = createServerFn({ method: 'POST' })
+  .validator((input: { csrf: string; code: string }) => input)
+  .handler(async ({ data }): Promise<CustomerGrantOutcome> => {
+    setResponseHeader('Cache-Control', 'private, no-store')
+    const checked = guard(data.csrf)
+    if ('status' in checked) return checked
+    const code = data.code.trim()
+    if (!code) return { status: 422, invitation: null, review: null, problem: null }
+    const response = await postGrant('/_internal/ui/v1/customer-grants/review', checked.session, checked.csrf, { code })
+    if (!response) return { status: 502, invitation: null, review: null, problem: null }
+    if (!response.ok) return { status: response.status, invitation: null, review: null, problem: await readProblem(response).catch(() => null) ?? null }
+    const result = await response.json() as { workspaceName?: unknown; clientName?: unknown; email?: unknown }
+    if (typeof result.workspaceName !== 'string' || typeof result.clientName !== 'string' || typeof result.email !== 'string') {
+      return { status: 502, invitation: null, review: null, problem: null }
+    }
+    return { status: response.status, invitation: null, review: { workspaceName: result.workspaceName, clientName: result.clientName, email: result.email }, problem: null }
+  })
+
+export const acceptCustomerGrant = createServerFn({ method: 'POST' })
+  .validator((input: { csrf: string; code: string }) => input)
+  .handler(async ({ data }): Promise<CustomerGrantOutcome> => {
+    setResponseHeader('Cache-Control', 'private, no-store')
+    const checked = guard(data.csrf)
+    if ('status' in checked) return checked
+    const code = data.code.trim()
+    if (!code) return { status: 422, invitation: null, review: null, problem: null }
+    const response = await postGrant('/_internal/ui/v1/customer-grants/accept', checked.session, checked.csrf, { code })
+    if (!response) return { status: 502, invitation: null, review: null, problem: null }
+    if (!response.ok) return { status: response.status, invitation: null, review: null, problem: await readProblem(response).catch(() => null) ?? null }
+    return { status: response.status, invitation: null, review: null, problem: null }
+  })

@@ -36,8 +36,8 @@ const LABELS = createLabels({
  * permission-filtered workspace + account links; no server search).
  * Owns its open state + global ⌘K/Ctrl+K toggle; the SDK Command inside
  * the transformed Dialog owns filtering, highlight and arrow keys, and
- * Dialog's initialFocusRef focuses its input. No-JS: sidebar links
- * remain the fallback.
+ * Dialog's initialFocusRef focuses its input. The sidebar links
+ * provide the same destinations.
  *
  * SDK-029 evaluation: the ⌘K listener below is kept hand-rolled. A
  * page-level useShortcut('mod+k') pauses while this Dialog (a blocking

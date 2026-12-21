@@ -31,6 +31,7 @@ type Export struct {
 	*ClientExport
 	AuditEvents []AuditEvent `json:"auditEvents"`
 	Excluded    []string     `json:"excluded"`
+	Warnings    []string     `json:"warnings"`
 }
 
 // ClientSource supplies the client section of an export. The Clients module
@@ -47,15 +48,19 @@ type Source interface {
 // ClientExport is the additive client section of dynamis-code.workspace/v1.
 // Its keys are documented in docs/data-lifecycle.md.
 type ClientExport struct {
-	Clients                 []ClientRecord            `json:"clients"`
-	ClientTimeline          []ClientTimelineEntry     `json:"clientTimeline"`
+	Clients                  []ClientRecord            `json:"clients"`
+	ClientTimeline           []ClientTimelineEntry     `json:"clientTimeline"`
 	CommunicationPreferences []CommunicationPreference `json:"communicationPreferences"`
-	ClientFields            []ClientField             `json:"clientFields"`
-	ClientFieldOptions      []ClientFieldOption       `json:"clientFieldOptions"`
-	Engagements             []EngagementRecord        `json:"engagements"`
-	EngagementNextActions   []EngagementNextAction    `json:"engagementNextActions"`
-	EngagementActionHistory []EngagementActionHistory `json:"engagementActionHistory"`
-	EngagementStageHistory  []EngagementStageHistory  `json:"engagementStageHistory"`
+	EmailDispatches          []EmailDispatch           `json:"emailDispatches"`
+	OutboundMessages         []OutboundMessage         `json:"outboundMessages"`
+	FollowUps                []FollowUp                `json:"followUps"`
+	FollowUpSettings         []FollowUpSettings        `json:"followUpSettings"`
+	ClientFields             []ClientField             `json:"clientFields"`
+	ClientFieldOptions       []ClientFieldOption       `json:"clientFieldOptions"`
+	Engagements              []EngagementRecord        `json:"engagements"`
+	EngagementNextActions    []EngagementNextAction    `json:"engagementNextActions"`
+	EngagementActionHistory  []EngagementActionHistory `json:"engagementActionHistory"`
+	EngagementStageHistory   []EngagementStageHistory  `json:"engagementStageHistory"`
 }
 
 // The client record types are declared here, not in the Clients package, so
@@ -63,18 +68,109 @@ type ClientExport struct {
 // package from apps without the Clients profile, and the export ships in every
 // app. IDs are short IDs.
 
+// EmailDispatch is one authorized outbound email record. Tokens, hashes,
+// credentials and message bodies are never exported.
+type EmailDispatch struct {
+	ID                string     `json:"id"`
+	ClientID          string     `json:"clientId"`
+	Purpose           string     `json:"purpose"`
+	Channel           string     `json:"channel"`
+	Template          string     `json:"template"`
+	SourceType        string     `json:"sourceType"`
+	SourceID          int64      `json:"sourceId"`
+	SourceVersion     string     `json:"sourceVersion"`
+	RecipientAddress  string     `json:"recipientAddress"`
+	GrantVersion      int64      `json:"grantVersion"`
+	Status            string     `json:"status"`
+	AttemptCount      int        `json:"attemptCount"`
+	LastError         string     `json:"lastError"`
+	ProviderMessageID string     `json:"providerMessageId"`
+	CreatedAt         time.Time  `json:"createdAt"`
+	UpdatedAt         time.Time  `json:"updatedAt"`
+	FirstAttemptAt    *time.Time `json:"firstAttemptAt"`
+	LastAttemptAt     *time.Time `json:"lastAttemptAt"`
+	CompletedAt       *time.Time `json:"completedAt"`
+}
+
+// OutboundMessage is one authorized staff-authored client message. Request
+// keys, idempotency keys, tokens and hashes are never exported.
+type OutboundMessage struct {
+	ID                    string     `json:"id"`
+	ClientID              string     `json:"clientId"`
+	Purpose               string     `json:"purpose"`
+	Channel               string     `json:"channel"`
+	RecipientAddress      string     `json:"recipientAddress"`
+	Subject               string     `json:"subject"`
+	Body                  string     `json:"body"`
+	GrantVersion          int64      `json:"grantVersion"`
+	DispatchID            string     `json:"dispatchId"`
+	Status                string     `json:"status"`
+	AttemptCount          int        `json:"attemptCount"`
+	LastError             string     `json:"lastError"`
+	ProviderMessageID     string     `json:"providerMessageId"`
+	CreatedAt             time.Time  `json:"createdAt"`
+	UpdatedAt             time.Time  `json:"updatedAt"`
+	FirstAttemptAt        *time.Time `json:"firstAttemptAt"`
+	LastAttemptAt         *time.Time `json:"lastAttemptAt"`
+	CompletedAt           *time.Time `json:"completedAt"`
+	ReconciledAt          *time.Time `json:"reconciledAt"`
+	ReconciliationOutcome string     `json:"reconciliationOutcome"`
+	ReconciliationNote    string     `json:"reconciliationNote"`
+}
+
+// FollowUp is one authorized consented follow-up request. Request keys,
+// idempotency keys, tokens, hashes and credentials are never exported.
+type FollowUp struct {
+	ID                string     `json:"id"`
+	ClientID          string     `json:"clientId"`
+	EventType         string     `json:"eventType"`
+	EventID           string     `json:"eventId"`
+	BookingID         string     `json:"bookingId"`
+	EventLabel        string     `json:"eventLabel"`
+	Purpose           string     `json:"purpose"`
+	Channel           string     `json:"channel"`
+	Template          string     `json:"template"`
+	TemplateRevision  int64      `json:"templateRevision"`
+	RecipientAddress  string     `json:"recipientAddress"`
+	Subject           string     `json:"subject"`
+	Body              string     `json:"body"`
+	ScheduledAt       time.Time  `json:"scheduledAt"`
+	Status            string     `json:"status"`
+	Reason            string     `json:"reason"`
+	AttemptCount      int        `json:"attemptCount"`
+	ProviderMessageID string     `json:"providerMessageId"`
+	DispatchID        string     `json:"dispatchId"`
+	CreatedAt         time.Time  `json:"createdAt"`
+	UpdatedAt         time.Time  `json:"updatedAt"`
+	FirstAttemptAt    *time.Time `json:"firstAttemptAt"`
+	LastAttemptAt     *time.Time `json:"lastAttemptAt"`
+	CompletedAt       *time.Time `json:"completedAt"`
+	CanceledAt        *time.Time `json:"canceledAt"`
+}
+
+// FollowUpSettings is the workspace-approved follow-up template and enablement.
+type FollowUpSettings struct {
+	Enabled   bool             `json:"enabled"`
+	Template  string           `json:"template"`
+	Revision  int64            `json:"revision"`
+	Subject   string           `json:"subject"`
+	Body      string           `json:"body"`
+	UpdatedAt time.Time        `json:"updatedAt"`
+	UpdatedBy *identity.UserID `json:"updatedBy,omitempty"`
+}
+
 type CommunicationPreference struct {
-	Version int64 `json:"version"`
-	ClientID string `json:"clientId"`
-	ActorID *identity.UserID `json:"actorId"`
-	Purpose string `json:"purpose"`
-	Channel string `json:"channel"`
-	Decision string `json:"decision"`
-	Source string `json:"source"`
-	PolicyVersion string `json:"policyVersion"`
-	Wording string `json:"wording"`
-	Address string `json:"address"`
-	CreatedAt time.Time `json:"createdAt"`
+	Version       int64            `json:"version"`
+	ClientID      string           `json:"clientId"`
+	ActorID       *identity.UserID `json:"actorId"`
+	Purpose       string           `json:"purpose"`
+	Channel       string           `json:"channel"`
+	Decision      string           `json:"decision"`
+	Source        string           `json:"source"`
+	PolicyVersion string           `json:"policyVersion"`
+	Wording       string           `json:"wording"`
+	Address       string           `json:"address"`
+	CreatedAt     time.Time        `json:"createdAt"`
 }
 
 type ClientTimelineEntry struct {
@@ -91,20 +187,22 @@ type ClientTimelineEntry struct {
 
 // ClientRecord is one client. CustomValues is keyed by field short ID.
 type ClientRecord struct {
-	ID                string               `json:"id"`
-	WorkspaceID       identity.WorkspaceID `json:"workspaceId"`
-	CreatedByUserID   *identity.UserID     `json:"createdByUserId"`
-	DisplayName       string               `json:"displayName"`
-	Email             string               `json:"email"`
-	Phone             string               `json:"phone"`
-	Notes             string               `json:"notes"`
-	ArchivedAt        *time.Time           `json:"archivedAt"`
-	IntakeConsentedAt *time.Time           `json:"intakeConsentedAt"`
-	PossibleDuplicate bool                 `json:"possibleDuplicate"`
-	Version           int64                `json:"version"`
-	CreatedAt         time.Time            `json:"createdAt"`
-	UpdatedAt         time.Time            `json:"updatedAt"`
-	CustomValues      map[string]string    `json:"customValues"`
+	ID                   string               `json:"id"`
+	WorkspaceID          identity.WorkspaceID `json:"workspaceId"`
+	CreatedByUserID      *identity.UserID     `json:"createdByUserId"`
+	DisplayName          string               `json:"displayName"`
+	Email                string               `json:"email"`
+	Phone                string               `json:"phone"`
+	Notes                string               `json:"notes"`
+	ArchivedAt           *time.Time           `json:"archivedAt"`
+	IntakeConsentedAt    *time.Time           `json:"intakeConsentedAt"`
+	IntakeConsentText    *string              `json:"intakeConsentText"`
+	IntakeConsentVersion *string              `json:"intakeConsentVersion"`
+	PossibleDuplicate    bool                 `json:"possibleDuplicate"`
+	Version              int64                `json:"version"`
+	CreatedAt            time.Time            `json:"createdAt"`
+	UpdatedAt            time.Time            `json:"updatedAt"`
+	CustomValues         map[string]string    `json:"customValues"`
 }
 
 // ClientField is a workspace-defined custom field, archived ones included.
@@ -253,8 +351,9 @@ func (s *Service) Export(
 	result := Export{
 		FormatVersion: FormatVersion, ExportedAt: s.now().UTC(),
 		Members: []Member{}, AuditEvents: []AuditEvent{},
+		Warnings: []string{"File contents are excluded from this export. File-reference metadata may be included; back up files separately."},
 		Excluded: []string{
-			"credentials", "sessions", "apiTokens", "externalIdentities",
+			"credentials", "sessions", "apiTokens", "externalIdentities", "reservationCheckinCodes",
 			"invitations", "oidcTransactions", "idempotencyRecords", "realtimeReplay",
 			"notifications", "notificationPreferences",
 			"webhooks", "webhookDeliveries", "backgroundJobs",
@@ -392,7 +491,7 @@ func (s *Service) Export(
 	}
 	records := 1 + len(result.Members) + len(result.AuditEvents) + len(result.EngagementStages)
 	if result.ClientExport != nil {
-		records += len(result.Clients) + len(result.ClientTimeline) + len(result.CommunicationPreferences) + len(result.ClientFields) + len(result.ClientFieldOptions) + len(result.Engagements) + len(result.EngagementNextActions) + len(result.EngagementActionHistory) + len(result.EngagementStageHistory)
+		records += len(result.Clients) + len(result.ClientTimeline) + len(result.CommunicationPreferences) + len(result.EmailDispatches) + len(result.OutboundMessages) + len(result.FollowUps) + len(result.FollowUpSettings) + len(result.ClientFields) + len(result.ClientFieldOptions) + len(result.Engagements) + len(result.EngagementNextActions) + len(result.EngagementActionHistory) + len(result.EngagementStageHistory)
 	}
 	base, encodeErr := json.Marshal(result)
 	if encodeErr != nil {

@@ -219,7 +219,7 @@ function ConsentForm({ labels, scopeLabels, context, csrf }: { labels: Labels; s
           </dd>
         </div>
       </dl>
-      <form method="post" action="/oauth/authorize" onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }} aria-busy={submitting} className="mt-6">
+      <form onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }} aria-busy={submitting} className="mt-6">
         <form.AppForm>
           <form.AppField name="workspaceId">
             {(field) => (

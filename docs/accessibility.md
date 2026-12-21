@@ -14,7 +14,7 @@ Set `A11Y_BASE_URL` to an HTTPS origin, or an HTTP origin on `localhost`, `127.0
 node frontend/accessibility-smoke.mjs
 ```
 
-`make browser-regression` covers selected server-rendered root and generated-app journeys, including no-JavaScript email-provider validation. `make webmcp-smoke` and `make starter-webmcp-smoke` check the optional browser-agent controls. A passing automated gate does not establish accessibility for untested routes, roles, or states.
+`make browser-regression` covers selected server-rendered root and generated-app journeys, including JavaScript-enabled email-provider validation. `make webmcp-smoke` and `make starter-webmcp-smoke` check the optional browser-agent controls. A passing automated gate does not establish accessibility for untested routes, roles, or states.
 
 ## Manual checklist
 

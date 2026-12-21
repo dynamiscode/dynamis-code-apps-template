@@ -3,9 +3,6 @@ import { createFileRoute, useRouter } from '@tanstack/react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { useRouteQuery } from '../../lib/use-route-query'
 import { accountOptions, updateAccountProfile, updateNotificationPreference } from '../../server/account'
-import { getCookies } from '@tanstack/react-start/server'
-import { privateUIFetch, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from '../../server/private-ui'
-import { clearSessionCookies } from '../../server/session'
 import { Input } from '../../components/ui/input'
 import { Switch } from '../../components/ui/switch'
 import { AppearanceSettings } from '../../components/AppearanceSettings'
@@ -53,37 +50,7 @@ const LABELS = createLabels({
   })
 
 
-// AppearanceSettings radios submit the saved theme directly
-// (system|light|dark); the topbar language form submits it as `theme`.
-function appearanceTheme(form: FormData): string {
-  const appearance = String(form.get('appearance') ?? '')
-  if (appearance === 'light' || appearance === 'dark' || appearance === 'system') return appearance
-  return String(form.get('theme') ?? '')
-}
-
 export const Route = createFileRoute('/account/')({
-  server: { handlers: { POST: async ({ request }) => {
-    const cookies = getCookies()
-    if (!publicOrigin || request.headers.get('origin') !== publicOrigin) return new Response('Request not permitted', { status: 403 })
-    const form = await request.formData()
-    const csrf = String(form.get('csrf') ?? '')
-    if (!csrf || csrf !== cookies[csrfCookieName]) return new Response('Invalid CSRF token', { status: 403 })
-    const response = await privateUIFetch({
-      path: '/_internal/ui/v1/account', method: 'PATCH', session: cookies[sessionCookieName], csrf,
-      origin: request.headers.get('origin') ?? undefined,
-      body: JSON.stringify({ displayName: String(form.get('displayName') ?? ''), timezone: String(form.get('timezone') ?? ''), locale: String(form.get('locale') ?? ''), theme: appearanceTheme(form) }),
-    })
-    if (response.status === 401) {
-      clearSessionCookies()
-      return new Response(null, { status: 303, headers: { Location: loginReturnTo('/account'), 'Cache-Control': 'private, no-store' } })
-    }
-    if (!response.ok) {
-      const problem = await readProblem(response)
-      return new Response(problem?.detail ?? 'Unable to save account settings.', { status: response.status, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'private, no-store' } })
-    }
-    const location = '/account'
-    return new Response(null, { status: 303, headers: { Location: location, 'Cache-Control': 'private, no-store' } })
-  } } },
   head: () => ({ meta: [{ title: 'Account' }] }),
   pendingComponent: RoutePending,
   loader: async ({ context }) => {
@@ -240,8 +207,7 @@ function AccountPage() {
             <div ref={profileErrorRef} tabIndex={-1} role="alert" className="mt-4 rounded-md border border-destructive p-3 text-destructive outline-none"><span>{profileError}</span></div>
           ) : null}
 
-          <form method="post" onSubmit={(event) => { event.preventDefault(); void profileForm.handleSubmit() }} aria-busy={savingProfile}><profileForm.AppForm>
-            <input type="hidden" name="csrf" value={csrf} />
+          <form onSubmit={(event) => { event.preventDefault(); void profileForm.handleSubmit() }} aria-busy={savingProfile}><profileForm.AppForm>
             <div className="mt-4">
               <profileForm.AppField name="displayName">
                 {(field) => <field.TextField id="display-name" name="displayName" label={<>{labels.displayName} <span className="font-normal">{labels.optional}</span></>} labelClassName="mb-1 block font-medium" type="text" autoComplete="name" className="min-h-11 w-full" />}
@@ -290,7 +256,7 @@ function AccountPage() {
             <div ref={notifErrorRef} tabIndex={-1} role="alert" className="mt-4 rounded-md border border-destructive p-3 text-destructive outline-none"><span>{notifError}</span></div>
           ) : null}
 
-          <form method="post" onSubmit={(event) => { event.preventDefault(); void notificationForm.handleSubmit() }} aria-busy={savingNotifs}><notificationForm.AppForm>
+          <form onSubmit={(event) => { event.preventDefault(); void notificationForm.handleSubmit() }} aria-busy={savingNotifs}><notificationForm.AppForm>
             <ul className="mt-4 flex list-none flex-col gap-3 p-0">
               {NOTIFICATION_TYPES.map((type) => {
                 const labelKey = type === 'security' ? 'notificationSecurity' : type === 'workspace' ? 'notificationWorkspace' : 'notificationSystem'

@@ -375,6 +375,9 @@ func (s *Service) setCurrencies(ctx context.Context, actor identity.Principal, w
 			if err := s.checkDebtCurrencies(ctx, tx, actor, workspaceID, seen); err != nil {
 				return err
 			}
+			if err := s.checkCardCurrencies(ctx, tx, actor, workspaceID, seen); err != nil {
+				return err
+			}
 		}
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM workspace_currencies WHERE workspace_id = $1`, workspaceID); err != nil {

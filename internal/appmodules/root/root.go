@@ -47,6 +47,7 @@ import (
 	"example.com/dynamis-code/apps-template/internal/platform/config"
 	"example.com/dynamis-code/apps-template/internal/platform/database"
 	appmail "example.com/dynamis-code/apps-template/internal/platform/mail"
+	"example.com/dynamis-code/apps-template/internal/platform/publiclimits"
 	"example.com/dynamis-code/apps-template/internal/platform/secretbox"
 	"example.com/dynamis-code/apps-template/internal/realtime"
 	domainscheduling "example.com/dynamis-code/apps-template/internal/scheduling"
@@ -123,6 +124,12 @@ func compose(shared *base.Services, slot *handlerSlot, cfg config.RootConfig) er
 	coreServices.Portability.AddSource(transactionServices.Transactions)
 	clientServices.Clients.SetOnboardingPaymentSource(transactionServices.Transactions)
 	financeService := finance.Compose(shared)
+	if err := financeService.ConfigureReceivableReminders(shared.Jobs, clientServices.Clients); err != nil {
+		return fmt.Errorf("configure receivable reminders: %w", err)
+	}
+	if err := shared.Jobs.Register(domainfinance.ReceivableReminderJobKind, financeService.ReceivableReminderHandler()); err != nil {
+		return fmt.Errorf("register receivable reminder handler: %w", err)
+	}
 	coreServices.Portability.AddSource(financeService)
 	inventoryService := inventory.NewService(shared.DB, shared.Identity)
 	coreServices.Portability.AddSource(inventoryService)
@@ -309,21 +316,24 @@ func compose(shared *base.Services, slot *handlerSlot, cfg config.RootConfig) er
 	}
 	mux := http.NewServeMux()
 	if os.Getenv("STRIPE_INTAKE_ENABLED") == "1" {
-		stripeUI := uiapi.NewWithEngagement(shared.Identity, clientServices.Engagement, cfg.PrivateUIServiceCredential, cfg.PublicURL, uiapi.WithStripe(stripeService))
+		stripeUI := uiapi.NewWithEngagement(shared.Identity, clientServices.Engagement, cfg.PrivateUIServiceCredential, cfg.PublicURL, uiapi.WithStripe(stripeService), uiapi.WithReceivables(financeService))
 		for _, pattern := range []string{
+			"GET /_internal/ui/v1/workspaces/{workspaceId}/finance/provider-collections/{collectionId}/review",
 			"GET /_internal/ui/v1/workspaces/{workspaceId}/stripe",
 			"POST /_internal/ui/v1/workspaces/{workspaceId}/stripe",
 			"POST /_internal/ui/v1/workspaces/{workspaceId}/stripe/disconnect",
 			"POST /_internal/ui/v1/workspaces/{workspaceId}/stripe/reviews/{reviewId}/reconcile",
+			"POST /_internal/ui/v1/workspaces/{workspaceId}/stripe/reviews/{reviewId}/match",
+			"POST /_internal/ui/v1/workspaces/{workspaceId}/stripe/review-evidence",
 		} {
 			mux.Handle(pattern, stripeUI)
 		}
 		mux.Handle("POST /webhooks/stripe/{endpointToken}", stripeWebhook(stripeService))
 	}
-	mux.Handle("/_internal/ui/v1/", uiapi.NewWithEngagement(shared.Identity, clientServices.Engagement, cfg.PrivateUIServiceCredential, cfg.PublicURL, uiapi.WithGroupScheduling(catalogServices.Scheduling), uiapi.WithUseCaseExposure(func(id string) bool {
+	mux.Handle("/_internal/ui/v1/", uiapi.NewWithEngagement(shared.Identity, clientServices.Engagement, cfg.PrivateUIServiceCredential, cfg.PublicURL, uiapi.WithGroupScheduling(catalogServices.Scheduling), uiapi.WithFollowUps(catalogClientScheduling), uiapi.WithExpectedExpenses(financeService), uiapi.WithUseCaseExposure(func(id string) bool {
 		descriptor, ok := useCaseRegistry.Get(id)
 		return ok && exposure.Allows(useCaseRegistry, descriptor, usecases.SurfacePrivateUI)
-	}), uiapi.WithRealtime(streams.Notifications, streams.Clients(clientServices.Clients)), uiapi.WithSetupToken(cfg.Bootstrap.SetupToken), uiapi.WithOIDC(shared.OIDC), uiapi.WithPasswordResetDelivery(shared.Mailer, resetCatalog, cfg.PublicURL), uiapi.WithPresetInvitationDelivery(shared.Mailer, resetCatalog, cfg.PublicURL, appmail.Enabled(shared.Mailer)), uiapi.WithIntake(clientServices.Intake), uiapi.WithMCPOAuth(mcpOAuthResource), uiapi.WithFiles(fileServices.Files), uiapi.WithManagedConnections(coreServices.Mailer), uiapi.WithInvitationDelivery(shared.Mailer, resetCatalog, cfg.PublicURL), uiapi.WithWebhooks(coreServices.Webhooks), uiapi.WithReminderAuthority(catalogClientScheduling), uiapi.WithProvisioningPublicURL(cfg.PublicURL), uiapi.WithWorkspaceExport(coreServices.Portability), uiapi.WithWorkspaceEmail(coreServices.Mailer), uiapi.WithAI(aiServices.Settings), uiapi.WithAIManagement(aiServices.Catalog, aiServices.Providers), uiapi.WithAssistant(aiServices.Assistant, cfg.AIConfig.WorkerServiceCredential), uiapi.WithPaymentMethods(transactionServices.Transactions), uiapi.WithTransactionSettings(transactionServices.Transactions), uiapi.WithExpenseCategories(transactionServices.Transactions), uiapi.WithCatalog(catalogServices.Catalog, coreServices.Currency), uiapi.WithInventory(inventoryService), uiapi.WithTransactions(transactionServices.Transactions, clientServices.Clients), uiapi.WithFinanceAccounts(financeService), uiapi.WithSuppliers(financeService), uiapi.WithReceivables(financeService), uiapi.WithPayables(financeService), uiapi.WithDebts(financeService), uiapi.WithCurrencySettings(coreServices.Currency), uiapi.WithNewClient(clientServices.Clients), uiapi.WithClientsList(clientServices.Clients), uiapi.WithClientDetail(clientServices.Clients), uiapi.WithScheduling(coreServices.Scheduling, catalogServices.Scheduling, catalogClientScheduling, catalogServices.Catalog), uiapi.WithClientFields(clientServices.Clients), uiapi.WithNewEngagement(clientServices.Engagement, clientServices.Clients), uiapi.WithEngagementsList(clientServices.Engagement), uiapi.WithEngagementDetail(clientServices.Engagement, clientServices.Clients, fileServices.Files), uiapi.WithListViews(coreServices.ListViews, coreServices.ListPreferences), uiapi.WithRoleDetail(shared.Identity)))
+	}), uiapi.WithRealtime(streams.Notifications, streams.Clients(clientServices.Clients)), uiapi.WithPublicLimits(publiclimits.New(shared.DB, shared.Config.Database.Driver)), uiapi.WithSetupToken(cfg.Bootstrap.SetupToken), uiapi.WithOIDC(shared.OIDC), uiapi.WithPasswordResetDelivery(shared.Mailer, resetCatalog, cfg.PublicURL), uiapi.WithPresetInvitationDelivery(shared.Mailer, resetCatalog, cfg.PublicURL, appmail.Enabled(shared.Mailer)), uiapi.WithIntake(clientServices.Intake), uiapi.WithMCPOAuth(mcpOAuthResource), uiapi.WithFiles(fileServices.Files), uiapi.WithManagedConnections(coreServices.Mailer), uiapi.WithInvitationDelivery(shared.Mailer, resetCatalog, cfg.PublicURL), uiapi.WithWebhooks(coreServices.Webhooks), uiapi.WithReminderAuthority(catalogClientScheduling), uiapi.WithProvisioningPublicURL(cfg.PublicURL), uiapi.WithWorkspaceExport(coreServices.Portability), uiapi.WithWorkspaceEmail(coreServices.Mailer), uiapi.WithAI(aiServices.Settings), uiapi.WithAIManagement(aiServices.Catalog, aiServices.Providers), uiapi.WithAssistant(aiServices.Assistant, cfg.AIConfig.WorkerServiceCredential), uiapi.WithPaymentMethods(transactionServices.Transactions), uiapi.WithTransactionSettings(transactionServices.Transactions), uiapi.WithExpenseCategories(transactionServices.Transactions), uiapi.WithCatalog(catalogServices.Catalog, coreServices.Currency), uiapi.WithInventory(inventoryService), uiapi.WithTransactions(transactionServices.Transactions, clientServices.Clients), uiapi.WithFinanceAccounts(financeService), uiapi.WithFinancePosition(financeService), uiapi.WithSuppliers(financeService), uiapi.WithReceivables(financeService), uiapi.WithPayables(financeService), uiapi.WithDebts(financeService), uiapi.WithCurrencySettings(coreServices.Currency), uiapi.WithNewClient(clientServices.Clients), uiapi.WithClientsList(clientServices.Clients), uiapi.WithClientDetail(clientServices.Clients), uiapi.WithScheduling(coreServices.Scheduling, catalogServices.Scheduling, catalogClientScheduling, catalogServices.Catalog), uiapi.WithClientFields(clientServices.Clients), uiapi.WithNewEngagement(clientServices.Engagement, clientServices.Clients), uiapi.WithEngagementsList(clientServices.Engagement), uiapi.WithEngagementDetail(clientServices.Engagement, clientServices.Clients, fileServices.Files), uiapi.WithListViews(coreServices.ListViews, coreServices.ListPreferences), uiapi.WithRoleDetail(shared.Identity)))
 	if err := mountUseCasePrivateUIRoutes(shared, cfg, useCaseRegistry, useCaseKernel, exposure, mux); err != nil {
 		return err
 	}

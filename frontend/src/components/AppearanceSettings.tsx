@@ -13,8 +13,7 @@ import { Radio, RadioGroup } from './ui/radio'
 // saved values — Go normalizeTheme accepts only system|light|dark): modes
 // within the brand theme, where system/absent follows the OS split.
 // Persistence reuses updateAccountProfile (PATCH /_internal/ui/v1/account)
-// with the current profile fields; the no-JS path posts the same fields to
-// the /account route handler, which redirects back to /account.
+// with the current profile fields and reloads /account so the server theme applies.
 type AppearanceChoice = 'system' | 'light' | 'dark'
 
 const LABELS = createLabels({
@@ -70,8 +69,8 @@ export function AppearanceSettings({ savedTheme, csrf, displayName, timezone, lo
     : 'system'
   const [choice, setChoice] = useState<AppearanceChoice>(initial)
   // Density (X1): client-only pref, deliberately outside the profile
-  // form above so it never posts. No-JS: radios are inert and tables
-  // keep the comfortable SSR default.
+  // form above so it never posts. SSR and pre-hydration render the
+  // comfortable default until the stored preference loads.
   const { value: density } = usePreference(densityPreference)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -103,7 +102,7 @@ export function AppearanceSettings({ savedTheme, csrf, displayName, timezone, lo
         {error ? (
           <div role="alert" className="mt-4 rounded-md border border-destructive p-3 text-destructive"><span>{error}</span></div>
         ) : null}
-        <form method="post" onSubmit={(event) => { void onSubmit(event) }} aria-busy={busy}>
+        <form onSubmit={(event) => { void onSubmit(event) }} aria-busy={busy}>
           <input type="hidden" name="csrf" value={csrf} />
           <input type="hidden" name="displayName" value={displayName} />
           <input type="hidden" name="timezone" value={timezone} />

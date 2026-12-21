@@ -48,7 +48,7 @@ func TestPostgresOfferingConcurrentRetry(t *testing.T) {
 		t.Fatalf("offerings: %+v %v", offerings, err)
 	}
 	o := offerings[0]
-	input := Submission{DisplayName: "Visitor", Email: "visitor@example.test", Consent: true, EntryID: o.EntryID, PriceID: o.PriceID, EntryRevision: o.EntryRevision, PriceRevision: o.PriceRevision, RequestKey: "request-key-for-offering-tests-0004"}
+	input := Submission{DisplayName: "Visitor", Email: "visitor@example.test", Consent: true, ConsentVersion: ConsentVersion("Consent"), EntryID: o.EntryID, PriceID: o.PriceID, EntryRevision: o.EntryRevision, PriceRevision: o.PriceRevision, RequestKey: "request-key-for-offering-tests-0004"}
 	start := make(chan struct{})
 	results := make(chan error, 2)
 	for range 2 {
@@ -68,5 +68,9 @@ func TestPostgresOfferingConcurrentRetry(t *testing.T) {
 	}
 	if clients != 1 || engagements != 1 || snapshots != 1 {
 		t.Fatalf("partial or duplicate creation: %d %d %d", clients, engagements, snapshots)
+	}
+	var text, version string
+	if err := db.QueryRow(`SELECT intake_consent_text, intake_consent_version FROM clients`).Scan(&text, &version); err != nil || text != "Consent" || version != ConsentVersion("Consent") {
+		t.Fatalf("consent snapshot: %q %q %v", text, version, err)
 	}
 }

@@ -2,6 +2,7 @@ package clients
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"testing"
 
@@ -183,5 +184,102 @@ func TestDeleteIsOwnerAndAdminOnlyAndRemovesTheClientAndValues(t *testing.T) {
 	want := []string{"created", "updated", "deleted"}
 	if got := clientActions(t, f, created.ID); !slices.Equal(got, want) {
 		t.Fatalf("change feed actions = %v, want %v", got, want)
+	}
+}
+
+func insertFinancialLink(t *testing.T, f fixture, kind string, clientID ClientID) {
+	t.Helper()
+	exec := func(query string, args ...any) {
+		t.Helper()
+		if _, err := f.db.ExecContext(f.ctx, database.Rebind(f.service.driver, query), args...); err != nil {
+			t.Fatalf("insert %s link: %v", kind, err)
+		}
+	}
+	switch kind {
+	case "transaction":
+		exec(`INSERT INTO transactions_payment_methods (workspace_id, name, display_name, enabled) VALUES (?, 'cash', 'Cash', TRUE) ON CONFLICT (workspace_id, name) DO NOTHING`, f.workspaceID)
+		exec(`INSERT INTO transactions_entries (workspace_id, direction, amount_minor, currency, payment_method, occurred_on, client_id, note, created_by, created_at, description) VALUES (?, 'in', 100, 'USD', 'cash', '2026-01-01', ?, '', ?, '2026-01-01', 'linked entry')`, f.workspaceID, int64(clientID), int64(f.owner.UserID))
+	case "receivable":
+		exec(`INSERT INTO finance_receivables (workspace_id, client_id, amount_minor, currency, issue_on, due_on, created_by, created_at) VALUES (?, ?, 100, 'USD', '2026-01-01', '', ?, '2026-01-01')`, f.workspaceID, int64(clientID), int64(f.owner.UserID))
+	case "debt":
+		exec(`INSERT INTO finance_debts (workspace_id, client_id, counterparty, direction, principal_minor, currency, start_on, operation_key, reason, created_by, created_at) VALUES (?, ?, '', 'owe', 100, 'USD', '2026-01-01', ?, 'fixture', ?, '2026-01-01')`, f.workspaceID, int64(clientID), fmt.Sprintf("guard-%d", clientID), int64(f.owner.UserID))
+	default:
+		t.Fatalf("unknown financial link kind %q", kind)
+	}
+}
+
+func clearFinancialLinks(t *testing.T, f fixture, clientID ClientID) {
+	t.Helper()
+	for _, query := range []string{
+		`DELETE FROM transactions_entries WHERE workspace_id = ? AND client_id = ?`,
+		`DELETE FROM finance_receivables WHERE workspace_id = ? AND client_id = ?`,
+		`DELETE FROM finance_debts WHERE workspace_id = ? AND client_id = ?`,
+	} {
+		if _, err := f.db.ExecContext(f.ctx, database.Rebind(f.service.driver, query), f.workspaceID, int64(clientID)); err != nil {
+			t.Fatalf("clear financial links: %v", err)
+		}
+	}
+}
+
+func testFinancialLinksBlockClientDeletion(t *testing.T, f fixture) {
+	t.Helper()
+	tables := map[string]string{
+		"transaction": "transactions_entries",
+		"receivable":  "finance_receivables",
+		"debt":        "finance_debts",
+	}
+	for _, kind := range []string{"transaction", "receivable", "debt"} {
+		client := createLifecycleClient(t, f, f.member, "Linked "+kind)
+		insertFinancialLink(t, f, kind, client.ID)
+		beforeDeletedAudits := countAudit(t, f, "client.deleted", client.ID)
+		audit := identity.AuditContext{}
+		if err := f.service.Delete(f.ctx, f.owner, f.workspaceID, client.ID, audit); !errors.Is(err, ErrHasFinancialRecords) {
+			t.Fatalf("%s Delete error = %v, want ErrHasFinancialRecords", kind, err)
+		}
+		if err := f.service.BulkDelete(f.ctx, f.owner, f.workspaceID, []ClientID{client.ID}, audit); !errors.Is(err, ErrHasFinancialRecords) {
+			t.Fatalf("%s BulkDelete error = %v, want ErrHasFinancialRecords", kind, err)
+		}
+		if err := f.service.DeleteAtVersion(f.ctx, f.owner, f.workspaceID, client.ID, client.Version, audit); !errors.Is(err, ErrHasFinancialRecords) {
+			t.Fatalf("%s DeleteAtVersion error = %v, want ErrHasFinancialRecords", kind, err)
+		}
+		if _, err := f.service.Get(f.ctx, f.owner, f.workspaceID, client.ID); err != nil {
+			t.Fatalf("%s linked client was removed: %v", kind, err)
+		}
+		if got := countAudit(t, f, "client.deleted", client.ID); got != beforeDeletedAudits {
+			t.Fatalf("%s client.deleted audit events = %d, want %d", kind, got, beforeDeletedAudits)
+		}
+		var linked int
+		if err := f.db.QueryRowContext(f.ctx,
+			database.Rebind(f.service.driver, `SELECT COUNT(*) FROM `+tables[kind]+` WHERE workspace_id = ? AND client_id = ?`),
+			f.workspaceID, int64(client.ID),
+		).Scan(&linked); err != nil || linked != 1 {
+			t.Fatalf("%s linked records = %d, %v; want 1 retained", kind, linked, err)
+		}
+		clearFinancialLinks(t, f, client.ID)
+		if err := f.service.Delete(f.ctx, f.owner, f.workspaceID, client.ID, audit); err != nil {
+			t.Fatalf("%s Delete after unlink error = %v", kind, err)
+		}
+		if _, err := f.service.Get(f.ctx, f.owner, f.workspaceID, client.ID); !errors.Is(err, ErrNotFound) {
+			t.Fatalf("%s Get after delete error = %v, want ErrNotFound", kind, err)
+		}
+	}
+}
+
+func TestFinancialLinksBlockClientDeletionSQLite(t *testing.T) {
+	testFinancialLinksBlockClientDeletion(t, newFixture(t))
+}
+
+func TestBulkDeleteRollsBackWhenAnyClientHasFinancialLinks(t *testing.T) {
+	f := newFixture(t)
+	linked := createLifecycleClient(t, f, f.member, "Linked")
+	unlinked := createLifecycleClient(t, f, f.member, "Unlinked")
+	insertFinancialLink(t, f, "transaction", linked.ID)
+	if err := f.service.BulkDelete(f.ctx, f.owner, f.workspaceID, []ClientID{unlinked.ID, linked.ID}, identity.AuditContext{}); !errors.Is(err, ErrHasFinancialRecords) {
+		t.Fatalf("BulkDelete error = %v, want ErrHasFinancialRecords", err)
+	}
+	for _, id := range []ClientID{unlinked.ID, linked.ID} {
+		if _, err := f.service.Get(f.ctx, f.owner, f.workspaceID, id); err != nil {
+			t.Fatalf("client %d was partially deleted: %v", id, err)
+		}
 	}
 }

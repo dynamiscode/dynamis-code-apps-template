@@ -134,7 +134,7 @@ async function runVariant(variant) {
     if (stream.statusCode !== expected) throw new Error(`${variant}: optional client stream returned ${stream.statusCode}, expected ${expected}`)
     const frontend = start(path.join(app, 'frontend/node_modules/.bin/vite'), ['--host', '127.0.0.1', '--port', String(frontendPort), '--strictPort'], {
       cwd: path.join(app, 'frontend'),
-      env: { ...process.env, GO_UI_API_URL: backend, GO_UI_SERVICE_TOKEN: credential, PUBLIC_ORIGIN: origin },
+      env: { ...process.env, GO_UI_API_URL: backend, GO_UI_SERVICE_TOKEN: credential, PUBLIC_ORIGIN: origin, PUBLIC_LIMIT_HMAC_SECRET: 'starter-webmcp-public-limit-secret' },
     }, log)
     const response = await ready(`${origin}/login`, frontend)
     if (response.headers['permissions-policy'] !== 'tools=(self)' || response.headers['origin-agent-cluster'] !== '?1') throw new Error(`${variant}: missing SSR security headers`)

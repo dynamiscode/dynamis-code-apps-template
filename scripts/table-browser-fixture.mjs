@@ -86,7 +86,7 @@ start(binary, [], { cwd: root, env: { ...baseEnv, DATABASE_DRIVER: 'sqlite', SQL
 await ready(`${backend}/health/ready`)
 const viteConfig = path.join(work, 'vite.config.mjs')
 writeFileSync(viteConfig, `import config from ${JSON.stringify(pathToFileURL(path.join(root, 'frontend/vite.config.ts')).href)}\nexport default { ...config, cacheDir: ${JSON.stringify(path.join(work, 'vite-cache'))} }\n`)
-start(path.join(root, 'frontend/node_modules/.bin/vite'), ['--host', '127.0.0.1', '--port', String(frontendPort), '--strictPort', '--bypass-lock', '--config', viteConfig], { cwd: path.join(root, 'frontend'), env: { ...baseEnv, PRIVATE_UI_API_URL: backend, PRIVATE_UI_SERVICE_CREDENTIAL: credential, PUBLIC_ORIGIN: origin }, stdio: ['ignore', 'ignore', 'inherit'] })
+start(path.join(root, 'frontend/node_modules/.bin/vite'), ['--host', '127.0.0.1', '--port', String(frontendPort), '--strictPort', '--bypass-lock', '--config', viteConfig], { cwd: path.join(root, 'frontend'), env: { ...baseEnv, PRIVATE_UI_API_URL: backend, PRIVATE_UI_SERVICE_CREDENTIAL: credential, PUBLIC_ORIGIN: origin, PUBLIC_LIMIT_HMAC_SECRET: 'table-fixture-public-limit-secret' }, stdio: ['ignore', 'ignore', 'inherit'] })
 await ready(`${origin}/login`)
 if (process.send) process.send({ origin, backend, credential, workspaceId: fixture.workspaceId })
 console.log(`Origin: ${origin}\nWorkspace: ${fixture.workspaceId}\nOwner: owner@table.invalid\nRestricted member: member@table.invalid\nSynthetic password for both: table-fixture-password\nChoose English or Spanish in the application. Stop with Ctrl-C; data is removed.`)

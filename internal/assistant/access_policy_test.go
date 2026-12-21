@@ -74,6 +74,7 @@ func updateWorkspacePolicy(t *testing.T, f *fixture, mutate func(*workspaceai.Sa
 	if err != nil {
 		t.Fatalf("save policy: %v", err)
 	}
+	seedProviderPrivacy(t, f)
 	return saved
 }
 

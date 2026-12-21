@@ -9,12 +9,15 @@ import (
 	"fmt"
 	"net/mail"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
 	"example.com/dynamis-code/apps-template/internal/identity"
+	"example.com/dynamis-code/apps-template/internal/jobs"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
 	"example.com/dynamis-code/apps-template/internal/platform/database"
+	"example.com/dynamis-code/apps-template/internal/platform/secretbox"
 )
 
 var (
@@ -23,6 +26,7 @@ var (
 	ErrInvalidEmail        = fmt.Errorf("%w: email is invalid", ErrInvalidInput)
 	ErrNotFound            = errors.New("client not found")
 	ErrPreconditionFailed  = errors.New("client version does not match")
+	ErrHasFinancialRecords = errors.New("client has linked financial records and can only be archived")
 )
 
 const (
@@ -108,17 +112,26 @@ type EventPublisher interface {
 }
 
 type Service struct {
-	db                        *sql.DB
-	driver                    config.DatabaseDriver
-	auth                      *identity.Service
-	now                       func() time.Time
-	maxFields                 int
-	publisher                 EventPublisher
-	emailChange               func(context.Context, *sql.Tx, identity.WorkspaceID, ClientID) error
-	emailVerificationDelivery EmailVerificationDelivery
-	emailVerificationURL      string
-	home                      ClientDetailHomeProvider
-	onboardingPayments        OnboardingPaymentSource
+	db                          *sql.DB
+	driver                      config.DatabaseDriver
+	auth                        *identity.Service
+	now                         func() time.Time
+	maxFields                   int
+	publisher                   EventPublisher
+	emailChange                 func(context.Context, *sql.Tx, identity.WorkspaceID, ClientID) error
+	emailChangeHooks            []func(context.Context, *sql.Tx, identity.WorkspaceID, ClientID) error
+	communicationPreferenceHook func(context.Context, *sql.Tx, identity.WorkspaceID, ClientID, string, string) error
+	emailVerificationDelivery   EmailVerificationDelivery
+	emailVerificationURL        string
+	home                        ClientDetailHomeProvider
+	onboardingPayments          OnboardingPaymentSource
+	emailDispatchDelivery       EmailVerificationDelivery
+	emailDispatchURL            string
+	emailDispatchKeys           secretbox.Keyring
+	emailDispatchQueue          *jobs.Queue
+	emailDispatchTemplatesMu    sync.RWMutex
+	emailDispatchTemplates      map[string]EmailDispatchTemplate
+	followUpSourceChecker       FollowUpSourceChecker
 }
 
 // DetailEngagement is one related engagement shown on the client detail page.
@@ -152,6 +165,18 @@ type ClientDetailHomeProvider interface {
 // SetEmailChangeHook registers transactional work for client email changes.
 func (s *Service) SetEmailChangeHook(hook func(context.Context, *sql.Tx, identity.WorkspaceID, ClientID) error) {
 	s.emailChange = hook
+}
+
+// AddEmailChangeHook registers additional transactional work for client email changes.
+func (s *Service) AddEmailChangeHook(hook func(context.Context, *sql.Tx, identity.WorkspaceID, ClientID) error) {
+	if hook != nil {
+		s.emailChangeHooks = append(s.emailChangeHooks, hook)
+	}
+}
+
+// SetCommunicationPreferenceHook registers transactional work for recorded communication decisions.
+func (s *Service) SetCommunicationPreferenceHook(hook func(context.Context, *sql.Tx, identity.WorkspaceID, ClientID, string, string) error) {
+	s.communicationPreferenceHook = hook
 }
 
 // SetClientDetailHome wires the optional engagement facts shown on the
@@ -471,6 +496,11 @@ func (s *Service) Update(
 		}
 		if s.emailChange != nil {
 			if err := s.emailChange(ctx, tx, workspaceID, clientID); err != nil {
+				return Client{}, err
+			}
+		}
+		for _, hook := range s.emailChangeHooks {
+			if err := hook(ctx, tx, workspaceID, clientID); err != nil {
 				return Client{}, err
 			}
 		}

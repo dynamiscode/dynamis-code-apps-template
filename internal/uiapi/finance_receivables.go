@@ -16,26 +16,35 @@ type receivableService interface {
 	GetReceivable(context.Context, identity.Principal, identity.WorkspaceID, finance.ReceivableID, string) (finance.Receivable, []finance.ReceivableRevision, error)
 	CreateReceivable(context.Context, identity.Principal, identity.WorkspaceID, finance.ReceivableInput) (finance.Receivable, error)
 	CorrectReceivable(context.Context, identity.Principal, identity.WorkspaceID, finance.ReceivableID, finance.ReceivableCorrection) (finance.Receivable, error)
+	ResolveReceivableCorrectionDate(context.Context, identity.Principal, identity.WorkspaceID, finance.ReceivableID, int64, string, string) error
 	CanCorrectReceivable(context.Context, identity.Principal, identity.WorkspaceID) (bool, error)
+	GetCollectionSchedule(context.Context, identity.Principal, identity.WorkspaceID, finance.ReceivableID) (finance.CollectionSchedule, error)
+	ScheduleCollection(context.Context, identity.Principal, identity.WorkspaceID, finance.ReceivableID, string, int64, string) error
+	GetReceivableReminder(context.Context, identity.Principal, identity.WorkspaceID, finance.ReceivableID) (finance.ReceivableReminderView, error)
+	ListClientReceivableReminders(context.Context, identity.Principal, identity.WorkspaceID, int64) ([]finance.ReceivableReminderView, error)
+	ReceivableReminderSettings(context.Context, identity.Principal, identity.WorkspaceID) (finance.ReceivableReminderSettingsView, error)
+	SaveReceivableReminderSettings(context.Context, identity.Principal, identity.WorkspaceID, finance.ReceivableReminderSettingsInput, identity.AuditContext) (finance.ReceivableReminderSettingsView, error)
+	ReconcileReceivableReminder(context.Context, identity.Principal, identity.WorkspaceID, finance.ReceivableID, finance.ReceivableReminderReconcileInput, identity.AuditContext) (finance.ReceivableReminderView, error)
 }
 
 func WithReceivables(s receivableService) Option { return func(h *Handler) { h.receivables = s } }
 
 type receivableView struct {
-	ID           string `json:"id"`
-	ClientID     int64  `json:"clientId"`
-	EngagementID *int64 `json:"engagementId"`
-	Amount       string `json:"amount"`
-	Currency     string `json:"currency"`
-	IssueOn      string `json:"issueOn"`
-	DueOn        string `json:"dueOn"`
-	Status       string `json:"status"`
-	AsOf         string `json:"asOf"`
-	Revision     int64  `json:"revision"`
+	ID                     string `json:"id"`
+	ClientID               int64  `json:"clientId"`
+	EngagementID           *int64 `json:"engagementId"`
+	Amount                 string `json:"amount"`
+	Currency               string `json:"currency"`
+	IssueOn                string `json:"issueOn"`
+	DueOn                  string `json:"dueOn"`
+	Status                 string `json:"status"`
+	AsOf                   string `json:"asOf"`
+	Revision               int64  `json:"revision"`
+	ReconciliationRequired bool   `json:"reconciliationRequired"`
 }
 
 func receivableJSON(v finance.Receivable, locale string) receivableView {
-	return receivableView{v.ID.String(), v.ClientID, v.EngagementID, transactions.FormatAmount(v.AmountMinor, v.Currency, locale), v.Currency, v.IssueOn, v.DueOn, v.Status, v.AsOf, v.Revision}
+	return receivableView{v.ID.String(), v.ClientID, v.EngagementID, transactions.FormatAmount(v.AmountMinor, v.Currency, locale), v.Currency, v.IssueOn, v.DueOn, v.Status, v.AsOf, v.Revision, v.ReconciliationRequired}
 }
 func (h *Handler) receivableError(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
@@ -47,6 +56,8 @@ func (h *Handler) receivableError(w http.ResponseWriter, r *http.Request, err er
 		writeProblem(w, 409, "receivable-conflict", "The receivable changed. Review the current record and try again.", requestID(r))
 	case errors.Is(err, finance.ErrInvalidInput):
 		writeProblem(w, 422, "receivable-invalid", "Check the receivable details and try again.", requestID(r))
+	case errors.Is(err, finance.ErrReceivableReminderUnavailable):
+		writeProblem(w, 503, "receivable-reminder-unavailable", "Receivable reminder dispatch is unavailable.", requestID(r))
 	default:
 		writeProblem(w, 500, "receivable-unavailable", "Receivables are unavailable. Try again.", requestID(r))
 	}
@@ -129,6 +140,11 @@ func (h *Handler) receivableDetail(w http.ResponseWriter, r *http.Request) {
 		h.receivableError(w, r, err)
 		return
 	}
+	reminder, err := h.receivables.GetReceivableReminder(r.Context(), actor, workspace, id)
+	if err != nil {
+		h.receivableError(w, r, err)
+		return
+	}
 	type revisionView struct {
 		finance.ReceivableRevision
 		AmountMinor string `json:"amountMinor"`
@@ -137,7 +153,100 @@ func (h *Handler) receivableDetail(w http.ResponseWriter, r *http.Request) {
 	for _, revision := range history {
 		revisions = append(revisions, revisionView{ReceivableRevision: revision, AmountMinor: strconv.FormatInt(revision.AmountMinor, 10)})
 	}
-	writeJSON(w, 200, map[string]any{"receivable": receivableJSON(v, txnLocale(h, r, session, workspace)), "history": revisions, "canUpdate": canUpdate, "locale": txnLocale(h, r, session, workspace)})
+	writeJSON(w, 200, map[string]any{"receivable": receivableJSON(v, txnLocale(h, r, session, workspace)), "history": revisions, "canUpdate": canUpdate && !v.ReconciliationRequired, "locale": txnLocale(h, r, session, workspace), "reminder": reminder})
+}
+
+type receivableReminderSettingsRequest struct {
+	Action      string `json:"action"`
+	Subject     string `json:"subject"`
+	Body        string `json:"body"`
+	LawfulBasis string `json:"lawfulBasis"`
+	Revision    int64  `json:"revision"`
+}
+
+type reconcileReceivableReminderRequest struct {
+	Note      string `json:"note"`
+	Confirmed bool   `json:"confirmed"`
+}
+
+func (h *Handler) receivableReminderSettings(w http.ResponseWriter, r *http.Request) {
+	workspace, ok := txnWorkspaceID(w, r)
+	if !ok {
+		return
+	}
+	_, actor, ok := h.txnActor(w, r, workspace, "finance_accounts:read")
+	if !ok {
+		return
+	}
+	view, err := h.receivables.ReceivableReminderSettings(r.Context(), actor, workspace)
+	if err != nil {
+		h.receivableError(w, r, err)
+		return
+	}
+	writeJSON(w, 200, view)
+}
+
+func (h *Handler) saveReceivableReminderSettings(w http.ResponseWriter, r *http.Request) {
+	_, actor, workspace, ok := h.txnMutationActor(w, r, "finance_accounts:read")
+	if !ok {
+		return
+	}
+	var b receivableReminderSettingsRequest
+	if !decodeTxnBody(w, r, &b) {
+		return
+	}
+	view, err := h.receivables.SaveReceivableReminderSettings(r.Context(), actor, workspace, finance.ReceivableReminderSettingsInput{
+		Action: b.Action, Subject: b.Subject, Body: b.Body, LawfulBasis: b.LawfulBasis, ExpectedRevision: b.Revision,
+	}, identity.AuditContext{RequestID: requestID(r), SourceAddress: r.RemoteAddr})
+	if err != nil {
+		h.receivableError(w, r, err)
+		return
+	}
+	writeJSON(w, 200, view)
+}
+
+func (h *Handler) reconcileReceivableReminder(w http.ResponseWriter, r *http.Request) {
+	_, actor, workspace, ok := h.txnMutationActor(w, r, "finance_accounts:update")
+	if !ok {
+		return
+	}
+	id, err := finance.ParseReceivableID(r.PathValue("receivableId"))
+	if err != nil {
+		h.receivableError(w, r, identity.ErrNotFound)
+		return
+	}
+	var b reconcileReceivableReminderRequest
+	if !decodeTxnBody(w, r, &b) {
+		return
+	}
+	view, err := h.receivables.ReconcileReceivableReminder(r.Context(), actor, workspace, id, finance.ReceivableReminderReconcileInput{Note: b.Note, Confirmed: b.Confirmed}, identity.AuditContext{RequestID: requestID(r), SourceAddress: r.RemoteAddr})
+	if err != nil {
+		h.receivableError(w, r, err)
+		return
+	}
+	writeJSON(w, 200, view)
+}
+
+func (h *Handler) clientReceivableReminders(w http.ResponseWriter, r *http.Request) {
+	workspace, ok := txnWorkspaceID(w, r)
+	if !ok {
+		return
+	}
+	_, actor, ok := h.txnActor(w, r, workspace, "finance_accounts:read")
+	if !ok {
+		return
+	}
+	clientID := clientDetailID(r)
+	if clientID == 0 {
+		writeProblem(w, http.StatusNotFound, "client-not-found", "The requested client is not available.", requestID(r))
+		return
+	}
+	reminders, err := h.receivables.ListClientReceivableReminders(r.Context(), actor, workspace, int64(clientID))
+	if err != nil {
+		h.receivableError(w, r, err)
+		return
+	}
+	writeJSON(w, 200, map[string]any{"reminders": reminders})
 }
 
 type receivableRequest struct {
@@ -147,6 +256,7 @@ type receivableRequest struct {
 	Currency     string `json:"currency"`
 	IssueOn      string `json:"issueOn"`
 	DueOn        string `json:"dueOn"`
+	CorrectionOn string `json:"correctionOn"`
 	Reason       string `json:"reason"`
 	Cancel       bool   `json:"cancel"`
 	Revision     int64  `json:"revision"`
@@ -169,6 +279,32 @@ func (h *Handler) createReceivable(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, 201, map[string]any{"id": v.ID.String()})
 }
+func (h *Handler) resolveReceivableCorrectionDate(w http.ResponseWriter, r *http.Request) {
+	_, actor, workspace, ok := h.txnMutationActor(w, r, "finance_accounts:update")
+	if !ok {
+		return
+	}
+	id, err := finance.ParseReceivableID(r.PathValue("receivableId"))
+	if err != nil {
+		h.receivableError(w, r, identity.ErrNotFound)
+		return
+	}
+	revision, err := strconv.ParseInt(r.PathValue("revision"), 10, 64)
+	if err != nil || revision <= 1 {
+		h.receivableError(w, r, finance.ErrInvalidInput)
+		return
+	}
+	var b receivableRequest
+	if !decodeTxnBody(w, r, &b) {
+		return
+	}
+	if err := h.receivables.ResolveReceivableCorrectionDate(r.Context(), actor, workspace, id, revision, b.CorrectionOn, b.Reason); err != nil {
+		h.receivableError(w, r, err)
+		return
+	}
+	writeJSON(w, 200, map[string]any{"id": id.String()})
+}
+
 func (h *Handler) correctReceivable(w http.ResponseWriter, r *http.Request) {
 	session, actor, workspace, ok := h.txnMutationActor(w, r, "finance_accounts:update")
 	if !ok {
@@ -183,7 +319,7 @@ func (h *Handler) correctReceivable(w http.ResponseWriter, r *http.Request) {
 	if !decodeTxnBody(w, r, &b) {
 		return
 	}
-	v, err := h.receivables.CorrectReceivable(r.Context(), actor, workspace, id, finance.ReceivableCorrection{Amount: b.Amount, Currency: b.Currency, Locale: txnLocale(h, r, session, workspace), IssueOn: b.IssueOn, DueOn: b.DueOn, Reason: b.Reason, Cancel: b.Cancel, ExpectedRevision: b.Revision, OperationKey: b.OperationKey})
+	v, err := h.receivables.CorrectReceivable(r.Context(), actor, workspace, id, finance.ReceivableCorrection{Amount: b.Amount, Currency: b.Currency, Locale: txnLocale(h, r, session, workspace), IssueOn: b.IssueOn, DueOn: b.DueOn, CorrectionOn: b.CorrectionOn, Reason: b.Reason, Cancel: b.Cancel, ExpectedRevision: b.Revision, OperationKey: b.OperationKey})
 	if err != nil {
 		h.receivableError(w, r, err)
 		return

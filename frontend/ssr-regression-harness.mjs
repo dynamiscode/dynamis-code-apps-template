@@ -196,7 +196,7 @@ export async function appFixture(app, setup, action, workspaceFixture = false, o
     const backendPort = await port()
     const origin = `http://127.0.0.1:${frontendPort}`
     let backend = `http://127.0.0.1:${backendPort}`
-    const common = { ...process.env, PRIVATE_UI_SERVICE_CREDENTIAL: credential, GO_UI_SERVICE_TOKEN: credential }
+    const common = { ...process.env, PRIVATE_UI_SERVICE_CREDENTIAL: credential, GO_UI_SERVICE_TOKEN: credential, PUBLIC_LIMIT_HMAC_SECRET: 'browser-public-limit-secret' }
     const backendEnv = { ...Object.fromEntries(['PATH', 'HOME', 'TMPDIR', 'GOCACHE', 'GOMODCACHE', 'GOPATH', 'GOROOT'].filter(key => process.env[key]).map(key => [key, process.env[key]])), PRIVATE_UI_SERVICE_CREDENTIAL: credential, GO_UI_SERVICE_TOKEN: credential }
     await measure(timings, 'backendReady', () => start(binary, [], { cwd: appDir, env: { ...backendEnv, DATABASE_DRIVER: 'sqlite', SQLITE_PATH: join(dir, 'app.db'), STORAGE_DRIVER: 'local', STORAGE_LOCAL_PATH: join(dir, 'files'), HTTP_ADDRESS: `127.0.0.1:${backendPort}`, HTTP_SECURE: 'false', HTTP_REQUESTS_PER_MINUTE: '10000', HTTP_AUTH_REQUESTS_PER_MINUTE: '1000', MULTI_WORKSPACE_ENABLED: 'true', APP_PUBLIC_URL: origin, BOOTSTRAP_SETUP_TOKEN: setup ? 'setup-test-token' : '', BOOTSTRAP_ADMIN_EMAIL: setup ? '' : owner, BOOTSTRAP_ADMIN_PASSWORD: setup ? '' : password, BOOTSTRAP_ADMIN_WORKSPACE: setup ? '' : 'Browser fixture', ...(workspaceFixture ? { BROWSER_TEST_CA: caFile, GODEBUG: 'x509usefallbackroots=1', ENCRYPTION_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=' } : {}), ...(options.env || {}) } }, `${backend}/health/ready`, processes))
     if (workspaceFixture) await measure(timings, 'seed', () => run(seedBinary, [join(dir, 'app.db'), 'member']))
@@ -210,7 +210,7 @@ export async function appFixture(app, setup, action, workspaceFixture = false, o
         : rootViteCache ??= await prepareRootViteCache()
       viteArgs.push('--config', join(cache, 'vite.config.mjs'))
     }
-    await measure(timings, 'frontendReady', () => start(join(frontendDir, 'node_modules/.bin/vite'), viteArgs, { cwd: frontendDir, env: { ...common, PRIVATE_UI_API_URL: backend, GO_UI_API_URL: backend, PUBLIC_ORIGIN: origin } }, `${origin}/${setup ? 'setup' : 'login'}`, processes))
+    await measure(timings, 'frontendReady', () => start(join(frontendDir, 'node_modules/.bin/vite'), viteArgs, { cwd: frontendDir, env: { ...common, PRIVATE_UI_API_URL: backend, GO_UI_API_URL: backend, PUBLIC_ORIGIN: origin, ...(options.frontendEnv || {}) } }, `${origin}/${setup ? 'setup' : 'login'}`, processes))
     await measure(timings, 'journey', () => action(origin, join(dir, 'app.db'), smtpPort))
   } finally {
     console.log('SSR fixture phases (ms)', JSON.stringify({ app, capabilities, workspaceFixture, ...timings }))
@@ -274,8 +274,20 @@ export async function waitVisible(page, target, message = 'element not visible',
   return action(page, message, () => locator.waitFor({ state: 'visible', timeout }))
 }
 
+export async function waitHydrated(page) {
+  await page.waitForFunction(() => {
+    const elements = [...document.querySelectorAll('main, form, button, input, select')]
+    if (elements.length === 0) return true
+    return elements.every((element) => Object.keys(element).some((key) => key.startsWith('__reactFiber') || key.startsWith('__reactProps')))
+  }, null, { timeout: 30000 }).catch(() => {})
+}
+
 export async function go(page, url, options = {}) {
-  return action(page, `navigate to ${url}`, () => page.goto(url, { timeout: 60000, ...options }))
+  return action(page, `navigate to ${url}`, async () => {
+    const response = await page.goto(url, { timeout: 60000, ...options })
+    await waitHydrated(page)
+    return response
+  })
 }
 
 export async function complete(page, message, timeout = 60000) {
@@ -295,6 +307,7 @@ export async function signIn(page, origin, email = owner) {
   return action(page, `sign in ${email}`, async () => {
     await page.goto(`${origin}/login`)
     await page.locator('#email').waitFor({ state: 'visible', timeout: 15000 })
+    await page.waitForFunction(() => { const form = document.querySelector('form:has(#email)'); return !!form && Object.keys(form).some((key) => key.startsWith('__reactProps')) }, null, { timeout: 60000 })
     await page.locator('#email').fill(email)
     await page.locator('#password').fill(password)
     await page.locator('form:has(#email) button[type="submit"]').click({ noWaitAfter: true })
@@ -302,16 +315,6 @@ export async function signIn(page, origin, email = owner) {
   })
 }
 
-export async function nativeMode(context, page, mode, origin) {
-  const session = await context.newCDPSession(page)
-  if (mode === 'no-javascript') {
-    await session.send('Emulation.setScriptExecutionDisabled', { value: true })
-  } else {
-    await session.send('Network.enable')
-    await session.send('Network.setCacheDisabled', { cacheDisabled: true })
-    await page.route('**/*', route => (route.request().resourceType() === 'script' ? route.abort() : route.fallback()).catch(() => {}))
-  }
-}
 
 export async function setupHarness() {
   releaseBrowserLock = acquireBrowserLock('browser-regression')

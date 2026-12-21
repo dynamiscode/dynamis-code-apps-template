@@ -255,11 +255,14 @@ boundary, and applicable surfaces before implementation. Implement eligible
 REST, CLI, MCP, and WebMCP actions by default; record a concrete reason for
 each omission. Respect profile boundaries and existing security exclusions.
 
-- browser: routes, templates, CSRF, accessible controls, and ordinary-form
-  fallback;
+- browser: routes, templates, CSRF, accessible controls, keyboard operation,
+  and JavaScript-enabled interactions; no-JavaScript fallback is not required
+  ([ADR 0036](decisions/0036-javascript-first-interactions.md));
 - browser-agent (WebMCP): for eligible page actions, follow the
   [WebMCP contract](web.md#webmcp-progressive-enhancement), including its
-  security exclusions, visible controls, ordinary-form fallback, and tests;
+  security exclusions, visible controls, JavaScript-enabled interaction
+  coverage, and tests; no-JavaScript fallback is not required
+  ([ADR 0036](decisions/0036-javascript-first-interactions.md));
 - REST/OpenAPI: bearer authorization, generated contract, limits, errors, and
   response redaction;
 - CLI/MCP: expose eligible actions in the Agent profile; CLI calls REST and

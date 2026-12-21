@@ -33,6 +33,7 @@ import {
   type AssistantReferenceInput,
 } from '../lib/assistant-references'
 import type { ShellContext, ShellWorkspace } from '../server/private-ui-types'
+import { signOutCurrentSession } from '../server/sessions'
 
 const LABELS = createLabels({
     skip: 'Skip to content', menu: 'Menu', closeMenu: 'Close menu', workspaceNav: 'Workspace navigation',
@@ -44,7 +45,7 @@ const LABELS = createLabels({
     catalog: 'Catalog', clients: 'Clients', engagements: 'Engagements', actionQueue: 'Action queue', files: 'Files',
 {{if .Clients}}    reviewCases: 'Review cases',
 {{end}}
-    scheduling: 'Scheduling', transactions: 'Transactions', financeAccounts: 'Accounts', receivables: 'Receivables', debts: 'Debts', payables: 'Payables', suppliers: 'Suppliers', webhooks: 'Webhooks', tokens: 'API tokens',
+    scheduling: 'Scheduling', transactions: 'Transactions', financeAccounts: 'Accounts', cards: 'Cards', financialPosition: 'Financial position', cashClosing: 'Cash closing', comparison: 'Comparison', obligations: 'Obligations', reports: 'Reports', receivables: 'Receivables', debts: 'Debts', payables: 'Payables', suppliers: 'Suppliers', webhooks: 'Webhooks', tokens: 'API tokens',
     provisioning: 'Provisioning (SCIM)', invitations: 'Invitations', roles: 'Roles', role: 'Role', newRole: 'New role', new: 'New', general: 'General',
     email: 'Email', currencies: 'Currencies', intake: 'Intake', managed: 'Managed workspaces',
     askAI: 'Ask AI', ai: 'AI preferences', conversations: 'Conversations',
@@ -58,7 +59,7 @@ const LABELS = createLabels({
     catalog: 'Catálogo', clients: 'Clientes', engagements: 'Compromisos', actionQueue: 'Cola de acciones', files: 'Archivos',
 {{if .Clients}}    reviewCases: 'Casos de revisión',
 {{end}}
-    scheduling: 'Programación', transactions: 'Transacciones', financeAccounts: 'Cuentas', receivables: 'Cuentas por cobrar', debts: 'Deudas', payables: 'Cuentas por pagar', suppliers: 'Proveedores', webhooks: 'Webhooks', tokens: 'Tokens de API',
+    scheduling: 'Programación', transactions: 'Transacciones', financeAccounts: 'Cuentas', cards: 'Tarjetas', financialPosition: 'Situación financiera', cashClosing: 'Cierre de caja', comparison: 'Comparación', obligations: 'Obligaciones', reports: 'Informes', receivables: 'Cuentas por cobrar', debts: 'Deudas', payables: 'Cuentas por pagar', suppliers: 'Proveedores', webhooks: 'Webhooks', tokens: 'Tokens de API',
     provisioning: 'Aprovisionamiento (SCIM)', invitations: 'Invitaciones', roles: 'Roles', role: 'Rol', newRole: 'Nuevo rol', new: 'Nuevo', general: 'General',
     email: 'Correo electrónico', currencies: 'Monedas', intake: 'Admisión', managed: 'Espacios gestionados',
     askAI: 'Preguntar a IA', ai: 'Preferencias de IA', conversations: 'Conversaciones',
@@ -240,6 +241,7 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
   const current: ShellWorkspace | null = shell.currentWorkspace
   const permissions = new Set(current?.permissions ?? [])
   const can = (permission: string) => permissions.has(permission)
+  const canReadReports = can('finance_accounts:read') || (can('payables:read') && can('suppliers:read') && can('currencies:read') && can('expense_categories:read')) || (can('inventory:read') && can('catalog_entries:read') && can('prices:read') && can('currencies:read'))
   const features = new Set(current?.features ?? [])
   const displayName = shell.user.displayName.trim() || shell.user.email
 
@@ -307,7 +309,7 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
     return () => document.removeEventListener('keydown', onKey)
   }, [shortcutHrefs, navigate])
 
-  // P14 help/search keys (JS enhancement; no-JS unaffected): '?' opens the
+  // P14 help/search keys: '?' opens the
   // shortcuts dialog, '/' focuses the first search field on the page.
   // SDK-029: adopted useShortcut. Its guards reproduce the old hand-rolled
   // ones — plain keys blocked while typing, repeat/composing ignored —
@@ -315,7 +317,7 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
   // itself) is open, replacing the old `dialog[open]` check, which never
   // matched SDK Dialogs. `when` preserves the off-while-open short-circuit.
   // Delta: SDK preventDefaults '/' even when no search field exists.
-  // Plain same-origin <a> links (no-JS list/record links) keep the shell, active
+  // Plain same-origin <a> links keep the shell, active
   // assistant conversation, draft and reference chips by navigating client-side.
   useEffect(() => {
     const onClick = (event: MouseEvent) => {
@@ -336,8 +338,7 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
     document.addEventListener('click', onClick)
     return () => document.removeEventListener('click', onClick)
   }, [navigate])
-  // GET search/filter forms are still native for no-JS. With JS, route them
-  // through the router so the shell (and open assistant panel) stays mounted.
+  // Route GET search/filter forms through the router so the shell (and open assistant panel) stays mounted.
   useEffect(() => {
     const onSubmit = (event: SubmitEvent) => {
       if (event.defaultPrevented) return
@@ -493,7 +494,7 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
     { heading: labels.work!, group: 1 },
     { heading: labels.business!, group: 2 },
     { heading: labels.configure!, group: 3 },
-  ].map((group) => ({ ...group, links: workspaceLinks.filter((link) => link.group === group.group) })).filter((group) => group.links.length > 0 || (group.group === 2 && current && features.has('finance') && (can('finance_accounts:read') || can('finance_accounts:create') || can('suppliers:read') || can('suppliers:create'))))
+  ].map((group) => ({ ...group, links: workspaceLinks.filter((link) => link.group === group.group) })).filter((group) => group.links.length > 0 || (group.group === 2 && current && features.has('finance') && (canReadReports || can('finance_accounts:create') || can('suppliers:create'))))
 
   // Panel swap (P1): /settings/** shows SettingsNav, /account/** the
   // account subnav — never both panels, so each visible nav context
@@ -514,7 +515,7 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
       <a href="#main-content" className={buttonVariants({ size: 'sm', className: 'skip-link' })}>
         {labels.skip}
       </a>
-      <header className="sticky top-0 z-30 flex min-h-14 flex-wrap items-center justify-between bg-background px-3 shadow-sm">
+      <header className="relative z-30 flex min-h-14 flex-wrap items-center justify-between bg-background px-3 shadow-sm sm:sticky sm:top-0">
         <div className="flex w-full min-w-0 items-center gap-1 sm:w-auto">
           <button
             ref={toggleRef}
@@ -611,7 +612,7 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
                 value: 'sign-out',
                 label: labels.signOut,
                 icon: <LogOut size={16} strokeWidth={2} aria-hidden="true" className="shrink-0" />,
-                form: { action: '/account/sessions', method: 'post' as const, fields: { csrf } },
+                onSelect: () => { void signOutCurrentSession({ data: { csrf } }).then((result) => { if (result.ok) window.location.assign('/login') }) },
               }] satisfies MenuItemDef[] : []),
             ]}
           />
@@ -638,6 +639,12 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
                   <ul className={cn('w-full list-none p-0', navListClass)}>
                     <NavList links={group.links} onSelect={closeSidebar} />
                     {group.group === 2 && current && features.has('finance') && (can('finance_accounts:read') || can('finance_accounts:create')) && <NavLink href={`/workspaces/${current.id}/finance/accounts`} onClick={closeSidebar} active={pathname.startsWith(`/workspaces/${current.id}/finance/accounts`)} icon={ArrowLeftRight}>{labels.financeAccounts}</NavLink>}
+                    {group.group === 2 && current && features.has('finance') && ['owner', 'admin'].includes(current.role) && can('finance_accounts:read') && <NavLink href={`/workspaces/${current.id}/finance/cards`} onClick={closeSidebar} active={pathname.startsWith(`/workspaces/${current.id}/finance/cards`)} icon={ArrowLeftRight}>{labels.cards}</NavLink>}
+                    {group.group === 2 && current && features.has('finance') && can('finance_accounts:read') && <NavLink href={`/workspaces/${current.id}/finance/position`} onClick={closeSidebar} active={pathname.startsWith(`/workspaces/${current.id}/finance/position`)} icon={ArrowLeftRight}>{labels.financialPosition}</NavLink>}
+                    {group.group === 2 && current && features.has('finance') && can('finance_accounts:read') && <NavLink href={`/workspaces/${current.id}/finance/closing`} onClick={closeSidebar} active={pathname.startsWith(`/workspaces/${current.id}/finance/closing`)} icon={ArrowLeftRight}>{labels.cashClosing}</NavLink>}
+                    {group.group === 2 && current && features.has('finance') && can('finance_accounts:read') && <NavLink href={`/workspaces/${current.id}/finance/comparison`} onClick={closeSidebar} active={pathname.startsWith(`/workspaces/${current.id}/finance/comparison`)} icon={ArrowLeftRight}>{labels.comparison}</NavLink>}
+                    {group.group === 2 && current && features.has('finance') && can('finance_accounts:read') && <NavLink href={`/workspaces/${current.id}/finance/obligations`} onClick={closeSidebar} active={pathname.startsWith(`/workspaces/${current.id}/finance/obligations`)} icon={ArrowLeftRight}>{labels.obligations}</NavLink>}
+                    {group.group === 2 && current && features.has('finance') && canReadReports && <NavLink href={`/workspaces/${current.id}/finance/reports`} onClick={closeSidebar} active={pathname.startsWith(`/workspaces/${current.id}/finance/reports`)} icon={ArrowLeftRight}>{labels.reports}</NavLink>}
                     {group.group === 2 && current && features.has('finance') && can('finance_accounts:read') && <NavLink href={`/workspaces/${current.id}/finance/receivables`} onClick={closeSidebar} active={pathname.startsWith(`/workspaces/${current.id}/finance/receivables`)} icon={ArrowLeftRight}>{labels.receivables}</NavLink>}
                     {group.group === 2 && current && features.has('finance') && can('finance_accounts:read') && <NavLink href={`/workspaces/${current.id}/finance/debts`} onClick={closeSidebar} active={pathname.startsWith(`/workspaces/${current.id}/finance/debts`)} icon={ArrowLeftRight}>{labels.debts}</NavLink>}
                     {group.group === 2 && current && features.has('finance') && can('payables:read') && <NavLink href={`/workspaces/${current.id}/finance/payables`} onClick={closeSidebar} active={pathname.startsWith(`/workspaces/${current.id}/finance/payables`)} icon={ArrowLeftRight}>{labels.payables}</NavLink>}
@@ -674,6 +681,7 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
             references={assistantReferencesFor(assistantState.references, assistantState.conversationId)}
             focusReferenceKey={assistantState.focusReferenceKey}
             conversationsHref={assistantReturnHref}
+            canReviewProviders={current.role === 'owner'}
             onConversationChange={(conversationId) => updateAssistant({ conversationId })}
             onDraftChange={(draft) => updateAssistantDraft(assistantState.conversationId, draft)}
             onReferencesChange={(references) => updateAssistantReferences(assistantState.conversationId, references)}

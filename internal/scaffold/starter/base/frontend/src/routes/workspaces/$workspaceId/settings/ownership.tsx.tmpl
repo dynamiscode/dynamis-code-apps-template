@@ -85,7 +85,6 @@ const rootApi = getRouteApi('__root__')
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/ownership')({
   // A static import of the native handler exposes server-only dependencies to the client bundle.
-  server: { handlers: { POST: async ({ request, params }) => (await import('../../../../server/ownership')).handleOwnershipForm(request, Number(params.workspaceId)) } },
   head: () => ({ meta: [{ title: 'Ownership and membership' }] }),
   validateSearch: (search: Record<string, unknown>) => ({
     memberId: typeof search.memberId === 'string' || typeof search.memberId === 'number' ? String(search.memberId) : typeof search.member_id === 'string' || typeof search.member_id === 'number' ? String(search.member_id) : undefined,
@@ -344,13 +343,9 @@ function OwnershipPage() {
         <section className={`${cardClass} mt-4 min-w-0 p-5`} aria-label={labels.propose}>
           <p>{labels.proposeExplanation.replace('{{"{{"}}.email{{"}}"}}', selectedMember.email)}</p>
           <form
-            method="post"
-            action={`/workspaces/${workspaceId}/settings/ownership`}
             className="mt-4 flex flex-col gap-4"
             onSubmit={(event) => { event.preventDefault(); void onPropose() }}
           >
-            <input type="hidden" name="csrf" value={csrf} />
-            <input type="hidden" name="action" value="propose" />
             <div className="flex flex-col gap-1">
               <label htmlFor="ownership-member" className="font-medium">{labels.member}</label>
               <Combobox id="ownership-member" name="memberId" className="max-w-full" value={String(selectedMember.memberId)} onValueChange={(next) => setMemberId(Number((typeof next === 'string' ? next : '')))} items={[...context.members.map((member) => (
@@ -377,13 +372,9 @@ function OwnershipPage() {
             {labels.expires.replace('{{"{{"}}.time{{"}}"}}', formatTime(locale, pending.expiresAt))}
           </p>
           <form
-            method="post"
-            action={`/workspaces/${workspaceId}/settings/ownership`}
             className="mt-4 flex flex-col gap-4"
             onSubmit={(event) => { event.preventDefault(); void onCancelOffer() }}
           >
-            <input type="hidden" name="csrf" value={csrf} />
-            <input type="hidden" name="action" value="cancel" />
             {confirmField('confirm-cancel-transfer', labels.cancelConfirm)}
             <button type="submit" className={buttonVariants({ variant: 'outline', className: 'min-h-11 self-start' })} disabled={busy !== null}>
               {busy === 'cancel' ? labels.working : labels.cancel}
@@ -399,13 +390,9 @@ function OwnershipPage() {
             {labels.expires.replace('{{"{{"}}.time{{"}}"}}', formatTime(locale, pending.expiresAt))}
           </p>
           <form
-            method="post"
-            action={`/workspaces/${workspaceId}/settings/ownership`}
             className="mt-4 flex flex-col gap-4"
             onSubmit={(event) => { event.preventDefault(); void onAccept() }}
           >
-            <input type="hidden" name="csrf" value={csrf} />
-            <input type="hidden" name="action" value="accept" />
             {freshAuth('accept')}
             {confirmField('confirm-ownership-accept', labels.acceptConfirm)}
             <button type="submit" className={buttonVariants({ variant: 'default', className: 'min-h-11 self-start' })} disabled={busy !== null || oidcBlocked}>
@@ -419,13 +406,9 @@ function OwnershipPage() {
         <section className={`${cardClass} mt-4 min-w-0 p-5`} aria-label={labels.leave}>
           <p>{labels.leaveExplanation}</p>
           <form
-            method="post"
-            action={`/workspaces/${workspaceId}/settings/ownership`}
             className="mt-4 flex flex-col gap-4"
             onSubmit={(event) => { event.preventDefault(); void onLeave() }}
           >
-            <input type="hidden" name="csrf" value={csrf} />
-            <input type="hidden" name="action" value="leave" />
             {confirmField('confirm-leave-workspace', labels.leaveConfirm)}
             <button type="submit" className={buttonVariants({ variant: 'destructive', className: 'min-h-11 self-start' })} disabled={busy !== null}>
               {busy === 'leave' ? labels.working : labels.leave}

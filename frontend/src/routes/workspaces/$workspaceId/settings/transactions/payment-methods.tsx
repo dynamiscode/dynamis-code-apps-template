@@ -1,12 +1,12 @@
 import { Alert } from '../../../../../components/ui/alert'
-import { applyProblem, busyFormOptions, CsrfHidden, useAppForm, FIELD_CLASS } from '../../../../../lib/app-form'
+import { applyProblem, busyFormOptions, useAppForm, FIELD_CLASS } from '../../../../../lib/app-form'
 import { parseRouteId } from '../../../../../lib/route-id'
 import { useSelector } from '@tanstack/react-form'
 import { useEffect, useRef, useState } from 'react'
-import { Link, createFileRoute } from '@tanstack/react-router'
+import { createFileRoute } from '@tanstack/react-router'
 import { RoutePending, InvalidIdScreen } from '../../../../../lib/route-boundaries'
 import { goToLogin, throwSignedOut } from '../../../../../lib/auth-redirects'
-import { createLabels, withCommonLabels, type Locale, useLabels } from '../../../../../lib/locale'
+import { withCommonLabels, type Locale, useLabels } from '../../../../../lib/locale'
 import { useSuspenseQuery, useQueryClient } from '@tanstack/react-query'
 import {
   checkWorkspacePaymentMethod,
@@ -17,7 +17,6 @@ import {
 import {headingSectionClass, pageStackClass} from '../../../../../lib/table-classes'
 import { PageHeader } from '../../../../../components/PageHeader'
 import { panelVariants } from '../../../../../components/ui/panel'
-import { handlePaymentMethodForm } from '../../../../../server/payment-methods-form'
 import type { WorkspacePaymentMethod } from '../../../../../server/private-ui-types'
 import { HubTabs } from '../../../../../components/HubTabs'
 
@@ -65,7 +64,6 @@ const LABELS = withCommonLabels({
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/transactions/payment-methods')({
   head: () => ({ meta: [{ title: 'Payment methods' }] }),
-  server: { handlers: { POST: ({ request, params }) => handlePaymentMethodForm(request, params.workspaceId) } },
   loader: async ({ params, context }) => {
     const workspaceId = parseRouteId(params.workspaceId)
     const returnTo = `/workspaces/${encodeURIComponent(params.workspaceId)}/settings/transactions/payment-methods`
@@ -234,9 +232,7 @@ function WorkspacePaymentMethodsContent({ workspaceIdNum, loaderData }: { worksp
         <section aria-labelledby="payment-method-create-title" className={panelVariants({ className: 'p-0' })}>
           <div className="flex flex-col gap-2 p-6 sm:p-8">
             <h2 id="payment-method-create-title" className={headingSectionClass}>{labels.add}</h2>
-            <form method="post" className="mt-4 flex flex-col gap-4" noValidate aria-busy={savingCreate} onSubmit={(event) => { event.preventDefault(); void createForm.handleSubmit() }}><createForm.AppForm>
-              <CsrfHidden token={csrf} />
-              <input type="hidden" name="action" value="create" />
+            <form className="mt-4 flex flex-col gap-4" noValidate aria-busy={savingCreate} onSubmit={(event) => { event.preventDefault(); void createForm.handleSubmit() }}><createForm.AppForm>
               <div>
                 <createForm.AppField
                   name="name"
@@ -352,14 +348,11 @@ function PaymentMethodEditForm({
   const saving = useSelector(form.store, (state) => state.isSubmitting)
   return (
     <form
-      method="post"
       className="mt-4 flex flex-col gap-4"
       noValidate
       aria-busy={saving}
       onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}
     ><form.AppForm>
-      <CsrfHidden token={csrf} />
-      <input type="hidden" name="action" value="save" />
       <input type="hidden" name="id" value={method.id} />
       <div>
         <form.AppField

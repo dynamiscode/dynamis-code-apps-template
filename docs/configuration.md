@@ -185,6 +185,16 @@ its own column. Both must be set before they can be saved, and neither is shown
 again. Account email (verification and password reset) always uses only the
 instance provider.
 
+The same Resend settings page shows the workspace's delivery webhook URL and
+accepts Resend's webhook signing secret (`whsec_...`). The secret is sealed with
+`ENCRYPTION_KEY`, never shown again, and a blank value keeps the stored secret
+for the same provider. Add the shown URL in Resend for `email.sent`,
+`email.delivered`, `email.bounced`, and `email.failed` events. The public
+frontend forwards `/webhooks/resend/*` to the private Go service without
+changing the raw body or `Svix-*` signature headers; endpoint tokens are
+redacted from Go request logs. Keep the callback token out of reverse-proxy
+and observability logs.
+
 Cloudflare Email Sending requires `APP_PUBLIC_URL`, `CLOUDFLARE_EMAIL_ACCOUNT_ID`,
 `CLOUDFLARE_EMAIL_API_TOKEN`, and `CLOUDFLARE_EMAIL_FROM`. The sender domain
 must be verified in Cloudflare before any message is delivered. Delivery calls
@@ -249,6 +259,40 @@ origin appears in `MCP_ALLOWED_ORIGINS`. Non-browser clients omit `Origin`.
 `WWW-Authenticate` hints described in [MCP](mcp.md#protected-resource-discovery).
 It does not accept OAuth access tokens; bearer API tokens remain the only
 `/mcp` credentials.
+
+## Frontend public ingress and public limits
+
+The TanStack frontend is the sole public application entry for a VPS
+installation. It proxies `/api/v1/*`, provider webhooks, `/mcp`, `/.well-known/*`,
+and `/oauth/token`, `/oauth/register`, and `/oauth/revoke` to the private Go
+service while preserving method, body, signatures, exact `Origin`, and
+required protocol headers. It strips untrusted forwarding headers, browser
+cookies, and webhook browser credentials, and derives the public source from
+the peer connection. Go must listen on loopback or private networking and
+`/_internal/ui/v1` must remain unreachable from the public entry.
+
+Public limits require a dedicated server secret and use a keyed hash of the
+verified source, route, and target scope. Per-source, per-target, and global
+ceilings return a generic throttling response. Limiter storage failure rejects
+the public operation. No raw source address, token, or query string is logged.
+
+| Variable | Type | Default | Required | Secret |
+|---|---|---|---|---|
+| `PUBLIC_LIMIT_HMAC_SECRET` | non-empty string | none | Every frontend deployment | Yes |
+| `PUBLIC_LIMIT_STORAGE` | `memory` or `database` | `memory` | No | No |
+| `PUBLIC_LIMIT_PER_SOURCE_PER_MINUTE` | positive integer | `60` | No | No |
+| `PUBLIC_LIMIT_PER_TARGET_PER_MINUTE` | positive integer | `20` | No | No |
+| `PUBLIC_LIMIT_GLOBAL_PER_MINUTE` | positive integer | `600` | No | No |
+| `NITRO_SSL_CERT` | mounted certificate path or PEM | none | HTTPS only | Yes |
+| `NITRO_SSL_KEY` | mounted private-key path or PEM | none | HTTPS only | Yes |
+
+Use `PUBLIC_LIMIT_STORAGE=database` for multi-instance frontends backed by
+PostgreSQL. It calls the private `POST /_internal/ui/v1/public/limits/consume`
+endpoint with the shared service credential over private networking. Memory
+storage is bounded and supported for one frontend instance only; SQLite
+deployments remain single-instance. Plain public HTTP is the default accepted
+VPS exposure; `NITRO_SSL_CERT` and `NITRO_SSL_KEY` make the frontend terminate
+HTTPS directly. `PUBLIC_ORIGIN` must use the exact public scheme and origin.
 
 OTLP exporter authentication headers use the standard
 `OTEL_EXPORTER_OTLP_HEADERS` deployment secret. The endpoint is a base URL;

@@ -1,15 +1,8 @@
 import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
 import { deleteCookie, getCookies, setCookie } from '@tanstack/react-start/server'
-import type {
-  MutationOutcome,
-  OwnershipMutationResult,
-  PostSelectView,
-  OwnershipOIDCBeginResult,
-  Problem,
-  WorkspaceOwnershipContext,
-} from './private-ui-types'
-import { fetchAuthed, loadPrivateGet, privateMutation, privateUIFetch, publicOrigin, csrfCookieName, oidcBrowserCookieName, oidcFlowCookieName, oidcNonceCookieName, oidcReturnCookieName, oidcStateCookieName, oidcVerifierCookieName, ownershipReauthCookieName, secureCookies, sessionCookieName } from './private-ui'
+import { MutationOutcome, OwnershipMutationResult, PostSelectView, OwnershipOIDCBeginResult, WorkspaceOwnershipContext } from './private-ui-types'
+import { fetchAuthed, loadPrivateGet, privateMutation, privateUIFetch, oidcBrowserCookieName, oidcFlowCookieName, oidcNonceCookieName, oidcReturnCookieName, oidcStateCookieName, oidcVerifierCookieName, ownershipReauthCookieName, secureCookies } from './private-ui'
 import type { PrivateUIContext } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
@@ -166,40 +159,3 @@ const startOwnershipOIDC = createServerOnlyFn(async (context: PrivateUIContext, 
 export const beginOwnershipOIDC = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: OIDCInput) => input)
   .handler(async ({ data, context }) => startOwnershipOIDC(context, data))
-
-export const handleOwnershipForm = createServerOnlyFn(async (request: Request, workspaceId: number): Promise<Response> => {
-  const base = `/workspaces/${workspaceId}/settings/ownership`
-  const cookies = getCookies()
-  const headers = { 'Cache-Control': 'private, no-store' }
-  if (!publicOrigin || request.headers.get('origin') !== publicOrigin) return new Response('Forbidden', { status: 403, headers })
-  if (!cookies[sessionCookieName]) return new Response(null, { status: 303, headers: { ...headers, Location: `/login?return_to=${encodeURIComponent(base)}` } })
-  let form: FormData
-  try { form = await request.formData() } catch { return new Response('Invalid form', { status: 400, headers }) }
-  const value = (name: string) => { const entry = form.get(name); return typeof entry === 'string' ? entry : '' }
-  const csrf = value('csrf')
-  if (!Number.isSafeInteger(workspaceId) || workspaceId <= 0 || !csrf || csrf !== cookies[csrfCookieName]) return new Response('Forbidden', { status: 403, headers })
-  const action = value('action')
-  const memberId = Number(value('memberId'))
-  const returnTo = `${base}${action === 'leave' ? '?leave=1' : action === 'propose' && memberId > 0 ? `?memberId=${memberId}` : ''}`
-  const redirectTo = (location: string) => new Response(null, { status: 303, headers: { ...headers, Location: location } })
-  if (value('reauth') === 'propose' || value('reauth') === 'accept') {
-    const result = await startOwnershipOIDC(
-      { session: cookies[sessionCookieName], origin: request.headers.get('origin') ?? undefined, requestId: request.headers.get('x-request-id') ?? undefined },
-      { workspaceId, csrf, operation: value('reauth') === 'propose' ? 'propose' : 'accept', memberId },
-    )
-    return redirectTo(result.outcome === 'redirect' ? result.authorizeUrl : `${base}?reauth=failed`)
-  }
-  if (action !== 'propose' && action !== 'accept' && action !== 'cancel' && action !== 'leave') return new Response('Invalid form', { status: 400, headers })
-  const input = { workspaceId, csrf, confirm: value('confirm') === 'yes', password: value('password') }
-  const result = await ownershipPost(
-    { session: cookies[sessionCookieName], origin: request.headers.get('origin') ?? undefined, requestId: request.headers.get('x-request-id') ?? undefined },
-    cookies[ownershipReauthCookieName],
-    `${basePath(workspaceId)}/${action}`, csrf, mutationBody(input, action === 'propose' ? { memberId } : {}),
-  )
-  if (result.status === 401) return redirectTo(`/login?return_to=${encodeURIComponent(returnTo)}`)
-  if (!result.result) return redirectTo(`${returnTo}${returnTo.includes('?') ? '&' : '?'}error=${encodeURIComponent(result.problem?.code ?? 'failed')}`)
-  if (action === 'accept') return redirectTo('/?ownership=accepted')
-  if (action === 'leave') return redirectTo('/?membership=left')
-  if (action === 'cancel') return redirectTo(`${base}?cancelled=1`)
-  return redirectTo(`${base}${result.result.notificationFailed ? '?notificationFailed=1' : ''}`)
-})

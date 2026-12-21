@@ -5,12 +5,15 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
 
+	"{{.Module}}/internal/clients"
 	"{{.Module}}/internal/currency"
 	"{{.Module}}/internal/identity"
+	"{{.Module}}/internal/jobs"
 	"{{.Module}}/internal/platform/id"
 	"{{.Module}}/internal/transactions"
 )
@@ -53,24 +56,27 @@ type Account struct {
 }
 
 type Movement struct {
-	ID                 MovementID               `json:"id"`
-	AccountID          AccountID                `json:"accountId"`
-	AmountMinor        int64                    `json:"amountMinor,string"`
-	EffectiveOn        string                   `json:"effectiveOn"`
-	SourceType         string                   `json:"sourceType"`
-	SourceID           string                   `json:"sourceId"`
-	CreatedBy          identity.UserID          `json:"createdBy"`
-	CreatedAt          string                   `json:"createdAt"`
-	TransactionID      transactions.EntryID     `json:"transactionId,omitempty"`
-	Description        string                   `json:"description,omitempty"`
-	CategoryID         *transactions.CategoryID `json:"categoryId,omitempty"`
-	Category           string                   `json:"category,omitempty"`
-	Corrected          bool                     `json:"corrected"`
-	Reason             string                   `json:"reason,omitempty"`
-	OriginalMovementID MovementID               `json:"originalMovementId,omitempty"`
-	TransferID MovementID `json:"transferId,omitempty"`
-	CounterpartAccountID AccountID `json:"counterpartAccountId,omitempty"`
-	CounterpartMovementID MovementID `json:"counterpartMovementId,omitempty"`
+	ID                    MovementID               `json:"id"`
+	AccountID             AccountID                `json:"accountId"`
+	AmountMinor           int64                    `json:"amountMinor,string"`
+	EffectiveOn           string                   `json:"effectiveOn"`
+	SourceType            string                   `json:"sourceType"`
+	SourceID              string                   `json:"sourceId"`
+	CreatedBy             identity.UserID          `json:"createdBy"`
+	CreatedAt             string                   `json:"createdAt"`
+	TransactionID         transactions.EntryID     `json:"transactionId,omitempty"`
+	Description           string                   `json:"description,omitempty"`
+	Counterparty          string                   `json:"counterparty,omitempty"`
+	Reference             string                   `json:"reference,omitempty"`
+	CategoryID            *transactions.CategoryID `json:"categoryId,omitempty"`
+	Category              string                   `json:"category,omitempty"`
+	Corrected             bool                     `json:"corrected"`
+	Reason                string                   `json:"reason,omitempty"`
+	OriginalMovementID    MovementID               `json:"originalMovementId,omitempty"`
+	TransferID            MovementID               `json:"transferId,omitempty"`
+	SettlementID          *int64                   `json:"settlementId,string,omitempty"`
+	CounterpartAccountID  AccountID                `json:"counterpartAccountId,omitempty"`
+	CounterpartMovementID MovementID               `json:"counterpartMovementId,omitempty"`
 }
 
 func (v Movement) MarshalJSON() ([]byte, error) {
@@ -95,8 +101,11 @@ type CreateInput struct {
 }
 
 type Service struct {
-	db   *sql.DB
-	auth *identity.Service
+	db              *sql.DB
+	auth            *identity.Service
+	reminderQueue   *jobs.Queue
+	reminderClients *clients.Service
+	clock           func() time.Time
 }
 
 func NewService(db *sql.DB, auth *identity.Service) *Service { return &Service{db: db, auth: auth} }
@@ -204,6 +213,9 @@ func (s *Service) create(ctx context.Context, actor identity.Principal, workspac
 		}
 		if readable {
 			if err := s.requireKnownSources(ctx, tx, actor, workspace, int64(existing.ID)); err != nil {
+				return Account{}, err
+			}
+			if err := requireAccountStripeEvidence(ctx, tx, workspace, int64(existing.ID)); err != nil {
 				return Account{}, err
 			}
 			existing, err = scanAccount(tx.QueryRowContext(ctx, `SELECT `+accountFields+` FROM finance_accounts a WHERE a.workspace_id = $1 AND a.id = $2`, workspace, existing.ID, today))
@@ -352,9 +364,28 @@ func workspaceToday(ctx context.Context, tx *sql.Tx, workspace identity.Workspac
 	return time.Now().In(location).Format("2006-01-02"), nil
 }
 
+type accountSourceVisitKey struct{}
+type accountSourceVisit struct {
+	tx        *sql.Tx
+	workspace identity.WorkspaceID
+	accountID int64
+}
+
 func (s *Service) requireKnownSources(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspace identity.WorkspaceID, accountID int64) error {
+	visited, _ := ctx.Value(accountSourceVisitKey{}).(map[accountSourceVisit]bool)
+	if visited[accountSourceVisit{tx, workspace, 0}] || visited[accountSourceVisit{tx, workspace, accountID}] {
+		return nil
+	}
+	visit := func(ctx context.Context, id int64) context.Context {
+		next := make(map[accountSourceVisit]bool, len(visited)+1)
+		for key, value := range visited {
+			next[key] = value
+		}
+		next[accountSourceVisit{tx, workspace, id}] = true
+		return context.WithValue(ctx, accountSourceVisitKey{}, next)
+	}
 	if accountID == 0 {
-		return s.requireAccountSources(ctx, tx, actor, workspace, 0)
+		return s.requireAccountSources(visit(ctx, 0), tx, actor, workspace, 0)
 	}
 	rows, err := tx.QueryContext(ctx, `WITH RECURSIVE related(id) AS (
 		SELECT CAST($2 AS BIGINT)
@@ -383,7 +414,10 @@ func (s *Service) requireKnownSources(ctx context.Context, tx *sql.Tx, actor ide
 		return err
 	}
 	for _, id := range accounts {
-		if err := s.requireAccountSources(ctx, tx, actor, workspace, id); err != nil {
+		if visited[accountSourceVisit{tx, workspace, id}] {
+			continue
+		}
+		if err := s.requireAccountSources(visit(ctx, id), tx, actor, workspace, id); err != nil {
 			return err
 		}
 	}
@@ -423,6 +457,14 @@ func (s *Service) requireAccountSources(ctx context.Context, tx *sql.Tx, actor i
 				SELECT 1 FROM finance_payable_payments orig JOIN transactions_entry_corrections c ON c.workspace_id=orig.workspace_id AND c.entry_id=orig.transaction_id
 				WHERE orig.workspace_id=p.workspace_id AND orig.id=p.correction_of AND orig.payable_id=p.payable_id AND orig.account_id=p.account_id AND orig.transaction_id=p.transaction_id AND orig.amount_minor=p.amount_minor AND l.source_id=CAST(orig.id AS TEXT) AND c.effective_on=p.effective_on AND m.effective_on=p.effective_on AND p.effective_on>=orig.effective_on
 			)))
+		)) OR (m.source_type='card_payment' AND EXISTS (
+			SELECT 1 FROM finance_card_payments p
+			JOIN finance_cards c ON c.workspace_id=p.workspace_id AND c.id=p.card_id
+			JOIN finance_accounts a ON a.workspace_id=p.workspace_id AND a.id=p.account_id
+			WHERE p.workspace_id=m.workspace_id AND CAST(p.id AS TEXT)=m.source_id AND p.account_id=m.account_id
+			AND p.amount_minor>0 AND m.amount_minor=-p.amount_minor AND p.currency=a.currency AND p.currency=c.currency
+			AND p.effective_on=m.effective_on AND p.created_by=m.created_by AND p.created_at=m.created_at
+			AND p.operation_key=m.operation_key
 		)) OR (m.source_type IN ('principal', 'principal_correction') AND EXISTS (
 			SELECT 1 FROM finance_principal_movements p
 			JOIN finance_accounts a ON a.workspace_id=p.workspace_id AND a.id=p.account_id
@@ -436,6 +478,29 @@ func (s *Service) requireAccountSources(ctx context.Context, tx *sql.Tx, actor i
 					AND original.account_id=p.account_id AND original.correction_of IS NULL
 					AND original.amount_minor=-p.amount_minor AND p.effective_on>=original.effective_on
 				)))
+		)) OR (m.source_type='provider_settlement' AND EXISTS (
+			SELECT 1 FROM finance_provider_settlements s
+			JOIN finance_accounts a ON a.workspace_id=s.workspace_id AND a.id=s.account_id
+			WHERE s.workspace_id=m.workspace_id AND s.account_id=m.account_id AND s.movement_id=m.id
+			AND CAST(s.id AS TEXT)=m.source_id AND s.net_minor=m.amount_minor AND s.net_minor>0
+			AND s.currency=a.currency AND s.settled_on=m.effective_on AND s.created_by=m.created_by AND s.created_at=m.created_at
+			AND s.net_minor=s.gross_minor-s.fee_minor+s.adjustment_minor
+			AND s.gross_minor=(SELECT COALESCE(SUM(c.amount_minor),0) FROM finance_provider_collections c WHERE c.workspace_id=s.workspace_id AND c.settlement_id=s.id)
+				-(SELECT COALESCE(SUM(f.amount_minor),0) FROM finance_provider_refunds f JOIN finance_provider_collections c ON c.workspace_id=f.workspace_id AND c.id=f.collection_id WHERE c.workspace_id=s.workspace_id AND c.settlement_id=s.id AND f.account_id IS NULL)
+			AND EXISTS (SELECT 1 FROM finance_provider_collections c WHERE c.workspace_id=s.workspace_id AND c.settlement_id=s.id)
+			AND NOT EXISTS (SELECT 1 FROM finance_provider_collections c WHERE c.workspace_id=s.workspace_id AND c.settlement_id=s.id AND (c.currency<>s.currency OR c.collected_on>s.settled_on))
+			AND s.fee_minor=(SELECT COALESCE(SUM(l.amount_minor),0) FROM finance_provider_settlement_lines l WHERE l.workspace_id=s.workspace_id AND l.settlement_id=s.id AND l.kind='fee')
+			AND s.adjustment_minor=(SELECT COALESCE(SUM(l.amount_minor),0) FROM finance_provider_settlement_lines l WHERE l.workspace_id=s.workspace_id AND l.settlement_id=s.id AND l.kind='adjustment')
+			AND NOT EXISTS (SELECT 1 FROM finance_provider_settlement_lines l WHERE l.workspace_id=s.workspace_id AND l.settlement_id=s.id AND (l.kind NOT IN ('fee','adjustment') OR l.reference='' OR (l.kind='fee' AND (l.amount_minor<=0 OR l.category_id IS NULL OR l.classification NOT IN ('fixed','variable') OR NOT EXISTS (SELECT 1 FROM transactions_expense_categories ec WHERE ec.workspace_id=l.workspace_id AND ec.id=l.category_id))) OR (l.kind='adjustment' AND (l.amount_minor=0 OR l.category=''))))
+		)) OR (m.source_type='provider_refund' AND EXISTS (
+			SELECT 1 FROM finance_provider_refunds f
+			JOIN finance_provider_collections c ON c.workspace_id=f.workspace_id AND c.id=f.collection_id
+			JOIN finance_provider_settlements s ON s.workspace_id=c.workspace_id AND s.id=c.settlement_id
+			JOIN finance_accounts a ON a.workspace_id=f.workspace_id AND a.id=f.account_id
+			WHERE f.workspace_id=m.workspace_id AND f.account_id=m.account_id AND f.movement_id=m.id
+			AND CAST(f.id AS TEXT)=m.source_id AND f.amount_minor=-m.amount_minor AND f.amount_minor>0
+			AND f.currency=c.currency AND f.currency=a.currency AND f.effective_on=m.effective_on
+			AND f.effective_on>=s.settled_on AND f.created_by=m.created_by AND f.created_at=m.created_at
 		)) OR (m.source_type IN ('direct', 'direct_correction') AND EXISTS (
 			SELECT 1 FROM finance_direct_movements d
 			JOIN transactions_entries e ON e.workspace_id = d.workspace_id AND e.id = d.transaction_id
@@ -460,6 +525,45 @@ func (s *Service) requireAccountSources(ctx context.Context, tx *sql.Tx, actor i
 	}
 	if unknown {
 		return identity.ErrForbidden
+	}
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM finance_card_payments p WHERE p.workspace_id=$1 AND ($2=0 OR p.account_id=$2) AND NOT EXISTS(SELECT 1 FROM finance_account_movements m WHERE m.workspace_id=p.workspace_id AND m.account_id=p.account_id AND m.source_type='card_payment' AND m.source_id=CAST(p.id AS TEXT) AND m.amount_minor=-p.amount_minor AND m.effective_on=p.effective_on AND m.created_by=p.created_by AND m.created_at=p.created_at AND m.operation_key=p.operation_key))`, workspace, accountID).Scan(&unknown); err != nil {
+		return err
+	}
+	if unknown {
+		return identity.ErrForbidden
+	}
+	cardRows, err := tx.QueryContext(ctx, `SELECT DISTINCT p.card_id FROM finance_card_payments p WHERE p.workspace_id=$1 AND ($2=0 OR p.account_id=$2)`, workspace, accountID)
+	if err != nil {
+		return err
+	}
+	var cardIDs []int64
+	for cardRows.Next() {
+		var id int64
+		if err := cardRows.Scan(&id); err != nil {
+			cardRows.Close()
+			return err
+		}
+		cardIDs = append(cardIDs, id)
+	}
+	err = cardRows.Err()
+	if closeErr := cardRows.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return err
+	}
+	if len(cardIDs) > 0 {
+		if err := s.authorize(ctx, tx, actor, workspace, "finance_accounts:read"); err != nil {
+			return err
+		}
+		for _, id := range cardIDs {
+			if err := s.cardPurchaseReadAccess(ctx, tx, actor, workspace, id); err != nil {
+				return err
+			}
+			if err := s.cardPayableLiabilityAccess(ctx, tx, actor, workspace, id); err != nil {
+				return err
+			}
+		}
 	}
 	linkedRows, err := tx.QueryContext(ctx, `SELECT m.id FROM finance_account_movements m WHERE m.workspace_id=$1 AND ($2=0 OR m.account_id=$2) AND (EXISTS (SELECT 1 FROM finance_debts d WHERE d.workspace_id=m.workspace_id AND d.loan_movement_id=m.id) OR EXISTS (SELECT 1 FROM finance_debt_repayments r WHERE r.workspace_id=m.workspace_id AND r.movement_id=m.id)) ORDER BY m.id`, workspace, accountID)
 	if err != nil {
@@ -519,8 +623,38 @@ func (s *Service) requireAccountSources(ctx context.Context, tx *sql.Tx, actor i
 	if unknown {
 		return identity.ErrForbidden
 	}
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (
+		SELECT 1 FROM finance_provider_settlements s
+		JOIN finance_provider_collections c ON c.workspace_id=s.workspace_id AND c.settlement_id=s.id
+		LEFT JOIN finance_receivables r ON r.workspace_id=c.workspace_id AND r.id=c.receivable_id
+		WHERE s.workspace_id=$1 AND ($7=0 OR s.account_id=$7)
+		AND (r.id IS NULL OR NOT (`+receivableVisible+`))
+	)`, args...).Scan(&unknown); err != nil {
+		return err
+	}
+	if unknown {
+		return identity.ErrForbidden
+	}
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (
+		SELECT 1 FROM finance_provider_refunds f
+		JOIN finance_provider_collections original ON original.workspace_id=f.workspace_id AND original.id=f.collection_id
+		JOIN finance_provider_collections c ON c.workspace_id=original.workspace_id AND c.settlement_id=original.settlement_id
+		LEFT JOIN finance_receivables r ON r.workspace_id=c.workspace_id AND r.id=c.receivable_id
+		WHERE f.workspace_id=$1 AND ($7=0 OR f.account_id=$7) AND f.account_id IS NOT NULL
+		AND (r.id IS NULL OR NOT (`+receivableVisible+`))
+	)`, args...).Scan(&unknown); err != nil {
+		return err
+	}
+	if unknown {
+		return identity.ErrForbidden
+	}
 	rows, err := tx.QueryContext(ctx, `SELECT e.created_by, e.category_id FROM finance_account_movements m JOIN finance_direct_movements d ON d.workspace_id = m.workspace_id AND d.movement_id = m.id JOIN transactions_entries e ON e.workspace_id = d.workspace_id AND e.id = d.transaction_id WHERE m.workspace_id = $1 AND ($2 = 0 OR m.account_id = $2) AND m.source_type IN ('direct','direct_correction')
-		UNION ALL SELECT e.created_by, e.category_id FROM finance_account_movements m JOIN finance_payable_payments p ON p.workspace_id=m.workspace_id AND p.movement_id=m.id JOIN transactions_entries e ON e.workspace_id=p.workspace_id AND e.id=p.transaction_id WHERE m.workspace_id=$1 AND ($2=0 OR m.account_id=$2) AND m.source_type IN ('payable_payment','payable_payment_correction')`, workspace, accountID)
+		UNION ALL SELECT e.created_by, e.category_id FROM finance_account_movements m JOIN finance_payable_payments p ON p.workspace_id=m.workspace_id AND p.movement_id=m.id JOIN transactions_entries e ON e.workspace_id=p.workspace_id AND e.id=p.transaction_id WHERE m.workspace_id=$1 AND ($2=0 OR m.account_id=$2) AND m.source_type IN ('payable_payment','payable_payment_correction')
+		UNION ALL SELECT c.created_by, NULL FROM finance_provider_collections c JOIN finance_provider_settlements s ON s.workspace_id=c.workspace_id AND s.id=c.settlement_id WHERE s.workspace_id=$1 AND ($2=0 OR s.account_id=$2)
+		UNION ALL SELECT s.created_by, NULL FROM finance_provider_settlements s WHERE s.workspace_id=$1 AND ($2=0 OR s.account_id=$2)
+		UNION ALL SELECT f.created_by, NULL FROM finance_provider_refunds f WHERE f.workspace_id=$1 AND ($2=0 OR f.account_id=$2) AND f.account_id IS NOT NULL
+		UNION ALL SELECT c.created_by, NULL FROM finance_provider_refunds f JOIN finance_provider_collections original ON original.workspace_id=f.workspace_id AND original.id=f.collection_id JOIN finance_provider_collections c ON c.workspace_id=original.workspace_id AND c.settlement_id=original.settlement_id WHERE f.workspace_id=$1 AND ($2=0 OR f.account_id=$2) AND f.account_id IS NOT NULL
+		UNION ALL SELECT s.created_by, NULL FROM finance_provider_refunds f JOIN finance_provider_collections c ON c.workspace_id=f.workspace_id AND c.id=f.collection_id JOIN finance_provider_settlements s ON s.workspace_id=c.workspace_id AND s.id=c.settlement_id WHERE f.workspace_id=$1 AND ($2=0 OR f.account_id=$2) AND f.account_id IS NOT NULL`, workspace, accountID)
 	if err != nil {
 		return err
 	}
@@ -569,8 +703,63 @@ func (s *Service) requireAccountSources(ctx context.Context, tx *sql.Tx, actor i
 			}
 		}
 	}
+	var providerFee bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM finance_provider_settlement_lines l JOIN finance_provider_settlements s ON s.workspace_id=l.workspace_id AND s.id=l.settlement_id WHERE s.workspace_id=$1 AND ($2=0 OR s.account_id=$2 OR EXISTS (SELECT 1 FROM finance_provider_collections c JOIN finance_provider_refunds f ON f.workspace_id=c.workspace_id AND f.collection_id=c.id WHERE c.workspace_id=s.workspace_id AND c.settlement_id=s.id AND f.account_id=$2)) AND l.kind='fee')`, workspace, accountID).Scan(&providerFee); err != nil {
+		return err
+	}
+	category = category || providerFee
 	if category {
 		if err := s.authorize(ctx, tx, actor, workspace, "expense_categories:read"); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func requireAccountStripeEvidence(ctx context.Context, tx *sql.Tx, workspace identity.WorkspaceID, accountID int64) error {
+	rows, err := tx.QueryContext(ctx, `WITH RECURSIVE source_accounts(receivable_id,account_id) AS (
+		SELECT a.receivable_id,d.account_id FROM finance_receipt_allocations a
+		JOIN finance_direct_movements d ON d.workspace_id=a.workspace_id AND d.id=a.direct_id WHERE a.workspace_id=$1
+		UNION SELECT c.receivable_id,s.account_id FROM finance_provider_collections c
+		JOIN finance_provider_settlements s ON s.workspace_id=c.workspace_id AND s.id=c.settlement_id WHERE c.workspace_id=$1
+		UNION SELECT c.receivable_id,f.account_id FROM finance_provider_refunds f
+		JOIN finance_provider_collections c ON c.workspace_id=f.workspace_id AND c.id=f.collection_id
+		WHERE c.workspace_id=$1 AND f.account_id IS NOT NULL
+	), related(id) AS (
+		SELECT CAST($2 AS BIGINT)
+		UNION
+		SELECT CASE WHEN edges.source_id=related.id THEN edges.destination_id ELSE edges.source_id END
+		FROM (
+			SELECT source_account_id AS source_id,destination_account_id AS destination_id FROM finance_transfers WHERE workspace_id=$1
+			UNION ALL
+			SELECT a.account_id,b.account_id FROM source_accounts a
+			JOIN source_accounts b ON b.receivable_id=a.receivable_id AND b.account_id<>a.account_id
+		) edges JOIN related ON edges.source_id=related.id OR edges.destination_id=related.id
+	) SELECT DISTINCT c.receivable_id FROM finance_provider_collections c
+	WHERE c.workspace_id=$1 AND ($2=0 OR EXISTS (
+		SELECT 1 FROM source_accounts a WHERE a.receivable_id=c.receivable_id AND a.account_id IN (SELECT id FROM related)
+	))`, workspace, accountID)
+	if err != nil {
+		return err
+	}
+	var ids []ReceivableID
+	for rows.Next() {
+		var id ReceivableID
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return err
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return err
+	}
+	if err := rows.Close(); err != nil {
+		return err
+	}
+	for _, id := range ids {
+		if err := requireStripeCollectionEvidence(ctx, tx, workspace, id); err != nil {
 			return err
 		}
 	}
@@ -590,6 +779,9 @@ func (s *Service) List(ctx context.Context, actor identity.Principal, workspace 
 		return nil, err
 	}
 	if err := s.requireKnownSources(ctx, tx, actor, workspace, 0); err != nil {
+		return nil, err
+	}
+	if err := requireAccountStripeEvidence(ctx, tx, workspace, 0); err != nil {
 		return nil, err
 	}
 	today, err := workspaceToday(ctx, tx, workspace)
@@ -634,6 +826,9 @@ func (s *Service) Get(ctx context.Context, actor identity.Principal, workspace i
 	if err := s.requireKnownSources(ctx, tx, actor, workspace, int64(id)); err != nil {
 		return Account{}, nil, err
 	}
+	if err := requireAccountStripeEvidence(ctx, tx, workspace, int64(id)); err != nil {
+		return Account{}, nil, err
+	}
 	today, err := workspaceToday(ctx, tx, workspace)
 	if err != nil {
 		return Account{}, nil, err
@@ -645,7 +840,7 @@ func (s *Service) Get(ctx context.Context, actor identity.Principal, workspace i
 	if err != nil {
 		return Account{}, nil, err
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT m.id, m.account_id, m.amount_minor, m.effective_on, m.source_type, m.source_id, m.created_by, m.created_at, COALESCE(e.id,0), COALESCE(e.description,''), e.category_id, COALESCE(NULLIF(d.receipt_category,''), (SELECT NULLIF(original.receipt_category,'') FROM finance_direct_movements original WHERE original.workspace_id=d.workspace_id AND original.id=d.correction_of), c.name, ''), COALESCE(d.reason,p.reason,''), COALESCE((SELECT original.movement_id FROM finance_direct_movements original WHERE original.workspace_id=d.workspace_id AND original.id=d.correction_of),(SELECT original.movement_id FROM finance_principal_movements original WHERE original.workspace_id=p.workspace_id AND original.id=p.correction_of),0), (EXISTS (SELECT 1 FROM finance_direct_movements correction WHERE correction.workspace_id = d.workspace_id AND correction.correction_of = d.id) OR EXISTS (SELECT 1 FROM finance_principal_movements correction WHERE correction.workspace_id=p.workspace_id AND correction.correction_of=p.id)) FROM finance_account_movements m LEFT JOIN finance_direct_movements d ON d.workspace_id = m.workspace_id AND d.movement_id = m.id LEFT JOIN finance_principal_movements p ON p.workspace_id=m.workspace_id AND p.movement_id=m.id LEFT JOIN transactions_entries e ON e.workspace_id = d.workspace_id AND e.id = d.transaction_id LEFT JOIN transactions_expense_categories c ON c.workspace_id = e.workspace_id AND c.id = e.category_id WHERE m.workspace_id = $1 AND m.account_id = $2 ORDER BY m.effective_on, m.id`, workspace, id)
+	rows, err := tx.QueryContext(ctx, `SELECT m.id, m.account_id, m.amount_minor, m.effective_on, m.source_type, m.source_id, m.created_by, m.created_at, COALESCE(e.id,0), COALESCE(e.description,''), COALESCE(d.counterparty,''), COALESCE(NULLIF(d.support_reference,''), (SELECT NULLIF(original.support_reference,'') FROM finance_direct_movements original WHERE original.workspace_id=d.workspace_id AND original.id=d.correction_of), ''), e.category_id, COALESCE(NULLIF(d.receipt_category,''), (SELECT NULLIF(original.receipt_category,'') FROM finance_direct_movements original WHERE original.workspace_id=d.workspace_id AND original.id=d.correction_of), c.name, ''), COALESCE(d.reason,p.reason,''), COALESCE((SELECT original.movement_id FROM finance_direct_movements original WHERE original.workspace_id=d.workspace_id AND original.id=d.correction_of),(SELECT original.movement_id FROM finance_principal_movements original WHERE original.workspace_id=p.workspace_id AND original.id=p.correction_of),0), (EXISTS (SELECT 1 FROM finance_direct_movements correction WHERE correction.workspace_id = d.workspace_id AND correction.correction_of = d.id) OR EXISTS (SELECT 1 FROM finance_principal_movements correction WHERE correction.workspace_id=p.workspace_id AND correction.correction_of=p.id)) FROM finance_account_movements m LEFT JOIN finance_direct_movements d ON d.workspace_id = m.workspace_id AND d.movement_id = m.id LEFT JOIN finance_principal_movements p ON p.workspace_id=m.workspace_id AND p.movement_id=m.id LEFT JOIN transactions_entries e ON e.workspace_id = d.workspace_id AND e.id = d.transaction_id LEFT JOIN transactions_expense_categories c ON c.workspace_id = e.workspace_id AND c.id = e.category_id WHERE m.workspace_id = $1 AND m.account_id = $2 ORDER BY m.effective_on, m.id`, workspace, id)
 	if err != nil {
 		return Account{}, nil, err
 	}
@@ -653,7 +848,7 @@ func (s *Service) Get(ctx context.Context, actor identity.Principal, workspace i
 	for rows.Next() {
 		var m Movement
 		var category sql.NullInt64
-		if err := rows.Scan(&m.ID, &m.AccountID, &m.AmountMinor, &m.EffectiveOn, &m.SourceType, &m.SourceID, &m.CreatedBy, &m.CreatedAt, &m.TransactionID, &m.Description, &category, &m.Category, &m.Reason, &m.OriginalMovementID, &m.Corrected); err != nil {
+		if err := rows.Scan(&m.ID, &m.AccountID, &m.AmountMinor, &m.EffectiveOn, &m.SourceType, &m.SourceID, &m.CreatedBy, &m.CreatedAt, &m.TransactionID, &m.Description, &m.Counterparty, &m.Reference, &category, &m.Category, &m.Reason, &m.OriginalMovementID, &m.Corrected); err != nil {
 			rows.Close()
 			return Account{}, nil, err
 		}
@@ -672,6 +867,13 @@ func (s *Service) Get(ctx context.Context, actor identity.Principal, workspace i
 	}
 	for i := range movements {
 		m := &movements[i]
+		if m.SourceType == "provider_settlement" {
+			settlementID, err := strconv.ParseInt(m.SourceID, 10, 64)
+			if err != nil {
+				return Account{}, nil, err
+			}
+			m.SettlementID = &settlementID
+		}
 		if m.SourceType != "transfer" && m.SourceType != "transfer_correction" {
 			continue
 		}
@@ -679,9 +881,17 @@ func (s *Service) Get(ctx context.Context, actor identity.Principal, workspace i
 		var sourceMovement, destinationMovement MovementID
 		var originalSource, originalDestination MovementID
 		err := tx.QueryRowContext(ctx, `SELECT t.source_account_id,t.source_movement_id,t.destination_movement_id,CASE WHEN t.source_account_id=$3 THEN t.destination_account_id ELSE t.source_account_id END,t.reason,COALESCE(o.source_movement_id,0),COALESCE(o.destination_movement_id,0),EXISTS(SELECT 1 FROM finance_transfers c WHERE c.workspace_id=t.workspace_id AND c.correction_of=t.id) FROM finance_transfers t LEFT JOIN finance_transfers o ON o.workspace_id=t.workspace_id AND o.id=t.correction_of WHERE t.workspace_id=$1 AND CAST(t.id AS TEXT)=$2`, workspace, m.SourceID, id).Scan(&sourceAccount, &sourceMovement, &destinationMovement, &m.CounterpartAccountID, &m.Reason, &originalSource, &originalDestination, &m.Corrected)
-		if err != nil { return Account{}, nil, err }
+		if err != nil {
+			return Account{}, nil, err
+		}
 		m.TransferID = sourceMovement
-		if id == sourceAccount { m.CounterpartMovementID = destinationMovement; m.OriginalMovementID = originalSource } else { m.CounterpartMovementID = sourceMovement; m.OriginalMovementID = originalDestination }
+		if id == sourceAccount {
+			m.CounterpartMovementID = destinationMovement
+			m.OriginalMovementID = originalSource
+		} else {
+			m.CounterpartMovementID = sourceMovement
+			m.OriginalMovementID = originalDestination
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		return Account{}, nil, err

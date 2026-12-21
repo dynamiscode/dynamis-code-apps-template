@@ -7,9 +7,9 @@ import { createFileRoute, Link } from '@tanstack/react-router'
 import { RoutePending } from '../../../../../../../lib/route-boundaries'
 import { parseRouteId } from '../../../../../../../lib/route-id'
 import { DeniedScreen } from '../../../../../../../lib/status-screen'
-import { createLabels, withCommonLabels, useLabels } from '../../../../../../../lib/locale'
+import { withCommonLabels, useLabels } from '../../../../../../../lib/locale'
 import { useSelector } from '@tanstack/react-form'
-import { SelectField, applyProblem, busyFormOptions, CsrfHidden, useAppForm } from '../../../../../../../lib/app-form'
+import { SelectField, applyProblem, busyFormOptions, useAppForm } from '../../../../../../../lib/app-form'
 import type { PresetAction, PresetControls, PresetInvitationPreset } from '../../../../../../../server/private-ui-types'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { presetInvitationOptions, reviewPresetInvitation, sendPresetInvitation, type PresetInvitationView } from '../../../../../../../server/preset-invitations'
@@ -78,8 +78,6 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/managed-
   validateSearch: z.object({
     preset: z.string().min(1).optional().catch(undefined).prefault(undefined),
   }),
-  // Keep the server-only handler out of the client bundle.
-  server: { handlers: { POST: async ({ request, params }) => (await import('../../../../../../../server/preset-invitation-form')).handlePresetInvitationForm(request, params.workspaceId) } },
   head: () => ({ meta: [{ title: 'Send a preset invitation' }] }),
   loader: async ({ params, context }) => {
     const workspaceId = parseRouteId(params.workspaceId)
@@ -356,8 +354,7 @@ function PresetInvitationContent({ routeWorkspaceId }: { routeWorkspaceId: numbe
           </div>
         </section>
       ) : (
-        <form method="post" onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }} noValidate aria-busy={busy} className="flex flex-col gap-6"><form.AppForm>
-          <CsrfHidden token={csrf} />
+        <form onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }} noValidate aria-busy={busy} className="flex flex-col gap-6"><form.AppForm>
           {/* Load sets attachedPresetId; its listener cascades preset controls into grants/limits/features/connection. */}
           <form.AppField
             name="attachedPresetId"

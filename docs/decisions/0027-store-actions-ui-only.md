@@ -1,6 +1,6 @@
 # 0027: TanStack Store actions are UI-only, never a submit path
 
-- Status: accepted (2026-12-11)
+- Status: accepted (2026-12-11); no-JavaScript premise superseded by [0036](0036-javascript-first-interactions.md)
 - Date: 2026-12-11
 - Owners: product and application maintainers
 

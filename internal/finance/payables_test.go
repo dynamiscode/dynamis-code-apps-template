@@ -29,6 +29,122 @@ func TestPayablesSQLite(t *testing.T) {
 	testPayables(t, db, config.SQLite)
 }
 func TestPayablesPostgres(t *testing.T) { testPayables(t, testdb.Postgres(t), config.Postgres) }
+
+func TestPayableCorrectionDatePostgres(t *testing.T) {
+	ctx := context.Background()
+	db := testdb.Postgres(t)
+	auth, err := identity.NewService(db, config.Postgres)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner, err := auth.BootstrapFirstOwner(ctx, identity.BootstrapInput{Email: "payable-dates@example.com", Password: "long-enough-password", WorkspaceName: "Payable dates"}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	actor, err := auth.Authorize(ctx, owner.UserID, owner.WorkspaceID, identity.ResourcesWrite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := NewService(db, auth)
+	supplier, err := s.CreateSupplier(ctx, actor, owner.WorkspaceID, SupplierInput{Name: "Supplier"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	category, err := transactions.NewService(db, auth).ChangeCategory(ctx, actor, owner.WorkspaceID, 0, "Supplies", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bill, err := s.CreatePayable(ctx, actor, owner.WorkspaceID, PayableInput{SupplierID: supplier.ID, Amount: "50.00", Currency: "USD", Locale: "en", EffectiveOn: "2021-01-01", DueOn: "2021-01-31", Reason: "Backdated", CategoryID: category.ID.String(), OperationKey: "date-bill"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	correction := PayableCorrection{Amount: "40.00", Currency: "USD", Locale: "en", EffectiveOn: "2021-01-01", DueOn: "2021-01-31", Reason: "Correction", CategoryID: category.ID.String(), OperationKey: "date-correction", ExpectedRevision: bill.Revision}
+	if _, err = s.CorrectPayable(ctx, actor, owner.WorkspaceID, bill.ID, correction); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("missing date: %v", err)
+	}
+	correction.CorrectionOn = "2020-12-31"
+	if _, err = s.CorrectPayable(ctx, actor, owner.WorkspaceID, bill.ID, correction); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("date before bill: %v", err)
+	}
+	correction.CorrectionOn = "2021-02-01"
+	corrected, err := s.CorrectPayable(ctx, actor, owner.WorkspaceID, bill.ID, correction)
+	if err != nil {
+		t.Fatal(err)
+	}
+	history, err := s.PayableHistory(ctx, actor, owner.WorkspaceID, bill.ID)
+	if err != nil || len(history) != 2 || history[0].CorrectionOn != nil || history[1].CorrectionOn == nil || *history[1].CorrectionOn != correction.CorrectionOn {
+		t.Fatalf("correction history: %+v %v", history, err)
+	}
+	if _, err = db.ExecContext(ctx, `UPDATE finance_payable_revisions SET correction_on=NULL WHERE workspace_id=$1 AND payable_id=$2 AND revision=$3`, owner.WorkspaceID, bill.ID, corrected.Revision); err != nil {
+		t.Fatal(err)
+	}
+	if err = s.ResolvePayableCorrectionDate(ctx, actor, owner.WorkspaceID, bill.ID, corrected.Revision, "2020-12-31", "Source document", "date-resolution"); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("invalid legacy date: %v", err)
+	}
+	if err = s.ResolvePayableCorrectionDate(ctx, actor, owner.WorkspaceID, bill.ID, corrected.Revision, "2021-02-01", "Source document", "date-resolution"); err != nil {
+		t.Fatal(err)
+	}
+	if err = s.ResolvePayableCorrectionDate(ctx, actor, owner.WorkspaceID, bill.ID, corrected.Revision, "2021-02-01", "Source document", "date-resolution"); err != nil {
+		t.Fatalf("resolution replay: %v", err)
+	}
+	history, err = s.PayableHistory(ctx, actor, owner.WorkspaceID, bill.ID)
+	if err != nil || len(history) != 2 || history[0].AmountMinor != 5000 || history[1].CorrectionOn == nil || *history[1].CorrectionOn != "2021-02-01" {
+		t.Fatalf("resolved history: %+v %v", history, err)
+	}
+	var count int
+	var metadata string
+	err = db.QueryRowContext(ctx, `SELECT COUNT(*),MAX(metadata) FROM audit_events WHERE workspace_id=$1 AND actor_user_id=$2 AND event_type='finance.payable.correction_date_resolved'`, owner.WorkspaceID, owner.UserID).Scan(&count, &metadata)
+	if err != nil || count != 1 || !strings.Contains(metadata, "2021-02-01") || !strings.Contains(metadata, "Source document") {
+		t.Fatalf("resolution audit: %d %q %v", count, metadata, err)
+	}
+
+	timelineBill, err := s.CreatePayable(ctx, actor, owner.WorkspaceID, PayableInput{SupplierID: supplier.ID, Amount: "50.00", Currency: "USD", Locale: "en", EffectiveOn: "2021-01-01", DueOn: "2021-01-31", Reason: "Backdated", CategoryID: category.ID.String(), OperationKey: "timeline-bill"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	increase := correction
+	increase.Amount = "100.00"
+	increase.CorrectionOn = "2021-01-15"
+	increase.OperationKey = "timeline-increase"
+	increase.ExpectedRevision = timelineBill.Revision
+	increased, err := s.CorrectPayable(ctx, actor, owner.WorkspaceID, timelineBill.ID, increase)
+	if err != nil {
+		t.Fatal(err)
+	}
+	account, err := s.Create(ctx, actor, owner.WorkspaceID, CreateInput{Name: "Timeline account", Currency: "USD", OpeningAmount: "200.00", Locale: "en", OpeningOn: "2020-01-01", OpeningReference: "Opening", OperationKey: "timeline-account"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	payment := PayablePaymentInput{PayableID: timelineBill.ID, AccountID: account.ID, Amount: "75.00", Currency: "USD", Locale: "en", EffectiveOn: "2021-01-10", CategoryID: category.ID.String(), MethodID: "cash", Reason: "Backdated", OperationKey: "timeline-payment", ExpectedOutstandingMinor: "10000", ExpectedAccountBalanceMinor: "20000", ExpectedAccountRevision: "1"}
+	if _, err = s.PayPayable(ctx, actor, owner.WorkspaceID, payment); !errors.Is(err, ErrConflict) {
+		t.Fatalf("payment exceeds original bill before increase: %v", err)
+	}
+	payment.EffectiveOn = "2021-02-01"
+	paidTimeline, err := s.PayPayable(ctx, actor, owner.WorkspaceID, payment)
+	if err != nil {
+		t.Fatalf("payment after increase: %v", err)
+	}
+	if _, err = db.ExecContext(ctx, `UPDATE finance_payable_revisions SET correction_on='2021-03-01' WHERE workspace_id=$1 AND payable_id=$2 AND revision=$3`, owner.WorkspaceID, timelineBill.ID, increased.Revision); err != nil {
+		t.Fatal(err)
+	}
+	later := increase
+	later.CorrectionOn = "2021-03-02"
+	later.OperationKey = "invalid-timeline-correction"
+	later.ExpectedRevision = paidTimeline.Revision
+	if _, err = s.CorrectPayable(ctx, actor, owner.WorkspaceID, timelineBill.ID, later); !errors.Is(err, ErrConflict) {
+		t.Fatalf("correction with invalid prior timeline: %v", err)
+	}
+	if _, err = db.ExecContext(ctx, `UPDATE finance_payable_revisions SET correction_on=NULL WHERE workspace_id=$1 AND payable_id=$2 AND revision=$3`, owner.WorkspaceID, timelineBill.ID, increased.Revision); err != nil {
+		t.Fatal(err)
+	}
+	if err = s.ResolvePayableCorrectionDate(ctx, actor, owner.WorkspaceID, timelineBill.ID, increased.Revision, "2021-03-01", "Source document", "timeline-resolution"); !errors.Is(err, ErrConflict) {
+		t.Fatalf("resolution makes historical outstanding negative: %v", err)
+	}
+	if err = s.ResolvePayableCorrectionDate(ctx, actor, owner.WorkspaceID, timelineBill.ID, increased.Revision, "2021-01-15", "Source document", "timeline-resolution"); err != nil {
+		t.Fatalf("valid timeline resolution: %v", err)
+	}
+}
+
 func testPayables(t *testing.T, db *sql.DB, driver config.DatabaseDriver) {
 	t.Helper()
 	ctx := context.Background()
@@ -191,7 +307,7 @@ func testPayables(t *testing.T, db *sql.DB, driver config.DatabaseDriver) {
 	if _, err = s.CreatePayable(ctx, reader, owner.WorkspaceID, bill); !errors.Is(err, identity.ErrForbidden) {
 		t.Fatalf("reader created bill: %v", err)
 	}
-	if _, err = s.CorrectPayable(ctx, reader, owner.WorkspaceID, visible.ID, PayableCorrection{Amount: "50.01", Currency: "USD", Locale: "en", EffectiveOn: "2021-01-01", DueOn: "2021-01-31", Reason: "test", OperationKey: "reader-correct", CategoryID: category.ID.String(), ExpectedRevision: 1}); !errors.Is(err, identity.ErrForbidden) {
+	if _, err = s.CorrectPayable(ctx, reader, owner.WorkspaceID, visible.ID, PayableCorrection{Amount: "50.01", Currency: "USD", Locale: "en", EffectiveOn: "2021-01-01", CorrectionOn: "2021-02-01", DueOn: "2021-01-31", Reason: "test", OperationKey: "reader-correct", CategoryID: category.ID.String(), ExpectedRevision: 1}); !errors.Is(err, identity.ErrForbidden) {
 		t.Fatalf("reader corrected bill: %v", err)
 	}
 	if _, _, err = s.GetPayable(ctx, reader, owner.WorkspaceID, created.ID); !errors.Is(err, identity.ErrForbidden) {
@@ -273,6 +389,68 @@ func testPayables(t *testing.T, db *sql.DB, driver config.DatabaseDriver) {
 	over.ExpectedAccountRevision = "6"
 	if _, err = s.PayPayable(ctx, actor, owner.WorkspaceID, over); !errors.Is(err, ErrConflict) {
 		t.Fatalf("future allocation exceeded bill: %v", err)
+	}
+	correctionBill := bill
+	correctionBill.OperationKey = "correction-date-bill"
+	dateBill, err := s.CreatePayable(ctx, actor, owner.WorkspaceID, correctionBill)
+	if err != nil {
+		t.Fatal(err)
+	}
+	billCorrection := PayableCorrection{Amount: "40.00", Currency: "USD", Locale: "en", EffectiveOn: "2021-01-01", DueOn: "2021-01-31", Reason: "Correct amount", OperationKey: "bill-correction-date", CategoryID: category.ID.String(), ExpectedRevision: dateBill.Revision}
+	if _, err = s.CorrectPayable(ctx, actor, owner.WorkspaceID, dateBill.ID, billCorrection); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("missing correction date: %v", err)
+	}
+	billCorrection.CorrectionOn = "2020-12-31"
+	if _, err = s.CorrectPayable(ctx, actor, owner.WorkspaceID, dateBill.ID, billCorrection); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("correction before bill: %v", err)
+	}
+	billCorrection.CorrectionOn = "2021-02-01"
+	changed, err := s.CorrectPayable(ctx, actor, owner.WorkspaceID, dateBill.ID, billCorrection)
+	if err != nil || changed.AmountMinor != 4000 {
+		t.Fatalf("dated correction: %+v %v", changed, err)
+	}
+	revisions, err := s.PayableHistory(ctx, actor, owner.WorkspaceID, dateBill.ID)
+	if err != nil || len(revisions) != 2 || revisions[0].CorrectionOn != nil || revisions[1].CorrectionOn == nil || *revisions[1].CorrectionOn != "2021-02-01" || revisions[0].AmountMinor != 5001 {
+		t.Fatalf("revision history: %+v %v", revisions, err)
+	}
+	if _, err = db.ExecContext(ctx, `UPDATE finance_payable_revisions SET correction_on=NULL WHERE workspace_id=$1 AND payable_id=$2 AND revision=$3`, owner.WorkspaceID, dateBill.ID, changed.Revision); err != nil {
+		t.Fatal(err)
+	}
+	nextCorrection := billCorrection
+	nextCorrection.OperationKey = "unresolved-next-correction"
+	nextCorrection.ExpectedRevision = changed.Revision
+	if _, err = s.CorrectPayable(ctx, actor, owner.WorkspaceID, dateBill.ID, nextCorrection); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("correction with unresolved history: %v", err)
+	}
+	if err = s.ResolvePayableCorrectionDate(ctx, actor, owner.WorkspaceID+999999, dateBill.ID, changed.Revision, "2021-02-01", "Original document", "cross-workspace-resolution"); err == nil {
+		t.Fatal("cross-workspace date resolution succeeded")
+	}
+	if err = s.ResolvePayableCorrectionDate(ctx, reader, owner.WorkspaceID, dateBill.ID, changed.Revision, "2021-02-01", "Original document", "reader-resolution"); !errors.Is(err, identity.ErrForbidden) {
+		t.Fatalf("reader resolved date: %v", err)
+	}
+	if err = s.ResolvePayableCorrectionDate(ctx, actor, owner.WorkspaceID, dateBill.ID, changed.Revision, "2020-12-31", "Original document", "resolution"); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("invalid resolution date: %v", err)
+	}
+	if err = s.ResolvePayableCorrectionDate(ctx, actor, owner.WorkspaceID, dateBill.ID, changed.Revision, "2021-02-01", "Original document", "resolution"); err != nil {
+		t.Fatalf("resolve date: %v", err)
+	}
+	if err = s.ResolvePayableCorrectionDate(ctx, actor, owner.WorkspaceID, dateBill.ID, changed.Revision, "2021-02-01", "Original document", "resolution"); err != nil {
+		t.Fatalf("resolution retry: %v", err)
+	}
+	if err = s.ResolvePayableCorrectionDate(ctx, actor, owner.WorkspaceID, dateBill.ID, changed.Revision, "2021-02-02", "Other date", "other-resolution"); !errors.Is(err, ErrConflict) {
+		t.Fatalf("resolved date changed: %v", err)
+	}
+	var auditMetadata string
+	var auditCount int
+	if err = db.QueryRowContext(ctx, `SELECT COUNT(*) FROM audit_events WHERE workspace_id=$1 AND actor_user_id=$2 AND event_type='finance.payable.correction_date_resolved'`, owner.WorkspaceID, owner.UserID).Scan(&auditCount); err != nil || auditCount != 1 {
+		t.Fatalf("resolution audit count: %d %v", auditCount, err)
+	}
+	if err = db.QueryRowContext(ctx, `SELECT metadata FROM audit_events WHERE workspace_id=$1 AND event_type='finance.payable.correction_date_resolved'`, owner.WorkspaceID).Scan(&auditMetadata); err != nil || !strings.Contains(auditMetadata, "Original document") || !strings.Contains(auditMetadata, "2021-02-01") {
+		t.Fatalf("resolution audit: %q %v", auditMetadata, err)
+	}
+	revisions, err = s.PayableHistory(ctx, actor, owner.WorkspaceID, dateBill.ID)
+	if err != nil || revisions[0].AmountMinor != 5001 || revisions[1].CorrectionOn == nil || *revisions[1].CorrectionOn != "2021-02-01" {
+		t.Fatalf("resolved history: %+v %v", revisions, err)
 	}
 	large := bill
 	large.Amount = "90071992547409.93"

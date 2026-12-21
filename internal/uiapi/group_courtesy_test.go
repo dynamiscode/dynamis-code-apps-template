@@ -123,6 +123,22 @@ func testGroupCourtesyHTTPJourney(t *testing.T, f schedulingFixture, driver conf
 	if err := json.Unmarshal(reserved.Body.Bytes(), &reservation); err != nil || reservation.CourtesyState != "held" {
 		t.Fatalf("reservation = %+v, %v", reservation, err)
 	}
+	codePath := fmt.Sprintf("%s/%s/check-in-code", reservePath, reservation.ID)
+	if rec := f.request(http.MethodPost, codePath, `{}`, customerSession.Secret, ""); rec.Code != http.StatusForbidden {
+		t.Fatalf("check-in issuance without CSRF = %d", rec.Code)
+	}
+	issued := f.request(http.MethodPost, codePath, `{}`, customerSession.Secret, customerSession.CSRFSecret)
+	var checkin struct {
+		Code string `json:"code"`
+	}
+	if issued.Code != http.StatusOK || issued.Header().Get("Cache-Control") != "private, no-store" || json.Unmarshal(issued.Body.Bytes(), &checkin) != nil || checkin.Code == "" {
+		t.Fatalf("check-in issuance = %d %s", issued.Code, issued.Body.String())
+	}
+	checkinBody := fmt.Sprintf(`{"code":%q}`, checkin.Code)
+	resolved := f.request(http.MethodPost, staffBase+"/check-in/resolve", checkinBody, f.secret, f.csrf)
+	if resolved.Code != http.StatusOK || !strings.Contains(resolved.Body.String(), `"reservationId":"`+reservation.ID+`"`) {
+		t.Fatalf("check-in resolve = %d %s", resolved.Code, resolved.Body.String())
+	}
 	if rec := f.request(http.MethodPost, reservePath, `{"courtesy":true,"idempotencyKey":"http-key-1"}`, customerSession.Secret, customerSession.CSRFSecret); rec.Code != http.StatusCreated || !strings.Contains(rec.Body.String(), reservation.ID) {
 		t.Fatalf("idempotent reserve = %d %s", rec.Code, rec.Body.String())
 	}
@@ -138,6 +154,9 @@ func testGroupCourtesyHTTPJourney(t *testing.T, f schedulingFixture, driver conf
 	cancelled := f.request(http.MethodPost, cancelPath, `{"idempotencyKey":"cancel-key"}`, customerSession.Secret, customerSession.CSRFSecret)
 	if cancelled.Code != http.StatusOK || !strings.Contains(cancelled.Body.String(), `"status":"cancelled"`) || !strings.Contains(cancelled.Body.String(), `"courtesyState":"released"`) {
 		t.Fatalf("cancel = %d %s", cancelled.Code, cancelled.Body.String())
+	}
+	if rec := f.request(http.MethodPost, staffBase+"/check-in/confirm", checkinBody, f.secret, f.csrf); rec.Code != http.StatusNotFound {
+		t.Fatalf("cancelled reservation check-in = %d %s", rec.Code, rec.Body.String())
 	}
 	if rec := f.request(http.MethodGet, customerBase+"/courtesy", "", customerSession.Secret, ""); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"status":"available"`) {
 		t.Fatalf("available after cancel = %d %s", rec.Code, rec.Body.String())
@@ -157,6 +176,9 @@ func testGroupCourtesyHTTPJourney(t *testing.T, f schedulingFixture, driver conf
 		t.Fatalf("roster = %d %s", roster.Code, roster.Body.String())
 	}
 	attendancePath := fmt.Sprintf("%s/reservations/%s/attendance", staffBase, reservation.ID)
+	if rec := f.request(http.MethodPost, attendancePath, `{"status":"absent"}`, f.secret, ""); rec.Code != http.StatusForbidden {
+		t.Fatalf("attendance without CSRF = %d", rec.Code)
+	}
 	absent := f.request(http.MethodPost, attendancePath, `{"status":"absent"}`, f.secret, f.csrf)
 	if absent.Code != http.StatusOK || !strings.Contains(absent.Body.String(), `"attendance":"absent"`) || !strings.Contains(absent.Body.String(), `"courtesyState":"released"`) {
 		t.Fatalf("absent = %d %s", absent.Code, absent.Body.String())
@@ -165,12 +187,30 @@ func testGroupCourtesyHTTPJourney(t *testing.T, f schedulingFixture, driver conf
 		t.Fatalf("re-record attendance = %d %s", rec.Code, rec.Body.String())
 	}
 	correctionPath := attendancePath + "/corrections"
+	var recorded struct {
+		AttendanceEvents []struct {
+			ID string `json:"id"`
+		} `json:"attendanceEvents"`
+	}
+	if err := json.Unmarshal(absent.Body.Bytes(), &recorded); err != nil || len(recorded.AttendanceEvents) != 1 {
+		t.Fatalf("attendance events = %+v, %v", recorded, err)
+	}
+	if rec := f.request(http.MethodPost, correctionPath, `{"status":"attended","reason":"Arrived late"}`, f.secret, f.csrf); rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "attendance-changed") {
+		t.Fatalf("correction without review = %d %s", rec.Code, rec.Body.String())
+	}
 	if rec := f.request(http.MethodPost, correctionPath, `{"status":"attended","reason":""}`, f.secret, f.csrf); rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "correction-reason") {
 		t.Fatalf("correction without reason = %d %s", rec.Code, rec.Body.String())
 	}
-	corrected := f.request(http.MethodPost, correctionPath, `{"status":"attended","reason":"Arrived late","idempotencyKey":"correct-http-1"}`, f.secret, f.csrf)
+	corrected := f.request(http.MethodPost, correctionPath, fmt.Sprintf(`{"status":"attended","reason":"Arrived late","idempotencyKey":"correct-http-1","expectedEventId":%q}`, recorded.AttendanceEvents[0].ID), f.secret, f.csrf)
 	if corrected.Code != http.StatusOK || !strings.Contains(corrected.Body.String(), `"courtesyState":"used"`) || !strings.Contains(corrected.Body.String(), `"status":"absent"`) || !strings.Contains(corrected.Body.String(), `"status":"attended"`) || !strings.Contains(corrected.Body.String(), "Arrived late") {
 		t.Fatalf("correction = %d %s", corrected.Code, corrected.Body.String())
+	}
+	stale := f.request(http.MethodPost, correctionPath, fmt.Sprintf(`{"status":"absent","reason":"Stale review","expectedEventId":%q}`, recorded.AttendanceEvents[0].ID), f.secret, f.csrf)
+	if stale.Code != http.StatusConflict || !strings.Contains(stale.Body.String(), "attendance-changed") {
+		t.Fatalf("stale correction = %d %s", stale.Code, stale.Body.String())
+	}
+	if rec := f.request(http.MethodPost, correctionPath, fmt.Sprintf(`{"status":"absent","reason":"No CSRF","expectedEventId":%q}`, recorded.AttendanceEvents[0].ID), f.secret, ""); rec.Code != http.StatusForbidden {
+		t.Fatalf("correction without CSRF = %d", rec.Code)
 	}
 	usedStatus := f.request(http.MethodGet, clientPath, "", f.secret, "")
 	if usedStatus.Code != http.StatusOK || !strings.Contains(usedStatus.Body.String(), `"status":"used"`) || !strings.Contains(usedStatus.Body.String(), session.ID.String()) {

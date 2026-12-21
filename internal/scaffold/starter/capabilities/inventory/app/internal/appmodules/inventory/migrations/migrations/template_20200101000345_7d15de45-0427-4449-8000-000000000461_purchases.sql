@@ -1,0 +1,40 @@
+CREATE TABLE inventory_purchases (
+    id {{integer_pk}},
+    workspace_id BIGINT NOT NULL,
+    entry_id BIGINT NOT NULL,
+    supplier_id BIGINT NOT NULL,
+    quantity BIGINT NOT NULL CHECK (quantity > 0),
+    unit_cost_minor BIGINT NOT NULL CHECK (unit_cost_minor > 0),
+    currency TEXT NOT NULL,
+    effective_on TEXT NOT NULL,
+    due_on TEXT NOT NULL,
+    reference TEXT NOT NULL,
+    payable_id BIGINT NOT NULL,
+    account_movement_id BIGINT,
+    movement_id BIGINT NOT NULL REFERENCES inventory_movements(id),
+    created_by BIGINT NOT NULL,
+    created_at TEXT NOT NULL,
+    operation_key TEXT NOT NULL,
+    request_hash TEXT NOT NULL,
+    result_json TEXT NOT NULL,
+    UNIQUE (workspace_id, id),
+    UNIQUE (workspace_id, operation_key),
+    UNIQUE (workspace_id, payable_id),
+    FOREIGN KEY (workspace_id, entry_id) REFERENCES inventory_stock(workspace_id, entry_id),
+    FOREIGN KEY (workspace_id, supplier_id) REFERENCES suppliers(workspace_id, id),
+    FOREIGN KEY (workspace_id, payable_id) REFERENCES finance_payables(workspace_id, id),
+    FOREIGN KEY (account_movement_id) REFERENCES finance_account_movements(id)
+);
+CREATE TABLE inventory_purchase_lots (
+    workspace_id BIGINT NOT NULL,
+    purchase_id BIGINT NOT NULL,
+    entry_id BIGINT NOT NULL,
+    quantity BIGINT NOT NULL CHECK (quantity > 0),
+    unit_cost_minor BIGINT NOT NULL CHECK (unit_cost_minor > 0),
+    currency TEXT NOT NULL,
+    effective_on TEXT NOT NULL,
+    PRIMARY KEY (workspace_id, purchase_id),
+    FOREIGN KEY (workspace_id, purchase_id) REFERENCES inventory_purchases(workspace_id, id),
+    FOREIGN KEY (workspace_id, entry_id) REFERENCES inventory_stock(workspace_id, entry_id)
+);
+CREATE INDEX inventory_purchase_lots_fifo_idx ON inventory_purchase_lots(workspace_id, entry_id, effective_on, purchase_id);

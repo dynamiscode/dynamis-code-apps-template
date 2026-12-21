@@ -3,6 +3,109 @@
   "surface": "api",
   "routes": [
     {
+      "useCase": "public_intake_discover_v1",
+      "useCaseVersion": "v1",
+      "title": "Discover public intake form",
+      "description": "Return the current consent and published offerings for a valid public intake token.",
+      "method": "GET",
+      "path": "/api/v1/intake/{token}",
+      "successStatus": 200,
+      "permissions": null,
+      "risk": "read",
+      "classification": {
+        "class": "ordinary",
+        "version": "2026-12-16"
+      },
+      "idempotent": false,
+      "requiresIdempotencyKey": false,
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "token": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "type": "object"
+      },
+      "outputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "consentText": {
+            "type": "string"
+          },
+          "consentVersion": {
+            "type": "string"
+          },
+          "offerings": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "amount": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "currency": {
+                  "type": "string"
+                },
+                "eligibility": {
+                  "type": "string"
+                },
+                "entryId": {
+                  "type": "integer"
+                },
+                "entryRevision": {
+                  "type": "integer"
+                },
+                "mode": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "priceId": {
+                  "type": "integer"
+                },
+                "priceRevision": {
+                  "type": "integer"
+                },
+                "variant": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "entryId",
+                "priceId",
+                "entryRevision",
+                "priceRevision",
+                "name",
+                "mode",
+                "amount",
+                "currency",
+                "variant",
+                "eligibility"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          }
+        },
+        "required": [
+          "consentText",
+          "consentVersion",
+          "offerings"
+        ],
+        "type": "object"
+      }
+    },
+    {
       "useCase": "public_intake_submit_v1",
       "useCaseVersion": "v1",
       "title": "Submit public intake form",
@@ -23,6 +126,9 @@
         "properties": {
           "consent": {
             "type": "boolean"
+          },
+          "consentVersion": {
+            "type": "string"
           },
           "email": {
             "type": "string"
@@ -3081,6 +3187,18 @@
                 "id": {
                   "type": "string"
                 },
+                "intakeConsentText": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "intakeConsentVersion": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
                 "intakeConsentedAt": {
                   "type": [
                     "null",
@@ -3116,6 +3234,8 @@
                 "notes",
                 "archivedAt",
                 "intakeConsentedAt",
+                "intakeConsentText",
+                "intakeConsentVersion",
                 "possibleDuplicate",
                 "version",
                 "createdAt",
@@ -3182,6 +3302,105 @@
                 "wording",
                 "address",
                 "createdAt"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "emailDispatches": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "attemptCount": {
+                  "type": "integer"
+                },
+                "channel": {
+                  "type": "string"
+                },
+                "clientId": {
+                  "type": "string"
+                },
+                "completedAt": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "createdAt": {
+                  "type": "string"
+                },
+                "firstAttemptAt": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "grantVersion": {
+                  "type": "integer"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "lastAttemptAt": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "lastError": {
+                  "type": "string"
+                },
+                "providerMessageId": {
+                  "type": "string"
+                },
+                "purpose": {
+                  "type": "string"
+                },
+                "recipientAddress": {
+                  "type": "string"
+                },
+                "sourceId": {
+                  "type": "integer"
+                },
+                "sourceType": {
+                  "type": "string"
+                },
+                "sourceVersion": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string"
+                },
+                "template": {
+                  "type": "string"
+                },
+                "updatedAt": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "clientId",
+                "purpose",
+                "channel",
+                "template",
+                "sourceType",
+                "sourceId",
+                "sourceVersion",
+                "recipientAddress",
+                "grantVersion",
+                "status",
+                "attemptCount",
+                "lastError",
+                "providerMessageId",
+                "createdAt",
+                "updatedAt",
+                "firstAttemptAt",
+                "lastAttemptAt",
+                "completedAt"
               ],
               "type": "object"
             },
@@ -3425,6 +3644,176 @@
           "exportedAt": {
             "type": "string"
           },
+          "followUpSettings": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "body": {
+                  "type": "string"
+                },
+                "enabled": {
+                  "type": "boolean"
+                },
+                "revision": {
+                  "type": "integer"
+                },
+                "subject": {
+                  "type": "string"
+                },
+                "template": {
+                  "type": "string"
+                },
+                "updatedAt": {
+                  "type": "string"
+                },
+                "updatedBy": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                }
+              },
+              "required": [
+                "enabled",
+                "template",
+                "revision",
+                "subject",
+                "body",
+                "updatedAt"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "followUps": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "attemptCount": {
+                  "type": "integer"
+                },
+                "body": {
+                  "type": "string"
+                },
+                "bookingId": {
+                  "type": "string"
+                },
+                "canceledAt": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "channel": {
+                  "type": "string"
+                },
+                "clientId": {
+                  "type": "string"
+                },
+                "completedAt": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "createdAt": {
+                  "type": "string"
+                },
+                "dispatchId": {
+                  "type": "string"
+                },
+                "eventId": {
+                  "type": "string"
+                },
+                "eventLabel": {
+                  "type": "string"
+                },
+                "eventType": {
+                  "type": "string"
+                },
+                "firstAttemptAt": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "id": {
+                  "type": "string"
+                },
+                "lastAttemptAt": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "providerMessageId": {
+                  "type": "string"
+                },
+                "purpose": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "recipientAddress": {
+                  "type": "string"
+                },
+                "scheduledAt": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string"
+                },
+                "subject": {
+                  "type": "string"
+                },
+                "template": {
+                  "type": "string"
+                },
+                "templateRevision": {
+                  "type": "integer"
+                },
+                "updatedAt": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "clientId",
+                "eventType",
+                "eventId",
+                "bookingId",
+                "eventLabel",
+                "purpose",
+                "channel",
+                "template",
+                "templateRevision",
+                "recipientAddress",
+                "subject",
+                "body",
+                "scheduledAt",
+                "status",
+                "reason",
+                "attemptCount",
+                "providerMessageId",
+                "dispatchId",
+                "createdAt",
+                "updatedAt",
+                "firstAttemptAt",
+                "lastAttemptAt",
+                "completedAt",
+                "canceledAt"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
           "formatVersion": {
             "type": "string"
           },
@@ -3452,6 +3841,125 @@
                 "createdAt"
               ],
               "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "outboundMessages": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "attemptCount": {
+                  "type": "integer"
+                },
+                "body": {
+                  "type": "string"
+                },
+                "channel": {
+                  "type": "string"
+                },
+                "clientId": {
+                  "type": "string"
+                },
+                "completedAt": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "createdAt": {
+                  "type": "string"
+                },
+                "dispatchId": {
+                  "type": "string"
+                },
+                "firstAttemptAt": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "grantVersion": {
+                  "type": "integer"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "lastAttemptAt": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "lastError": {
+                  "type": "string"
+                },
+                "providerMessageId": {
+                  "type": "string"
+                },
+                "purpose": {
+                  "type": "string"
+                },
+                "recipientAddress": {
+                  "type": "string"
+                },
+                "reconciledAt": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "reconciliationNote": {
+                  "type": "string"
+                },
+                "reconciliationOutcome": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string"
+                },
+                "subject": {
+                  "type": "string"
+                },
+                "updatedAt": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "clientId",
+                "purpose",
+                "channel",
+                "recipientAddress",
+                "subject",
+                "body",
+                "grantVersion",
+                "dispatchId",
+                "status",
+                "attemptCount",
+                "lastError",
+                "providerMessageId",
+                "createdAt",
+                "updatedAt",
+                "firstAttemptAt",
+                "lastAttemptAt",
+                "completedAt",
+                "reconciledAt",
+                "reconciliationOutcome",
+                "reconciliationNote"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
             },
             "type": [
               "null",
@@ -3490,7 +3998,8 @@
           "members",
           "engagementStages",
           "auditEvents",
-          "excluded"
+          "excluded",
+          "warnings"
         ],
         "type": "object"
       }

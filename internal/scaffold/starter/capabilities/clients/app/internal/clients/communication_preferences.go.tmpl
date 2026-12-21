@@ -139,6 +139,21 @@ func (s *Service) RecordCommunicationPreference(ctx context.Context, actor ident
 	if err = s.queryRow(ctx, tx, `INSERT INTO client_communication_preference_events (workspace_id, client_id, actor_id, purpose, channel, decision, source, policy_version, wording, address, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`, workspaceID, clientID, actor.UserID, input.Purpose, input.Channel, input.Decision, input.Source, input.PolicyVersion, input.Wording, client.Email, formatTime(now)).Scan(&event.Version); err != nil {
 		return CommunicationPreference{}, err
 	}
+	if input.Purpose == "promotional" && input.Channel == "email" {
+		if _, err = s.exec(ctx, tx, `UPDATE client_promotional_withdrawal_tokens SET invalidated_at = ? WHERE workspace_id = ? AND client_id = ? AND consumed_at IS NULL AND invalidated_at IS NULL`, formatTime(now), workspaceID, clientID); err != nil {
+			return CommunicationPreference{}, err
+		}
+		if input.Decision == "withdrawn" {
+			if err = s.suppressPendingEmailDispatchesTx(ctx, tx, workspaceID, clientID, EmailDispatchPurposePromotional, "withdrawn", now); err != nil {
+				return CommunicationPreference{}, err
+			}
+		}
+	}
+	if s.communicationPreferenceHook != nil {
+		if err = s.communicationPreferenceHook(ctx, tx, workspaceID, clientID, input.Purpose, input.Decision); err != nil {
+			return CommunicationPreference{}, err
+		}
+	}
 	if err = s.recordAudit(ctx, tx, actor, workspaceID, audit, auditRecord{eventType: "client.communication_preference_recorded", action: "client.communication_preference.record", targetType: "client", targetKey: int64(clientID), metadata: "{}", at: now}); err != nil {
 		return CommunicationPreference{}, err
 	}

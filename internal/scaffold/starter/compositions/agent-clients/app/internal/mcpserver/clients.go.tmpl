@@ -570,7 +570,8 @@ func (c clientTools) hiddenClientMutation(ctx context.Context, request *mcp.Call
 	}
 	if !errors.Is(err, identity.ErrForbidden) && !errors.Is(err, clients.ErrNotFound) &&
 		!errors.Is(err, clients.ErrFieldNotFound) && !errors.Is(err, clients.ErrOptionNotFound) &&
-		!errors.Is(err, clients.ErrPreconditionFailed) && !errors.Is(err, clients.ErrFieldArchived) &&
+		!errors.Is(err, clients.ErrPreconditionFailed) && !errors.Is(err, clients.ErrHasFinancialRecords) &&
+		!errors.Is(err, clients.ErrFieldArchived) &&
 		!errors.Is(err, clients.ErrFieldNotArchived) && !errors.Is(err, clients.ErrNotChoiceField) &&
 		!errors.Is(err, clients.ErrOptionLimit) && !errors.Is(err, clients.ErrInvalidOption) &&
 		!errors.Is(err, clients.ErrTimelineCorrection) {
@@ -661,6 +662,8 @@ func publicClientError(err error) error {
 		return &toolError{category: "resource_limit", message: "choice option limit reached"}
 	case errors.Is(err, clients.ErrPreconditionFailed):
 		return &toolError{category: "precondition_failed", message: "client version is stale"}
+	case errors.Is(err, clients.ErrHasFinancialRecords):
+		return &toolError{category: "conflict", message: "client has linked financial records; archive the client instead"}
 	case errors.Is(err, clients.ErrTimelineTextRequired), errors.Is(err, clients.ErrTimelineTextTooLong), errors.Is(err, clients.ErrTimelineType), errors.Is(err, clients.ErrTimelineChannel), errors.Is(err, clients.ErrTimelineCorrection):
 		return &toolError{category: "invalid_parameters", message: strings.TrimPrefix(err.Error(), clients.ErrInvalidInput.Error()+": ")}
 	case errors.Is(err, clients.ErrInvalidInput):

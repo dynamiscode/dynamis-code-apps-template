@@ -15,10 +15,11 @@ import (
 )
 
 type Service struct {
-	db              *sql.DB
-	auth            *identity.Service
-	refreshReminder func(context.Context, *sql.Tx, identity.WorkspaceID, BookingID, bool) error
-	now             func() time.Time
+	db                         *sql.DB
+	auth                       *identity.Service
+	refreshReminder            func(context.Context, *sql.Tx, identity.WorkspaceID, BookingID, bool) error
+	refreshReservationReminder func(context.Context, *sql.Tx, identity.WorkspaceID, int64, bool) error
+	now                        func() time.Time
 }
 
 func NewService(db *sql.DB, auth *identity.Service) *Service {
@@ -34,6 +35,17 @@ func (s *Service) clock() time.Time {
 
 func (s *Service) SetReminderRefresher(refresh func(context.Context, *sql.Tx, identity.WorkspaceID, BookingID, bool) error) {
 	s.refreshReminder = refresh
+}
+
+func (s *Service) SetReservationReminderRefresher(refresh func(context.Context, *sql.Tx, identity.WorkspaceID, int64, bool) error) {
+	s.refreshReservationReminder = refresh
+}
+
+func (s *Service) refreshReservation(ctx context.Context, tx *sql.Tx, workspace identity.WorkspaceID, reservation int64, force bool) error {
+	if s.refreshReservationReminder == nil {
+		return nil
+	}
+	return s.refreshReservationReminder(ctx, tx, workspace, reservation, force)
 }
 
 func (s *Service) refresh(ctx context.Context, tx *sql.Tx, workspace identity.WorkspaceID, booking BookingID, force bool) error {
@@ -54,9 +66,9 @@ func (s *Service) requireFeatureInTx(ctx context.Context, tx *sql.Tx, workspace 
 }
 
 var (
-	ErrNoDuration       = errors.New("catalog entry has no duration")
-	ErrOverlap          = errors.New("booking overlaps another booking")
-	ErrOutsideHours     = errors.New("booking is outside working hours")
+	ErrNoDuration        = errors.New("catalog entry has no duration")
+	ErrOverlap           = errors.New("booking overlaps another booking")
+	ErrOutsideHours      = errors.New("booking is outside working hours")
 	ErrInvalidTransition = errors.New("invalid booking transition")
 	ErrInvalidInput      = schedulingmodel.ErrInvalidInput
 	ErrNotFound          = schedulingmodel.ErrNotFound
@@ -88,13 +100,13 @@ func ParseBookingID(value string) BookingID {
 }
 
 type Booking struct {
-	ID         BookingID          `json:"id"`
+	ID         BookingID                  `json:"id"`
 	ResourceID schedulingmodel.ResourceID `json:"resourceId"`
-	EntryID    catalogmodel.EntryID `json:"entryId,omitempty"`
-	EntryName  string             `json:"entryName,omitempty"`
-	Start      time.Time          `json:"start"`
-	End        time.Time          `json:"end"`
-	Status     BookingStatus      `json:"status"`
+	EntryID    catalogmodel.EntryID       `json:"entryId,omitempty"`
+	EntryName  string                     `json:"entryName,omitempty"`
+	Start      time.Time                  `json:"start"`
+	End        time.Time                  `json:"end"`
+	Status     BookingStatus              `json:"status"`
 }
 
 const bookingTimeLayout = "2006-01-02T15:04:05.000000000Z"

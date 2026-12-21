@@ -230,7 +230,7 @@ function ConsentForm({ labels, context, csrf }: { labels: Labels; context: OAuth
           </dd>
         </div>
       </dl>
-      <form method="post" action="/oauth/authorize" onSubmit={onSubmit} aria-busy={submitting} className="mt-6">
+      <form onSubmit={onSubmit} aria-busy={submitting} className="mt-6">
         <fieldset>
           <legend className="font-medium">{labels.workspace}</legend>
           <RadioGroup name="workspace_id" required value={workspaceId} onValueChange={(next) => setWorkspaceId(next ?? '')} disabled={submitting} className="mt-2 space-y-2">

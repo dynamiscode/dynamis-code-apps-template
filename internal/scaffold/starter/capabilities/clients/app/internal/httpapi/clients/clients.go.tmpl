@@ -233,7 +233,8 @@ type createClientBody struct {
 func (h *handler) clientMutationError(writer http.ResponseWriter, request *http.Request, principal identity.Principal, err error) {
 	targetError := errors.Is(err, identity.ErrForbidden) || errors.Is(err, clients.ErrNotFound) ||
 		errors.Is(err, clients.ErrFieldNotFound) || errors.Is(err, clients.ErrOptionNotFound) ||
-		errors.Is(err, clients.ErrPreconditionFailed) || errors.Is(err, clients.ErrFieldArchived) ||
+		errors.Is(err, clients.ErrPreconditionFailed) || errors.Is(err, clients.ErrHasFinancialRecords) ||
+		errors.Is(err, clients.ErrFieldArchived) ||
 		errors.Is(err, clients.ErrFieldNotArchived) || errors.Is(err, clients.ErrNotChoiceField) ||
 		errors.Is(err, clients.ErrOptionLimit) || errors.Is(err, clients.ErrInvalidOption) ||
 		errors.Is(err, clients.ErrTimelineCorrection)
@@ -290,6 +291,8 @@ func (h *handler) clientError(writer http.ResponseWriter, request *http.Request,
 		writeProblem(writer, request, http.StatusConflict, "client-limit", "The shared client limit was reached. Permanently delete an unneeded client or contact your workspace manager.")
 	case errors.Is(err, identity.ErrManagedWorkspaceCapacityUncertain):
 		writeProblem(writer, request, http.StatusServiceUnavailable, "capacity-uncertain", "Client capacity could not be checked. Try again or contact your workspace manager.")
+	case errors.Is(err, clients.ErrHasFinancialRecords):
+		writeProblem(writer, request, http.StatusConflict, "client-has-financial-records", "The client has linked financial records and cannot be permanently deleted. Archive the client instead; financial records are retained.")
 	case errors.Is(err, identity.ErrForbidden):
 		writeProblem(writer, request, http.StatusForbidden, "forbidden", "Access is denied.")
 	case errors.Is(err, clients.ErrNotFound):

@@ -24,22 +24,26 @@ func (h *handler) submitPublicIntake(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var input struct {
-		DisplayName string `json:"name"`
-		Phone       string `json:"phone"`
-		Email       string `json:"email"`
-		Notes       string `json:"notes"`
-		Consent     bool   `json:"consent"`
-		Website     string `json:"website"`
+		DisplayName    string `json:"name"`
+		Phone          string `json:"phone"`
+		Email          string `json:"email"`
+		Notes          string `json:"notes"`
+		Consent        bool   `json:"consent"`
+		ConsentVersion string `json:"consentVersion"`
+		Website        string `json:"website"`
 	}
 	if err := decodeJSON(r, &input); err != nil {
 		h.BadJSON(w, r, err)
 		return
 	}
 	if input.Website == "" {
-		err := h.intake.Submit(r.Context(), r.PathValue("token"), intake.Submission{DisplayName: input.DisplayName, Phone: input.Phone, Email: input.Email, Notes: input.Notes, Consent: input.Consent}, h.AuditContext(r))
+		err := h.intake.Submit(r.Context(), r.PathValue("token"), intake.Submission{DisplayName: input.DisplayName, Phone: input.Phone, Email: input.Email, Notes: input.Notes, Consent: input.Consent, ConsentVersion: input.ConsentVersion}, h.AuditContext(r))
 		switch {
 		case errors.Is(err, intake.ErrNotFound):
 			notFoundProblem(w, r)
+			return
+		case errors.Is(err, intake.ErrConsentChanged):
+			writeProblem(w, r, http.StatusConflict, "intake-consent-changed", "The consent statement changed. Review it and agree again.")
 			return
 		case errors.Is(err, intake.ErrInvalidInput):
 			h.InvalidRequest(w, r, "The submission is invalid.")

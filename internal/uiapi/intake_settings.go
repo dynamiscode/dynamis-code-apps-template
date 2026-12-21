@@ -100,7 +100,7 @@ func (h *Handler) intakeSettingsContext(w http.ResponseWriter, r *http.Request, 
 		return result, true
 	}
 	result.LinkState = intakeLinkAvailable
-	result.PublicLink = strings.TrimRight(h.origin, "/") + "/intake/" + token
+	result.PublicLink = strings.TrimRight(h.origin, "/") + "/intake#" + token
 	return result, true
 }
 

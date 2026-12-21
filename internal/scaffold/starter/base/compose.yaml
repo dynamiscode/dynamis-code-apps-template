@@ -15,7 +15,6 @@ services:
     volumes:
       - app-data:/data
     networks:
-      - public-api
       - private-bff
     healthcheck:
       test: ["CMD", "wget", "-q", "-T", "2", "-O", "/dev/null", "http://127.0.0.1:8081/health/ready"]
@@ -38,6 +37,10 @@ services:
       GO_UI_API_URL: http://go:8081
       GO_UI_SERVICE_TOKEN: ${GO_UI_SERVICE_TOKEN:?Set a unique GO_UI_SERVICE_TOKEN for this environment}
       PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-http://localhost:8080}
+      PUBLIC_LIMIT_HMAC_SECRET: ${PUBLIC_LIMIT_HMAC_SECRET:?Set a unique PUBLIC_LIMIT_HMAC_SECRET for this environment}
+      PUBLIC_LIMIT_STORAGE: ${PUBLIC_LIMIT_STORAGE:-memory}
+      NITRO_SSL_CERT: ${NITRO_SSL_CERT:-}
+      NITRO_SSL_KEY: ${NITRO_SSL_KEY:-}
     networks:
       - private-bff
       - edge-ui
@@ -60,11 +63,8 @@ services:
     ports:
       - "${PUBLIC_HTTP_BIND:-127.0.0.1:8080}:8080"
     networks:
-      - public-api
       - edge-ui
     depends_on:
-      go:
-        condition: service_healthy
       frontend:
         condition: service_healthy
     healthcheck:
@@ -75,7 +75,6 @@ services:
     stop_grace_period: 10s
 
 networks:
-  public-api: {}
   private-bff:
     internal: true
   edge-ui:

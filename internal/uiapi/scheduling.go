@@ -164,11 +164,13 @@ type schedulingHoursJSON struct {
 }
 
 type schedulingMoveJSON struct {
-	OldLabel   string `json:"oldLabel"`
-	NewLabel   string `json:"newLabel"`
-	ActorID    string `json:"actorId,omitempty"`
-	ActorEmail string `json:"actorEmail,omitempty"`
-	MovedLabel string `json:"movedLabel"`
+	OldLabel        string `json:"oldLabel"`
+	NewLabel        string `json:"newLabel"`
+	OldResourceName string `json:"oldResourceName,omitempty"`
+	NewResourceName string `json:"newResourceName,omitempty"`
+	ActorID         string `json:"actorId,omitempty"`
+	ActorEmail      string `json:"actorEmail,omitempty"`
+	MovedLabel      string `json:"movedLabel"`
 }
 
 type schedulingBookingJSON struct {
@@ -185,6 +187,7 @@ type schedulingBookingJSON struct {
 	CanStatus       bool                 `json:"canStatus"`
 	Capacity        *int                 `json:"capacity,omitempty"`
 	Confirmed       *int                 `json:"confirmed,omitempty"`
+	Version         int64                `json:"version,omitempty"`
 }
 
 type schedulingResourceJSON struct {
@@ -225,6 +228,8 @@ type schedulingContextJSON struct {
 	CanReadBookings     bool                             `json:"canReadBookings"`
 	CanCreateBooking    bool                             `json:"canCreateBooking"`
 	CanCreateGroup      bool                             `json:"canCreateGroup"`
+	CanReserveGroup     bool                             `json:"canReserveGroup"`
+	CanMoveSession      bool                             `json:"canMoveSession"`
 	CanUpdateBooking    bool                             `json:"canUpdateBooking"`
 	CanMoveBooking      bool                             `json:"canMoveBooking"`
 	CanSetBookingStatus bool                             `json:"canSetBookingStatus"`
@@ -344,7 +349,7 @@ func (h *Handler) schedulingContext(w http.ResponseWriter, r *http.Request) {
 		permissionSchedulingRead, permissionSchedulingCreate, permissionSchedulingUpdate,
 		permissionWorkingHoursRead, permissionWorkingHoursUpdate,
 		permissionBookingsRead, permissionBookingsCreate, permissionBookingsUpdate,
-		identity.MembersRead, permissionCatalogEntriesRead,
+		identity.MembersRead, permissionCatalogEntriesRead, "clients:read",
 	} {
 		if authorized, err := h.identity.Authorize(ctx, session.UserID, workspaceID, permission); err == nil {
 			facts[permission] = true
@@ -444,6 +449,10 @@ func (h *Handler) schedulingContext(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		zone = listedZone
+		resourceNames := map[scheduling.ResourceID]string{}
+		for _, resource := range resources {
+			resourceNames[resource.ID] = resource.Name
+		}
 		for _, resource := range resources {
 			row := schedulingResourceJSON{
 				ID:           resource.ID.String(),
@@ -500,6 +509,7 @@ func (h *Handler) schedulingContext(w http.ResponseWriter, r *http.Request) {
 				}
 				if group, ok := groupSessions[booking.ID]; ok {
 					item.Capacity, item.Confirmed = &group.Capacity, &group.Confirmed
+					item.Version = group.Version
 				}
 				if booking.EngagementID != nil && canViewEngagementOptions {
 					item.EngagementID = booking.EngagementID.String()
@@ -513,10 +523,12 @@ func (h *Handler) schedulingContext(w http.ResponseWriter, r *http.Request) {
 					}
 					for _, move := range moves {
 						entry := schedulingMoveJSON{
-							OldLabel:   formatMoveLabel(move.OldStart, move.OldEnd),
-							NewLabel:   formatMoveLabel(move.NewStart, move.NewEnd),
-							MovedLabel: move.MovedAt.Format("2006-01-02 15:04 UTC"),
-							ActorEmail: memberEmails[move.ActorID],
+							OldLabel:        formatMoveLabel(move.OldStart, move.OldEnd),
+							NewLabel:        formatMoveLabel(move.NewStart, move.NewEnd),
+							OldResourceName: resourceNames[move.OldResourceID],
+							NewResourceName: resourceNames[move.NewResourceID],
+							MovedLabel:      move.MovedAt.Format("2006-01-02 15:04 UTC"),
+							ActorEmail:      memberEmails[move.ActorID],
 						}
 						if move.ActorID != 0 {
 							entry.ActorID = move.ActorID.String()
@@ -545,14 +557,16 @@ func (h *Handler) schedulingContext(w http.ResponseWriter, r *http.Request) {
 	canCreateBooking := facts[permissionBookingsCreate] && facts[permissionBookingsRead] && facts[permissionWorkingHoursRead] && len(entries) > 0
 	clientsEnabled, clientsErr := h.identity.FeatureAvailable(ctx, workspaceID, "clients")
 	canCreateGroup := h.groupScheduling != nil && clientsErr == nil && clientsEnabled && canCreateBooking && facts[permissionSchedulingRead]
+	canReserveGroup := h.groupScheduling != nil && clientsErr == nil && clientsEnabled && facts[permissionBookingsCreate] && facts[permissionBookingsRead] && facts[permissionSchedulingRead] && facts["clients:read"]
+	canMoveSession := h.groupScheduling != nil && clientsErr == nil && clientsEnabled && facts[permissionBookingsUpdate] && facts[permissionBookingsRead] && facts[permissionWorkingHoursRead] && facts[permissionSchedulingRead] && facts[permissionCatalogEntriesRead]
 	canUpdateResource := facts[permissionSchedulingUpdate] && facts[identity.MembersRead]
-	readOnly := !facts[permissionSchedulingCreate] && !canUpdateResource && !facts[permissionWorkingHoursUpdate] && !canUpdateTimeZone && !canCreateBooking && !facts[permissionBookingsUpdate]
+	readOnly := !facts[permissionSchedulingCreate] && !canUpdateResource && !facts[permissionWorkingHoursUpdate] && !canUpdateTimeZone && !canCreateBooking && !canReserveGroup && !facts[permissionBookingsUpdate]
 	writeJSON(w, http.StatusOK, schedulingContextJSON{
 		WorkspaceID: int64(workspaceID), SchedulingEnabled: schedulingEnabled, TimeZone: zone,
 		CanReadResources: facts[permissionSchedulingRead], CanCreateResource: facts[permissionSchedulingCreate],
 		CanUpdateResource: canUpdateResource, CanUpdateHours: facts[permissionWorkingHoursUpdate], CanUpdateTimeZone: canUpdateTimeZone,
 		CanReadHours: facts[permissionWorkingHoursRead], CanReadBookings: facts[permissionBookingsRead],
-		CanCreateBooking: canCreateBooking, CanCreateGroup: canCreateGroup, CanUpdateBooking: facts[permissionBookingsUpdate],
+		CanCreateBooking: canCreateBooking, CanCreateGroup: canCreateGroup, CanReserveGroup: canReserveGroup, CanMoveSession: canMoveSession, CanUpdateBooking: facts[permissionBookingsUpdate],
 		CanMoveBooking: canMoveBooking, CanSetBookingStatus: canSetBookingStatus,
 		CanChangeEngagement: canChangeEngagement, CanReadMembers: facts[identity.MembersRead],
 		ReadOnly: readOnly, Resources: resourcesJSON, Members: membersJSON,

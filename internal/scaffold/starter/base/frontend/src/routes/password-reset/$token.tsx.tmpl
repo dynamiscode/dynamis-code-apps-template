@@ -4,8 +4,7 @@ import { PasswordInput } from '../../components/ui/password-input'
 import { buttonVariants } from '../../components/ui/button'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
-import { completePasswordReset, handlePasswordResetTokenForm, loadPasswordResetToken } from '../../server/password-reset-token'
-
+import { completePasswordReset, loadPasswordResetToken } from '../../server/password-reset-token'
 type FieldErrors = {
   password?: string
   passwordConfirmation?: string
@@ -16,7 +15,6 @@ const unavailableMessage = 'This password reset link is invalid or has expired.'
 
 export const Route = createFileRoute('/password-reset/$token')({
   validateSearch: (search: Record<string, unknown>) => ({ state: typeof search.state === 'string' ? search.state : '' }),
-  server: { handlers: { POST: ({ request, params }) => handlePasswordResetTokenForm(request, params.token) } },
   loader: ({ params }) => loadPasswordResetToken({ data: { token: params.token } }),
   head: () => ({ meta: [{ title: 'Choose a new password' }] }),
   component: PasswordResetTokenPage,
@@ -169,7 +167,7 @@ function ResetForm() {
             </div>
           ) : null}
 
-          <form className="mt-4" method="post" onSubmit={onSubmit} aria-busy={submitting}>
+          <form className="mt-4" onSubmit={onSubmit} aria-busy={submitting}>
             <label className="flex flex-col mt-4 w-full" htmlFor="password">
               <span className="text-sm pb-1 font-semibold">New password</span>
               <PasswordInput

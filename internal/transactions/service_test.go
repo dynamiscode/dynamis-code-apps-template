@@ -289,12 +289,12 @@ func TestEntriesAndWorkspaceIsolation(t *testing.T) {
 			t.Errorf("invalid %+v: %v", input, err)
 		}
 	}
-	if err := clientService.Delete(ctx, otherActor, other, client.ID, identity.AuditContext{}); err != nil {
-		t.Fatalf("delete linked client: %v", err)
+	if err := clientService.Delete(ctx, otherActor, other, client.ID, identity.AuditContext{}); !errors.Is(err, clients.ErrHasFinancialRecords) {
+		t.Fatalf("delete linked client error = %v, want ErrHasFinancialRecords", err)
 	}
 	retained, err := s.List(ctx, otherActor, other, ListFilter{Page: 1})
-	if err != nil || len(retained) != 1 || retained[0].ID != linkedEntry.ID || retained[0].ClientID != nil || retained[0].AmountMinor != linkedEntry.AmountMinor {
-		t.Fatalf("entry after client deletion: %+v %v", retained, err)
+	if err != nil || len(retained) != 1 || retained[0].ID != linkedEntry.ID || retained[0].ClientID == nil || *retained[0].ClientID != client.ID || retained[0].AmountMinor != linkedEntry.AmountMinor {
+		t.Fatalf("entry after refused client deletion: %+v %v", retained, err)
 	}
 	var bulkIDs []clients.ClientID
 	for _, name := range []string{"Bulk one", "Bulk two"} {
@@ -309,16 +309,16 @@ func TestEntriesAndWorkspaceIsolation(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := clientService.BulkDelete(ctx, otherActor, other, bulkIDs, identity.AuditContext{}); err != nil {
-		t.Fatalf("bulk delete linked clients: %v", err)
+	if err := clientService.BulkDelete(ctx, otherActor, other, bulkIDs, identity.AuditContext{}); !errors.Is(err, clients.ErrHasFinancialRecords) {
+		t.Fatalf("bulk delete linked clients error = %v, want ErrHasFinancialRecords", err)
 	}
 	retained, err = s.List(ctx, otherActor, other, ListFilter{Page: 1})
 	if err != nil || len(retained) != 3 {
-		t.Fatalf("entries after bulk deletion: %+v %v", retained, err)
+		t.Fatalf("entries after refused bulk deletion: %+v %v", retained, err)
 	}
 	for _, e := range retained {
-		if e.ClientID != nil {
-			t.Fatalf("client link retained after deletion: %+v", e)
+		if e.ClientID == nil {
+			t.Fatalf("client link lost after refused deletion: %+v", e)
 		}
 	}
 	if _, err := db.ExecContext(ctx, `UPDATE transactions_payment_methods SET enabled = FALSE WHERE workspace_id = $1 AND name = 'cash'`, owner.WorkspaceID); err != nil {
