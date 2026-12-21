@@ -53,13 +53,13 @@ function setGrants(dbPath, workspace, grants) {
   run(dbPath, `UPDATE workspace_roles SET grants = ? WHERE workspace_id = ? AND id = 'browser-member'`, JSON.stringify(grants), workspace)
 }
 
-async function hydrated(page) {
+async function hydrated(page, selector = 'form, main, button, input, select') {
   await page.waitForLoadState('load')
-  await page.waitForFunction(() => {
-    const elements = [...document.querySelectorAll('main, form, button, input, select')]
-    if (elements.length === 0) return true
-    return elements.every((element) => Object.keys(element).some((key) => key.startsWith('__reactFiber') || key.startsWith('__reactProps')))
-  }, null, { timeout: 30000 })
+  await page.waitForFunction((query) => {
+    const element = document.querySelector(query)
+    if (!element) return false
+    return Object.keys(element).some((key) => key.startsWith('__reactFiber') || key.startsWith('__reactProps'))
+  }, selector, { timeout: 30000 })
 }
 
 async function createAccount(page, origin, workspace, { name, amount, date, reference = 'Opening evidence' }) {
@@ -194,14 +194,20 @@ for (const app of ['root', 'generated-finance']) {
         await page.locator('form:has(input[name="clientId"]) button[type="submit"]').click()
         await wait(page, `document.body.textContent.includes('Receivable saved.')`, 'receivable not created')
         await page.getByRole('link', { name: 'Identify a collection', exact: true }).click()
-        await hydrated(page)
+        await hydrated(page, 'form:has(input[name="collectedOn"]) input[name="amount"]')
         await page.locator('input[name="amount"]').fill('40.00')
         await page.locator('input[name="collectedOn"]').fill('2021-01-01')
         await page.locator('input[name="providerReference"]').fill('refund-journey-source')
         await page.locator('input[name="reason"]').fill('Historical collection')
         await page.getByRole('button', { name: 'Review collection' }).click()
+        const identifyReview = await page.locator('body').innerText()
+        assert.match(identifyReview, /40\.00/, `identify review lost amount:\n${identifyReview.slice(-1200)}`)
+        assert.match(identifyReview, /2021-01-01/, `identify review lost date:\n${identifyReview.slice(-1200)}`)
+        assert.match(identifyReview, /Historical collection/, `identify review lost reason:\n${identifyReview.slice(-1200)}`)
         await page.getByRole('button', { name: 'Confirm', exact: true }).click()
-        await wait(page, `document.body.textContent.includes('Collection identified.')`, 'collection not identified')
+        await page.waitForFunction(() => document.body.textContent.includes('Collection identified.') || !!document.querySelector('#provider-error'), null, { timeout: 15000 })
+        const afterIdentify = await page.locator('body').innerText()
+        assert.ok(afterIdentify.includes('Collection identified.'), `collection not identified:\n${afterIdentify.slice(-1500)}`)
         await page.getByRole('button', { name: 'View refunds or record a refund' }).click()
         await wait(page, `document.body.textContent.includes('Remaining refundable amount')`, 'refund form did not load')
         assert.match(await page.locator('body').innerText(), /refund-journey-source/)
@@ -221,7 +227,7 @@ for (const app of ['root', 'generated-finance']) {
           ['effectiveOn', 'Enter a valid effective date on or after the collection date.'],
           ['reference', 'Enter a reversal reference of at most 200 characters.'],
         ]) {
-          const input = page.locator(`input[name="${field}"]`)
+          const input = page.locator(`#refund-${field}`)
           const errorId = `refund-${field}-error`
           assert.equal(await input.getAttribute('id'), `refund-${field}`)
           assert.equal(await input.getAttribute('aria-invalid'), 'true')
@@ -274,8 +280,8 @@ for (const app of ['root', 'generated-finance']) {
         await wait(page, `document.body.textContent.includes('Review collection refund')`, 'denied refund review missing')
         providerFailure.refundDenied = true
         await page.getByRole('button', { name: 'Confirm refund' }).click()
-        providerFailure.refundDenied = false
         await wait(page, `document.body.textContent.includes('Refund not saved.')`, 'denied refund was not reported')
+        providerFailure.refundDenied = false
         assert.equal(await page.locator('[aria-invalid="true"]').count(), 0, 'denial guessed a field error')
         assert.doesNotMatch(await page.locator('body').innerText(), /private provider evidence/)
         assert.equal(await page.locator('#refund-reference').inputValue(), 'refund-journey-reversal')
@@ -283,8 +289,8 @@ for (const app of ['root', 'generated-finance']) {
         await wait(page, `document.body.textContent.includes('Review collection refund')`, 'held refund review missing')
         providerFailure.refundHeld = true
         await page.getByRole('button', { name: 'Confirm refund' }).click()
+        await wait(page, `document.body.textContent.includes('Collection or refund history is unavailable and may require reconciliation.')`, 'held refund was not reported')
         providerFailure.refundHeld = false
-        await wait(page, `/reconciliation/i.test(document.body.textContent)`, 'held refund was not reported')
         assert.equal(await page.locator('[aria-invalid="true"]').count(), 0, 'hold guessed a field error')
         assert.doesNotMatch(await page.locator('body').innerText(), /private provider evidence|refund-journey-source/)
         assert.equal(await page.locator('#refund-reference').inputValue(), 'refund-journey-reversal')
