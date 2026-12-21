@@ -124,6 +124,12 @@ func compose(shared *base.Services, slot *handlerSlot, cfg config.RootConfig) er
 	coreServices.Portability.AddSource(transactionServices.Transactions)
 	clientServices.Clients.SetOnboardingPaymentSource(transactionServices.Transactions)
 	financeService := finance.Compose(shared)
+	if err := financeService.ConfigureReceivableReminders(shared.Jobs, clientServices.Clients); err != nil {
+		return fmt.Errorf("configure receivable reminders: %w", err)
+	}
+	if err := shared.Jobs.Register(domainfinance.ReceivableReminderJobKind, financeService.ReceivableReminderHandler()); err != nil {
+		return fmt.Errorf("register receivable reminder handler: %w", err)
+	}
 	coreServices.Portability.AddSource(financeService)
 	inventoryService := inventory.NewService(shared.DB, shared.Identity)
 	coreServices.Portability.AddSource(inventoryService)

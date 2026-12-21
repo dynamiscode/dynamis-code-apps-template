@@ -327,6 +327,9 @@ func (s *Service) recordProviderRefund(ctx context.Context, actor identity.Princ
 	if invalid {
 		return ProviderRefund{}, ErrConflict
 	}
+	if err = s.syncReceivableReminderTx(ctx, tx, workspace, rid); err != nil {
+		return ProviderRefund{}, err
+	}
 	if err = s.auth.RecordAuditInTx(ctx, tx, identity.AuditEvent{EventType: "finance.provider_refund.recorded", ActorUserID: actor.UserID, AuthMethod: actor.AuthMethod, WorkspaceID: workspace, TargetType: "finance_provider_refund", TargetKey: id, Action: "finance.provider_refund.record", Outcome: "success", Metadata: "{}", CreatedAt: now}); err != nil {
 		return ProviderRefund{}, err
 	}

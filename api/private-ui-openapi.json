@@ -10212,6 +10212,77 @@
         ],
         "type": "object"
       },
+      "ReceivableReminderSettings": {
+        "additionalProperties": false,
+        "properties": {
+          "workspaceId": { "type": "integer" },
+          "status": { "enum": ["disabled", "approved"], "type": "string" },
+          "subject": { "type": "string" },
+          "body": { "type": "string" },
+          "lawfulBasis": { "type": "string" },
+          "revision": { "type": "integer" },
+          "approvedAt": { "format": "date-time", "type": ["string", "null"] },
+          "approvedByUserId": { "type": ["string", "null"] },
+          "timeZone": { "type": "string" },
+          "eligibleCount": { "type": "integer" },
+          "pendingCount": { "type": "integer" },
+          "suppressedCount": { "type": "integer" },
+          "unknownCount": { "type": "integer" },
+          "canManage": { "type": "boolean" }
+        },
+        "required": ["workspaceId", "status", "subject", "body", "lawfulBasis", "revision", "timeZone", "eligibleCount", "pendingCount", "suppressedCount", "unknownCount", "canManage"],
+        "type": "object"
+      },
+      "SaveReceivableReminderSettingsRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "action": { "enum": ["approve", "disable"], "type": "string" },
+          "subject": { "type": "string", "maxLength": 200 },
+          "body": { "type": "string", "maxLength": 2000 },
+          "lawfulBasis": { "type": "string", "maxLength": 2000 },
+          "revision": { "type": "integer", "minimum": 0 }
+        },
+        "required": ["action", "revision"],
+        "type": "object"
+      },
+      "ReceivableReminder": {
+        "additionalProperties": false,
+        "properties": {
+          "receivableId": { "type": "string" },
+          "clientId": { "type": "integer" },
+          "status": { "type": "string" },
+          "reason": { "type": "string" },
+          "eligible": { "type": "boolean" },
+          "eligibilityReason": { "type": "string" },
+          "scheduledFor": { "format": "date-time", "type": ["string", "null"] },
+          "dueOn": { "type": "string" },
+          "attemptCount": { "type": "integer" },
+          "lastAttemptAt": { "format": "date-time", "type": ["string", "null"] },
+          "completedAt": { "format": "date-time", "type": ["string", "null"] },
+          "reconciliationRequired": { "type": "boolean" },
+          "canReconcile": { "type": "boolean" },
+          "reconciledAt": { "format": "date-time", "type": ["string", "null"] },
+          "reconciliationNote": { "type": "string" }
+        },
+        "required": ["receivableId", "clientId", "status", "reason", "eligible", "eligibilityReason", "dueOn", "attemptCount", "reconciliationRequired", "canReconcile"],
+        "type": "object"
+      },
+      "ReceivableReminderList": {
+        "properties": {
+          "reminders": { "items": { "$ref": "#/components/schemas/ReceivableReminder" }, "type": "array" }
+        },
+        "required": ["reminders"],
+        "type": "object"
+      },
+      "ReconcileReceivableReminderRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "note": { "type": "string", "maxLength": 1000 },
+          "confirmed": { "type": "boolean" }
+        },
+        "required": ["note", "confirmed"],
+        "type": "object"
+      },
       "ReminderAuthorityContext": {
         "additionalProperties": false,
         "properties": {
@@ -35875,6 +35946,79 @@
             "SessionCookie": []
           }
         ]
+      }
+    },
+    "/workspaces/{workspaceId}/settings/receivable-reminders": {
+      "get": {
+        "operationId": "getReceivableReminderSettings",
+        "parameters": [
+          { "in": "path", "name": "workspaceId", "required": true, "schema": { "type": "integer", "minimum": 1 } }
+        ],
+        "responses": {
+          "200": { "description": "Owner/admin approved template, lawful basis and reminder counts", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ReceivableReminderSettings" } } } },
+          "401": { "$ref": "#/components/responses/Problem" },
+          "403": { "$ref": "#/components/responses/Problem" },
+          "404": { "$ref": "#/components/responses/Problem" },
+          "500": { "$ref": "#/components/responses/Problem" }
+        },
+        "security": [{ "ServiceCredential": [], "SessionCookie": [] }]
+      },
+      "post": {
+        "operationId": "saveReceivableReminderSettings",
+        "parameters": [
+          { "in": "path", "name": "workspaceId", "required": true, "schema": { "type": "integer", "minimum": 1 } },
+          { "in": "header", "name": "Origin", "required": true, "schema": { "type": "string" } },
+          { "in": "header", "name": "X-CSRF-Token", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SaveReceivableReminderSettingsRequest" } } } },
+        "responses": {
+          "200": { "description": "Approved or disabled reminder settings", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ReceivableReminderSettings" } } } },
+          "401": { "$ref": "#/components/responses/Problem" },
+          "403": { "$ref": "#/components/responses/Problem" },
+          "404": { "$ref": "#/components/responses/Problem" },
+          "409": { "$ref": "#/components/responses/Problem" },
+          "422": { "$ref": "#/components/responses/Problem" },
+          "503": { "$ref": "#/components/responses/Problem" }
+        },
+        "security": [{ "ServiceCredential": [], "SessionCookie": [] }]
+      }
+    },
+    "/workspaces/{workspaceId}/finance/receivables/{receivableId}/reminder/reconcile": {
+      "post": {
+        "operationId": "reconcileReceivableReminder",
+        "parameters": [
+          { "in": "path", "name": "workspaceId", "required": true, "schema": { "type": "integer", "minimum": 1 } },
+          { "in": "path", "name": "receivableId", "required": true, "schema": { "type": "string" } },
+          { "in": "header", "name": "Origin", "required": true, "schema": { "type": "string" } },
+          { "in": "header", "name": "X-CSRF-Token", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ReconcileReceivableReminderRequest" } } } },
+        "responses": {
+          "200": { "description": "Reconciled ambiguous reminder recorded as not sent", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ReceivableReminder" } } } },
+          "400": { "$ref": "#/components/responses/Problem" },
+          "401": { "$ref": "#/components/responses/Problem" },
+          "403": { "$ref": "#/components/responses/Problem" },
+          "404": { "$ref": "#/components/responses/Problem" },
+          "409": { "$ref": "#/components/responses/Problem" },
+          "422": { "$ref": "#/components/responses/Problem" }
+        },
+        "security": [{ "ServiceCredential": [], "SessionCookie": [] }]
+      }
+    },
+    "/workspaces/{workspaceId}/clients/{clientId}/receivable-reminders": {
+      "get": {
+        "operationId": "listClientReceivableReminders",
+        "parameters": [
+          { "in": "path", "name": "workspaceId", "required": true, "schema": { "type": "integer", "minimum": 1 } },
+          { "in": "path", "name": "clientId", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "Bounded authorized receivable reminder statuses for the client", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ReceivableReminderList" } } } },
+          "401": { "$ref": "#/components/responses/Problem" },
+          "403": { "$ref": "#/components/responses/Problem" },
+          "404": { "$ref": "#/components/responses/Problem" }
+        },
+        "security": [{ "ServiceCredential": [], "SessionCookie": [] }]
       }
     },
     "/workspaces/{workspaceId}/settings/reminder-authority": {

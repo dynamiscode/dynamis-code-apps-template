@@ -384,6 +384,9 @@ func (s *Service) recordReceipt(ctx context.Context, actor identity.Principal, w
 	if _, err = tx.ExecContext(ctx, `UPDATE finance_accounts SET revision=revision+1 WHERE workspace_id=$1 AND id=$2`, workspace, input.AccountID); err != nil {
 		return Receipt{}, err
 	}
+	if err = s.syncReceivableReminderTx(ctx, tx, workspace, input.ReceivableID); err != nil {
+		return Receipt{}, err
+	}
 	if err = s.auth.RecordAuditInTx(ctx, tx, identity.AuditEvent{EventType: "finance.receipt.created", ActorUserID: actor.UserID, AuthMethod: actor.AuthMethod, WorkspaceID: workspace, TargetType: "finance_receivable", TargetKey: int64(input.ReceivableID), Action: "finance.receipt.create", Outcome: "success", Metadata: "{}", CreatedAt: now}); err != nil {
 		return Receipt{}, err
 	}
@@ -580,6 +583,9 @@ func (s *Service) correctReceipt(ctx context.Context, actor identity.Principal, 
 		return Receipt{}, ErrInvalidInput
 	}
 	if _, err = tx.ExecContext(ctx, `UPDATE finance_accounts SET revision=revision+1 WHERE workspace_id=$1 AND id=$2`, workspace, original.AccountID); err != nil {
+		return Receipt{}, err
+	}
+	if err = s.syncReceivableReminderTx(ctx, tx, workspace, original.ReceivableID); err != nil {
 		return Receipt{}, err
 	}
 	if err = s.auth.RecordAuditInTx(ctx, tx, identity.AuditEvent{EventType: "finance.receipt.corrected", ActorUserID: actor.UserID, AuthMethod: actor.AuthMethod, WorkspaceID: workspace, TargetType: "finance_receivable", TargetKey: int64(original.ReceivableID), Action: "finance.receipt.correct", Outcome: "success", Metadata: "{}", CreatedAt: now}); err != nil {

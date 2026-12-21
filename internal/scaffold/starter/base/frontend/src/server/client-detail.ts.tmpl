@@ -21,9 +21,10 @@ import { readClientAttendanceHistory, type ClientAttendanceHistory } from './cli
 import { fetchFollowUpContext, type FollowUpContext } from './follow-ups'
 {{end}}import { fetchCommunicationPreferences, type CommunicationPreferences } from './communication-preferences'
 import { fetchOutboundMessages, type OutboundMessage } from './outbound-messages'
+import type { ClientReceivableReminder } from '../components/ClientReceivableReminders'
 
 export type ClientDetailLoadResult =
-  | { status: 'ok'; context: ClientDetailContext; csrf: string | null; preferences: CommunicationPreferences | null; preferencesUnavailable: boolean; messageRequestKey: string; outboundMessages: OutboundMessage[]; messagesPage: number; messagesHasMore: boolean; messagesUnavailable: boolean{{if .CustomerGrants}}; customerGrant: CustomerGrant | null{{end}}{{if .GroupSessions}}; courtesy: CourtesyEligibility | null; courtesyUnavailable: boolean; attendanceHistory: ClientAttendanceHistory | null; attendanceHistoryUnavailable: boolean; followUp: FollowUpContext | null; followUpUnavailable: boolean{{end}} }
+  | { status: 'ok'; context: ClientDetailContext; csrf: string | null; preferences: CommunicationPreferences | null; preferencesUnavailable: boolean; messageRequestKey: string; outboundMessages: OutboundMessage[]; messagesPage: number; messagesHasMore: boolean; messagesUnavailable: boolean; receivableReminders: ClientReceivableReminder[]{{if .CustomerGrants}}; customerGrant: CustomerGrant | null{{end}}{{if .GroupSessions}}; courtesy: CourtesyEligibility | null; courtesyUnavailable: boolean; attendanceHistory: ClientAttendanceHistory | null; attendanceHistoryUnavailable: boolean; followUp: FollowUpContext | null; followUpUnavailable: boolean{{end}} }
   | { status: 'signed-out' }
   | { status: 'denied' }
 
@@ -53,6 +54,19 @@ export const loadClientDetail = createServerFn({ method: 'GET' })
     }
     const preferences = await fetchCommunicationPreferences({ session: cookies[sessionCookieName], origin: getRequestHeader('origin'), requestId: getRequestHeader('x-request-id') }, data).catch(() => ({ status: 'unavailable' as const }))
     const outbound = await fetchOutboundMessages({ session: cookies[sessionCookieName], origin: getRequestHeader('origin'), requestId: getRequestHeader('x-request-id') }, { workspaceId: data.workspaceId, clientId: data.clientId, page: data.messagesPage }).catch(() => ({ status: 'unavailable' as const }))
+    const remindersResponse = await privateUIFetch({
+      path: `/_internal/ui/v1/workspaces/${data.workspaceId}/clients/${encodeURIComponent(data.clientId)}/receivable-reminders`,
+      method: 'GET',
+      session: cookies[sessionCookieName],
+      requestId: getRequestHeader('x-request-id'),
+    }).catch(() => null)
+    let receivableReminders: ClientReceivableReminder[] = []
+    if (remindersResponse?.ok) {
+      try {
+        const parsed = await remindersResponse.json() as { reminders?: ClientReceivableReminder[] }
+        if (Array.isArray(parsed.reminders)) receivableReminders = parsed.reminders
+      } catch {}
+    }
     {{if .GroupSessions}}const courtesy = await readCourtesy(data.workspaceId, data.clientId, cookies[sessionCookieName], getRequestHeader('x-request-id')).then((value) => ({ value, unavailable: false })).catch(() => ({ value: null, unavailable: true }))
     const attendanceHistory = await readClientAttendanceHistory(data.workspaceId, data.clientId, cookies[sessionCookieName], getRequestHeader('x-request-id')).then((value) => ({ value, unavailable: false })).catch(() => ({ value: null, unavailable: true }))
     const followUp = await fetchFollowUpContext({ session: cookies[sessionCookieName], origin: getRequestHeader('origin'), requestId: getRequestHeader('x-request-id') }, data).catch(() => ({ status: 'unavailable' as const }))
@@ -67,6 +81,7 @@ export const loadClientDetail = createServerFn({ method: 'GET' })
       messagesPage: outbound.status === 'ok' ? outbound.page : (data.messagesPage ?? 1),
       messagesHasMore: outbound.status === 'ok' ? outbound.hasMore : false,
       messagesUnavailable: outbound.status === 'unavailable',
+      receivableReminders,
       {{if .CustomerGrants}}customerGrant: await readCustomerGrant(data.workspaceId, data.clientId, cookies[sessionCookieName], getRequestHeader('x-request-id')),{{end}}
       {{if .GroupSessions}}courtesy: courtesy.value,
       courtesyUnavailable: courtesy.unavailable,

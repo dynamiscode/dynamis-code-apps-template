@@ -389,6 +389,9 @@ func (s *Service) identifyProviderCollection(ctx context.Context, actor identity
 	if invalid {
 		return ProviderCollection{}, ErrConflict
 	}
+	if err = s.syncReceivableReminderTx(ctx, tx, workspace, input.ReceivableID); err != nil {
+		return ProviderCollection{}, err
+	}
 	metadata, err := json.Marshal(map[string]string{"reason": input.Reason})
 	if err != nil {
 		return ProviderCollection{}, err

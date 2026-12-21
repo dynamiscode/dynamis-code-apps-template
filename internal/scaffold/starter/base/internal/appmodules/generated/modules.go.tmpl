@@ -111,6 +111,12 @@ func Compose(baseServices *base.Services{{if .Agent}}, agentConfig config.AgentC
 	coreServices.Portability.AddSource(transactionServices.Transactions)
 {{if .Onboarding}}	clientServices.Clients.SetOnboardingPaymentSource(transactionServices.Transactions)
 {{end}}{{end}}{{if .Finance}}	financeService := finance.Compose(baseServices)
+	if err := financeService.ConfigureReceivableReminders(baseServices.Jobs, clientServices.Clients); err != nil {
+		return err
+	}
+	if err := baseServices.Jobs.Register(domainfinance.ReceivableReminderJobKind, financeService.ReceivableReminderHandler()); err != nil {
+		return err
+	}
 	coreServices.Portability.AddSource(financeService)
 	stripeKeys := secretbox.New(baseServices.Config.Encryption.Keys, baseServices.Config.Encryption.Primary)
 	stripeService := domainfinance.NewStripeService(baseServices.DB, baseServices.Identity, &stripeKeys)

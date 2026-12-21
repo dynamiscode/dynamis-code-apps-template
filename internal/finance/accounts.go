@@ -10,8 +10,10 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"example.com/dynamis-code/apps-template/internal/clients"
 	"example.com/dynamis-code/apps-template/internal/currency"
 	"example.com/dynamis-code/apps-template/internal/identity"
+	"example.com/dynamis-code/apps-template/internal/jobs"
 	"example.com/dynamis-code/apps-template/internal/platform/id"
 	"example.com/dynamis-code/apps-template/internal/transactions"
 )
@@ -99,8 +101,11 @@ type CreateInput struct {
 }
 
 type Service struct {
-	db   *sql.DB
-	auth *identity.Service
+	db              *sql.DB
+	auth            *identity.Service
+	reminderQueue   *jobs.Queue
+	reminderClients *clients.Service
+	clock           func() time.Time
 }
 
 func NewService(db *sql.DB, auth *identity.Service) *Service { return &Service{db: db, auth: auth} }

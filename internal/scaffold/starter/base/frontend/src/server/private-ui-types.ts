@@ -448,6 +448,10 @@ export type SetEngagementQuoteRequest = components['schemas']['SetEngagementQuot
 export type SetEngagementAgreementRequest = components['schemas']['SetEngagementAgreementRequest']
 export type SetEngagementAssigneeRequest = components['schemas']['SetEngagementAssigneeRequest']
 export type FilesExportPage = components['schemas']['FilesExportPage']
+export type ReceivableReminderSettings = components['schemas']['ReceivableReminderSettings']
+export type SaveReceivableReminderSettingsRequest = components['schemas']['SaveReceivableReminderSettingsRequest']
+export type ReceivableReminder = components['schemas']['ReceivableReminder']
+export type ReconcileReceivableReminderRequest = components['schemas']['ReconcileReceivableReminderRequest']
 
 // DC-V16 pilot: shared discriminants for load results and their post-select
 // views. Ok carries only the ok-branch payload (no status); signed-out and
