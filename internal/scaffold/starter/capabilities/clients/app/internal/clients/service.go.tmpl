@@ -124,8 +124,8 @@ type Service struct {
 	emailVerificationDelivery EmailVerificationDelivery
 	emailVerificationURL      string
 	home                      ClientDetailHomeProvider
-	onboardingPayments        OnboardingPaymentSource
-	emailDispatchDelivery     EmailVerificationDelivery
+{{if .Onboarding}}	onboardingPayments OnboardingPaymentSource
+{{end}}	emailDispatchDelivery     EmailVerificationDelivery
 	emailDispatchURL          string
 	emailDispatchKeys         secretbox.Keyring
 	emailDispatchQueue        *jobs.Queue
