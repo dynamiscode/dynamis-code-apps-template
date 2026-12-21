@@ -1094,7 +1094,11 @@ test('SSR client email dispatch history, access and preference draft retention',
       await ownerPage.locator('#preference-wording').fill('Draft wording kept')
       withDb(dbPath, db => runSql(db, `INSERT INTO client_communication_preference_events (workspace_id, client_id, actor_id, purpose, channel, decision, source, policy_version, wording, address, created_at) VALUES (?, ?, ?, 'promotional', 'email', 'granted', 'Concurrent staff', 'v1', 'Concurrent wording', 'dispatch@example.com', ?)`, fixture.workspace, fixture.clientID, fixture.actorID, timestampWithNanoseconds(new Date())))
       await ownerPage.getByRole('button', { name: 'Record permission' }).click()
-      await wait(ownerPage, `document.body.innerText.includes('The preference changed.') && document.querySelector('#preference-source')?.value === 'Draft source kept' && document.querySelector('#preference-wording')?.value === 'Draft wording kept'`, 'preference conflict did not preserve the draft')
+      await waitVisible(ownerPage, ownerPage.getByRole('alert'))
+      assert.match(await ownerPage.getByRole('alert').innerText(), /The preference changed\./)
+      assert.equal(await ownerPage.locator('input[name="source"]').inputValue(), 'Draft source kept', 'preference conflict did not preserve the draft source')
+      assert.equal(await ownerPage.locator('input[name="policyVersion"]').inputValue(), 'Policy v2', 'preference conflict did not preserve the draft policy')
+      assert.equal(await ownerPage.locator('textarea[name="wording"]').inputValue(), 'Draft wording kept', 'preference conflict did not preserve the draft wording')
 
       withDb(dbPath, db => runSql(db, `UPDATE workspace_roles SET grants = ? WHERE workspace_id = ? AND id = 'browser-member'`, `[{"Permission":"workspace:read"},{"Permission":"clients:read"}]`, fixture.workspace))
       await readerPage.goto(`${preferencePath}?view=dispatches`)
