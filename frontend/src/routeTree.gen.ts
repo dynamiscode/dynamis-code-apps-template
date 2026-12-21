@@ -99,6 +99,7 @@ import { Route as WorkspacesWorkspaceIdSettingsStripeRouteImport } from './route
 import { Route as WorkspacesWorkspaceIdSettingsTokensRouteImport } from './routes/workspaces/$workspaceId/settings/tokens'
 import { Route as WorkspacesWorkspaceIdSettingsWebhooksRouteRouteImport } from './routes/workspaces/$workspaceId/settings/webhooks/route'
 import { Route as WorkspacesWorkspaceIdClientsClientIdCommunicationPreferencesRouteImport } from './routes/workspaces/$workspaceId/clients/$clientId_.communication-preferences'
+import { Route as WorkspacesWorkspaceIdClientsClientIdFollowUpsRouteImport } from './routes/workspaces/$workspaceId/clients/$clientId_.follow-ups'
 import { Route as WorkspacesWorkspaceIdEngagementsActionsRecoveryStyleRouteImport } from './routes/workspaces/$workspaceId/engagements/actions_.recovery-style'
 import { Route as WorkspacesWorkspaceIdFilesFileIdIndexRouteImport } from './routes/workspaces/$workspaceId/files/$fileId/index'
 import { Route as WorkspacesWorkspaceIdFilesFileIdCopyRouteImport } from './routes/workspaces/$workspaceId/files/$fileId/copy'
@@ -666,6 +667,12 @@ const WorkspacesWorkspaceIdClientsClientIdCommunicationPreferencesRoute =
       getParentRoute: () => WorkspacesWorkspaceIdClientsRouteRoute,
     } as any,
   )
+const WorkspacesWorkspaceIdClientsClientIdFollowUpsRoute =
+  WorkspacesWorkspaceIdClientsClientIdFollowUpsRouteImport.update({
+    id: '/$clientId_/follow-ups',
+    path: '/$clientId/follow-ups',
+    getParentRoute: () => WorkspacesWorkspaceIdClientsRouteRoute,
+  } as any)
 const WorkspacesWorkspaceIdEngagementsActionsRecoveryStyleRoute =
   WorkspacesWorkspaceIdEngagementsActionsRecoveryStyleRouteImport.update({
     id: '/actions_/recovery-style',
@@ -1100,6 +1107,7 @@ export interface FileRoutesByFullPath {
   '/workspaces/$workspaceId/settings/': typeof WorkspacesWorkspaceIdSettingsIndexRoute
   '/workspaces/$workspaceId/settings/managed-workspaces/presets': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsRouteRouteWithChildren
   '/workspaces/$workspaceId/clients/$clientId/communication-preferences': typeof WorkspacesWorkspaceIdClientsClientIdCommunicationPreferencesRoute
+  '/workspaces/$workspaceId/clients/$clientId/follow-ups': typeof WorkspacesWorkspaceIdClientsClientIdFollowUpsRoute
   '/workspaces/$workspaceId/engagements/actions/recovery-style': typeof WorkspacesWorkspaceIdEngagementsActionsRecoveryStyleRoute
   '/workspaces/$workspaceId/files/$fileId/copy': typeof WorkspacesWorkspaceIdFilesFileIdCopyRoute
   '/workspaces/$workspaceId/files/$fileId/download': typeof WorkspacesWorkspaceIdFilesFileIdDownloadRoute
@@ -1236,6 +1244,7 @@ export interface FileRoutesByTo {
   '/workspaces/$workspaceId/review-cases': typeof WorkspacesWorkspaceIdReviewCasesIndexRoute
   '/workspaces/$workspaceId/settings': typeof WorkspacesWorkspaceIdSettingsIndexRoute
   '/workspaces/$workspaceId/clients/$clientId/communication-preferences': typeof WorkspacesWorkspaceIdClientsClientIdCommunicationPreferencesRoute
+  '/workspaces/$workspaceId/clients/$clientId/follow-ups': typeof WorkspacesWorkspaceIdClientsClientIdFollowUpsRoute
   '/workspaces/$workspaceId/engagements/actions/recovery-style': typeof WorkspacesWorkspaceIdEngagementsActionsRecoveryStyleRoute
   '/workspaces/$workspaceId/files/$fileId/copy': typeof WorkspacesWorkspaceIdFilesFileIdCopyRoute
   '/workspaces/$workspaceId/files/$fileId/download': typeof WorkspacesWorkspaceIdFilesFileIdDownloadRoute
@@ -1382,6 +1391,7 @@ export interface FileRoutesById {
   '/workspaces/$workspaceId/settings/': typeof WorkspacesWorkspaceIdSettingsIndexRoute
   '/workspaces/$workspaceId/settings/managed-workspaces/presets': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsRouteRouteWithChildren
   '/workspaces/$workspaceId/clients/$clientId_/communication-preferences': typeof WorkspacesWorkspaceIdClientsClientIdCommunicationPreferencesRoute
+  '/workspaces/$workspaceId/clients/$clientId_/follow-ups': typeof WorkspacesWorkspaceIdClientsClientIdFollowUpsRoute
   '/workspaces/$workspaceId/engagements/actions_/recovery-style': typeof WorkspacesWorkspaceIdEngagementsActionsRecoveryStyleRoute
   '/workspaces/$workspaceId/files/$fileId/copy': typeof WorkspacesWorkspaceIdFilesFileIdCopyRoute
   '/workspaces/$workspaceId/files/$fileId/download': typeof WorkspacesWorkspaceIdFilesFileIdDownloadRoute
@@ -1529,6 +1539,7 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/settings/'
     | '/workspaces/$workspaceId/settings/managed-workspaces/presets'
     | '/workspaces/$workspaceId/clients/$clientId/communication-preferences'
+    | '/workspaces/$workspaceId/clients/$clientId/follow-ups'
     | '/workspaces/$workspaceId/engagements/actions/recovery-style'
     | '/workspaces/$workspaceId/files/$fileId/copy'
     | '/workspaces/$workspaceId/files/$fileId/download'
@@ -1665,6 +1676,7 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/review-cases'
     | '/workspaces/$workspaceId/settings'
     | '/workspaces/$workspaceId/clients/$clientId/communication-preferences'
+    | '/workspaces/$workspaceId/clients/$clientId/follow-ups'
     | '/workspaces/$workspaceId/engagements/actions/recovery-style'
     | '/workspaces/$workspaceId/files/$fileId/copy'
     | '/workspaces/$workspaceId/files/$fileId/download'
@@ -1810,6 +1822,7 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/settings/'
     | '/workspaces/$workspaceId/settings/managed-workspaces/presets'
     | '/workspaces/$workspaceId/clients/$clientId_/communication-preferences'
+    | '/workspaces/$workspaceId/clients/$clientId_/follow-ups'
     | '/workspaces/$workspaceId/engagements/actions_/recovery-style'
     | '/workspaces/$workspaceId/files/$fileId/copy'
     | '/workspaces/$workspaceId/files/$fileId/download'
@@ -2526,6 +2539,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WorkspacesWorkspaceIdClientsClientIdCommunicationPreferencesRouteImport
       parentRoute: typeof WorkspacesWorkspaceIdClientsRouteRoute
     }
+    '/workspaces/$workspaceId/clients/$clientId_/follow-ups': {
+      id: '/workspaces/$workspaceId/clients/$clientId_/follow-ups'
+      path: '/$clientId/follow-ups'
+      fullPath: '/workspaces/$workspaceId/clients/$clientId/follow-ups'
+      preLoaderRoute: typeof WorkspacesWorkspaceIdClientsClientIdFollowUpsRouteImport
+      parentRoute: typeof WorkspacesWorkspaceIdClientsRouteRoute
+    }
     '/workspaces/$workspaceId/engagements/actions_/recovery-style': {
       id: '/workspaces/$workspaceId/engagements/actions_/recovery-style'
       path: '/actions/recovery-style'
@@ -2952,6 +2972,7 @@ interface WorkspacesWorkspaceIdClientsRouteRouteChildren {
   WorkspacesWorkspaceIdClientsResultRoute: typeof WorkspacesWorkspaceIdClientsResultRoute
   WorkspacesWorkspaceIdClientsIndexRoute: typeof WorkspacesWorkspaceIdClientsIndexRoute
   WorkspacesWorkspaceIdClientsClientIdCommunicationPreferencesRoute: typeof WorkspacesWorkspaceIdClientsClientIdCommunicationPreferencesRoute
+  WorkspacesWorkspaceIdClientsClientIdFollowUpsRoute: typeof WorkspacesWorkspaceIdClientsClientIdFollowUpsRoute
   WorkspacesWorkspaceIdClientsClientIdMessagesNewRoute: typeof WorkspacesWorkspaceIdClientsClientIdMessagesNewRoute
 }
 
@@ -2966,6 +2987,8 @@ const WorkspacesWorkspaceIdClientsRouteRouteChildren: WorkspacesWorkspaceIdClien
       WorkspacesWorkspaceIdClientsIndexRoute,
     WorkspacesWorkspaceIdClientsClientIdCommunicationPreferencesRoute:
       WorkspacesWorkspaceIdClientsClientIdCommunicationPreferencesRoute,
+    WorkspacesWorkspaceIdClientsClientIdFollowUpsRoute:
+      WorkspacesWorkspaceIdClientsClientIdFollowUpsRoute,
     WorkspacesWorkspaceIdClientsClientIdMessagesNewRoute:
       WorkspacesWorkspaceIdClientsClientIdMessagesNewRoute,
   }

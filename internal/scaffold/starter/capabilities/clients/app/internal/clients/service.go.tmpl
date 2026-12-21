@@ -122,13 +122,14 @@ type Service struct {
 	emailVerificationDelivery EmailVerificationDelivery
 	emailVerificationURL      string
 	home                      ClientDetailHomeProvider
-{{if .Onboarding}}	onboardingPayments OnboardingPaymentSource
-{{end}}	emailDispatchDelivery     EmailVerificationDelivery
+	onboardingPayments        OnboardingPaymentSource
+	emailDispatchDelivery     EmailVerificationDelivery
 	emailDispatchURL          string
 	emailDispatchKeys         secretbox.Keyring
 	emailDispatchQueue        *jobs.Queue
 	emailDispatchTemplatesMu  sync.RWMutex
 	emailDispatchTemplates    map[string]EmailDispatchTemplate
+	followUpSourceChecker     FollowUpSourceChecker
 }
 
 // DetailEngagement is one related engagement shown on the client detail page.

@@ -23,7 +23,7 @@ func (s *Service) SetEmailDispatch(dispatch *clients.Service) { s.emailDispatch 
 func NewService(db *sql.DB, auth *identity.Service, bookings *bookingcatalog.Service) *Service {
 	service := &Service{db: db, auth: auth, Service: bookings}
 	bookings.SetReminderRefresher(refreshReminder)
-	bookings.SetReservationReminderRefresher(refreshGroupReservationReminder)
+	bookings.SetReservationReminderRefresher(service.refreshGroupReservationReminder)
 	return service
 }
 
