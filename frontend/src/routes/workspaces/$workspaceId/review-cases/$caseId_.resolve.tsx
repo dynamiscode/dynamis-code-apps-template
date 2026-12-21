@@ -1,12 +1,13 @@
-import { createFileRoute } from '@tanstack/react-router'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { z } from 'zod'
-import { reviewDetailOptions } from '../../../../server/review-cases'
+import { resolveReviewCase, reviewDetailOptions } from '../../../../server/review-cases'
 import { parseRouteId } from '../../../../lib/route-id'
 import { throwSignedOut } from '../../../../lib/auth-redirects'
 import { StatePage } from '../../../../lib/state-page'
 import { buttonVariants } from '../../../../components/ui/button'
-import { useLabels, useLocale } from '../../../../lib/locale'
+import { useLabels } from '../../../../lib/locale'
 import { REVIEW_CASE_LABELS } from '../../../../lib/review-case-labels'
 
 const searchSchema = z.object({ status: z.enum(['open', 'resolved']).catch('open').prefault('open'), assigneeId: z.string().catch('').prefault(''), clientId: z.string().catch('').prefault(''), page: z.coerce.number().int().positive().catch(1).prefault(1) })
@@ -32,11 +33,32 @@ function ResolveReviewCasePage() {
 function ResolveReviewCase({ workspaceId, id, caseId, search }: { workspaceId: string; id: number; caseId: string; search: z.infer<typeof searchSchema> }) {
   const { data } = useSuspenseQuery(reviewDetailOptions({ workspaceId: id, caseId }))
   const labels = useLabels(REVIEW_CASE_LABELS)
-  const locale = useLocale()
+  const navigate = useNavigate()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const errorRef = useRef<HTMLParagraphElement>(null)
+  useEffect(() => { if (error) errorRef.current?.focus() }, [error])
   if (data.status !== 'ok' || !data.detail.canResolve || !data.csrf) return <StatePage title={labels.unavailable} text={labels.cannotResolve} />
+  const csrf = data.csrf
+  const requestKey = data.requestKey
   const root = `/workspaces/${encodeURIComponent(workspaceId)}`
-  const context = new URLSearchParams({ ...search, page: String(search.page) })
-  return <main className="max-w-2xl space-y-5"><a className="underline underline-offset-4" href={`${root}/review-cases/${encodeURIComponent(caseId)}?${context}`}>{labels.backCase}</a><h1 className="text-2xl font-semibold">{labels.resolve}</h1><p>{labels.reason}: {data.detail.case.reason}</p><p>{labels.nextAction}: {data.detail.case.nextAction}</p>
-    <form method="post" action={`${root}/review-cases`} className="grid gap-3"><input type="hidden" name="csrf" value={data.csrf} /><input type="hidden" name="locale" value={locale} /><input type="hidden" name="operation" value="resolve" /><input type="hidden" name="caseId" value={caseId} /><input type="hidden" name="requestKey" value={data.requestKey} /><input type="hidden" name="returnQuery" value={context.toString()} /><label>{labels.resolution}<textarea className="block w-full rounded border p-2" name="note" maxLength={2000} required /></label><button className={buttonVariants({ className: 'w-fit' })} type="submit">{labels.resolve}</button></form>
+  async function onSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (busy) return
+    const form = new FormData(event.currentTarget)
+    setError(null)
+    setBusy(true)
+    try {
+      const outcome = await resolveReviewCase({ data: { workspaceId: id, caseId, csrf, body: { note: String(form.get('note') ?? ''), requestKey } } })
+      if (outcome.status >= 200 && outcome.status < 300) {
+        void navigate({ to: '/workspaces/$workspaceId/review-cases/$caseId', params: { workspaceId, caseId }, search })
+        return
+      }
+      setError(outcome.status === 409 ? labels.conflict : outcome.status === 422 ? labels.invalid : labels.notSaved)
+    } catch { setError(labels.notSaved) } finally { setBusy(false) }
+  }
+  return <main className="max-w-2xl space-y-5"><a className="underline underline-offset-4" href={`${root}/review-cases/${encodeURIComponent(caseId)}?${new URLSearchParams({ ...search, page: String(search.page) })}`}>{labels.backCase}</a><h1 className="text-2xl font-semibold">{labels.resolve}</h1><p>{labels.reason}: {data.detail.case.reason}</p><p>{labels.nextAction}: {data.detail.case.nextAction}</p>
+    {error ? <p ref={errorRef} tabIndex={-1} role="alert" className="outline-none">{error}</p> : null}
+    <form className="grid gap-3" noValidate onSubmit={(event) => void onSubmit(event)}><label>{labels.resolution}<textarea className="block w-full rounded border p-2" name="note" maxLength={2000} required /></label><button className={buttonVariants({ className: 'w-fit' })} type="submit" disabled={busy}>{busy ? labels.saving : labels.resolve}</button></form>
   </main>
 }

@@ -12,7 +12,7 @@ import { UserPlus } from 'lucide-react'
 import { z } from 'zod'
 import { applyProblem, busyFormOptions, useAppForm, FIELD_CLASS } from '../../../../lib/app-form'
 import { parseRouteId } from '../../../../lib/route-id'
-import { createNewEngagement, handleNewEngagementPost, loadNewEngagement, newEngagementOptions, type NewEngagementView } from '../../../../server/engagement-new'
+import { createNewEngagement, loadNewEngagement, newEngagementOptions, type NewEngagementView } from '../../../../server/engagement-new'
 import { StageSetup } from './-stage-setup'
 import { NewClientDialog } from '../clients/-new-client-dialog'
 import { engagementStagesOptions } from '../../../../server/engagement-stages'
@@ -96,7 +96,6 @@ const newEngagementSearchSchema = z.object({
 
 export const Route = createFileRoute('/workspaces/$workspaceId/engagements/new')({
   pendingComponent: RoutePending,
-  server: { handlers: { POST: ({ request, params }) => handleNewEngagementPost(request, params.workspaceId) } },
   head: () => ({ meta: [{ title: 'Create engagement' }] }),
   validateSearch: newEngagementSearchSchema,
   loaderDeps: ({ search }) => ({ client: search.client, q: search.q, page: search.page }),
@@ -355,13 +354,6 @@ export function NewEngagementContent({ workspaceIdNum, loaderData, params, searc
         <div className={pageStackClass}>
           {header}
           <p role="status" className={MUTED_TEXT}>{labels.loading}</p>
-          <noscript>
-            <p>
-              <Link className="text-primary underline underline-offset-4" to="/workspaces/$workspaceId/settings/engagement-stages" params={{ workspaceId: params.workspaceId }}>
-                {labels.manageStages}
-              </Link>
-            </p>
-          </noscript>
         </div>
       )
     }
@@ -444,9 +436,7 @@ export function NewEngagementContent({ workspaceIdNum, loaderData, params, searc
       <section aria-labelledby="new-engagement-title" className={onClose ? undefined : 'rounded-md border border-border bg-card text-card-foreground'}>
         <div className={onClose ? undefined : 'p-6 sm:p-8'}>
           <h2 id="new-engagement-title" className="sr-only">{labels.create}</h2>
-          <form method="post" action={`${workspacePath}/engagements/new`} className="flex flex-col gap-4" noValidate onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}>
-            <input type="hidden" name="csrf" value={csrf} />
-            <input type="hidden" name="locale" value={locale} />
+          <form className="flex flex-col gap-4" noValidate onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}>
             <input type="hidden" name="page" value={search.page ?? 1} />
             <div className={formFieldClass}>
               <label htmlFor="engagement-name" className={formLabelClass}>{labels.name}</label>
@@ -516,17 +506,6 @@ export function NewEngagementContent({ workspaceIdNum, loaderData, params, searc
                         </button>
                       )}
                     />
-                    <noscript>
-                      <label htmlFor="engagement-client-native" className={formLabelClass}>{labels.client}</label>
-                      <select id="engagement-client-native" name="client" required defaultValue={selectedClient?.id ?? ''} className={FIELD_CLASS}>
-                        <option value="">{labels.chooseClient}</option>
-                        {(selectedClient && !(initial?.clients ?? []).some((client) => client.id === selectedClient.id)
-                          ? [selectedClient, ...(initial?.clients ?? [])]
-                          : (initial?.clients ?? [])).map((client) => (
-                            <option key={client.id} value={client.id}>{client.displayName}</option>
-                          ))}
-                      </select>
-                    </noscript>
                   </>
                 )}
               </form.AppField>

@@ -3,7 +3,6 @@ import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { createFileRoute, Link, notFound } from '@tanstack/react-router'
 import { Button, buttonVariants } from '../../../../../components/ui/button'
-import { handleFileNativePost } from '../../../../../server/file-native'
 import { FileInput } from '../../../../../components/ui/file-input'
 import { withCommonLabels, useLocale, useLabels } from '../../../../../lib/locale'
 import { RoutePending, InvalidIdScreen } from '../../../../../lib/route-boundaries'
@@ -87,7 +86,6 @@ const LABELS = withCommonLabels({
 
 export const Route = createFileRoute('/workspaces/$workspaceId/files/$fileId/versions')({
   pendingComponent: RoutePending,
-  server: { handlers: { POST: ({ request, params }) => handleFileNativePost(request, params.workspaceId, params.fileId, 'versions') } },
   head: () => ({ meta: [{ title: 'File versions' }] }),
   loader: async ({ params, context }) => {
     const returnTo = `/workspaces/${encodeURIComponent(params.workspaceId)}/files/${encodeURIComponent(params.fileId)}/versions`
@@ -305,27 +303,19 @@ function FileVersionsContent({ workspaceIdNum, loaderData }: { workspaceIdNum: n
               {recovery.state === 'pending' ? (
                 <div className="flex flex-wrap gap-3">
                   <a href={selfPath} className={buttonVariants({ variant: 'secondary', className: 'min-h-11' })}>{labels.checkUpload}</a>
-                  <form method="post" action={selfPath} onSubmit={(event) => { event.preventDefault(); void act('cancel') }}>
-                    <input type="hidden" name="csrf" value={csrf} />
-                    <input type="hidden" name="action" value="cancel" />
-                    <input type="hidden" name="recoveryId" value={recovery.fileId} />
+                  <form onSubmit={(event) => { event.preventDefault(); void act('cancel') }}>
                     <Button type="submit" variant="secondary" className="min-h-11" disabled={busy}>{labels.cancelUpload}</Button>
                   </form>
                 </div>
               ) : (
-                <form method="post" action={selfPath} onSubmit={(event) => { event.preventDefault(); void act('acknowledge') }}>
-                  <input type="hidden" name="csrf" value={csrf} />
-                  <input type="hidden" name="action" value="acknowledge" />
-                  <input type="hidden" name="recoveryId" value={recovery.fileId} />
+                <form onSubmit={(event) => { event.preventDefault(); void act('acknowledge') }}>
                   <Button type="submit" variant="secondary" className="min-h-11 self-start" disabled={busy}>{labels.done}</Button>
                 </form>
               )}
             </div>
           ) : null}
 
-          <form method="post" action={selfPath} encType="multipart/form-data" onSubmit={(event) => void submit(event)} className="flex flex-col gap-3">
-            <input type="hidden" name="csrf" value={csrf} />
-            {data.context.operationId ? <input type="hidden" name="operationId" value={data.context.operationId} /> : null}
+          <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-3">
             <label htmlFor="file-upload" className={formLabelClass}>{labels.choose}</label>
             <FileInput id="file-upload" name="file" required trigger={labels.choose} removeLabel={(fileName) => `${labels.removeFile}: ${fileName}`} disabled={busy} className="max-w-lg" />
             <Button type="submit" className="min-h-11 self-start" disabled={busy} aria-busy={busy}>

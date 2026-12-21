@@ -165,7 +165,7 @@ function ReminderAuthorityPage() {
 
       <section aria-label={labels.title} className={cardClass}>
         <div className="flex flex-col gap-2 p-6 sm:p-8">
-          <form method="post" onSubmit={(event) => submit('save', event)} aria-busy={busy}>
+          <form onSubmit={(event) => submit('save', event)} aria-busy={busy}>
             <label htmlFor="authority-token" className="block font-medium">{labels.token}</label>
             <Combobox id="authority-token" name="token_id" required value={tokenId} disabled={busy} onValueChange={(next) => setTokenId((typeof next === 'string' ? next : ''))} aria-invalid={error ? true : undefined} aria-describedby={error ? 'authority-token-error' : undefined} className="mt-1 min-h-11 w-full max-w-md" items={[{ value: '', label: labels.choose }, ...authority.tokens.map((token) => (
                 ({ value: String(token.id), label: `${token.name} (${token.id})` })
@@ -178,7 +178,7 @@ function ReminderAuthorityPage() {
             </div>
           </form>
 
-          <form method="post" onSubmit={(event) => submit('clear', event)} aria-busy={busy}>
+          <form onSubmit={(event) => submit('clear', event)} aria-busy={busy}>
             <button type="submit" disabled={busy} className={buttonVariants({ variant: 'outline', className: 'mt-6 min-h-11 w-full sm:w-auto' })}>{labels.clear}</button>
           </form>
         </div>

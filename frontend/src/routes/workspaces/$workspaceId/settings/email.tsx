@@ -5,10 +5,10 @@ import { useSelector } from '@tanstack/react-form'
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { RoutePending, InvalidIdScreen } from '../../../../lib/route-boundaries'
-import { createLabels, withCommonLabels, useLabels } from '../../../../lib/locale'
+import { withCommonLabels, useLabels } from '../../../../lib/locale'
 import { z } from 'zod'
 import { useQueryClient, useSuspenseQuery, type QueryClient } from '@tanstack/react-query'
-import { updateWorkspaceEmailSettings, workspaceEmailSettingsOptions, type WorkspaceEmailSettingsView } from '../../../../server/workspace-email'
+import { updateWorkspaceEmailSettings, workspaceEmailSettingsOptions } from '../../../../server/workspace-email'
 import { PageHeader } from '../../../../components/PageHeader'
 import { panelVariants } from '../../../../components/ui/panel'
 import { headingPageClass, pageStackClass, textLinkClass } from '../../../../lib/table-classes'
@@ -106,8 +106,6 @@ const emailSettingsSearchSchema = z.object({
 })
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/email')({
-  // A static import of the native handler exposes server-only dependencies to the client bundle.
-  server: { handlers: { POST: async ({ request, params }) => (await import('../../../../server/workspace-email')).handleWorkspaceEmailForm(request, Number(params.workspaceId)) } },
   validateSearch: emailSettingsSearchSchema,
   loader: async ({ params, context }: { params: { workspaceId: string }; context: { queryClient: QueryClient } }) => {
     const workspaceId = parseRouteId(params.workspaceId)
@@ -298,13 +296,11 @@ function WorkspaceEmailSettingsContent({ routeWorkspaceId }: { routeWorkspaceId:
               unselected section's native constraints (e.g. SMTP port max)
               would block a Resend submission before it reaches the server;
               the server validates provider-specific fields in both modes. */}
-          <form method="post" action={`${base}/settings/email`} onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }} aria-busy={saving} noValidate><form.AppForm>
-            <input type="hidden" name="csrf" value={csrfToken} />
+          <form onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }} aria-busy={saving} noValidate><form.AppForm>
             <fieldset disabled={formDisabled}>
               <form.AppField name="provider">
                 {(field) => (
-                  // Pre-hydration (incl. no-JS) the SDK select's named carrier
-                  // is hidden, so provider cannot be changed without JS;
+                  // Pre-hydration the SDK select's named carrier is hidden;
                   // render a real named <select> until mount, then swap to
                   // the SDK control (number-input/checkbox precedent).
                   !hydrated ? (

@@ -130,6 +130,12 @@ func (s *Service) FeatureAvailableInTx(ctx context.Context, tx *sql.Tx, workspac
 	return s.featureAvailable(ctx, tx, workspace, feature)
 }
 
+// FeatureAvailableReadTx checks restrictions inside an existing read-only
+// transaction without the write admission lock.
+func (s *Service) FeatureAvailableReadTx(ctx context.Context, tx *sql.Tx, workspace WorkspaceID, feature string) (bool, error) {
+	return s.featureAvailable(ctx, tx, workspace, feature)
+}
+
 func (s *Service) featureAvailable(ctx context.Context, q rowQueryer, workspace WorkspaceID, feature string) (bool, error) {
 	seen := map[WorkspaceID]bool{}
 	for {

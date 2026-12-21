@@ -683,7 +683,7 @@ function AssistantConversationsContent({ workspaceId }: { workspaceId: number })
         preventClose={renameBusy}
         initialFocusRef={renameInputRef}
       >
-        <form method="post" className="flex flex-col gap-4" noValidate onSubmit={(event) => { void submitRename(event) }}>
+        <form className="flex flex-col gap-4" noValidate onSubmit={(event) => { void submitRename(event) }}>
           <div>
             <label htmlFor="conversation-rename-title" className="block text-sm font-medium">{labels.renameLabel}</label>
             <Input

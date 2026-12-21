@@ -66,7 +66,6 @@ import { Route as WorkspacesWorkspaceIdEngagementsActionsRouteImport } from './r
 import { Route as WorkspacesWorkspaceIdEngagementsBoardRouteImport } from './routes/workspaces/$workspaceId/engagements/board'
 import { Route as WorkspacesWorkspaceIdEngagementsNewRouteImport } from './routes/workspaces/$workspaceId/engagements/new'
 import { Route as WorkspacesWorkspaceIdFilesIndexRouteImport } from './routes/workspaces/$workspaceId/files/index'
-import { Route as WorkspacesWorkspaceIdFilesActionsRouteImport } from './routes/workspaces/$workspaceId/files/actions'
 import { Route as WorkspacesWorkspaceIdFinanceIndexRouteImport } from './routes/workspaces/$workspaceId/finance/index'
 import { Route as WorkspacesWorkspaceIdFinanceClosingRouteImport } from './routes/workspaces/$workspaceId/finance/closing'
 import { Route as WorkspacesWorkspaceIdFinanceComparisonRouteImport } from './routes/workspaces/$workspaceId/finance/comparison'
@@ -148,7 +147,6 @@ import { Route as WorkspacesWorkspaceIdSettingsManagedWorkspacesTargetIdFeatures
 import { Route as WorkspacesWorkspaceIdSettingsManagedWorkspacesTargetIdGrantsRouteImport } from './routes/workspaces/$workspaceId/settings/managed-workspaces/$targetId/grants'
 import { Route as WorkspacesWorkspaceIdSettingsManagedWorkspacesTargetIdLimitsRouteImport } from './routes/workspaces/$workspaceId/settings/managed-workspaces/$targetId/limits'
 import { Route as WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsIndexRouteImport } from './routes/workspaces/$workspaceId/settings/managed-workspaces/presets/index'
-import { Route as WorkspacesWorkspaceIdSettingsRolesRoleIdFormRouteImport } from './routes/workspaces/$workspaceId/settings/roles/$roleId/form'
 import { Route as WorkspacesWorkspaceIdSettingsWebhooksWebhookIdDeliveriesRouteImport } from './routes/workspaces/$workspaceId/settings/webhooks/$webhookId/deliveries'
 import { Route as WorkspacesWorkspaceIdFilesFileIdVersionsVersionFileIdDownloadRouteImport } from './routes/workspaces/$workspaceId/files/$fileId/versions_.$versionFileId.download'
 import { Route as WorkspacesWorkspaceIdSettingsFilesExportFileIdDownloadRouteImport } from './routes/workspaces/$workspaceId/settings/files/export_.$fileId.download'
@@ -466,12 +464,6 @@ const WorkspacesWorkspaceIdFilesIndexRoute =
   WorkspacesWorkspaceIdFilesIndexRouteImport.update({
     id: '/files/',
     path: '/files/',
-    getParentRoute: () => WorkspacesWorkspaceIdRouteRoute,
-  } as any)
-const WorkspacesWorkspaceIdFilesActionsRoute =
-  WorkspacesWorkspaceIdFilesActionsRouteImport.update({
-    id: '/files/actions',
-    path: '/files/actions',
     getParentRoute: () => WorkspacesWorkspaceIdRouteRoute,
   } as any)
 const WorkspacesWorkspaceIdFinanceIndexRoute =
@@ -977,12 +969,6 @@ const WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsIndexRoute =
     getParentRoute: () =>
       WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsRouteRoute,
   } as any)
-const WorkspacesWorkspaceIdSettingsRolesRoleIdFormRoute =
-  WorkspacesWorkspaceIdSettingsRolesRoleIdFormRouteImport.update({
-    id: '/form',
-    path: '/form',
-    getParentRoute: () => WorkspacesWorkspaceIdSettingsRolesRoleIdRoute,
-  } as any)
 const WorkspacesWorkspaceIdSettingsWebhooksWebhookIdDeliveriesRoute =
   WorkspacesWorkspaceIdSettingsWebhooksWebhookIdDeliveriesRouteImport.update({
     id: '/$webhookId/deliveries',
@@ -1078,7 +1064,6 @@ export interface FileRoutesByFullPath {
   '/workspaces/$workspaceId/engagements/actions': typeof WorkspacesWorkspaceIdEngagementsActionsRoute
   '/workspaces/$workspaceId/engagements/board': typeof WorkspacesWorkspaceIdEngagementsBoardRoute
   '/workspaces/$workspaceId/engagements/new': typeof WorkspacesWorkspaceIdEngagementsNewRoute
-  '/workspaces/$workspaceId/files/actions': typeof WorkspacesWorkspaceIdFilesActionsRoute
   '/workspaces/$workspaceId/finance/closing': typeof WorkspacesWorkspaceIdFinanceClosingRoute
   '/workspaces/$workspaceId/finance/comparison': typeof WorkspacesWorkspaceIdFinanceComparisonRoute
   '/workspaces/$workspaceId/finance/obligations': typeof WorkspacesWorkspaceIdFinanceObligationsRoute
@@ -1142,7 +1127,7 @@ export interface FileRoutesByFullPath {
   '/workspaces/$workspaceId/settings/authorities/reminders': typeof WorkspacesWorkspaceIdSettingsAuthoritiesRemindersRoute
   '/workspaces/$workspaceId/settings/export/download': typeof WorkspacesWorkspaceIdSettingsExportDownloadRoute
   '/workspaces/$workspaceId/settings/files/export': typeof WorkspacesWorkspaceIdSettingsFilesExportRoute
-  '/workspaces/$workspaceId/settings/roles/$roleId': typeof WorkspacesWorkspaceIdSettingsRolesRoleIdRouteWithChildren
+  '/workspaces/$workspaceId/settings/roles/$roleId': typeof WorkspacesWorkspaceIdSettingsRolesRoleIdRoute
   '/workspaces/$workspaceId/settings/transactions/categories': typeof WorkspacesWorkspaceIdSettingsTransactionsCategoriesRoute
   '/workspaces/$workspaceId/settings/transactions/payment-methods': typeof WorkspacesWorkspaceIdSettingsTransactionsPaymentMethodsRoute
   '/workspaces/$workspaceId/files/$fileId/': typeof WorkspacesWorkspaceIdFilesFileIdIndexRoute
@@ -1161,7 +1146,6 @@ export interface FileRoutesByFullPath {
   '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/features': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesTargetIdFeaturesRoute
   '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/grants': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesTargetIdGrantsRoute
   '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/limits': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesTargetIdLimitsRoute
-  '/workspaces/$workspaceId/settings/roles/$roleId/form': typeof WorkspacesWorkspaceIdSettingsRolesRoleIdFormRoute
   '/workspaces/$workspaceId/settings/webhooks/$webhookId/deliveries': typeof WorkspacesWorkspaceIdSettingsWebhooksWebhookIdDeliveriesRoute
   '/workspaces/$workspaceId/settings/managed-workspaces/presets/': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsIndexRoute
   '/workspaces/$workspaceId/files/$fileId/versions/$versionFileId/download': typeof WorkspacesWorkspaceIdFilesFileIdVersionsVersionFileIdDownloadRoute
@@ -1217,7 +1201,6 @@ export interface FileRoutesByTo {
   '/workspaces/$workspaceId/engagements/actions': typeof WorkspacesWorkspaceIdEngagementsActionsRoute
   '/workspaces/$workspaceId/engagements/board': typeof WorkspacesWorkspaceIdEngagementsBoardRoute
   '/workspaces/$workspaceId/engagements/new': typeof WorkspacesWorkspaceIdEngagementsNewRoute
-  '/workspaces/$workspaceId/files/actions': typeof WorkspacesWorkspaceIdFilesActionsRoute
   '/workspaces/$workspaceId/finance/closing': typeof WorkspacesWorkspaceIdFinanceClosingRoute
   '/workspaces/$workspaceId/finance/comparison': typeof WorkspacesWorkspaceIdFinanceComparisonRoute
   '/workspaces/$workspaceId/finance/obligations': typeof WorkspacesWorkspaceIdFinanceObligationsRoute
@@ -1280,7 +1263,7 @@ export interface FileRoutesByTo {
   '/workspaces/$workspaceId/settings/authorities/reminders': typeof WorkspacesWorkspaceIdSettingsAuthoritiesRemindersRoute
   '/workspaces/$workspaceId/settings/export/download': typeof WorkspacesWorkspaceIdSettingsExportDownloadRoute
   '/workspaces/$workspaceId/settings/files/export': typeof WorkspacesWorkspaceIdSettingsFilesExportRoute
-  '/workspaces/$workspaceId/settings/roles/$roleId': typeof WorkspacesWorkspaceIdSettingsRolesRoleIdRouteWithChildren
+  '/workspaces/$workspaceId/settings/roles/$roleId': typeof WorkspacesWorkspaceIdSettingsRolesRoleIdRoute
   '/workspaces/$workspaceId/settings/transactions/categories': typeof WorkspacesWorkspaceIdSettingsTransactionsCategoriesRoute
   '/workspaces/$workspaceId/settings/transactions/payment-methods': typeof WorkspacesWorkspaceIdSettingsTransactionsPaymentMethodsRoute
   '/workspaces/$workspaceId/files/$fileId': typeof WorkspacesWorkspaceIdFilesFileIdIndexRoute
@@ -1299,7 +1282,6 @@ export interface FileRoutesByTo {
   '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/features': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesTargetIdFeaturesRoute
   '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/grants': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesTargetIdGrantsRoute
   '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/limits': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesTargetIdLimitsRoute
-  '/workspaces/$workspaceId/settings/roles/$roleId/form': typeof WorkspacesWorkspaceIdSettingsRolesRoleIdFormRoute
   '/workspaces/$workspaceId/settings/webhooks/$webhookId/deliveries': typeof WorkspacesWorkspaceIdSettingsWebhooksWebhookIdDeliveriesRoute
   '/workspaces/$workspaceId/settings/managed-workspaces/presets': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsIndexRoute
   '/workspaces/$workspaceId/files/$fileId/versions/$versionFileId/download': typeof WorkspacesWorkspaceIdFilesFileIdVersionsVersionFileIdDownloadRoute
@@ -1364,7 +1346,6 @@ export interface FileRoutesById {
   '/workspaces/$workspaceId/engagements/actions': typeof WorkspacesWorkspaceIdEngagementsActionsRoute
   '/workspaces/$workspaceId/engagements/board': typeof WorkspacesWorkspaceIdEngagementsBoardRoute
   '/workspaces/$workspaceId/engagements/new': typeof WorkspacesWorkspaceIdEngagementsNewRoute
-  '/workspaces/$workspaceId/files/actions': typeof WorkspacesWorkspaceIdFilesActionsRoute
   '/workspaces/$workspaceId/finance/closing': typeof WorkspacesWorkspaceIdFinanceClosingRoute
   '/workspaces/$workspaceId/finance/comparison': typeof WorkspacesWorkspaceIdFinanceComparisonRoute
   '/workspaces/$workspaceId/finance/obligations': typeof WorkspacesWorkspaceIdFinanceObligationsRoute
@@ -1428,7 +1409,7 @@ export interface FileRoutesById {
   '/workspaces/$workspaceId/settings/authorities/reminders': typeof WorkspacesWorkspaceIdSettingsAuthoritiesRemindersRoute
   '/workspaces/$workspaceId/settings/export_/download': typeof WorkspacesWorkspaceIdSettingsExportDownloadRoute
   '/workspaces/$workspaceId/settings/files/export': typeof WorkspacesWorkspaceIdSettingsFilesExportRoute
-  '/workspaces/$workspaceId/settings/roles/$roleId': typeof WorkspacesWorkspaceIdSettingsRolesRoleIdRouteWithChildren
+  '/workspaces/$workspaceId/settings/roles/$roleId': typeof WorkspacesWorkspaceIdSettingsRolesRoleIdRoute
   '/workspaces/$workspaceId/settings/transactions/categories': typeof WorkspacesWorkspaceIdSettingsTransactionsCategoriesRoute
   '/workspaces/$workspaceId/settings/transactions/payment-methods': typeof WorkspacesWorkspaceIdSettingsTransactionsPaymentMethodsRoute
   '/workspaces/$workspaceId/files/$fileId/': typeof WorkspacesWorkspaceIdFilesFileIdIndexRoute
@@ -1447,7 +1428,6 @@ export interface FileRoutesById {
   '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/features': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesTargetIdFeaturesRoute
   '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/grants': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesTargetIdGrantsRoute
   '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/limits': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesTargetIdLimitsRoute
-  '/workspaces/$workspaceId/settings/roles/$roleId/form': typeof WorkspacesWorkspaceIdSettingsRolesRoleIdFormRoute
   '/workspaces/$workspaceId/settings/webhooks/$webhookId/deliveries': typeof WorkspacesWorkspaceIdSettingsWebhooksWebhookIdDeliveriesRoute
   '/workspaces/$workspaceId/settings/managed-workspaces/presets/': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsIndexRoute
   '/workspaces/$workspaceId/files/$fileId/versions_/$versionFileId/download': typeof WorkspacesWorkspaceIdFilesFileIdVersionsVersionFileIdDownloadRoute
@@ -1513,7 +1493,6 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/engagements/actions'
     | '/workspaces/$workspaceId/engagements/board'
     | '/workspaces/$workspaceId/engagements/new'
-    | '/workspaces/$workspaceId/files/actions'
     | '/workspaces/$workspaceId/finance/closing'
     | '/workspaces/$workspaceId/finance/comparison'
     | '/workspaces/$workspaceId/finance/obligations'
@@ -1596,7 +1575,6 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/features'
     | '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/grants'
     | '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/limits'
-    | '/workspaces/$workspaceId/settings/roles/$roleId/form'
     | '/workspaces/$workspaceId/settings/webhooks/$webhookId/deliveries'
     | '/workspaces/$workspaceId/settings/managed-workspaces/presets/'
     | '/workspaces/$workspaceId/files/$fileId/versions/$versionFileId/download'
@@ -1652,7 +1630,6 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/engagements/actions'
     | '/workspaces/$workspaceId/engagements/board'
     | '/workspaces/$workspaceId/engagements/new'
-    | '/workspaces/$workspaceId/files/actions'
     | '/workspaces/$workspaceId/finance/closing'
     | '/workspaces/$workspaceId/finance/comparison'
     | '/workspaces/$workspaceId/finance/obligations'
@@ -1734,7 +1711,6 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/features'
     | '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/grants'
     | '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/limits'
-    | '/workspaces/$workspaceId/settings/roles/$roleId/form'
     | '/workspaces/$workspaceId/settings/webhooks/$webhookId/deliveries'
     | '/workspaces/$workspaceId/settings/managed-workspaces/presets'
     | '/workspaces/$workspaceId/files/$fileId/versions/$versionFileId/download'
@@ -1798,7 +1774,6 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/engagements/actions'
     | '/workspaces/$workspaceId/engagements/board'
     | '/workspaces/$workspaceId/engagements/new'
-    | '/workspaces/$workspaceId/files/actions'
     | '/workspaces/$workspaceId/finance/closing'
     | '/workspaces/$workspaceId/finance/comparison'
     | '/workspaces/$workspaceId/finance/obligations'
@@ -1881,7 +1856,6 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/features'
     | '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/grants'
     | '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/limits'
-    | '/workspaces/$workspaceId/settings/roles/$roleId/form'
     | '/workspaces/$workspaceId/settings/webhooks/$webhookId/deliveries'
     | '/workspaces/$workspaceId/settings/managed-workspaces/presets/'
     | '/workspaces/$workspaceId/files/$fileId/versions_/$versionFileId/download'
@@ -2319,13 +2293,6 @@ declare module '@tanstack/react-router' {
       path: '/files'
       fullPath: '/workspaces/$workspaceId/files/'
       preLoaderRoute: typeof WorkspacesWorkspaceIdFilesIndexRouteImport
-      parentRoute: typeof WorkspacesWorkspaceIdRouteRoute
-    }
-    '/workspaces/$workspaceId/files/actions': {
-      id: '/workspaces/$workspaceId/files/actions'
-      path: '/files/actions'
-      fullPath: '/workspaces/$workspaceId/files/actions'
-      preLoaderRoute: typeof WorkspacesWorkspaceIdFilesActionsRouteImport
       parentRoute: typeof WorkspacesWorkspaceIdRouteRoute
     }
     '/workspaces/$workspaceId/finance/': {
@@ -2895,13 +2862,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsIndexRouteImport
       parentRoute: typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsRouteRoute
     }
-    '/workspaces/$workspaceId/settings/roles/$roleId/form': {
-      id: '/workspaces/$workspaceId/settings/roles/$roleId/form'
-      path: '/form'
-      fullPath: '/workspaces/$workspaceId/settings/roles/$roleId/form'
-      preLoaderRoute: typeof WorkspacesWorkspaceIdSettingsRolesRoleIdFormRouteImport
-      parentRoute: typeof WorkspacesWorkspaceIdSettingsRolesRoleIdRoute
-    }
     '/workspaces/$workspaceId/settings/webhooks/$webhookId/deliveries': {
       id: '/workspaces/$workspaceId/settings/webhooks/$webhookId/deliveries'
       path: '/$webhookId/deliveries'
@@ -3141,29 +3101,14 @@ const WorkspacesWorkspaceIdSettingsWebhooksRouteRouteWithChildren =
     WorkspacesWorkspaceIdSettingsWebhooksRouteRouteChildren,
   )
 
-interface WorkspacesWorkspaceIdSettingsRolesRoleIdRouteChildren {
-  WorkspacesWorkspaceIdSettingsRolesRoleIdFormRoute: typeof WorkspacesWorkspaceIdSettingsRolesRoleIdFormRoute
-}
-
-const WorkspacesWorkspaceIdSettingsRolesRoleIdRouteChildren: WorkspacesWorkspaceIdSettingsRolesRoleIdRouteChildren =
-  {
-    WorkspacesWorkspaceIdSettingsRolesRoleIdFormRoute:
-      WorkspacesWorkspaceIdSettingsRolesRoleIdFormRoute,
-  }
-
-const WorkspacesWorkspaceIdSettingsRolesRoleIdRouteWithChildren =
-  WorkspacesWorkspaceIdSettingsRolesRoleIdRoute._addFileChildren(
-    WorkspacesWorkspaceIdSettingsRolesRoleIdRouteChildren,
-  )
-
 interface WorkspacesWorkspaceIdSettingsRolesRouteChildren {
-  WorkspacesWorkspaceIdSettingsRolesRoleIdRoute: typeof WorkspacesWorkspaceIdSettingsRolesRoleIdRouteWithChildren
+  WorkspacesWorkspaceIdSettingsRolesRoleIdRoute: typeof WorkspacesWorkspaceIdSettingsRolesRoleIdRoute
 }
 
 const WorkspacesWorkspaceIdSettingsRolesRouteChildren: WorkspacesWorkspaceIdSettingsRolesRouteChildren =
   {
     WorkspacesWorkspaceIdSettingsRolesRoleIdRoute:
-      WorkspacesWorkspaceIdSettingsRolesRoleIdRouteWithChildren,
+      WorkspacesWorkspaceIdSettingsRolesRoleIdRoute,
   }
 
 const WorkspacesWorkspaceIdSettingsRolesRouteWithChildren =
@@ -3287,7 +3232,6 @@ interface WorkspacesWorkspaceIdRouteRouteChildren {
   WorkspacesWorkspaceIdIndexRoute: typeof WorkspacesWorkspaceIdIndexRoute
   WorkspacesWorkspaceIdAssistantStreamRoute: typeof WorkspacesWorkspaceIdAssistantStreamRoute
   WorkspacesWorkspaceIdClientsEventsRoute: typeof WorkspacesWorkspaceIdClientsEventsRoute
-  WorkspacesWorkspaceIdFilesActionsRoute: typeof WorkspacesWorkspaceIdFilesActionsRoute
   WorkspacesWorkspaceIdFinanceClosingRoute: typeof WorkspacesWorkspaceIdFinanceClosingRoute
   WorkspacesWorkspaceIdFinanceComparisonRoute: typeof WorkspacesWorkspaceIdFinanceComparisonRoute
   WorkspacesWorkspaceIdFinanceObligationsRoute: typeof WorkspacesWorkspaceIdFinanceObligationsRoute
@@ -3347,8 +3291,6 @@ const WorkspacesWorkspaceIdRouteRouteChildren: WorkspacesWorkspaceIdRouteRouteCh
       WorkspacesWorkspaceIdAssistantStreamRoute,
     WorkspacesWorkspaceIdClientsEventsRoute:
       WorkspacesWorkspaceIdClientsEventsRoute,
-    WorkspacesWorkspaceIdFilesActionsRoute:
-      WorkspacesWorkspaceIdFilesActionsRoute,
     WorkspacesWorkspaceIdFinanceClosingRoute:
       WorkspacesWorkspaceIdFinanceClosingRoute,
     WorkspacesWorkspaceIdFinanceComparisonRoute:

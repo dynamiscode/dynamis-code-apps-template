@@ -6,8 +6,6 @@ import type { FormEvent } from 'react'
 import { createFileRoute, getRouteApi } from '@tanstack/react-router'
 import type { ManagedLimits, ManagedLimitsContext } from '../../../../../../server/private-ui-types'
 import { loadManagedLimits, saveManagedLimits } from '../../../../../../server/managed-limits'
-import { handleManagedControlsForm } from '../../../../../../server/managed-controls-form'
-
 type Locale = 'en' | 'es'
 type LimitName = 'descendants' | 'memberships' | 'clients' | 'retainedBytes'
 
@@ -80,7 +78,6 @@ const rootApi = getRouteApi('__root__')
 export const Route = createFileRoute(
   '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/limits',
 )({
-  server: { handlers: { POST: ({ request, params }) => handleManagedControlsForm(request, params.workspaceId, params.targetId, 'limits') } },
   loader: ({ params }) => {
     const workspaceId = Number(params.workspaceId)
     const targetId = Number(params.targetId)
@@ -257,8 +254,7 @@ function ManagedLimitsPage() {
             </div>
           </section>
         ) : (
-          <form method="post" onSubmit={submitReview} noValidate className="mt-4 flex flex-col gap-4">
-            <input type="hidden" name="csrf" value={csrf} />
+          <form onSubmit={submitReview} noValidate className="mt-4 flex flex-col gap-4">
             <input type="hidden" name="revision" value={context.revision} />
             <p>{labels.help}</p>
             {names.map((name) => (

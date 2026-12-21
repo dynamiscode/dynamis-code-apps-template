@@ -12,7 +12,6 @@ import { createFileRoute, useRouter } from '@tanstack/react-router'
 import { z } from 'zod'
 import { useSuspenseQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { mutateDueAction, workspaceDueActionsOptions, type DueActionsFilter, type WorkspaceDueActionsQuery } from '../../../../server/engagement-actions'
-import { submitDueActionForm } from '../../../../server/engagement-actions-form'
 import { createLabels, useLabels, useLocale } from '../../../../lib/locale'
 import { applyWorkspaceTerms } from '../../../../lib/workspace-terms'
 import { RoutePending, RouteError } from '../../../../lib/route-boundaries'
@@ -132,11 +131,6 @@ function dueActionsQueryFor(workspaceId: number, search: ActionsSearch): Workspa
 
 
 export const Route = createFileRoute('/workspaces/$workspaceId/engagements/actions')({
-  server: {
-    handlers: {
-      POST: ({ request, params }) => submitDueActionForm(request, params.workspaceId),
-    },
-  },
   head: ({ matches }) => {
     const root: unknown = matches[0]?.loaderData
     const shell = root && typeof root === 'object' && 'shell' in root ? root.shell : null
@@ -169,9 +163,54 @@ export const Route = createFileRoute('/workspaces/$workspaceId/engagements/actio
 type DueActionLabels = (typeof LABELS)['en']
 
 // One useAppForm instance per row: hooks cannot be called in the row map.
-// JS submit goes through mutateDueAction and lands on the same
-// `?status=reschedule` URL the native POST 303s to; no-JS still posts
-// the native form below to the route handler unchanged.
+// Submit goes through mutateDueAction and lands on the same
+// `?status=reschedule` URL.
+function CompleteActionForm({ engagementId, version, historyId, completed, actionText, csrf, workspaceId, labels, onSaved }: {
+  engagementId: string
+  version: number
+  historyId: number
+  completed: boolean
+  actionText: string
+  csrf: string
+  workspaceId: number
+  labels: DueActionLabels
+  onSaved: () => void
+}) {
+  const queryClient = useQueryClient()
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  async function run() {
+    if (busy) return
+    setError(null)
+    setBusy(true)
+    try {
+      const operation = completed ? 'reopen' : 'complete'
+      const outcome = await mutateDueAction({
+        data: { workspaceId, operation, engagementId, version, csrf, ...(completed ? { historyId } : {}) },
+      })
+      if (outcome.status === 200 && outcome.result) { onSaved(); return }
+      if (outcome.status === 409) { setError(labels.stale); void queryClient.invalidateQueries({ queryKey: ['workspace-due-actions', { workspaceId }] }); return }
+      if (outcome.status === 422) { setError(labels.invalidDate); return }
+      if (outcome.status === 403) { setError(labels.deniedAction); return }
+      if (outcome.status === 404) { setError(labels.notAvailable); void queryClient.invalidateQueries({ queryKey: ['workspace-due-actions', { workspaceId }] }); return }
+      setError(labels.failure)
+    } catch { setError(labels.failure) } finally { setBusy(false) }
+  }
+  return (
+    <form onSubmit={(event) => { event.preventDefault(); void run() }}>
+      <Button
+        type="submit"
+        variant="outline" className="min-h-11"
+        disabled={busy}
+        aria-label={`${completed ? labels.reopen : labels.complete}: ${actionText}`}
+      >
+        {completed ? labels.reopen : labels.complete}
+      </Button>
+      {error ? <p role="alert" className="mt-2 text-sm text-destructive">{error}</p> : null}
+    </form>
+  )
+}
+
 function RescheduleForm({ engagementId, version, initialDueDate, actionText, csrf, workspaceId, filter, owner, page, category, labels, onSaved }: {
   engagementId: string
   version: number
@@ -211,15 +250,7 @@ function RescheduleForm({ engagementId, version, initialDueDate, actionText, csr
     },
   })
   return (
-    <form method="post" className="flex flex-wrap items-end gap-2" onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}><form.AppForm>
-      <input type="hidden" name="csrf" value={csrf} />
-      <input type="hidden" name="operation" value="reschedule" />
-      <input type="hidden" name="engagementId" value={engagementId} />
-      <input type="hidden" name="version" value={version} />
-      <input type="hidden" name="filter" value={filter} />
-      <input type="hidden" name="owner" value={owner} />
-      <input type="hidden" name="page" value={page} />
-      <input type="hidden" name="category" value={category} />
+    <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}><form.AppForm>
       <form.AppField name="dueDate">
         {() => (
           <DateField
@@ -361,23 +392,6 @@ function DueActionsContent({ workspaceIdNum }: { workspaceIdNum: number }) {
         </label>
         <Button type="submit" variant="outline" className="min-h-11">{labels.apply}</Button>
       </form>
-      <noscript>
-        <form method="get" aria-label={labels.queueLabel} className="flex flex-wrap items-end gap-2">
-          <input type="hidden" name="category" value={search.category} />
-          <label className="flex flex-col gap-1">{labels.actionStatus}
-            <select name="filter" defaultValue={search.filter} className="min-h-11 rounded border border-input bg-background px-3">
-              {FILTERS.map((filter) => <option key={filter} value={filter}>{labels[FILTER_LABEL[filter]]}</option>)}
-            </select>
-          </label>
-          <label className="flex flex-col gap-1">{labels.owner}
-            <select name="owner" defaultValue={search.owner} className="min-h-11 rounded border border-input bg-background px-3">
-              <option value="">{labels.all}</option><option value="unassigned">{labels.unassigned}</option>
-              {(queue?.members ?? []).map((member) => <option key={member.id} value={String(member.id)}>{member.email}</option>)}
-            </select>
-          </label>
-          <button type="submit" className={buttonVariants({ variant: 'outline', className: 'min-h-11' })}>{labels.apply}</button>
-        </form>
-      </noscript>
       <p className="text-sm">{labels.supplementalFilters}</p>
       <FilterPanel count={Number(Boolean(search.filter)) + Number(Boolean(search.owner))} labels={{ filters: labels.filters }} open={filterOpen} onOpenChange={(open) => {
         if (open) { setFilterDraft(search.filter); setOwnerDraft(search.owner) }
@@ -505,24 +519,23 @@ function DueActionsContent({ workspaceIdNum }: { workspaceIdNum: number }) {
                           }
                         />
                       ) : null}
-                      <form method="post">
-                        <input type="hidden" name="csrf" value={csrf} />
-                        <input type="hidden" name="operation" value={isCompleted ? 'reopen' : 'complete'} />
-                        <input type="hidden" name="engagementId" value={entry.engagementId} />
-                        <input type="hidden" name="version" value={entry.version} />
-                        <input type="hidden" name="historyId" value={entry.historyId} />
-                        <input type="hidden" name="filter" value={search.filter} />
-                        <input type="hidden" name="owner" value={search.owner} />
-                        <input type="hidden" name="page" value={search.page} />
-                        <input type="hidden" name="category" value={search.category} />
-                        <Button
-                          type="submit"
-                          variant="outline" className="min-h-11"
-                          aria-label={`${isCompleted ? labels.reopen : labels.complete}: ${entry.actionText}`}
-                        >
-                          {isCompleted ? labels.reopen : labels.complete}
-                        </Button>
-                      </form>
+                      <CompleteActionForm
+                        engagementId={entry.engagementId}
+                        version={entry.version}
+                        historyId={entry.historyId}
+                        completed={isCompleted}
+                        actionText={entry.actionText}
+                        csrf={csrf}
+                        workspaceId={routeWorkspaceId}
+                        labels={labels}
+                        onSaved={() =>
+                          void router.navigate({
+                            to: '/workspaces/$workspaceId/engagements/actions',
+                            params: { workspaceId: params.workspaceId },
+                            search: { filter: search.filter, owner: search.owner, category: search.category, page: search.page, status: isCompleted ? 'reopen' : 'complete' },
+                          })
+                        }
+                      />
                     </div>
                   ) : null}
                 </li>

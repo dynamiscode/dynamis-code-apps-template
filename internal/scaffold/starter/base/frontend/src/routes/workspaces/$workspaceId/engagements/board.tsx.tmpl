@@ -267,7 +267,7 @@ function EngagementBoardPage() {
                       <p className="font-medium">{item.name}</p>
                       <p className="text-sm opacity-80">{item.clientName}</p>
                       {item.canUpdate && csrf ? (
-                        <form method="post" className="mt-2 flex flex-col gap-2" noValidate onSubmit={(event) => onPick(item, event)}>
+                        <form className="mt-2 flex flex-col gap-2" noValidate onSubmit={(event) => onPick(item, event)}>
                           {/* SDK-074 class A/SDK-083 MAY-REPLACE re-checked: no action=, no route POST handler, onPick reads targets state and confirm calls the board-move server fn (Go endpoint is _internal JSON, not a form post) — JS-only proven. */}
                           <label htmlFor={`move-target-${item.id}`} className="text-sm font-medium">
                             {labels.moveTo}

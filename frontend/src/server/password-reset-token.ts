@@ -1,5 +1,5 @@
 import { queryOptions } from '@tanstack/react-query'
-import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
+import { createServerFn } from '@tanstack/react-start'
 import { getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
 import type { CompletePasswordResetRequest, PasswordResetTokenStatus } from './private-ui-types'
 import { loadTokenPeek, privateUIFetch, readProblem } from './private-ui'
@@ -77,46 +77,3 @@ export const completePasswordReset = createServerFn({ method: 'POST' })
         return { outcome: 'error', detail: problem?.detail }
     }
   })
-
-export const handlePasswordResetTokenForm = createServerOnlyFn(async (request: Request, token: string): Promise<Response> => {
-  let state = 'error'
-  try {
-    const form = await request.formData()
-    const password = form.get('password')
-    const passwordConfirmation = form.get('passwordConfirmation')
-    if (typeof password !== 'string' || typeof passwordConfirmation !== 'string') {
-      state = 'invalid'
-    } else {
-      // Direct privateUIFetch (not fetchAuthed): unauthenticated completion carries no session/CSRF pair.
-      const response = await privateUIFetch({
-        path: '/_internal/ui/v1/auth/password-reset-token/complete',
-        method: 'POST',
-        unauthenticated: true,
-        origin: request.headers.get('origin') ?? undefined,
-        requestId: request.headers.get('x-request-id') ?? undefined,
-        body: JSON.stringify({ token, password, passwordConfirmation }),
-      })
-      if (response.ok) {
-        return new Response(null, {
-          status: 303,
-          headers: { Location: '/login', 'Cache-Control': 'private, no-store' },
-        })
-      }
-      switch ((await readProblem(response))?.code) {
-        case 'password-reset-token-invalid': state = 'unavailable'; break
-        case 'password-mismatch': state = 'mismatch'; break
-        case 'password-invalid': state = 'invalid'; break
-      }
-    }
-  } catch {
-    state = 'error'
-  }
-  return new Response(null, {
-    status: 303,
-    headers: {
-      Location: `/password-reset/${encodeURIComponent(token)}?state=${state}`,
-      'Cache-Control': 'private, no-store',
-      'Referrer-Policy': 'no-referrer',
-    },
-  })
-})

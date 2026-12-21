@@ -426,8 +426,8 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
     pageSize: search.limit ?? (data.status === 'ok' ? data.limit : 50),
   }
   // State is seeded from URL search and synced back to the same params.
-  // Native <a> sort/pagination links and GET filter forms stay primary
-  // (no-JS); these handlers are the programmatic sync-back path.
+  // Anchor sort/pagination links and GET filter forms stay primary; these
+  // handlers are the programmatic sync-back path.
   const syncSearch = (patch: Partial<FilesSearch>) => {
     void navigate({ replace: true, search: (prev: FilesSearch) => ({ ...prev, ...patch }) })
   }
@@ -645,27 +645,19 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
               {recovery.state === 'pending' ? (
                 <div className="flex flex-wrap gap-3">
                   <a className={buttonVariants({ variant: 'secondary', className: 'min-h-11' })} href={pagePath}>{labels.checkUpload}</a>
-                  <form method="post" action={`${pagePath}/actions`} onSubmit={(event) => { event.preventDefault(); void act('cancel') }}>
-                    <input type="hidden" name="csrf" value={csrf} />
-                    <input type="hidden" name="fileId" value={recovery.fileId} />
-                    <input type="hidden" name="action" value="cancel" />
+                  <form onSubmit={(event) => { event.preventDefault(); void act('cancel') }}>
                     <Button type="submit" variant="secondary" className="min-h-11" disabled={busy}>{labels.cancelUpload}</Button>
                   </form>
                 </div>
               ) : (
-                <form method="post" action={`${pagePath}/actions`} onSubmit={(event) => { event.preventDefault(); void act('acknowledge') }}>
-                  <input type="hidden" name="csrf" value={csrf} />
-                  <input type="hidden" name="fileId" value={recovery.fileId} />
-                  <input type="hidden" name="action" value="acknowledge" />
+                <form onSubmit={(event) => { event.preventDefault(); void act('acknowledge') }}>
                   <Button type="submit" variant="secondary" className="min-h-11 self-start" disabled={busy}>{labels.done}</Button>
                 </form>
               )}
             </div>
           ) : null}
 
-          <form method="post" action={`${pagePath}/actions`} encType="multipart/form-data" onSubmit={(event) => void submit(event)} className="flex flex-col gap-3">
-            <input type="hidden" name="csrf" value={csrf} />
-            <input type="hidden" name="operationId" value={context.operationId ?? ''} />
+          <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-3">
             <label htmlFor="file-upload" className="font-bold">{labels.choose}</label>
             <FileInput id="file-upload" name="file" required disabled={busy} value={uploadFiles} onValueChange={setUploadFiles} trigger={labels.choose} removeLabel={(fileName) => `${labels.removeFile}: ${fileName}`} className="max-w-lg" />
             {busy ? (

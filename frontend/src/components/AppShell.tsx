@@ -33,6 +33,7 @@ import {
   type AssistantReferenceInput,
 } from '../lib/assistant-references'
 import type { ShellContext, ShellWorkspace } from '../server/private-ui-types'
+import { signOutCurrentSession } from '../server/sessions'
 
 const LABELS = createLabels({
     skip: 'Skip to content', menu: 'Menu', closeMenu: 'Close menu', workspaceNav: 'Workspace navigation',
@@ -302,7 +303,7 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
     return () => document.removeEventListener('keydown', onKey)
   }, [shortcutHrefs, navigate])
 
-  // P14 help/search keys (JS enhancement; no-JS unaffected): '?' opens the
+  // P14 help/search keys: '?' opens the
   // shortcuts dialog, '/' focuses the first search field on the page.
   // SDK-029: adopted useShortcut. Its guards reproduce the old hand-rolled
   // ones — plain keys blocked while typing, repeat/composing ignored —
@@ -310,7 +311,7 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
   // itself) is open, replacing the old `dialog[open]` check, which never
   // matched SDK Dialogs. `when` preserves the off-while-open short-circuit.
   // Delta: SDK preventDefaults '/' even when no search field exists.
-  // Plain same-origin <a> links (no-JS list/record links) keep the shell, active
+  // Plain same-origin <a> links keep the shell, active
   // assistant conversation, draft and reference chips by navigating client-side.
   useEffect(() => {
     const onClick = (event: MouseEvent) => {
@@ -331,8 +332,7 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
     document.addEventListener('click', onClick)
     return () => document.removeEventListener('click', onClick)
   }, [navigate])
-  // GET search/filter forms are still native for no-JS. With JS, route them
-  // through the router so the shell (and open assistant panel) stays mounted.
+  // Route GET search/filter forms through the router so the shell (and open assistant panel) stays mounted.
   useEffect(() => {
     const onSubmit = (event: SubmitEvent) => {
       if (event.defaultPrevented) return
@@ -606,7 +606,7 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
                 value: 'sign-out',
                 label: labels.signOut,
                 icon: <LogOut size={16} strokeWidth={2} aria-hidden="true" className="shrink-0" />,
-                form: { action: '/account/sessions', method: 'post' as const, fields: { csrf } },
+                onSelect: () => { void signOutCurrentSession({ data: { csrf } }).then((result) => { if (result.ok) window.location.assign('/login') }) },
               }] satisfies MenuItemDef[] : []),
             ]}
           />

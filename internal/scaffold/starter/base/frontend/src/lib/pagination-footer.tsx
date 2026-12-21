@@ -13,7 +13,7 @@ import { buttonVariants } from '../components/ui/button'
 // renders no disabled steps and no "page of" text (it pages on `hasMore`,
 // not pageCount), and clients/files pass their page-size form as children.
 // SDK Pagination sits behind this API: `getHref={hrefFor}` keeps plain
-// anchors (no-JS safe), and `hasMore` mode maps to a synthetic pageCount
+// anchors, and `hasMore` mode maps to a synthetic pageCount
 // (page + 1 when more exists, else page) so Next enables/disables exactly
 // as before. The list is `contents` so prev/status/next/carried children
 // stay direct flex items of the nav, as the hand-rolled markup had them.

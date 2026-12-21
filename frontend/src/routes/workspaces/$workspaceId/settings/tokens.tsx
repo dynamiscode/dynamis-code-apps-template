@@ -2,7 +2,7 @@ import { Alert } from '../../../../components/ui/alert'
 import { Button } from '../../../../components/ui/button'
 import { disabledClass, focusRingClass } from '../../../../components/ui/class-names'
 import { Input } from '../../../../components/ui/input'
-import { busyFormOptions, CsrfHidden, DateField, showProblem, submitMutation, useAppForm } from '../../../../lib/app-form'
+import { busyFormOptions, DateField, showProblem, submitMutation, useAppForm } from '../../../../lib/app-form'
 import { parseRouteId } from '../../../../lib/route-id'
 import { useSelector } from '@tanstack/react-form'
 import { useEffect, useRef, useState } from 'react'
@@ -23,8 +23,6 @@ import { headingSectionClass, MUTED_TEXT, pageStackClass } from '../../../../lib
 import { EmptyState } from '../../../../lib/empty-state'
 import type { WorkspaceAPITokenItem } from '../../../../server/private-ui-types'
 import { confirmedAction } from '../../../../confirmed-action'
-import { handleWorkspaceTokenForm } from '../../../../server/workspace-token-form'
-
 
 // Legacy token strings, kept word for word in both locales.
 const LABELS = withCommonLabels({
@@ -104,7 +102,6 @@ const ACTIONS = createLabels({
 
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/tokens')({
-  server: { handlers: { POST: ({ request, params }) => handleWorkspaceTokenForm(request, Number(params.workspaceId), 'tokens') } },
   head: () => ({ meta: [{ title: 'API tokens' }] }),
   loader: async ({ params, context }) => {
     const workspaceId = parseRouteId(params.workspaceId)
@@ -301,13 +298,9 @@ function WorkspaceAPITokensContent({ routeWorkspaceId }: { routeWorkspaceId: num
           <div className="flex flex-col gap-2 p-6 sm:p-8">
             <h2 id="token-create-title" className={headingSectionClass}>{labels.create}</h2>
             <form
-              method="post"
-              action={`/workspaces/${workspaceId}/settings/tokens`}
               className="mt-4 flex flex-col gap-4"
               onSubmit={(event) => { event.preventDefault(); void createForm.handleSubmit() }}
             ><createForm.AppForm>
-              <CsrfHidden token={csrf} />
-              <input type="hidden" name="action" value="create" />
               <div>
                 <createForm.AppField name="name">
                   {(field) => (
@@ -423,15 +416,10 @@ function RevokeTokenForm(props: {
   const confirmed = useSelector(form.store, (state) => state.values.confirm)
   return (
     <form
-      method="post"
-      action={`/workspaces/${workspaceId}/settings/tokens`}
       onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}
       className="flex flex-wrap items-center gap-2"
       data-webmcp-tool="token-revoke-v1" data-webmcp-id={token.id}
     ><form.AppForm>
-      <CsrfHidden token={csrf} />
-      <input type="hidden" name="action" value="revoke" />
-      <input type="hidden" name="token_id" value={token.id} />
       <form.AppField name="confirm">
         {(field) => (
           <label className="flex min-h-11 items-center gap-2">

@@ -5,7 +5,8 @@ let empty = false
 const requests = []
 mock.module('@tanstack/react-start', () => ({ createServerFn: () => ({ middleware() { return this }, validator() { return this }, handler(fn) { return fn } }) }))
 mock.module('./middleware', () => ({ sessionMiddleware: {} }))
-mock.module('./private-ui', () => ({ fetchAuthed: async (_context, request) => {
+mock.module('./session', () => ({ clearSessionCookies: () => {} }))
+mock.module('./private-ui', () => ({ readProblem: async () => null, mutateAuthed: async () => ({ status: 200, result: null, problem: null }), fetchAuthed: async (_context, request) => {
   requests.push(request.path)
   if (request.path.endsWith('/stock')) return Response.json({ canAdjust: false, canConsume: false, stock: { unit: 'item', quantity: 3, revision: 1 } })
   if (request.path.endsWith('/stock/consumptions')) return historyStatus === 200 ? Response.json({ consumptions: empty ? [] : [{ id: 1, reason: 'readable' }] }) : new Response(null, { status: historyStatus })

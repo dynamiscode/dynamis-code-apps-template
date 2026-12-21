@@ -6,7 +6,7 @@ import { ClientFollowUpsSection } from '../../../../components/ClientFollowUps'
 import { Badge } from '../../../../components/ui/badge'
 import { Button, buttonVariants } from '../../../../components/ui/button'
 import { Collapsible } from '../../../../components/ui/collapsible'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { SelectField, ComboboxField, NumberField, DateField, useAppForm } from '../../../../lib/app-form'
 import { createFileRoute, Link, notFound } from '@tanstack/react-router'
 import { useSuspenseQuery, useQueryClient } from '@tanstack/react-query'
@@ -16,7 +16,9 @@ import {
   archiveClient,
   clearClientValue,
   clientDetailOptions,
-  handleClientDetailNative,
+  sendClientEmailVerification,
+  attestClientEmailVerification,
+  updateClientOnboarding,
   setClientValue,
   unarchiveClient,
   updateClientField,
@@ -185,7 +187,6 @@ export const Route = createFileRoute('/workspaces/$workspaceId/clients/$clientId
   head: ({ loaderData }) => ({
     meta: [{ title: loaderData?.status === 'ok' ? loaderData.headTitle : 'Client' }],
   }),
-  server: { handlers: { POST: ({ request, params }) => handleClientDetailNative(request, params.workspaceId, params.clientId) } },
   component: ClientDetailPage,
   notFoundComponent: () => {
     const params = Route.useParams()
@@ -202,7 +203,7 @@ type Labels = Record<string, string>
 type NativeFormProps = { actionPath: string; csrf: string; locale: Locale; version: number }
 type ProblemLike = { code?: string; fields?: Record<string, string> } | null
 
-function problemText(labels: Labels, outcome: ClientDetailOutcome<unknown>, kind: 'field' | 'value' | 'timeline'): string {
+function problemText(labels: Labels, outcome: ClientDetailOutcome<unknown>, kind: 'field' | 'value' | 'timeline' | 'onboarding' | 'onboarding'): string {
   const problem = outcome.problem as ProblemLike
   const code = problem?.code
   if (outcome.status === 412 || code === 'client-changed') return labels.changed
@@ -276,7 +277,7 @@ function ClientDetailPage() {
   const native: NativeFormProps = { actionPath: `${base}/clients/${encodeURIComponent(clientId)}${search.list ? `?${new URLSearchParams({ list: search.list })}` : ''}`, csrf, locale, version }
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['client-detail', { workspaceId, clientId }] })
 
-  async function run<T>(action: () => Promise<ClientDetailOutcome<T>>, kind: 'field' | 'value' | 'timeline'): Promise<boolean> {
+  async function run<T>(action: () => Promise<ClientDetailOutcome<T>>, kind: 'field' | 'value' | 'timeline' | 'onboarding'): Promise<boolean> {
     setBusy(true)
     setError(null)
     try {
@@ -330,16 +331,11 @@ function ClientDetailPage() {
           ) : null}
           {archived && context.canRestore ? (
             <form
-              method="post"
-              action={native.actionPath}
               onSubmit={(event) => {
                 event.preventDefault()
                 void run(() => unarchiveClient({ data: { workspaceId, clientId, csrf } }), 'field')
               }}
             >
-              <input type="hidden" name="csrf" value={csrf} />
-              <input type="hidden" name="locale" value={locale} />
-              <input type="hidden" name="operation" value="unarchive" />
               <Button
                 type="submit" variant="secondary" className="min-h-11" disabled={busy}
               >
@@ -366,8 +362,6 @@ function ClientDetailPage() {
           <h2 id="archive-confirm-title" className="font-semibold">{labels.archiveConfirm}</h2>
           <p className="mt-1 break-words">{context.client.displayName}</p>
           <form
-            method="post"
-            action={native.actionPath}
             className="mt-3 flex flex-wrap gap-2"
             onSubmit={async (event) => {
               event.preventDefault()
@@ -377,8 +371,6 @@ function ClientDetailPage() {
               }
             }}
           >
-            <input type="hidden" name="csrf" value={csrf} />
-            <input type="hidden" name="locale" value={locale} />
             <input type="hidden" name="operation" value="archive" />
             <label className="flex w-full min-h-11 items-center gap-2">
               <Checkbox name="confirm" value="yes" required />
@@ -416,7 +408,7 @@ function ClientDetailPage() {
       ) : null}
       {!context.canUpdate ? <p className="status-line">{labels.readOnly}</p> : null}
 
-      <CustomerGrantSection grant={data.customerGrant} action={native.actionPath} csrf={csrf} locale={locale} />
+      <CustomerGrantSection grant={data.customerGrant} workspaceId={workspaceId} clientId={clientId} csrf={csrf} locale={locale} />
       {data.courtesy ? <CourtesyStatus courtesy={data.courtesy} workspace={params.workspaceId} locale={locale} /> : null}
       {data.courtesyUnavailable ? <p role="status">{locale === 'es' ? 'No se pudo cargar la sesión de cortesía.' : 'Complimentary session status is unavailable.'}</p> : null}
       <ClientAttendanceHistory history={data.attendanceHistory} unavailable={data.attendanceHistoryUnavailable} locale={locale} />
@@ -471,21 +463,7 @@ function ClientDetailPage() {
             </p>
             {context.canVerifyEmail && context.client.email && !archived ? (
               <div className="mt-3 space-y-3">
-                <form method="post" action={native.actionPath}>
-                  <input type="hidden" name="csrf" value={csrf} />
-                  <input type="hidden" name="locale" value={locale} />
-                  <input type="hidden" name="operation" value="verify-send" />
-                  <Button type="submit" variant="secondary">{locale === 'es' ? 'Enviar código de verificación' : 'Send verification code'}</Button>
-                </form>
-                <form method="post" action={native.actionPath} className="space-y-2">
-                  <input type="hidden" name="csrf" value={csrf} />
-                  <input type="hidden" name="locale" value={locale} />
-                  <input type="hidden" name="operation" value="verify-attest" />
-                  <label htmlFor="email-attestation-evidence" className="block">{locale === 'es' ? 'Referencia de la evidencia' : 'Evidence reference'}</label>
-                  <input id="email-attestation-evidence" name="evidence" required maxLength={1000} className="min-h-11 w-full rounded-md border border-input bg-background px-3" />
-                  <p>{locale === 'es' ? 'La declaración del personal no es una prueba independiente de identidad.' : 'Staff attestation is not independent proof of identity.'}</p>
-                  <Button type="submit" variant="secondary">{locale === 'es' ? 'Registrar declaración' : 'Record staff attestation'}</Button>
-                </form>
+                <EmailVerificationForms workspaceId={workspaceId} clientId={clientId} csrf={csrf} es={locale === 'es'} disabled={busy} onRefresh={() => { void refresh() }} />
               </div>
             ) : null}
           </div>
@@ -604,7 +582,7 @@ function ClientDetailPage() {
         <a className="underline" href={`${base}/review-cases?clientId=${encodeURIComponent(clientId)}`}>{locale === 'es' ? 'Ver historial de casos' : 'View case history'}</a>
         {cases.queue.canCreate && cases.queue.eligibleAssignees.length > 0 && <a className="underline" href={`${base}/review-cases/new?clientId=${encodeURIComponent(clientId)}`}>{locale === 'es' ? 'Crear caso' : 'Create case'}</a>}
       </section>}
-      {context.onboarding ? <ClientOnboardingChecklist state={context.onboarding} canUpdate={Boolean(context.canUpdateOnboarding) && !archived} transactions={Boolean(context.onboardingTransactions)} actionPath={native.actionPath} workspacePath={base} csrf={csrf} locale={locale} engagements={context.engagements} /> : null}
+      {context.onboarding ? <ClientOnboardingChecklist state={context.onboarding} canUpdate={Boolean(context.canUpdateOnboarding) && !archived} transactions={Boolean(context.onboardingTransactions)} workspacePath={base} locale={locale} engagements={context.engagements} busy={busy} onSubmit={async (body) => run(() => updateClientOnboarding({ data: { workspaceId, clientId, csrf, body } }), 'onboarding')} /> : null}
 
       {data.status === 'ok' && (data.messagesUnavailable || data.outboundMessages.length > 0 || data.messagesPage > 1 || data.preferences) ? (
         <section aria-labelledby="outbound-messages-heading" className="flex flex-col gap-3 rounded-lg border border-border bg-card p-6 shadow-card">
@@ -686,7 +664,7 @@ function ClientDetailPage() {
         </nav>
 
         {context.canUpdate && data.status === 'ok' ? (
-          <RecordMessageForm native={native} requestKey={data.messageRequestKey} correctionOptions={context.timeline} />
+          <RecordMessageForm requestKey={data.messageRequestKey} correctionOptions={context.timeline} locale={locale} busy={busy} onSubmit={async (body) => run(() => addClientTimelineEntry({ data: { workspaceId, clientId, csrf, body } }), 'timeline')} />
         ) : null}
         {context.canUpdate ? (
           <TimelineForm
@@ -740,12 +718,7 @@ function CommonField(props: {
       <dt className="mt-3 text-sm font-semibold first:mt-0">{props.label}{props.required ? '' : ` ${labels.optional}`}</dt>
       <dd className="min-w-0 break-words">
         {editing ? (
-          <form className="flex flex-wrap items-end gap-2" method="post" action={props.native.actionPath} onSubmit={(e) => { e.preventDefault(); void form.handleSubmit() }}>
-            <input type="hidden" name="csrf" value={props.native.csrf} />
-            <input type="hidden" name="locale" value={props.native.locale} />
-            <input type="hidden" name="operation" value="field" />
-            <input type="hidden" name="field" value={props.field} />
-            <input type="hidden" name="version" value={props.native.version} />
+          <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); void form.handleSubmit() }}>
             <div className="min-w-0 flex-1">
               <form.AppField name="value">
                 {(field) => (
@@ -801,12 +774,7 @@ function NotesField(props: {
     )
   }
   return (
-    <form method="post" action={props.native.actionPath} onSubmit={(e) => { e.preventDefault(); void form.handleSubmit() }}>
-      <input type="hidden" name="csrf" value={props.native.csrf} />
-      <input type="hidden" name="locale" value={props.native.locale} />
-      <input type="hidden" name="operation" value="field" />
-      <input type="hidden" name="field" value="notes" />
-      <input type="hidden" name="version" value={props.native.version} />
+    <form onSubmit={(e) => { e.preventDefault(); void form.handleSubmit() }}>
       <form.AppField name="value">
         {(field) => (
           <field.TextareaField
@@ -863,15 +831,10 @@ function CustomValueField(props: {
         ) : (
           <form
             className="flex flex-wrap items-end gap-2"
-            method="post"
-            action={props.native.actionPath}
             onSubmit={(e) => { e.preventDefault(); void form.handleSubmit() }}
           >
-            <input type="hidden" name="csrf" value={props.native.csrf} />
-            <input type="hidden" name="locale" value={props.native.locale} />
             <input type="hidden" name="operation" value="value" />
             <input type="hidden" name="fieldId" value={row.fieldId} />
-            <input type="hidden" name="version" value={props.native.version} />
             <div className="min-w-0 basis-full sm:flex-1">
               <form.AppField name="value">
                 {(field) => row.type === 'yes_no' ? (
@@ -915,15 +878,67 @@ function CustomValueField(props: {
   )
 }
 
-function RecordMessageForm({ native, requestKey, correctionOptions }: { native: NativeFormProps; requestKey: string; correctionOptions: { id: string; text: string }[] }) {
-  const es = native.locale === 'es'
+function EmailVerificationForms({ workspaceId, clientId, csrf, es, disabled, onRefresh }: { workspaceId: number; clientId: string; csrf: string; es: boolean; disabled: boolean; onRefresh: () => void }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
+  const errorRef = useRef<HTMLParagraphElement>(null)
+  useEffect(() => { if (error) errorRef.current?.focus() }, [error])
+  async function send() {
+    if (busy || disabled) return
+    setBusy(true); setError(null); setNotice(null)
+    try {
+      const outcome = await sendClientEmailVerification({ data: { workspaceId, clientId, csrf } })
+      if (outcome.status >= 200 && outcome.status < 300) { setNotice(es ? 'Se envió un código de verificación.' : 'A verification code was sent.'); return }
+      setError(es ? 'No se pudo completar la verificación. Inténtalo de nuevo.' : 'Verification could not be completed. Try again.')
+    } catch { setError(es ? 'No se pudo completar la verificación. Inténtalo de nuevo.' : 'Verification could not be completed. Try again.') } finally { setBusy(false) }
+  }
+  async function attest(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (busy || disabled) return
+    const form = new FormData(event.currentTarget)
+    setBusy(true); setError(null); setNotice(null)
+    try {
+      const outcome = await attestClientEmailVerification({ data: { workspaceId, clientId, csrf, evidence: String(form.get('evidence') ?? '') } })
+      if (outcome.status >= 200 && outcome.status < 300) { setNotice(es ? 'Correo verificado por declaración del personal.' : 'Email verified by staff attestation.'); onRefresh(); return }
+      setError(es ? 'No se pudo completar la verificación. Inténtalo de nuevo.' : 'Verification could not be completed. Try again.')
+    } catch { setError(es ? 'No se pudo completar la verificación. Inténtalo de nuevo.' : 'Verification could not be completed. Try again.') } finally { setBusy(false) }
+  }
+  return <div className="mt-3 space-y-3">
+    {error ? <p ref={errorRef} tabIndex={-1} role="alert" className="outline-none">{error}</p> : null}
+    {notice ? <p role="status">{notice}</p> : null}
+    <form noValidate onSubmit={(event) => { event.preventDefault(); void send() }}>
+      <Button type="submit" variant="secondary" disabled={busy || disabled}>{es ? 'Enviar código de verificación' : 'Send verification code'}</Button>
+    </form>
+    <form noValidate className="space-y-2" onSubmit={(event) => void attest(event)}>
+      <label htmlFor="email-attestation-evidence" className="block">{es ? 'Referencia de la evidencia' : 'Evidence reference'}</label>
+      <input id="email-attestation-evidence" name="evidence" required maxLength={1000} className="min-h-11 w-full rounded-md border border-input bg-background px-3" />
+      <p>{es ? 'La declaración del personal no es una prueba independiente de identidad.' : 'Staff attestation is not independent proof of identity.'}</p>
+      <Button type="submit" variant="secondary" disabled={busy || disabled}>{es ? 'Registrar declaración' : 'Record staff attestation'}</Button>
+    </form>
+  </div>
+}
+
+function RecordMessageForm({ requestKey, correctionOptions, locale, busy, onSubmit }: { requestKey: string; correctionOptions: { id: string; text: string }[]; locale: Locale; busy: boolean; onSubmit: (body: { type: 'message'; channel: string; direction: string; text: string; requestKey: string; correctsId: string | null }) => Promise<boolean> }) {
+  const es = locale === 'es'
+  const [submitting, setSubmitting] = useState(false)
+  const disabled = Boolean(busy || submitting)
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (disabled) return
+    const formElement = event.currentTarget
+    const data = new FormData(formElement)
+    setSubmitting(true)
+    try {
+      const ok = await onSubmit({
+        type: 'message', channel: String(data.get('channel') ?? ''), direction: String(data.get('direction') ?? ''),
+        text: String(data.get('text') ?? ''), requestKey, correctsId: String(data.get('correctsId') ?? '') || null,
+      })
+      if (ok) formElement.reset()
+    } finally { setSubmitting(false) }
+  }
   return (
-    <form method="post" action={native.actionPath} className="mt-6 border-t border-border pt-4">
-      <input type="hidden" name="csrf" value={native.csrf} />
-      <input type="hidden" name="locale" value={native.locale} />
-      <input type="hidden" name="operation" value="timeline" />
-      <input type="hidden" name="type" value="message" />
-      <input type="hidden" name="requestKey" value={requestKey} />
+    <form noValidate onSubmit={(event) => void submit(event)} className="mt-6 border-t border-border pt-4">
       <h3 className={headingSectionClass}>{es ? 'Registrar mensaje' : 'Record message'}</h3>
       <p className="mt-2">{es ? 'Esto registra el mensaje; no lo envía.' : 'This records the message; it does not send it.'}</p>
       <label className="mt-3 block" htmlFor="message-direction">{es ? 'Dirección' : 'Direction'}</label>
@@ -935,7 +950,7 @@ function RecordMessageForm({ native, requestKey, correctionOptions }: { native: 
       <label className="mt-3 block" htmlFor="message-channel">{es ? 'Canal' : 'Channel'}</label>
       <select id="message-channel" name="channel" required defaultValue="" className="mt-1 min-h-11 w-full rounded border border-border bg-background px-3">
         <option value="" disabled>{es ? 'Elige un canal' : 'Choose a channel'}</option>
-        {Object.entries(CHANNEL_LABELS[native.locale]).filter(([value]) => value !== '').map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+        {Object.entries(CHANNEL_LABELS[locale]).filter(([value]) => value !== '').map(([value, label]) => <option key={value} value={value}>{label}</option>)}
       </select>
       <label className="mt-3 block" htmlFor="message-text">{es ? 'Texto' : 'Text'}</label>
       <textarea id="message-text" name="text" required maxLength={2000} className="mt-1 min-h-32 w-full rounded border border-border bg-background p-3" />
@@ -944,7 +959,7 @@ function RecordMessageForm({ native, requestKey, correctionOptions }: { native: 
         <option value="">{es ? 'Ninguna' : 'None'}</option>
         {correctionOptions.map((entry) => <option key={entry.id} value={entry.id}>{entry.id} — {entry.text}</option>)}
       </select>
-      <button type="submit" className={buttonVariants({ className: 'mt-3 min-h-11' })}>{es ? 'Registrar mensaje' : 'Record message'}</button>
+      <button type="submit" disabled={disabled} className={buttonVariants({ className: 'mt-3 min-h-11' })}>{es ? 'Registrar mensaje' : 'Record message'}</button>
     </form>
   )
 }
@@ -971,12 +986,8 @@ function TimelineForm(props: {
   return (
     <form
       className="mt-6 border-t border-border pt-4"
-      method="post"
-      action={props.native.actionPath}
       onSubmit={(e) => { e.preventDefault(); void form.handleSubmit() }}
     >
-      <input type="hidden" name="csrf" value={props.native.csrf} />
-      <input type="hidden" name="locale" value={locale} />
       <input type="hidden" name="operation" value="timeline" />
       <h3 className={headingSectionClass}>{labels.timelineAdd}</h3>
       <div className="mt-3">

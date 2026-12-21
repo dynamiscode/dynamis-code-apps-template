@@ -1,11 +1,8 @@
-import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
+import { createServerFn } from '@tanstack/react-start'
 import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
 import { z } from 'zod'
-import { createElement } from 'react'
-import { renderToStaticMarkup } from 'react-dom/server'
-import { QRCodeSVG } from 'qrcode.react'
-import { SECURITY_HEADERS, escapeHTML, localeFromHeader, retryPage } from './native-form'
-import { csrfCookieName, privateUIFetch, publicOrigin, sessionCookieName } from './private-ui'
+import { csrfCookieName, privateUIFetch, publicOrigin, readProblem, sessionCookieName } from './private-ui'
+import type { Problem } from './private-ui-types'
 
 const workspaceSchema = z.object({ id: z.string(), name: z.string() })
 const bookingsSchema = z.object({
@@ -41,61 +38,60 @@ export const loadCustomerBookings = createServerFn({ method: 'GET' })
     return { status: 'ok' as const, workspaces: workspaces.data.workspaces, workspace, bookings: bookings.data, courtesy: courtesy.data, csrf: cookies[csrfCookieName] ?? '', idempotencyKey: crypto.randomUUID(), now: Date.now() }
   })
 
-export const handleCustomerBooking = createServerOnlyFn(async (request: Request): Promise<Response> => {
-  const headers = { 'Cache-Control': 'private, no-store' }
+type GuestGuard = { session: string; csrf: string } | { status: number; errorCode: string }
+
+function guard(csrf: string): GuestGuard {
   const cookies = getCookies()
-  if (!cookies[sessionCookieName]) return new Response(null, { status: 303, headers: { ...headers, Location: '/login?return_to=%2Fmy-bookings' } })
-  if (!publicOrigin || request.headers.get('origin') !== publicOrigin) return new Response('Request not permitted', { status: 403, headers })
-  const form = await request.formData()
-  const text = (name: string) => { const value = form.get(name); return typeof value === 'string' ? value : '' }
-  const csrf = text('csrf')
-  const workspace = text('workspace')
-  const booking = text('booking')
-  const reservation = text('reservation')
-  const targetBookingId = text('targetBookingId')
-  const operation = text('operation')
-  const idempotencyKey = text('idempotencyKey')
-  if (operation === 'check-in-code') {
-    if (!csrf || csrf !== cookies[csrfCookieName] || !workspace || !booking || !reservation) return new Response('Invalid request', { status: 400, headers })
-    const es = localeFromHeader(request) === 'es'
-    const title = es ? 'Código de asistencia' : 'Check-in code'
-    const back = `/my-bookings?workspace=${encodeURIComponent(workspace)}`
-    try {
-      const path = `/_internal/ui/v1/workspaces/${encodeURIComponent(workspace)}/customer/bookings/${encodeURIComponent(booking)}/reservations/${encodeURIComponent(reservation)}/check-in-code`
-      const response = await privateUIFetch({ path, method: 'POST', session: cookies[sessionCookieName], csrf, origin: publicOrigin, requestId: getRequestHeader('x-request-id'), body: '{}' })
-      if (response.status === 401) return new Response(null, { status: 303, headers: { ...headers, Location: '/login?return_to=%2Fmy-bookings' } })
-      const result = z.object({ code: z.string().min(1), expiresAt: z.string() }).safeParse(await response.json().catch(() => null))
-      if (response.ok && result.success) {
-        const qr = renderToStaticMarkup(createElement(QRCodeSVG, { value: result.data.code, size: 256, marginSize: 4, title }))
-        const content = `<p>${es ? 'Muestra este código al personal. Caduca a las' : 'Show this code to staff. It expires at'} <time datetime="${escapeHTML(result.data.expiresAt)}">${escapeHTML(result.data.expiresAt)}</time>.</p>${qr}<p><label for="check-in-code">${es ? 'Código para introducir manualmente' : 'Code for manual entry'}</label></p><textarea id="check-in-code" rows="4" cols="24" readonly>${escapeHTML(result.data.code)}</textarea>`
-        return retryPage({ lang: es ? 'es' : 'en', title, content, backLink: { href: escapeHTML(back), label: es ? 'Volver a mis reservas' : 'Back to my bookings' }, status: 200, headers: SECURITY_HEADERS })
-      }
-    } catch { /* Show a generic failure without exposing reservation details. */ }
-    return retryPage({ lang: es ? 'es' : 'en', title, message: es ? 'No se pudo obtener el código. Vuelve a intentarlo.' : 'The code could not be created. Try again.', backLink: { href: escapeHTML(back), label: es ? 'Volver a mis reservas' : 'Back to my bookings' }, status: 404, headers: SECURITY_HEADERS })
-  }
-  if (!csrf || csrf !== cookies[csrfCookieName] || !workspace || !booking || !idempotencyKey || (operation !== 'reserve' && operation !== 'cancel' && operation !== 'move') || (operation !== 'reserve' && !reservation) || (operation === 'move' && !targetBookingId)) return new Response('Invalid request', { status: 400, headers })
-  const base = `/_internal/ui/v1/workspaces/${encodeURIComponent(workspace)}/customer/bookings/${encodeURIComponent(booking)}/reservations`
-  const path = operation === 'reserve' ? base : `${base}/${encodeURIComponent(reservation)}/${operation === 'move' ? 'move' : 'cancel'}`
-  const draft = new URLSearchParams({ workspace, booking, operation, idempotencyKey })
-  if (reservation) draft.set('reservation', reservation)
-  if (targetBookingId) draft.set('targetBookingId', targetBookingId)
-  if (text('courtesy') === 'yes') draft.set('courtesy', 'yes')
-  let response: Response
-  try {
-    response = await privateUIFetch({ path, method: 'POST', session: cookies[sessionCookieName], csrf, origin: publicOrigin, requestId: getRequestHeader('x-request-id'), body: JSON.stringify(operation === 'move' ? { targetBookingId, idempotencyKey } : operation === 'cancel' ? { idempotencyKey } : { courtesy: text('courtesy') === 'yes', idempotencyKey }) })
-  } catch {
-    draft.set('error', 'unknown')
-    return new Response(null, { status: 303, headers: { ...headers, Location: `/my-bookings?${draft}` } })
-  }
-  if (response.status === 401) return new Response(null, { status: 303, headers: { ...headers, Location: '/login?return_to=%2Fmy-bookings' } })
-  if (response.ok) {
-    const result = z.object({ id: z.string() }).safeParse(await response.json().catch(() => null))
-    const saved = new URLSearchParams({ workspace, saved: operation })
-    if (result.success) saved.set('reservation', result.data.id)
-    return new Response(null, { status: 303, headers: { ...headers, Location: `/my-bookings?${saved}` } })
-  }
-  const problem = await response.json().catch(() => null)
-  const code = z.object({ code: z.string() }).safeParse(problem)
-  draft.set('error', code.success ? code.data.code : 'failed')
-  return new Response(null, { status: 303, headers: { ...headers, Location: `/my-bookings?${draft}` } })
-})
+  const session = cookies[sessionCookieName]
+  if (!session) return { status: 401, errorCode: 'signed-out' }
+  const origin = getRequestHeader('origin')
+  if (!publicOrigin || origin !== publicOrigin) return { status: 403, errorCode: 'forbidden' }
+  if (!csrf || csrf !== cookies[csrfCookieName]) return { status: 403, errorCode: 'forbidden' }
+  return { session, csrf }
+}
+
+export type CustomerBookingOperationOutcome = { status: number; reservationId: string | null; errorCode: string | null; problem: Problem | null }
+export type CustomerCheckInOutcome = { status: number; code: string | null; expiresAt: string | null; errorCode: string | null }
+
+export const mutateCustomerBooking = createServerFn({ method: 'POST' })
+  .validator((input: { workspaceId: string; bookingId: string; operation: 'reserve' | 'cancel' | 'move'; reservationId?: string; targetBookingId?: string; courtesy?: boolean; idempotencyKey: string; csrf: string }) => input)
+  .handler(async ({ data }): Promise<CustomerBookingOperationOutcome> => {
+    setResponseHeader('Cache-Control', 'private, no-store')
+    const checked = guard(data.csrf)
+    if ('status' in checked) return { status: checked.status, reservationId: null, errorCode: checked.errorCode, problem: null }
+    if (!data.workspaceId || !data.bookingId || !data.idempotencyKey || (data.operation !== 'reserve' && !data.reservationId) || (data.operation === 'move' && !data.targetBookingId)) {
+      return { status: 400, reservationId: null, errorCode: 'failed', problem: null }
+    }
+    const base = `/_internal/ui/v1/workspaces/${encodeURIComponent(data.workspaceId)}/customer/bookings/${encodeURIComponent(data.bookingId)}/reservations`
+    const path = data.operation === 'reserve' ? base : `${base}/${encodeURIComponent(data.reservationId!)}/${data.operation === 'move' ? 'move' : 'cancel'}`
+    const body = data.operation === 'move'
+      ? { targetBookingId: data.targetBookingId, idempotencyKey: data.idempotencyKey }
+      : data.operation === 'cancel'
+        ? { idempotencyKey: data.idempotencyKey }
+        : { courtesy: Boolean(data.courtesy), idempotencyKey: data.idempotencyKey }
+    const response = await privateUIFetch({ path, method: 'POST', session: checked.session, csrf: checked.csrf, origin: publicOrigin, requestId: getRequestHeader('x-request-id'), body: JSON.stringify(body) }).catch(() => undefined)
+    if (!response) return { status: 502, reservationId: null, errorCode: 'unknown', problem: null }
+    if (response.status === 401) return { status: 401, reservationId: null, errorCode: 'signed-out', problem: null }
+    if (response.ok) {
+      const result = z.object({ id: z.string() }).safeParse(await response.json().catch(() => null))
+      return { status: response.status, reservationId: result.success ? result.data.id : null, errorCode: null, problem: null }
+    }
+    const problem = await readProblem(response).catch(() => null) ?? null
+    return { status: response.status, reservationId: null, errorCode: problem?.code ?? 'failed', problem }
+  })
+
+export const fetchCustomerCheckInCode = createServerFn({ method: 'POST' })
+  .validator((input: { workspaceId: string; bookingId: string; reservationId: string; csrf: string }) => input)
+  .handler(async ({ data }): Promise<CustomerCheckInOutcome> => {
+    setResponseHeader('Cache-Control', 'private, no-store')
+    const checked = guard(data.csrf)
+    if ('status' in checked) return { status: checked.status, code: null, expiresAt: null, errorCode: checked.errorCode }
+    if (!data.workspaceId || !data.bookingId || !data.reservationId) return { status: 400, code: null, expiresAt: null, errorCode: 'failed' }
+    const path = `/_internal/ui/v1/workspaces/${encodeURIComponent(data.workspaceId)}/customer/bookings/${encodeURIComponent(data.bookingId)}/reservations/${encodeURIComponent(data.reservationId)}/check-in-code`
+    const response = await privateUIFetch({ path, method: 'POST', session: checked.session, csrf: checked.csrf, origin: publicOrigin, requestId: getRequestHeader('x-request-id'), body: '{}' }).catch(() => undefined)
+    if (!response) return { status: 502, code: null, expiresAt: null, errorCode: 'failed' }
+    if (response.status === 401) return { status: 401, code: null, expiresAt: null, errorCode: 'signed-out' }
+    const result = z.object({ code: z.string().min(1), expiresAt: z.string() }).safeParse(await response.json().catch(() => null))
+    if (response.ok && result.success) return { status: response.status, code: result.data.code, expiresAt: result.data.expiresAt, errorCode: null }
+    return { status: response.ok ? 502 : response.status, code: null, expiresAt: null, errorCode: 'failed' }
+  })

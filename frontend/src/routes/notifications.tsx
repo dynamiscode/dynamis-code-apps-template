@@ -82,7 +82,7 @@ export const Route = createFileRoute('/notifications')({
   loaderDeps: ({ search }) => ({ filter: search.filter, page: search.page }),
   loader: async ({ deps, context }) => {
     // QUERY-10/11/17 + ADR0028: mandatory awaited infiniteQuery prefetch of
-    // the first page (the SSR ?page=N page, 1 by default) so SSR/no-JS
+    // the first page (the SSR ?page=N page, 1 by default) so SSR
     // render is unchanged and the suspense read in the component resolves
     // synchronously at commit; later pages append client-side only.
     // Signed-out first page still redirects here (never reaches the
@@ -104,7 +104,7 @@ function formatDate(locale: Locale, iso: string): string {
 
 // §2.19: relative visible timestamp, absolute in `title`; ≥30d (or an
 // unparseable/future date) stays absolute. Client-only via `hydrated`
-// gate at call site so SSR/no-JS markup keeps the absolute string.
+// gate at call site so SSR markup keeps the absolute string.
 function formatRelative(locale: Locale, iso: string): string {
   const parsed = new Date(iso)
   if (Number.isNaN(parsed.getTime())) return formatDate(locale, iso)
@@ -159,14 +159,13 @@ function NotificationsPage() {
   const labels = LABELS[locale]
   const queryClient = useQueryClient()
   const csrf = okPages[0]?.csrf ?? ''
-  // Load-more is JS-only enhancement: render it only after hydration so
-  // SSR/no-JS markup stays byte-identical to the links-only page.
+  // Load-more loads on the client: render it only after hydration so
+  // SSR markup stays byte-identical to the links-only page.
   const [hydrated, setHydrated] = useState(false)
   useEffect(() => { setHydrated(true) }, [])
 
   // QUERY-21: JS-enhancement mutation over the server fn (useServerFn).
-  // Button stays type=button exactly as before; no native form exists on
-  // this route, so no-JS path is unchanged. Busy derives from mutation.
+  // Button stays type=button; busy derives from the mutation.
   const markReadFn = useServerFn(markNotificationRead)
   const markReadMutation = useMutation({
     mutationFn: (notification: Notification) => markReadFn({ data: { notificationId: notification.id, csrf } }),

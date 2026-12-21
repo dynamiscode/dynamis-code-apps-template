@@ -7,10 +7,9 @@ import { Select } from '../../../../components/ui/select'
 import { Input as ShadcnInput } from '../../../../components/ui/input'
 import { DateInput } from '../../../../components/ui/date-input'
 import { buttonVariants } from '../../../../components/ui/button'
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
-import { loadDueActions, type DueActionsFilter } from '../../../../server/engagement-actions'
-import { submitDueActionForm } from '../../../../server/engagement-actions-form'
+import { loadDueActions, mutateDueAction, type DueActionsFilter } from '../../../../server/engagement-actions'
 import { actionQueueSource } from '../../../../lib/action-queue-return'
 
 type Locale = 'en' | 'es'
@@ -98,11 +97,6 @@ type ActionsSearch = { filter: DueActionsFilter; owner: string; page: number; ca
 const rootApi = getRouteApi('__root__')
 
 export const Route = createFileRoute('/workspaces/$workspaceId/engagements/actions')({
-  server: {
-    handlers: {
-      POST: ({ request, params }) => submitDueActionForm(request, params.workspaceId),
-    },
-  },
   head: ({ matches }) => {
     const root: unknown = matches[0]?.loaderData
     const shell = root && typeof root === 'object' && 'shell' in root ? root.shell : null
@@ -165,6 +159,10 @@ function DueActionsPage() {
   const [ownerDraft, setOwnerDraft] = useState(search.owner)
   const [filterDraft, setFilterDraft] = useState(search.filter)
   const [filterOpen, setFilterOpen] = useState(false)
+  const [busyAction, setBusyAction] = useState<string | null>(null)
+  const [actionError, setActionError] = useState<string | null>(null)
+  const errorRef = useRef<HTMLParagraphElement>(null)
+  useEffect(() => { if (actionError) errorRef.current?.focus() }, [actionError])
 
   useEffect(() => {
     setOwnerDraft(search.owner)
@@ -184,6 +182,20 @@ function DueActionsPage() {
     return `${basePath}${suffix}`
   }
 
+
+  async function runAction(operation: 'complete' | 'reschedule' | 'reopen', entry: { engagementId: string; version: number }, historyId?: number, dueDate?: string) {
+    if (!csrf || busyAction) return
+    setActionError(null)
+    setBusyAction(`${entry.engagementId}:${operation}`)
+    try {
+      const outcome = await mutateDueAction({ data: { workspaceId: Number(params.workspaceId), operation, engagementId: entry.engagementId, version: entry.version, csrf, ...(dueDate !== undefined ? { dueDate } : {}), ...(historyId !== undefined ? { historyId } : {}) } })
+      if (outcome.status === 200) {
+        void router.navigate({ to: '/workspaces/$workspaceId/engagements/actions', params: { workspaceId: params.workspaceId }, search: { filter: search.filter, owner: search.owner, category: search.category, page: search.page, status: operation === 'reschedule' ? 'reschedule' : operation } })
+        return
+      }
+      setActionError(outcome.status === 409 ? labels.stale : outcome.status === 422 ? labels.invalidDate : outcome.status === 403 ? labels.deniedAction : outcome.status === 404 ? labels.notAvailable : labels.failure)
+    } catch { setActionError(labels.failure) } finally { setBusyAction(null) }
+  }
 
   function onApplyOwners(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -238,23 +250,6 @@ function DueActionsPage() {
         </label>
         <button type="submit" className={buttonVariants({ variant: 'outline', className: 'min-h-11' })}>{labels.apply}</button>
       </form>
-      <noscript>
-        <form method="get" aria-label={labels.queueLabel} className="flex flex-wrap items-end gap-2">
-          <input type="hidden" name="category" value={search.category} />
-          <label className="flex flex-col gap-1">{labels.actionStatus}
-            <select name="filter" defaultValue={search.filter} className="min-h-11 rounded border border-input bg-background px-3">
-              {FILTERS.map((filter) => <option key={filter} value={filter}>{labels[FILTER_LABEL[filter]]}</option>)}
-            </select>
-          </label>
-          <label className="flex flex-col gap-1">{labels.owner}
-            <select name="owner" defaultValue={search.owner} className="min-h-11 rounded border border-input bg-background px-3">
-              <option value="">{labels.all}</option><option value="unassigned">{labels.unassigned}</option>
-              {(queue?.members ?? []).map((member) => <option key={member.id} value={String(member.id)}>{member.email}</option>)}
-            </select>
-          </label>
-          <button type="submit" className={buttonVariants({ variant: 'outline', className: 'min-h-11' })}>{labels.apply}</button>
-        </form>
-      </noscript>
       <p className="text-sm">{labels.supplementalFilters}</p>
       <FilterPanel count={Number(Boolean(search.filter)) + Number(Boolean(search.owner))} labels={ { filters: labels.filters }} open={filterOpen} onOpenChange={(open) => {
         if (open) { setFilterDraft(search.filter); setOwnerDraft(search.owner) }
@@ -297,6 +292,7 @@ function DueActionsPage() {
           <span>{search.status === 'complete' ? labels.savedCompleted : search.status === 'reopen' ? labels.savedReopened : labels.savedRescheduled}</span>
         </div>
       ) : null}
+      {actionError ? <p ref={errorRef} tabIndex={-1} role="alert" className="outline-none text-destructive">{actionError}</p> : null}
 
 
       {(search.category === '' || search.category === 'actions') && <section className={`${cardClass} min-w-0 p-5`} aria-label={labels.actions}>
@@ -363,17 +359,13 @@ function DueActionsPage() {
                     <div className="mt-3 flex flex-col gap-3">
                       {!isCompleted ? (
                         <form
-                          method="post"
                           className="flex flex-wrap items-end gap-2"
+                          onSubmit={(event) => {
+                            event.preventDefault()
+                            const value = String(new FormData(event.currentTarget).get('dueDate') ?? '')
+                            void runAction('reschedule', entry, undefined, value)
+                          }}
                         >
-                          <input type="hidden" name="csrf" value={csrf} />
-                          <input type="hidden" name="operation" value="reschedule" />
-                          <input type="hidden" name="engagementId" value={entry.engagementId} />
-                          <input type="hidden" name="version" value={entry.version} />
-                          <input type="hidden" name="filter" value={search.filter} />
-                          <input type="hidden" name="owner" value={search.owner} />
-                          <input type="hidden" name="page" value={search.page} />
-                          <input type="hidden" name="category" value={search.category} />
                           <label
                             className="flex min-w-0 flex-1 flex-col gap-1 text-sm font-medium sm:flex-none"
                             id={`reschedule-${entry.engagementId}-label`}
@@ -389,24 +381,20 @@ function DueActionsPage() {
                           </label>
                           <button
                             type="submit"
+                            disabled={busyAction !== null}
                             className={buttonVariants({ variant: 'outline', className: 'min-h-11' })}
                           >
                             {labels.reschedule}
                           </button>
                         </form>
                       ) : null}
-                      <form method="post">
-                        <input type="hidden" name="csrf" value={csrf} />
-                        <input type="hidden" name="operation" value={isCompleted ? 'reopen' : 'complete'} />
-                        <input type="hidden" name="engagementId" value={entry.engagementId} />
-                        <input type="hidden" name="version" value={entry.version} />
-                        <input type="hidden" name="historyId" value={entry.historyId} />
-                        <input type="hidden" name="filter" value={search.filter} />
-                        <input type="hidden" name="owner" value={search.owner} />
-                        <input type="hidden" name="page" value={search.page} />
-                        <input type="hidden" name="category" value={search.category} />
+                      <form onSubmit={(event) => {
+                        event.preventDefault()
+                        void runAction(isCompleted ? 'reopen' : 'complete', entry, entry.historyId)
+                      }}>
                         <button
                           type="submit"
+                          disabled={busyAction !== null}
                           className={buttonVariants({ variant: 'outline', className: 'min-h-11' })}
                           aria-label={`${isCompleted ? labels.reopen : labels.complete}: ${entry.actionText}`}
                         >

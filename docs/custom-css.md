@@ -17,7 +17,7 @@ The `tokens.css` design token layer, global `:focus-visible` and
 | .dropdown-content, .modal-box | kept: shared token border distinguishes floating surfaces from matching dark backgrounds |
 | .modal-box .btn-ghost:is(.btn-square, .btn-circle) | kept: icon close controls stay borderless despite workspace ghost-link borders; focus rings remain visible |
 | .modal-box .modal-action with a primary submit | kept: wrap action buttons and long labels within narrow dialogs without changing hidden controls, picker actions, or destructive confirmations |
-| .entry-field, .entry-field-label, .entry-picker-* | kept: borderless controls with visible invalid borders, consistent label and value insets for native and daisyUI controls, theme-muted placeholders, decorative pencil, quiet selected values and progressive searchable picker panels; native selects keep their arrow and clickable labels without JavaScript |
+| .entry-field, .entry-field-label, .entry-picker-* | kept: borderless controls with visible invalid borders, consistent label and value insets for native and daisyUI controls, theme-muted placeholders, decorative pencil, quiet selected values and progressive searchable picker panels; native selects keep their arrow and clickable labels |
 | .inline-editor-pending | kept: floating unsaved-draft indicator remains visible after deselection without shifting the value |
 | @media min-width: 38.001rem | kept: responsive block (table<->card switch, form stacking) |
 | .client-controls | kept: clients feature layout (dl grids, step sections, option lists; utilities would sprawl across three files for no gain) |
@@ -201,7 +201,7 @@ The `tokens.css` design token layer, global `:focus-visible` and
 | .list-actions-cell:has(details[open]), .list-view-cards > li:has(> details[open]) | kept: open menu stacking above adjacent rows |
 | .list-actions-cell > details.dropdown | kept: anchor menu to the action cell |
 | .list-actions-cell > details > summary.list-row-menu-button | kept: borderless full-cell keyboard-accessible trigger |
-| .list-actions-cell > details > .dropdown-content | kept: right-aligned fallback without JavaScript |
+| .list-actions-cell > details > .dropdown-content | kept: right-aligned dropdown content for the details-based menu fallback |
 | .list-view-cards .list-row-menu-button | kept: borderless mobile row trigger |
 | .list-view-table tbody .list-row:hover > .list-actions-cell | kept: sticky cell matches row hover |
 | .list-action-items | kept: row-matching menu surface and layout |
@@ -222,12 +222,12 @@ The `tokens.css` design token layer, global `:focus-visible` and
 | .list-column-handle | kept: column-switch menu (drag handles, grid list) |
 | .list-column-switch[draggable="true"] | kept: column-switch menu (drag handles, grid list) |
 | .list-column-switch[draggable="true"]:active | kept: column-switch menu (drag handles, grid list) |
-| .list-column-move | kept: visually hidden keyboard reorder forms revealed on focus; visible without JavaScript |
+| .list-column-move | kept: visually hidden keyboard reorder forms revealed on focus |
 | .list-column-switch.is-dragging, .list-column-placeholder, .list-column-drag-preview | kept: drag source, insertion gap and opaque theme-matched native drag image |
 | .stage-drag-gap, .stage-drag-preview, [data-stage-card] drag states | kept: draggable stage cards need a real insertion gap and opaque theme-matched native preview |
 | .is-stage-dragging [data-stage-group] and its drop-target and empty-group states | kept: drag-only target outlines and localized empty-group prompt |
 | .stage-move-menu-label | kept: expose the stage move menu label for touch and coarse pointers |
-| [data-stage-order-bound] [data-stage-reorder-fallback] | kept: pointer drag hides fallback forms until keyboard focus; touch and no-JavaScript users retain visible controls |
+| [data-stage-order-bound] [data-stage-reorder-fallback] | kept: pointer drag hides fallback forms until keyboard focus; touch and keyboard users retain visible controls |
 | .list-column-order | kept: column-switch menu (drag handles, grid list) |
 | .list-action-icon | kept: row action menu block (menu-item styling overrides daisyUI btn on purpose) |
 | .list-column-switch form[aria-busy="true"] | kept: column-switch menu (drag handles, grid list) |

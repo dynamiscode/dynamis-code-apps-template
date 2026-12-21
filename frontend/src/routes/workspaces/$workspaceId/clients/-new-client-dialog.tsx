@@ -171,7 +171,7 @@ export function NewClientDialog({ open, onClose, workspaceId, csrf, onCreated, r
           </div>
         ) : null}
 
-        <form method="post" action={`${clientsPath}/new`} className="flex flex-col gap-4" noValidate aria-busy={busy} onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}>
+        <form className="flex flex-col gap-4" noValidate aria-busy={busy} onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}>
           <input type="hidden" name="csrf" value={csrf} />
           <div className={formFieldClass}>
             <label htmlFor={ids.name} className={formLabelClass}>{labels.displayName}</label>

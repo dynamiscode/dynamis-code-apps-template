@@ -143,7 +143,6 @@ const rootApi = getRouteApi('__root__')
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/members')({
   // Keep server-only dependencies out of the client bundle.
-  server: { handlers: { POST: async ({{"{"}} request, params {{"}"}}) => (await import('../../../../server/workspace-members-form')).handleWorkspaceMembersForm(request, Number(params.workspaceId)) } },
   validateSearch: (search: Record<string, unknown>): MembersSearch => {
     const text = (value: unknown) => (typeof value === 'string' && value !== '' ? value : undefined)
     const pageRaw = Number(search.page)
@@ -367,15 +366,11 @@ function WorkspaceMembersPage() {
               {labels.remove}
             </h2>
             <form
-              method="post"
               onSubmit={(event) => {
                 const value = Number(new FormData(event.currentTarget).get('member_id'))
                 void onRemoveSubmit(event, value, true)
               {{"}}"}}
             >
-              <input type="hidden" name="csrf" value={csrfToken} />
-              <input type="hidden" name="action" value="remove" />
-              <input type="hidden" name="blind" value="1" />
               <label htmlFor="blind-member-id" className="block font-medium">
                 {labels.memberId}
               </label>
@@ -451,7 +446,7 @@ function WorkspaceMembersPage() {
         </ul>
       ) : null}
       <div className="flex flex-wrap items-end gap-3">
-        <form method="get" action={pagePath}>
+        <form method="get">
           <label htmlFor="member-search" className="block font-medium">{labels.search}</label>
           <ShadcnInput id="member-search" name="q" type="search" defaultValue={search.q ?? ''} placeholder={labels.searchPlaceholder} className="mt-1 min-h-11" />
           {(['email', 'role', 'sort', 'limit'] as const).map((field) => search[field] !== undefined ? <input key={field} type="hidden" name={field} value={String(search[field])} /> : null)}
@@ -462,7 +457,7 @@ function WorkspaceMembersPage() {
           if (open) setFilterFields((['email', 'role'] as const).filter((field) => Boolean(search[field])))
           setFilterOpen(open)
         {{"}}"}}>
-          <form key={String(filterOpen)} method="get" action={pagePath} className="flex flex-col gap-3 p-4">
+          <form key={String(filterOpen)} method="get" className="flex flex-col gap-3 p-4">
             {(['q', 'sort', 'limit'] as const).map((field) => search[field] !== undefined ? <input key={field} type="hidden" name={field} value={String(search[field])} /> : null)}
             <input type="hidden" name="all" value="1" />
             {filterFields.map((field, index) => (
@@ -572,12 +567,9 @@ function WorkspaceMembersPage() {
                           </p>
                         ) : null}
                         {showRoleForm ? (
-                          <form method="post" onSubmit={(event) => void onRoleSubmit(event, member)}
+                          <form onSubmit={(event) => void onRoleSubmit(event, member)}
                             data-webmcp-tool="member-role-update-v1"
                             data-webmcp-id={member.shortId}>
-                            <input type="hidden" name="csrf" value={csrfToken} />
-                            <input type="hidden" name="action" value="role" />
-                            <input type="hidden" name="member_id" value={member.id} />
                             <label htmlFor={`role-${member.id}`} className="block text-sm font-medium">
                               {labels.adminStatus}
                             </label>
@@ -599,12 +591,9 @@ function WorkspaceMembersPage() {
                           </form>
                         ) : null}
                         {showRemoveForm ? (
-                          <form method="post" onSubmit={(event) => void onRemoveSubmit(event, member.id, false)}
+                          <form onSubmit={(event) => void onRemoveSubmit(event, member.id, false)}
                             data-webmcp-tool="member-remove-v1"
                             data-webmcp-id={member.shortId}>
-                            <input type="hidden" name="csrf" value={csrfToken} />
-                            <input type="hidden" name="action" value="remove" />
-                            <input type="hidden" name="member_id" value={member.id} />
                             <p id={`remove-consequence-${member.id}`} className="text-sm opacity-80">
                               {labels.removeConsequence}
                             </p>

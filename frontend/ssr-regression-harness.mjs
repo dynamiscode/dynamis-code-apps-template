@@ -195,8 +195,20 @@ export async function waitVisible(page, target, message = 'element not visible',
   return action(page, message, () => locator.waitFor({ state: 'visible', timeout }))
 }
 
+async function waitHydrated(page) {
+  await page.waitForFunction(() => {
+    const elements = [...document.querySelectorAll('main, form, button, input, select')]
+    if (elements.length === 0) return true
+    return elements.every((element) => Object.keys(element).some((key) => key.startsWith('__reactFiber') || key.startsWith('__reactProps')))
+  }, null, { timeout: 30000 }).catch(() => {})
+}
+
 export async function go(page, url, options = {}) {
-  return action(page, `navigate to ${url}`, () => page.goto(url, { timeout: 60000, ...options }))
+  return action(page, `navigate to ${url}`, async () => {
+    const response = await page.goto(url, { timeout: 60000, ...options })
+    await waitHydrated(page)
+    return response
+  })
 }
 
 export async function complete(page, message, timeout = 60000) {
@@ -216,6 +228,7 @@ export async function signIn(page, origin, email = owner) {
   return action(page, `sign in ${email}`, async () => {
     await page.goto(`${origin}/login`)
     await page.locator('#email').waitFor({ state: 'visible', timeout: 15000 })
+    await page.waitForFunction(() => { const form = document.querySelector('form:has(#email)'); return !!form && Object.keys(form).some((key) => key.startsWith('__reactProps')) }, null, { timeout: 60000 })
     await page.locator('#email').fill(email)
     await page.locator('#password').fill(password)
     await page.locator('form:has(#email) button[type="submit"]').click({ noWaitAfter: true })
@@ -223,16 +236,6 @@ export async function signIn(page, origin, email = owner) {
   })
 }
 
-export async function nativeMode(context, page, mode, origin) {
-  const session = await context.newCDPSession(page)
-  if (mode === 'no-javascript') {
-    await session.send('Emulation.setScriptExecutionDisabled', { value: true })
-  } else {
-    await session.send('Network.enable')
-    await session.send('Network.setCacheDisabled', { cacheDisabled: true })
-    await page.route('**/*', route => (route.request().resourceType() === 'script' ? route.abort() : route.fallback()).catch(() => {}))
-  }
-}
 
 export async function setupHarness() {
   releaseBrowserLock = acquireBrowserLock('browser-regression')

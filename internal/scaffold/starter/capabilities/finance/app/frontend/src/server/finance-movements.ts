@@ -1,94 +1,228 @@
-import { createServerOnlyFn } from '@tanstack/react-start'
-import { getCookies } from '@tanstack/react-start/server'
-import { csrfCookieName, fetchAuthed, sessionCookieName } from './private-ui'
-import { SECURITY_HEADERS, checkOrigin, escapeHTML, hiddenField, parseWorkspaceParam, requireSessionRedirect, retryPage } from './native-form'
+import { createServerFn } from '@tanstack/react-start'
+import { sessionMiddleware } from './middleware'
+import { clearSessionCookies } from './session'
+import { fetchAuthed, mutateAuthed } from './private-ui'
+import type { PrivateUIContext } from './private-ui'
+import type { Problem } from './private-ui-types'
 import type { FinanceDetail } from './finance-accounts'
 import type { ExpenseCategoriesContext, WorkspacePaymentMethodsContext } from './private-ui-types'
-import type { operations } from './private-ui-schema'
 
-export const handleMovementForm = createServerOnlyFn(async (request: Request, workspace: string, accountId: string): Promise<Response> => {
-  const workspaceId = parseWorkspaceParam(workspace, { safe: true })
-  const accountPath = `/workspaces/${encodeURIComponent(workspace)}/finance/accounts/${encodeURIComponent(accountId)}`
-  const headers = { ...SECURITY_HEADERS, 'Cache-Control': 'private, no-store' }
-  const cookies = getCookies()
-  const session = cookies[sessionCookieName]
-  const signedOut = requireSessionRedirect({ session, returnTo: accountPath, headers })
-  if (signedOut) return signedOut
-  if (workspaceId === null || !checkOrigin(request)) return new Response('Request denied.', { status: 403, headers })
-  let form: FormData
-  try { form = await request.formData() } catch { return new Response('Invalid request.', { status: 400, headers }) }
-  const value = (name: string) => { const entry = form.get(name); return typeof entry === 'string' ? entry : '' }
-  const csrf = value('csrf')
-  if (!csrf || csrf !== cookies[csrfCookieName]) return new Response('Request denied.', { status: 403, headers })
-  const api = `/_internal/ui/v1/workspaces/${workspaceId}/finance/accounts/${encodeURIComponent(accountId)}`
-  const requestContext = { session, origin: request.headers.get('origin') ?? undefined, requestId: request.headers.get('x-request-id') ?? undefined }
-  const action = value('movementAction')
-  const search = new URL(request.url).searchParams
-  if (!form.has('returnArchived') && search.get('archived') === '1') form.set('returnArchived', '1')
-  if (!form.has('returnPage') && search.has('page')) form.set('returnPage', search.get('page') || '')
-  if (action === 'start-in') form.set('direction', 'in')
-  if (action === 'start-out') form.set('direction', 'out')
-  const correction = value('movementId') !== ''
-  const keys = ['direction', 'amount', 'effectiveOn', 'description', 'categoryId', 'receiptCategory', 'counterparty', 'reference', 'paymentMethod', 'operationKey', 'movementId', 'reason', 'returnArchived', 'returnPage']
-  const returnQuery = new URLSearchParams()
-  if (value('returnArchived') === '1') returnQuery.set('archived', '1')
-  const returnPage = Number(value('returnPage'))
-  if (Number.isInteger(returnPage) && returnPage > 1 && returnPage <= 10000) returnQuery.set('page', String(returnPage))
-  const accountReturn = `${accountPath}${returnQuery.size ? `?${returnQuery}` : ''}`
-  const hidden = (extra: string[] = []) => [...keys, ...extra].map(key => hiddenField(key, value(key))).join('') + hiddenField('csrf', csrf)
-  const page = (title: string, content: string, status = 200) => retryPage({ lang: 'en', title, content, backLink: { href: escapeHTML(accountReturn), label: 'Cancel and return to account' }, viewport: 'width=device-width,initial-scale=1', status, headers })
-  const errorPage = (message: string, status: number, unknown = false) => page('Movement not confirmed', `<p role="alert">${escapeHTML(message)}</p><form method="post" action="${escapeHTML(accountPath)}">${hidden(unknown ? ['expectedBalanceMinor', 'expectedRevision'] : [])}<button name="movementAction" value="${unknown ? 'confirm' : 'edit'}">${unknown ? 'Check the same request again' : 'Review draft'}</button></form>`, status)
-  if (action === 'confirm') {
-    const direction = value('direction')
-    if (!correction && direction !== 'in' && direction !== 'out') return errorPage('Review the movement direction.', 400)
-    const body = correction
-      ? { effectiveOn: value('effectiveOn'), reason: value('reason'), operationKey: value('operationKey'), expectedBalanceMinor: value('expectedBalanceMinor'), expectedRevision: value('expectedRevision') } satisfies operations['correctFinanceMovement']['requestBody']['content']['application/json']
-      : { direction: direction === 'out' ? 'out' : 'in', amount: value('amount'), effectiveOn: value('effectiveOn'), description: value('description'), categoryId: direction === 'out' ? value('categoryId') : '', receiptCategory: direction === 'in' ? value('receiptCategory') : '', counterparty: value('counterparty'), reference: value('reference'), paymentMethod: value('paymentMethod'), operationKey: value('operationKey'), expectedBalanceMinor: value('expectedBalanceMinor'), expectedRevision: value('expectedRevision') } satisfies operations['createFinanceMovement']['requestBody']['content']['application/json']
-    try {
-      const response = await fetchAuthed(requestContext, { path: `${api}/movements${correction ? `/${encodeURIComponent(value('movementId'))}/corrections` : ''}`, method: 'POST', csrf, body: JSON.stringify(body) })
-      if (response.ok) {
-        const result: operations['createFinanceMovement']['responses'][201]['content']['application/json'] = await response.json()
-        if (!result.id || !result.transactionId) return errorPage('The result is unknown. Check the same request before starting another.', 502, true)
-        returnQuery.set('movementSaved', '1')
-        return new Response(null, { status: 303, headers: { ...headers, Location: `${accountPath}?${returnQuery}#movements` } })
-      }
-      if (response.status >= 500) return errorPage('The result is unknown. Check the same request before starting another.', response.status, true)
-      return errorPage(response.status === 409 ? 'The account changed or this request conflicts with an earlier one. Review current values and your draft.' : response.status === 422 ? 'Check the amount, date and details. Money out requires sufficient funds.' : 'You cannot record this movement. Your draft is retained.', response.status)
-    } catch { return errorPage('The result is unknown. Check the same request before starting another.', 502, true) }
-  }
-  let detail: FinanceDetail
+export type MovementAccount = Pick<FinanceDetail['account'], 'id' | 'name' | 'currency' | 'balance' | 'balanceMinor' | 'movementVersion' | 'archived'>
+export type MovementEntry = FinanceDetail['movements'][number]
+
+export type MovementFormContext = {
+  account: MovementAccount
+  correction: boolean
+  direction: 'in' | 'out' | ''
+  canRecord: boolean
+  canCorrect: boolean
+  methods: WorkspacePaymentMethodsContext['methods']
+  categories: ExpenseCategoriesContext['categories']
+  movement: MovementEntry | null
+  operationKey: string
+}
+
+export type MovementLoadErrorCode =
+  | 'account-unavailable'
+  | 'payment-methods-unavailable'
+  | 'categories-unavailable'
+  | 'cannot-record'
+  | 'cannot-correct'
+
+export type MovementLoadResult =
+  | { status: 'ok'; context: MovementFormContext; csrf: string | null }
+  | { status: 'signed-out' }
+  | { status: 'error'; httpStatus: number; code: MovementLoadErrorCode; message: string }
+
+export type MovementDraft = {
+  direction: 'in' | 'out' | ''
+  amount: string
+  effectiveOn: string
+  description: string
+  categoryId: string
+  receiptCategory: string
+  counterparty: string
+  reference: string
+  paymentMethod: string
+  operationKey: string
+  movementId: string
+  reason: string
+}
+
+export type MovementReview = {
+  correction: boolean
+  account: { name: string; currency: string; balance: string }
+  direction: 'in' | 'out'
+  amount: string
+  effectiveOn: string
+  description: string
+  category: string
+  counterparty: string
+  reference: string
+  paymentMethod: string
+  reason: string
+  movement: { id: string; description: string; amount: string; direction: 'in' | 'out' } | null
+  expectedBalanceMinor: string
+  expectedRevision: string
+  movementId: string
+}
+
+export type MovementPreviewResult =
+  | { status: 200; review: MovementReview; problem: null; message: null }
+  | { status: number; review: null; problem: Problem | null; message: string }
+
+export type MovementSaveResult = {
+  status: number
+  result: { id: string; transactionId: string } | null
+  problem: Problem | null
+  uncertain: boolean
+  message?: string
+}
+
+const apiBase = (workspace: number, accountId: string) => `/_internal/ui/v1/workspaces/${workspace}/finance/accounts/${encodeURIComponent(accountId)}`
+
+function checkCsrf(context: { session: string | undefined; csrfCookie: string | null }, csrf: string): { status: number; review: null; problem: null; message: string } | null {
+  if (!context.session) return { status: 401, review: null, problem: null, message: 'Your session ended. Sign in again before retrying.' }
+  if (!context.csrfCookie || csrf !== context.csrfCookie) return { status: 403, review: null, problem: null, message: 'Request denied.' }
+  return null
+}
+
+async function loadAccountContext(context: PrivateUIContext, workspaceId: number, accountId: string, correction: boolean, direction: 'in' | 'out' | '') {
+  const accountResponse = await fetchAuthed(context, { path: apiBase(workspaceId, accountId), method: 'GET' })
+  if (accountResponse.status === 401) { clearSessionCookies(); return { status: 'signed-out' as const } }
+  if (!accountResponse.ok) return { status: 'error' as const, httpStatus: 403, code: 'account-unavailable' as const, message: 'Current account details are unavailable. Your draft is retained.' }
+  const detail: FinanceDetail = await accountResponse.json()
   let methods: WorkspacePaymentMethodsContext['methods'] = []
   let categories: ExpenseCategoriesContext['categories'] = []
-  try {
-    const accountResponse = await fetchAuthed(requestContext, { path: api, method: 'GET' })
-    if (!accountResponse.ok) return errorPage('Current account details are unavailable. Your draft is retained.', 403)
-    detail = await accountResponse.json() as FinanceDetail
-    if (!correction) {
-      const methodsResponse = await fetchAuthed(requestContext, { path: `/_internal/ui/v1/workspaces/${workspaceId}/settings/transactions/payment-methods`, method: 'GET' })
-      if (!methodsResponse.ok) return errorPage('Payment methods are unavailable. Your draft is retained.', 403)
-      const methodContext: WorkspacePaymentMethodsContext = await methodsResponse.json()
-      methods = methodContext.methods
-      if (value('direction') === 'out') {
-        const categoriesResponse = await fetchAuthed(requestContext, { path: `/_internal/ui/v1/workspaces/${workspaceId}/settings/transactions/categories`, method: 'GET' })
-        if (!categoriesResponse.ok) return errorPage('Expense categories are unavailable. Your draft is retained.', 403)
-        const categoryContext: ExpenseCategoriesContext = await categoriesResponse.json()
-        categories = categoryContext.categories
-      }
+  if (!correction) {
+    const methodsResponse = await fetchAuthed(context, { path: `/_internal/ui/v1/workspaces/${workspaceId}/settings/transactions/payment-methods`, method: 'GET' })
+    if (methodsResponse.status === 401) { clearSessionCookies(); return { status: 'signed-out' as const } }
+    if (!methodsResponse.ok) return { status: 'error' as const, httpStatus: 403, code: 'payment-methods-unavailable' as const, message: 'Payment methods are unavailable. Your draft is retained.' }
+    const methodContext: WorkspacePaymentMethodsContext = await methodsResponse.json()
+    methods = methodContext.methods
+    if (direction === 'out') {
+      const categoriesResponse = await fetchAuthed(context, { path: `/_internal/ui/v1/workspaces/${workspaceId}/settings/transactions/categories`, method: 'GET' })
+      if (categoriesResponse.status === 401) { clearSessionCookies(); return { status: 'signed-out' as const } }
+      if (!categoriesResponse.ok) return { status: 'error' as const, httpStatus: 403, code: 'categories-unavailable' as const, message: 'Expense categories are unavailable. Your draft is retained.' }
+      const categoryContext: ExpenseCategoriesContext = await categoriesResponse.json()
+      categories = categoryContext.categories
     }
-  } catch { return errorPage('Current account details are unavailable. Your draft is retained.', 502) }
-  if (correction ? !detail.canCorrect : !detail.canRecord) return errorPage('You cannot record this movement. Your draft is retained.', 403)
-  const movement = correction ? detail.movements.find(item => item.id === value('movementId')) : undefined
-  if (correction && (!movement || movement.corrected)) return errorPage('This movement cannot be corrected. Your draft is retained.', 409)
-  const input = (name: string, label: string, type = 'text', required = false) => `<p><label>${label} <input name="${name}" type="${type}" value="${escapeHTML(value(name))}"${required ? ' required' : ''}></label></p>`
-  const options = (name: string, label: string, entries: { id: string; name: string }[], required = false) => `<p><label>${label} <select name="${name}"${required ? ' required' : ''}><option value="">${required ? 'Select an option' : 'None'}</option>${entries.map(item => `<option value="${escapeHTML(item.id)}"${item.id === value(name) ? ' selected' : ''}>${escapeHTML(item.name)}</option>`).join('')}</select></label></p>`
-  if (action !== 'review') {
-    const fields = correction ? input('effectiveOn', 'Correction date', 'date', true) + input('reason', 'Reason', 'text', true) : `<p>Direction: ${value('direction') === 'out' ? 'Money out' : 'Money in'}</p>${hiddenField('direction', value('direction'))}` + input('amount', `Amount (${escapeHTML(detail.account.currency)})`, 'text', true) + input('effectiveOn', 'Date', 'date', true) + input('description', 'Concept', 'text', true) + (value('direction') === 'out' ? options('categoryId', 'Expense category', categories.filter(item => !item.archived), true) : input('receiptCategory', 'Receipt category', 'text', true)) + input('counterparty', 'Counterparty') + input('reference', 'Support reference') + options('paymentMethod', 'Payment method', methods.filter(item => item.enabled), true)
-    return page(correction ? 'Correct movement' : 'Record movement', `<p>Account: ${escapeHTML(detail.account.name)}. Current balance: ${escapeHTML(detail.account.balance)}.</p><form method="post" action="${escapeHTML(accountPath)}">${hiddenField('csrf', csrf)}${hiddenField('operationKey', value('operationKey') || crypto.randomUUID())}${hiddenField('movementId', value('movementId'))}${hiddenField('returnArchived', value('returnArchived'))}${hiddenField('returnPage', value('returnPage'))}${fields}<button name="movementAction" value="review">Review</button></form>`)
   }
-  if (!value('effectiveOn') || (correction ? !value('reason').trim() : !value('description').trim() || !['in', 'out'].includes(value('direction')) || !/^[\d.,\s]+$/.test(value('amount')) || !/[1-9]/.test(value('amount')) || !methods.some(item => item.id === value('paymentMethod') && item.enabled) || (value('direction') === 'in' ? !value('receiptCategory').trim() : !categories.some(item => item.id === value('categoryId') && !item.archived)))) return errorPage('Enter a positive amount, date, concept, category and payment method, or a correction date and reason.', 422)
-  const description = correction ? `Correct ${escapeHTML(movement?.description || '')}: ${escapeHTML(movement?.amount || '')}. Reason: ${escapeHTML(value('reason'))}.` : `${value('direction') === 'in' ? 'Money in' : 'Money out'}: ${escapeHTML(value('amount'))} ${escapeHTML(detail.account.currency)}. ${escapeHTML(value('description'))}.`
-  const category = value('direction') === 'in' ? value('receiptCategory') : categories.find(item => item.id === value('categoryId'))?.name || ''
-  const method = methods.find(item => item.id === value('paymentMethod'))?.name || ''
-  const details = correction ? '' : `<p>Category: ${escapeHTML(category || 'None')}. Counterparty: ${escapeHTML(value('counterparty') || 'None')}. Support reference: ${escapeHTML(value('reference') || 'None')}. Payment method: ${escapeHTML(method || 'None')}.</p>`
-  return page('Review movement', `<p>Account: ${escapeHTML(detail.account.name)}. Current balance: ${escapeHTML(detail.account.balance)}.</p><p>${description}</p><p>Date: ${escapeHTML(value('effectiveOn'))}. ${correction ? `The compensating movement reverses the original amount and will ${movement?.direction === 'in' ? 'decrease' : 'increase'} this balance.` : `The balance will ${value('direction') === 'in' ? 'increase' : 'decrease'} by this amount.`}</p>${details}<form method="post" action="${escapeHTML(accountPath)}">${hidden()}${hiddenField('expectedBalanceMinor', detail.account.balanceMinor)}${hiddenField('expectedRevision', detail.account.movementVersion)}<button name="movementAction" value="confirm">Confirm movement</button><button name="movementAction" value="edit">Edit draft</button></form>`)
-})
+  return { status: 'ok' as const, detail, methods, categories }
+}
+
+export const loadMovementForm = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
+  .validator((input: { workspaceId: number; accountId: string; direction?: 'in' | 'out'; movementId?: string }) => input)
+  .handler(async ({ data, context }): Promise<MovementLoadResult> => {
+    const correction = Boolean(data.movementId)
+    const direction: 'in' | 'out' | '' = correction ? '' : data.direction ?? 'in'
+    try {
+      const loaded = await loadAccountContext(context, data.workspaceId, data.accountId, correction, direction)
+      if (loaded.status === 'signed-out') return { status: 'signed-out' }
+      if (loaded.status === 'error') return loaded
+      const { detail, methods, categories } = loaded
+      if (correction ? !detail.canCorrect : !detail.canRecord) return { status: 'error', httpStatus: 403, code: correction ? 'cannot-correct' : 'cannot-record', message: 'You cannot record this movement. Your draft is retained.' }
+      const movement = correction ? detail.movements.find(item => item.id === data.movementId) : undefined
+      if (correction && (!movement || movement.corrected)) return { status: 'error', httpStatus: 409, code: 'cannot-correct', message: 'This movement cannot be corrected. Your draft is retained.' }
+      return {
+        status: 'ok',
+        csrf: context.csrfCookie ?? null,
+        context: {
+          account: detail.account,
+          correction,
+          direction,
+          canRecord: detail.canRecord,
+          canCorrect: detail.canCorrect,
+          methods,
+          categories,
+          movement: movement ?? null,
+          operationKey: crypto.randomUUID(),
+        },
+      }
+    } catch {
+      if (!context.session) return { status: 'signed-out' }
+      return { status: 'error', httpStatus: 502, code: 'account-unavailable', message: 'Current account details are unavailable. Your draft is retained.' }
+    }
+  })
+
+export const previewMovement = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
+  .validator((input: { workspaceId: number; accountId: string; csrf: string } & MovementDraft) => input)
+  .handler(async ({ data, context }): Promise<MovementPreviewResult> => {
+    const denied = checkCsrf(context, data.csrf)
+    if (denied) return denied
+    const correction = data.movementId !== ''
+    try {
+      const loaded = await loadAccountContext(context, data.workspaceId, data.accountId, correction, data.direction)
+      if (loaded.status === 'signed-out') return { status: 401, review: null, problem: null, message: 'Your session ended. Sign in again before retrying.' }
+      if (loaded.status === 'error') return { status: loaded.httpStatus, review: null, problem: null, message: loaded.message }
+      const { detail, methods, categories } = loaded
+      if (correction ? !detail.canCorrect : !detail.canRecord) return { status: 403, review: null, problem: null, message: 'You cannot record this movement. Your draft is retained.' }
+      const movement = correction ? detail.movements.find(item => item.id === data.movementId) : undefined
+      if (correction && (!movement || movement.corrected)) return { status: 409, review: null, problem: null, message: 'This movement cannot be corrected. Your draft is retained.' }
+      if (!data.effectiveOn || (correction ? !data.reason.trim() : !data.description.trim() || !['in', 'out'].includes(data.direction) || !/^[\d.,\s]+$/.test(data.amount) || !/[1-9]/.test(data.amount) || !methods.some(item => item.id === data.paymentMethod && item.enabled) || (data.direction === 'in' ? !data.receiptCategory.trim() : !categories.some(item => item.id === data.categoryId && !item.archived)))) {
+        return { status: 422, review: null, problem: null, message: 'Enter a positive amount, date, concept, category and payment method, or a correction date and reason.' }
+      }
+      const direction: 'in' | 'out' = correction ? (movement?.direction === 'in' ? 'in' : 'out') : (data.direction === 'out' ? 'out' : 'in')
+      const category = correction ? '' : data.direction === 'in' ? data.receiptCategory : categories.find(item => item.id === data.categoryId)?.name || ''
+      const method = methods.find(item => item.id === data.paymentMethod)?.name || ''
+      return {
+        status: 200,
+        problem: null,
+        message: null,
+        review: {
+          correction,
+          account: { name: detail.account.name, currency: detail.account.currency, balance: detail.account.balance },
+          direction,
+          amount: correction ? movement?.amount || '' : data.amount,
+          effectiveOn: data.effectiveOn,
+          description: correction ? movement?.description || '' : data.description,
+          category,
+          counterparty: correction ? '' : data.counterparty,
+          reference: correction ? '' : data.reference,
+          paymentMethod: method,
+          reason: correction ? data.reason : '',
+          movement: movement ? { id: movement.id, description: movement.description, amount: movement.amount, direction: movement.direction } : null,
+          expectedBalanceMinor: detail.account.balanceMinor,
+          expectedRevision: detail.account.movementVersion,
+          movementId: correction ? movement?.id || '' : '',
+        },
+      }
+    } catch {
+      return { status: 502, review: null, problem: null, message: 'Current account details are unavailable. Your draft is retained.' }
+    }
+  })
+
+export const saveMovement = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
+  .validator((input: { workspaceId: number; accountId: string; csrf: string; expectedBalanceMinor: string; expectedRevision: string } & MovementDraft) => input)
+  .handler(async ({ data, context }): Promise<MovementSaveResult> => {
+    const correction = data.movementId !== ''
+    if (!correction && data.direction !== 'in' && data.direction !== 'out') return { status: 400, result: null, problem: null, uncertain: false, message: 'Review the movement direction.' }
+    const body = correction
+      ? { effectiveOn: data.effectiveOn, reason: data.reason, operationKey: data.operationKey, expectedBalanceMinor: data.expectedBalanceMinor, expectedRevision: data.expectedRevision }
+      : {
+          direction: data.direction === 'out' ? 'out' : 'in', amount: data.amount, effectiveOn: data.effectiveOn, description: data.description,
+          categoryId: data.direction === 'out' ? data.categoryId : '', receiptCategory: data.direction === 'in' ? data.receiptCategory : '',
+          counterparty: data.counterparty, reference: data.reference, paymentMethod: data.paymentMethod, operationKey: data.operationKey,
+          expectedBalanceMinor: data.expectedBalanceMinor, expectedRevision: data.expectedRevision,
+        }
+    try {
+      const path = `${apiBase(data.workspaceId, data.accountId)}/movements${correction ? `/${encodeURIComponent(data.movementId)}/corrections` : ''}`
+      const outcome = await mutateAuthed<{ id?: string; transactionId?: string }>(context, { path, csrf: data.csrf, body }, { onUnauthorized: () => clearSessionCookies() })
+      if (outcome.status >= 200 && outcome.status < 300) {
+        if (!outcome.result?.id || !outcome.result.transactionId) return { status: 502, result: null, problem: null, uncertain: true, message: 'The result is unknown. Check the same request before starting another.' }
+        return { status: outcome.status, result: { id: outcome.result.id, transactionId: outcome.result.transactionId }, problem: null, uncertain: false }
+      }
+      if (outcome.status >= 500) return { status: outcome.status, result: null, problem: outcome.problem, uncertain: true, message: 'The result is unknown. Check the same request before starting another.' }
+      return {
+        status: outcome.status,
+        result: null,
+        problem: outcome.problem,
+        uncertain: false,
+        message: outcome.status === 409 ? 'The account changed or this request conflicts with an earlier one. Review current values and your draft.'
+          : outcome.status === 422 ? 'Check the amount, date and details. Money out requires sufficient funds.'
+          : 'You cannot record this movement. Your draft is retained.',
+      }
+    } catch {
+      return { status: 502, result: null, problem: null, uncertain: true, message: 'The result is unknown. Check the same request before starting another.' }
+    }
+  })

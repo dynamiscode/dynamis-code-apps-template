@@ -2,7 +2,6 @@ import { createFileRoute } from '@tanstack/react-router'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { z } from 'zod'
 import { reviewQueueOptions } from '../../../../server/review-cases'
-import { submitReviewCaseForm } from '../../../../server/review-cases-form'
 import { parseRouteId } from '../../../../lib/route-id'
 import { throwSignedOut } from '../../../../lib/auth-redirects'
 import { buttonVariants } from '../../../../components/ui/button'
@@ -22,7 +21,6 @@ export const Route = createFileRoute('/workspaces/$workspaceId/review-cases/')({
     if (result.status === 'signed-out') throwSignedOut({ returnTo: `/workspaces/${params.workspaceId}/review-cases` })
     return result
   },
-  server: { handlers: { POST: ({ request, params }) => submitReviewCaseForm(request, params.workspaceId) } },
   component: ReviewQueuePage,
 })
 
