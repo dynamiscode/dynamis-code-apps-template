@@ -2,12 +2,10 @@ package catalogclients
 
 import (
 	"context"
-	"crypto/sha256"
 	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 
 	"example.com/dynamis-code/apps-template/internal/clients"
@@ -232,166 +230,196 @@ func (s *Service) RefreshClientRemindersTx(ctx context.Context, tx *sql.Tx, work
 	return nil
 }
 
-// ReminderHandler validates the booking again before sending the queued notification.
+var errReminderAuthorization = errors.New("reminder authorization unavailable")
+
+// ReminderHandler validates the booking and current authority again through
+// the shared client email dispatch boundary before any provider call. The
+// sender argument is retained for wiring compatibility; delivery resolves only
+// the workspace Resend configuration configured on the dispatch service.
 func (s *Service) ReminderHandler(sender mail.Sender) jobs.Handler {
 	return func(ctx context.Context, job jobs.Job) error {
 		var request notifications.BookingReminder
 		if err := json.Unmarshal([]byte(job.Payload), &request); err != nil || request.BookingID <= 0 {
 			return jobs.Failure{Category: "invalid-reminder"}
 		}
-		admission, err := s.db.BeginTx(ctx, nil)
-		if err != nil {
-			return err
+		if s.emailDispatch == nil {
+			return jobs.Failure{Category: "email-delivery"}
 		}
-		defer admission.Rollback()
-		for _, feature := range []string{"catalog", "clients"} {
-			if err := s.requireFeatureInTx(ctx, admission, job.WorkspaceID, feature); err != nil {
-				if errors.Is(err, identity.ErrForbidden) {
-					return s.denyReminder(ctx, admission, job.WorkspaceID)
-				}
-				return err
-			}
-		}
-		// Reject restricted work before resolving delivery; admission is checked again below.
-		if err := admission.Commit(); err != nil {
-			return err
-		}
-		delivery := sender
+		var principal identity.Principal
+		requestKey := fmt.Sprintf("booking-reminder:%d:%d:%s", request.BookingID, request.EngagementID, request.Start.UTC().Format(time.RFC3339Nano))
+		var delivery clients.EmailVerificationDelivery
 		if resolver, ok := sender.(interface {
-			SenderFor(context.Context, string) (mail.Sender, error)
+			SecuritySenderFor(context.Context, identity.WorkspaceID) (mail.Sender, error)
 		}); ok {
-			var err error
-			delivery, err = resolver.SenderFor(ctx, job.WorkspaceID.String())
-			if err != nil {
+			delivery = resolver
+		}
+		dispatchRequest := clients.EmailDispatchRequest{
+			WorkspaceID:   job.WorkspaceID,
+			Sender:        delivery,
+			Purpose:       clients.EmailDispatchPurposeOperational,
+			Template:      clients.EmailDispatchTemplateBookingReminder,
+			SourceType:    "booking",
+			SourceID:      int64(request.BookingID),
+			SourceVersion: request.Start.UTC().Format(time.RFC3339Nano),
+			RequestKey:    requestKey,
+			ResolveClientID: func(ctx context.Context, tx *sql.Tx) (clients.ClientID, error) {
+				var clientID int64
+				var engagementID int64
+				err := tx.QueryRowContext(ctx, `SELECT e.id, e.client_id FROM scheduling_bookings b JOIN engagements e ON e.id = b.engagement_id AND e.workspace_id = b.workspace_id WHERE b.workspace_id = $1 AND b.id = $2`, job.WorkspaceID, request.BookingID).Scan(&engagementID, &clientID)
+				if errors.Is(err, sql.ErrNoRows) {
+					return 0, nil
+				}
+				if err != nil {
+					return 0, err
+				}
+				if engagementID == 0 || engagementID != request.EngagementID || clientID == 0 {
+					return 0, nil
+				}
+				return clients.ClientID(clientID), nil
+			},
+			Admit: func(ctx context.Context, tx *sql.Tx, snapshot clients.EmailDispatchSnapshot) (clients.EmailDispatchContent, error) {
+				for _, feature := range []string{"catalog", "clients"} {
+					if err := s.requireFeatureInTx(ctx, tx, job.WorkspaceID, feature); err != nil {
+						if errors.Is(err, identity.ErrForbidden) {
+							return clients.EmailDispatchContent{}, errReminderAuthorization
+						}
+						return clients.EmailDispatchContent{}, err
+					}
+				}
+				var err error
+				principal, err = s.reminderPrincipal(ctx, tx, job.WorkspaceID)
+				if errors.Is(err, sql.ErrNoRows) || errors.Is(err, identity.ErrForbidden) || errors.Is(err, identity.ErrInvalidToken) {
+					return clients.EmailDispatchContent{}, errReminderAuthorization
+				}
+				if err != nil {
+					return clients.EmailDispatchContent{}, err
+				}
+				bookingAccess, err := s.auth.PlanResourceAccessInTx(ctx, tx, principal, job.WorkspaceID, "bookings:read")
+				if errors.Is(err, identity.ErrForbidden) {
+					return clients.EmailDispatchContent{}, errReminderAuthorization
+				}
+				if err != nil {
+					return clients.EmailDispatchContent{}, err
+				}
+				if !bookingAccess.Allows(identity.ResourceAttributes{}) {
+					return clients.EmailDispatchContent{}, errReminderAuthorization
+				}
+				result, err := tx.ExecContext(ctx, `UPDATE scheduling_bookings SET status = status WHERE workspace_id = $1 AND id = $2`, job.WorkspaceID, request.BookingID)
+				if err != nil {
+					return clients.EmailDispatchContent{}, err
+				}
+				if n, err := result.RowsAffected(); err != nil {
+					return clients.EmailDispatchContent{}, err
+				} else if n == 0 {
+					return clients.EmailDispatchContent{}, clients.ErrEmailDispatchSuppressed
+				}
+				result, err = tx.ExecContext(ctx, `UPDATE background_jobs SET status = status WHERE id = $1 AND status = 'running' AND lease_token = $2`, job.ID, job.LeaseToken)
+				if err != nil {
+					return clients.EmailDispatchContent{}, err
+				}
+				if n, err := result.RowsAffected(); err != nil {
+					return clients.EmailDispatchContent{}, err
+				} else if n == 0 {
+					return clients.EmailDispatchContent{}, clients.ErrEmailDispatchLeaseLost
+				}
+				engagementAccess, err := s.auth.PlanResourceAccessInTx(ctx, tx, principal, job.WorkspaceID, "engagements:read")
+				if errors.Is(err, identity.ErrForbidden) {
+					return clients.EmailDispatchContent{}, errReminderAuthorization
+				}
+				if err != nil {
+					return clients.EmailDispatchContent{}, err
+				}
+				clientAccess, err := s.auth.PlanResourceAccessInTx(ctx, tx, principal, job.WorkspaceID, "clients:read")
+				if errors.Is(err, identity.ErrForbidden) {
+					return clients.EmailDispatchContent{}, errReminderAuthorization
+				}
+				if err != nil {
+					return clients.EmailDispatchContent{}, err
+				}
+				var start, status, zone string
+				var engagementID, clientID int64
+				var assignee, creator identity.UserID
+				err = tx.QueryRowContext(ctx, `SELECT b.starts_at, b.status, w.time_zone, COALESCE(e.id, 0), COALESCE(e.assignee_id, 0), COALESCE(c.id, 0), COALESCE(c.created_by_user_id, 0) FROM scheduling_bookings b JOIN workspaces w ON w.id = b.workspace_id LEFT JOIN engagements e ON e.id = b.engagement_id AND e.workspace_id = b.workspace_id LEFT JOIN clients c ON c.id = e.client_id AND c.workspace_id = b.workspace_id WHERE b.workspace_id = $1 AND b.id = $2`, job.WorkspaceID, request.BookingID).Scan(&start, &status, &zone, &engagementID, &assignee, &clientID, &creator)
+				if errors.Is(err, sql.ErrNoRows) {
+					return clients.EmailDispatchContent{}, clients.ErrEmailDispatchSuppressed
+				}
+				if err != nil {
+					return clients.EmailDispatchContent{}, err
+				}
+				if engagementID == 0 || engagementID != request.EngagementID || clientID == 0 {
+					return clients.EmailDispatchContent{}, clients.ErrEmailDispatchSuppressed
+				}
+				if !engagementAccess.Allows(identity.ResourceAttributes{AssignedTo: assignee}) ||
+					!clientAccess.Allows(identity.ResourceAttributes{CreatedBy: creator}) {
+					return clients.EmailDispatchContent{}, errReminderAuthorization
+				}
+				when, err := time.Parse(bookingTimeLayout, start)
+				if err != nil {
+					return clients.EmailDispatchContent{}, err
+				}
+				if status != string(BookingBooked) || !when.Equal(request.Start) || !when.After(time.Now()) {
+					return clients.EmailDispatchContent{}, clients.ErrEmailDispatchSuppressed
+				}
+				location, err := time.LoadLocation(zone)
+				if err != nil {
+					return clients.EmailDispatchContent{}, err
+				}
+				body := "Your booking starts at " + when.In(location).Format(time.RFC3339) + " (" + zone + ")."
+				return clients.EmailDispatchContent{Subject: "Booking reminder", Body: body}, nil
+			},
+		}
+		dispatch, err := s.emailDispatch.DeliverClientEmail(ctx, dispatchRequest)
+		if err != nil {
+			if errors.Is(err, clients.ErrEmailDispatchLeaseLost) || errors.Is(err, clients.ErrEmailDispatchSuppressed) {
+				return nil
+			}
+			if errors.Is(err, errReminderAuthorization) || errors.Is(err, identity.ErrForbidden) {
+				tx, txErr := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
+				if txErr != nil {
+					return txErr
+				}
+				defer tx.Rollback()
+				return s.denyReminder(ctx, tx, job.WorkspaceID)
+			}
+			if errors.Is(err, clients.ErrEmailDispatchDelivery) {
 				return jobs.Failure{Category: "email-delivery"}
 			}
+			return err
+		}
+		if dispatch.Status != clients.EmailDispatchStatusAccepted && dispatch.Status != clients.EmailDispatchStatusDelivered {
+			if dispatch.Status == clients.EmailDispatchStatusSuppressed || dispatch.Status == clients.EmailDispatchStatusCanceled {
+				tx, txErr := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
+				if txErr != nil {
+					return txErr
+				}
+				defer tx.Rollback()
+				suppressed := request
+				suppressed.Suppressed = true
+				encoded, encodeErr := json.Marshal(suppressed)
+				if encodeErr != nil {
+					return encodeErr
+				}
+				outcome := jobs.EvaluateJobOutcome(job.AttemptCount, jobs.MaxAttempts, nil, time.Now().UTC())
+				if _, err := tx.ExecContext(ctx, `UPDATE background_jobs SET status = $1, completed_at = $2, lease_token = NULL, leased_until = NULL, last_error = NULL, payload = $5 WHERE id = $3 AND status = 'running' AND lease_token = $4`, string(outcome.Status), time.Now().UTC().Format(time.RFC3339Nano), job.ID, job.LeaseToken, string(encoded)); err != nil {
+					return err
+				}
+				return tx.Commit()
+			}
+			return nil
 		}
 		tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
 		if err != nil {
 			return err
 		}
 		defer tx.Rollback()
-		for _, feature := range []string{"catalog", "clients"} {
-			if err := s.requireFeatureInTx(ctx, tx, job.WorkspaceID, feature); err != nil {
-				if errors.Is(err, identity.ErrForbidden) {
-					return s.denyReminder(ctx, tx, job.WorkspaceID)
-				}
-				return err
-			}
-		}
-		principal, err := s.reminderPrincipal(ctx, tx, job.WorkspaceID)
-		if errors.Is(err, sql.ErrNoRows) || errors.Is(err, identity.ErrForbidden) || errors.Is(err, identity.ErrInvalidToken) {
-			return s.denyReminder(ctx, tx, job.WorkspaceID)
-		}
+		result, err := tx.ExecContext(ctx, `UPDATE background_jobs SET status = status WHERE id = $1 AND status = 'running' AND lease_token = $2`, job.ID, job.LeaseToken)
 		if err != nil {
 			return err
 		}
-		bookingAccess, err := s.auth.PlanResourceAccessInTx(ctx, tx, principal, job.WorkspaceID, "bookings:read")
-		if errors.Is(err, identity.ErrForbidden) {
-			return s.denyReminder(ctx, tx, job.WorkspaceID)
-		}
-		if err != nil {
+		if n, err := result.RowsAffected(); err != nil || n == 0 {
 			return err
 		}
-		if !bookingAccess.Allows(identity.ResourceAttributes{}) {
-			return s.denyReminder(ctx, tx, job.WorkspaceID)
-		}
-		// Serialize booking changes against admission, including on SQLite.
-		result, err := tx.ExecContext(ctx, `UPDATE scheduling_bookings SET status = status WHERE workspace_id = $1 AND id = $2`, job.WorkspaceID, request.BookingID)
-		if err != nil {
-			return err
-		}
-		n, err := result.RowsAffected()
-		if err != nil {
-			return err
-		}
-		if n == 0 {
-			return nil
-		}
-		result, err = tx.ExecContext(ctx, `UPDATE background_jobs SET status = status WHERE id = $1 AND status = 'running' AND lease_token = $2`, job.ID, job.LeaseToken)
-		if err != nil {
-			return err
-		}
-		n, err = result.RowsAffected()
-		if err != nil || n == 0 {
-			return err
-		}
-		engagementAccess, err := s.auth.PlanResourceAccessInTx(ctx, tx, principal, job.WorkspaceID, "engagements:read")
-		if errors.Is(err, identity.ErrForbidden) {
-			return s.denyReminder(ctx, tx, job.WorkspaceID)
-		}
-		if err != nil {
-			return err
-		}
-		clientAccess, err := s.auth.PlanResourceAccessInTx(ctx, tx, principal, job.WorkspaceID, "clients:read")
-		if errors.Is(err, identity.ErrForbidden) {
-			return s.denyReminder(ctx, tx, job.WorkspaceID)
-		}
-		if err != nil {
-			return err
-		}
-		var start, status, zone string
-		var engagementID, clientID int64
-		var assignee, creator identity.UserID
-		err = tx.QueryRowContext(ctx, `SELECT b.starts_at, b.status, w.time_zone, COALESCE(e.id, 0), COALESCE(e.assignee_id, 0), COALESCE(c.id, 0), COALESCE(c.created_by_user_id, 0) FROM scheduling_bookings b JOIN workspaces w ON w.id = b.workspace_id LEFT JOIN engagements e ON e.id = b.engagement_id AND e.workspace_id = b.workspace_id LEFT JOIN clients c ON c.id = e.client_id AND c.workspace_id = b.workspace_id WHERE b.workspace_id = $1 AND b.id = $2`, job.WorkspaceID, request.BookingID).Scan(&start, &status, &zone, &engagementID, &assignee, &clientID, &creator)
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil
-		}
-		if err != nil {
-			return err
-		}
-		if engagementID == 0 || engagementID != request.EngagementID || clientID == 0 {
-			return nil
-		}
-		if !engagementAccess.Allows(identity.ResourceAttributes{AssignedTo: assignee}) ||
-			!clientAccess.Allows(identity.ResourceAttributes{CreatedBy: creator}) {
-			return s.denyReminder(ctx, tx, job.WorkspaceID)
-		}
-		var email string
-		if err := tx.QueryRowContext(ctx, `SELECT email FROM clients WHERE workspace_id = $1 AND id = $2`, job.WorkspaceID, clientID).Scan(&email); err != nil {
-			return err
-		}
-		when, err := time.Parse(bookingTimeLayout, start)
-		if err != nil {
-			return err
-		}
-		if status != string(BookingBooked) || !when.Equal(request.Start) || !when.After(time.Now()) {
-			return nil
-		}
-		payload := job.Payload
-		if strings.TrimSpace(email) == "" {
-			request.Suppressed = true
-			encoded, err := json.Marshal(request)
-			if err != nil {
-				return err
-			}
-			payload = string(encoded)
-		} else {
-			location, err := time.LoadLocation(zone)
-			if err != nil {
-				return err
-			}
-			body := "Your booking starts at " + when.In(location).Format(time.RFC3339) + " (" + zone + ")."
-			key := fmt.Sprintf("booking-reminder/%d/%x", job.ID, sha256.Sum256([]byte(job.Payload+"\x00"+email+"\x00"+body)))
-			// Commit irreversible delivery admission before network I/O.
-			if err := tx.Commit(); err != nil {
-				return err
-			}
-			if err := mail.SendIdempotentFor(ctx, delivery, job.WorkspaceID.String(), email, "Booking reminder", body, key); err != nil {
-				return jobs.Failure{Category: "email-delivery"}
-			}
-			tx, err = s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
-			if err != nil {
-				return err
-			}
-			defer tx.Rollback()
-			result, err := tx.ExecContext(ctx, `UPDATE background_jobs SET status = status WHERE id = $1 AND status = 'running' AND lease_token = $2`, job.ID, job.LeaseToken)
-			if err != nil {
-				return err
-			}
-			if n, err := result.RowsAffected(); err != nil || n == 0 {
-				return err
-			}
+		if principal.UserID != 0 {
 			if err := s.auth.RecordAuditInTx(ctx, tx, identity.AuditEvent{
 				EventType: "booking.reminder_sent", ActorUserID: principal.UserID, AuthMethod: principal.AuthMethod,
 				WorkspaceID: job.WorkspaceID, TargetType: "booking", TargetKey: request.BookingID,
@@ -402,7 +430,7 @@ func (s *Service) ReminderHandler(sender mail.Sender) jobs.Handler {
 			}
 		}
 		outcome := jobs.EvaluateJobOutcome(job.AttemptCount, jobs.MaxAttempts, nil, time.Now().UTC())
-		if _, err := tx.ExecContext(ctx, `UPDATE background_jobs SET status = $1, completed_at = $2, lease_token = NULL, leased_until = NULL, last_error = NULL, payload = $5 WHERE id = $3 AND lease_token = $4`, string(outcome.Status), time.Now().UTC().Format(time.RFC3339Nano), job.ID, job.LeaseToken, payload); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE background_jobs SET status = $1, completed_at = $2, lease_token = NULL, leased_until = NULL, last_error = NULL, payload = $5 WHERE id = $3 AND lease_token = $4`, string(outcome.Status), time.Now().UTC().Format(time.RFC3339Nano), job.ID, job.LeaseToken, job.Payload); err != nil {
 			return err
 		}
 		return tx.Commit()
