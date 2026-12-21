@@ -2438,30 +2438,10 @@ for (const app of ['root', 'generated-finance']) {
         await assertNoOverflow(page, 'receipt journey overflows at 320px')
 
         const heldDetail = page.url().split('?')[0]
-        await page.getByRole('link', { name: 'Record receipt', exact: true }).click()
-        await page.locator('a:has-text("Receipt till")').click()
-        await page.locator('input[name="amount"]').fill('10.00')
-        await page.locator('input[name="effectiveOn"]').fill('2022-01-02')
-        await page.locator('input[name="reference"]').fill('Draft reference')
-        await page.locator('input[name="reason"]').fill('Draft reason')
-        await page.locator('select[name="paymentMethod"]').selectOption({ value: 'cash' })
         const receivable = get(db, `SELECT id FROM finance_receivables WHERE workspace_id=? AND client_id=? ORDER BY id DESC LIMIT 1`, workspace, client).id
         const user = get(db, `SELECT id FROM users WHERE email=?`, owner).id
-        run(db, `INSERT INTO finance_provider_collections(workspace_id,receivable_id,amount_minor,currency,collected_on,provider,provider_account,provider_environment,provider_object_type,provider_reference,reason,operation_key,request_hash,created_by,created_at) VALUES(?,?,1000,'USD','2021-01-01','stripe','acct_test','test','payment_intent','pi_receipt_hold','Historical collection','receipt-hold','hash',?,'2021')`, workspace, receivable, user)
-        await page.locator('form:has(input[name="receiptAction"]) button[type="submit"]').click()
-        await wait(page, `document.body.textContent.includes('Reconciliation is required')`, 'held receipt review did not explain reconciliation')
-        assert.equal(await page.locator('input[name="amount"]').inputValue(), '10.00')
-        assert.equal(await page.locator('input[name="reference"]').inputValue(), 'Draft reference')
-        assert.equal(await page.locator('input[name="reason"]').inputValue(), 'Draft reason')
-        assert.equal(await page.getByRole('button', { name: 'Review receipt' }).count(), 0)
-        const heldCheck = page.waitForResponse(response => response.request().method() === 'POST' && response.request().headers()['x-tsr-serverfn'] === 'true')
-        await page.getByRole('button', { name: 'Check reconciliation' }).click()
-        await (await heldCheck).finished()
-        await wait(page, `document.body.textContent.includes('Reconciliation is required') && [...document.querySelectorAll('button')].some(button => button.textContent.trim() === 'Check reconciliation' && !button.disabled)`, 'checking a held draft lost the hold')
-        assert.equal(await page.locator('input[name="amount"]').inputValue(), '10.00')
-        assert.equal(await page.locator('input[name="reference"]').inputValue(), 'Draft reference')
-        assert.equal(await page.locator('input[name="reason"]').inputValue(), 'Draft reason')
-        assert.equal(await page.getByRole('button', { name: 'Confirm receipt' }).count(), 0)
+        const insertHold = () => run(db, `INSERT INTO finance_provider_collections(workspace_id,receivable_id,amount_minor,currency,collected_on,provider,provider_account,provider_environment,provider_object_type,provider_reference,reason,operation_key,request_hash,created_by,created_at) VALUES(?,?,1000,'USD','2021-01-01','stripe','acct_test','test','payment_intent','pi_receipt_hold','Historical collection','receipt-hold','hash',?,'2021')`, workspace, receivable, user)
+        insertHold()
         const detailPage = await context.newPage()
         try {
           await go(detailPage, heldDetail)
@@ -2473,6 +2453,38 @@ for (const app of ['root', 'generated-finance']) {
         } finally {
           await detailPage.close()
         }
+        run(db, `DELETE FROM finance_provider_collections WHERE workspace_id=? AND operation_key='receipt-hold'`, workspace)
+        await go(page, heldDetail)
+        await page.getByRole('link', { name: 'Record receipt', exact: true }).click()
+        await page.locator('a:has-text("Receipt till")').click()
+        await page.locator('input[name="amount"]').fill('10.00')
+        await page.locator('input[name="effectiveOn"]').fill('2022-01-02')
+        await page.locator('input[name="reference"]').fill('Draft reference')
+        await page.locator('input[name="reason"]').fill('Draft reason')
+        await page.locator('select[name="paymentMethod"]').selectOption({ value: 'cash' })
+        insertHold()
+        await page.locator('form:has(input[name="receiptAction"]) button[type="submit"]').click()
+        await wait(page, `document.body.textContent.includes('Reconciliation is required')`, 'held receipt review did not explain reconciliation')
+        assert.equal(await page.locator('input[name="amount"]').inputValue(), '10.00')
+        assert.equal(await page.locator('input[name="reference"]').inputValue(), 'Draft reference')
+        assert.equal(await page.locator('input[name="reason"]').inputValue(), 'Draft reason')
+        assert.equal(await page.getByRole('button', { name: 'Review receipt' }).count(), 0)
+        await page.evaluate(() => {
+          const button = [...document.querySelectorAll('button')].find(item => item.textContent.trim() === 'Check reconciliation')
+          if (!button) throw new Error('Check reconciliation button missing')
+          window.__heldCheck = { sawBusy: false, done: false }
+          const observer = new MutationObserver(() => {
+            if (button.disabled) window.__heldCheck.sawBusy = true
+            else if (window.__heldCheck.sawBusy) { window.__heldCheck.done = true; observer.disconnect() }
+          })
+          observer.observe(button, { attributes: true, attributeFilter: ['disabled'] })
+        })
+        await page.getByRole('button', { name: 'Check reconciliation' }).click()
+        await wait(page, `window.__heldCheck?.done === true && document.body.textContent.includes('Reconciliation is required')`, 'checking a held draft lost the hold', 15000)
+        assert.equal(await page.locator('input[name="amount"]').inputValue(), '10.00')
+        assert.equal(await page.locator('input[name="reference"]').inputValue(), 'Draft reference')
+        assert.equal(await page.locator('input[name="reason"]').inputValue(), 'Draft reason')
+        assert.equal(await page.getByRole('button', { name: 'Confirm receipt' }).count(), 0)
         const collection = get(db, `SELECT id FROM finance_provider_collections WHERE workspace_id=? AND operation_key='receipt-hold'`, workspace).id
         const attested = await privateApi(context, origin, backendURL, workspace, `/finance/provider-collections/${collection}/attestation`, 'POST', {
           amount: '10.00', currency: 'USD', evidenceReference: 'Synthetic statement', reason: 'Reviewed', attested: true, operationKey: 'receipt-hold-attestation',
