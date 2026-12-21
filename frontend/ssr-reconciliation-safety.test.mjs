@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict'
 import { after, before, test } from 'node:test'
 import { DatabaseSync } from 'node:sqlite'
-import { appFixture, assertNoOverflow, go, member, nativeMode, openPage, owner, setupHarness, signIn, teardownHarness, wait } from './ssr-regression-harness.mjs'
+import { appFixture, assertNoOverflow, go, member, openPage, owner, setupHarness, signIn, teardownHarness, wait } from './ssr-regression-harness.mjs'
 
 before(setupHarness)
 after(teardownHarness)
 
-test('no-JavaScript legacy Stripe evidence review', { timeout: 180_000 }, async () => {
+test('Stripe legacy evidence review', { timeout: 180_000 }, async () => {
   await appFixture('root', false, async (origin, dbPath) => {
     const db = new DatabaseSync(dbPath)
     let workspace, user, client
@@ -18,7 +18,6 @@ test('no-JavaScript legacy Stripe evidence review', { timeout: 180_000 }, async 
     const [context, page] = await openPage(390, 844)
     try {
       await signIn(page, origin)
-      await nativeMode(context, page, 'no-javascript', origin)
       await go(page, `${origin}/workspaces/${workspace}/finance/receivables/new?clientId=${client}`)
       await page.locator('#amount').fill('100.00')
       await page.locator('#currency').fill('USD')
@@ -44,7 +43,6 @@ test('no-JavaScript legacy Stripe evidence review', { timeout: 180_000 }, async 
       const [deniedContext, deniedPage] = await openPage(390, 844)
       try {
         await signIn(deniedPage, origin, member)
-        await nativeMode(deniedContext, deniedPage, 'no-javascript', origin)
         await go(deniedPage, detail)
         assert.equal(await deniedPage.getByText('pi_safety').count(), 0)
         assert.equal(await deniedPage.getByText('Review evidence').count(), 0)
@@ -62,9 +60,9 @@ test('no-JavaScript legacy Stripe evidence review', { timeout: 180_000 }, async 
       await page.locator('input[name="attested"]').check()
       await page.getByRole('button', { name: 'Preview review' }).focus()
       await page.getByRole('button', { name: 'Preview review' }).press('Enter')
-      assert.match(await page.locator('body').innerText(), /Original collection/)
+      await wait(page, `document.body.innerText.includes('Original collection')`, 'evidence preview missing')
       await page.getByRole('button', { name: 'Confirm evidence review' }).click()
-      assert.match(await page.locator('body').innerText(), /hold remains/i)
+      await wait(page, `/hold remains/i.test(document.body.innerText)`, 'hold remains message missing')
       assert.equal(await page.locator('input[name="amount"]').inputValue(), '9.99')
       await page.locator('input[name="amount"]').fill('10.00')
       await page.getByRole('button', { name: 'Preview review' }).click()

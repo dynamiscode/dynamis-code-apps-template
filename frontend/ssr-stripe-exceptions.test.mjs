@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict'
 import { after, before, test } from 'node:test'
 import { DatabaseSync } from 'node:sqlite'
-import { appFixture, assertNoOverflow, go, member, nativeMode, openPage, owner, setupHarness, signIn, teardownHarness, wait } from './ssr-regression-harness.mjs'
+import { appFixture, assertNoOverflow, go, member, openPage, owner, setupHarness, signIn, teardownHarness, wait } from './ssr-regression-harness.mjs'
 
 before(setupHarness)
 after(teardownHarness)
 
-for (const app of ['root', 'generated-finance']) test(`no-JavaScript mobile exception defer and confirmed match ${app}`, { timeout: 900_000 }, async () => {
+for (const app of ['root', 'generated-finance']) test(`mobile exception defer and confirmed match ${app}`, { timeout: 900_000 }, async () => {
   await appFixture(app, false, async (origin, dbPath) => {
     const db = new DatabaseSync(dbPath)
     const workspace = db.prepare(`SELECT wm.workspace_id AS id FROM workspace_members wm JOIN users u ON u.id=wm.user_id WHERE u.email=?`).get(owner).id
@@ -24,7 +24,6 @@ for (const app of ['root', 'generated-finance']) test(`no-JavaScript mobile exce
     const [context, page] = await openPage(390, 844)
     try {
       await signIn(page, origin)
-      await nativeMode(context, page, 'no-javascript', origin)
       await go(page, `${origin}/workspaces/${workspace}/finance/receivables/new?clientId=${client}`)
       await page.locator('#amount').fill('100.00')
       await page.locator('#currency').fill('USD')
@@ -44,7 +43,6 @@ for (const app of ['root', 'generated-finance']) test(`no-JavaScript mobile exce
       const [restrictedContext, restrictedPage] = await openPage(390, 844)
       try {
         await signIn(restrictedPage, origin, member)
-        await nativeMode(restrictedContext, restrictedPage, 'no-javascript', origin)
         await go(restrictedPage, queue)
         const restricted = await restrictedPage.content()
         assert.doesNotMatch(restricted, /Some provider records could not be resolved|Provide evidence|ch_unresolved_private|evt_unresolved|private unresolved note|76543|pi_held/)

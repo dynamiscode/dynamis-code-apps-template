@@ -1228,7 +1228,7 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
           </TabsList>
         </div>
 
-        <form method="post" onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }} aria-busy={saving} noValidate>
+        <form onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }} aria-busy={saving} noValidate>
           <form.AppForm>
             <fieldset disabled={saving}>
               <TabsContent value="overview" keepMounted className="pt-4">

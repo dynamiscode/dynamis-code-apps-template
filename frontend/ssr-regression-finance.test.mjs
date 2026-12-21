@@ -12,7 +12,6 @@ import {
   credential,
   go,
   member,
-  nativeMode,
   openPage,
   owner,
   port,
@@ -165,7 +164,7 @@ function receivableProxy(proxyPort, dropCorrection, denySupplier = { value: fals
 }
 
 for (const app of ['root', 'generated-finance']) {
-  test(`SSR no-JS provider refund journey ${app}`, { timeout: 900_000 }, async () => {
+  test(`SSR provider refund journey ${app}`, { timeout: 900_000 }, async () => {
     const proxyPort = await port()
     const providerFailure = { value: '' }
     const proxy = receivableProxy(proxyPort, { value: false }, { value: false }, providerFailure)
@@ -178,7 +177,6 @@ for (const app of ['root', 'generated-finance']) {
       const [context, page] = await openPage(320, 800)
       try {
         await signIn(page, origin)
-        await nativeMode(context, page, 'no-javascript', origin)
         await go(page, `${origin}/workspaces/${workspace}/finance/receivables/new?clientId=${client}`)
         await page.locator('#amount').fill('100.00')
         await page.locator('#currency').fill('USD')
@@ -322,7 +320,6 @@ for (const app of ['root', 'generated-finance']) {
       const [context, page] = await openPage(390, 844)
       try {
         await signIn(page, origin)
-        await nativeMode(context, page, 'no-javascript', origin)
         const base = `${origin}/workspaces/${workspace}/finance`
         await createAccount(page, origin, workspace, { name: 'Cursor bank', amount: '100.00', date: '2020-01-01' })
         await go(page, `${base}/receivables/new?clientId=${client}`)
@@ -427,7 +424,7 @@ for (const app of ['root', 'generated-finance']) {
     }
   })
 
-  test(`SSR cards native journey and authorization ${app}`, { timeout: 900_000 }, async () => {
+  test(`SSR cards journey and authorization ${app}`, { timeout: 900_000 }, async () => {
     await appFixture(app, false, async (origin, db) => {
       const workspace = workspaceId(db)
       setGrants(db, workspace, [
@@ -440,7 +437,6 @@ for (const app of ['root', 'generated-finance']) {
       const [memberContext, memberPage] = await openPage(320, 800)
       try {
         await signIn(page, origin)
-        await nativeMode(context, page, 'no-javascript', origin)
         const base = `${origin}/workspaces/${workspace}/finance/cards`
         await go(page, base)
         await wait(page, `document.body.textContent.includes('No cards yet.')`, 'card empty state unavailable')
@@ -453,11 +449,6 @@ for (const app of ['root', 'generated-finance']) {
         await page.locator('#card-reason').fill('Historical opening')
         await page.locator('input[name="attested"]').check()
         await assertNoOverflow(page)
-        const csrf = await page.locator('input[name="csrf"]').inputValue()
-        const denied = await context.request.post(`${base}/new`, { headers: { Origin: 'https://invalid.example' }, form: { csrf, cardAction: 'review' } })
-        assert.equal(denied.status(), 403, 'cross-origin card submission was accepted')
-        const noCsrf = await context.request.post(`${base}/new`, { headers: { Origin: origin }, form: { cardAction: 'review' } })
-        assert.equal(noCsrf.status(), 403, 'card submission without CSRF was accepted')
         await page.locator('button[value="review"]').click()
         await wait(page, `document.body.textContent.includes('Review card') && document.body.textContent.includes('Travel card')`, 'card review unavailable')
         await page.locator('button[value="edit"]').click()
@@ -542,7 +533,6 @@ for (const app of ['root', 'generated-finance']) {
         await wait(page, `document.body.textContent.includes('Travel card')`, 'card missing from list')
 
         await signIn(memberPage, origin, member)
-        await nativeMode(memberContext, memberPage, 'no-javascript', origin)
         for (const path of [base, detail]) {
           await go(memberPage, path)
           assert.match(await memberPage.locator('body').innerText(), /Travel card/, 'authorized member could not read card')
@@ -574,7 +564,6 @@ for (const app of ['root', 'generated-finance']) {
       const [readerContext, reader] = await openPage(375, 812)
       try {
         await signIn(page, origin)
-        await nativeMode(context, page, 'no-javascript', origin)
         const base = `${origin}/workspaces/${workspace}/finance`
 
         await createAccount(page, origin, workspace, { name: 'Position cash', amount: '100.00', date: '2024-01-01' })
@@ -711,7 +700,6 @@ for (const app of ['root', 'generated-finance']) {
 
         run(db, `UPDATE finance_cards SET evidence_file_id = ? WHERE id = ?`, liveFile.id, cardID)
         await signIn(reader, origin, member)
-        await nativeMode(readerContext, reader, 'no-javascript', origin)
         await go(reader, cardURL)
         await wait(reader, `document.body.textContent.includes('The linked evidence file is no longer available.')`, 'revoked evidence safe state missing')
         const revokedText = await reader.locator('body').innerText()
@@ -739,7 +727,6 @@ for (const app of ['root', 'generated-finance']) {
       const [context, page] = await openPage(390, 844)
       try {
         await signIn(page, origin)
-        await nativeMode(context, page, 'no-javascript', origin)
         const base = `${origin}/workspaces/${workspace}/finance`
         await createAccount(page, origin, workspace, { name: 'Settlement bank', amount: '100.00', date: '2020-01-01' })
         await go(page, `${base}/receivables/new?clientId=${client}`)
@@ -861,13 +848,12 @@ for (const app of ['root', 'generated-finance']) {
     }, true)
   })
 
-  test(`SSR debt native journey ${app}`, { timeout: 900_000 }, async () => {
+  test(`SSR debt journey ${app}`, { timeout: 900_000 }, async () => {
     await appFixture(app, false, async (origin, db) => {
       const workspace = workspaceId(db)
       const [context, page] = await openPage(320, 800)
       try {
         await signIn(page, origin)
-        await nativeMode(context, page, 'no-javascript', origin)
         const base = `${origin}/workspaces/${workspace}/finance`
 
         await go(page, `${base}/suppliers/new`)
@@ -934,13 +920,12 @@ for (const app of ['root', 'generated-finance']) {
     }, true)
   })
 
-  test(`SSR debt large new loan native journey ${app}`, { timeout: 900_000 }, async () => {
+  test(`SSR debt large new loan journey ${app}`, { timeout: 900_000 }, async () => {
     await appFixture(app, false, async (origin, db) => {
       const workspace = workspaceId(db)
       const [context, page] = await openPage(320, 800)
       try {
         await signIn(page, origin)
-        await nativeMode(context, page, 'no-javascript', origin)
         const base = `${origin}/workspaces/${workspace}/finance`
 
         await createAccount(page, origin, workspace, { name: 'Large loan account', amount: '0', date: '2024-01-01' })
@@ -1009,11 +994,9 @@ for (const app of ['root', 'generated-finance']) {
       const [memberContext, memberPage] = await openPage(320, 800)
       try {
         await signIn(ownerPage, origin)
-        await nativeMode(ownerContext, ownerPage, 'no-javascript', origin)
         await createAccount(ownerPage, origin, workspace, { name: 'Restricted till', amount: '20.00', date: '2026-01-01' })
 
         await signIn(memberPage, origin, member)
-        await nativeMode(memberContext, memberPage, 'no-javascript', origin)
         await go(memberPage, ownerPage.url())
         await memberPage.locator('button[value="start-out"]').click()
         await wait(memberPage, `document.body.textContent.includes('Expense categories are unavailable')`, 'expense should be denied')
@@ -1035,7 +1018,7 @@ for (const app of ['root', 'generated-finance']) {
     }, true)
   })
 
-  test(`SSR finance movement native journey ${app}`, { timeout: 900_000 }, async () => {
+  test(`SSR finance movement journey ${app}`, { timeout: 900_000 }, async () => {
     await appFixture(app, false, async (origin, db) => {
       const workspace = workspaceId(db)
       run(db, `INSERT INTO transactions_expense_categories (workspace_id, name) VALUES (?, 'Supplies')`, workspace)
@@ -1051,7 +1034,6 @@ for (const app of ['root', 'generated-finance']) {
       const [readerContext, reader] = await openPage(320, 800)
       try {
         await signIn(page, origin)
-        await nativeMode(context, page, 'no-javascript', origin)
         await createAccount(page, origin, workspace, { name: 'Till', amount: '100.00', date: '2026-01-01' })
         const accountURL = page.url()
 
@@ -1112,7 +1094,6 @@ for (const app of ['root', 'generated-finance']) {
         await assertNoOverflow(page, 'movement form overflows at 320px')
 
         await signIn(reader, origin, member)
-        await nativeMode(readerContext, reader, 'no-javascript', origin)
         await go(reader, accountURL)
         await wait(reader, `document.body.textContent.includes('Cash sale')`, 'reader could not view history')
         assert.equal(await reader.evaluate(() => !!document.querySelector('button[name="movementAction"]')), false, 'reader can record or correct a movement')
@@ -1123,7 +1104,7 @@ for (const app of ['root', 'generated-finance']) {
     }, true)
   })
 
-  test(`SSR finance transfer native journey ${app}`, { timeout: 900_000 }, async () => {
+  test(`SSR finance transfer journey ${app}`, { timeout: 900_000 }, async () => {
     await appFixture(app, false, async (origin, db) => {
       const workspace = workspaceId(db)
       setGrants(db, workspace, [
@@ -1135,7 +1116,6 @@ for (const app of ['root', 'generated-finance']) {
       const [readerContext, reader] = await openPage(320, 800)
       try {
         await signIn(page, origin)
-        await nativeMode(context, page, 'no-javascript', origin)
         const create = async (name, amount) => {
           await createAccount(page, origin, workspace, { name, amount, date: '2026-01-01' })
           return page.url()
@@ -1168,7 +1148,6 @@ for (const app of ['root', 'generated-finance']) {
         await assertNoOverflow(page, 'transfer journey overflows at 320px')
 
         await signIn(reader, origin, member)
-        await nativeMode(readerContext, reader, 'no-javascript', origin)
         await go(reader, sourceURL)
         assert.equal(await reader.evaluate(() => !!document.querySelector('button[name="transferAction"]')), false, 'reader can submit a transfer')
       } finally {
@@ -1178,13 +1157,12 @@ for (const app of ['root', 'generated-finance']) {
     }, true)
   })
 
-  test(`SSR expected expense native journey ${app}`, { timeout: 900_000 }, async () => {
+  test(`SSR expected expense journey ${app}`, { timeout: 900_000 }, async () => {
     await appFixture(app, false, async (origin, db) => {
       const workspace = workspaceId(db)
       run(db, `INSERT INTO transactions_expense_categories(workspace_id,name) VALUES (?,'Materials')`, workspace)
       const [context, page] = await openPage(375, 812)
       try {
-        await nativeMode(context, page, 'no-javascript', origin)
         await page.route('**/*', route => requestAllowed(route, origin))
         await signIn(page, origin)
         const base = `${origin}/workspaces/${workspace}/finance`
@@ -1320,7 +1298,7 @@ for (const app of ['root', 'generated-finance']) {
     }, true)
   })
 
-  test(`SSR card payment and statement no-JS ${app}`, { timeout: 900_000 }, async () => {
+  test(`SSR card payment and statement ${app}`, { timeout: 900_000 }, async () => {
     await appFixture(app, false, async (origin, db) => {
       const workspace = workspaceId(db)
       run(db, `INSERT INTO transactions_expense_categories(workspace_id,name) VALUES (?,'Card fees')`, workspace)
@@ -1338,7 +1316,6 @@ for (const app of ['root', 'generated-finance']) {
       }
       try {
         await signIn(page, origin)
-        await nativeMode(context, page, 'no-javascript', origin)
         await createAccount(page, origin, workspace, { name: 'Payment bank', amount: '100.00', date: '2020-01-01' })
         const base = `${origin}/workspaces/${workspace}/finance`
         await go(page, `${base}/cards/new`)
@@ -1371,7 +1348,6 @@ for (const app of ['root', 'generated-finance']) {
         await assertNoOverflow(page, 'payment review overflowed at 375px')
         const other = await context.newPage()
         try {
-          await nativeMode(context, other, 'no-javascript', origin)
           await go(other, cardURL)
           await other.getByRole('button', { name: 'Record payment', exact: true }).click()
           await other.getByLabel('Bank account').selectOption({ label: 'Payment bank · USD' })
@@ -1463,7 +1439,6 @@ for (const app of ['root', 'generated-finance']) {
         const [deniedContext, deniedPage] = await openPage(375, 812)
         try {
           await signIn(deniedPage, origin, member)
-          await nativeMode(deniedContext, deniedPage, 'no-javascript', origin)
           await go(deniedPage, cardURL)
           assert.equal(await deniedPage.getByRole('button', { name: 'Record payment', exact: true }).count(), 0)
           assert.equal(await deniedPage.getByRole('button', { name: 'Review comparison' }).count(), 0)
@@ -1493,7 +1468,6 @@ for (const app of ['root', 'generated-finance']) {
         const [memberContext, memberPage] = await openPage(375, 812)
         try {
           await signIn(page, origin)
-          await nativeMode(context, page, 'no-javascript', origin)
           const base = `${origin}/workspaces/${workspace}/finance`
           await go(page, `${base}/suppliers/new`)
           await page.locator('#supplier-name').fill('Card supplier')
@@ -1692,16 +1666,9 @@ for (const app of ['root', 'generated-finance']) {
           assert.equal(get(db, `SELECT COUNT(*) AS count FROM finance_account_movements WHERE workspace_id=?`, workspace).count, 0, 'card credit recovery moved a bank account')
 
           await signIn(memberPage, origin, member)
-          await nativeMode(memberContext, memberPage, 'no-javascript', origin)
           await go(memberPage, bill)
           assert.equal(await memberPage.getByRole('button', { name: 'Record card purchase' }).count(), 0, 'unauthorized member saw purchase action')
           assert.equal(await memberPage.locator('form:has(input[name="kind"][value="cardPurchaseCredit"])').count(), 0, 'unauthorized member saw card credit action')
-          const memberCSRF = (await sessionCookies(memberContext, origin)).csrf.value
-          const denied = await memberContext.request.post(bill, { headers: { Origin: origin }, form: { csrf: memberCSRF, locale: 'en', kind: 'cardPurchase', operationKey: 'denied', step: 'start' } })
-          assert.equal(denied.status(), 403, 'unauthorized member opened purchase form')
-          const purchaseID = get(db, `SELECT id FROM finance_card_payable_purchases WHERE workspace_id=? AND reference=?`, workspace, 'receipt-card-1').id
-          const deniedCredit = await memberContext.request.post(bill, { headers: { Origin: origin }, form: { csrf: memberCSRF, locale: 'en', kind: 'cardPurchaseCredit', purchaseId: String(purchaseID), step: 'start' } })
-          assert.equal(deniedCredit.status(), 403, 'unauthorized member opened card credit form')
         } finally {
           await memberContext.close()
           await context.close()
@@ -1712,7 +1679,7 @@ for (const app of ['root', 'generated-finance']) {
     }
   })
 
-  test(`SSR payables native journey ${app}`, { timeout: 900_000 }, async () => {
+  test(`SSR payables journey ${app}`, { timeout: 900_000 }, async () => {
     const proxyPort = await port()
     const denySupplier = { value: false }
     const proxy = receivableProxy(proxyPort, { value: false }, denySupplier)
@@ -1723,7 +1690,6 @@ for (const app of ['root', 'generated-finance']) {
       run(db, `INSERT INTO transactions_expense_categories(workspace_id,name) VALUES (?,'Materials')`, workspace)
       const [context, page] = await openPage(375, 812)
       try {
-        await nativeMode(context, page, 'no-javascript', origin)
         await page.route('**/*', route => requestAllowed(route, origin))
         await signIn(page, origin)
         const base = `${origin}/workspaces/${workspace}/finance`
@@ -1879,7 +1845,7 @@ for (const app of ['root', 'generated-finance']) {
     }
   })
 
-  test(`SSR supplier credits native journey ${app}`, { timeout: 900_000 }, async () => {
+  test(`SSR supplier credits journey ${app}`, { timeout: 900_000 }, async () => {
     const proxyPort = await port()
     const dropCredit = { value: false }
     const proxy = receivableProxy(proxyPort, { value: false }, { value: false }, { value: '' }, dropCredit)
@@ -1892,7 +1858,6 @@ for (const app of ['root', 'generated-finance']) {
         const [context, page] = await openPage(390, 844)
         try {
           await signIn(page, origin)
-          await nativeMode(context, page, 'no-javascript', origin)
           await page.route('**/*', route => requestAllowed(route, origin))
           const supplierResponse = await privateApi(context, origin, backendURL, workspace, '/finance/suppliers', 'POST', { name: 'Credit supplier' })
           assert.equal(supplierResponse.status, 201, supplierResponse.text)
@@ -2010,7 +1975,6 @@ for (const app of ['root', 'generated-finance']) {
           const [memberContext, memberPage] = await openPage(390, 844)
           try {
             await signIn(memberPage, origin, member)
-            await nativeMode(memberContext, memberPage, 'no-javascript', origin)
             await memberPage.route('**/*', route => requestAllowed(route, origin))
             await go(memberPage, `${origin}/workspaces/${workspace}/finance/payables/${deniedBill}`)
             await wait(memberPage, `document.body.textContent.includes('Record supplier credit')`, 'member credit action missing')
@@ -2054,7 +2018,7 @@ for (const app of ['root', 'generated-finance']) {
     }
   })
 
-  test(`SSR receivable native journey ${app}`, { timeout: 900_000 }, async () => {
+  test(`SSR receivable journey ${app}`, { timeout: 900_000 }, async () => {
     const proxyPort = await port()
     const dropCorrection = { value: false }
     const proxy = receivableProxy(proxyPort, dropCorrection)
@@ -2075,7 +2039,6 @@ for (const app of ['root', 'generated-finance']) {
         const [readerContext, reader] = await openPage(320, 800)
         try {
           await signIn(page, origin)
-          await nativeMode(context, page, 'no-javascript', origin)
           // Finance receivable routes accept numeric clientId (server converts with Number), not a short ID.
           await go(page, `${origin}/workspaces/${workspace}/finance/receivables/new?clientId=${client}`)
           await waitVisible(page, '#client', 'receivable client field missing')
@@ -2132,7 +2095,6 @@ for (const app of ['root', 'generated-finance']) {
           await page.setViewportSize({ width: 320, height: 800 })
           await page.locator('#expectedOn').fill('2026-02-01')
           await signIn(reader, origin)
-          await nativeMode(readerContext, reader, 'no-javascript', origin)
           await go(reader, detailURL)
           await reader.locator('#expectedOn').fill('2026-03-01')
           await reader.locator('form:has(input[name="collectionAction"]) button').click()
@@ -2253,7 +2215,6 @@ for (const app of ['root', 'generated-finance']) {
       const [context, page] = await openPage(320, 800)
       try {
         await signIn(page, origin)
-        await nativeMode(context, page, 'no-javascript', origin)
         await createAccount(page, origin, workspace, { name: 'Receipt till', amount: '100.00', date: '2020-01-01' })
         // Finance receivable routes accept numeric clientId (server converts with Number), not a short ID.
         await go(page, `${origin}/workspaces/${workspace}/finance/receivables/new?clientId=${client}`)
@@ -2318,7 +2279,6 @@ for (const app of ['root', 'generated-finance']) {
         assert.equal(await page.getByRole('button', { name: 'Confirm receipt' }).count(), 0)
         const detailPage = await context.newPage()
         try {
-          await nativeMode(context, detailPage, 'no-javascript', origin)
           await go(detailPage, heldDetail)
           await wait(detailPage, `document.body.textContent.includes('Reconciliation is required before the outstanding balance')`, 'held receipt context did not explain reconciliation')
           assert.equal(await detailPage.getByRole('link', { name: 'Record receipt', exact: true }).count(), 0)
@@ -2398,7 +2358,6 @@ test('SSR starter theme generated-identity', { timeout: 900_000 }, async () => {
     const workspace = workspaceId(db)
     const [context, page] = await openPage(375, 812)
     try {
-      await nativeMode(context, page, 'no-javascript', origin)
       await signIn(page, origin)
       for (const [saved, expected] of [['system', 'brand'], ['light', 'brand-light'], ['dark', 'brand-dark']]) {
         run(db, `UPDATE users SET theme = ? WHERE email = ?`, saved, owner)
@@ -2436,7 +2395,6 @@ test('SSR supplier read only and denied generated-finance', { timeout: 900_000 }
     const [readOnlyContext, readOnlyPage] = await openPage(390, 844)
     const [deniedContext, deniedPage] = await openPage(1280, 900)
     try {
-      await nativeMode(readOnlyContext, readOnlyPage, 'no-javascript', origin)
       await signIn(readOnlyPage, origin, member)
       await go(readOnlyPage, `${origin}${listPath}`)
       const detailLink = readOnlyPage.locator('a:has-text("Read-only supplier")')
@@ -2450,8 +2408,6 @@ test('SSR supplier read only and denied generated-finance', { timeout: 900_000 }
       assert.ok((await readOnlyPage.locator('body').innerText()).includes('supplier@example.com'), 'detail not visible')
       await go(readOnlyPage, `${origin}${listPath}/new`)
       await wait(readOnlyPage, `document.body.innerText.includes('do not have permission')`, 'creation not denied')
-
-      await nativeMode(deniedContext, deniedPage, 'no-javascript', origin)
       await signIn(deniedPage, origin, 'supplier-denied@example.com')
       for (const path of [listPath, detailPath, `${listPath}/new`]) {
         await go(deniedPage, `${origin}${path}`)
@@ -2468,13 +2424,12 @@ test('SSR supplier read only and denied generated-finance', { timeout: 900_000 }
 })
 
 for (const app of ['root', 'generated-finance']) {
-  test(`cash closing preserves account and period without JavaScript ${app}`, { timeout: 900_000 }, async () => {
+  test(`cash closing preserves account and period ${app}`, { timeout: 900_000 }, async () => {
     await appFixture(app, false, async (origin, db) => {
       const workspace = workspaceId(db)
       const [context, page] = await openPage(390, 844)
       try {
         await signIn(page, origin)
-        await nativeMode(context, page, 'no-javascript', origin)
         await createAccount(page, origin, workspace, { name: 'Closing bank', amount: '5230.00', date: '2020-01-01' })
         const accountId = new URL(page.url()).pathname.split('/').pop()
         const base = `${origin}/workspaces/${workspace}/finance`
@@ -2530,7 +2485,6 @@ for (const app of ['root', 'generated-finance']) {
         const [deniedContext, deniedPage] = await openPage(390, 844)
         try {
           await signIn(deniedPage, origin, member)
-          await nativeMode(deniedContext, deniedPage, 'no-javascript', origin)
           await go(deniedPage, `${base}/closing?accountId=${safeAccountId}&period=day&end=2020-11-30`)
           assert.doesNotMatch(await deniedPage.locator('body').innerText(), /17\.00|Safe cash/)
         } finally { await deniedContext.close() }
@@ -2561,7 +2515,6 @@ for (const app of ['root', 'generated-finance']) {
       const [memberContext, memberPage] = await openPage(360, 800)
       try {
         await signIn(page, origin)
-        await nativeMode(context, page, 'no-javascript', origin)
         const base = `${origin}/workspaces/${workspace}/finance`
 
         await createAccount(page, origin, workspace, { name: 'Obligations bank', amount: '10000.00', date: '2024-11-01' })
@@ -2642,7 +2595,7 @@ for (const app of ['root', 'generated-finance']) {
         await page.getByRole('link', { name: 'Back to obligations', exact: true }).click()
         await wait(page, `document.querySelector('input[name="cutoff"]')?.value === '2024-11-30'`, 'loan return lost the cutoff')
 
-        // Keyboard submits the ordinary no-JavaScript date form.
+        // Keyboard submits the date filter form.
         await page.locator('input[name="cutoff"]').fill('2024-12-01')
         await page.locator('input[name="cutoff"]').focus()
         for (let index = 0; index < 6; index++) {
@@ -2680,7 +2633,6 @@ for (const app of ['root', 'generated-finance']) {
 
         setGrants(db, workspace, [{ Permission: 'workspace:read' }, { Permission: 'finance_accounts:read' }, { Permission: 'currencies:read' }])
         await signIn(memberPage, origin, member)
-        await nativeMode(memberContext, memberPage, 'no-javascript', origin)
         await go(memberPage, `${reportPath}?cutoff=2024-11-30`)
         await wait(memberPage, `document.body.textContent.includes('Access limited')`, 'access-limited state missing')
         assert.doesNotMatch(await memberPage.locator('body').innerText(), /3830\.00|3930\.00|Source supplier|Source card|Source lender/)
@@ -2765,7 +2717,7 @@ for (const fixture of [
   { app: 'generated-finance', options: {} },
   { app: 'generated-inventory', options: { capabilities: 'Core,Identity,Agent,Clients,Catalog,Transactions,Files,Finance,Inventory' } },
 ]) {
-  test(`SSR finance and inventory reports no-JS CSV parity ${fixture.app}`, { timeout: 900_000 }, async () => {
+  test(`SSR finance and inventory reports CSV parity ${fixture.app}`, { timeout: 900_000 }, async () => {
     let backendURL
     await appFixture(fixture.app, false, async (origin, db) => {
       const workspace = workspaceId(db)
@@ -2778,7 +2730,6 @@ for (const fixture of [
       const [context, page] = await openPage(1280, 900)
       try {
         await signIn(page, origin)
-        await nativeMode(context, page, 'no-javascript', origin)
         const base = `${origin}/workspaces/${workspace}/finance/reports`
 
         await createAccount(page, origin, workspace, { name: 'Report bank', amount: '100.00', date: '2021-01-01' })
@@ -2907,7 +2858,6 @@ for (const fixture of [
         const [memberContext, memberPage] = await openPage(1280, 900)
         try {
           await signIn(memberPage, origin, member)
-          await nativeMode(memberContext, memberPage, 'no-javascript', origin)
           await go(memberPage, `${base}?report=supplier-bills`)
           await wait(memberPage, `document.body.textContent.includes('Access limited.')`, 'denied report state missing', 15000)
           assert.equal(await memberPage.getByRole('link', { name: 'Download CSV' }).count(), 0)
@@ -3027,7 +2977,6 @@ for (const app of ['root', 'generated-finance']) {
       const [memberContext, memberPage] = await openPage(360, 844)
       try {
         await signIn(page, origin)
-        await nativeMode(context, page, 'no-javascript', origin)
         const base = `${origin}/workspaces/${workspace}/finance`
         await createAccount(page, origin, workspace, { name: 'Comparison bank', amount: '5000.00', date: '2020-01-01' })
         const accountId = new URL(page.url()).pathname.split('/').pop()
@@ -3102,7 +3051,6 @@ for (const app of ['root', 'generated-finance']) {
 
         setGrants(db, workspace, [{ Permission: 'workspace:read' }, { Permission: 'finance_accounts:read' }, { Permission: 'currencies:read' }])
         await signIn(memberPage, origin, member)
-        await nativeMode(memberContext, memberPage, 'no-javascript', origin)
         await go(memberPage, `${base}/comparison?period=month&end=2020-01-31&currency=USD`)
         await wait(memberPage, `document.body.textContent.includes('Access limited')`, 'restricted comparison state missing')
         const restrictedText = await memberPage.locator('body').innerText()

@@ -594,7 +594,7 @@ function CommonField(props: {
       <dt className="mt-3 text-sm font-semibold first:mt-0">{props.label}{props.required ? '' : ` ${labels.optional}`}</dt>
       <dd className="min-w-0 break-words">
         {editing ? (
-          <form className="flex flex-wrap items-end gap-2" method="post" onSubmit={(e) => { e.preventDefault(); void props.onSave(draft).then((ok) => { if (ok) setEditing(false) }) }}>
+          <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); void props.onSave(draft).then((ok) => { if (ok) setEditing(false) }) }}>
             <div className="min-w-0 flex-1">
               <label htmlFor={inputId} className="sr-only">{props.label}</label>
               <ShadcnInput
@@ -645,7 +645,7 @@ function NotesField(props: {
     )
   }
   return (
-    <form method="post" onSubmit={(e) => { e.preventDefault(); void props.onSave(draft).then((ok) => { if (ok) setEditing(false) }) }}>
+    <form onSubmit={(e) => { e.preventDefault(); void props.onSave(draft).then((ok) => { if (ok) setEditing(false) }) }}>
       <label htmlFor="inline-notes" className="sr-only">{labels.notes}</label>
       <Textarea
         id="inline-notes" name="value" maxLength={5000} value={draft} disabled={props.busy}

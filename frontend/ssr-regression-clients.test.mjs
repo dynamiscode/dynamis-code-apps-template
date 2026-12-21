@@ -9,7 +9,6 @@ import {
   assertNoOverflow,
   contextPage,
   member,
-  nativeMode,
   owner,
   setupHarness,
   signIn,
@@ -44,7 +43,7 @@ function runSql(db, sql, ...params) {
 }
 
 async function openTab(origin, email, options = {}) {
-  const { width = 375, height = 812, javaScript = false, loginWhileJavaScriptEnabled = false, restrictToOrigin = true } = options
+  const { width = 375, height = 812, restrictToOrigin = true } = options
   const [context, page] = await contextPage(width, height)
   try {
     if (restrictToOrigin) {
@@ -53,9 +52,7 @@ async function openTab(origin, email, options = {}) {
         return route.abort()
       })
     }
-    if (!javaScript && !loginWhileJavaScriptEnabled) await nativeMode(context, page, 'no-javascript', origin)
     await signIn(page, origin, email)
-    if (!javaScript && loginWhileJavaScriptEnabled) await nativeMode(context, page, 'no-javascript', origin)
     return [context, page]
   } catch (error) {
     await context.close()
@@ -872,7 +869,7 @@ test('action queue shows mixed work and returns from a booking with keyboard nav
   }, true)
 })
 
-test('action queue categories retain filters and safe return navigation without JavaScript', { timeout: 900_000 }, async () => {
+test('action queue categories retain filters and safe return navigation', { timeout: 900_000 }, async () => {
   await appFixture('root', false, async (origin, dbPath) => {
     const workspace = withDb(dbPath, db => {
       const user = db.prepare('SELECT id FROM users WHERE email = ?').get(owner).id
@@ -912,7 +909,7 @@ test('action queue categories retain filters and safe return navigation without 
   }, true)
 })
 
-test('due action returns to the filtered action queue and rejects external return targets without JavaScript', { timeout: 900_000 }, async () => {
+test('due action returns to the filtered action queue and rejects external return targets', { timeout: 900_000 }, async () => {
   await appFixture('root', false, async (origin, dbPath) => {
     const { workspace, ownerID } = withDb(dbPath, db => {
       const user = db.prepare('SELECT id FROM users WHERE email = ?').get(owner).id

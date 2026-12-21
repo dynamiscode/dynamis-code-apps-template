@@ -103,7 +103,7 @@ export function AppearanceSettings({ savedTheme, csrf, displayName, timezone, lo
         {error ? (
           <div role="alert" className="mt-4 rounded-md border border-destructive p-3 text-destructive"><span>{error}</span></div>
         ) : null}
-        <form method="post" onSubmit={(event) => { void onSubmit(event) }} aria-busy={busy}>
+        <form onSubmit={(event) => { void onSubmit(event) }} aria-busy={busy}>
           <input type="hidden" name="csrf" value={csrf} />
           <input type="hidden" name="displayName" value={displayName} />
           <input type="hidden" name="timezone" value={timezone} />

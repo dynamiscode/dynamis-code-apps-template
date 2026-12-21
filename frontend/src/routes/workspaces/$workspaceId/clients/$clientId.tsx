@@ -643,7 +643,7 @@ function CommonField(props: {
       <dt className="mt-3 text-sm font-semibold first:mt-0">{props.label}{props.required ? '' : ` ${labels.optional}`}</dt>
       <dd className="min-w-0 break-words">
         {editing ? (
-          <form className="flex flex-wrap items-end gap-2" method="post" onSubmit={(e) => { e.preventDefault(); void form.handleSubmit() }}>
+          <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); void form.handleSubmit() }}>
             <div className="min-w-0 flex-1">
               <form.AppField name="value">
                 {(field) => (
@@ -699,7 +699,7 @@ function NotesField(props: {
     )
   }
   return (
-    <form method="post" onSubmit={(e) => { e.preventDefault(); void form.handleSubmit() }}>
+    <form onSubmit={(e) => { e.preventDefault(); void form.handleSubmit() }}>
       <form.AppField name="value">
         {(field) => (
           <field.TextareaField
