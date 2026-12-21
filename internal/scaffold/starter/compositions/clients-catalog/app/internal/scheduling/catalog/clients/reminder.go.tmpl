@@ -175,7 +175,10 @@ func (s *Service) ReconcileReminders(ctx context.Context) error {
 	}
 }
 
-{{if .GroupSessions}}func refreshGroupReservationReminder(ctx context.Context, tx *sql.Tx, workspace identity.WorkspaceID, reservation int64, force bool) error {
+{{if .GroupSessions}}func (s *Service) refreshGroupReservationReminder(ctx context.Context, tx *sql.Tx, workspace identity.WorkspaceID, reservation int64, force bool) error {
+	if err := s.refreshFollowUpReservationTx(ctx, tx, workspace, reservation); err != nil {
+		return err
+	}
 	var bookingID, clientID int64
 	var status, attendance string
 	err := tx.QueryRowContext(ctx, `SELECT booking_id, client_id, status, attendance FROM scheduling_group_reservations WHERE workspace_id = $1 AND id = $2`, workspace, reservation).Scan(&bookingID, &clientID, &status, &attendance)
@@ -255,7 +258,7 @@ func (s *Service) reconcileGroupReservationReminders(ctx context.Context) error 
 				}
 				return err
 			}
-			if err := refreshGroupReservationReminder(ctx, tx, c.workspace, c.id, false); err != nil {
+			if err := s.refreshGroupReservationReminder(ctx, tx, c.workspace, c.id, false); err != nil {
 				tx.Rollback()
 				return err
 			}
@@ -349,7 +352,7 @@ func (s *Service) RefreshClientRemindersTx(ctx context.Context, tx *sql.Tx, work
 		if _, err := tx.ExecContext(ctx, `UPDATE scheduling_group_sessions SET version = version WHERE workspace_id = $1 AND booking_id = $2`, workspace, item.booking); err != nil {
 			return err
 		}
-		if err := refreshGroupReservationReminder(ctx, tx, workspace, item.id, true); err != nil {
+		if err := s.refreshGroupReservationReminder(ctx, tx, workspace, item.id, true); err != nil {
 			return err
 		}
 	}

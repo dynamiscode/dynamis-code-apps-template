@@ -16,6 +16,7 @@ import (
 	"example.com/dynamis-code/apps-template/internal/portability"
 	"example.com/dynamis-code/apps-template/internal/scaffold"
 	bookings "example.com/dynamis-code/apps-template/internal/scheduling/catalog"
+	catalogclients "example.com/dynamis-code/apps-template/internal/scheduling/catalog/clients"
 )
 
 // requiredPermissionRoutes are the permission-sensitive private UI routes the
@@ -44,6 +45,11 @@ var requiredPermissionRoutes = []struct {
 	{"group-sessions", "POST", "/workspaces/{workspaceId}/scheduling/group-sessions/{bookingId}/move"},
 	{"group-sessions", "POST", "/workspaces/{workspaceId}/scheduling/group-sessions/{bookingId}/reservations/{reservationId}/attendance"},
 	{"group-sessions", "POST", "/workspaces/{workspaceId}/scheduling/group-sessions/{bookingId}/reservations/{reservationId}/attendance/corrections"},
+	{"group-sessions", "GET", "/workspaces/{workspaceId}/clients/{clientId}/follow-ups"},
+	{"group-sessions", "POST", "/workspaces/{workspaceId}/clients/{clientId}/follow-ups"},
+	{"group-sessions", "POST", "/workspaces/{workspaceId}/clients/{clientId}/follow-ups/{followUpId}/cancel"},
+	{"group-sessions", "GET", "/workspaces/{workspaceId}/settings/client-followups"},
+	{"group-sessions", "PATCH", "/workspaces/{workspaceId}/settings/client-followups"},
 	{"customer-group-sessions", "GET", "/customer/workspaces"},
 	{"customer-group-sessions", "GET", "/workspaces/{workspaceId}/customer/bookings"},
 	{"customer-group-sessions", "GET", "/workspaces/{workspaceId}/customer/courtesy"},
@@ -58,6 +64,7 @@ var permissionRouteRequestPath = strings.NewReplacer(
 	"{bookingId}", "1",
 	"{reservationId}", "1",
 	"{clientId}", "1",
+	"{followUpId}", "1",
 )
 
 func permissionRouteHandler() http.Handler {
@@ -65,6 +72,7 @@ func permissionRouteHandler() http.Handler {
 		WithClientDetail((*appclients.Service)(nil)),
 		WithWorkspaceExport((*portability.Service)(nil)),
 		WithGroupScheduling((*bookings.Service)(nil)),
+		WithFollowUps((*catalogclients.Service)(nil)),
 	)
 }
 

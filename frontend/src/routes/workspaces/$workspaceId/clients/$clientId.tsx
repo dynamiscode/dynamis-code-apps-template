@@ -2,6 +2,7 @@ import { Alert } from '../../../../components/ui/alert'
 import { CustomerGrantSection } from '../../../../components/CustomerGrantSection'
 import { CourtesyStatus } from '../../../../components/CourtesyStatus'
 import { ClientAttendanceHistory } from '../../../../components/ClientAttendanceHistory'
+import { ClientFollowUpsSection } from '../../../../components/ClientFollowUps'
 import { Badge } from '../../../../components/ui/badge'
 import { Button, buttonVariants } from '../../../../components/ui/button'
 import { Collapsible } from '../../../../components/ui/collapsible'
@@ -418,6 +419,7 @@ function ClientDetailPage() {
       {data.courtesy ? <CourtesyStatus courtesy={data.courtesy} workspace={params.workspaceId} locale={locale} /> : null}
       {data.courtesyUnavailable ? <p role="status">{locale === 'es' ? 'No se pudo cargar la sesión de cortesía.' : 'Complimentary session status is unavailable.'}</p> : null}
       <ClientAttendanceHistory history={data.attendanceHistory} unavailable={data.attendanceHistoryUnavailable} locale={locale} />
+      {data.status === 'ok' ? <ClientFollowUpsSection workspaceId={workspaceId} clientId={clientId} csrf={csrf} locale={locale} context={data.followUp} unavailable={data.followUpUnavailable} /> : null}
       {data.status === 'ok' && data.preferencesUnavailable ? <p role="status">{locale === 'es' ? 'No se pudieron cargar las preferencias de comunicación.' : 'Communication preferences are unavailable.'}</p> : null}
       {data.status === 'ok' && data.preferences ? (
         <section aria-labelledby="communication-preferences-heading" className="flex flex-col gap-3 rounded-lg border border-border bg-card p-6">

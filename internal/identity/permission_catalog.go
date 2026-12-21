@@ -36,6 +36,7 @@ func PermissionDeclarations() []PermissionDeclaration {
 		{"clients", "read create update archive restore delete", []RoleCondition{RoleConditionCreatedByCurrentMember}, true},
 		{"onboarding", "read update", []RoleCondition{RoleConditionCreatedByCurrentMember}, true},
 		{"communication_preferences", "read create", []RoleCondition{RoleConditionCreatedByCurrentMember}, true},
+		{"client_followups", "read create cancel", []RoleCondition{RoleConditionCreatedByCurrentMember}, true},
 		{"client_email_verification", "manage", []RoleCondition{RoleConditionCreatedByCurrentMember}, true},
 		{"customer_grants", "manage", []RoleCondition{RoleConditionCreatedByCurrentMember}, true},
 		{"client_fields", "read create archive restore delete", nil, true},

@@ -307,6 +307,7 @@ func Compose(baseServices *base.Services{{if .Agent}}, agentConfig config.AgentC
 		uiapi.WithAssistant(aiServices.Assistant, aiConfig.WorkerServiceCredential),
 {{end}}		uiapi.WithWorkspaceExport(coreServices.Portability),
 {{if .GroupSessions}}		uiapi.WithGroupScheduling(catalogServices.Scheduling),
+		uiapi.WithFollowUps(clientCatalogScheduling),
 {{end}}
 		uiapi.WithProvisioningPublicURL(baseServices.Config.PublicURL),
 		uiapi.WithCurrencySettings(coreServices.Currency),

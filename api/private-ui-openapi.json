@@ -2048,6 +2048,133 @@
         "required": ["note", "confirmed"],
         "type": "object"
       },
+      "FollowUpSettings": {
+        "properties": {
+          "body": { "type": "string" },
+          "configured": { "type": "boolean" },
+          "enabled": { "type": "boolean" },
+          "revision": { "type": "integer" },
+          "subject": { "type": "string" },
+          "template": { "type": "string" },
+          "updatedAt": { "format": "date-time", "type": ["string", "null"] },
+          "updatedBy": { "type": ["string", "null"] }
+        },
+        "required": ["configured", "enabled", "template", "revision", "subject", "body", "updatedAt"],
+        "type": "object"
+      },
+      "FollowUpSettingsView": {
+        "properties": {
+          "canConfigure": { "type": "boolean" },
+          "settings": { "$ref": "#/components/schemas/FollowUpSettings" },
+          "workspaceId": { "type": "integer" }
+        },
+        "required": ["workspaceId", "settings", "canConfigure"],
+        "type": "object"
+      },
+      "UpdateFollowUpSettingsRequest": {
+        "properties": {
+          "body": { "type": "string", "maxLength": 2000 },
+          "enabled": { "type": "boolean" },
+          "expectedRevision": { "minimum": 0, "type": "integer" },
+          "subject": { "type": "string", "maxLength": 200 }
+        },
+        "required": ["enabled", "subject", "body", "expectedRevision"],
+        "type": "object"
+      },
+      "FollowUp": {
+        "properties": {
+          "attemptCount": { "type": "integer" },
+          "body": { "type": "string" },
+          "bookingId": { "type": "string" },
+          "canCancel": { "type": "boolean" },
+          "canceledAt": { "format": "date-time", "type": ["string", "null"] },
+          "channel": { "type": "string" },
+          "clientId": { "type": "string" },
+          "completedAt": { "format": "date-time", "type": ["string", "null"] },
+          "createdAt": { "format": "date-time", "type": "string" },
+          "eventId": { "type": "string" },
+          "eventLabel": { "type": "string" },
+          "eventType": { "type": "string" },
+          "firstAttemptAt": { "format": "date-time", "type": ["string", "null"] },
+          "id": { "type": "string" },
+          "lastAttemptAt": { "format": "date-time", "type": ["string", "null"] },
+          "purpose": { "type": "string" },
+          "reason": { "type": "string" },
+          "recipientAddress": { "type": "string" },
+          "scheduledAt": { "format": "date-time", "type": "string" },
+          "status": { "enum": ["pending", "accepted", "delivered", "failed", "unknown", "suppressed", "canceled", "reconciliation"], "type": "string" },
+          "subject": { "type": "string" },
+          "template": { "type": "string" },
+          "templateRevision": { "type": "integer" },
+          "updatedAt": { "format": "date-time", "type": "string" }
+        },
+        "required": ["id", "clientId", "eventType", "eventId", "bookingId", "eventLabel", "purpose", "channel", "template", "templateRevision", "recipientAddress", "subject", "body", "scheduledAt", "status", "reason", "attemptCount", "providerMessageId", "createdAt", "updatedAt", "firstAttemptAt", "lastAttemptAt", "completedAt", "canceledAt", "canCancel"],
+        "type": "object"
+      },
+      "FollowUpEvent": {
+        "properties": {
+          "attendanceRecordedAt": { "format": "date-time", "type": "string" },
+          "bookingId": { "type": "string" },
+          "canSchedule": { "type": "boolean" },
+          "eventId": { "type": "string" },
+          "eventLabel": { "type": "string" },
+          "eventType": { "type": "string" },
+          "existingFollowUpId": { "type": "string" },
+          "existingFollowUpStatus": { "type": "string" },
+          "existingRecipientAddress": { "type": "string" },
+          "previewBody": { "type": "string" },
+          "previewSubject": { "type": "string" },
+          "reason": { "type": "string" },
+          "scheduledAt": { "format": "date-time", "type": "string" },
+          "startsAt": { "type": "string" },
+          "timeZone": { "type": "string" }
+        },
+        "required": ["eventType", "eventId", "bookingId", "eventLabel", "startsAt", "timeZone", "attendanceRecordedAt", "scheduledAt", "previewSubject", "previewBody", "canSchedule", "reason"],
+        "type": "object"
+      },
+      "FollowUpContext": {
+        "properties": {
+          "canCancel": { "type": "boolean" },
+          "canConfigure": { "type": "boolean" },
+          "canSchedule": { "type": "boolean" },
+          "channel": { "type": "string" },
+          "client": {
+            "properties": {
+              "archived": { "type": "boolean" },
+              "displayName": { "type": "string" },
+              "email": { "type": "string" },
+              "id": { "type": "string" }
+            },
+            "required": ["id", "displayName", "email", "archived"],
+            "type": "object"
+          },
+          "consent": { "anyOf": [{ "$ref": "#/components/schemas/OutboundMessagePreference" }, { "type": "null" }] },
+          "eligible": { "type": "boolean" },
+          "eligibilityReason": { "type": "string" },
+          "events": { "items": { "$ref": "#/components/schemas/FollowUpEvent" }, "type": "array" },
+          "followUps": { "items": { "$ref": "#/components/schemas/FollowUp" }, "type": "array" },
+          "purpose": { "type": "string" },
+          "settings": { "$ref": "#/components/schemas/FollowUpSettings" },
+          "template": { "type": "string" },
+          "verificationMethod": { "type": "string" },
+          "verified": { "type": "boolean" },
+          "verifiedAt": { "format": "date-time", "type": ["string", "null"] }
+        },
+        "required": ["client", "settings", "channel", "purpose", "template", "verified", "verificationMethod", "verifiedAt", "consent", "eligible", "eligibilityReason", "canSchedule", "canCancel", "canConfigure", "followUps", "events"],
+        "type": "object"
+      },
+      "ScheduleFollowUpRequest": {
+        "properties": {
+          "channel": { "enum": ["email"], "type": "string" },
+          "confirmed": { "type": "boolean" },
+          "eventId": { "type": "string" },
+          "eventType": { "enum": ["complimentary-attendance"], "type": "string" },
+          "purpose": { "enum": ["promotional"], "type": "string" },
+          "template": { "enum": ["complimentary-follow-up"], "type": "string" }
+        },
+        "required": ["eventType", "eventId", "purpose", "channel", "template", "confirmed"],
+        "type": "object"
+      },
       "ClientDetailChoice": {
         "properties": {
           "label": {
@@ -23794,6 +23921,80 @@
         "security": [{ "ServiceCredential": [], "SessionCookie": [] }]
       }
     },
+    "/workspaces/{workspaceId}/clients/{clientId}/follow-ups": {
+      "get": {
+        "operationId": "getClientFollowUps",
+        "parameters": [
+          { "in": "path", "name": "workspaceId", "required": true, "schema": { "type": "integer" } },
+          { "in": "path", "name": "clientId", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/FollowUpContext" } } },
+            "description": "Current recipient, consent, verification, eligibility, scheduling events and follow-up states without internal keys or tokens"
+          },
+          "400": { "$ref": "#/components/responses/Problem" },
+          "401": { "$ref": "#/components/responses/Problem" },
+          "403": { "$ref": "#/components/responses/Problem" },
+          "404": { "$ref": "#/components/responses/Problem" }
+        },
+        "security": [{ "ServiceCredential": [], "SessionCookie": [] }]
+      },
+      "post": {
+        "operationId": "scheduleFollowUp",
+        "parameters": [
+          { "in": "path", "name": "workspaceId", "required": true, "schema": { "type": "integer" } },
+          { "in": "path", "name": "clientId", "required": true, "schema": { "type": "string" } },
+          { "in": "header", "name": "Origin", "required": true, "schema": { "type": "string" } },
+          { "in": "header", "name": "X-CSRF-Token", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ScheduleFollowUpRequest" } } }
+        },
+        "responses": {
+          "200": {
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/FollowUp" } } },
+            "description": "Idempotent replay of the existing follow-up request"
+          },
+          "201": {
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/FollowUp" } } },
+            "description": "One consent-aware follow-up queued at the approved time"
+          },
+          "401": { "$ref": "#/components/responses/Problem" },
+          "403": { "$ref": "#/components/responses/Problem" },
+          "404": { "$ref": "#/components/responses/Problem" },
+          "409": { "$ref": "#/components/responses/Problem" },
+          "422": { "$ref": "#/components/responses/Problem" },
+          "503": { "$ref": "#/components/responses/Problem" }
+        },
+        "security": [{ "ServiceCredential": [], "SessionCookie": [] }]
+      }
+    },
+    "/workspaces/{workspaceId}/clients/{clientId}/follow-ups/{followUpId}/cancel": {
+      "post": {
+        "operationId": "cancelFollowUp",
+        "parameters": [
+          { "in": "path", "name": "workspaceId", "required": true, "schema": { "type": "integer" } },
+          { "in": "path", "name": "clientId", "required": true, "schema": { "type": "string" } },
+          { "in": "path", "name": "followUpId", "required": true, "schema": { "type": "string" } },
+          { "in": "header", "name": "Origin", "required": true, "schema": { "type": "string" } },
+          { "in": "header", "name": "X-CSRF-Token", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/FollowUp" } } },
+            "description": "Pending follow-up canceled before provider acceptance"
+          },
+          "400": { "$ref": "#/components/responses/Problem" },
+          "401": { "$ref": "#/components/responses/Problem" },
+          "403": { "$ref": "#/components/responses/Problem" },
+          "404": { "$ref": "#/components/responses/Problem" },
+          "409": { "$ref": "#/components/responses/Problem" }
+        },
+        "security": [{ "ServiceCredential": [], "SessionCookie": [] }]
+      }
+    },
     "/workspaces/{workspaceId}/engagements": {
       "get": {
         "operationId": "getWorkspaceEngagements",
@@ -31263,6 +31464,50 @@
             "SessionCookie": []
           }
         ]
+      }
+    },
+    "/workspaces/{workspaceId}/settings/client-followups": {
+      "get": {
+        "operationId": "getClientFollowUpSettings",
+        "parameters": [
+          { "in": "path", "name": "workspaceId", "required": true, "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "200": {
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/FollowUpSettingsView" } } },
+            "description": "Workspace-approved follow-up template and enablement; owner or administrator only"
+          },
+          "400": { "$ref": "#/components/responses/Problem" },
+          "401": { "$ref": "#/components/responses/Problem" },
+          "403": { "$ref": "#/components/responses/Problem" },
+          "404": { "$ref": "#/components/responses/Problem" }
+        },
+        "security": [{ "ServiceCredential": [], "SessionCookie": [] }]
+      },
+      "patch": {
+        "operationId": "updateClientFollowUpSettings",
+        "parameters": [
+          { "in": "path", "name": "workspaceId", "required": true, "schema": { "type": "integer" } },
+          { "in": "header", "name": "Origin", "required": true, "schema": { "type": "string" } },
+          { "in": "header", "name": "X-CSRF-Token", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/UpdateFollowUpSettingsRequest" } } }
+        },
+        "responses": {
+          "200": {
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/FollowUpSettingsView" } } },
+            "description": "Saved approved template; changed templates or disabling suppress pending follow-ups"
+          },
+          "400": { "$ref": "#/components/responses/Problem" },
+          "401": { "$ref": "#/components/responses/Problem" },
+          "403": { "$ref": "#/components/responses/Problem" },
+          "404": { "$ref": "#/components/responses/Problem" },
+          "409": { "$ref": "#/components/responses/Problem" },
+          "422": { "$ref": "#/components/responses/Problem" }
+        },
+        "security": [{ "ServiceCredential": [], "SessionCookie": [] }]
       }
     },
     "/workspaces/{workspaceId}/settings/email": {
