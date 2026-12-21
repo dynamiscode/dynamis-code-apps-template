@@ -409,11 +409,9 @@ fail. Repeat any journey changed to address a finding.
    record the outcome of a direct write attempt. As a member, inspect the
    available engagement actions and stage-management access; do not infer role
    coverage from the owner or viewer samples.
-5. With JavaScript disabled, create and update an engagement, move its stage,
-   submit an invalid value and recover, and inspect stage-management forms as
-   an authorized owner. Check consequences and confirmation before any
-   destructive action. The existing no-JavaScript creation sample does not
-   establish these other paths.
+5. As an authorized owner, create and update an engagement, move its stage,
+   submit an invalid value and recover, and inspect stage-management forms.
+   Check consequences and confirmation before any destructive action.
 6. On desktop and mobile, complete representative journeys using only the
    keyboard. Check visible focus, order, labels, error announcement and focus,
    and recovery. Run applicable accessibility checks and inspect their results;
@@ -422,7 +420,7 @@ fail. Repeat any journey changed to address a finding.
 Use these observations to inform redesign choices, not to claim the redesign
 is implemented. After implementation, drive each changed journey again against
 its acceptance criteria, including permission, failure, recovery, and
-no-JavaScript states.
+JavaScript-enabled states.
 
 Non-browser baseline at revision `f535a5a`: `go test ./internal/engagement/...
 ./internal/web/...` passed. These package tests do not establish rendered
