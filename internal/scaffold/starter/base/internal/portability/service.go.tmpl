@@ -53,6 +53,8 @@ type ClientExport struct {
 	CommunicationPreferences []CommunicationPreference `json:"communicationPreferences"`
 	EmailDispatches          []EmailDispatch           `json:"emailDispatches"`
 	OutboundMessages         []OutboundMessage         `json:"outboundMessages"`
+	FollowUps                []FollowUp                `json:"followUps"`
+	FollowUpSettings         []FollowUpSettings        `json:"followUpSettings"`
 	ClientFields             []ClientField             `json:"clientFields"`
 	ClientFieldOptions       []ClientFieldOption       `json:"clientFieldOptions"`
 	Engagements              []EngagementRecord        `json:"engagements"`
@@ -114,6 +116,47 @@ type OutboundMessage struct {
 	ReconciledAt          *time.Time `json:"reconciledAt"`
 	ReconciliationOutcome string     `json:"reconciliationOutcome"`
 	ReconciliationNote    string     `json:"reconciliationNote"`
+}
+
+// FollowUp is one authorized consented follow-up request. Request keys,
+// idempotency keys, tokens, hashes and credentials are never exported.
+type FollowUp struct {
+	ID                string     `json:"id"`
+	ClientID          string     `json:"clientId"`
+	EventType         string     `json:"eventType"`
+	EventID           string     `json:"eventId"`
+	BookingID         string     `json:"bookingId"`
+	EventLabel        string     `json:"eventLabel"`
+	Purpose           string     `json:"purpose"`
+	Channel           string     `json:"channel"`
+	Template          string     `json:"template"`
+	TemplateRevision  int64      `json:"templateRevision"`
+	RecipientAddress  string     `json:"recipientAddress"`
+	Subject           string     `json:"subject"`
+	Body              string     `json:"body"`
+	ScheduledAt       time.Time  `json:"scheduledAt"`
+	Status            string     `json:"status"`
+	Reason            string     `json:"reason"`
+	AttemptCount      int        `json:"attemptCount"`
+	ProviderMessageID string     `json:"providerMessageId"`
+	DispatchID        string     `json:"dispatchId"`
+	CreatedAt         time.Time  `json:"createdAt"`
+	UpdatedAt         time.Time  `json:"updatedAt"`
+	FirstAttemptAt    *time.Time `json:"firstAttemptAt"`
+	LastAttemptAt     *time.Time `json:"lastAttemptAt"`
+	CompletedAt       *time.Time `json:"completedAt"`
+	CanceledAt        *time.Time `json:"canceledAt"`
+}
+
+// FollowUpSettings is the workspace-approved follow-up template and enablement.
+type FollowUpSettings struct {
+	Enabled   bool             `json:"enabled"`
+	Template  string           `json:"template"`
+	Revision  int64            `json:"revision"`
+	Subject   string           `json:"subject"`
+	Body      string           `json:"body"`
+	UpdatedAt time.Time        `json:"updatedAt"`
+	UpdatedBy *identity.UserID `json:"updatedBy,omitempty"`
 }
 
 type CommunicationPreference struct {
@@ -448,7 +491,7 @@ func (s *Service) Export(
 	}
 	records := 1 + len(result.Members) + len(result.AuditEvents) + len(result.EngagementStages)
 	if result.ClientExport != nil {
-		records += len(result.Clients) + len(result.ClientTimeline) + len(result.CommunicationPreferences) + len(result.EmailDispatches) + len(result.OutboundMessages) + len(result.ClientFields) + len(result.ClientFieldOptions) + len(result.Engagements) + len(result.EngagementNextActions) + len(result.EngagementActionHistory) + len(result.EngagementStageHistory)
+		records += len(result.Clients) + len(result.ClientTimeline) + len(result.CommunicationPreferences) + len(result.EmailDispatches) + len(result.OutboundMessages) + len(result.FollowUps) + len(result.FollowUpSettings) + len(result.ClientFields) + len(result.ClientFieldOptions) + len(result.Engagements) + len(result.EngagementNextActions) + len(result.EngagementActionHistory) + len(result.EngagementStageHistory)
 	}
 	base, encodeErr := json.Marshal(result)
 	if encodeErr != nil {

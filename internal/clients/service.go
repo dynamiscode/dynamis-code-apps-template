@@ -129,6 +129,7 @@ type Service struct {
 	emailDispatchQueue        *jobs.Queue
 	emailDispatchTemplatesMu  sync.RWMutex
 	emailDispatchTemplates    map[string]EmailDispatchTemplate
+	followUpSourceChecker     FollowUpSourceChecker
 }
 
 // DetailEngagement is one related engagement shown on the client detail page.

@@ -11,6 +11,7 @@ import (
 
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/platform/database"
+	"example.com/dynamis-code/apps-template/internal/platform/id"
 	"example.com/dynamis-code/apps-template/internal/portability"
 )
 
@@ -88,6 +89,25 @@ func (s *Service) ExportClients(
 		result.OutboundMessages, err = s.exportOutboundMessages(ctx, tx, workspaceID, limit, plan, preferences)
 		if err != nil {
 			return portability.ClientExport{}, err
+		}
+	}
+	followUpPlan, followUpErr := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, "client_followups:read")
+	if errors.Is(followUpErr, identity.ErrForbidden) {
+		followUpPlan, followUpErr = s.auth.PlanOwnerRecoveryAccessInTx(ctx, tx, actor, workspaceID, "client_followups:read")
+	}
+	if followUpErr != nil && !errors.Is(followUpErr, identity.ErrForbidden) {
+		return portability.ClientExport{}, followUpErr
+	}
+	if followUpErr == nil {
+		result.FollowUps, err = s.exportFollowUps(ctx, tx, actor, workspaceID, limit, plan, followUpPlan)
+		if err != nil {
+			return portability.ClientExport{}, err
+		}
+		if followUpPlan.Allows(identity.ResourceAttributes{}) {
+			result.FollowUpSettings, err = s.exportFollowUpSettings(ctx, tx, actor, workspaceID, limit, readMembers)
+			if err != nil {
+				return portability.ClientExport{}, err
+			}
 		}
 	}
 	for _, grant := range plan.Grants {
@@ -281,6 +301,119 @@ func (s *Service) exportOutboundMessages(ctx context.Context, tx *sql.Tx, worksp
 		})
 	}
 	return result, rows.Err()
+}
+
+// exportFollowUps exports only client follow-ups the actor may read now.
+func (s *Service) exportFollowUps(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspaceID identity.WorkspaceID, limit int, clientsPlan, followUpPlan identity.ResourceAccessPlan) ([]portability.FollowUp, error) {
+	clientFilter, clientArgs := clientPredicate(clientsPlan)
+	followUpFilter, followUpArgs := clientPredicate(followUpPlan)
+	args := []any{workspaceID}
+	args = append(args, clientArgs...)
+	args = append(args, followUpArgs...)
+	args = append(args, limit)
+	rows, err := tx.QueryContext(ctx, database.Rebind(s.driver, `SELECT f.id, f.client_id, f.event_type, f.event_id, f.event_booking_id, f.event_label, f.purpose, f.channel, f.template, f.template_revision, f.recipient_address, f.subject, f.body, f.scheduled_at, f.status, f.suppression_reason, f.dispatch_id, f.created_at, f.updated_at, f.canceled_at, COALESCE(d.status, ''), COALESCE(d.attempt_count, 0), COALESCE(d.last_error, ''), COALESCE(d.provider_message_id, ''), d.first_attempt_at, d.last_attempt_at, d.completed_at FROM client_follow_ups f LEFT JOIN client_email_dispatches d ON d.id = f.dispatch_id AND d.workspace_id = f.workspace_id JOIN clients c ON c.id = f.client_id AND c.workspace_id = f.workspace_id WHERE f.workspace_id = ? AND `+clientFilter+` AND `+followUpFilter+` ORDER BY f.id LIMIT ?`), args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	result := make([]portability.FollowUp, 0)
+	for rows.Next() {
+		var record followUpRecord
+		var scheduled, created, updated string
+		var canceled, firstAttempt, lastAttempt, completed sql.NullString
+		if err := rows.Scan(
+			&record.idInt, &record.clientIDInt, &record.EventType, &record.eventIDInt, &record.eventBookingInt, &record.EventLabel,
+			&record.Purpose, &record.Channel, &record.Template, &record.TemplateRevision, &record.RecipientAddress, &record.Subject, &record.Body,
+			&scheduled, &record.FollowUp.Status, &record.suppressionReason, &record.dispatchID,
+			&created, &updated, &canceled, &record.dispatchStatus, &record.AttemptCount, &record.dispatchLastError, &record.ProviderMessageID,
+			&firstAttempt, &lastAttempt, &completed,
+		); err != nil {
+			return nil, err
+		}
+		var parseErr error
+		if record.ScheduledAt, parseErr = parseTime(scheduled); parseErr != nil {
+			return nil, parseErr
+		}
+		if record.CreatedAt, parseErr = parseTime(created); parseErr != nil {
+			return nil, parseErr
+		}
+		if record.UpdatedAt, parseErr = parseTime(updated); parseErr != nil {
+			return nil, parseErr
+		}
+		if canceled.Valid {
+			value, err := parseTime(canceled.String)
+			if err != nil {
+				return nil, err
+			}
+			record.CanceledAt = &value
+		}
+		if firstAttempt.Valid {
+			value, err := parseTime(firstAttempt.String)
+			if err != nil {
+				return nil, err
+			}
+			record.FirstAttemptAt = &value
+		}
+		if lastAttempt.Valid {
+			value, err := parseTime(lastAttempt.String)
+			if err != nil {
+				return nil, err
+			}
+			record.LastAttemptAt = &value
+		}
+		if completed.Valid {
+			value, err := parseTime(completed.String)
+			if err != nil {
+				return nil, err
+			}
+			record.CompletedAt = &value
+		}
+		view := s.followUpView(record, false)
+		dispatchID := ""
+		if record.dispatchID.Valid {
+			dispatchID = strconv.FormatInt(record.dispatchID.Int64, 10)
+		}
+		result = append(result, portability.FollowUp{
+			ID: strconv.FormatInt(record.idInt, 10), ClientID: record.clientIDInt.String(),
+			EventType: record.EventType, EventID: strconv.FormatInt(record.eventIDInt, 10),
+			BookingID: id.EncodeKey(id.TypeSchedulingBooking, record.eventBookingInt), EventLabel: record.EventLabel,
+			Purpose: record.Purpose, Channel: record.Channel, Template: record.Template, TemplateRevision: record.TemplateRevision,
+			RecipientAddress: record.RecipientAddress, Subject: record.Subject, Body: record.Body,
+			ScheduledAt: record.ScheduledAt, Status: view.Status, Reason: view.Reason,
+			AttemptCount: record.AttemptCount, ProviderMessageID: record.ProviderMessageID, DispatchID: dispatchID,
+			CreatedAt: record.CreatedAt, UpdatedAt: record.UpdatedAt,
+			FirstAttemptAt: record.FirstAttemptAt, LastAttemptAt: record.LastAttemptAt, CompletedAt: record.CompletedAt,
+			CanceledAt: record.CanceledAt,
+		})
+	}
+	return result, rows.Err()
+}
+
+func (s *Service) exportFollowUpSettings(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspaceID identity.WorkspaceID, limit int, readMembers bool) ([]portability.FollowUpSettings, error) {
+	if limit <= 0 {
+		return []portability.FollowUpSettings{}, nil
+	}
+	var enabled bool
+	var subject, body, updated string
+	var revision int64
+	var updatedBy sql.NullInt64
+	err := s.queryRow(ctx, tx, `SELECT enabled, template_subject, template_body, revision, updated_by_user_id, updated_at FROM client_followup_settings WHERE workspace_id = ?`, workspaceID).Scan(&enabled, &subject, &body, &revision, &updatedBy, &updated)
+	if errors.Is(err, sql.ErrNoRows) {
+		return []portability.FollowUpSettings{}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	at, err := parseTime(updated)
+	if err != nil {
+		return nil, err
+	}
+	settings := portability.FollowUpSettings{Enabled: enabled, Template: FollowUpTemplateComplimentary, Revision: revision, Subject: subject, Body: body, UpdatedAt: at}
+	if updatedBy.Valid && (readMembers || identity.UserID(updatedBy.Int64) == actor.UserID) {
+		user := identity.UserID(updatedBy.Int64)
+		settings.UpdatedBy = &user
+	}
+	return []portability.FollowUpSettings{settings}, nil
 }
 
 // exportFields returns every field and a map from each slot key to its field

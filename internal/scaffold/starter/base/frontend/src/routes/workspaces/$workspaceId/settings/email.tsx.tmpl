@@ -8,6 +8,8 @@ import { buttonVariants } from '../../../../components/ui/button'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, getRouteApi, useRouter } from '@tanstack/react-router'
 import { loadWorkspaceEmailSettings, updateWorkspaceEmailSettings } from '../../../../server/workspace-email'
+{{if .GroupSessions}}import { ClientFollowUpSettings } from '../../../../components/ClientFollowUpSettings'
+{{end}}
 
 type Locale = 'en' | 'es'
 type Provider = 'smtp' | 'resend' | 'postmark'
@@ -257,6 +259,8 @@ function WorkspaceEmailSettingsPage() {
       </header>
 
       <p className="max-w-3xl">{labels.intro}</p>
+      {{if .GroupSessions}}{email.workspaceId ? <ClientFollowUpSettings workspaceId={email.workspaceId} /> : null}
+      {{end}}
 
       {email.canUpdate ? (
         <div>

@@ -35,9 +35,50 @@ real provider, legal review, pilot or representative-user validation is
 claimed. Evidence: [`outbound_messages.go`](../internal/clients/outbound_messages.go),
 [`outbound_messages_test.go`](../internal/clients/outbound_messages_test.go),
 [`outbound_messages_test.go`](../internal/uiapi/outbound_messages_test.go),
-migration `template_20200101000435_61100000-0000-4000-8000-000000000441_client_outbound_messages.sql`,
+ migration `template_20200101000435_61100000-0000-4000-8000-000000000441_client_outbound_messages.sql`,
 and `frontend/ssr-regression-clients.test.mjs`.
 
+## Consent-aware complimentary session follow-up (DCS-436, 2026-12-21)
+
+The optional Clients and GroupSessions capabilities let workspace owners and
+administrators configure one approved plain-text follow-up template (subject up
+to 200 characters, body up to 2,000 characters) with revision checks. Any
+eligible complimentary attended session with a verified current address and
+affirmative promotional permission can receive one follow-up scheduled 24 hours
+after attendance is recorded; scheduling requires explicit staff confirmation
+and the current `client_followups`, `communication_preferences` and client
+permissions. One event, purpose, recipient and channel maps to one persistent
+request and one dispatch job, so duplicate submission, provider retry, restart
+and replay return the existing request without another active send. Changing
+the approved template or disabling follow-ups suppresses pending work.
+
+Booking cancellation or change, attendance correction, client archive,
+promotional withdrawal, address change, unverified contact, lost authority and
+staff cancellation suppress pending work before provider initiation; re-grant
+and restored attendance do not revive canceled or suppressed work. The
+DCS-517 dispatch boundary rechecks current authority, verified address,
+purpose consent, source event version and template revision inside the
+serialized attempt, uses workspace Resend only with a stable idempotency key
+and bounded 24-hour retry window, and appends the DCS-500/DCS-517 fragment
+withdrawal link to promotional bodies. The client page and review flow show
+pending, provider accepted, delivered-to-mail-server, failed, unknown,
+suppressed, canceled and reconciliation states with reasons and booking links,
+without claiming provider acceptance proves delivery. The JavaScript-first flow
+covers selection, review, explicit confirmation, draft retention, keyboard
+focus, narrow layout, read-only access, denied access and cancellation.
+Authorized bounded workspace export includes `followUps` and
+`followUpSettings` without request keys, idempotency keys, tokens, hashes or
+credentials. Evidence: SQLite and PostgreSQL lifecycle, settings, suppression,
+retry/reconciliation and concurrency tests in
+[`internal/scheduling/follow_up_test.go`](../internal/scheduling/follow_up_test.go),
+rest and authorization tests in
+[`internal/uiapi/follow_ups_test.go`](../internal/uiapi/follow_ups_test.go),
+bounded export tests in
+[`internal/clients/follow_ups_export_test.go`](../internal/clients/follow_ups_export_test.go),
+migration `template_20200101000436_61100000-0000-4000-8000-000000000436_client_follow_ups.sql`,
+and the JavaScript-enabled browser journey in
+`frontend/ssr-regression-clients.test.mjs`. No real email, legal review, pilot
+or representative-user validation is claimed.
 
 ## Published catalog offerings in public intake (DCS-437, 2026-12-20)
 

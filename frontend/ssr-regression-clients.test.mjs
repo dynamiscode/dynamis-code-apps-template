@@ -1472,3 +1472,99 @@ test('SSR client outbound message compose review cancel confirm and history', { 
     }
   }, true)
 })
+test('JavaScript session follow-up setup, review, confirm, cancel, read-only and denied access', { timeout: 900_000 }, async () => {
+  await appFixture('root', false, async (origin, dbPath) => {
+    const fixture = withDb(dbPath, db => {
+      const workspace = db.prepare(`SELECT wm.workspace_id AS id FROM workspace_members wm JOIN users u ON u.id = wm.user_id WHERE u.email = ?`).get(owner).id
+      const ownerID = db.prepare(`SELECT id FROM users WHERE email = ?`).get(owner).id
+      const stamp = timestampWithNanoseconds(new Date())
+      const client = insertId(db, `INSERT INTO clients (workspace_id, created_by_user_id, display_name, email, version, created_at, updated_at) VALUES (?, ?, 'Follow Client', 'follow@example.com', 1, ?, ?) RETURNING id`, workspace, ownerID, stamp, stamp)
+      runSql(db, `INSERT INTO client_email_verification_history (workspace_id, client_id, email, method, actor_user_id, evidence, created_at) VALUES (?, ?, 'follow@example.com', 'attestation', ?, 'Checked identity in person', ?)`, workspace, client, ownerID, stamp)
+      runSql(db, `INSERT INTO client_communication_preference_events (workspace_id, client_id, actor_id, purpose, channel, decision, source, policy_version, wording, address, created_at) VALUES (?, ?, ?, 'promotional', 'email', 'granted', 'Staff conversation', 'v1', 'May we follow up?', 'follow@example.com', ?)`, workspace, client, ownerID, stamp)
+      const resource = insertId(db, `INSERT INTO scheduling_resources (workspace_id, name) VALUES (?, 'Follow Room') RETURNING id`, workspace)
+      const entry = insertId(db, `INSERT INTO catalog_entries (workspace_id, name, duration_minutes) VALUES (?, 'Follow Session', 60) RETURNING id`, workspace)
+      const booking = insertId(db, `INSERT INTO scheduling_bookings (workspace_id, resource_id, entry_id, starts_at, ends_at, status) VALUES (?, ?, ?, '2030-01-02T10:00:00.000000000Z', '2030-01-02T11:00:00.000000000Z', 'group') RETURNING id`, workspace, resource, entry)
+      runSql(db, `INSERT INTO scheduling_group_sessions (booking_id, workspace_id, capacity) VALUES (?, ?, 2)`, booking, workspace)
+      const reservation = insertId(db, `INSERT INTO scheduling_group_reservations (workspace_id, booking_id, client_id, status, courtesy_state, attendance) VALUES (?, ?, ?, 'confirmed', 'used', 'attended') RETURNING id`, workspace, booking, client)
+      runSql(db, `INSERT INTO scheduling_attendance_events (workspace_id, reservation_id, status, reason, actor_user_id, request_key, created_at) VALUES (?, ?, 'attended', '', ?, 'browser-follow-attendance', ?)`, workspace, reservation, ownerID, stamp)
+      return { workspace, client, booking, reservation }
+    })
+    const clientPath = `${origin}/workspaces/${fixture.workspace}/clients/${encodeKey('client', fixture.client)}`
+    const followPath = `${clientPath}/follow-ups`
+    const [context, page] = await openTab(origin, owner, { width: 390, height: 844, javaScript: true })
+    const [memberContext, memberPage] = await openTab(origin, member, { width: 390, height: 844, javaScript: true })
+    try {
+      await page.goto(`${origin}/workspaces/${fixture.workspace}/settings/email`)
+      await waitVisible(page, page.getByRole('heading', { name: 'Complimentary follow-up' }))
+      await page.locator('#followup-settings-enabled').check()
+      await page.locator('#followup-settings-subject').fill('Thank you, {client_name}')
+      await page.locator('#followup-settings-body').fill('We hope to see you again at {session_name}.')
+      await page.getByRole('button', { name: 'Save follow-up settings' }).click()
+      await waitVisible(page, page.getByRole('status').filter({ hasText: 'Follow-up settings saved.' }))
+      await assertNoOverflow(page, 'follow-up settings overflowed narrow viewport')
+
+      await page.goto(clientPath)
+      const link = page.getByRole('link', { name: 'Review and schedule follow-up' })
+      await waitVisible(page, link)
+      await link.focus()
+      await page.keyboard.press('Enter')
+      await wait(page, `location.pathname.endsWith('/follow-ups') && document.activeElement?.tagName === 'H1'`, 'follow-up review entry did not focus its heading')
+      await assertNoOverflow(page, 'follow-up selection overflowed narrow viewport')
+      const radio = page.locator('input[name="followup-event"]')
+      await waitVisible(page, radio)
+      await radio.check()
+      await page.getByRole('button', { name: 'Review follow-up' }).click()
+      await wait(page, `document.activeElement?.tagName === 'H1' && document.activeElement.textContent === 'Review follow-up'`, 'follow-up review heading did not focus')
+      const reviewText = await bodyText(page)
+      for (const expected of ['Follow Client', 'follow@example.com', 'Current permission', 'Permission recorded', 'Approved promotional email', '24 hours after attendance is recorded', 'Exact approved subject', 'Thank you, Follow Client', 'Exact approved message', 'We hope to see you again at Follow Session.', 'Provider acceptance does not confirm delivery', 'unsubscribe link in the URL fragment']) {
+        assert.ok(reviewText.includes(expected), `follow-up review missing ${expected}`)
+      }
+      await page.getByRole('button', { name: 'Confirm follow-up' }).click()
+      await waitVisible(page, page.locator('[role="alert"][tabindex="-1"]'))
+      assert.match(await page.locator('[role="alert"][tabindex="-1"]').innerText(), /Confirm the follow-up explicitly\./)
+      await page.getByRole('button', { name: 'Cancel' }).click()
+      await wait(page, `document.querySelector('input[name="followup-event"]')?.checked === true`, 'cancel review did not preserve the selected event')
+      await page.getByRole('button', { name: 'Review follow-up' }).click()
+      await wait(page, `document.activeElement?.textContent === 'Review follow-up'`, 'second review did not open')
+      await page.locator('#followup-confirm').check()
+      await page.getByRole('button', { name: 'Confirm follow-up' }).click()
+      await wait(page, `document.activeElement?.textContent === 'Follow-up scheduled' && document.body.innerText.includes('Pending — scheduled, not sent yet')`, 'scheduled follow-up state did not appear')
+      let saved = withDb(dbPath, db => ({
+        followUps: db.prepare(`SELECT status FROM client_follow_ups WHERE client_id = ?`).all(fixture.client),
+        dispatches: db.prepare(`SELECT status FROM client_email_dispatches WHERE client_id = ?`).all(fixture.client),
+        jobs: db.prepare(`SELECT COUNT(*) AS count FROM background_jobs WHERE kind = 'client-email-dispatch'`).get().count,
+      }))
+      assert.equal(saved.followUps.length, 1)
+      assert.equal(saved.followUps[0].status, 'pending')
+      assert.equal(saved.dispatches.length, 1)
+      assert.equal(saved.dispatches[0].status, 'queued')
+      assert.equal(saved.jobs, 1)
+      await page.getByRole('button', { name: 'Cancel follow-up' }).click()
+      await wait(page, `document.activeElement?.textContent === 'Confirm cancellation'`, 'cancel follow-up confirmation did not receive focus')
+      await page.getByRole('button', { name: 'Confirm cancellation' }).click()
+      await waitVisible(page, page.getByText('Current state: Canceled — not sent — An authorized staff member canceled this follow-up.'))
+      saved = withDb(dbPath, db => ({
+        followUps: db.prepare(`SELECT status FROM client_follow_ups WHERE client_id = ?`).all(fixture.client),
+        dispatches: db.prepare(`SELECT status FROM client_email_dispatches WHERE client_id = ?`).all(fixture.client),
+      }))
+      assert.equal(saved.followUps[0].status, 'canceled')
+      assert.equal(saved.dispatches[0].status, 'canceled')
+      await assertNoOverflow(page, 'scheduled and canceled follow-up overflowed narrow viewport')
+
+      withDb(dbPath, db => runSql(db, `UPDATE workspace_roles SET grants = ? WHERE workspace_id = ? AND id = 'browser-member'`, `[{"Permission":"workspace:read"},{"Permission":"clients:read"},{"Permission":"communication_preferences:read"},{"Permission":"client_followups:read"}]`, fixture.workspace))
+      await memberPage.goto(followPath)
+      await waitVisible(memberPage, memberPage.getByRole('heading', { name: 'Complimentary follow-up' }))
+      await waitVisible(memberPage, memberPage.getByText('Read-only access:'))
+      assert.equal(await memberPage.getByRole('button', { name: 'Review follow-up' }).isDisabled(), true, 'read-only member can review a follow-up')
+      assert.equal(await memberPage.getByRole('button', { name: 'Cancel follow-up' }).count(), 0, 'read-only member can cancel a follow-up')
+      await assertNoOverflow(memberPage, 'read-only follow-up overflowed narrow viewport')
+      withDb(dbPath, db => runSql(db, `UPDATE workspace_roles SET grants = ? WHERE workspace_id = ? AND id = 'browser-member'`, `[{"Permission":"workspace:read"},{"Permission":"clients:read"}]`, fixture.workspace))
+      await memberPage.goto(followPath)
+      await waitVisible(memberPage, memberPage.getByText('Follow-up unavailable'))
+      assert.ok(!(await bodyText(memberPage)).includes('Complimentary follow-up'), 'denied member saw follow-up details')
+    } finally {
+      await context.close()
+      await memberContext.close()
+    }
+  }, true)
+})
