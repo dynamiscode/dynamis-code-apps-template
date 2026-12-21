@@ -3644,6 +3644,176 @@
           "exportedAt": {
             "type": "string"
           },
+          "followUpSettings": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "body": {
+                  "type": "string"
+                },
+                "enabled": {
+                  "type": "boolean"
+                },
+                "revision": {
+                  "type": "integer"
+                },
+                "subject": {
+                  "type": "string"
+                },
+                "template": {
+                  "type": "string"
+                },
+                "updatedAt": {
+                  "type": "string"
+                },
+                "updatedBy": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                }
+              },
+              "required": [
+                "enabled",
+                "template",
+                "revision",
+                "subject",
+                "body",
+                "updatedAt"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "followUps": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "attemptCount": {
+                  "type": "integer"
+                },
+                "body": {
+                  "type": "string"
+                },
+                "bookingId": {
+                  "type": "string"
+                },
+                "canceledAt": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "channel": {
+                  "type": "string"
+                },
+                "clientId": {
+                  "type": "string"
+                },
+                "completedAt": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "createdAt": {
+                  "type": "string"
+                },
+                "dispatchId": {
+                  "type": "string"
+                },
+                "eventId": {
+                  "type": "string"
+                },
+                "eventLabel": {
+                  "type": "string"
+                },
+                "eventType": {
+                  "type": "string"
+                },
+                "firstAttemptAt": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "id": {
+                  "type": "string"
+                },
+                "lastAttemptAt": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "providerMessageId": {
+                  "type": "string"
+                },
+                "purpose": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "recipientAddress": {
+                  "type": "string"
+                },
+                "scheduledAt": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string"
+                },
+                "subject": {
+                  "type": "string"
+                },
+                "template": {
+                  "type": "string"
+                },
+                "templateRevision": {
+                  "type": "integer"
+                },
+                "updatedAt": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "clientId",
+                "eventType",
+                "eventId",
+                "bookingId",
+                "eventLabel",
+                "purpose",
+                "channel",
+                "template",
+                "templateRevision",
+                "recipientAddress",
+                "subject",
+                "body",
+                "scheduledAt",
+                "status",
+                "reason",
+                "attemptCount",
+                "providerMessageId",
+                "dispatchId",
+                "createdAt",
+                "updatedAt",
+                "firstAttemptAt",
+                "lastAttemptAt",
+                "completedAt",
+                "canceledAt"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
           "formatVersion": {
             "type": "string"
           },
