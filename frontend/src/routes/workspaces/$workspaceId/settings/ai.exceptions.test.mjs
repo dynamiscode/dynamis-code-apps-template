@@ -44,6 +44,8 @@ export const deleteAIModel = async () => ({ status: 500, result: null, problem: 
 export const loadAICatalog = async () => ({ status: 'error' })
 export const loadAIModels = async () => ({ status: 'error' })
 export const loadAIProviders = async () => ({ status: 'error' })
+export const loadAIPrivacyReviews = async () => ({ status: 'error' })
+export const saveAIPrivacyReview = async () => ({ status: 500, result: null, problem: null })
 export const saveAIProvider = async () => ({ status: 500, result: null, problem: null })
 export const saveAIModel = async () => ({ status: 500, result: null, problem: null })
 export const setAIModelDefault = async () => ({ status: 500, result: null, problem: null })

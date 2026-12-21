@@ -255,31 +255,14 @@ func (a *Activities) ExecuteRun(ctx context.Context, ref RunRef) (ActivityOutcom
 	}
 	stopHeartbeat, _ := runHeartbeatLoop(ctx, a.heartbeatEvery(), func() { recordActivityHeartbeat(ctx) })
 	defer stopHeartbeat()
-	config, err := a.Backend.ProviderConfig(ctx, ref, delegation)
+	conversation, err := a.Backend.RunContext(ctx, ref, delegation)
 	if err != nil {
 		code := ErrorCode(err)
 		a.settleModelCall(ctx, ref, delegation, modelRequestKey(ref.RunID, 1), "failed_no_charge", provider.Usage{}, nil, code)
 		if !authorityErrorCode(code) {
-			_ = a.Backend.Fail(context.WithoutCancel(ctx), ref, delegation, "provider_config_unavailable", false)
+			a.failRun(ctx, ref, delegation, "provider_config_unavailable", false)
 		}
 		return ActivityOutcome{Status: "failed", ErrorCode: code}, nil
-	}
-	firstRequestKey := config.RequestKey
-	if firstRequestKey == "" {
-		firstRequestKey = modelRequestKey(ref.RunID, 1)
-	}
-	requestSequence := 1
-	if parsedSequence, parseErr := requestSequenceFromKey(firstRequestKey); parseErr == nil {
-		requestSequence = parsedSequence
-	}
-	conversation, err := a.Backend.RunContext(ctx, ref, delegation)
-	if err != nil {
-		a.settleModelCall(ctx, ref, delegation, firstRequestKey, "failed_no_charge", provider.Usage{}, nil, ErrorCode(err))
-		if errors.Is(err, context.Canceled) || ctx.Err() != nil {
-			a.failRun(ctx, ref, delegation, "canceled", false)
-			return ActivityOutcome{Status: "stopped", ErrorCode: "canceled"}, nil
-		}
-		return ActivityOutcome{Status: "failed", ErrorCode: ErrorCode(err)}, nil
 	}
 	messages := make([]provider.Message, 0, len(conversation.Messages)+len(conversation.Guidance)+1)
 	if conversation.Policy != "" {
@@ -305,17 +288,72 @@ func (a *Activities) ExecuteRun(ctx context.Context, ref RunRef) (ActivityOutcom
 		}
 	}
 	conversationTools := conversation.Tools
-	request := provider.Request{
-		Provider: config.Provider, Model: config.Model, ReasoningLevel: config.ReasoningLevel,
-		Messages: messages, Tools: conversation.Tools, Credential: config.APIKey,
-		MaxOutputTokens: config.MaxOutputTokens,
-	}
-	applyProviderConfig(&request, config)
+	request := provider.Request{Messages: messages, Tools: conversationTools}
+	var config ProviderConfig
+	requestKey := ""
+	requestSequence := 1
 	var accumulated strings.Builder
-	requestKey := firstRequestKey
 	for round := 0; ; round++ {
+		if round == 0 {
+			current, checkErr := a.Backend.ProviderConfig(ctx, ref, delegation)
+			if checkErr != nil {
+				code := ErrorCode(checkErr)
+				a.settleModelCall(ctx, ref, delegation, modelRequestKey(ref.RunID, 1), "failed_no_charge", provider.Usage{}, nil, code)
+				if code == "ai-provider-privacy-review" || !authorityErrorCode(code) {
+					a.failRun(ctx, ref, delegation, code, false)
+				}
+				return ActivityOutcome{Status: "failed", ErrorCode: code}, nil
+			}
+			config = current
+			requestKey = config.RequestKey
+			if requestKey == "" {
+				requestKey = modelRequestKey(ref.RunID, 1)
+			}
+			if parsedSequence, parseErr := requestSequenceFromKey(requestKey); parseErr == nil {
+				requestSequence = parsedSequence
+			}
+			if conversation.Model != "" && config.Model != conversation.Model {
+				a.settleModelCall(ctx, ref, delegation, requestKey, "failed_no_charge", provider.Usage{}, nil, "provider_config_changed")
+				a.failRun(ctx, ref, delegation, "provider_config_changed", false)
+				return ActivityOutcome{Status: "failed", ErrorCode: "provider_config_changed"}, nil
+			}
+			if conversation.Provider != "" && config.Provider != conversation.Provider {
+				a.settleModelCall(ctx, ref, delegation, requestKey, "failed_no_charge", provider.Usage{}, nil, "provider_config_changed")
+				a.failRun(ctx, ref, delegation, "provider_config_changed", false)
+				return ActivityOutcome{Status: "failed", ErrorCode: "provider_config_changed"}, nil
+			}
+		} else {
+			nextConfig, nextKey, supported, reserveErr := a.reserveNextModelCall(ctx, ref, delegation, requestSequence+1, messages, request.Tools)
+			if reserveErr != nil {
+				code, ambiguous := classifyProviderFailure(reserveErr, ctx)
+				if ambiguous {
+					code = "budget_unavailable"
+				}
+				a.failRun(ctx, ref, delegation, code, false)
+				if authorityErrorCode(code) {
+					return ActivityOutcome{Status: "stopped", ErrorCode: code}, nil
+				}
+				return ActivityOutcome{Status: "failed", ErrorCode: code}, nil
+			}
+			if supported {
+				if conversation.Model != "" && nextConfig.Model != conversation.Model {
+					a.settleModelCall(ctx, ref, delegation, nextKey, "failed_no_charge", provider.Usage{}, nil, "provider_config_changed")
+					a.failRun(ctx, ref, delegation, "provider_config_changed", false)
+					return ActivityOutcome{Status: "failed", ErrorCode: "provider_config_changed"}, nil
+				}
+				if conversation.Provider != "" && nextConfig.Provider != conversation.Provider {
+					a.settleModelCall(ctx, ref, delegation, nextKey, "failed_no_charge", provider.Usage{}, nil, "provider_config_changed")
+					a.failRun(ctx, ref, delegation, "provider_config_changed", false)
+					return ActivityOutcome{Status: "failed", ErrorCode: "provider_config_changed"}, nil
+				}
+				config = nextConfig
+				requestKey = nextKey
+				requestSequence++
+			}
+		}
 		selectedProvider, providerErr := a.selectProvider(config.Provider)
 		if providerErr != nil {
+			a.settleModelCall(ctx, ref, delegation, requestKey, "failed_no_charge", provider.Usage{}, nil, "provider_unavailable")
 			a.failRun(ctx, ref, delegation, "provider_unavailable", false)
 			return ActivityOutcome{Status: "failed", ErrorCode: "provider_unavailable"}, nil
 		}
@@ -372,15 +410,13 @@ func (a *Activities) ExecuteRun(ctx context.Context, ref RunRef) (ActivityOutcom
 		if streamErr != nil {
 			code, ambiguous := classifyProviderFailure(streamErr, ctx)
 			outcome := "failed_no_charge"
-			if ambiguous {
+			if ambiguous || authorityErrorCode(code) {
 				outcome = "unknown"
 			}
 			a.settleModelCall(ctx, ref, delegation, requestKey, outcome, result.Usage, nil, code)
 			return a.handleRunError(ctx, ref, delegation, streamErr)
 		}
 		if result.StopReason != "" && result.StopReason != "completed" {
-			// The provider generated and may have billed tokens, but the answer is
-			// truncated: keep the usage settlement and never report completion.
 			code := "provider_response_incomplete"
 			if result.StopReason != "incomplete" {
 				code = "provider_response_failed"
@@ -412,8 +448,6 @@ func (a *Activities) ExecuteRun(ctx context.Context, ref RunRef) (ActivityOutcom
 				return ActivityOutcome{Status: "failed", ErrorCode: code}, nil
 			}
 			if state.Status == "awaiting_approval" {
-				// Durable human approval pauses the run; no further model
-				// generation happens until the exact proposal is decided.
 				a.saveReasoningState(ctx, ref, delegation, providerStateMessages)
 				a.Delegations.Delete(ref.RunID)
 				return ActivityOutcome{Status: "awaiting_approval", ErrorCode: "approval_pending"}, nil
@@ -430,26 +464,19 @@ func (a *Activities) ExecuteRun(ctx context.Context, ref RunRef) (ActivityOutcom
 			return ActivityOutcome{Status: "failed", ErrorCode: "tool_round_limit"}, nil
 		}
 		request.Messages = messages
-		nextConfig, nextKey, supported, reserveErr := a.reserveNextModelCall(ctx, ref, delegation, requestSequence+1, messages, request.Tools)
-		if reserveErr != nil {
-			code, ambiguous := classifyProviderFailure(reserveErr, ctx)
-			if ambiguous {
-				code = "budget_unavailable"
-			}
-			a.failRun(ctx, ref, delegation, code, false)
-			return ActivityOutcome{Status: "failed", ErrorCode: code}, nil
-		}
-		if supported {
-			config = nextConfig
-			requestKey = nextKey
-			requestSequence++
-			applyProviderConfig(&request, config)
-		}
 	}
 	completeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
 	if err := a.Backend.Complete(completeCtx, ref, delegation, accumulated.String()); err != nil {
-		return ActivityOutcome{Status: "failed", ErrorCode: ErrorCode(err)}, nil
+		code := ErrorCode(err)
+		if errors.Is(err, context.Canceled) || ctx.Err() != nil {
+			return ActivityOutcome{Status: "stopped", ErrorCode: "canceled"}, nil
+		}
+		if authorityErrorCode(code) {
+			return ActivityOutcome{Status: "stopped", ErrorCode: code}, nil
+		}
+		a.failRun(ctx, ref, delegation, code, false)
+		return ActivityOutcome{Status: "failed", ErrorCode: code}, nil
 	}
 	a.Delegations.Delete(ref.RunID)
 	return ActivityOutcome{Status: "completed"}, nil
@@ -557,7 +584,7 @@ func authorityErrorCode(code string) bool {
 	switch code {
 	case "delegation-expired", "delegation-invalid", "authority-revoked", "run-not-active",
 		"assistant-activation-blocked", "assistant-unavailable", "session-invalid",
-		"worker-authentication-required":
+		"worker-authentication-required", "ai-provider-privacy-review", "provider_privacy_review_required":
 		return true
 	}
 	return false

@@ -236,6 +236,25 @@ func (s *Service) effectiveUserSelectionTx(ctx context.Context, queryer interfac
 	return defaultModel, defaultReasoning, ModelStateAvailable, nil
 }
 
+func modelProvider(policy workspaceai.Policy, option workspaceai.ModelOption) string {
+	provider := option.Provider
+	if provider == "" {
+		provider = policy.Provider
+	}
+	if provider == "" {
+		provider = workspaceai.ProviderOpenAI
+	}
+	return provider
+}
+
+func (s *Service) requireModelPrivacyTx(ctx context.Context, tx *sql.Tx, workspaceID identity.WorkspaceID, policy workspaceai.Policy, model string) error {
+	option, ok := policy.ModelOption(model)
+	if !ok {
+		return ErrModelUnavailable
+	}
+	return s.settings.RequireProviderPrivacyTx(ctx, tx, workspaceID, modelProvider(policy, option), model)
+}
+
 // resolveRunSelection validates an explicit choice or the member's saved/default
 // selection. It never substitutes a different model for an unavailable one.
 func (s *Service) resolveRunSelectionTx(ctx context.Context, tx *sql.Tx, workspaceID identity.WorkspaceID, userID identity.UserID, policy workspaceai.Policy, explicitModel, explicitReasoning string) (string, string, error) {
@@ -248,6 +267,9 @@ func (s *Service) resolveRunSelectionTx(ctx context.Context, tx *sql.Tx, workspa
 		if !policy.Allows(explicitModel, explicitReasoning) {
 			return "", "", ErrModelUnavailable
 		}
+		if err := s.requireModelPrivacyTx(ctx, tx, workspaceID, policy, explicitModel); err != nil {
+			return "", "", err
+		}
 		return explicitModel, explicitReasoning, nil
 	}
 	model, reasoning, _, err := s.effectiveUserSelectionTx(ctx, tx, workspaceID, userID, policy)
@@ -255,6 +277,9 @@ func (s *Service) resolveRunSelectionTx(ctx context.Context, tx *sql.Tx, workspa
 		if errors.Is(err, ErrModelSelectionRequired) {
 			return "", "", ErrModelSelectionRequired
 		}
+		return "", "", err
+	}
+	if err := s.requireModelPrivacyTx(ctx, tx, workspaceID, policy, model); err != nil {
 		return "", "", err
 	}
 	return model, reasoning, nil
@@ -275,6 +300,13 @@ func (s *Service) preferencesView(ctx context.Context, queryer interface {
 	}
 	if policy.Configured {
 		prefs.Models = append([]workspaceai.ModelOption{}, policy.Models...)
+		for i := range prefs.Models {
+			status, statusErr := s.settings.ProviderPrivacyStatus(ctx, workspaceID, modelProvider(policy, prefs.Models[i]), prefs.Models[i].Model)
+			if statusErr != nil {
+				return Preferences{}, statusErr
+			}
+			prefs.Models[i].PrivacyStatus = status
+		}
 		prefs.DefaultModel = policy.DefaultModel
 		prefs.DefaultReasoningLevel = policy.DefaultReasoning(policy.DefaultModel)
 	}
@@ -360,6 +392,9 @@ func (s *Service) SavePreferences(ctx context.Context, actor identity.Principal,
 	if !policy.Allows(model, reasoning) {
 		return Preferences{}, ErrModelUnavailable
 	}
+	if err := s.requireModelPrivacyTx(ctx, tx, workspaceID, policy, model); err != nil {
+		return Preferences{}, err
+	}
 	if _, err := s.exec(ctx, tx, `
 		INSERT INTO ai_user_preferences (workspace_id, user_id, default_model, reasoning_level, updated_at)
 		VALUES (?, ?, ?, ?, ?)
@@ -428,6 +463,9 @@ func (s *Service) SetConversationSelection(ctx context.Context, actor identity.P
 	}
 	if !policy.Allows(model, reasoning) {
 		return ConversationView{}, ErrModelUnavailable
+	}
+	if err := s.requireModelPrivacyTx(ctx, tx, workspaceID, policy, model); err != nil {
+		return ConversationView{}, err
 	}
 	if err := s.requireOwnConversationTx(ctx, tx, workspaceID, conversationKey, actor.UserID); err != nil {
 		return ConversationView{}, err
@@ -635,6 +673,9 @@ func (s *Service) RecordPendingApproval(ctx context.Context, actor identity.Prin
 	if !policy.Allows(run.ProviderModel, run.ProviderReasoning) {
 		return ActionApproval{}, ErrModelUnavailable
 	}
+	if err := s.settings.RequireProviderPrivacyTx(ctx, tx, workspaceID, runProvider(policy, run), run.ProviderModel); err != nil {
+		return ActionApproval{}, err
+	}
 	now := s.now().UTC()
 	var id int64
 	if err := s.queryRow(ctx, tx, `
@@ -710,6 +751,9 @@ func (s *Service) DecideActionApproval(ctx context.Context, actor identity.Princ
 	}
 	if !policy.Allows(run.ProviderModel, run.ProviderReasoning) {
 		return ActionApproval{}, ErrModelUnavailable
+	}
+	if err := s.settings.RequireProviderPrivacyTx(ctx, tx, workspaceID, runProvider(policy, run), run.ProviderModel); err != nil {
+		return ActionApproval{}, err
 	}
 	state := ApprovalStateRejected
 	if approve {
@@ -1115,6 +1159,68 @@ func (s *Service) currentMemberRoleTx(ctx context.Context, tx *sql.Tx, workspace
 	return identity.Role(role), nil
 }
 
+// ReconcileProviderPrivacyTx stops matching active runs in the same
+// transaction that invalidates their provider review. Already-started provider
+// work is reported as outcome unknown; it is never presented as recalled.
+func (s *Service) ReconcileProviderPrivacyTx(ctx context.Context, tx *sql.Tx, workspaceID identity.WorkspaceID, provider, model string, now time.Time) ([]int64, error) {
+	policy, err := s.settings.PolicyForTx(ctx, tx, workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := tx.QueryContext(ctx, s.bind(`
+		SELECT r.id, r.conversation_id, r.author_user_id, r.assistant_message_id, r.provider, r.provider_model
+		FROM ai_runs r
+		WHERE r.workspace_id = ? AND r.status IN (?, ?, ?, ?)
+	`), workspaceID, RunStatusConnecting, RunStatusGenerating, RunStatusReconnecting, RunStatusAwaitingApproval)
+	if err != nil {
+		return nil, err
+	}
+	type privacyRun struct {
+		id, conversationID, authorID, assistantMessageID int64
+		provider, model                                  string
+	}
+	active := make([]privacyRun, 0)
+	for rows.Next() {
+		var run privacyRun
+		if err := rows.Scan(&run.id, &run.conversationID, &run.authorID, &run.assistantMessageID, &run.provider, &run.model); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		active = append(active, run)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	cancelIDs := make([]int64, 0)
+	for _, run := range active {
+		runPolicyProvider := providerForRun(policy, run.provider, run.model)
+		if provider != "" && runPolicyProvider != provider {
+			continue
+		}
+		if model != "" && run.model != model {
+			continue
+		}
+		if err := s.stopRunForPolicyTx(ctx, tx, workspaceID, run.conversationID, run.id, identity.UserID(run.authorID), run.assistantMessageID, PolicyReasonPrivacyReview, now); err != nil {
+			return nil, err
+		}
+		cancelIDs = append(cancelIDs, run.id)
+	}
+	return cancelIDs, nil
+}
+
+func providerForRun(policy workspaceai.Policy, provider, model string) string {
+	if provider != "" {
+		return provider
+	}
+	if option, ok := policy.ModelOption(model); ok {
+		return modelProvider(policy, option)
+	}
+	return modelProvider(policy, workspaceai.ModelOption{})
+}
+
 func (s *Service) stopRunForPolicyTx(ctx context.Context, tx *sql.Tx, workspaceID identity.WorkspaceID, conversationKey, runKey int64, authorID identity.UserID, assistantMessageID int64, reason string, now time.Time) error {
 	result, err := s.exec(ctx, tx, `
 		UPDATE ai_runs SET status = ?, error_code = ?, provider_state = '', provider_state_key_version = 0, finished_at = ?, updated_at = ?
@@ -1126,6 +1232,11 @@ func (s *Service) stopRunForPolicyTx(ctx context.Context, tx *sql.Tx, workspaceI
 	}
 	if changed, _ := result.RowsAffected(); changed != 1 {
 		return nil
+	}
+	if reason == PolicyReasonPrivacyReview {
+		if _, err := s.exec(ctx, tx, `UPDATE ai_runs SET outcome_state = ?, updated_at = ? WHERE id = ?`, OutcomeUnknown, stamp(now), runKey); err != nil {
+			return err
+		}
 	}
 	if _, err := s.exec(ctx, tx, `UPDATE ai_messages SET status = ?, updated_at = ? WHERE id = ?`, "stopped", stamp(now), assistantMessageID); err != nil {
 		return err

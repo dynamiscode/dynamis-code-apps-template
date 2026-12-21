@@ -14,6 +14,11 @@ import (
 	"example.com/dynamis-code/apps-template/internal/workspaceai"
 )
 
+type queryer interface {
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}
+
 type delegationRow struct {
 	ID             int64
 	WorkspaceID    identity.WorkspaceID
@@ -63,6 +68,16 @@ func DefaultAllowedOperations() []string {
 }
 
 func defaultAllowedOperations() []string { return DefaultAllowedOperations() }
+
+func runProvider(policy workspaceai.Policy, run runRow) string {
+	if run.Provider != "" {
+		return run.Provider
+	}
+	if option, ok := policy.ModelOption(run.ProviderModel); ok {
+		return modelProvider(policy, option)
+	}
+	return modelProvider(policy, workspaceai.ModelOption{})
+}
 
 func containsOperation(allowed []string, operation string) bool {
 	for _, item := range allowed {
@@ -260,11 +275,11 @@ func (s *Service) precheckDelegation(ctx context.Context, req DelegationRequest)
 	var run runRow
 	err = s.queryRow(ctx, s.db, `
 		SELECT id, workspace_id, conversation_id, author_user_id, session_id, assistant_message_id,
-			status, error_code, provider_model, provider_reasoning, start_intent_id, outcome_state, budget_state, reserved_budget_cents, mode
+			status, error_code, provider, provider_model, provider_reasoning, start_intent_id, outcome_state, budget_state, reserved_budget_cents, mode
 		FROM ai_runs WHERE id = ? AND workspace_id = ? AND conversation_id = ?
 	`, req.RunID, req.WorkspaceID, req.ConversationID).Scan(
 		&run.ID, &run.WorkspaceID, &run.ConversationID, &run.AuthorUserID, &run.SessionID,
-		&run.AssistantMessageID, &run.Status, &run.ErrorCode, &run.ProviderModel, &run.ProviderReasoning, &run.StartIntentID,
+		&run.AssistantMessageID, &run.Status, &run.ErrorCode, &run.Provider, &run.ProviderModel, &run.ProviderReasoning, &run.StartIntentID,
 		&run.OutcomeState, &run.BudgetState, &run.ReservedBudget, &run.Mode,
 	)
 	if err != nil || run.AuthorUserID != row.UserID {
@@ -405,6 +420,9 @@ func (s *Service) verifyDelegationTx(ctx context.Context, tx *sql.Tx, req Delega
 	}
 	if run.ProviderModel == "" || !policy.Allows(run.ProviderModel, run.ProviderReasoning) {
 		return delegationRow{}, runRow{}, ErrProviderModelChanged
+	}
+	if err := s.settings.RequireProviderPrivacyTx(ctx, tx, row.WorkspaceID, runProvider(policy, run), run.ProviderModel); err != nil {
+		return delegationRow{}, runRow{}, err
 	}
 	if run.Mode != ModeRequireApproval && run.Mode != ModeAuto && run.Mode != ModeUnrestricted {
 		return delegationRow{}, runRow{}, ErrModeNotGranted
@@ -632,10 +650,10 @@ func (s *Service) WorkerRunContext(ctx context.Context, req DelegationRequest) (
 	if err != nil {
 		return WorkerRunContext{}, err
 	}
-	var model, reasoning, runMode, mode string
+	var provider, model, reasoning, runMode, mode string
 	var providerState string
 	var providerStateKeyVersion int
-	if err := s.queryRow(ctx, s.db, `SELECT provider_model, provider_reasoning, mode, provider_state, provider_state_key_version FROM ai_runs WHERE id = ?`, req.RunID).Scan(&model, &reasoning, &runMode, &providerState, &providerStateKeyVersion); err != nil {
+	if err := s.queryRow(ctx, s.db, `SELECT provider, provider_model, provider_reasoning, mode, provider_state, provider_state_key_version FROM ai_runs WHERE id = ?`, req.RunID).Scan(&provider, &model, &reasoning, &runMode, &providerState, &providerStateKeyVersion); err != nil {
 		return WorkerRunContext{}, err
 	}
 	var providerStateJSON json.RawMessage
@@ -756,61 +774,88 @@ func (s *Service) WorkerRunContext(ctx context.Context, req DelegationRequest) (
 	}
 	return WorkerRunContext{
 		WorkspaceID: int64(req.WorkspaceID), ConversationID: ConversationIDString(req.ConversationID),
-		RunID: RunIDString(req.RunID), Model: model, ReasoningLevel: reasoning, Messages: messages, Mode: mode,
+		RunID: RunIDString(req.RunID), Provider: provider, Model: model, ReasoningLevel: reasoning, Messages: messages, Mode: mode,
 		Policy: AssistantPolicy, Guidance: guidance, Tools: toolDefs,
 		References: workerReferences, ProviderState: providerStateJSON,
 	}, nil
 }
 
-func (s *Service) applyPinnedTraits(ctx context.Context, workspaceID identity.WorkspaceID, runID int64, runtime workspaceai.Runtime) workspaceai.Runtime {
+func (s *Service) applyPinnedTraits(ctx context.Context, queryer queryer, workspaceID identity.WorkspaceID, runID int64, runtime workspaceai.Runtime) (workspaceai.Runtime, error) {
 	var snapshotID sql.NullInt64
 	var provider string
-	if err := s.queryRow(ctx, s.db, `SELECT catalog_snapshot_id, provider FROM ai_runs WHERE id = ? AND workspace_id = ?`, runID, workspaceID).Scan(&snapshotID, &provider); err != nil || !snapshotID.Valid {
-		return runtime
+	if err := s.queryRow(ctx, queryer, `SELECT catalog_snapshot_id, provider FROM ai_runs WHERE id = ? AND workspace_id = ?`, runID, workspaceID).Scan(&snapshotID, &provider); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return runtime, ErrRunNotFound
+		}
+		return runtime, err
+	}
+	if !snapshotID.Valid {
+		return runtime, nil
+	}
+	if provider != "" && provider != runtime.Provider {
+		return runtime, workspaceai.ErrProviderPrivacyReview
 	}
 	var tools, vision, streaming, structured int
-	if err := s.queryRow(ctx, s.db, `
+	if err := s.queryRow(ctx, queryer, `
 		SELECT tools, vision, streaming, structured_output FROM ai_catalog_models
 		WHERE snapshot_id = ? AND provider = ? AND model = ?
 	`, snapshotID.Int64, provider, runtime.Model).Scan(&tools, &vision, &streaming, &structured); err != nil {
-		return runtime
+		if errors.Is(err, sql.ErrNoRows) {
+			return runtime, nil
+		}
+		return runtime, err
 	}
 	runtime.TraitsKnown = true
 	runtime.Tools = tools != 0
 	runtime.Vision = vision != 0
 	runtime.Streaming = streaming != 0
 	runtime.StructuredOutput = structured != 0
-	if provider != "" {
-		runtime.Provider = provider
-	}
-	return runtime
+	return runtime, nil
 }
 
 func (s *Service) WorkerProviderConfig(ctx context.Context, req DelegationRequest) (WorkerProviderConfig, error) {
 	req.Operation = OperationProviderCredential
-	if _, err := s.precheckDelegation(ctx, req); err != nil {
+	verified, err := s.precheckDelegation(ctx, req)
+	if err != nil {
 		return WorkerProviderConfig{}, err
 	}
-	var model, reasoning string
-	if err := s.queryRow(ctx, s.db, `SELECT provider_model, provider_reasoning FROM ai_runs WHERE id = ? AND workspace_id = ? AND conversation_id = ?`,
-		req.RunID, req.WorkspaceID, req.ConversationID).Scan(&model, &reasoning); err != nil {
+	now := s.now().UTC()
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
+	if err != nil {
 		return WorkerProviderConfig{}, err
 	}
-	reservation, found, err := s.settings.LatestHeldReservationForRun(ctx, req.WorkspaceID, req.RunID)
+	defer tx.Rollback()
+	_, run, err := s.verifyDelegationTx(ctx, tx, req, verified.principal.Role, now)
+	if err != nil {
+		tx.Rollback()
+		s.pauseIfAuthorityError(ctx, req, err)
+		return WorkerProviderConfig{}, err
+	}
+	reservation, found, err := s.settings.LatestHeldReservationForRunTx(ctx, tx, req.WorkspaceID, req.RunID)
 	if err != nil {
 		return WorkerProviderConfig{}, err
 	}
 	if !found || reservation.RunID != req.RunID || reservation.Status != workspaceai.BudgetStatusHeld {
 		return WorkerProviderConfig{}, &workspaceai.BudgetError{Code: "budget_unavailable", Scope: workspaceai.BudgetScopeWorkspace}
 	}
-	runtime, err := s.settings.RuntimeFor(ctx, req.WorkspaceID, model, reasoning)
+	runtime, err := s.settings.AuthorizeProviderDispatchTx(ctx, tx, req.WorkspaceID, run.Provider, run.ProviderModel, run.ProviderReasoning, now)
 	if err != nil {
 		return WorkerProviderConfig{}, mapRuntimeError(err)
 	}
-	runtime = s.applyPinnedTraits(ctx, req.WorkspaceID, req.RunID, runtime)
+	pinned, err := s.applyPinnedTraits(ctx, tx, req.WorkspaceID, req.RunID, runtime)
+	if err != nil {
+		return WorkerProviderConfig{}, err
+	}
+	if pinned.Tools != runtime.Tools || pinned.Vision != runtime.Vision || pinned.Streaming != runtime.Streaming || pinned.StructuredOutput != runtime.StructuredOutput {
+		return WorkerProviderConfig{}, workspaceai.ErrProviderPrivacyReview
+	}
+	runtime = pinned
 	maxOutput := reservation.MaxOutputTokens
 	if maxOutput <= 0 || maxOutput > workspaceai.DefaultMaxOutputTokens {
 		return WorkerProviderConfig{}, &workspaceai.BudgetError{Code: "budget_output_bound_unknown", Scope: workspaceai.BudgetScopeWorkspace}
+	}
+	if err := tx.Commit(); err != nil {
+		return WorkerProviderConfig{}, err
 	}
 	return WorkerProviderConfig{
 		Provider: runtime.Provider, Model: runtime.Model, ReasoningLevel: runtime.ReasoningLevel,
@@ -1073,6 +1118,8 @@ func (s *Service) pauseIfAuthorityError(ctx context.Context, req DelegationReque
 		s.pauseAuthority(ctx, req.WorkspaceID, req.ConversationID, req.RunID, PolicyReasonAccessRevoked)
 	case errors.Is(err, ErrProviderModelChanged), errors.Is(err, ErrModelUnavailable):
 		s.pauseAuthority(ctx, req.WorkspaceID, req.ConversationID, req.RunID, PolicyReasonModelChanged)
+	case errors.Is(err, workspaceai.ErrProviderPrivacyReview):
+		s.pauseAuthority(ctx, req.WorkspaceID, req.ConversationID, req.RunID, PolicyReasonPrivacyReview)
 	case errors.Is(err, ErrModeNotGranted):
 		s.pauseAuthority(ctx, req.WorkspaceID, req.ConversationID, req.RunID, PolicyReasonAutoRevoked)
 	}
@@ -1092,8 +1139,8 @@ func (s *Service) pauseAuthority(ctx context.Context, workspaceID identity.Works
 	if err != nil || !activeRunStatuses[status] {
 		return
 	}
-	if _, err := s.exec(ctx, tx, `UPDATE ai_runs SET status = ?, error_code = ?, finished_at = ?, updated_at = ? WHERE id = ?`,
-		RunStatusStopped, reason, stamp(now), stamp(now), runKey); err != nil {
+	if _, err := s.exec(ctx, tx, `UPDATE ai_runs SET status = ?, error_code = ?, outcome_state = CASE WHEN ? = ? THEN ? ELSE outcome_state END, finished_at = ?, updated_at = ? WHERE id = ?`,
+		RunStatusStopped, reason, reason, PolicyReasonPrivacyReview, OutcomeUnknown, stamp(now), stamp(now), runKey); err != nil {
 		return
 	}
 	if _, err := s.exec(ctx, tx, `UPDATE ai_messages SET status = ?, updated_at = ? WHERE id = ?`, "stopped", stamp(now), assistantMessageID); err != nil {
