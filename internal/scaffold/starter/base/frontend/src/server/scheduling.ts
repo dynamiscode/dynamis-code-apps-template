@@ -1,4 +1,5 @@
 import { createServerFn } from '@tanstack/react-start'
+import { sessionMiddleware } from './middleware'
 import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
 import type {
   BookSchedulingRequest,

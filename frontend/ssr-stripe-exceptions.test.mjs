@@ -9,9 +9,9 @@ after(teardownHarness)
 async function hydrated(page) {
   await page.waitForLoadState('load')
   await page.waitForFunction(() => {
-    const element = document.querySelector('main, form, button, a')
-    if (!element) return true
-    return Object.keys(element).some((key) => key.startsWith('__reactFiber') || key.startsWith('__reactProps'))
+    const elements = [...document.querySelectorAll('main, form, button, input, select')]
+    if (elements.length === 0) return true
+    return elements.every((element) => Object.keys(element).some((key) => key.startsWith('__reactFiber') || key.startsWith('__reactProps')))
   }, null, { timeout: 30000 })
 }
 
@@ -108,7 +108,10 @@ for (const app of ['root', 'generated-finance']) test(`mobile exception defer an
       await page.locator('li').filter({ hasText: 'pi_pending' }).getByRole('link', { name: 'Match to a receivable' }).click()
       await hydrated(page)
       await page.locator('#match-receivable').selectOption(String(receivable))
+      await wait(page, `document.querySelector('#match-receivable')?.value === ${JSON.stringify('52')} || document.querySelector('#match-receivable')?.value === ${JSON.stringify(String(receivable))}`, 'receivable selection did not register')
+      assert.equal(await page.locator('#match-receivable').inputValue(), String(receivable), 'receivable selection not retained before pagination')
       await page.locator('#match-amount').fill('0')
+      assert.equal(await page.locator('#match-receivable').inputValue(), String(receivable), 'receivable selection lost after amount edit')
       await page.locator('#match-date').fill('2021-01-01')
       await page.locator('#match-reason').fill('Historical')
       const operationKey = await page.locator('input[name="operationKey"]').inputValue()

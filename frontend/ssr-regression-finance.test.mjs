@@ -54,14 +54,12 @@ function setGrants(dbPath, workspace, grants) {
 }
 
 async function hydrated(page) {
-  await action(page, 'wait for page hydration', async () => {
-    await page.waitForLoadState('load')
-    await page.waitForFunction(() => {
-      const element = document.querySelector('main, form, button, a')
-      if (!element) return true
-      return Object.keys(element).some((key) => key.startsWith('__reactFiber') || key.startsWith('__reactProps'))
-    }, null, { timeout: 30000 })
-  })
+  await page.waitForLoadState('load')
+  await page.waitForFunction(() => {
+    const elements = [...document.querySelectorAll('main, form, button, input, select')]
+    if (elements.length === 0) return true
+    return elements.every((element) => Object.keys(element).some((key) => key.startsWith('__reactFiber') || key.startsWith('__reactProps')))
+  }, null, { timeout: 30000 })
 }
 
 async function createAccount(page, origin, workspace, { name, amount, date, reference = 'Opening evidence' }) {

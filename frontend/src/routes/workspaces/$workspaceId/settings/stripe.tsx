@@ -399,7 +399,7 @@ function StripeSettingsPage() {
     </section>}
     {selected && !selected.alreadyLinked && selected.amountMinor !== null && selected.objectType === 'payment_intent' && selected.providerStatus === 'succeeded' && canRead && canReconcile && csrf && (
       result.receivables
-        ? <MatchPanel key={`${selected.id}-${result.operationKey}`} selected={selected} initialReceivables={result.receivables} operationKey={result.operationKey} csrf={csrf} page={result.data.page} workspaceId={workspaceId} onDone={finishMatch} />
+        ? <MatchPanel key={selected.id} selected={selected} initialReceivables={result.receivables} operationKey={result.operationKey} csrf={csrf} page={result.data.page} workspaceId={workspaceId} onDone={finishMatch} />
         : <section id="match-review" aria-labelledby="match-title" className="space-y-4 border-t pt-6">
           <h2 id="match-title" className="text-xl font-semibold">{t('Match received payment', 'Vincular pago recibido')}</h2>
           <p className="break-all">{selected.objectType}: {selected.objectId} · {selected.amountMinor ?? t('Unknown', 'Desconocido')} {selected.currency}</p>
