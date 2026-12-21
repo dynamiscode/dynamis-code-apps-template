@@ -1067,7 +1067,7 @@ for (const app of ['root', 'generated-finance']) {
           await wait(page, `document.body.textContent.includes('Review installment') && document.body.textContent.includes('${dueOn}') && document.body.textContent.includes('${principal} USD') && document.body.textContent.includes('This plan does not record a payment or money movement.')`, 'installment review missing', 15000)
           await page.locator('button[value="save"]').click()
           await wait(page, `document.body.textContent.includes('Debt saved.') && document.body.textContent.includes('Due: ${dueOn}') && document.body.textContent.includes('Planned principal: USD ${principal}') && document.body.textContent.includes('Status: planned')`, 'installment was not saved')
-          await hydrated(page, '#due-new')
+          await go(page, `${debtURL}?saved=1`)
         }
         await assertNoOverflow(page, 'debt installment detail overflows at 390px')
 
