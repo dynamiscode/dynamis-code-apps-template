@@ -413,15 +413,12 @@ function RoleDetailPage() {
       ) : null}
 
       <form
-        method="post"
-        action={`${base}/settings/roles/${encodeURIComponent(roleId)}/form`}
         aria-busy={busy}
         onSubmit={(event) => {
           event.preventDefault()
           void runPreview(isCreate ? 'create' : 'update', '', 1)
         }}
       >
-        <input type="hidden" name="csrf" value={csrfToken} />
         <input type="hidden" name="kind" value={isCreate ? 'create' : 'update'} />
         <input type="hidden" name="expectedVersion" value={isCreate ? 0 : version} />
         <div className={cardClass}>
@@ -619,9 +616,8 @@ function RoleDetailPage() {
       </form>
 
       {!isCreate && context.canDelete ? (
-        <form method="post" action={`${base}/settings/roles/${encodeURIComponent(roleId)}/form`} aria-labelledby="role-delete-title" className={cardClass} onSubmit={(event) => { event.preventDefault(); void runPreview('delete', '', 1) }}>
+        <form aria-labelledby="role-delete-title" className={cardClass} onSubmit={(event) => { event.preventDefault(); void runPreview('delete', '', 1) }}>
           <div className="flex flex-col gap-4 p-6 sm:p-8">
-            <input type="hidden" name="csrf" value={csrfToken} />
             <input type="hidden" name="kind" value="delete" />
             <input type="hidden" name="expectedVersion" value={version} />
             <h2 id="role-delete-title" className="text-xl font-bold">{labels.deletePreview}</h2>

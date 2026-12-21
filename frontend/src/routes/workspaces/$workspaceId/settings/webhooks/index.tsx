@@ -10,8 +10,8 @@ import { Link, createFileRoute } from '@tanstack/react-router'
 import { RoutePending, InvalidIdScreen } from '../../../../../lib/route-boundaries'
 import { parseRouteId } from '../../../../../lib/route-id'
 import { goToLogin, throwSignedOut } from '../../../../../lib/auth-redirects'
-import { createLabels, withCommonLabels, formatTime, useLocale, useLabels } from '../../../../../lib/locale'
-import { applyProblem, CsrfHidden, FIELD_CLASS } from '../../../../../lib/app-form'
+import { withCommonLabels, formatTime, useLocale, useLabels } from '../../../../../lib/locale'
+import { applyProblem, FIELD_CLASS } from '../../../../../lib/app-form'
 import {
   createWorkspaceWebhook,
   deleteWorkspaceWebhook,
@@ -21,7 +21,6 @@ import {
 import {headingSectionClass, MUTED_TEXT, pageStackClass} from '../../../../../lib/table-classes'
 import { PageHeader } from '../../../../../components/PageHeader'
 import { panelVariants } from '../../../../../components/ui/panel'
-import { handleWebhookForm } from '../../../../../server/webhooks-form'
 import type { WorkspaceWebhookItem } from '../../../../../server/private-ui-types'
 
 
@@ -98,7 +97,6 @@ const LABELS = withCommonLabels({
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/webhooks/')({
   head: () => ({ meta: [{ title: 'Webhooks' }] }),
-  server: { handlers: { POST: ({ request, params }) => handleWebhookForm(request, params.workspaceId) } },
   loader: async ({ params, context }) => {
     const workspaceId = parseRouteId(params.workspaceId)
     const returnTo = `/workspaces/${encodeURIComponent(params.workspaceId)}/settings/webhooks`
@@ -173,7 +171,7 @@ function WorkspaceWebhooksContent({ routeWorkspaceId }: { routeWorkspaceId: numb
     defaultValues: { name: '', url: '', tokenId: '', events: [] as string[] },
     validators: {
       // No peek endpoint in this slice: the mutation itself is the async submit check.
-      // A thrown call degrades to a generic submit failure (no retry); native no-JS submit still validates server-side.
+      // A thrown call degrades to a generic submit failure (no retry); server-side validation remains authoritative.
       onSubmitAsync: async ({ value }) => {
         createOutcomeRef.current = null
         setError(null); setFields({}); setSecret(''); setCopied(false)
@@ -376,9 +374,7 @@ function WorkspaceWebhooksContent({ routeWorkspaceId }: { routeWorkspaceId: numb
         <section aria-labelledby="webhook-create-title" className={panelVariants({ className: 'p-0' })}>
           <div className="flex flex-col gap-2 p-6 sm:p-8">
             <h2 id="webhook-create-title" className={headingSectionClass}>{labels.newWebhook}</h2>
-            <form method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/settings/webhooks/`} className="mt-4 flex flex-col gap-4" noValidate aria-busy={creating} onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}>
-              <CsrfHidden token={csrf} />
-              <input type="hidden" name="action" value="create" />
+            <form className="mt-4 flex flex-col gap-4" noValidate aria-busy={creating} onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}>
               <form.Field name="name">
                 {(field) => {
                   const fieldError = (typeof field.state.meta.errors[0] === 'string' ? field.state.meta.errors[0] : undefined) ?? fields.name

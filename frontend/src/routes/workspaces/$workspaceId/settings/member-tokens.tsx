@@ -2,13 +2,12 @@ import { Combobox } from '../../../../components/ui/combobox'
 import { Alert } from '../../../../components/ui/alert'
 import { Badge } from '../../../../components/ui/badge'
 import { Button } from '../../../../components/ui/button'
-import { Input } from '../../../../components/ui/input'
 import { NumberInput } from '../../../../components/ui/number-input'
-import { ComboboxField, NumberField, DateField, CsrfHidden, showProblem, submitMutation, useAppForm, FIELD_CLASS } from '../../../../lib/app-form'
+import { ComboboxField, NumberField, DateField, showProblem, submitMutation, useAppForm, FIELD_CLASS } from '../../../../lib/app-form'
 import { useRef, useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { RoutePending, InvalidIdScreen } from '../../../../lib/route-boundaries'
-import { createLabels, withCommonLabels, useLabels } from '../../../../lib/locale'
+import { withCommonLabels, useLabels } from '../../../../lib/locale'
 import { useSuspenseQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import {
   createWorkspaceMemberToken,
@@ -21,7 +20,6 @@ import {headingPageClass, headingSectionClass, textLinkClass, MUTED_TEXT, pageSt
 import { PageHeader } from '../../../../components/PageHeader'
 import { panelVariants } from '../../../../components/ui/panel'
 import { EmptyState } from '../../../../lib/empty-state'
-import { handleWorkspaceTokenForm } from '../../../../server/workspace-token-form'
 import { z } from 'zod'
 
 
@@ -111,7 +109,6 @@ type MemberTokenAction = 'create' | 'update' | 'revoke'
 
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/member-tokens')({
-  server: { handlers: { POST: ({ request, params }) => handleWorkspaceTokenForm(request, Number(params.workspaceId), 'member-tokens') } },
   validateSearch: memberTokensSearchSchema,
   loaderDeps: ({ search }: { search: MemberTokensSearch }) => search,
   loader: async ({ params, deps, context }: { params: { workspaceId: string }; deps: MemberTokensSearch; context: { queryClient: QueryClient } }) => {
@@ -356,9 +353,7 @@ function MemberTokensContent() {
             {labels.createTitle}
           </h2>
           {errorAlert('create')}
-          <form method="post" action={pagePath} onSubmit={(event) => { event.preventDefault(); void createForm.handleSubmit() }}><createForm.AppForm>
-            <CsrfHidden token={csrfToken} />
-            <input type="hidden" name="action" value="create" />
+          <form onSubmit={(event) => { event.preventDefault(); void createForm.handleSubmit() }}><createForm.AppForm>
             <div className="mt-4">
               <createForm.AppField name="memberId">
                 {() => ctx.blind ? (
@@ -398,9 +393,7 @@ function MemberTokensContent() {
             {labels.updateTitle}
           </h2>
           {errorAlert('update')}
-          <form method="post" action={pagePath} onSubmit={(event) => { event.preventDefault(); void updateForm.handleSubmit() }}><updateForm.AppForm>
-            <CsrfHidden token={csrfToken} />
-            <input type="hidden" name="action" value="update" />
+          <form onSubmit={(event) => { event.preventDefault(); void updateForm.handleSubmit() }}><updateForm.AppForm>
             <div className="mt-4">
               <updateForm.AppField name="memberId">
                 {() => ctx.blind ? (
@@ -435,9 +428,7 @@ function MemberTokensContent() {
             {labels.revokeTitle}
           </h2>
           {errorAlert('revoke')}
-          <form method="post" action={pagePath} onSubmit={(event) => { event.preventDefault(); void revokeForm.handleSubmit() }}><revokeForm.AppForm>
-            <CsrfHidden token={csrfToken} />
-            <input type="hidden" name="action" value="revoke" />
+          <form onSubmit={(event) => { event.preventDefault(); void revokeForm.handleSubmit() }}><revokeForm.AppForm>
             <div className="mt-4">
               <revokeForm.AppField name="memberId">
                 {() => ctx.blind ? (

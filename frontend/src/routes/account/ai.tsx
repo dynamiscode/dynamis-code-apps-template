@@ -11,8 +11,6 @@ import { createLabels, useLabels } from '../../lib/locale'
 import { headingPageClass, headingSectionClass, pageStackClass, textLinkClass } from '../../lib/table-classes'
 import { loginReturnTo } from '../../lib/auth-redirects'
 import { assistantPreferencesOptions, saveAssistantPreferences } from '../../server/assistant'
-import type { AssistantPreferences } from '../../server/private-ui-types'
-
 const rootApi = getRouteApi('__root__')
 
 const LABELS = createLabels({
@@ -235,7 +233,6 @@ function AIPreferencesEditor({ workspaceId, workspaceName }: { workspaceId: numb
         <p className="mt-4 max-w-2xl" role="status">{preferences.canUse ? labels.noModels : labels.modelsUnavailable}</p>
       ) : (
         <form
-          method="post"
           noValidate
           className="mt-4 flex flex-col gap-4"
           onSubmit={(event) => { event.preventDefault(); void onSave() }}

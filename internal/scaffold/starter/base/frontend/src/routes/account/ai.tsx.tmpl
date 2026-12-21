@@ -235,7 +235,6 @@ function AIPreferencesEditor({ workspaceId, workspaceName }: { workspaceId: numb
         <p className="mt-4 max-w-2xl" role="status">{preferences.canUse ? labels.noModels : labels.modelsUnavailable}</p>
       ) : (
         <form
-          method="post"
           noValidate
           className="mt-4 flex flex-col gap-4"
           onSubmit={(event) => { event.preventDefault(); void onSave() }}

@@ -4,7 +4,6 @@ import {
   appFixture,
   assertNoOverflow,
   contextPage,
-  nativeMode,
   owner,
   password,
   run,
@@ -20,47 +19,46 @@ before(setupHarness)
 after(teardownHarness)
 
 for (const app of ['root', 'generated-full']) {
-  test(`SSR remaining native forms ${app}`, { timeout: 900_000 }, async () => {
+  test(`SSR remaining migrated interactions ${app}`, { timeout: 900_000 }, async () => {
     await appFixture(app, false, async (origin, db) => {
       const workspace = run(seedBinary, [db, 'workspace']).trim()
       const data = JSON.parse(run(seedBinary, [db, 'remaining']))
       const ws = `/workspaces/${workspace}`
       const [context, page] = await contextPage()
       try {
-        await nativeMode(context, page, 'no-javascript', origin)
         await signIn(page, origin)
-        const cookies = await context.cookies()
-        const session = cookies.find(c => c.name === 'session' && c.httpOnly && !c.secure && c.sameSite === 'Lax')?.value
-        const csrf = cookies.find(c => c.name === 'csrf' && c.httpOnly && !c.secure && c.sameSite === 'Lax')?.value
-        assert.ok(session && csrf, 'missing session or CSRF cookie')
-        const deny = async (label, path, values) => {
-          for (const bad of ['csrf', 'origin']) {
-            const response = await fetch(origin + path, { method: 'POST', redirect: 'manual', headers: { 'Content-Type': 'application/x-www-form-urlencoded', Origin: bad === 'origin' ? 'https://attacker.example' : origin, Cookie: `session=${session}; csrf=${csrf}` }, body: new URLSearchParams({ ...values, csrf: bad === 'csrf' ? 'bad-csrf' : csrf }) })
-            assert.equal(response.status, 403, `${label} bad ${bad}`)
-            await response.arrayBuffer()
-          }
-        }
-        await deny('workspace-create', '/', { name: 'Nope' })
-        await deny('allowances', '/admin/workspace-allowances', { operation: 'allowance', userId: '1', limit: '1' })
-        await deny('deletion', `${ws}/settings/deletion`, { operation: 'delete', confirm: 'yes', consequenceToken: 'x' })
-        await deny('stages', `${ws}/settings/engagement-stages`, { operation: 'create', name: 'X', kind: 'open' })
-        await deny('client', `${ws}/clients/${encodeKey('client', data.client)}`, { operation: 'field', field: 'email', value: 'a@example.com', version: '1' })
         const bodyHas = text => `document.body.innerText.includes(${JSON.stringify(text)})`
         const stageHas = name => `Array.from(document.querySelectorAll('input')).some(el => el.value === ${JSON.stringify(name)})`
         const stageBefore = (first, second) => `(() => { const v = Array.from(document.querySelectorAll('input')).map(el => el.value); const a = v.indexOf(${JSON.stringify(first)}), b = v.indexOf(${JSON.stringify(second)}); return a >= 0 && b >= 0 && a < b })()`
         const stages = `${origin}${ws}/settings/engagement-stages`
-        const createStage = async name => {
+        const hydrated = async (target, selector, message) => {
+          await wait(target, `(() => { const el = document.querySelector(${JSON.stringify(selector)}); return !!el && Object.keys(el).some(k => k.startsWith('__reactProps')); })()`, message, 15000)
+        }
+        const createStage = async (name, expected = true) => {
           await page.goto(stages)
-          await page.locator('#engagement-stage-name').waitFor({ state: 'visible', timeout: 15000 })
-          await page.locator('#engagement-stage-name').fill(name)
-          await page.locator('form:has(#engagement-stage-name) button[type="submit"]').click()
+          await hydrated(page, '[data-stage-add="open"]', 'stages did not hydrate')
+          await page.locator('[data-stage-add="open"]').click()
+          const input = page.locator('[data-stage-name="__new_stage__"]')
+          await input.waitFor({ state: 'visible', timeout: 15000 })
+          await input.fill(name)
+          await input.press('Enter')
+          if (!expected) return
+          const dialog = page.locator('[role="dialog"]')
+          await dialog.waitFor({ state: 'visible', timeout: 15000 })
+          await dialog.locator('button[type="submit"]').click()
+          await dialog.waitFor({ state: 'detached', timeout: 15000 })
         }
         await createStage('Browser stage')
         await wait(page, stageHas('Browser stage'), 'stage create failed')
-        await page.locator('#engagement-stage-name').fill('   ')
-        await page.locator('form:has(#engagement-stage-name) button[type="submit"]').click()
-        await page.locator('[role="alert"]').first().waitFor({ state: 'visible', timeout: 15000 })
-        await wait(page, `document.querySelector('input[name="name"]')?.value.trim() === ''`, 'invalid stage draft not preserved')
+        await page.goto(stages)
+        await hydrated(page, '[data-stage-add="open"]', 'stages did not hydrate')
+        await page.locator('[data-stage-add="open"]').click()
+        const invalidStage = page.locator('[data-stage-name="__new_stage__"]')
+        await invalidStage.waitFor({ state: 'visible', timeout: 15000 })
+        await invalidStage.fill('   ')
+        await invalidStage.press('Enter')
+        await page.locator('[data-stage-invalid="true"]').waitFor({ state: 'visible', timeout: 15000 })
+        assert.equal(await invalidStage.inputValue(), '   ', 'invalid stage draft not preserved')
         await createStage('Archive Me')
         await wait(page, stageHas('Archive Me'), 'archive-me create failed')
         const [enhancedContext, enhanced] = await contextPage()
@@ -90,8 +88,8 @@ for (const app of ['root', 'generated-full']) {
           await enhanced.locator('[role="alertdialog"]').waitFor({ state: 'visible', timeout: 15000 })
           await wait(enhanced, `!!document.querySelector('[role="alertdialog"] button[role="checkbox"]')`, 'confirm-move checkbox missing')
           await enhanced.locator('[role="alertdialog"] button[role="checkbox"]').click()
-          await enhanced.locator('form:has(input[name="operation"][value="reorder"]) button[type="submit"]').click()
-          await wait(enhanced, `document.querySelectorAll('script').length > 0 && (() => { const v = Array.from(document.querySelectorAll('input')).map(el => el.value); return v.indexOf('Browser stage') >= 0 && v.indexOf('First') > v.indexOf('Browser stage') })()`, 'group move confirm failed')
+          await enhanced.locator('[role="alertdialog"] button[type="submit"]').click()
+          await wait(enhanced, `(() => { const v = Array.from(document.querySelectorAll('input')).map(el => el.value); return v.indexOf('Browser stage') >= 0 && v.indexOf('First') > v.indexOf('Browser stage') })()`, 'group move confirm failed')
           await stageAction('Archive Me', 'Archive Archive Me')
           await enhanced.locator('[role="alertdialog"]').waitFor({ state: 'visible', timeout: 15000 })
           await wait(enhanced, `!!document.querySelector('[role="alertdialog"] button[role="checkbox"]')`, 'archive confirm checkbox missing')
@@ -99,17 +97,19 @@ for (const app of ['root', 'generated-full']) {
           await enhanced.locator('//button[normalize-space()="Confirm archive"]').click()
           await wait(enhanced, `!${stageHas('Archive Me')}`, 'archive failed')
           await page.goto(`${origin}${ws}/settings/deletion`)
-          await wait(page, `!!document.querySelector('input[name="consequenceToken"]')`, 'deletion form missing')
-          await page.locator('form:has(input[name="consequenceToken"]) input[name="confirm"]').click()
-          await page.evaluate(() => { document.querySelector('input[name="scheduled_at"]').value = '2099-01-02T10:30' })
-          await page.locator('form:has(input[name="consequenceToken"]) button[name="operation"][value="schedule"]').click()
+          await hydrated(page, 'form:has(#deletion-date)', 'deletion form did not hydrate')
+          const deletionForm = page.locator('form:has(#deletion-date)')
+          await deletionForm.locator('[role="checkbox"]').click()
+          await page.locator('#deletion-date').fill('2099-01-02T10:30')
+          await deletionForm.locator('button[name="operation"][value="schedule"]').click()
           await wait(page, bodyHas('Scheduled deletion'), 'schedule failed')
-          await page.locator('form:has(input[name="operation"][value="cancel-scheduled"]) button[type="submit"]').click()
+          await page.getByRole('button', { name: 'Cancel scheduled deletion', exact: true }).click()
           await wait(page, `!${bodyHas('Scheduled deletion')}`, 'cancel-scheduled failed')
           await page.goto(`${origin}/workspaces/${data.disposable}/settings/deletion`)
-          await wait(page, `!!document.querySelector('input[name="consequenceToken"]')`, 'disposable deletion form missing')
-          await page.locator('form:has(input[name="consequenceToken"]) input[name="confirm"]').click()
-          await page.locator('form:has(input[name="consequenceToken"]) button[name="operation"][value="delete"]').click()
+          await hydrated(page, 'form:has(#deletion-date)', 'disposable deletion form did not hydrate')
+          const disposableForm = page.locator('form:has(#deletion-date)')
+          await disposableForm.locator('[role="checkbox"]').click()
+          await disposableForm.locator('button[name="operation"][value="delete"]').click()
           await wait(page, `location.pathname === ${JSON.stringify(ws)}`, 'delete-now did not land on fixture workspace', 15000)
           const clientPath = `${origin}${ws}/clients/${encodeKey('client', data.client)}`
           await enhanced.goto(clientPath)
@@ -148,50 +148,48 @@ for (const app of ['root', 'generated-full']) {
         } finally { await enhancedContext.close() }
         run(seedBinary, [db, 'mfa'])
         await page.goto(`${origin}/admin/workspace-allowances`)
-        const attest = 'form:has(input[name="operation"][value="attest"])'
-        await page.locator(`${attest} input[name="workspaceId"]`).waitFor({ state: 'visible', timeout: 15000 })
-        await page.locator(`${attest} input[name="workspaceId"]`).fill(String(data.manager))
-        await page.locator(`${attest} input[name="userId"]`).fill(String(data.owner))
-        await page.locator(`${attest} input[name="reference"]`).fill('browser-evidence-1')
-        await page.locator(`${attest} input[name="attested"]`).click()
-        const [attestation] = await Promise.all([
-          page.waitForResponse(response => response.url() === `${origin}/admin/workspace-allowances` && response.request().method() === 'POST'),
-          page.locator(`${attest} button[type="submit"]`).click(),
-        ])
-        assert.equal(attestation.status(), 303, 'attestation was not recorded')
-        await wait(page, `document.querySelectorAll('script').length > 0 && !!document.querySelector('input[name="limit"]')`, 'attest did not return to allowances page')
-        const allowance = `form:has(input[name="operation"][value="allowance"]):has(input[name="userId"][value="${data.member}"])`
-        await page.locator(`${allowance} input[name="limit"]`).fill('abc')
-        await page.locator(`${allowance} button[type="submit"]`).click()
+        await hydrated(page, '#attest-workspace-id', 'allowances did not hydrate')
+        await page.locator('#attest-workspace-id').fill(String(data.manager))
+        await page.locator('#attest-user-id').fill(String(data.owner))
+        await page.locator('#attest-reference').fill('browser-evidence-1')
+        await page.locator('#attest-confirmed').click()
+        await page.locator('form:has(#attest-workspace-id) button[type="submit"]').click()
+        await wait(page, `document.body.innerText.includes('Creator evidence recorded.')`, 'attestation was not recorded', 15000)
+        const limitInput = page.locator(`#allowance-${data.member}`)
+        await limitInput.fill('abc')
+        await page.locator(`form:has(#allowance-${data.member}) button[type="submit"]`).click()
         await page.locator('[role="alert"]').first().waitFor({ state: 'visible', timeout: 15000 })
-        await wait(page, `document.querySelector(${JSON.stringify(`${allowance} input[name="limit"]`)})?.value === 'abc'`, 'allowance draft not preserved')
+        await wait(page, `document.querySelector('#allowance-${data.member}')?.value === 'abc'`, 'allowance draft not preserved')
         await page.goto(`${origin}/intake/${data.intake}`)
         await page.locator('input[name="name"]').waitFor({ state: 'visible', timeout: 15000 })
+        await wait(page, `Object.keys(document.querySelector('input[name="name"]') || {}).some(k => k.startsWith('__reactProps'))`, 'intake did not hydrate', 15000)
         await page.locator('input[name="name"]').fill('Browser Visitor')
         await page.locator('input[name="email"]').fill('visitor@example.com')
         await page.locator('textarea[name="notes"]').fill('Browser hello')
-        await page.locator('input[name="consent"]').click()
+        await page.locator('#consent').click()
         await page.locator('form:has(input[name="name"]) button[type="submit"]').click()
         await wait(page, bodyHas('Thank you'), 'intake submit failed')
         await page.goto(`${origin}/intake/${data.intake}`)
         await page.locator('input[name="name"]').waitFor({ state: 'visible', timeout: 15000 })
+        await wait(page, `Object.keys(document.querySelector('input[name="name"]') || {}).some(k => k.startsWith('__reactProps'))`, 'intake did not hydrate', 15000)
         await page.locator('input[name="name"]').fill('Draft Person')
         await page.locator('input[name="email"]').fill('not-an-email')
-        await page.locator('input[name="consent"]').click()
+        await page.locator('#consent').click()
         await page.locator('form:has(input[name="name"]) button[type="submit"]').click()
         await page.locator('[role="alert"]').first().waitFor({ state: 'visible', timeout: 15000 })
         await wait(page, `document.querySelector('input[name="name"]')?.value === 'Draft Person'`, 'intake draft not preserved')
         const [memberContext, member] = await contextPage()
         try {
-          await nativeMode(memberContext, member, 'no-javascript', origin)
           await signIn(member, origin, 'playwright-member@example.com')
           await member.goto(`${origin}/`)
           await member.locator('#workspace-name').waitFor({ state: 'visible', timeout: 15000 })
+          await wait(member, `Object.keys(document.querySelector('#workspace-name') || {}).some(k => k.startsWith('__reactProps'))`, 'workspace create did not hydrate', 15000)
           await member.locator('#workspace-name').fill('   ')
           await member.locator('form:has(#workspace-name) button[type="submit"]').click()
           await member.locator('[role="alert"]').first().waitFor({ state: 'visible', timeout: 15000 })
           await member.goto(`${origin}/`)
           await member.locator('#workspace-name').waitFor({ state: 'visible', timeout: 15000 })
+          await wait(member, `Object.keys(document.querySelector('#workspace-name') || {}).some(k => k.startsWith('__reactProps'))`, 'workspace create did not hydrate', 15000)
           await member.locator('#workspace-name').fill('Browser Created Workspace')
           await member.locator('form:has(#workspace-name) button[type="submit"]').click()
           await wait(member, `location.pathname.startsWith('/workspaces/') && location.pathname !== ${JSON.stringify(ws)}`, 'workspace create failed', 15000)
@@ -201,30 +199,27 @@ for (const app of ['root', 'generated-full']) {
   })
 }
 
-test('SSR settings identity native', { timeout: 900_000 }, async () => {
+test('SSR settings identity', { timeout: 900_000 }, async () => {
   await appFixture('generated-identity', false, async (origin, db) => {
     const workspace = run(seedBinary, [db, 'workspace']).trim()
     const [context, page] = await contextPage()
     try {
-      const addresses = [], recoveryResponses = []
+      const addresses = []
       page.on('request', request => addresses.push(request.url()))
-      page.on('response', response => {
-        if (response.request().resourceType() === 'document' && response.request().method() === 'POST') {
-          recoveryResponses.push({ path: new URL(response.url()).pathname, status: response.status(), policy: response.headers()['referrer-policy'] })
-        }
-      })
-      await nativeMode(context, page, 'no-javascript', origin)
       await signIn(page, origin)
       const invitations = `${origin}/workspaces/${workspace}/settings/invitations`
       await page.goto(invitations)
-      await page.locator('#invite-email').fill('native-retry@example.com')
+      await page.locator('#invite-email').waitFor({ state: 'visible', timeout: 15000 })
+      await wait(page, `Object.keys(document.querySelector('#invite-email') || {}).some(k => k.startsWith('__reactProps'))`, 'invitation form did not hydrate', 15000)
+      await page.locator('#invite-email').fill('retry-invitation@example.com')
       await page.locator('form:has(#invite-email) button[type="submit"]').click()
       await page.locator('[role="alert"]').first().waitFor({ state: 'visible', timeout: 15000 })
-      assert.equal(await page.locator('input[name="email"]').inputValue(), 'native-retry@example.com')
-      await page.locator('select[name="role"]').selectOption('admin')
-      assert.equal(await page.locator('select[name="role"]').inputValue(), 'admin')
-      await page.locator('form button[type="submit"]').click()
-      await wait(page, `document.body.textContent.includes('Copy this invitation link')`, 'invitation retry did not succeed')
+      assert.equal(await page.locator('#invite-email').inputValue(), 'retry-invitation@example.com')
+      await page.locator('#invite-role').click()
+      await wait(page, `Array.from(document.querySelectorAll('[role="option"]')).some(o => o.textContent.trim() === 'Admin')`, 'role option did not appear')
+      await page.locator('//*[@role="option" and normalize-space()="Admin"]').click()
+      await page.locator('form:has(#invite-email) button[type="submit"]').click()
+      await wait(page, `document.body.textContent.includes('Copy this invitation link')`, 'invitation retry did not succeed', 15000)
       const invitationLink = await page.locator('input[readonly]').inputValue()
       const invitationURL = new URL(invitationLink)
       assert.ok(invitationURL.pathname, 'invitation link missing or invalid')
@@ -232,35 +227,20 @@ test('SSR settings identity native', { timeout: 900_000 }, async () => {
       assert.ok(invitationSecret, 'invitation secret missing')
       const tokens = `${origin}/workspaces/${workspace}/settings/tokens`
       await page.goto(tokens)
-      const csrf = await page.locator('form:has(#token-name) input[name="csrf"]').inputValue()
-      const cookies = await context.cookies(origin)
-      for (const endpoint of ['invitations', 'members', 'tokens', 'member-tokens', 'provisioning']) {
-        for (const scenario of ['cross-origin', 'null-origin', 'missing-origin', 'invalid-csrf', 'anonymous']) {
-          const headers = { 'Content-Type': 'application/x-www-form-urlencoded' }
-          const headerOrigin = scenario === 'cross-origin' ? 'https://evil.example' : scenario === 'null-origin' ? 'null' : scenario === 'missing-origin' ? '' : origin
-          if (headerOrigin) headers.Origin = headerOrigin
-          if (scenario !== 'anonymous') headers.Cookie = cookies.map(cookie => `${cookie.name}=${cookie.value}`).join('; ')
-          const response = await fetch(`${origin}/workspaces/${workspace}/settings/${endpoint}`, { method: 'POST', redirect: 'manual', headers, body: new URLSearchParams({ action: 'create', operation: 'create', name: 'rejected', scope: 'workspace:read', csrf: scenario === 'invalid-csrf' ? 'invalid' : csrf }) })
-          assert.equal(response.status, scenario === 'anonymous' && endpoint !== 'provisioning' ? 303 : 403, `${endpoint}/${scenario}`)
-          await response.arrayBuffer()
-        }
-      }
-      await page.locator('#token-name').fill('native-retry-token')
+      await page.locator('#token-name').waitFor({ state: 'visible', timeout: 15000 })
+      await wait(page, `Object.keys(document.querySelector('#token-name') || {}).some(k => k.startsWith('__reactProps'))`, 'token form did not hydrate', 15000)
+      await page.locator('#token-name').fill('retry-token')
       await page.locator('form:has(#token-name) button[type="submit"]').click()
       await page.locator('[role="alert"]').first().waitFor({ state: 'visible', timeout: 15000 })
-      assert.equal(await page.locator('input[name="name"]').inputValue(), 'native-retry-token')
-      await page.locator('input[name="scope"][value="workspace:read"]').click()
-      await page.locator('form button[type="submit"]').click()
-      await wait(page, `document.body.textContent.includes('Copy this token now')`, 'token retry did not succeed')
-      const secret = await page.locator('code').textContent()
+      assert.equal(await page.locator('#token-name').inputValue(), 'retry-token')
+      await page.getByRole('checkbox', { name: /Workspace read/ }).first().click()
+      await page.locator('form:has(#token-name) button[type="submit"]').click()
+      await wait(page, `document.body.textContent.includes('Copy this token now')`, 'token retry did not succeed', 15000)
+      const secret = await page.locator('#token-secret').inputValue()
       assert.ok(secret, 'token secret missing')
       await page.goto(tokens)
-      await wait(page, `document.body.textContent.includes('native-retry-token')`, 'created token missing from list')
+      await wait(page, `document.body.textContent.includes('retry-token')`, 'created token missing from list', 15000)
       assert.equal(await page.evaluate(secret => document.documentElement.outerHTML.includes(secret), secret), false, 'token secret appeared in token list')
-      assert.deepEqual(recoveryResponses.filter(response => response.status === 422 || response.status === 403), [
-        { path: new URL(invitations).pathname, status: 422, policy: 'same-origin' },
-        { path: new URL(tokens).pathname, status: 403, policy: 'same-origin' },
-      ], `recovery responses: ${JSON.stringify(recoveryResponses)}`)
       for (const address of addresses) {
         assert.ok(!address.includes(secret), 'token secret appeared in request URL')
         assert.ok(!address.includes(invitationSecret), 'invitation secret appeared in request URL')
@@ -382,33 +362,21 @@ for (const app of ['root', 'generated']) {
   test(`SSR invitation proof ${app}`, { timeout: 900_000 }, async () => {
     await appFixture(app === 'generated' ? 'generated-identity' : app, false, async (origin, db) => {
       for (const managed of [false, true]) {
-        for (const mode of ['no-javascript', 'before-hydration']) {
+        for (const mode of ['interactive']) {
           const email = `recipient-${managed}-${mode}@example.com`
           const token = run(seedBinary, [db, 'proof', managed ? 'managed' : 'ordinary', email]).trim()
           const path = managed ? `/managed-invitations/verify/${token}` : `/invitations/${token}/verify`
-          const initial = await fetch(origin + path)
-          assert.equal(initial.headers.get('referrer-policy'), 'strict-origin', 'proof referrer policy')
-          await initial.arrayBuffer()
-          for (const originHeader of ['https://evil.example', 'null', '']) {
-            const headers = { 'Content-Type': 'application/x-www-form-urlencoded' }
-            if (originHeader) headers.Origin = originHeader
-            const response = await fetch(origin + path, { method: 'POST', headers, body: new URLSearchParams({ password: 'cross-origin-password-123' }) })
-            assert.equal(response.status, 403, `origin ${JSON.stringify(originHeader)} status`)
-            await response.arrayBuffer()
-          }
           const [context, page] = await contextPage()
           try {
             const addresses = [], referrers = []
-            let posts = 0
             page.on('request', request => {
               addresses.push(request.url())
               const referrer = request.headers().referer
               if (referrer) referrers.push(referrer)
-              if (request.resourceType() === 'document' && request.method() === 'POST') posts++
             })
-            await nativeMode(context, page, mode, origin)
             await page.goto(origin + path)
             await page.locator('input[name="password"]').waitFor({ state: 'visible', timeout: 15000 })
+            await wait(page, `Object.keys(document.querySelector('form') || {}).some(k => k.startsWith('__reactProps'))`, 'proof form did not hydrate', 15000)
             if (mode === 'before-hydration') assert.equal(await page.evaluate(() => Object.keys(document.querySelector('form')).some(key => key.startsWith('__reactProps'))), false, 'form hydrated')
             await page.locator('input[name="password"]').fill('é'.repeat(600))
             await page.locator('form button[type="submit"]').click()
@@ -418,7 +386,6 @@ for (const app of ['root', 'generated']) {
             await page.locator('form button[type="submit"]').click()
             await wait(page, `!document.querySelector('input[name="password"]')`, 'successful registration did not leave proof form')
             assert.ok((await context.cookies(page.url())).some(cookie => cookie.name === 'session' && cookie.value && cookie.httpOnly && !cookie.secure && cookie.sameSite === 'Lax'), 'session cookie missing')
-            assert.ok(posts >= 2, `document POSTs = ${posts}`)
             for (const address of addresses) {
               let decoded = address
               try { decoded = decodeURIComponent(address.replaceAll('+', ' ')) } catch {}
@@ -433,8 +400,8 @@ for (const app of ['root', 'generated']) {
 }
 
 for (const app of ['root', 'generated']) {
-  for (const mode of ['no-javascript', 'before-hydration']) {
-    test(`SSR workspace settings ${app} ${mode}`, { timeout: 900_000 }, async () => {
+  for (const mode of ['interactive']) {
+    test(`SSR workspace settings ${app}`, { timeout: 900_000 }, async () => {
       await appFixture(app, false, async (origin, db, smtpPort) => {
         const workspace = run(seedBinary, [db, 'workspace']).trim()
         const base = `${origin}/workspaces/${workspace}/settings/`
@@ -442,22 +409,12 @@ for (const app of ['root', 'generated']) {
         const [context, page] = await contextPage()
         try {
           page.on('request', request => addresses.push(request.url()))
-          await nativeMode(context, page, mode, origin)
           await signIn(page, origin)
           await page.goto(`${base}email`)
           await page.locator('#email-sender-address').waitFor({ state: 'visible', timeout: 15000 })
+          await wait(page, `Object.keys(document.querySelector('#email-sender-address') || {}).some(k => k.startsWith('__reactProps'))`, 'email form did not hydrate', 15000)
           assert.equal(await page.evaluate(() => !!document.querySelector('form form') || document.querySelector('#email-sender-address')?.closest('form')?.action === document.querySelector('nav[aria-label="Account navigation"] form')?.action), false, 'email and account navigation forms must be separate')
           if (mode === 'before-hydration') assert.equal(await page.evaluate(() => Object.keys(document.querySelector('form:has(#email-sender-address)')).some(key => key.startsWith('__reactProps'))), false, 'email form hydrated')
-          const cookies = await context.cookies(page.url())
-          const session = cookies.find(cookie => cookie.name === 'session' && cookie.httpOnly && !cookie.secure && cookie.sameSite === 'Lax')?.value
-          const csrf = cookies.find(cookie => cookie.name === 'csrf' && cookie.httpOnly && !cookie.secure && cookie.sameSite === 'Lax')?.value
-          assert.ok(session && csrf, 'missing session or CSRF cookie')
-          for (const path of ['email', 'ownership']) {
-            for (const bad of ['origin', 'csrf']) {
-              const response = await fetch(`${base}${path}`, { method: 'POST', redirect: 'manual', headers: { 'Content-Type': 'application/x-www-form-urlencoded', Origin: bad === 'origin' ? 'https://attacker.example' : origin, Cookie: `session=${session}; csrf=${csrf}` }, body: new URLSearchParams({ csrf: bad === 'csrf' ? 'bad-csrf' : csrf, action: 'cancel', confirm: 'yes' }) })
-              assert.equal(response.status, 403, `${path} ${bad}`)
-            }
-          }
           await page.locator('#email-sender-address').fill('sender@example.com')
           await page.locator('#email-host').fill('')
           await page.locator('#email-password').fill('smtp-secret-unique-987')
@@ -471,6 +428,7 @@ for (const app of ['root', 'generated']) {
           await wait(page, `!!document.querySelector('[role="status"]')`, 'SMTP setup did not save', 15000)
           await page.goto(`${base}ownership`)
           await page.locator('#ownership-password').waitFor({ state: 'visible', timeout: 15000 })
+          await wait(page, `Object.keys(document.querySelector('#ownership-password').closest('form') || {}).some(k => k.startsWith('__reactProps'))`, 'ownership form did not hydrate', 15000)
           if (mode === 'before-hydration') assert.equal(await page.evaluate(() => Object.keys(document.querySelector('form:has(#ownership-password)')).some(key => key.startsWith('__reactProps'))), false, 'ownership form hydrated')
           await page.locator('#ownership-password').fill('wrong-ownership-password-unique')
           await page.locator('#confirm-ownership-propose').click()
@@ -490,10 +448,10 @@ for (const app of ['root', 'generated']) {
           const [targetContext, target] = await contextPage()
           try {
             target.on('request', request => addresses.push(request.url()))
-            await nativeMode(targetContext, target, mode, origin)
             await signIn(target, origin, 'playwright-member@example.com')
             await target.goto(`${base}ownership`)
             await target.locator('#ownership-password').waitFor({ state: 'visible', timeout: 15000 })
+            await wait(target, `Object.keys(document.querySelector('#ownership-password').closest('form') || {}).some(k => k.startsWith('__reactProps'))`, 'ownership form did not hydrate', 15000)
             await target.locator('#ownership-password').fill('wrong-ownership-password-unique')
             await target.locator('#confirm-ownership-accept').click()
             await target.locator('form:has(#confirm-ownership-accept) button[type="submit"]').click()
@@ -526,6 +484,7 @@ for (const app of ['root', 'generated']) {
         await signIn(interactive, origin)
         await interactive.goto(path)
         await wait(interactive, `document.querySelector('#email-host') && !document.querySelector('#email-api-key') && !document.querySelector('#email-server-token')`, 'SMTP disclosure did not hydrate')
+        await wait(interactive, `Object.keys(document.querySelector('#email-provider').closest('form') || {}).some(k => k.startsWith('__reactProps'))`, 'email form did not hydrate', 15000)
         await interactive.locator('#email-port').fill('65536')
         const pick = async label => {
           await interactive.locator('#email-provider').click()
@@ -543,33 +502,6 @@ for (const app of ['root', 'generated']) {
         await interactive.locator('form:has(#email-port) button[type="submit"]').click()
         await wait(interactive, `!!document.querySelector('[role="alert"]') && !document.querySelector('[role="alert"]').textContent.includes('API key')`, 'invalid selected SMTP port was not rejected')
       } finally { await interactiveContext.close() }
-      const [context, page] = await contextPage()
-      try {
-        await nativeMode(context, page, 'no-javascript', origin)
-        await signIn(page, origin)
-        await page.goto(path)
-        await page.locator('#email-sender-address').waitFor({ state: 'visible', timeout: 15000 })
-        await page.locator('#email-sender-address').fill('sender@example.com')
-        await page.locator('#email-host').fill('127.0.0.1')
-        await page.locator('#email-port').fill(String(smtpPort))
-        assert.equal(await page.locator('form:has(#email-sender-address)').evaluate(form => new FormData(form).get('port')), String(smtpPort), 'SMTP port not submitted')
-        await page.locator('form:has(#email-sender-address) button[type="submit"]').click()
-        await wait(page, `['1', 'true'].includes(new URLSearchParams(location.search).get('saved'))`, 'SMTP setup did not save')
-        await page.goto(path)
-        await page.locator('#email-sender-address').waitFor({ state: 'visible', timeout: 15000 })
-        await page.locator('#email-sender-address').fill('sender@example.com')
-        await page.locator('#email-port').fill('65536')
-        await page.locator('#email-provider').selectOption('resend')
-        await page.locator('form:has(#email-sender-address) button[type="submit"]').click()
-        await wait(page, `new URLSearchParams(location.search).get('error') === 'email-password-required'`, 'unselected SMTP port blocked Resend submission')
-        await page.goto(path)
-        await page.locator('#email-sender-address').waitFor({ state: 'visible', timeout: 15000 })
-        await page.locator('#email-sender-address').fill('sender@example.com')
-        await page.locator('#email-host').fill('smtp.example.com')
-        await page.locator('#email-port').fill('65536')
-        await page.locator('form:has(#email-sender-address) button[type="submit"]').click()
-        await wait(page, `new URLSearchParams(location.search).get('error') === 'email-invalid'`, 'invalid selected SMTP port was not rejected')
-      } finally { await context.close() }
     }, true)
   })
 }
@@ -634,7 +566,6 @@ test('SSR generated client identity with hidden name', { timeout: 900_000 }, asy
       await wait(page, `document.querySelector(${JSON.stringify(emailCheckbox)}).getAttribute('aria-checked') === 'false'`, 'email preference was not saved')
       await page.locator('#list-view-panel').getByRole('button', { name: 'Close', exact: true }).click()
       await assertNoOverflow(page, 'client page overflows at 320px')
-      await nativeMode(context, page, 'no-javascript', origin)
       await page.reload()
       const link = page.locator('a:visible:text-is("Recognizable client")')
       await link.waitFor({ state: 'visible' })
@@ -752,19 +683,16 @@ test('SSR saved views above sticky header', { timeout: 900_000 }, async () => {
 for (const app of ['root', 'generated']) {
   test(`SSR sign-in ${app}`, { timeout: 900_000 }, async () => {
     await appFixture(app, false, async origin => {
-      for (const mode of ['no-javascript', 'before-hydration']) {
+      for (const mode of ['interactive']) {
         const [context, page] = await contextPage()
         try {
           const requests = []
-          let posts = 0
           page.on('request', request => {
             requests.push(request.url())
-            if (request.resourceType() === 'document' && request.method() === 'POST') posts++
           })
-          await nativeMode(context, page, mode, origin)
           await page.goto(`${origin}/login`)
           await page.locator('#email').waitFor({ state: 'visible', timeout: 15000 })
-          if (mode === 'before-hydration') assert.equal(await page.evaluate(() => Object.keys(document.querySelector('form')).some(key => key.startsWith('__reactProps'))), false, 'sign-in form hydrated before submission')
+          await wait(page, `Object.keys(document.querySelector('form') || {}).some(k => k.startsWith('__reactProps'))`, 'sign-in form did not hydrate', 15000)
           await page.locator('#email').fill(owner)
           await page.locator('#password').fill('incorrect-password-unique-123')
           await page.locator('form button[type="submit"]').click()
@@ -777,7 +705,6 @@ for (const app of ['root', 'generated']) {
           assert.ok((await context.cookies()).some(cookie => cookie.name === 'session' && cookie.value && cookie.httpOnly && !cookie.secure && cookie.sameSite === 'Lax'), 'successful sign-in did not set an HttpOnly SameSite=Lax session cookie')
           await page.goto(`${origin}/account`)
           await wait(page, `location.pathname.startsWith('/account') && document.body.textContent.includes('Profile and preferences')`, 'session did not open the protected account page')
-          assert.ok(posts >= 2, `saw ${posts} document POSTs, want invalid and valid native submissions`)
           for (const address of requests) {
             let decoded = address
             try { decoded = decodeURIComponent(address.replaceAll('+', ' ')) } catch {}
@@ -790,16 +717,16 @@ for (const app of ['root', 'generated']) {
 
   test(`SSR password reset ${app}`, { timeout: 900_000 }, async () => {
     await appFixture(app, false, async (origin, db) => {
-      for (const mode of ['no-javascript', 'before-hydration']) {
+      for (const mode of ['interactive']) {
         const token = `reset-fixture-${mode}`
         run(seedBinary, [db, 'reset', mode, token])
         const [context, page] = await contextPage()
         try {
           const requests = []
           page.on('request', request => requests.push(request.url()))
-          await nativeMode(context, page, mode, origin)
           await page.goto(`${origin}/password-reset/${token}?state=`)
           await page.locator('#password').waitFor({ state: 'visible', timeout: 15000 })
+          await wait(page, `Object.keys(document.querySelector('form') || {}).some(k => k.startsWith('__reactProps'))`, 'reset form did not hydrate', 15000)
           const assertUnhydrated = async () => {
             if (mode === 'before-hydration') assert.equal(await page.evaluate(() => Object.keys(document.querySelector('form')).some(key => key.startsWith('__reactProps'))), false, 'reset form hydrated before submission')
           }
@@ -842,12 +769,11 @@ for (const app of ['root', 'generated']) {
     })
   })
 
-  for (const mode of ['interactive', 'no-javascript']) {
-    test(`SSR setup ${app} ${mode}`, { timeout: 900_000 }, async () => {
+  for (const mode of ['interactive']) {
+    test(`SSR setup ${app}`, { timeout: 900_000 }, async () => {
       await appFixture(app, true, async origin => {
         const [context, page] = await contextPage()
         try {
-          if (mode === 'no-javascript') await nativeMode(context, page, 'no-javascript', origin)
           await page.goto(`${origin}/setup`)
           await page.locator('#setup-token').waitFor({ state: 'visible', timeout: 15000 })
           if (mode === 'interactive') {

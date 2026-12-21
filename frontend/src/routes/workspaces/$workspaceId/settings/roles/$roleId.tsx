@@ -10,7 +10,7 @@ import { createLabels, withCommonLabels, useLocale, type Locale, useLabels } fro
 import { useSelector } from '@tanstack/react-form'
 import { z } from 'zod'
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
-import { CsrfHidden, useAppForm, FIELD_CLASS } from '../../../../../lib/app-form'
+import { useAppForm, FIELD_CLASS } from '../../../../../lib/app-form'
 import { applyRoleChange, previewRoleChange, roleDetailOptions, type RoleDetailView } from '../../../../../server/role-detail'
 import type {
   RoleChangeRequest,
@@ -279,10 +279,9 @@ function RoleDetailContent({ workspaceIdNum, roleId: routeRoleId }: { workspaceI
     grants: initialGrants,
   }))
   // Single app form (no withForm split: preview->apply reuses these values plus
-  // previewToken/confirm held outside the form, and delete stays a native
-  // confirm-only form, so splitting would only pass the same props through).
-  // parentIds/grants are array-valued fields (FORM-18): CheckboxField toggles
-  // membership; no-JS posts repeated parent=/grant= params as before.
+  // previewToken/confirm held outside the form, and delete is confirmation-only,
+  // so splitting would only pass the same props through). parentIds/grants are
+  // array-valued fields (FORM-18): CheckboxField toggles membership.
   const form = useAppForm({
     defaultValues: {
       name: initialName,
@@ -529,15 +528,12 @@ function RoleDetailContent({ workspaceIdNum, roleId: routeRoleId }: { workspaceI
       ) : null}
 
       <form
-        method="post"
-        action={`${base}/settings/roles/${encodeURIComponent(roleId)}/form`}
         aria-busy={busy}
         onSubmit={(event) => {
           event.preventDefault()
           void form.handleSubmit()
         }}
       >
-        <CsrfHidden token={csrfToken} />
         <input type="hidden" name="kind" value={isCreate ? 'create' : 'update'} />
         <input type="hidden" name="expectedVersion" value={isCreate ? 0 : version} />
         <div className={panelVariants({ className: 'p-0' })}>
@@ -739,9 +735,8 @@ function RoleDetailContent({ workspaceIdNum, roleId: routeRoleId }: { workspaceI
       </form>
 
       {!isCreate && context.canDelete ? (
-        <form method="post" action={`${base}/settings/roles/${encodeURIComponent(roleId)}/form`} aria-labelledby="role-delete-title" className={panelVariants({ className: 'p-0' })} onSubmit={(event) => { event.preventDefault(); void runPreview('delete', '', 1) }}>
+        <form aria-labelledby="role-delete-title" className={panelVariants({ className: 'p-0' })} onSubmit={(event) => { event.preventDefault(); void runPreview('delete', '', 1) }}>
           <div className="flex flex-col gap-2 flex flex-col gap-4 p-6 sm:p-8">
-            <CsrfHidden token={csrfToken} />
             <input type="hidden" name="kind" value="delete" />
             <input type="hidden" name="expectedVersion" value={version} />
             <h2 id="role-delete-title" className="text-xl font-bold">{labels.deletePreview}</h2>

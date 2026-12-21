@@ -6,7 +6,7 @@ import { Alert } from '../components/ui/alert'
 import { mismatchError, PasswordConfirmField, PasswordField, passwordMismatchMessage } from '../components/password-fields'
 import { Button } from '../components/ui/button'
 import { SelectField, busyFormOptions, useAppForm } from '../lib/app-form'
-import { createFirstOwner, handleSetupForm, loadSetupStatus } from '../server/setup'
+import { createFirstOwner, loadSetupStatus } from '../server/setup'
 import { CardShell } from '../lib/state-page'
 import { headingSectionClass } from '../lib/table-classes'
 
@@ -60,7 +60,6 @@ const setupSearchSchema = z.object({
 export const Route = createFileRoute('/setup')({
   head: () => ({ meta: [{ title: 'Set up Dynamis Code' }] }),
   validateSearch: setupSearchSchema,
-  server: { handlers: { POST: ({ request }) => handleSetupForm(request) } },
   loader: () => loadSetupStatus(),
   component: SetupPage,
 })
@@ -173,7 +172,6 @@ function SetupForm({ setupTokenRequired, csrf, error }: { setupTokenRequired: bo
 
   // Layout effect: flip hydrated (step fieldsets, noValidate, buttons) before
   // first paint after hydration, so the wizard never flashes both steps.
-  // SSR renders both steps for the no-JS native POST.
   useLayoutEffect(() => { setHydrated(true) }, [])
   useEffect(() => { if (formError) errorRef.current?.focus() }, [formError])
 
@@ -264,8 +262,7 @@ function SetupForm({ setupTokenRequired, csrf, error }: { setupTokenRequired: bo
           <span>{formError}</span>
         </Alert>
       ) : null}
-      <form method="post" action="/setup" onSubmit={onSubmit} aria-busy={submitting} noValidate={hydrated}>
-        <input type="hidden" name="csrf" value={csrf ?? ''} />
+      <form onSubmit={onSubmit} aria-busy={submitting} noValidate={hydrated}>
         <form.AppForm>
           <fieldset className="mt-6" hidden={hydrated && step !== 1}>
             <legend ref={accountLegend} tabIndex={-1} className={headingSectionClass}>Your owner account</legend>

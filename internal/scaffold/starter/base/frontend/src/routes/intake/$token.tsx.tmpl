@@ -6,7 +6,7 @@ import { Textarea } from '../../components/ui/textarea'
 import { buttonVariants } from '../../components/ui/button'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
-import { handlePublicIntakeNative, loadPublicIntake, submitPublicIntake, type IntakeFieldErrors } from '../../server/intake'
+import { loadPublicIntake, submitPublicIntake, type IntakeFieldErrors } from '../../server/intake'
 import type { PublicIntakeStatus } from '../../server/private-ui-types'
 
 type FieldName = 'name' | 'phone' | 'email' | 'notes' | 'consent'
@@ -19,7 +19,6 @@ export const Route = createFileRoute('/intake/$token')({
   validateSearch: (search: Record<string, unknown>) => ({ entry: typeof search.entry === 'string' || typeof search.entry === 'number' ? String(search.entry) : '', price: typeof search.price === 'string' || typeof search.price === 'number' ? String(search.price) : '' }),
   loader: ({ params }) => loadPublicIntake({ data: { token: params.token } }),
   head: () => ({ meta: [{ title: 'Contact us' }] }),
-  server: { handlers: { POST: ({ request, params }) => handlePublicIntakeNative(request, params.token) } },
   component: PublicIntakePage,
 })
 
@@ -179,8 +178,8 @@ function IntakeForm({ consentText, selected: initialSelected, requestKey }: { co
             </div>
           ) : null}
 
-          <form className="mt-4" method="post" action={`/intake/${encodeURIComponent(token)}`} onSubmit={onSubmit} aria-busy={submitting} noValidate>
-            {selected ? <><input type="hidden" name="entryId" value={selected.entryId} /><input type="hidden" name="priceId" value={selected.priceId} /><input type="hidden" name="entryRevision" value={selected.entryRevision} /><input type="hidden" name="priceRevision" value={selected.priceRevision} /><input type="hidden" name="requestKey" value={stableRequestKey} /><input type="hidden" name="offeringName" value={selected.name} /></> : null}
+          <form className="mt-4" onSubmit={onSubmit} aria-busy={submitting} noValidate>
+            {selected ? <><input type="hidden" name="entryRevision" value={selected.entryRevision} /><input type="hidden" name="priceRevision" value={selected.priceRevision} /><input type="hidden" name="requestKey" value={stableRequestKey} /><input type="hidden" name="offeringName" value={selected.name} /></> : null}
             <input type="text" name="website" tabIndex={-1} aria-hidden="true" autoComplete="off" className="hidden" />
 
             <label className="flex flex-col mt-4 w-full" htmlFor="name">

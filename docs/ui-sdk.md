@@ -334,6 +334,11 @@ SDK-124 starter port).
 
 ### Server-rendered raw HTML — per-site keep verdicts (SDK-101, 2026-12-13)
 
+> **Historical note (2026-12-20):** [ADR 0036](decisions/0036-javascript-first-interactions.md) removes
+> mandatory no-JavaScript behavior. The raw server-only form handlers and retry pages
+> catalogued in this section were removed or scheduled for removal; the table below is
+> retained as the SDK-101 adoption record, not an active implementation rule.
+
 Every `frontend/src/server/**/*.ts` site that emits raw
 `<form>`/`<input>`/`<select>`/`<textarea>`/`<details>` markup was swept.
 Verdict for **every** site: **(c) recorded keep — native controls stay.**

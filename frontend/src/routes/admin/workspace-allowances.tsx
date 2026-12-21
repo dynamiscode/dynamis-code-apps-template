@@ -3,7 +3,7 @@ import { createFileRoute, Link } from '@tanstack/react-router'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useRouteQuery } from '../../lib/use-route-query'
 import { useServerFn } from '@tanstack/react-start'
-import { attestWorkspaceCreator, handleWorkspaceAllowanceNative, setWorkspaceAllowance, workspaceAllowancesOptions } from '../../server/workspace-allowances'
+import { attestWorkspaceCreator, setWorkspaceAllowance, workspaceAllowancesOptions } from '../../server/workspace-allowances'
 import type { AttestWorkspaceCreatorRequest, SetWorkspaceAllowanceRequest, WorkspaceAllowanceResult, WorkspaceCreatorAccount } from '../../server/private-ui-types'
 import { Button } from '../../components/ui/button'
 import { Alert } from '../../components/ui/alert'
@@ -72,7 +72,6 @@ const LABELS = createLabels({
 
 export const Route = createFileRoute('/admin/workspace-allowances')({
   head: () => ({ meta: [{ title: 'Workspace allowances' }] }),
-  server: { handlers: { POST: ({ request }) => handleWorkspaceAllowanceNative(request) } },
   loader: async ({ context }) => {
     // QUERY-17: allowances is critical page data, so await (no .catch
     // noop); a failed load propagates to the error boundary as before.
@@ -107,12 +106,11 @@ function WorkspaceAllowancesPage() {
   const incomplete = data.status === 'ok' ? data.incomplete : false
   const csrf = data.status === 'ok' ? (data.csrf ?? '') : ''
 
-  // QUERY-21: JS-enhancement mutations over the existing server fns via
-  // useServerFn (same {data} call shape as the direct calls they replace);
-  // forms keep native method/action so no-JS submit is unchanged. Busy
-  // derives from mutation state. Outcome branching (401/review/403) stays
-  // in the handlers below; refresh is QUERY-19 invalidateQueries on the
-  // query-owned allowances key.
+  // QUERY-21: mutations use the existing server fns via useServerFn (same
+  // {data} call shape as the direct calls they replace). Busy derives from
+  // mutation state. Outcome branching (401/review/403) stays in the handlers
+  // below; refresh is QUERY-19 invalidateQueries on the query-owned
+  // allowances key.
   const setAllowanceFn = useServerFn(setWorkspaceAllowance)
   const allowanceMutation = useMutation({
     mutationFn: (vars: { userId: number; body: SetWorkspaceAllowanceRequest }) =>
@@ -275,14 +273,7 @@ function WorkspaceAllowancesPage() {
             <h2 className={headingSectionClass}>{labels.reviewTitle}</h2>
             <p className="mt-1">{labels.reviewBody}</p>
             <p className="mt-2">{labels.currentCount}: {review.account.count} · {labels.allowance}: {review.account.limit === null ? labels.unlimited : review.account.limit}</p>
-            <form method="post" action="/admin/workspace-allowances" onSubmit={(e) => void submitAllowance(e, review.account, true)}>
-              <input type="hidden" name="csrf" value={csrf} />
-              <input type="hidden" name="locale" value={locale} />
-              <input type="hidden" name="operation" value="allowance-confirm" />
-              <input type="hidden" name="userId" value={review.account.userId} />
-              <input type="hidden" name="limit" value={review.requestedLimit === null ? '' : review.requestedLimit} />
-              <input type="hidden" name="reviewCount" value={review.account.count} />
-              <input type="hidden" name="reviewIncomplete" value={review.incomplete ? 'true' : 'false'} />
+            <form onSubmit={(e) => void submitAllowance(e, review.account, true)}>
               <label className="mt-3 flex min-h-11 items-center gap-2" htmlFor="allowance-review-confirm">
                 <Checkbox id="allowance-review-confirm" name="confirm" value="yes" checked={reviewConfirm} onChange={(e) => setReviewConfirm(e.target.checked)} disabled={savingID !== null} />
                 <span>{labels.reviewConfirm}</span>
@@ -329,10 +320,7 @@ function WorkspaceAllowancesPage() {
         <div className="flex flex-col p-5 sm:p-6">
           <h2 id="attest-heading" className="text-xl font-semibold">{labels.attestTitle}</h2>
           <p className="mt-1">{labels.attestDescription}</p>
-          <form className="mt-4 flex flex-col gap-3" method="post" action="/admin/workspace-allowances" onSubmit={(event) => { event.preventDefault(); void attestForm.handleSubmit() }} aria-busy={attesting}>
-            <input type="hidden" name="csrf" value={csrf} />
-            <input type="hidden" name="locale" value={locale} />
-            <input type="hidden" name="operation" value="attest" />
+          <form className="mt-4 flex flex-col gap-3" onSubmit={(event) => { event.preventDefault(); void attestForm.handleSubmit() }} aria-busy={attesting}>
             <attestForm.AppField name="workspaceId">
               {(field) => <field.TextField id="attest-workspace-id" label={<span className="pb-1 font-semibold">{labels.workspaceId}</span>} labelClassName="flex w-full flex-col" type="text" inputMode="numeric" autoComplete="off" disabled={attesting} className="min-h-11 w-full" />}
             </attestForm.AppField>
@@ -389,11 +377,7 @@ function AllowanceLimitForm({ account, labels, locale, csrf, draft, savingAll, s
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [effective])
   return (
-    <form className="mt-4" method="post" action="/admin/workspace-allowances" onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }} aria-busy={savingThis}>
-      <input type="hidden" name="csrf" value={csrf} />
-      <input type="hidden" name="locale" value={locale} />
-      <input type="hidden" name="operation" value="allowance" />
-      <input type="hidden" name="userId" value={account.userId} />
+    <form className="mt-4" onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }} aria-busy={savingThis}>
       <form.AppField name="limit">
         {(field) => (
           <field.TextField

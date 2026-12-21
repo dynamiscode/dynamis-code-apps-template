@@ -3,7 +3,7 @@ import { AlertDialog } from '../../../../components/ui/alert-dialog'
 import { Dialog } from '../../../../components/ui/dialog'
 import { Button, buttonVariants } from '../../../../components/ui/button'
 import { Toggle } from '../../../../components/ui/toggle'
-import { applyProblem, busyFormOptions, CsrfHidden, useAppForm } from '../../../../lib/app-form'
+import { applyProblem, busyFormOptions, useAppForm } from '../../../../lib/app-form'
 import { parseRouteId } from '../../../../lib/route-id'
 import { useSelector } from '@tanstack/react-form'
 import { useEffect, useRef, useState } from 'react'
@@ -13,15 +13,7 @@ import { goToLogin, throwSignedOut } from '../../../../lib/auth-redirects'
 import { withCommonLabels, useLocale, useLabels } from '../../../../lib/locale'
 import { applyWorkspaceTerms } from '../../../../lib/workspace-terms'
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
-import {
-  archiveEngagementStage,
-  createEngagementStage,
-  engagementStagesOptions,
-  handleEngagementStagesNative,
-  renameEngagementStage,
-  reorderEngagementStages,
-  type EngagementStagesView,
-} from '../../../../server/engagement-stages'
+import { archiveEngagementStage, createEngagementStage, engagementStagesOptions, renameEngagementStage, reorderEngagementStages, type EngagementStagesView } from '../../../../server/engagement-stages'
 import {pageStackClass} from '../../../../lib/table-classes'
 import { PageHeader } from '../../../../components/PageHeader'
 import { panelVariants } from '../../../../components/ui/panel'
@@ -106,10 +98,9 @@ const LABELS = withCommonLabels({
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/engagement-stages')({
   head: () => ({ meta: [{ title: 'Engagement stages' }] }),
-  server: { handlers: { POST: ({ request, params }) => handleEngagementStagesNative(request, params.workspaceId) } },
   // Reference data: within the gc window revisits reuse this loader's data
-  // (shouldReload:false); JS mutations invalidate on success, native POSTs
-  // 303-reload the page, so edits never wait out the window.
+  // (shouldReload:false); mutations invalidate on success, so edits never
+  // wait out the window.
   staleTime: 60_000,
   gcTime: 60_000,
   shouldReload: false,
@@ -595,14 +586,9 @@ function EngagementStagesContent({ workspaceIdNum, loaderData }: { workspaceIdNu
       </dl>
       <p className="mt-2">{labels.moveConsequence}</p>
       <form
-        method="post"
-        action={stagesAction}
         aria-busy={savingReorder}
         onSubmit={(event) => { event.preventDefault(); const move = pendingMove; if (move) void reorderForm.handleSubmit({ operation: 'confirm', stageId: move.stage.id, kind: move.newKind, beforeId: move.beforeId, count: move.count }) }}
       >
-        <CsrfHidden token={csrf} />
-        <input type="hidden" name="locale" value={locale} />
-        <input type="hidden" name="operation" value="reorder" />
         <input type="hidden" name="stageId" value={pendingMove.stage.id} />
         <input type="hidden" name="kind" value={pendingMove.newKind} />
         <input type="hidden" name="beforeId" value={pendingMove.beforeId} />
@@ -756,16 +742,9 @@ function EngagementStagesContent({ workspaceIdNum, loaderData }: { workspaceIdNu
               })}
             </p>
             <form
-              method="post"
-              action={stagesAction}
               className="flex flex-wrap justify-end gap-2"
               onSubmit={(event) => { event.preventDefault(); void createForm.handleSubmit() }}
             >
-              <CsrfHidden token={csrf} />
-              <input type="hidden" name="locale" value={locale} />
-              <input type="hidden" name="operation" value="create" />
-              <input type="hidden" name="name" value={pendingNew.name.trim()} />
-              <input type="hidden" name="kind" value={pendingNew.kind} />
               <Button type="button" variant="outline" className="min-h-11" disabled={busy !== null} onClick={() => setConfirmCreateOpen(false)}>
                 {labels.cancel}
               </Button>
@@ -774,31 +753,6 @@ function EngagementStagesContent({ workspaceIdNum, loaderData }: { workspaceIdNu
               </Button>
             </form>
           </Dialog>
-        ) : null}
-
-        {context?.canCreate ? (
-          <noscript>
-            <form method="post" action={stagesAction} className="mt-6 flex max-w-xl flex-col gap-3">
-              <input type="hidden" name="csrf" value={csrf} />
-              <input type="hidden" name="locale" value={locale} />
-              <input type="hidden" name="operation" value="create" />
-              <div>
-                <label htmlFor="engagement-stage-name" className="block font-medium">{labels.name}</label>
-                <input id="engagement-stage-name" name="name" type="text" maxLength={200} required autoComplete="off" className="mt-1 min-h-11 w-full" />
-              </div>
-              <div>
-                <label htmlFor="engagement-stage-kind" className="block font-medium">{labels.kind}</label>
-                <select id="engagement-stage-kind" name="kind" required className="mt-1 min-h-11 w-full">
-                  {KINDS.map((kind) => (
-                    <option key={kind} value={kind}>{kindLabel(kind)}</option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <button type="submit" className={buttonVariants({ className: 'min-h-11' })}>{labels.add}</button>
-              </div>
-            </form>
-          </noscript>
         ) : null}
 
         {confirmArchiveId && context?.canArchive && confirmArchiveStage && !confirmArchiveStage.archived ? (

@@ -13,7 +13,6 @@ const failedMessage =
 
 export const Route = createFileRoute('/managed-invitations/verify/$token')({
   // Keep the private API adapter out of the client bundle.
-  server: { handlers: { POST: async ({ request, params }) => (await import('../../../server/native-invitation-proof')).handleNativeInvitationProof(request, params.token, true) } },
   loader: ({ params }) => loadManagedInvitationProof({ data: { token: params.token } }),
   head: () => ({ meta: [{ title: 'Workspace invitation' }] }),
   component: ManagedInvitationProofPage,
@@ -121,7 +120,7 @@ function ProofForm({ email }: { email: string }) {
             </div>
           ) : null}
 
-          <form className="mt-4" method="post" action={`/managed-invitations/verify/${encodeURIComponent(token)}`} onSubmit={onSubmit} aria-busy={submitting}>
+          <form className="mt-4" onSubmit={onSubmit} aria-busy={submitting}>
             <label className="flex flex-col mt-4 w-full" htmlFor="password">
               <span className="text-sm pb-1 font-semibold">Password</span>
               <PasswordInput

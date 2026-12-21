@@ -10,7 +10,6 @@ import {
   mutateIntakeSettings,
   type IntakeSettingsAction,
 } from '../../../../server/intake-settings'
-import { handleIntakeSettingsForm } from '../../../../server/intake-settings-form'
 import type { IntakeSettingsContext, IntakeSettingsRequest } from '../../../../server/private-ui-types'
 
 type Locale = 'en' | 'es'
@@ -91,7 +90,6 @@ const LABELS: Record<Locale, Record<string, string>> = {
 const rootApi = getRouteApi('__root__')
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/intake')({
-  server: { handlers: { POST: ({ request, params }) => handleIntakeSettingsForm(request, params.workspaceId) } },
   loader: ({ params }) => {
     const workspaceId = Number(params.workspaceId)
     if (!Number.isInteger(workspaceId) || workspaceId <= 0) return Promise.resolve({ status: 'denied' as const })
@@ -283,14 +281,14 @@ function IntakeSettingsPage() {
             <p><strong>{item.name}</strong> — {item.variant}: {item.mode === 'manual' ? 'Price on request' : item.amount === null ? 'Price unavailable' : `${item.amount} ${item.currency}`}</p>
             {item.eligibility ? <p>{item.eligibility}</p> : null}
             <p>{item.published ? 'Published' : 'Not published'}</p>
-            <form method="post">
-              <input type="hidden" name="csrf" value={csrfToken} />
-              <input type="hidden" name="locale" value={locale} />
-              <input type="hidden" name="entryId" value={item.entryId} />
-              <input type="hidden" name="priceId" value={item.priceId} />
-              <input type="hidden" name="published" value={item.published ? 'false' : 'true'} />
-              <button type="submit" name="action" value="offering" className={buttonVariants({ variant: 'outline', className: 'min-h-11' })}>{item.published ? 'Unpublish' : 'Publish'}</button>
-            </form>
+            <button
+              type="button"
+              className={buttonVariants({ variant: 'outline', className: 'min-h-11' })}
+              disabled={busy}
+              onClick={() => { void run('offering', { entryId: item.entryId, priceId: item.priceId, published: !item.published }) }}
+            >
+              {item.published ? 'Unpublish' : 'Publish'}
+            </button>
           </li>)}</ul>
         </div>
       </section> : null}
@@ -298,9 +296,7 @@ function IntakeSettingsPage() {
       <section aria-labelledby="intake-consent-title" className={cardClass}>
         <div className="flex flex-col gap-2 p-6 sm:p-8">
           <h2 id="intake-consent-title" className="text-lg font-semibold">{labels.consent}</h2>
-          <form id="intake-settings-form" method="post" onSubmit={onSaveConsent} aria-busy={busyAction === 'consent'} className="mt-4">
-            <input type="hidden" name="csrf" value={csrfToken} />
-            <input type="hidden" name="locale" value={locale} />
+          <form id="intake-settings-form" onSubmit={onSaveConsent} aria-busy={busyAction === 'consent'} className="mt-4">
             <p id="intake-consent-help">{labels.consentHelp}</p>
             <label htmlFor="intake-consent" className="mt-4 block font-medium">{labels.consent}</label>
             <Textarea
@@ -324,7 +320,6 @@ function IntakeSettingsPage() {
             <div className="mt-6 flex flex-wrap gap-3">
               <button
                 type="submit"
-                name="action" value="consent"
                 disabled={busy}
                 className={buttonVariants({ variant: context.active ? 'default' : 'outline', className: 'min-h-11' })}
               >
@@ -381,7 +376,7 @@ function IntakeSettingsPage() {
           {context.active ? (
             <div className="mt-6">
               <button
-                type="submit" form="intake-settings-form" formNoValidate name="action" value="disable"
+                type="button"
                 disabled={busy}
                 onClick={(event) => { event.preventDefault(); setConfirmAction('disable') }}
                 className={buttonVariants({ variant: 'outline', className: 'min-h-11 border-destructive text-destructive' })}

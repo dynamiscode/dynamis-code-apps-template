@@ -4,6 +4,12 @@ These are approved requirements for the redesign in #619, not claims about
 current behavior. Existing behavior remains documented in [capabilities](capabilities.md),
 [API](api.md), [web](web.md), and [data lifecycle](data-lifecycle.md).
 
+> **Amendment (2026-12-20):** [ADR 0036](decisions/0036-javascript-first-interactions.md)
+> removes mandatory no-JavaScript behavior and supersedes every no-JavaScript
+> requirement, fallback, and review acceptance clause in this document. The
+> JavaScript-enabled interfaces keep the accessibility, keyboard, focus,
+> confirmation, recovery, and narrow-layout requirements.
+
 ## Approved
 
 - Existing engagements receive an editable name generated from a snapshot of

@@ -153,7 +153,7 @@ function ConfirmForm() {
             </Alert>
           ) : null}
 
-          <form className="mt-4" method="post" onSubmit={onSubmit} aria-busy={submitting}>
+          <form className="mt-4" onSubmit={onSubmit} aria-busy={submitting}>
             <Button type="submit" className="w-full sm:w-auto" disabled={submitting}>
               {submitting ? 'Verifying…' : 'Verify email'}
             </Button>

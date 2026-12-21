@@ -3,7 +3,7 @@ import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
 import { FocusAlert, useFocusOnSignal } from '../../lib/focus-alert'
 import { busyFormOptions, useAppForm } from '../../lib/app-form'
-import { handlePublicIntakeNative, publicIntakeOptions, submitPublicIntake, type IntakeFieldErrors } from '../../server/intake'
+import { publicIntakeOptions, submitPublicIntake, type IntakeFieldErrors } from '../../server/intake'
 import { RoutePending } from '../../lib/route-boundaries'
 import { CardShell, StatePage } from '../../lib/state-page'
 import { headingPageClass } from '../../lib/table-classes'
@@ -27,7 +27,6 @@ export const Route = createFileRoute('/intake/$token')({
   loader: ({ params, context }) => context.queryClient.query(publicIntakeOptions(params.token)),
   pendingComponent: RoutePending,
   head: () => ({ meta: [{ title: 'Contact us' }] }),
-  server: { handlers: { POST: ({ request, params }) => handlePublicIntakeNative(request, params.token) } },
   component: PublicIntakePage,
 })
 
@@ -144,15 +143,13 @@ function IntakeForm({ consentText, selected: initialSelected, requestKey }: { co
             </FocusAlert>
           ) : null}
 
-          <form className="mt-4" method="post" action={`/intake/${encodeURIComponent(token)}`} onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }} aria-busy={submitting} noValidate><form.AppForm>
-            {selected ? <><input type="hidden" name="entryId" value={selected.entryId} /><input type="hidden" name="priceId" value={selected.priceId} /><input type="hidden" name="entryRevision" value={selected.entryRevision} /><input type="hidden" name="priceRevision" value={selected.priceRevision} /><input type="hidden" name="requestKey" value={stableRequestKey} /><input type="hidden" name="offeringName" value={selected.name} /></> : null}
+          <form className="mt-4" onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }} aria-busy={submitting} noValidate><form.AppForm>
+            {selected ? <><input type="hidden" name="entryRevision" value={selected.entryRevision} /><input type="hidden" name="priceRevision" value={selected.priceRevision} /><input type="hidden" name="requestKey" value={stableRequestKey} /><input type="hidden" name="offeringName" value={selected.name} /></> : null}
             <form.AppField name="website">
               {(field) => (
-                // Honeypot deliberately native, not SDK/ui Input: state-bound so the JS
-                // submit path still sees a bot fill, while `hidden` + tabIndex={-1} +
-                // aria-hidden keep it invisible and unreachable for humans. The no-JS
-                // native POST (handlePublicIntakeNative) reads name="website" directly
-                // and its fallback page renders the same native element. See SDK-065 notes.
+                // Honeypot deliberately native, not SDK/ui Input: state-bound so the
+                // submit path sees a bot fill, while `hidden` + tabIndex={-1} +
+                // aria-hidden keep it invisible and unreachable for humans.
                 <input
                   type="text"
                   name="website"

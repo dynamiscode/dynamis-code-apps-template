@@ -17,15 +17,7 @@ import {
   type StageKind,
   type StageMove,
 } from '../../../../components/stage-editor'
-import {
-  archiveEngagementStage,
-  createEngagementStage,
-  handleEngagementStagesNative,
-  loadEngagementStages,
-  renameEngagementStage,
-  reorderEngagementStages,
-  setEngagementStageLabel,
-} from '../../../../server/engagement-stages'
+import { archiveEngagementStage, createEngagementStage, loadEngagementStages, renameEngagementStage, reorderEngagementStages, setEngagementStageLabel } from '../../../../server/engagement-stages'
 import type { EngagementStageItem } from '../../../../server/private-ui-types'
 
 type Locale = 'en' | 'es'
@@ -103,7 +95,6 @@ const rootApi = getRouteApi('__root__')
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/engagement-stages')({
   head: () => ({ meta: [{ title: 'Engagement stages' }] }),
-  server: { handlers: { POST: ({ request, params }) => handleEngagementStagesNative(request, params.workspaceId) } },
   loader: ({ params }) => {
     const workspaceId = Number(params.workspaceId)
     const returnTo = `/workspaces/${encodeURIComponent(params.workspaceId)}/settings/engagement-stages`
@@ -514,16 +505,11 @@ function EngagementStagesPage() {
             </dl>
             <p className="mt-2">{labels.moveConsequence}</p>
             <form
-              method="post"
-              action={stagesAction}
               onSubmit={(event) => {
                 event.preventDefault()
                 void reorder(pendingMove.stage, pendingMove.newKind, pendingMove.beforeId, true, pendingMove.count)
               }}
             >
-              <input type="hidden" name="csrf" value={csrf} />
-              <input type="hidden" name="locale" value={locale} />
-              <input type="hidden" name="operation" value="reorder" />
               <input type="hidden" name="stageId" value={pendingMove.stage.id} />
               <input type="hidden" name="kind" value={pendingMove.newKind} />
               <input type="hidden" name="beforeId" value={pendingMove.beforeId} />
@@ -651,10 +637,7 @@ function EngagementStagesPage() {
         )}
 
         {context?.canManageLabel ? (
-          <form method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/settings/engagement-stages`} className="mt-6 flex max-w-xl flex-col gap-3" noValidate onSubmit={(event) => void onSaveLabel(event)}>
-            <input type="hidden" name="csrf" value={csrf} />
-            <input type="hidden" name="locale" value={locale} />
-            <input type="hidden" name="operation" value="label" />
+          <form className="mt-6 flex max-w-xl flex-col gap-3" noValidate onSubmit={(event) => void onSaveLabel(event)}>
             <div>
               <label htmlFor="engagement-stage-label" className="block font-medium">{labels.label}</label>
               <ShadcnInput
@@ -691,14 +674,9 @@ function EngagementStagesPage() {
               })}
             </p>
             <form
-              method="post"
-              action={`/workspaces/${encodeURIComponent(params.workspaceId)}/settings/engagement-stages`}
               className="flex flex-wrap justify-end gap-2"
               onSubmit={(event) => void submitCreate(event)}
             >
-              <input type="hidden" name="csrf" value={csrf} />
-              <input type="hidden" name="locale" value={locale} />
-              <input type="hidden" name="operation" value="create" />
               <input type="hidden" name="name" value={pendingNew.name.trim()} />
               <input type="hidden" name="kind" value={pendingNew.kind} />
               <button type="button" className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} disabled={busy !== null} onClick={() => setConfirmCreateOpen(false)}>
@@ -709,31 +687,6 @@ function EngagementStagesPage() {
               </button>
             </form>
           </Dialog>
-        ) : null}
-
-        {context?.canCreate ? (
-          <noscript>
-            <form method="post" action={stagesAction} className="mt-6 flex max-w-xl flex-col gap-3">
-              <input type="hidden" name="csrf" value={csrf} />
-              <input type="hidden" name="locale" value={locale} />
-              <input type="hidden" name="operation" value="create" />
-              <div>
-                <label htmlFor="engagement-stage-name" className="block font-medium">{labels.name}</label>
-                <input id="engagement-stage-name" name="name" type="text" maxLength={200} required autoComplete="off" className="mt-1 min-h-11 w-full" />
-              </div>
-              <div>
-                <label htmlFor="engagement-stage-kind" className="block font-medium">{labels.kind}</label>
-                <select id="engagement-stage-kind" name="kind" required className="mt-1 min-h-11 w-full">
-                  {KINDS.map((kind) => (
-                    <option key={kind} value={kind}>{kindLabel(kind)}</option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <button type="submit" className={buttonVariants({ variant: 'default', className: 'min-h-11' })}>{labels.add}</button>
-              </div>
-            </form>
-          </noscript>
         ) : null}
 
         {confirmArchiveId && context?.canArchive && confirmArchiveStage && !confirmArchiveStage.archived ? (

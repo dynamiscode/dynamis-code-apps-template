@@ -5,11 +5,11 @@ import { createFileRoute, Link } from '@tanstack/react-router'
 import { RoutePending } from '../../../../../../lib/route-boundaries'
 import { parseRouteId } from '../../../../../../lib/route-id'
 import { DeniedScreen } from '../../../../../../lib/status-screen'
-import { createLabels, withCommonLabels, useLabels } from '../../../../../../lib/locale'
+import { withCommonLabels, useLabels } from '../../../../../../lib/locale'
 import { useErrorNotice } from '../../../../../../lib/use-error-notice'
 import { useSelector } from '@tanstack/react-form'
 import { useSuspenseQuery } from '@tanstack/react-query'
-import { busyFormOptions, CsrfHidden, useAppForm } from '../../../../../../lib/app-form'
+import { busyFormOptions, useAppForm } from '../../../../../../lib/app-form'
 import { z } from 'zod'
 import type { ManagedConnectionSummary } from '../../../../../../server/private-ui-types'
 import {
@@ -76,8 +76,6 @@ const managedConnectionsSearchSchema = z.object({
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/managed-workspaces/$targetId/connections')({
   pendingComponent: RoutePending,
-  // Server-only dependencies must stay out of the client bundle.
-  server: { handlers: { POST: async ({ request, params }) => (await import('../../../../../../server/managed-workspaces-native')).handleManagedWorkspaceForm(request, Number(params.workspaceId), Number(params.targetId), 'connections') } },
   validateSearch: managedConnectionsSearchSchema,
   loader: async ({ params, context }) => {
     const workspaceId = parseRouteId(params.workspaceId)
@@ -296,7 +294,6 @@ function ManagedConnectionsContent({ workspaceId, targetId }: { workspaceId: num
           titleId="connection-review-apply-title"
           title={labels.reviewApply}
           focusSignal={review}
-          csrfToken={data.csrf ?? ''}
           reviewToken={applyToken}
           onReviewTokenChange={(value) => applyForm.setFieldValue('reviewToken', value)}
           onSubmit={() => void applyForm.handleSubmit()}
@@ -319,7 +316,6 @@ function ManagedConnectionsContent({ workspaceId, targetId }: { workspaceId: num
               <span>{labels.unavailable}</span>
             </Alert>
           ) : null}
-          csrfToken={data.csrf ?? ''}
           reviewToken={removeToken}
           onReviewTokenChange={(value) => removeForm.setFieldValue('reviewToken', value)}
           onSubmit={() => void removeForm.handleSubmit()}

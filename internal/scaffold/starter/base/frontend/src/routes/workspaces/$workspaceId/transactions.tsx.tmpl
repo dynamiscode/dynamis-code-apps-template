@@ -25,8 +25,6 @@ import { buttonVariants } from '../../../components/ui/button'
 import { Input, InputClear, InputGroup } from '../../../components/ui/input'
 import { DateInput } from '../../../components/ui/date-input'
 import { Checkbox } from '../../../components/ui/checkbox'
-import { handleTransactionForm } from '../../../server/transaction-form'
-
 type Locale = 'en' | 'es'
 
 const LABELS: Record<Locale, Record<string, string>> = {
@@ -254,7 +252,6 @@ type TransactionsSearch = {
 const rootApi = getRouteApi('__root__')
 
 export const Route = createFileRoute('/workspaces/$workspaceId/transactions')({
-  server: { handlers: { POST: ({ request, params }) => handleTransactionForm(request, params.workspaceId) } },
   validateSearch: (search: Record<string, unknown>): TransactionsSearch => {
     const text = (value: unknown) => (typeof value === 'string' && value !== '' ? value : undefined)
     const num = (value: unknown, max: number) => {
@@ -739,13 +736,9 @@ function WorkspaceTransactionsPage() {
     const key = `${entry.id}:${field}`
     return (
       <form
-        method="post"
         className="mt-2 flex flex-wrap items-end gap-2"
         onSubmit={(e) => void onUpdateField(e, entry, field)}
       >
-        <input type="hidden" name="csrf" value={csrfToken} />
-        <input type="hidden" name="action" value="edit" />
-        <input type="hidden" name="entryId" value={entry.id} />
         <input type="hidden" name="field" value={field} />
         <input type="hidden" name="version" value={entry.revision} />
         <input type="hidden" name="kind" value={correctionKind(entry)} />
@@ -1031,18 +1024,12 @@ function WorkspaceTransactionsPage() {
 
             <div className="mt-4 flex flex-col gap-4">
               {txns.canCreate && detail.direction === 'in' && !detail.voidedAt ? (
-                <form method="post" action={basePath} onSubmit={(event) => { event.preventDefault(); prefillRefund(detail) }}>
-                  <input type="hidden" name="csrf" value={csrfToken} />
-                  <input type="hidden" name="action" value="refund" />
-                  <input type="hidden" name="entryId" value={detail.id} />
+                <form onSubmit={(event) => { event.preventDefault(); prefillRefund(detail) }}>
                   <button type="submit" className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-full sm:w-auto' })}>{labels.refundAction}</button>
                 </form>
               ) : null}
               {txns.canCreate && detail.voidedAt ? (
-                <form method="post" action={basePath} onSubmit={(event) => { event.preventDefault(); prefillReplace(detail) }}>
-                  <input type="hidden" name="csrf" value={csrfToken} />
-                  <input type="hidden" name="action" value="replace" />
-                  <input type="hidden" name="entryId" value={detail.id} />
+                <form onSubmit={(event) => { event.preventDefault(); prefillReplace(detail) }}>
                   <button type="submit" className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-full sm:w-auto' })}>{labels.replaceAction}</button>
                 </form>
               ) : null}
@@ -1058,10 +1045,7 @@ function WorkspaceTransactionsPage() {
               ) : null}
 
               {detail.canVoid && !detail.voidedAt ? (
-                <form method="post" onSubmit={(e) => void onVoid(e, detail)}>
-                  <input type="hidden" name="csrf" value={csrfToken} />
-                  <input type="hidden" name="action" value="void" />
-                  <input type="hidden" name="entryId" value={detail.id} />
+                <form onSubmit={(e) => void onVoid(e, detail)}>
                   <input type="hidden" name="kind" value={correctionKind(detail)} />
                   <p className="text-sm opacity-80">{labels.voidConfirm}</p>
                   <label htmlFor={`void-reason-${detail.id}`} className="mt-2 block font-medium">
@@ -1125,8 +1109,7 @@ function WorkspaceTransactionsPage() {
                 </button>
               </p>
             ) : null}
-            <form method="post" action={basePath} onSubmit={(e) => void onCreate(e)} className="grid gap-4 sm:grid-cols-2">
-              <input type="hidden" name="csrf" value={csrfToken} />
+            <form onSubmit={(e) => void onCreate(e)} className="grid gap-4 sm:grid-cols-2">
               <input type="hidden" name="replacesEntryId" value={formDraft.replacesEntryId} />
               <input type="hidden" name="refundOfEntryId" value={formDraft.refundOfEntryId} />
               <div>

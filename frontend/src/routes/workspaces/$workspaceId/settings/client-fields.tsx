@@ -1,7 +1,7 @@
 import { Alert } from '../../../../components/ui/alert'
 import { Badge } from '../../../../components/ui/badge'
 import { Button } from '../../../../components/ui/button'
-import { SelectField, applyProblem, busyFormOptions, CsrfHidden, useAppForm } from '../../../../lib/app-form'
+import { SelectField, applyProblem, busyFormOptions, useAppForm } from '../../../../lib/app-form'
 import { parseRouteId } from '../../../../lib/route-id'
 import { Panel } from '../../../../components/ui/panel'
 import { useSelector } from '@tanstack/react-form'
@@ -9,10 +9,10 @@ import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { RoutePending, InvalidIdScreen } from '../../../../lib/route-boundaries'
 import { goToLogin, throwSignedOut } from '../../../../lib/auth-redirects'
-import { createLabels, withCommonLabels, type Locale, useLabels } from '../../../../lib/locale'
+import { withCommonLabels, type Locale, useLabels } from '../../../../lib/locale'
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { AlertDialog } from '../../../../components/ui/alert-dialog'
-import { clientFieldsOptions, createClientFieldBatch, createClientFieldOption, deleteClientField, deleteClientFieldOption, type ClientFieldsView } from '../../../../server/client-fields'
+import { archiveClientField, clientFieldsOptions, createClientFieldBatch, createClientFieldOption, deleteClientField, deleteClientFieldOption, restoreClientField, type ClientFieldsView } from '../../../../server/client-fields'
 import type { ClientSettingsFieldItem } from '../../../../server/private-ui-types'
 import {MUTED_TEXT, pageStackClass} from '../../../../lib/table-classes'
 import { PageHeader } from '../../../../components/PageHeader'
@@ -74,12 +74,10 @@ const TYPE_LABELS: Record<string, string> = {
 
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/client-fields')({
-  // Keep server-only dependencies out of the client bundle.
-  server: { handlers: { POST: async ({ request, params }) => (await import('../../../../server/client-fields-form')).handleClientFieldsForm(request, params.workspaceId) } },
   head: () => ({ meta: [{ title: 'Custom fields' }] }),
   // Reference data: within the gc window revisits reuse this loader's data
-  // (shouldReload:false); JS mutations invalidate on success, native POSTs
-  // 303-reload the page, so edits never wait out the window.
+  // (shouldReload:false); mutations invalidate on success, so edits never
+  // wait out the window.
   staleTime: 60_000,
   gcTime: 60_000,
   shouldReload: false,
@@ -165,11 +163,7 @@ function ClientFieldsContent({ workspaceIdNum, loaderData }: { workspaceIdNum: n
   const creating = useSelector(createForm.store, (state) => state.isSubmitting)
   const newType = useSelector(createForm.store, (state) => state.values.type)
   const newOptions = useSelector(createForm.store, (state) => state.values.options)
-  // No-JS has no type-driven hiding: SSR renders the option inputs, and
-  // hydration narrows to single_choice only.
-  const [hydrated, setHydrated] = useState(false)
-  useEffect(() => { setHydrated(true) }, [])
-  const showOptions = !hydrated || newType === 'single_choice'
+  const showOptions = newType === 'single_choice'
 
   useEffect(() => { if (error) errorRef.current?.focus() }, [error])
 
@@ -265,9 +259,7 @@ function ClientFieldsContent({ workspaceIdNum, loaderData }: { workspaceIdNum: n
         {readOnly ? <p className="mt-4 text-sm text-muted-foreground">{labels.readOnly}</p> : null}
 
         {context?.canCreate ? (
-          <form method="post" className="mt-4 flex max-w-xl flex-col gap-3" noValidate aria-busy={creating} onSubmit={(event) => { event.preventDefault(); void createForm.handleSubmit() }}><createForm.AppForm>
-            <CsrfHidden token={csrf} />
-            <input type="hidden" name="action" value="batch" />
+          <form className="mt-4 flex max-w-xl flex-col gap-3" noValidate aria-busy={creating} onSubmit={(event) => { event.preventDefault(); void createForm.handleSubmit() }}><createForm.AppForm>
             <div>
               <createForm.AppField name="label">
                 {(field) => (
@@ -375,13 +367,19 @@ function ClientFieldsContent({ workspaceIdNum, loaderData }: { workspaceIdNum: n
 
                     <div className="mt-3 flex flex-wrap gap-2">
                       {((!field.archived && context.canArchive) || (field.archived && context.canRestore)) ? (
-                        <form method="post">
-                          <CsrfHidden token={csrf} />
-                          <input type="hidden" name="fieldId" value={field.id} />
-                          <Button type="submit" name="action" value={field.archived ? 'restore' : 'archive'} variant="outline" className="min-h-11">
-                            {field.archived ? labels.restore : labels.archive}
-                          </Button>
-                        </form>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          className="min-h-11"
+                          disabled={busy !== null}
+                          onClick={() => {
+                            void run(field.id, () => field.archived
+                              ? restoreClientField({ data: { workspaceId, fieldId: field.id, csrf } })
+                              : archiveClientField({ data: { workspaceId, fieldId: field.id, csrf } }))
+                          }}
+                        >
+                          {field.archived ? labels.restore : labels.archive}
+                        </Button>
                       ) : null}
                       {context.canDelete ? (
                         <Button type="button" variant="outline" className="min-h-11 border-destructive text-destructive hover:text-destructive" disabled={busy !== null} onClick={() => setPendingDelete({ kind: 'field', field })}>{labels.deleteField}: {field.label}</Button>
@@ -434,10 +432,7 @@ function AddOptionForm({
   })
   const saving = useSelector(form.store, (state) => state.isSubmitting)
   return (
-    <form method="post" className="mt-3 flex max-w-xl flex-wrap items-end gap-2" noValidate aria-busy={saving} onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}><form.AppForm>
-      <CsrfHidden token={csrf} />
-      <input type="hidden" name="action" value="option" />
-      <input type="hidden" name="fieldId" value={field.id} />
+    <form className="mt-3 flex max-w-xl flex-wrap items-end gap-2" noValidate aria-busy={saving} onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}><form.AppForm>
       <div className="min-w-0 flex-1">
         <form.AppField name="label" listeners={{ onChange: ({ value }) => onDraftChange(value) }}>
           {(textField) => (
