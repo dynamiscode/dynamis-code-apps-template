@@ -183,7 +183,7 @@ function FollowUpContent({ initial, csrf, workspaceId, clientId }: { initial: Fo
                 {context.events.map((event) => {
                   const selectable = canSelect && event.canSchedule
                   return (
-                    <label key={event.eventId} className={`flex min-h-11 items-start gap-3 rounded-md border border-border p-3 ${selectable ? '' : 'opacity-80'}`}>
+                    <label key={event.eventId} className={`flex min-h-11 items-start gap-3 rounded-md border border-border p-3 ${selectable ? '' : 'text-muted-foreground'}`}>
                       <input type="radio" name="followup-event" value={event.eventId} checked={selectedEventId === event.eventId} disabled={!selectable || busy} onChange={() => { setSelectedEventId(event.eventId); setError(null) }} aria-describedby={`followup-event-${event.eventId}`} />
                       <span className="min-w-0 flex-1">
                         <span className="block font-medium break-words">{event.eventLabel || (es ? 'Sesión' : 'Session')}</span>
@@ -212,7 +212,7 @@ function FollowUpContent({ initial, csrf, workspaceId, clientId }: { initial: Fo
       ) : null}
 
       {step === 'review' && selectedEvent ? (
-        <form method="post" className="flex flex-col gap-4" onSubmit={(event) => { event.preventDefault(); void confirmSchedule() }} noValidate>
+        <form className="flex flex-col gap-4" onSubmit={(event) => { event.preventDefault(); void confirmSchedule() }} noValidate>
           <section aria-labelledby="followup-review-heading" className="flex flex-col gap-3 rounded-lg border border-border bg-card p-4 sm:p-6">
             <h1 id="followup-review-heading" ref={reviewHeadingRef} tabIndex={-1} className="text-2xl font-semibold outline-none">{es ? 'Revisar seguimiento' : 'Review follow-up'}</h1>
             <dl className="grid grid-cols-1 gap-3">
