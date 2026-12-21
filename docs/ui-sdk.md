@@ -10,7 +10,7 @@ upgrade discipline. It does not replace the installed package docs — see
 
 - `@ui-sdk/react` and `@ui-sdk/core` are pinned to the **same exact beta**
   (`0.1.0-beta.25` at adoption) in both `frontend/package.json` and
-  `internal/scaffold/starter/base/frontend/package.json`. Never float, never
+  `internal/scaffold/starter/base/frontend/package.json.tmpl`. Never float, never
   skew the two trees.
 - Before using the SDK, follow the `ui-sdk` skill if installed and read
   `frontend/node_modules/@ui-sdk/react/docs/llms.txt`. To build a component,
