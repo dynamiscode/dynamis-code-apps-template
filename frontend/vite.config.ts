@@ -7,5 +7,5 @@ import react from '@vitejs/plugin-react'
 
 export default defineConfig({
   // DEV-01: devtools plugin first per @tanstack/devtools-vite README; plugin itself is serve/dev-mode only.
-  plugins: [devtools(), tanstackStart(), nitro({ plugins: ['./src/server/host-guard.ts', './src/server/public-ingress-plugin.ts'] }), tailwindcss(), react()],
+  plugins: [devtools(), tanstackStart(), nitro({ plugins: ['./src/server/public-ingress-plugin.ts', './src/server/host-guard.ts'] }), tailwindcss(), react()],
 })
