@@ -514,7 +514,7 @@ async function inventoryPurchaseConsumptionJourney(app, options = {}) {
       await wait(page, `document.body.innerText.includes('Review purchase') && document.body.innerText.includes('This creates a supplier bill and adds a FIFO stock lot.') && document.body.innerText.includes('3 units') && document.body.innerText.includes('15.00 USD')`, 'purchase review missing')
       await page.locator('button[value="purchase-confirm"]').click()
       await wait(page, `document.body.innerText.includes('Purchase recorded') && document.body.innerText.includes('The purchase and stock lot were recorded.')`, 'purchase was not recorded')
-      await page.getByRole('link', { name: 'View supplier bill' }).click()
+      await page.getByRole('region', { name: 'Purchase recorded' }).getByRole('link', { name: 'View supplier bill' }).click()
       await wait(page, `document.body.innerText.includes('Supplier bill') && document.body.innerText.includes('15.00 USD') && document.body.innerText.includes('Record payment')`, 'purchase supplier bill missing')
       await go(page, detailURL)
       await wait(page, `document.body.innerText.includes('Available quantity: 3 units') && document.body.innerText.includes('Purchases') && document.body.innerText.includes('Stock supplier') && document.body.innerText.includes('PO-1') && document.body.innerText.includes('5.00 USD')`, 'purchase history missing')
