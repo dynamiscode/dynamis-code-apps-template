@@ -1004,10 +1004,13 @@ function TimelineForm(props: {
           {(field) => (
             <field.TextareaField
               id="timeline-text" name="text" label={labels.timelineText} labelClassName="block font-medium" required maxLength={2000} disabled={props.busy}
-              error={fieldError} className="mt-1 min-h-32 w-full"
+              aria-invalid={fieldError ? true : undefined}
+              aria-describedby={fieldError ? 'timeline-text-error' : undefined}
+              className="mt-1 min-h-32 w-full"
             />
           )}
         </form.AppField>
+        {fieldError ? <p id="timeline-text-error" role="alert" className="mt-1 text-sm text-destructive">{fieldError}</p> : null}
       </div>
       <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div>

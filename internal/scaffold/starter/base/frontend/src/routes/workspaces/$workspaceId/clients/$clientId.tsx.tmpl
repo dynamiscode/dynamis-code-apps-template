@@ -931,7 +931,7 @@ function TimelineForm(props: {
           aria-describedby={fieldError ? 'timeline-text-error' : undefined}
           onChange={(e) => setText(e.target.value)} className="mt-1 min-h-32 w-full"
         />
-        {fieldError ? <p id="timeline-text-error" className="mt-1 text-sm text-destructive">{fieldError}</p> : null}
+        {fieldError ? <p id="timeline-text-error" role="alert" className="mt-1 text-sm text-destructive">{fieldError}</p> : null}
       </div>
       <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div>
