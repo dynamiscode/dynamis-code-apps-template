@@ -8101,10 +8101,12 @@ export interface components {
         PublicIntakeStatus: {
             available: boolean;
             consentText?: string;
+            consentVersion?: string;
             offerings?: components["schemas"]["IntakeOffering"][];
         };
         PublicIntakeSubmitRequest: {
             consent: boolean;
+            consentVersion?: string;
             email?: string;
             entryId?: number;
             entryRevision?: number;

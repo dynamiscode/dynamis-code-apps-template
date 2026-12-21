@@ -11,6 +11,8 @@ import {
   member,
   nativeMode,
   owner,
+  run,
+  seedBinary,
   setupHarness,
   signIn,
   teardownHarness,
@@ -1044,6 +1046,151 @@ test('SSR promotional withdrawal capability links', { timeout: 900_000 }, async 
     }
   }, true)
 })
+
+test('SSR public offering intake journey', { timeout: 900_000 }, async () => {
+  for (const app of ['root', 'generated-full']) {
+    await appFixture(app, false, async (origin, dbPath) => {
+      const fixture = JSON.parse(run(seedBinary, [dbPath, 'offering']))
+      const [visitorContext, visitor] = await contextPage(390, 844)
+      const [context, page] = await openTab(origin, owner, { width: 390, height: 844, javaScript: true })
+      try {
+        await visitor.route('**/*', async route => {
+          if (route.request().url().startsWith(`${origin}/`)) return route.continue()
+          return route.abort()
+        })
+        const requests = []
+        visitor.on('request', request => requests.push({ url: request.url(), method: request.method(), postData: request.postData() }))
+        await page.goto(`${origin}/workspaces/${fixture.workspace}/settings/intake`)
+        await waitVisible(page, page.getByRole('heading', { name: 'Public offerings' }))
+        assert.equal(await page.locator('#intake-link').inputValue(), `${origin}/intake#${fixture.intake}`)
+        const settingsText = await bodyText(page)
+        for (const expected of ['Initial Consultation', '125.00 USD', 'Custom Program', 'Price on request', 'New clients', 'Assessment required']) {
+          assert.ok(settingsText.includes(expected), `owner settings missing ${expected}`)
+        }
+        await visitor.goto(`${origin}/intake#${fixture.intake}`)
+        await waitVisible(visitor, visitor.getByRole('heading', { name: 'Ask about an offering' }))
+        const listText = await bodyText(visitor)
+        for (const expected of ['Initial Consultation', '125.00 USD', 'New clients', 'Custom Program', 'Price on request', 'Assessment required', 'not a purchase']) {
+          assert.ok(listText.includes(expected), `offering list missing ${expected}`)
+        }
+        assert.ok(requests.every(request => !request.url.includes(fixture.intake)), 'fragment token reached a request URL')
+        assert.ok(requests.every(request => request.url.startsWith(origin)), 'external asset request on capability page')
+        await assertNoOverflow(visitor, 'offering list overflowed narrow viewport')
+
+        const ask = visitor.locator('li').filter({ hasText: 'Initial Consultation' }).getByRole('link', { name: 'Ask about this' })
+        await ask.focus()
+        await visitor.keyboard.press('Enter')
+        await waitVisible(visitor, visitor.locator('#name'))
+        await waitVisible(visitor, visitor.locator('#name'))
+        const selectionText = await bodyText(visitor)
+        for (const expected of ['Initial Consultation', 'Standard: 125.00 USD', 'New clients', 'This request is not a purchase.']) {
+          assert.ok(selectionText.includes(expected), `selected offering missing ${expected}`)
+        }
+        await visitor.locator('#name').fill('Browser Visitor')
+        await visitor.locator('#email').fill('not-an-email')
+        await visitor.locator('#notes').fill('Keep this draft')
+        await visitor.locator('#consent').click()
+        await visitor.locator('form button[type="submit"]').click()
+        await waitVisible(visitor, visitor.locator('[role="alert"]').first())
+        await wait(visitor, `document.querySelector('#name')?.value === 'Browser Visitor' && document.querySelector('#notes')?.value === 'Keep this draft'`, 'intake draft not preserved')
+        assert.ok((await bodyText(visitor)).includes('Initial Consultation'), 'selected offering was lost after validation failure')
+        await visitor.locator('#email').fill('visitor@example.test')
+        await visitor.locator('form button[type="submit"]').click()
+        await wait(visitor, `document.body.innerText.includes('Thank you')`, 'intake submit failed')
+        const successText = await bodyText(visitor)
+        for (const hidden of ['Initial Consultation', '125.00', 'visitor@example.test', owner]) {
+          assert.ok(!successText.includes(hidden), `confirmation disclosed ${hidden}`)
+        }
+        const created = withDb(dbPath, db => ({
+          client: db.prepare(`SELECT display_name, email, possible_duplicate, intake_consented_at, intake_consent_text FROM clients WHERE email = ?`).get('visitor@example.test'),
+          request: db.prepare(`SELECT offering_name, price_amount, price_currency, price_variant, price_eligibility, recorded_at FROM intake_offering_requests`).get(),
+        }))
+        assert.equal(created.client.display_name, 'Browser Visitor')
+        assert.equal(created.client.possible_duplicate, 0)
+        assert.ok(created.client.intake_consented_at)
+        assert.equal(created.client.intake_consent_text, fixture.consent)
+        assert.equal(created.request.offering_name, 'Initial Consultation')
+        assert.equal(created.request.price_amount, '125.00')
+        assert.equal(created.request.price_currency, 'USD')
+        assert.equal(created.request.price_variant, 'Standard')
+        assert.equal(created.request.price_eligibility, 'New clients')
+        assert.ok(created.request.recorded_at)
+
+        await visitor.goto(`${origin}/intake?entry=${fixture.fixedEntry}&price=${fixture.fixedPrice}#${fixture.intake}`)
+        await waitVisible(visitor, visitor.locator('#name'))
+        await visitor.locator('#name').fill('Duplicate Visitor')
+        await visitor.locator('#email').fill('visitor@example.test')
+        await visitor.locator('#consent').click()
+        await visitor.locator('form button[type="submit"]').click()
+        await wait(visitor, `document.body.innerText.includes('Thank you')`, 'duplicate submit failed')
+        const duplicate = withDb(dbPath, db => ({
+          flag: db.prepare(`SELECT possible_duplicate FROM clients WHERE email = ? AND display_name = 'Duplicate Visitor'`).get('visitor@example.test').possible_duplicate,
+          clients: db.prepare(`SELECT COUNT(*) AS count FROM clients`).get().count,
+          snapshots: db.prepare(`SELECT COUNT(*) AS count FROM intake_offering_requests`).get().count,
+        }))
+        assert.equal(duplicate.flag, 1)
+        assert.equal(duplicate.clients, 2)
+        assert.equal(duplicate.snapshots, 2)
+
+        await visitor.goto(`${origin}/intake/${fixture.intake}?entry=general`)
+        await waitVisible(visitor, visitor.locator('#name'))
+        await visitor.goto(`${origin}/intake?entry=${fixture.draftEntry}&price=${fixture.draftPrice}#${fixture.intake}`)
+        await waitVisible(visitor, visitor.getByRole('heading', { name: 'Offering unavailable' }))
+        await visitor.goto(`${origin}/intake?entry=${fixture.archivedEntry}&price=${fixture.archivedPrice}#${fixture.intake}`)
+        await waitVisible(visitor, visitor.getByRole('heading', { name: 'Offering unavailable' }))
+        assert.equal(withDb(dbPath, db => db.prepare(`SELECT COUNT(*) AS count FROM clients`).get().count), 2)
+
+        await page.goto(`${origin}/workspaces/${fixture.workspace}/settings/intake`)
+        await waitVisible(page, page.getByRole('heading', { name: 'Public offerings' }))
+        await wait(page, `Array.from(document.querySelectorAll('button')).some(button => button.textContent?.trim() === 'Unpublish' && Object.keys(button).some(key => key.startsWith('__reactProps')))`, 'intake settings did not hydrate', 30000)
+        await visitor.goto(`${origin}/intake?entry=${fixture.manualEntry}&price=${fixture.manualPrice}#${fixture.intake}`)
+        await waitVisible(visitor, visitor.locator('#name'))
+        await visitor.locator('#name').fill('Draft Custom')
+        await visitor.locator('#email').fill('custom@example.test')
+        await visitor.locator('#notes').fill('Keep custom draft')
+        await visitor.locator('#consent').click()
+        const unpublish = async (name) => {
+          const row = page.locator('li').filter({ hasText: name })
+          const button = row.getByRole('button', { name: 'Unpublish' })
+          await button.focus()
+          await page.keyboard.press('Enter')
+          await wait(page, `Array.from(document.querySelectorAll('li')).find(li => li.innerText.includes(${JSON.stringify(name)}))?.innerText.includes('Not published')`, 'unpublish failed', 15000)
+        }
+        await unpublish('Custom Program')
+        await visitor.locator('form button[type="submit"]').click()
+        await waitVisible(visitor, visitor.getByText('This offering or form is no longer available. Copy your draft and contact the organization.', { exact: false }))
+        await wait(visitor, `document.querySelector('#name')?.value === 'Draft Custom' && document.querySelector('#notes')?.value === 'Keep custom draft'`, 'unavailable draft not preserved')
+        assert.equal(await visitor.locator('form button[type="submit"]').count(), 0)
+        assert.equal(withDb(dbPath, db => db.prepare(`SELECT COUNT(*) AS count FROM clients`).get().count), 2)
+        await unpublish('Initial Consultation')
+        await visitor.goto(`${origin}/intake#${fixture.intake}`)
+        await waitVisible(visitor, visitor.locator('#name'))
+        await page.goto(`${origin}/workspaces/${fixture.workspace}/settings/intake`)
+        await waitVisible(page, page.getByRole('heading', { name: 'Public offerings' }))
+        await wait(page, `Array.from(document.querySelectorAll('button')).some(button => button.textContent?.trim() === 'Disable link' && Object.keys(button).some(key => key.startsWith('__reactProps')))`, 'intake settings did not hydrate', 30000)
+        await page.getByRole('button', { name: 'Disable link' }).click()
+        await page.getByRole('button', { name: 'Confirm disable' }).click()
+        await wait(page, `document.body.innerText.includes('Link disabled')`, 'disable failed')
+        await visitor.goto(`${origin}/intake#${fixture.intake}`)
+        await waitVisible(visitor, visitor.getByRole('heading', { name: 'Form unavailable' }))
+        await assertNoOverflow(visitor, 'intake capability page overflowed narrow viewport')
+      } finally {
+        await context.close()
+        await visitorContext.close()
+      }
+      const [memberContext, memberPage] = await contextPage(390, 844)
+      try {
+        await signIn(memberPage, origin, member)
+        await memberPage.goto(`${origin}/workspaces/${fixture.workspace}/settings/intake`)
+        await waitVisible(memberPage, memberPage.getByRole('heading', { name: /not available|no disponible/i }))
+        await assertNoOverflow(memberPage, 'denied owner settings overflowed narrow viewport')
+      } finally {
+        await memberContext.close()
+      }
+    }, true)
+  }
+})
+
 test('SSR client email dispatch history, access and preference draft retention', { timeout: 900_000 }, async () => {
   await appFixture('root', false, async (origin, dbPath) => {
     const fixture = withDb(dbPath, db => {

@@ -3,6 +3,109 @@
   "surface": "api",
   "routes": [
     {
+      "useCase": "public_intake_discover_v1",
+      "useCaseVersion": "v1",
+      "title": "Discover public intake form",
+      "description": "Return the current consent and published offerings for a valid public intake token.",
+      "method": "GET",
+      "path": "/api/v1/intake/{token}",
+      "successStatus": 200,
+      "permissions": null,
+      "risk": "read",
+      "classification": {
+        "class": "ordinary",
+        "version": "2026-12-16"
+      },
+      "idempotent": false,
+      "requiresIdempotencyKey": false,
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "token": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "type": "object"
+      },
+      "outputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "consentText": {
+            "type": "string"
+          },
+          "consentVersion": {
+            "type": "string"
+          },
+          "offerings": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "amount": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "currency": {
+                  "type": "string"
+                },
+                "eligibility": {
+                  "type": "string"
+                },
+                "entryId": {
+                  "type": "integer"
+                },
+                "entryRevision": {
+                  "type": "integer"
+                },
+                "mode": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "priceId": {
+                  "type": "integer"
+                },
+                "priceRevision": {
+                  "type": "integer"
+                },
+                "variant": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "entryId",
+                "priceId",
+                "entryRevision",
+                "priceRevision",
+                "name",
+                "mode",
+                "amount",
+                "currency",
+                "variant",
+                "eligibility"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          }
+        },
+        "required": [
+          "consentText",
+          "consentVersion",
+          "offerings"
+        ],
+        "type": "object"
+      }
+    },
+    {
       "useCase": "public_intake_submit_v1",
       "useCaseVersion": "v1",
       "title": "Submit public intake form",
@@ -23,6 +126,9 @@
         "properties": {
           "consent": {
             "type": "boolean"
+          },
+          "consentVersion": {
+            "type": "string"
           },
           "email": {
             "type": "string"
@@ -3081,6 +3187,18 @@
                 "id": {
                   "type": "string"
                 },
+                "intakeConsentText": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "intakeConsentVersion": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
                 "intakeConsentedAt": {
                   "type": [
                     "null",
@@ -3116,6 +3234,8 @@
                 "notes",
                 "archivedAt",
                 "intakeConsentedAt",
+                "intakeConsentText",
+                "intakeConsentVersion",
                 "possibleDuplicate",
                 "version",
                 "createdAt",

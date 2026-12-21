@@ -57,18 +57,19 @@ type publicIntakeCheckInput struct {
 }
 
 type publicIntakeSubmitInput struct {
-	Token         string `json:"token"`
-	DisplayName   string `json:"name"`
-	Phone         string `json:"phone,omitempty"`
-	Email         string `json:"email,omitempty"`
-	Notes         string `json:"notes,omitempty"`
-	Consent       bool   `json:"consent"`
-	Website       string `json:"website,omitempty"`
-	EntryID       int64  `json:"entryId,omitempty"`
-	PriceID       int64  `json:"priceId,omitempty"`
-	EntryRevision int64  `json:"entryRevision,omitempty"`
-	PriceRevision int64  `json:"priceRevision,omitempty"`
-	RequestKey    string `json:"requestKey,omitempty"`
+	Token          string `json:"token"`
+	DisplayName    string `json:"name"`
+	Phone          string `json:"phone,omitempty"`
+	Email          string `json:"email,omitempty"`
+	Notes          string `json:"notes,omitempty"`
+	Consent        bool   `json:"consent"`
+	ConsentVersion string `json:"consentVersion,omitempty"`
+	Website        string `json:"website,omitempty"`
+	EntryID        int64  `json:"entryId,omitempty"`
+	PriceID        int64  `json:"priceId,omitempty"`
+	EntryRevision  int64  `json:"entryRevision,omitempty"`
+	PriceRevision  int64  `json:"priceRevision,omitempty"`
+	RequestKey     string `json:"requestKey,omitempty"`
 }
 
 type intakeSettingsView struct {
@@ -95,17 +96,34 @@ type intakeEmailAuthorityView struct {
 }
 
 type publicIntakeStatusView struct {
-	Available   bool       `json:"available"`
-	ConsentText string     `json:"consentText,omitempty"`
-	Offerings   []Offering `json:"offerings,omitempty"`
+	Available      bool       `json:"available"`
+	ConsentText    string     `json:"consentText,omitempty"`
+	ConsentVersion string     `json:"consentVersion,omitempty"`
+	Offerings      []Offering `json:"offerings,omitempty"`
 }
 
 type publicIntakeSubmittedView struct {
 	Submitted bool `json:"submitted"`
 }
 
+type publicIntakeDiscoveryView struct {
+	ConsentText    string     `json:"consentText"`
+	ConsentVersion string     `json:"consentVersion"`
+	Offerings      []Offering `json:"offerings"`
+}
+
+type consentChangedProblem struct{}
+
+func (consentChangedProblem) Error() string { return ErrConsentChanged.Error() }
+func (consentChangedProblem) Unwrap() error { return ErrConsentChanged }
+func (consentChangedProblem) HTTPProblem() (int, string, string) {
+	return http.StatusConflict, "intake-consent-changed", "The consent statement changed. Review it and agree again."
+}
+
 func intakeUseCaseError(err error) error {
 	switch {
+	case errors.Is(err, ErrConsentChanged):
+		return consentChangedProblem{}
 	case errors.Is(err, identity.ErrForbidden):
 		return fmt.Errorf("%w: %w", identity.ErrForbidden, err)
 	case errors.Is(err, ErrInvalidInput):
@@ -184,17 +202,18 @@ func decodePublicIntakeSubmitAPIRequest(r *http.Request) (json.RawMessage, error
 		return nil, errors.New("Content-Type must be application/json")
 	}
 	var body struct {
-		DisplayName   string `json:"name"`
-		Phone         string `json:"phone"`
-		Email         string `json:"email"`
-		Notes         string `json:"notes"`
-		Consent       bool   `json:"consent"`
-		Website       string `json:"website"`
-		EntryID       int64  `json:"entryId"`
-		PriceID       int64  `json:"priceId"`
-		EntryRevision int64  `json:"entryRevision"`
-		PriceRevision int64  `json:"priceRevision"`
-		RequestKey    string `json:"requestKey"`
+		DisplayName    string `json:"name"`
+		Phone          string `json:"phone"`
+		Email          string `json:"email"`
+		Notes          string `json:"notes"`
+		Consent        bool   `json:"consent"`
+		ConsentVersion string `json:"consentVersion"`
+		Website        string `json:"website"`
+		EntryID        int64  `json:"entryId"`
+		PriceID        int64  `json:"priceId"`
+		EntryRevision  int64  `json:"entryRevision"`
+		PriceRevision  int64  `json:"priceRevision"`
+		RequestKey     string `json:"requestKey"`
 	}
 	decoder := json.NewDecoder(r.Body)
 	decoder.DisallowUnknownFields()
@@ -212,7 +231,7 @@ func decodePublicIntakeSubmitAPIRequest(r *http.Request) (json.RawMessage, error
 	}
 	return json.Marshal(publicIntakeSubmitInput{
 		Token: r.PathValue("token"), DisplayName: body.DisplayName, Phone: body.Phone,
-		Email: body.Email, Notes: body.Notes, Consent: body.Consent, Website: body.Website,
+		Email: body.Email, Notes: body.Notes, Consent: body.Consent, ConsentVersion: body.ConsentVersion, Website: body.Website,
 		EntryID: body.EntryID, PriceID: body.PriceID, EntryRevision: body.EntryRevision, PriceRevision: body.PriceRevision, RequestKey: body.RequestKey,
 	})
 }
@@ -254,7 +273,7 @@ func (s *Service) intakeSettingsView(ctx context.Context, actor identity.Princip
 	if base == "" {
 		base = ""
 	}
-	view.PublicLink = base + "/intake/" + token
+	view.PublicLink = base + "/intake#" + token
 	return view, nil
 }
 
@@ -660,7 +679,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 					return usecases.Reply[publicIntakeStatusView]{}, err
 				}
 				return usecases.Reply[publicIntakeStatusView]{
-					Data:    publicIntakeStatusView{Available: true, ConsentText: consent, Offerings: offerings},
+					Data:    publicIntakeStatusView{Available: true, ConsentText: consent, ConsentVersion: ConsentVersion(consent), Offerings: offerings},
 					Summary: "The public intake form is available.",
 				}, nil
 			}
@@ -668,6 +687,43 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 		usecases.WithRoute(usecases.RouteBinding{
 			Surface: usecases.SurfacePrivateUI, Method: http.MethodPost,
 			Path: uiPrefix + "/intake/check", DecodeRequest: usecases.DefaultJSONRoute,
+		}),
+	)
+	if err != nil {
+		return nil, err
+	}
+	discovery, err := usecases.Define(
+		publicIntakeTokenMeta("public_intake_discover_v1", "Discover public intake form",
+			"Return the current consent and published offerings for a valid public intake token.",
+			usecases.RiskRead, usecases.OrdinaryAction(), []usecases.Surface{usecases.SurfaceAPI}),
+		func(ctx context.Context, ex usecases.Execution, input publicIntakeCheckInput) (usecases.Reply[publicIntakeDiscoveryView], error) {
+			if ex.Token.Kind != PublicIntakeTokenKind || strings.TrimSpace(ex.Token.Subject) == "" {
+				return usecases.Reply[publicIntakeDiscoveryView]{}, usecases.ErrForbidden
+			}
+			consent, err := s.PublicForm(ctx, input.Token)
+			if errors.Is(err, ErrNotFound) {
+				return usecases.Reply[publicIntakeDiscoveryView]{}, fmt.Errorf("%w: %w", usecases.ErrUnknownUseCase, err)
+			}
+			if err != nil {
+				return usecases.Reply[publicIntakeDiscoveryView]{}, err
+			}
+			offerings, err := s.PublicOfferings(ctx, input.Token)
+			if errors.Is(err, ErrNotFound) {
+				return usecases.Reply[publicIntakeDiscoveryView]{}, fmt.Errorf("%w: %w", usecases.ErrUnknownUseCase, err)
+			}
+			if err != nil {
+				return usecases.Reply[publicIntakeDiscoveryView]{}, err
+			}
+			return usecases.Reply[publicIntakeDiscoveryView]{Data: publicIntakeDiscoveryView{
+				ConsentText: consent, ConsentVersion: ConsentVersion(consent), Offerings: offerings,
+			}}, nil
+		},
+		usecases.WithRoute(usecases.RouteBinding{
+			Surface: usecases.SurfaceAPI, Method: http.MethodGet, Path: "/api/v1/intake/{token}",
+			ResponseHeaders: map[string]string{"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"},
+			DecodeRequest: func(r *http.Request) (json.RawMessage, error) {
+				return json.Marshal(publicIntakeCheckInput{Token: r.PathValue("token")})
+			},
 		}),
 	)
 	if err != nil {
@@ -694,7 +750,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 			}
 			err := s.Submit(ctx, input.Token, Submission{
 				DisplayName: input.DisplayName, Phone: input.Phone, Email: input.Email,
-				Notes: input.Notes, Consent: input.Consent, EntryID: input.EntryID,
+				Notes: input.Notes, Consent: input.Consent, ConsentVersion: input.ConsentVersion, EntryID: input.EntryID,
 				PriceID: input.PriceID, EntryRevision: input.EntryRevision, PriceRevision: input.PriceRevision, RequestKey: input.RequestKey,
 			}, identity.AuditContext{RequestID: ex.RequestID})
 			if err != nil {
@@ -732,7 +788,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 	if err != nil {
 		return nil, err
 	}
-	return []*usecases.Descriptor{getSettings, create, rotate, disable, saveConsent, getEmail, saveEmail, clearEmail, retryEmail, check, submit}, nil
+	return []*usecases.Descriptor{getSettings, create, rotate, disable, saveConsent, getEmail, saveEmail, clearEmail, retryEmail, check, discovery, submit}, nil
 }
 
 // publicIntakeFieldErrors mirrors the public web form's per-field validation
