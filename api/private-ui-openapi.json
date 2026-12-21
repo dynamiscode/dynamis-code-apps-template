@@ -8370,6 +8370,183 @@
         ],
         "type": "object"
       },
+      "GroupSessionMovePreview": {
+        "properties": {
+          "bookingId": {
+            "type": "string"
+          },
+          "capacity": {
+            "type": "integer"
+          },
+          "confirmed": {
+            "type": "integer"
+          },
+          "entryId": {
+            "type": "string"
+          },
+          "entryName": {
+            "type": "string"
+          },
+          "newEnd": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "newResourceId": {
+            "type": "string"
+          },
+          "newStart": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "oldEnd": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "oldResourceId": {
+            "type": "string"
+          },
+          "oldStart": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "reservations": {
+            "type": "integer"
+          },
+          "version": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "bookingId",
+          "oldResourceId",
+          "newResourceId",
+          "oldStart",
+          "oldEnd",
+          "newStart",
+          "newEnd",
+          "entryName",
+          "capacity",
+          "confirmed",
+          "reservations",
+          "version"
+        ],
+        "type": "object"
+      },
+      "GroupSessionMoveRequest": {
+        "properties": {
+          "expectedVersion": {
+            "type": "integer"
+          },
+          "idempotencyKey": {
+            "type": "string"
+          },
+          "offset": {
+            "type": "string"
+          },
+          "resourceId": {
+            "type": "string"
+          },
+          "start": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "resourceId",
+          "start",
+          "expectedVersion",
+          "idempotencyKey"
+        ],
+        "type": "object"
+      },
+      "GroupSessionMoveResult": {
+        "properties": {
+          "bookingId": {
+            "type": "string"
+          },
+          "capacity": {
+            "type": "integer"
+          },
+          "confirmed": {
+            "type": "integer"
+          },
+          "entryId": {
+            "type": "string"
+          },
+          "entryName": {
+            "type": "string"
+          },
+          "movedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "newEnd": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "newResourceId": {
+            "type": "string"
+          },
+          "newStart": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "oldEnd": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "oldResourceId": {
+            "type": "string"
+          },
+          "oldStart": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "reservations": {
+            "type": "integer"
+          },
+          "version": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "bookingId",
+          "oldResourceId",
+          "newResourceId",
+          "oldStart",
+          "oldEnd",
+          "newStart",
+          "newEnd",
+          "entryName",
+          "capacity",
+          "confirmed",
+          "reservations",
+          "version",
+          "movedAt"
+        ],
+        "type": "object"
+      },
+      "GroupSessionMoveReviewRequest": {
+        "properties": {
+          "expectedVersion": {
+            "type": "integer"
+          },
+          "offset": {
+            "type": "string"
+          },
+          "resourceId": {
+            "type": "string"
+          },
+          "start": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "resourceId",
+          "start",
+          "expectedVersion"
+        ],
+        "type": "object"
+      },
       "MoveSchedulingBookingRequest": {
         "properties": {
           "start": {
@@ -9650,6 +9827,9 @@
           "consentText": {
             "type": "string"
           },
+          "consentVersion": {
+            "type": "string"
+          },
           "offerings": {
             "items": {
               "$ref": "#/components/schemas/IntakeOffering"
@@ -9667,6 +9847,9 @@
         "properties": {
           "consent": {
             "type": "boolean"
+          },
+          "consentVersion": {
+            "type": "string"
           },
           "email": {
             "type": "string"
@@ -10891,6 +11074,9 @@
           "endLabel": {
             "type": "string"
           },
+          "version": {
+            "type": "integer"
+          },
           "engagementId": {
             "type": "string"
           },
@@ -10957,7 +11143,13 @@
           "newLabel": {
             "type": "string"
           },
+          "newResourceName": {
+            "type": "string"
+          },
           "oldLabel": {
+            "type": "string"
+          },
+          "oldResourceName": {
             "type": "string"
           }
         },
@@ -15256,6 +15448,9 @@
           "canMoveBooking": {
             "type": "boolean"
           },
+          "canMoveSession": {
+            "type": "boolean"
+          },
           "canReadBookings": {
             "type": "boolean"
           },
@@ -15342,6 +15537,7 @@
           "engagements",
           "canUpdateTimeZone",
           "canMoveBooking",
+          "canMoveSession",
           "canSetBookingStatus"
         ],
         "type": "object"
@@ -28303,6 +28499,182 @@
             "$ref": "#/components/responses/Problem"
           },
           "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ]
+      }
+    },
+    "/workspaces/{workspaceId}/scheduling/group-sessions/{bookingId}/move": {
+      "post": {
+        "operationId": "moveGroupSession",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspaceId",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "bookingId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GroupSessionMoveRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupSessionMoveResult"
+                }
+              }
+            },
+            "description": "Group session moved; reservations preserved and pending reminders replaced"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ]
+      }
+    },
+    "/workspaces/{workspaceId}/scheduling/group-sessions/{bookingId}/move-review": {
+      "post": {
+        "operationId": "reviewGroupSessionMove",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspaceId",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "bookingId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GroupSessionMoveReviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupSessionMovePreview"
+                }
+              }
+            },
+            "description": "Validated proposed group session move"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
             "$ref": "#/components/responses/Problem"
           },
           "500": {

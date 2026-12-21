@@ -108,10 +108,6 @@ globalThis.fetch = async (url, options = {}) => {
     if (path.endsWith('/archive') || path.endsWith('/unarchive')) return state.archiveStatus === 200 ? Response.json({}, { status: 200 }) : problem(state.archiveStatus, 'client-failure')
     return state.clientStatus === 200 ? Response.json({}, { status: 200 }) : problem(state.clientStatus, state.clientCode, { fields: state.clientFields })
   }
-  if (path === '/_internal/ui/v1/intake/check') return Response.json({ available: true, consentText: 'I agree', offerings: state.intakeOfferings ?? [] })
-  if (path === '/_internal/ui/v1/intake/submit') {
-    return state.intakeSubmitStatus === 200 ? Response.json({}, { status: 200 }) : Response.json({ detail: 'Check the fields', fields: { name: 'Name is required' } }, { status: 422 })
-  }
   return Response.json({}, { status: 404 })
 }
 afterAll(() => { globalThis.fetch = originalFetch })
@@ -122,7 +118,6 @@ const { handleWorkspaceDeletionNative } = await import('./workspace-deletion')
  const { handleEngagementStagesNative } = await import('./engagement-stages')
 const { submitWorkspaceGeneralForm } = await import('./workspace-general-form')
 const { handleClientDetailNative } = await import('./client-detail')
-const { handlePublicIntakeNative } = await import('./intake')
 
 const request = (path, fields, origin = 'https://example.test') => new Request(`https://example.test${path}`, {
   method: 'POST',
@@ -147,8 +142,6 @@ beforeEach(() => {
   state.clientCode = ''
   state.clientFields = undefined
   state.timelineStatus = 201
-  state.intakeSubmitStatus = 200
-  state.intakeOfferings = []
   state.clientVersion = 3
   state.reorderMode = 'ok'
   state.archiveStatus = 200
@@ -388,53 +381,5 @@ describe('client detail native', () => {
     const restored = await handleClientDetailNative(request('/x', { operation: 'unarchive' }), '1', 'c1')
     expect(restored.status).toBe(303)
     expect(calls.at(-1).path).toContain('/unarchive')
-  })
-})
-
-describe('public intake native', () => {
-  const intakeRequest = (fields, origin = 'https://example.test') => new Request('https://example.test/intake/tok123', {
-    method: 'POST',
-    headers: { origin, 'content-type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams(fields),
-  })
-
-  test('submits without session/CSRF and keeps token out of the query', async () => {
-    cookies['__Host-session'] = ''
-    const submitted = await handlePublicIntakeNative(intakeRequest({ name: 'Ada', email: 'ada@example.test', notes: 'hi', consent: 'on', website: '' }), 'tok123')
-    expect(submitted.status).toBe(200)
-    expect(await submitted.text()).toContain('Thank you')
-    const submitCall = calls.find((call) => call.path === '/_internal/ui/v1/intake/submit')
-    expect(JSON.parse(submitCall.body).token).toBe('tok123')
-    expect(submitCall.path).not.toContain('tok123')
-
-    const crossOrigin = await handlePublicIntakeNative(intakeRequest({ name: 'Ada' }, 'https://evil.test'), 'tok123')
-    expect(crossOrigin.status).toBe(403)
-  })
-
-  test('preserves selected offering and draft when the option is unavailable', async () => {
-    const response = await handlePublicIntakeNative(intakeRequest({ name: 'Ada', email: 'ada@example.test', notes: 'Draft notes', entryId: '1', priceId: '2', entryRevision: '1', priceRevision: '1', requestKey: 'request-key-for-offering-tests-0001', offeringName: 'Consultation' }), 'tok123')
-    const html = await response.text()
-    expect(html).toContain('Consultation')
-    expect(html).toContain('Draft notes')
-    expect(html).toContain('no longer available')
-    expect(calls.some((call) => call.path === '/_internal/ui/v1/intake/submit')).toBe(false)
-  })
-
-  test('submits the reviewed offering and revisions', async () => {
-    state.intakeOfferings = [{ entryId: 1, priceId: 2, entryRevision: 3, priceRevision: 4, name: 'Consultation', mode: 'manual', amount: null, currency: 'USD', variant: 'Standard', eligibility: '' }]
-    const response = await handlePublicIntakeNative(intakeRequest({ name: 'Ada', email: 'ada@example.test', consent: 'on', entryId: '1', priceId: '2', entryRevision: '3', priceRevision: '4', requestKey: 'request-key-for-offering-tests-0001' }), 'tok123')
-    expect(response.status).toBe(200)
-    const submitted = JSON.parse(calls.find((call) => call.path === '/_internal/ui/v1/intake/submit').body)
-    expect(submitted).toMatchObject({ entryId: 1, priceId: 2, entryRevision: 3, priceRevision: 4, requestKey: 'request-key-for-offering-tests-0001' })
-  })
-
-  test('validation failure re-renders drafts and field errors', async () => {
-    state.intakeSubmitStatus = 422
-    const invalid = await handlePublicIntakeNative(intakeRequest({ name: '', phone: '555', email: 'bad', notes: 'Draft notes', website: '' }), 'tok123')
-    expect(invalid.status).toBe(422)
-    const html = await invalid.text()
-    expect(html).toContain('Draft notes')
-    expect(html).toContain('555')
-    expect(html).toContain('Name is required')
   })
 })

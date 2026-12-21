@@ -13,6 +13,56 @@ import (
 	"example.com/dynamis-code/apps-template/internal/platform/secretbox"
 )
 
+func TestOfferingRequiresCatalogConfiguration(t *testing.T) {
+	ctx := context.Background()
+	db, err := database.Open(ctx, config.Database{Driver: config.SQLite, SQLitePath: ":memory:", MaxOpenConns: 1, MaxIdleConns: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err := database.Migrate(ctx, db, config.SQLite); err != nil {
+		t.Fatal(err)
+	}
+	auth, err := identity.NewService(db, config.SQLite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	boot, err := auth.BootstrapFirstOwner(ctx, identity.BootstrapInput{Email: "owner@example.test", Password: "long-enough-password", WorkspaceName: "Test"}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner, err := auth.Authorize(ctx, boot.UserID, boot.WorkspaceID, "public_intake:manage")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := NewService(db, config.SQLite, auth)
+	s.ConfigureEncryption(secretbox.New(map[int][]byte{1: make([]byte, 32)}, 1))
+	if _, err := db.Exec(`INSERT INTO engagement_stages (workspace_id, name, kind, position) VALUES (?, 'Open', 'open', 1)`, boot.WorkspaceID); err != nil {
+		t.Fatal(err)
+	}
+	token, err := s.Create(ctx, owner, boot.WorkspaceID, "Consent", identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry, err := catalog.NewService(db, auth, nil).Create(ctx, owner, boot.WorkspaceID, "Consultation", nil, []catalog.PriceOption{{Mode: "manual", Currency: "USD", Variant: "Standard"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetOfferingPublished(ctx, owner, boot.WorkspaceID, int64(entry.ID), int64(entry.Prices[0].ID), true, identity.AuditContext{}); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("publish without catalog config: %v", err)
+	}
+	if offerings, err := s.PublicOfferings(ctx, token); err != nil || len(offerings) != 0 {
+		t.Fatalf("public offerings without catalog config: %+v %v", offerings, err)
+	}
+	if err := s.Submit(ctx, token, Submission{DisplayName: "Visitor", Email: "visitor@example.test", Consent: true, ConsentVersion: ConsentVersion("Consent"), EntryID: int64(entry.ID), PriceID: int64(entry.Prices[0].ID), EntryRevision: entry.Revision, PriceRevision: entry.Prices[0].Revision, RequestKey: "request-key-for-offering-tests-0006"}, identity.AuditContext{}); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("submit offering without catalog config: %v", err)
+	}
+	var clients, engagements int
+	if err := db.QueryRow(`SELECT (SELECT COUNT(*) FROM clients), (SELECT COUNT(*) FROM engagements)`).Scan(&clients, &engagements); err != nil || clients != 0 || engagements != 0 {
+		t.Fatalf("created records without catalog config: %d %d %v", clients, engagements, err)
+	}
+}
+
 func TestPublishedOfferingSubmission(t *testing.T) {
 	ctx := context.Background()
 	db, err := database.Open(ctx, config.Database{Driver: config.SQLite, SQLitePath: ":memory:", MaxOpenConns: 1, MaxIdleConns: 1})
@@ -76,7 +126,12 @@ func TestPublishedOfferingSubmission(t *testing.T) {
 		t.Fatalf("offerings: %+v %v", offerings, err)
 	}
 	offering := offerings[0]
-	input := Submission{DisplayName: "Visitor", Email: "visitor@example.test", Consent: true, EntryID: offering.EntryID, PriceID: offering.PriceID, EntryRevision: offering.EntryRevision, PriceRevision: offering.PriceRevision, RequestKey: "request-key-for-offering-tests-0002"}
+	input := Submission{DisplayName: "Visitor", Email: "visitor@example.test", Consent: true, ConsentVersion: ConsentVersion("Consent"), EntryID: offering.EntryID, PriceID: offering.PriceID, EntryRevision: offering.EntryRevision, PriceRevision: offering.PriceRevision, RequestKey: "request-key-for-offering-tests-0002"}
+	staleConsent := input
+	staleConsent.ConsentVersion = ConsentVersion("Other")
+	if err := s.Submit(ctx, token, staleConsent, identity.AuditContext{}); !errors.Is(err, ErrConsentChanged) {
+		t.Fatalf("stale consent: %v", err)
+	}
 	stale := input
 	stale.PriceRevision++
 	if err := s.Submit(ctx, token, stale, identity.AuditContext{}); !errors.Is(err, ErrNotFound) {
@@ -110,6 +165,19 @@ func TestPublishedOfferingSubmission(t *testing.T) {
 	}
 	if clients != 1 || engagements != 1 || snapshots != 1 {
 		t.Fatalf("unexpected counts: %d %d %d", clients, engagements, snapshots)
+	}
+	var consentText, consentVersion string
+	if err := db.QueryRow(`SELECT intake_consent_text, intake_consent_version FROM clients`).Scan(&consentText, &consentVersion); err != nil || consentText != "Consent" || consentVersion != ConsentVersion("Consent") {
+		t.Fatalf("consent snapshot: %q %q %v", consentText, consentVersion, err)
+	}
+	if err := s.SetConsent(ctx, owner, boot.WorkspaceID, "Changed consent", identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Submit(ctx, token, input, identity.AuditContext{}); err != nil {
+		t.Fatalf("retry after consent change: %v", err)
+	}
+	if err := s.SetConsent(ctx, owner, boot.WorkspaceID, "Consent", identity.AuditContext{}); err != nil {
+		t.Fatal(err)
 	}
 	var engagementID int64
 	if err := db.QueryRow(`SELECT engagement_id FROM intake_offering_requests`).Scan(&engagementID); err != nil {
@@ -214,6 +282,16 @@ func TestPublishedOfferingSubmission(t *testing.T) {
 	}
 	if duplicates != 1 || transactions != 0 {
 		t.Fatalf("duplicate flags %d, transactions %d", duplicates, transactions)
+	}
+	catalogService := catalog.NewService(db, auth, nil)
+	if _, err := catalogService.AddPrice(ctx, owner, boot.WorkspaceID, entry.ID.String(), catalog.PriceOption{Mode: "manual", Currency: "USD", Variant: "Other"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := catalogService.DeletePrice(ctx, owner, boot.WorkspaceID, entry.ID, price.ID); !errors.Is(err, catalog.ErrInUse) {
+		t.Fatalf("historical price deletion: %v", err)
+	}
+	if err := catalogService.Delete(ctx, owner, boot.WorkspaceID, entry.ID); !errors.Is(err, catalog.ErrInUse) {
+		t.Fatalf("historical entry deletion: %v", err)
 	}
 	if _, err := db.Exec(`UPDATE catalog_entries SET archived_at = '2026-01-01' WHERE id = ?`, entry.ID); err != nil {
 		t.Fatal(err)

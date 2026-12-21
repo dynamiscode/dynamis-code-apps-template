@@ -378,7 +378,7 @@ func (s *Service) exportClientRecords(
 	args = append(args, limit)
 	rows, err := tx.QueryContext(ctx, database.Rebind(s.driver, `
 		SELECT id, workspace_id, created_by_user_id, display_name, email, phone, notes,
-			archived_at, version, custom_values, created_at, updated_at, intake_consented_at, possible_duplicate
+			archived_at, version, custom_values, created_at, updated_at, intake_consented_at, possible_duplicate, intake_consent_text, intake_consent_version
 		FROM clients WHERE workspace_id = ? AND `+predicate+` ORDER BY created_at, id LIMIT ?
 	`), args...)
 	if err != nil {
@@ -390,12 +390,12 @@ func (s *Service) exportClientRecords(
 		var value portability.ClientRecord
 		var clientID ClientID
 		var createdByUserID sql.NullInt64
-		var archivedAt, consentedAt sql.NullString
+		var archivedAt, consentedAt, consentText, consentVersion sql.NullString
 		var rawValues, createdAt, updatedAt string
 		if err := rows.Scan(
 			&clientID, &value.WorkspaceID, &createdByUserID, &value.DisplayName,
 			&value.Email, &value.Phone, &value.Notes, &archivedAt, &value.Version,
-			&rawValues, &createdAt, &updatedAt, &consentedAt, &value.PossibleDuplicate,
+			&rawValues, &createdAt, &updatedAt, &consentedAt, &value.PossibleDuplicate, &consentText, &consentVersion,
 		); err != nil {
 			return nil, err
 		}
@@ -408,6 +408,12 @@ func (s *Service) exportClientRecords(
 		}
 		if value.IntakeConsentedAt, err = exportOptionalTime(consentedAt); err != nil {
 			return nil, err
+		}
+		if consentText.Valid {
+			value.IntakeConsentText = &consentText.String
+		}
+		if consentVersion.Valid {
+			value.IntakeConsentVersion = &consentVersion.String
 		}
 		if value.CreatedAt, err = parseTime(createdAt); err != nil {
 			return nil, err

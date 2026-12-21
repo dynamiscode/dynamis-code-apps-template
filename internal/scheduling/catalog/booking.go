@@ -15,10 +15,11 @@ import (
 )
 
 type Service struct {
-	db              *sql.DB
-	auth            *identity.Service
-	refreshReminder func(context.Context, *sql.Tx, identity.WorkspaceID, BookingID, bool) error
-	now             func() time.Time
+	db                         *sql.DB
+	auth                       *identity.Service
+	refreshReminder            func(context.Context, *sql.Tx, identity.WorkspaceID, BookingID, bool) error
+	refreshReservationReminder func(context.Context, *sql.Tx, identity.WorkspaceID, int64, bool) error
+	now                        func() time.Time
 }
 
 func NewService(db *sql.DB, auth *identity.Service) *Service {
@@ -34,6 +35,17 @@ func (s *Service) clock() time.Time {
 
 func (s *Service) SetReminderRefresher(refresh func(context.Context, *sql.Tx, identity.WorkspaceID, BookingID, bool) error) {
 	s.refreshReminder = refresh
+}
+
+func (s *Service) SetReservationReminderRefresher(refresh func(context.Context, *sql.Tx, identity.WorkspaceID, int64, bool) error) {
+	s.refreshReservationReminder = refresh
+}
+
+func (s *Service) refreshReservation(ctx context.Context, tx *sql.Tx, workspace identity.WorkspaceID, reservation int64, force bool) error {
+	if s.refreshReservationReminder == nil {
+		return nil
+	}
+	return s.refreshReservationReminder(ctx, tx, workspace, reservation, force)
 }
 
 func (s *Service) refresh(ctx context.Context, tx *sql.Tx, workspace identity.WorkspaceID, booking BookingID, force bool) error {

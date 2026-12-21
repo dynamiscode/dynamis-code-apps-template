@@ -3210,6 +3210,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspaceId}/scheduling/group-sessions/{bookingId}/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["moveGroupSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/scheduling/group-sessions/{bookingId}/move-review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["reviewGroupSessionMove"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{workspaceId}/scheduling/next-booking": {
         parameters: {
             query?: never;
@@ -7920,6 +7952,59 @@ export interface components {
             expectedStageId: string;
             stageId: string;
         };
+        GroupSessionMovePreview: {
+            bookingId: string;
+            capacity: number;
+            confirmed: number;
+            entryId?: string;
+            entryName: string;
+            /** Format: date-time */
+            newEnd: string;
+            newResourceId: string;
+            /** Format: date-time */
+            newStart: string;
+            /** Format: date-time */
+            oldEnd: string;
+            oldResourceId: string;
+            /** Format: date-time */
+            oldStart: string;
+            reservations: number;
+            version: number;
+        };
+        GroupSessionMoveRequest: {
+            expectedVersion: number;
+            idempotencyKey: string;
+            offset?: string;
+            resourceId: string;
+            start: string;
+        };
+        GroupSessionMoveResult: {
+            bookingId: string;
+            capacity: number;
+            confirmed: number;
+            entryId?: string;
+            entryName: string;
+            /** Format: date-time */
+            movedAt: string;
+            /** Format: date-time */
+            newEnd: string;
+            newResourceId: string;
+            /** Format: date-time */
+            newStart: string;
+            /** Format: date-time */
+            oldEnd: string;
+            oldResourceId: string;
+            /** Format: date-time */
+            oldStart: string;
+            reservations: number;
+            version: number;
+        };
+        GroupSessionMoveReviewRequest: {
+            expectedVersion: number;
+            offset?: string;
+            resourceId: string;
+            start: string;
+        };
         MoveSchedulingBookingRequest: {
             start: string;
         };
@@ -8252,10 +8337,12 @@ export interface components {
         PublicIntakeStatus: {
             available: boolean;
             consentText?: string;
+            consentVersion?: string;
             offerings?: components["schemas"]["IntakeOffering"][];
         };
         PublicIntakeSubmitRequest: {
             consent: boolean;
+            consentVersion?: string;
             email?: string;
             entryId?: number;
             entryRevision?: number;
@@ -8569,6 +8656,7 @@ export interface components {
             capacity?: number;
             confirmed?: number;
             endLabel: string;
+            version?: number;
             engagementId?: string;
             engagementLabel?: string;
             entryName: string;
@@ -8586,7 +8674,9 @@ export interface components {
             actorId?: string;
             movedLabel: string;
             newLabel: string;
+            newResourceName?: string;
             oldLabel: string;
+            oldResourceName?: string;
         };
         SchedulingBookingResult: {
             booking: components["schemas"]["SchedulingBooking"];
@@ -9707,6 +9797,7 @@ export interface components {
             canCreateResource: boolean;
             canReserveGroup?: boolean;
             canMoveBooking: boolean;
+            canMoveSession: boolean;
             canReadBookings: boolean;
             canReadHours: boolean;
             canReadMembers: boolean;
@@ -17471,6 +17562,80 @@ export interface operations {
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    moveGroupSession: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                bookingId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GroupSessionMoveRequest"];
+            };
+        };
+        responses: {
+            /** @description Group session moved; reservations preserved and pending reminders replaced */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupSessionMoveResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    reviewGroupSessionMove: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                bookingId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GroupSessionMoveReviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Validated proposed group session move */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupSessionMovePreview"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
         };
     };

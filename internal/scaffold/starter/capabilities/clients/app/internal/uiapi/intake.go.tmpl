@@ -20,9 +20,10 @@ func WithIntake(service *intake.Service) Option {
 }
 
 type publicIntakeStatus struct {
-	Available   bool              `json:"available"`
-	ConsentText string            `json:"consentText,omitempty"`
-	Offerings   []intake.Offering `json:"offerings,omitempty"`
+	Available      bool              `json:"available"`
+	ConsentText    string            `json:"consentText,omitempty"`
+	ConsentVersion string            `json:"consentVersion,omitempty"`
+	Offerings      []intake.Offering `json:"offerings,omitempty"`
 }
 
 func (h *Handler) engagementIntakeOffering(w http.ResponseWriter, r *http.Request) {
@@ -88,24 +89,25 @@ func (h *Handler) publicIntakeCheck(w http.ResponseWriter, r *http.Request) {
 		} else if err != nil {
 			writeProblem(w, http.StatusInternalServerError, "intake-check-failed", "Unable to load the form. Please try again.", requestID(r))
 		} else {
-			writeJSON(w, http.StatusOK, publicIntakeStatus{Available: true, ConsentText: consent, Offerings: offerings})
+			writeJSON(w, http.StatusOK, publicIntakeStatus{Available: true, ConsentText: consent, ConsentVersion: intake.ConsentVersion(consent), Offerings: offerings})
 		}
 	}
 }
 
 type publicIntakeSubmission struct {
-	Token         string `json:"token"`
-	DisplayName   string `json:"name"`
-	Phone         string `json:"phone"`
-	Email         string `json:"email"`
-	Notes         string `json:"notes"`
-	Consent       bool   `json:"consent"`
-	Website       string `json:"website"`
-	EntryID       int64  `json:"entryId"`
-	PriceID       int64  `json:"priceId"`
-	EntryRevision int64  `json:"entryRevision"`
-	PriceRevision int64  `json:"priceRevision"`
-	RequestKey    string `json:"requestKey"`
+	Token          string `json:"token"`
+	DisplayName    string `json:"name"`
+	Phone          string `json:"phone"`
+	Email          string `json:"email"`
+	Notes          string `json:"notes"`
+	Consent        bool   `json:"consent"`
+	ConsentVersion string `json:"consentVersion"`
+	Website        string `json:"website"`
+	EntryID        int64  `json:"entryId"`
+	PriceID        int64  `json:"priceId"`
+	EntryRevision  int64  `json:"entryRevision"`
+	PriceRevision  int64  `json:"priceRevision"`
+	RequestKey     string `json:"requestKey"`
 }
 
 // publicIntakeSubmit creates a lead through the existing intake service.
@@ -134,7 +136,7 @@ func (h *Handler) publicIntakeSubmit(w http.ResponseWriter, r *http.Request) {
 	}
 	submission := intake.Submission{
 		DisplayName: input.DisplayName, Phone: input.Phone, Email: input.Email,
-		Notes: input.Notes, Consent: input.Consent, EntryID: input.EntryID, PriceID: input.PriceID, EntryRevision: input.EntryRevision, PriceRevision: input.PriceRevision, RequestKey: input.RequestKey,
+		Notes: input.Notes, Consent: input.Consent, ConsentVersion: input.ConsentVersion, EntryID: input.EntryID, PriceID: input.PriceID, EntryRevision: input.EntryRevision, PriceRevision: input.PriceRevision, RequestKey: input.RequestKey,
 	}
 	if fields := intakeFieldErrors(submission); len(fields) > 0 {
 		writeIntakeInvalid(w, r, fields)
@@ -145,6 +147,8 @@ func (h *Handler) publicIntakeSubmit(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case errors.Is(err, intake.ErrNotFound):
 		writeProblem(w, http.StatusNotFound, "intake-unavailable", "This form is unavailable.", requestID(r))
+	case errors.Is(err, intake.ErrConsentChanged):
+		writeProblem(w, http.StatusConflict, "intake-consent-changed", "The consent statement changed. Review it and agree again.", requestID(r))
 	case errors.Is(err, intake.ErrInvalidInput):
 		writeIntakeInvalid(w, r, intakeFieldErrors(submission))
 	case errors.Is(err, identity.ErrManagedClientCapacity), errors.Is(err, identity.ErrManagedWorkspaceCapacityUncertain):
