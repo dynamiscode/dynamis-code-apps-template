@@ -1,6 +1,8 @@
 import { publicUpstreamBase } from './public-limit'
 import { consumePublicLimit, publicLimitResponse, runWithPublicRequest, type PublicLimitConsumeResult } from './public-limit'
 
+const WEBHOOK_MAX_BODY_BYTES = 1 << 20
+
 type Env = Record<string, string | undefined>
 
 type NodeRequestLike = Request & {
@@ -142,16 +144,49 @@ export async function proxyPublicRequest(
     return unavailable()
   }
   const method = request.method.toUpperCase()
+  const pathname = new URL(request.url).pathname
   const init: RequestInit & { duplex?: 'half' } = {
     method,
-    headers: buildProxyHeaders(request, new URL(request.url).pathname),
+    headers: buildProxyHeaders(request, pathname),
     redirect: 'manual',
     cache: 'no-store',
     signal: request.signal,
   }
   if (method !== 'GET' && method !== 'HEAD' && request.body !== null) {
-    init.body = request.body
-    init.duplex = 'half'
+    if (pathname.startsWith('/webhooks/')) {
+      const tooLarge = () => new Response('Payload too large.', { status: 413, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' } })
+      const declared = request.headers.get('content-length')
+      if (declared && Number(declared) > WEBHOOK_MAX_BODY_BYTES) return tooLarge()
+      const chunks: Uint8Array[] = []
+      let size = 0
+      const reader = request.body.getReader()
+      try {
+        while (true) {
+          const { done, value } = await reader.read()
+          if (done) break
+          size += value.byteLength
+          if (size > WEBHOOK_MAX_BODY_BYTES) {
+            await reader.cancel()
+            return tooLarge()
+          }
+          chunks.push(value)
+        }
+      } catch {
+        return new Response('Invalid request.', { status: 400, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' } })
+      } finally {
+        reader.releaseLock()
+      }
+      const body = new Uint8Array(size)
+      let offset = 0
+      for (const chunk of chunks) {
+        body.set(chunk, offset)
+        offset += chunk.byteLength
+      }
+      init.body = body
+    } else {
+      init.body = request.body
+      init.duplex = 'half'
+    }
   }
   try {
     const fetchImpl = options.fetchImpl ?? fetch
