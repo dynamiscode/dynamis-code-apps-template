@@ -139,6 +139,7 @@ import { Route as WorkspacesWorkspaceIdSettingsTransactionsIndexRouteImport } fr
 import { Route as WorkspacesWorkspaceIdSettingsTransactionsCategoriesRouteImport } from './routes/workspaces/$workspaceId/settings/transactions/categories'
 import { Route as WorkspacesWorkspaceIdSettingsTransactionsPaymentMethodsRouteImport } from './routes/workspaces/$workspaceId/settings/transactions/payment-methods'
 import { Route as WorkspacesWorkspaceIdSettingsWebhooksIndexRouteImport } from './routes/workspaces/$workspaceId/settings/webhooks/index'
+import { Route as WorkspacesWorkspaceIdClientsClientIdMessagesNewRouteImport } from './routes/workspaces/$workspaceId/clients/$clientId_.messages.new'
 import { Route as WorkspacesWorkspaceIdSettingsManagedWorkspacesTargetIdConnectionsRouteImport } from './routes/workspaces/$workspaceId/settings/managed-workspaces/$targetId/connections'
 import { Route as WorkspacesWorkspaceIdSettingsManagedWorkspacesTargetIdFeaturesRouteImport } from './routes/workspaces/$workspaceId/settings/managed-workspaces/$targetId/features'
 import { Route as WorkspacesWorkspaceIdSettingsManagedWorkspacesTargetIdGrantsRouteImport } from './routes/workspaces/$workspaceId/settings/managed-workspaces/$targetId/grants'
@@ -907,6 +908,12 @@ const WorkspacesWorkspaceIdSettingsWebhooksIndexRoute =
     path: '/',
     getParentRoute: () => WorkspacesWorkspaceIdSettingsWebhooksRouteRoute,
   } as any)
+const WorkspacesWorkspaceIdClientsClientIdMessagesNewRoute =
+  WorkspacesWorkspaceIdClientsClientIdMessagesNewRouteImport.update({
+    id: '/$clientId_/messages/new',
+    path: '/$clientId/messages/new',
+    getParentRoute: () => WorkspacesWorkspaceIdClientsRouteRoute,
+  } as any)
 const WorkspacesWorkspaceIdSettingsManagedWorkspacesTargetIdConnectionsRoute =
   WorkspacesWorkspaceIdSettingsManagedWorkspacesTargetIdConnectionsRouteImport.update(
     {
@@ -1126,6 +1133,7 @@ export interface FileRoutesByFullPath {
   '/workspaces/$workspaceId/settings/managed-workspaces/': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesIndexRoute
   '/workspaces/$workspaceId/settings/transactions/': typeof WorkspacesWorkspaceIdSettingsTransactionsIndexRoute
   '/workspaces/$workspaceId/settings/webhooks/': typeof WorkspacesWorkspaceIdSettingsWebhooksIndexRoute
+  '/workspaces/$workspaceId/clients/$clientId/messages/new': typeof WorkspacesWorkspaceIdClientsClientIdMessagesNewRoute
   '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/connections': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesTargetIdConnectionsRoute
   '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/features': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesTargetIdFeaturesRoute
   '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/grants': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesTargetIdGrantsRoute
@@ -1260,6 +1268,7 @@ export interface FileRoutesByTo {
   '/workspaces/$workspaceId/settings/managed-workspaces': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesIndexRoute
   '/workspaces/$workspaceId/settings/transactions': typeof WorkspacesWorkspaceIdSettingsTransactionsIndexRoute
   '/workspaces/$workspaceId/settings/webhooks': typeof WorkspacesWorkspaceIdSettingsWebhooksIndexRoute
+  '/workspaces/$workspaceId/clients/$clientId/messages/new': typeof WorkspacesWorkspaceIdClientsClientIdMessagesNewRoute
   '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/connections': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesTargetIdConnectionsRoute
   '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/features': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesTargetIdFeaturesRoute
   '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/grants': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesTargetIdGrantsRoute
@@ -1404,6 +1413,7 @@ export interface FileRoutesById {
   '/workspaces/$workspaceId/settings/managed-workspaces/': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesIndexRoute
   '/workspaces/$workspaceId/settings/transactions/': typeof WorkspacesWorkspaceIdSettingsTransactionsIndexRoute
   '/workspaces/$workspaceId/settings/webhooks/': typeof WorkspacesWorkspaceIdSettingsWebhooksIndexRoute
+  '/workspaces/$workspaceId/clients/$clientId_/messages/new': typeof WorkspacesWorkspaceIdClientsClientIdMessagesNewRoute
   '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/connections': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesTargetIdConnectionsRoute
   '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/features': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesTargetIdFeaturesRoute
   '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/grants': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesTargetIdGrantsRoute
@@ -1549,6 +1559,7 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/settings/managed-workspaces/'
     | '/workspaces/$workspaceId/settings/transactions/'
     | '/workspaces/$workspaceId/settings/webhooks/'
+    | '/workspaces/$workspaceId/clients/$clientId/messages/new'
     | '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/connections'
     | '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/features'
     | '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/grants'
@@ -1683,6 +1694,7 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/settings/managed-workspaces'
     | '/workspaces/$workspaceId/settings/transactions'
     | '/workspaces/$workspaceId/settings/webhooks'
+    | '/workspaces/$workspaceId/clients/$clientId/messages/new'
     | '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/connections'
     | '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/features'
     | '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/grants'
@@ -1826,6 +1838,7 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/settings/managed-workspaces/'
     | '/workspaces/$workspaceId/settings/transactions/'
     | '/workspaces/$workspaceId/settings/webhooks/'
+    | '/workspaces/$workspaceId/clients/$clientId_/messages/new'
     | '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/connections'
     | '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/features'
     | '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/grants'
@@ -2780,6 +2793,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WorkspacesWorkspaceIdSettingsWebhooksIndexRouteImport
       parentRoute: typeof WorkspacesWorkspaceIdSettingsWebhooksRouteRoute
     }
+    '/workspaces/$workspaceId/clients/$clientId_/messages/new': {
+      id: '/workspaces/$workspaceId/clients/$clientId_/messages/new'
+      path: '/$clientId/messages/new'
+      fullPath: '/workspaces/$workspaceId/clients/$clientId/messages/new'
+      preLoaderRoute: typeof WorkspacesWorkspaceIdClientsClientIdMessagesNewRouteImport
+      parentRoute: typeof WorkspacesWorkspaceIdClientsRouteRoute
+    }
     '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/connections': {
       id: '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/connections'
       path: '/$targetId/connections'
@@ -2912,6 +2932,7 @@ interface WorkspacesWorkspaceIdClientsRouteRouteChildren {
   WorkspacesWorkspaceIdClientsResultRoute: typeof WorkspacesWorkspaceIdClientsResultRoute
   WorkspacesWorkspaceIdClientsIndexRoute: typeof WorkspacesWorkspaceIdClientsIndexRoute
   WorkspacesWorkspaceIdClientsClientIdCommunicationPreferencesRoute: typeof WorkspacesWorkspaceIdClientsClientIdCommunicationPreferencesRoute
+  WorkspacesWorkspaceIdClientsClientIdMessagesNewRoute: typeof WorkspacesWorkspaceIdClientsClientIdMessagesNewRoute
 }
 
 const WorkspacesWorkspaceIdClientsRouteRouteChildren: WorkspacesWorkspaceIdClientsRouteRouteChildren =
@@ -2925,6 +2946,8 @@ const WorkspacesWorkspaceIdClientsRouteRouteChildren: WorkspacesWorkspaceIdClien
       WorkspacesWorkspaceIdClientsIndexRoute,
     WorkspacesWorkspaceIdClientsClientIdCommunicationPreferencesRoute:
       WorkspacesWorkspaceIdClientsClientIdCommunicationPreferencesRoute,
+    WorkspacesWorkspaceIdClientsClientIdMessagesNewRoute:
+      WorkspacesWorkspaceIdClientsClientIdMessagesNewRoute,
   }
 
 const WorkspacesWorkspaceIdClientsRouteRouteWithChildren =

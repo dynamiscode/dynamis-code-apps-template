@@ -1111,3 +1111,140 @@ test('SSR client email dispatch history, access and preference draft retention',
     }
   }, true)
 })
+
+test('SSR client outbound message compose review cancel confirm and history', { timeout: 900_000 }, async () => {
+  await appFixture('root', false, async (origin, dbPath) => {
+    const fixture = withDb(dbPath, db => {
+      const workspace = db.prepare(`SELECT wm.workspace_id AS id FROM workspace_members wm JOIN users u ON u.id = wm.user_id WHERE u.email = ?`).get(owner).id
+      const ownerID = db.prepare(`SELECT id FROM users WHERE email = ?`).get(owner).id
+      const stamp = timestampWithNanoseconds(new Date())
+      const addClient = (name, email) => insertId(db, `INSERT INTO clients (workspace_id, created_by_user_id, display_name, email, version, created_at, updated_at) VALUES (?, ?, ?, ?, 1, ?, ?) RETURNING id`, workspace, ownerID, name, email, stamp, stamp)
+      const verify = (clientID, email) => runSql(db, `INSERT INTO client_email_verification_history (workspace_id, client_id, email, method, actor_user_id, evidence, created_at) VALUES (?, ?, ?, 'attestation', ?, 'Checked identity in person', ?)`, workspace, clientID, email, ownerID, stamp)
+      const grant = (clientID, email, purpose) => runSql(db, `INSERT INTO client_communication_preference_events (workspace_id, client_id, actor_id, purpose, channel, decision, source, policy_version, wording, address, created_at) VALUES (?, ?, ?, ?, 'email', 'granted', 'Staff conversation', 'v1', 'May we email you?', ?, ?)`, workspace, clientID, ownerID, purpose, email, stamp)
+      const messageClient = addClient('Message Client', 'message@example.com')
+      verify(messageClient, 'message@example.com')
+      grant(messageClient, 'message@example.com', 'operational')
+      grant(messageClient, 'message@example.com', 'promotional')
+      const blockedClient = addClient('Blocked Client', 'blocked@example.com')
+      verify(blockedClient, 'blocked@example.com')
+      grant(blockedClient, 'blocked@example.com', 'operational')
+      const historyClient = addClient('History Client', 'history@example.com')
+      verify(historyClient, 'history@example.com')
+      grant(historyClient, 'history@example.com', 'operational')
+      const addHistory = (purpose, status, lastError, providerID, requestKey, completed) => {
+        const dispatchID = insertId(db, `INSERT INTO client_email_dispatches (workspace_id, client_id, purpose, channel, template, source_type, source_id, source_version, request_key, recipient_address, grant_version, status, attempt_count, idempotency_key, request_hash, token_key_version, provider_message_id, last_error, created_at, updated_at, completed_at) VALUES (?, ?, ?, 'email', ?, 'client_outbound_message', 1, '1', ?, 'history@example.com', 1, ?, 1, ?, ?, 0, ?, ?, ?, ?, ?) RETURNING id`, workspace, historyClient, purpose, `client-outbound-message-${purpose}`, `client-message:${requestKey}`, status, `client-email/secret-${requestKey}`, 'hash-secret', providerID, lastError, stamp, stamp, completed)
+        runSql(db, `INSERT INTO client_outbound_messages (workspace_id, client_id, purpose, channel, recipient_address, subject, body, request_key, grant_version, dispatch_id, created_at, updated_at) VALUES (?, ?, ?, 'email', 'history@example.com', ?, ?, ?, 1, ?, ?, ?)`, workspace, historyClient, purpose, `History ${status}`, `Body for ${status}`, requestKey, dispatchID, stamp, stamp)
+      }
+      addHistory('operational', 'queued', '', '', 'secret-history-request-queued', null)
+      addHistory('operational', 'accepted', '', 'msg-accepted', 'secret-history-request-accepted', null)
+      addHistory('operational', 'delivered', '', 'msg-delivered', 'secret-history-request-delivered', stamp)
+      addHistory('operational', 'failed', 'provider-rejected', '', 'secret-history-request-failed', null)
+      addHistory('operational', 'unknown', 'provider-outcome-unknown', '', 'secret-history-request-unknown', null)
+      addHistory('promotional', 'suppressed', 'withdrawn', '', 'secret-history-request-suppressed', stamp)
+      addHistory('promotional', 'reconciliation', 'retry-window-expired', '', 'secret-history-request-reconciliation', stamp)
+      return { workspace, ownerID, messageClient, blockedClient, historyClient }
+    })
+    const messagePath = `${origin}/workspaces/${fixture.workspace}/clients/${encodeKey('client', fixture.messageClient)}`
+    const blockedPath = `${origin}/workspaces/${fixture.workspace}/clients/${encodeKey('client', fixture.blockedClient)}`
+    const historyPath = `${origin}/workspaces/${fixture.workspace}/clients/${encodeKey('client', fixture.historyClient)}`
+    const [context, page] = await openTab(origin, owner, { width: 390, height: 844, javaScript: true })
+    const [memberContext, memberPage] = await openTab(origin, member, { width: 390, height: 844, javaScript: true })
+    try {
+      await page.goto(messagePath)
+      await waitVisible(page, page.getByRole('link', { name: 'Compose message' }))
+      await page.getByRole('link', { name: 'Compose message' }).focus()
+      await page.keyboard.press('Enter')
+      await wait(page, `location.pathname.endsWith('/messages/new') && document.body.innerText.includes('Recipient and channel')`, 'compose page did not open')
+      await wait(page, `document.activeElement?.tagName === 'H1'`, 'compose heading did not receive focus')
+      await assertNoOverflow(page, 'compose page overflowed narrow viewport')
+
+      await page.getByRole('button', { name: 'Review message' }).click()
+      await waitVisible(page, page.locator('[role="alert"][tabindex="-1"]'))
+      await wait(page, `document.activeElement?.getAttribute('role') === 'alert'`, 'validation error did not receive focus')
+      assert.match(await page.locator('[role="alert"][tabindex="-1"]').innerText(), /Choose the purpose\./)
+
+      await page.locator('input[name="message-purpose"][value="operational"]').check()
+      await page.locator('#message-subject').fill('Reviewed subject')
+      await page.locator('#message-body').fill('Exact reviewed body.\nSecond line.')
+      await page.getByRole('button', { name: 'Review message' }).click()
+      await wait(page, `document.activeElement?.tagName === 'H2' && document.activeElement.textContent === 'Review message'`, 'review heading did not receive focus')
+      const reviewText = await bodyText(page)
+      for (const expected of ['Recipient', 'message@example.com', 'Email', 'Operational email', 'Permission recorded', 'Staff conversation', 'Authorization', 'exact message', 'Exact subject', 'Reviewed subject', 'Exact reviewed body.', 'Second line.', 'Provider acceptance does not confirm delivery', 'withdrawal link']) {
+        assert.ok(reviewText.includes(expected), `review missing ${expected}`)
+      }
+      assert.equal(withDb(dbPath, db => db.prepare(`SELECT COUNT(*) AS count FROM client_outbound_messages WHERE client_id = ?`).get(fixture.messageClient).count), 0, 'review created a message before confirmation')
+      await page.getByRole('button', { name: 'Cancel', exact: true }).click()
+      await wait(page, `document.body.innerText.includes('Recipient and channel') && document.querySelector('#message-subject')?.value === 'Reviewed subject' && document.querySelector('#message-body')?.value.includes('Second line.')`, 'cancel review did not preserve the draft')
+      assert.equal(withDb(dbPath, db => db.prepare(`SELECT COUNT(*) AS count FROM client_outbound_messages WHERE client_id = ?`).get(fixture.messageClient).count), 0, 'cancel review created a message')
+
+      await page.getByRole('button', { name: 'Review message' }).click()
+      await wait(page, `document.activeElement?.tagName === 'H2'`, 'second review heading did not receive focus')
+      await page.locator('#message-confirm').check()
+      await page.getByRole('button', { name: 'Confirm and send' }).click()
+      await wait(page, `document.body.innerText.includes('Message queued') && document.body.innerText.includes('Queued — not sent yet')`, 'queued result did not appear')
+      const queuedText = await bodyText(page)
+      assert.ok(!queuedText.includes('Delivered to mail server'), 'queued result claimed delivered')
+      const rows = withDb(dbPath, db => ({
+        messages: db.prepare(`SELECT subject, body, request_key, dispatch_id FROM client_outbound_messages WHERE client_id = ?`).all(fixture.messageClient),
+        dispatches: db.prepare(`SELECT COUNT(*) AS count FROM client_email_dispatches WHERE client_id = ?`).get(fixture.messageClient).count,
+        jobs: db.prepare(`SELECT COUNT(*) AS count FROM background_jobs WHERE kind = 'client-email-dispatch'`).get().count,
+      }))
+      assert.equal(rows.messages.length, 1)
+      assert.equal(rows.messages[0].subject, 'Reviewed subject')
+      assert.equal(rows.messages[0].body, 'Exact reviewed body.\nSecond line.')
+      assert.ok(rows.messages[0].dispatch_id)
+      assert.equal(rows.dispatches, 1)
+      assert.equal(rows.jobs, 1)
+      await page.goto(messagePath)
+      await waitVisible(page, page.getByRole('heading', { name: 'Outbound messages' }))
+      await wait(page, `document.body.innerText.includes('Reviewed subject') && document.body.innerText.includes('Failed') && document.body.innerText.includes('The workspace Resend configuration is unavailable.')`, 'failed provider outcome did not appear in client history', 15000)
+      const clientHistoryText = await bodyText(page)
+      assert.ok(!clientHistoryText.includes('Delivered to mail server'), 'unaccepted message claimed delivered')
+      await assertNoOverflow(page, 'client message history overflowed narrow viewport')
+
+      await page.goto(blockedPath)
+      await waitVisible(page, page.getByRole('link', { name: 'Compose message' }))
+      await page.getByRole('link', { name: 'Compose message' }).click()
+      await wait(page, `location.pathname.endsWith('/messages/new') && document.activeElement?.tagName === 'H1'`, 'blocked client compose did not open')
+      await page.locator('input[name="message-purpose"][value="operational"]').check()
+      await page.locator('#message-subject').fill('Draft kept after permission change')
+      await page.locator('#message-body').fill('Body kept after permission change')
+      await page.getByRole('button', { name: 'Review message' }).click()
+      await wait(page, `document.activeElement?.tagName === 'H2'`, 'blocked review did not open')
+      withDb(dbPath, db => runSql(db, `INSERT INTO client_communication_preference_events (workspace_id, client_id, actor_id, purpose, channel, decision, source, policy_version, wording, address, created_at) VALUES (?, ?, ?, 'operational', 'email', 'withdrawn', 'Staff', 'v1', 'Withdrawn before send', 'blocked@example.com', ?)`, fixture.workspace, fixture.blockedClient, fixture.ownerID, timestampWithNanoseconds(new Date())))
+      await page.locator('#message-confirm').check()
+      await page.getByRole('button', { name: 'Confirm and send' }).click()
+      await waitVisible(page, page.locator('[role="alert"][tabindex="-1"]'))
+      assert.match(await page.locator('[role="alert"][tabindex="-1"]').innerText(), /Not queued: the permission was withdrawn/)
+      await wait(page, `document.activeElement?.getAttribute('role') === 'alert'`, 'blocked send alert did not receive focus')
+      assert.equal(withDb(dbPath, db => db.prepare(`SELECT COUNT(*) AS count FROM client_outbound_messages WHERE client_id = ?`).get(fixture.blockedClient).count), 0, 'blocked send created a message')
+      await page.getByRole('button', { name: 'Cancel', exact: true }).click()
+      await wait(page, `document.querySelector('#message-subject')?.value === 'Draft kept after permission change' && document.querySelector('#message-body')?.value === 'Body kept after permission change'`, 'blocked send discarded the draft')
+
+      await page.goto(historyPath)
+      await waitVisible(page, page.getByRole('heading', { name: 'Outbound messages' }))
+      const historyText = await bodyText(page)
+      for (const expected of ['Queued — not sent yet', 'Provider accepted — not yet delivered', 'Delivered to mail server — does not confirm reading', 'Failed', 'Outcome unknown', 'Not sent — suppressed', 'Needs reconciliation', 'The provider rejected the message.', 'The provider outcome is unknown. Retry is limited to 24 hours.', 'Permission was withdrawn before sending.', 'manual reconciliation is required.', 'Manual reconciliation is required before a new message.']) {
+        assert.ok(historyText.includes(expected), `seeded message history missing ${expected}`)
+      }
+      for (const secret of ['secret-history-request', 'client-message:secret', 'client-email/secret', 'hash-secret']) {
+        assert.ok(!historyText.includes(secret), `message history leaked ${secret}`)
+      }
+      await assertNoOverflow(page, 'seeded message history overflowed narrow viewport')
+
+      withDb(dbPath, db => runSql(db, `UPDATE workspace_roles SET grants = ? WHERE workspace_id = ? AND id = 'browser-member'`, `[{"Permission":"workspace:read"},{"Permission":"clients:read"},{"Permission":"communication_preferences:read"}]`, fixture.workspace))
+      await memberPage.goto(`${messagePath}/messages/new`)
+      await waitVisible(memberPage, memberPage.getByText('Read-only access:'))
+      assert.equal(await memberPage.getByRole('button', { name: 'Review message' }).count(), 0, 'read-only member can send messages')
+      await assertNoOverflow(memberPage, 'read-only compose overflowed narrow viewport')
+      withDb(dbPath, db => runSql(db, `UPDATE workspace_roles SET grants = ? WHERE workspace_id = ? AND id = 'browser-member'`, `[{"Permission":"workspace:read"},{"Permission":"clients:read"}]`, fixture.workspace))
+      await memberPage.goto(`${messagePath}/messages/new`)
+      await memberPage.waitForLoadState('networkidle')
+      assert.equal(await memberPage.locator('#message-subject').count(), 0, 'member without preference read saw the compose form')
+      assert.equal(await memberPage.getByRole('button', { name: 'Confirm and send' }).count(), 0, 'member without preference read saw confirm controls')
+    } finally {
+      await context.close()
+      await memberContext.close()
+    }
+  }, true)
+})

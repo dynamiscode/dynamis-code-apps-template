@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"time"
 
 	"example.com/dynamis-code/apps-template/internal/identity"
@@ -81,6 +82,10 @@ func (s *Service) ExportClients(
 			return portability.ClientExport{}, err
 		}
 		result.EmailDispatches, err = s.exportEmailDispatches(ctx, tx, workspaceID, limit, plan, preferences)
+		if err != nil {
+			return portability.ClientExport{}, err
+		}
+		result.OutboundMessages, err = s.exportOutboundMessages(ctx, tx, workspaceID, limit, plan, preferences)
 		if err != nil {
 			return portability.ClientExport{}, err
 		}
@@ -204,6 +209,75 @@ func (s *Service) exportEmailDispatches(ctx context.Context, tx *sql.Tx, workspa
 			FirstAttemptAt:    record.FirstAttemptAt,
 			LastAttemptAt:     record.LastAttemptAt,
 			CompletedAt:       record.CompletedAt,
+		})
+	}
+	return result, rows.Err()
+}
+
+func (s *Service) exportOutboundMessages(ctx context.Context, tx *sql.Tx, workspaceID identity.WorkspaceID, limit int, clientsPlan, preferencesPlan identity.ResourceAccessPlan) ([]portability.OutboundMessage, error) {
+	clientFilter, clientArgs := clientPredicate(clientsPlan)
+	preferenceFilter, preferenceArgs := clientPredicate(preferencesPlan)
+	args := []any{workspaceID}
+	args = append(args, clientArgs...)
+	args = append(args, preferenceArgs...)
+	args = append(args, limit)
+	rows, err := tx.QueryContext(ctx, database.Rebind(s.driver, `SELECT m.id, m.client_id, m.purpose, m.channel, m.recipient_address, m.subject, m.body, m.grant_version, m.dispatch_id, m.reconciled_at, m.reconciliation_outcome, m.reconciliation_note, m.created_at, d.status, d.attempt_count, d.last_error, d.provider_message_id, d.updated_at, d.first_attempt_at, d.last_attempt_at, d.completed_at FROM client_outbound_messages m JOIN client_email_dispatches d ON d.id = m.dispatch_id AND d.workspace_id = m.workspace_id JOIN clients c ON c.id = m.client_id AND c.workspace_id = m.workspace_id WHERE m.workspace_id = ? AND `+clientFilter+` AND `+preferenceFilter+` ORDER BY m.id LIMIT ?`), args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	result := make([]portability.OutboundMessage, 0)
+	for rows.Next() {
+		var record outboundMessageRecord
+		var created, updated string
+		var reconciled, firstAttempt, lastAttempt, completed sql.NullString
+		if err := rows.Scan(&record.IDInt, &record.ClientIDInt, &record.Purpose, &record.Channel, &record.RecipientAddress, &record.Subject, &record.Body, &record.GrantVersion, &record.DispatchIDInt, &reconciled, &record.ReconciliationOutcome, &record.ReconciliationNote, &created, &record.Status, &record.AttemptCount, &record.LastError, &record.ProviderMessageID, &updated, &firstAttempt, &lastAttempt, &completed); err != nil {
+			return nil, err
+		}
+		var parseErr error
+		if record.CreatedAt, parseErr = parseTime(created); parseErr != nil {
+			return nil, parseErr
+		}
+		if record.UpdatedAt, parseErr = parseTime(updated); parseErr != nil {
+			return nil, parseErr
+		}
+		if reconciled.Valid {
+			value, err := parseTime(reconciled.String)
+			if err != nil {
+				return nil, err
+			}
+			record.ReconciledAt = &value
+		}
+		if firstAttempt.Valid {
+			value, err := parseTime(firstAttempt.String)
+			if err != nil {
+				return nil, err
+			}
+			record.FirstAttemptAt = &value
+		}
+		if lastAttempt.Valid {
+			value, err := parseTime(lastAttempt.String)
+			if err != nil {
+				return nil, err
+			}
+			record.LastAttemptAt = &value
+		}
+		if completed.Valid {
+			value, err := parseTime(completed.String)
+			if err != nil {
+				return nil, err
+			}
+			record.CompletedAt = &value
+		}
+		result = append(result, portability.OutboundMessage{
+			ID: strconv.FormatInt(record.IDInt, 10), ClientID: record.ClientIDInt.String(),
+			Purpose: record.Purpose, Channel: record.Channel, RecipientAddress: record.RecipientAddress,
+			Subject: record.Subject, Body: record.Body, GrantVersion: record.GrantVersion,
+			DispatchID: strconv.FormatInt(record.DispatchIDInt, 10), Status: record.Status,
+			AttemptCount: record.AttemptCount, LastError: record.LastError, ProviderMessageID: record.ProviderMessageID,
+			CreatedAt: record.CreatedAt, UpdatedAt: record.UpdatedAt,
+			FirstAttemptAt: record.FirstAttemptAt, LastAttemptAt: record.LastAttemptAt, CompletedAt: record.CompletedAt,
+			ReconciledAt: record.ReconciledAt, ReconciliationOutcome: record.ReconciliationOutcome, ReconciliationNote: record.ReconciliationNote,
 		})
 	}
 	return result, rows.Err()

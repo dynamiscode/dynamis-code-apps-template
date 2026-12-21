@@ -3557,6 +3557,116 @@
               "array"
             ]
           },
+          "outboundMessages": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "attemptCount": {
+                  "type": "integer"
+                },
+                "body": {
+                  "type": "string"
+                },
+                "channel": {
+                  "type": "string"
+                },
+                "clientId": {
+                  "type": "string"
+                },
+                "completedAt": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "createdAt": {
+                  "type": "string"
+                },
+                "dispatchId": {
+                  "type": "string"
+                },
+                "firstAttemptAt": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "grantVersion": {
+                  "type": "integer"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "lastAttemptAt": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "lastError": {
+                  "type": "string"
+                },
+                "providerMessageId": {
+                  "type": "string"
+                },
+                "purpose": {
+                  "type": "string"
+                },
+                "recipientAddress": {
+                  "type": "string"
+                },
+                "reconciledAt": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "reconciliationNote": {
+                  "type": "string"
+                },
+                "reconciliationOutcome": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string"
+                },
+                "subject": {
+                  "type": "string"
+                },
+                "updatedAt": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "clientId",
+                "purpose",
+                "channel",
+                "recipientAddress",
+                "subject",
+                "body",
+                "grantVersion",
+                "dispatchId",
+                "status",
+                "attemptCount",
+                "lastError",
+                "providerMessageId",
+                "createdAt",
+                "updatedAt",
+                "firstAttemptAt",
+                "lastAttemptAt",
+                "completedAt",
+                "reconciledAt",
+                "reconciliationOutcome",
+                "reconciliationNote"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
           "warnings": {
             "items": {
               "type": "string"
