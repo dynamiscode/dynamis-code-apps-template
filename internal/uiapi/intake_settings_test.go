@@ -100,7 +100,7 @@ func TestIntakeSettingsLifecycleAndDenied(t *testing.T) {
 		t.Fatalf("create = %d %s", created.Code, created.Body.String())
 	}
 	createdView := decodeIntakeSettings(t, created.Body.String())
-	if !createdView.Active || createdView.ConsentText != "Please agree." || createdView.LinkState != "available" || !strings.HasPrefix(createdView.PublicLink, "https://app.example/intake/") || len(createdView.PublicLink) <= len("https://app.example/intake/") {
+	if !createdView.Active || createdView.ConsentText != "Please agree." || createdView.LinkState != "available" || !strings.HasPrefix(createdView.PublicLink, "https://app.example/intake#") || len(createdView.PublicLink) <= len("https://app.example/intake#") {
 		t.Fatalf("created = %+v", createdView)
 	}
 	// Second create conflicts.

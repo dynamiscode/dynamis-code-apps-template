@@ -178,6 +178,7 @@ for (const app of ['root', 'generated-full']) {
         await page.locator('form:has(input[name="name"]) button[type="submit"]').click()
         await page.locator('[role="alert"]').first().waitFor({ state: 'visible', timeout: 15000 })
         await wait(page, `document.querySelector('input[name="name"]')?.value === 'Draft Person'`, 'intake draft not preserved')
+
         const [memberContext, member] = await contextPage()
         try {
           await signIn(member, origin, 'playwright-member@example.com')

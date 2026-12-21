@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/mail"
@@ -16,7 +17,7 @@ import (
 const ResendBaseURL = "https://api.resend.com"
 
 // ErrResendRejected reports a non-2xx Resend API response; the response body is never echoed.
-var ErrResendRejected = errors.New("Resend rejected the message")
+var ErrResendRejected = ErrProviderRejected
 
 // Resend sends mail through Resend's HTTPS API.
 type Resend struct {
@@ -62,18 +63,27 @@ func (r *Resend) Send(ctx context.Context, recipient, subject, body string) erro
 
 // SendIdempotent asks Resend to deduplicate retries for 24 hours.
 func (r *Resend) SendIdempotent(ctx context.Context, recipient, subject, body, key string) error {
+	_, err := r.SendIdempotentResult(ctx, recipient, subject, body, key)
+	return err
+}
+
+// SendIdempotentResult sends one message and reports provider acceptance
+// evidence. Definite HTTP failures are ErrProviderRejected; 5xx responses,
+// transport failures and timeouts are ErrProviderUnknown. Response bodies are
+// never echoed.
+func (r *Resend) SendIdempotentResult(ctx context.Context, recipient, subject, body, key string) (ProviderReceipt, error) {
 	if strings.ContainsAny(recipient+subject, "\r\n") {
-		return errors.New("mail header contains invalid characters")
+		return ProviderReceipt{}, errors.New("mail header contains invalid characters")
 	}
 	payload, err := json.Marshal(map[string]any{
 		"from": r.fromHeader(), "to": []string{recipient}, "subject": subject, "text": body,
 	})
 	if err != nil {
-		return errors.New("Resend message encoding failed")
+		return ProviderReceipt{}, errors.New("Resend message encoding failed")
 	}
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, r.baseURL+"/emails", bytes.NewReader(payload))
 	if err != nil {
-		return errors.New("Resend request failed")
+		return ProviderReceipt{}, errors.New("Resend request failed")
 	}
 	request.Header.Set("Authorization", "Bearer "+r.apiKey)
 	request.Header.Set("Content-Type", "application/json")
@@ -82,14 +92,22 @@ func (r *Resend) SendIdempotent(ctx context.Context, recipient, subject, body, k
 	}
 	response, err := resendClient.Do(request)
 	if err != nil {
-		return errors.New("Resend request failed")
+		return ProviderReceipt{}, fmt.Errorf("%w: Resend request failed", ErrProviderUnknown)
 	}
 	defer response.Body.Close()
-	_, _ = io.Copy(io.Discard, io.LimitReader(response.Body, 64<<10))
-	if response.StatusCode < 200 || response.StatusCode > 299 {
-		return ErrResendRejected
+	limited := io.LimitReader(response.Body, 64<<10)
+	if response.StatusCode >= 200 && response.StatusCode <= 299 {
+		var envelope struct {
+			ID string `json:"id"`
+		}
+		_ = json.NewDecoder(limited).Decode(&envelope)
+		return ProviderReceipt{MessageID: envelope.ID}, nil
 	}
-	return nil
+	_, _ = io.Copy(io.Discard, limited)
+	if response.StatusCode >= 500 || response.StatusCode == http.StatusRequestTimeout {
+		return ProviderReceipt{}, ErrProviderUnknown
+	}
+	return ProviderReceipt{}, ErrProviderRejected
 }
 
 // ResendDomains lists the account's sending domains. It sends nothing and is the read-only key check.

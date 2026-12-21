@@ -9,12 +9,15 @@ import (
 	"fmt"
 	"net/mail"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
 	"example.com/dynamis-code/apps-template/internal/identity"
+	"example.com/dynamis-code/apps-template/internal/jobs"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
 	"example.com/dynamis-code/apps-template/internal/platform/database"
+	"example.com/dynamis-code/apps-template/internal/platform/secretbox"
 )
 
 var (
@@ -120,6 +123,12 @@ type Service struct {
 	emailVerificationURL      string
 	home                      ClientDetailHomeProvider
 	onboardingPayments        OnboardingPaymentSource
+	emailDispatchDelivery     EmailVerificationDelivery
+	emailDispatchURL          string
+	emailDispatchKeys         secretbox.Keyring
+	emailDispatchQueue        *jobs.Queue
+	emailDispatchTemplatesMu  sync.RWMutex
+	emailDispatchTemplates    map[string]EmailDispatchTemplate
 }
 
 // DetailEngagement is one related engagement shown on the client detail page.

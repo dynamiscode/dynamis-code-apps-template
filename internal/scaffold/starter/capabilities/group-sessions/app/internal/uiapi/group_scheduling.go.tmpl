@@ -22,6 +22,8 @@ type groupSchedulingService interface {
 	ReserveGroupSession(context.Context, identity.Principal, identity.WorkspaceID, bookings.BookingID, appclients.ClientID, bool, string) (bookings.GroupReservation, error)
 	CancelGroupReservation(context.Context, identity.Principal, identity.WorkspaceID, bookings.BookingID, bookings.GroupReservationID, string) (bookings.GroupReservation, error)
 	MoveGroupReservation(context.Context, identity.Principal, identity.WorkspaceID, bookings.BookingID, bookings.BookingID, bookings.GroupReservationID, string) (bookings.GroupReservation, error)
+	PreviewGroupSessionMove(context.Context, identity.Principal, identity.WorkspaceID, bookings.BookingID, scheduling.ResourceID, time.Time, int64) (bookings.GroupSessionMovePreview, error)
+	MoveGroupSession(context.Context, identity.Principal, identity.WorkspaceID, bookings.BookingID, scheduling.ResourceID, time.Time, int64, string) (bookings.GroupSessionMoveResult, error)
 	RecordGroupAttendance(context.Context, identity.Principal, identity.WorkspaceID, bookings.BookingID, bookings.GroupReservationID, string, string) (bookings.GroupReservation, error)
 	CorrectGroupAttendance(context.Context, identity.Principal, identity.WorkspaceID, bookings.BookingID, bookings.GroupReservationID, string, string, string, string) (bookings.GroupReservation, error)
 	CustomerWorkspaces(context.Context, identity.UserID) ([]bookings.CustomerWorkspace, error)
@@ -182,6 +184,14 @@ func (h *Handler) groupProblem(w http.ResponseWriter, r *http.Request, err error
 		writeProblem(w, http.StatusConflict, "cancel-too-late", "This reservation can no longer be cancelled.", requestID(r))
 	case errors.Is(err, bookings.ErrIdempotencyConflict):
 		writeProblem(w, http.StatusConflict, "idempotency-conflict", "This request key was already used for a different change.", requestID(r))
+	case errors.Is(err, bookings.ErrSessionAttendance):
+		writeProblem(w, http.StatusConflict, "session-attendance-recorded", "Attendance is already recorded. Resolve the session outcomes before moving.", requestID(r))
+	case errors.Is(err, bookings.ErrSessionStale):
+		writeProblem(w, http.StatusConflict, "session-version-conflict", "This session changed since it was reviewed. Review the latest session before moving.", requestID(r))
+	case errors.Is(err, bookings.ErrSessionMoveSame):
+		writeProblem(w, http.StatusUnprocessableEntity, "group-invalid", "Choose a different time or resource.", requestID(r))
+	case errors.Is(err, bookings.ErrCapacityOccupied):
+		writeProblem(w, http.StatusUnprocessableEntity, "group-occupied", "Capacity cannot be below confirmed reservations.", requestID(r))
 	case errors.Is(err, bookings.ErrInvalidInput):
 		writeProblem(w, http.StatusUnprocessableEntity, "group-invalid", "Check the entered values, then try again.", requestID(r))
 	default:
@@ -278,7 +288,7 @@ func (h *Handler) moveGroupReservation(w http.ResponseWriter, r *http.Request) {
 	}
 	var input struct {
 		TargetBookingID string `json:"targetBookingId"`
-		IdempotencyKey string `json:"idempotencyKey"`
+		IdempotencyKey  string `json:"idempotencyKey"`
 	}
 	if !decodeSchedulingBody(w, r, &input) {
 		return
@@ -289,6 +299,81 @@ func (h *Handler) moveGroupReservation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, reservation)
+}
+
+func (h *Handler) groupSessionMoveStart(w http.ResponseWriter, r *http.Request, actor identity.Principal, workspace identity.WorkspaceID, rawStart, offset string) (time.Time, bool) {
+	_, zone, err := h.schedulingResources.List(r.Context(), actor, workspace)
+	if err != nil {
+		h.schedulingProblem(w, r, err)
+		return time.Time{}, false
+	}
+	start, err := bookings.GroupSessionStart(rawStart, offset, zone)
+	if err != nil {
+		writeProblem(w, http.StatusUnprocessableEntity, "group-invalid-time", "Enter a valid local time and, if ambiguous, its UTC offset.", requestID(r))
+		return time.Time{}, false
+	}
+	return start, true
+}
+
+func (h *Handler) previewGroupSessionMove(w http.ResponseWriter, r *http.Request) {
+	actor, workspace, ok := h.schedulingMutationActor(w, r, permissionBookingsUpdate)
+	if !ok {
+		return
+	}
+	var input struct {
+		ResourceID      string `json:"resourceId"`
+		Start           string `json:"start"`
+		Offset          string `json:"offset"`
+		ExpectedVersion int64  `json:"expectedVersion"`
+	}
+	if !decodeSchedulingBody(w, r, &input) {
+		return
+	}
+	if input.ResourceID == "" {
+		writeProblem(w, http.StatusUnprocessableEntity, "group-invalid", "Check the entered values, then try again.", requestID(r))
+		return
+	}
+	start, ok := h.groupSessionMoveStart(w, r, actor, workspace, input.Start, input.Offset)
+	if !ok {
+		return
+	}
+	preview, err := h.groupScheduling.PreviewGroupSessionMove(r.Context(), actor, workspace, bookings.ParseBookingID(r.PathValue("bookingId")), scheduling.ParseResourceID(input.ResourceID), start, input.ExpectedVersion)
+	if err != nil {
+		h.groupProblem(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, preview)
+}
+
+func (h *Handler) moveGroupSession(w http.ResponseWriter, r *http.Request) {
+	actor, workspace, ok := h.schedulingMutationActor(w, r, permissionBookingsUpdate)
+	if !ok {
+		return
+	}
+	var input struct {
+		ResourceID      string `json:"resourceId"`
+		Start           string `json:"start"`
+		Offset          string `json:"offset"`
+		ExpectedVersion int64  `json:"expectedVersion"`
+		IdempotencyKey  string `json:"idempotencyKey"`
+	}
+	if !decodeSchedulingBody(w, r, &input) {
+		return
+	}
+	if input.ResourceID == "" {
+		writeProblem(w, http.StatusUnprocessableEntity, "group-invalid", "Check the entered values, then try again.", requestID(r))
+		return
+	}
+	start, ok := h.groupSessionMoveStart(w, r, actor, workspace, input.Start, input.Offset)
+	if !ok {
+		return
+	}
+	result, err := h.groupScheduling.MoveGroupSession(r.Context(), actor, workspace, bookings.ParseBookingID(r.PathValue("bookingId")), scheduling.ParseResourceID(input.ResourceID), start, input.ExpectedVersion, input.IdempotencyKey)
+	if err != nil {
+		h.groupProblem(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, result)
 }
 
 func (h *Handler) recordGroupAttendance(w http.ResponseWriter, r *http.Request) {

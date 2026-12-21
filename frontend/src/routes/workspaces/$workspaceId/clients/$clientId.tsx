@@ -389,7 +389,7 @@ function ClientDetailPage() {
             const path = `${native.actionPath}/communication-preferences`
             return <div key={purpose} className="border-t pt-3"><h3 className="font-semibold">{title}</h3><p>{state}{item ? ` — ${item.createdAt} — ${item.source}${item.actorId ? ` — ${locale === 'es' ? 'Registrado por' : 'Recorded by'} ${item.actorId}` : ''}` : ''}</p>{data.preferences?.canRecord ? <p className="mt-2 flex flex-wrap gap-4"><a className="underline" href={`${path}?purpose=${purpose}&decision=granted`}>{locale === 'es' ? 'Registrar permiso' : 'Record permission'}</a><a className="underline" href={`${path}?purpose=${purpose}&decision=withdrawn`}>{locale === 'es' ? 'Registrar retirada' : 'Record withdrawal'}</a></p> : null}</div>
           })}
-          <p><a className="underline" href={`${native.actionPath}/communication-preferences?view=history`}>{locale === 'es' ? 'Ver historial' : 'View preference history'}</a></p>
+          <p><a className="underline" href={`${native.actionPath}/communication-preferences?view=history`}>{locale === 'es' ? 'Ver historial' : 'View preference history'}</a> · <a className="underline" href={`${native.actionPath}/communication-preferences?view=dispatches`}>{locale === 'es' ? 'Ver historial de envíos' : 'View email delivery history'}</a></p>
         </section>
       ) : null}
 

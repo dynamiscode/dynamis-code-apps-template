@@ -329,9 +329,19 @@ func (s *Service) DeletePrice(ctx context.Context, actor identity.Principal, wor
 					return nil, ErrLastPrice
 				}
 			}
-			return tx.ExecContext(ctx, `DELETE FROM catalog_prices WHERE id = $1 AND entry_id = $2 AND EXISTS (SELECT 1 FROM catalog_entries WHERE id = $2 AND workspace_id = $3)`, priceID, entryID, workspaceID)
+			result, err := tx.ExecContext(ctx, `DELETE FROM catalog_prices WHERE id = $1 AND entry_id = $2 AND EXISTS (SELECT 1 FROM catalog_entries WHERE id = $2 AND workspace_id = $3)`, priceID, entryID, workspaceID)
+			return result, deleteReferenceError(err)
 		})
 	})
+}
+
+func deleteReferenceError(err error) error {
+	var state interface{ SQLState() string }
+	var sqliteError interface{ Code() int }
+	if errors.As(err, &state) && state.SQLState() == "23503" || errors.As(err, &sqliteError) && sqliteError.Code() == 787 {
+		return ErrInUse
+	}
+	return err
 }
 
 func retrySerialization(ctx context.Context, operation func() error) error {
@@ -387,7 +397,8 @@ func (s *Service) Delete(ctx context.Context, actor identity.Principal, workspac
 				return nil, ErrInUse
 			}
 		}
-		return tx.ExecContext(ctx, `DELETE FROM catalog_entries WHERE workspace_id = $1 AND id = $2`, workspaceID, entryID)
+		result, err := tx.ExecContext(ctx, `DELETE FROM catalog_entries WHERE workspace_id = $1 AND id = $2`, workspaceID, entryID)
+		return result, deleteReferenceError(err)
 	})
 }
 func (s *Service) mutate(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, entryID EntryID, permission identity.Permission, operation func(*sql.Tx) (sql.Result, error)) error {

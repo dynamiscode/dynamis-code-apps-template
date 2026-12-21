@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AccountRouteRouteImport } from './routes/account/route'
 import { Route as CustomerGrantsRouteImport } from './routes/customer-grants'
 import { Route as DevGalleryRouteImport } from './routes/dev-gallery'
+import { Route as IntakeRouteImport } from './routes/intake_'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as MfaRouteImport } from './routes/mfa'
 import { Route as MyBookingsRouteImport } from './routes/my-bookings'
@@ -167,6 +168,11 @@ const CustomerGrantsRoute = CustomerGrantsRouteImport.update({
 const DevGalleryRoute = DevGalleryRouteImport.update({
   id: '/dev-gallery',
   path: '/dev-gallery',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const IntakeRoute = IntakeRouteImport.update({
+  id: '/intake_',
+  path: '/intake',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LoginRoute = LoginRouteImport.update({
@@ -986,6 +992,7 @@ export interface FileRoutesByFullPath {
   '/account': typeof AccountRouteRouteWithChildren
   '/customer-grants': typeof CustomerGrantsRoute
   '/dev-gallery': typeof DevGalleryRoute
+  '/intake': typeof IntakeRoute
   '/login': typeof LoginRoute
   '/mfa': typeof MfaRoute
   '/my-bookings': typeof MyBookingsRoute
@@ -1126,6 +1133,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/customer-grants': typeof CustomerGrantsRoute
   '/dev-gallery': typeof DevGalleryRoute
+  '/intake': typeof IntakeRoute
   '/login': typeof LoginRoute
   '/mfa': typeof MfaRoute
   '/my-bookings': typeof MyBookingsRoute
@@ -1260,6 +1268,7 @@ export interface FileRoutesById {
   '/account': typeof AccountRouteRouteWithChildren
   '/customer-grants': typeof CustomerGrantsRoute
   '/dev-gallery': typeof DevGalleryRoute
+  '/intake_': typeof IntakeRoute
   '/login': typeof LoginRoute
   '/mfa': typeof MfaRoute
   '/my-bookings': typeof MyBookingsRoute
@@ -1403,6 +1412,7 @@ export interface FileRouteTypes {
     | '/account'
     | '/customer-grants'
     | '/dev-gallery'
+    | '/intake'
     | '/login'
     | '/mfa'
     | '/my-bookings'
@@ -1543,6 +1553,7 @@ export interface FileRouteTypes {
     | '/'
     | '/customer-grants'
     | '/dev-gallery'
+    | '/intake'
     | '/login'
     | '/mfa'
     | '/my-bookings'
@@ -1676,6 +1687,7 @@ export interface FileRouteTypes {
     | '/account'
     | '/customer-grants'
     | '/dev-gallery'
+    | '/intake_'
     | '/login'
     | '/mfa'
     | '/my-bookings'
@@ -1818,6 +1830,7 @@ export interface RootRouteChildren {
   AccountRouteRoute: typeof AccountRouteRouteWithChildren
   CustomerGrantsRoute: typeof CustomerGrantsRoute
   DevGalleryRoute: typeof DevGalleryRoute
+  IntakeRoute: typeof IntakeRoute
   LoginRoute: typeof LoginRoute
   MfaRoute: typeof MfaRoute
   MyBookingsRoute: typeof MyBookingsRoute
@@ -1870,6 +1883,13 @@ declare module '@tanstack/react-router' {
       path: '/dev-gallery'
       fullPath: '/dev-gallery'
       preLoaderRoute: typeof DevGalleryRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/intake_': {
+      id: '/intake_'
+      path: '/intake'
+      fullPath: '/intake'
+      preLoaderRoute: typeof IntakeRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/login': {
@@ -3296,6 +3316,7 @@ const rootRouteChildren: RootRouteChildren = {
   AccountRouteRoute: AccountRouteRouteWithChildren,
   CustomerGrantsRoute: CustomerGrantsRoute,
   DevGalleryRoute: DevGalleryRoute,
+  IntakeRoute: IntakeRoute,
   LoginRoute: LoginRoute,
   MfaRoute: MfaRoute,
   MyBookingsRoute: MyBookingsRoute,

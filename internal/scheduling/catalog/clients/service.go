@@ -4,19 +4,26 @@ import (
 	"context"
 	"database/sql"
 
+	"example.com/dynamis-code/apps-template/internal/clients"
 	"example.com/dynamis-code/apps-template/internal/identity"
 	bookingcatalog "example.com/dynamis-code/apps-template/internal/scheduling/catalog"
 )
 
 type Service struct {
 	*bookingcatalog.Service
-	db   *sql.DB
-	auth *identity.Service
+	db            *sql.DB
+	auth          *identity.Service
+	emailDispatch *clients.Service
 }
+
+// SetEmailDispatch connects reminder delivery to the shared client email
+// dispatch boundary. Without it reminders fail closed.
+func (s *Service) SetEmailDispatch(dispatch *clients.Service) { s.emailDispatch = dispatch }
 
 func NewService(db *sql.DB, auth *identity.Service, bookings *bookingcatalog.Service) *Service {
 	service := &Service{db: db, auth: auth, Service: bookings}
 	bookings.SetReminderRefresher(refreshReminder)
+	bookings.SetReservationReminderRefresher(refreshGroupReservationReminder)
 	return service
 }
 

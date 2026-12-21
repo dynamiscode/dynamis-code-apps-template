@@ -10,6 +10,8 @@ import {
   contextPage,
   member,
   owner,
+  run,
+  seedBinary,
   setupHarness,
   signIn,
   teardownHarness,
@@ -1038,6 +1040,297 @@ test('SSR promotional withdrawal capability links', { timeout: 900_000 }, async 
       await assertNoOverflow(page, 'withdrawal capability page overflowed the narrow viewport')
     } finally {
       await context.close()
+    }
+  }, true)
+})
+
+test('SSR public offering intake journey', { timeout: 900_000 }, async () => {
+  for (const app of ['root', 'generated-full']) {
+    await appFixture(app, false, async (origin, dbPath) => {
+      const fixture = JSON.parse(run(seedBinary, [dbPath, 'offering']))
+      const [visitorContext, visitor] = await contextPage(390, 844)
+      const [context, page] = await openTab(origin, owner, { width: 390, height: 844, javaScript: true })
+      try {
+        await visitor.route('**/*', async route => {
+          if (route.request().url().startsWith(`${origin}/`)) return route.continue()
+          return route.abort()
+        })
+        const requests = []
+        visitor.on('request', request => requests.push({ url: request.url(), method: request.method(), postData: request.postData() }))
+        await page.goto(`${origin}/workspaces/${fixture.workspace}/settings/intake`)
+        await waitVisible(page, page.getByRole('heading', { name: 'Public offerings' }))
+        assert.equal(await page.locator('#intake-link').inputValue(), `${origin}/intake#${fixture.intake}`)
+        const settingsText = await bodyText(page)
+        for (const expected of ['Initial Consultation', '125.00 USD', 'Custom Program', 'Price on request', 'New clients', 'Assessment required']) {
+          assert.ok(settingsText.includes(expected), `owner settings missing ${expected}`)
+        }
+        await visitor.goto(`${origin}/intake#${fixture.intake}`)
+        await waitVisible(visitor, visitor.getByRole('heading', { name: 'Ask about an offering' }))
+        const listText = await bodyText(visitor)
+        for (const expected of ['Initial Consultation', '125.00 USD', 'New clients', 'Custom Program', 'Price on request', 'Assessment required', 'not a purchase']) {
+          assert.ok(listText.includes(expected), `offering list missing ${expected}`)
+        }
+        assert.ok(requests.every(request => !request.url.includes(fixture.intake)), 'fragment token reached a request URL')
+        assert.ok(requests.every(request => request.url.startsWith(origin)), 'external asset request on capability page')
+        await assertNoOverflow(visitor, 'offering list overflowed narrow viewport')
+
+        const ask = visitor.locator('li').filter({ hasText: 'Initial Consultation' }).getByRole('link', { name: 'Ask about this' })
+        await ask.focus()
+        await visitor.keyboard.press('Enter')
+        await waitVisible(visitor, visitor.locator('#name'))
+        await waitVisible(visitor, visitor.locator('#name'))
+        const selectionText = await bodyText(visitor)
+        for (const expected of ['Initial Consultation', 'Standard: 125.00 USD', 'New clients', 'This request is not a purchase.']) {
+          assert.ok(selectionText.includes(expected), `selected offering missing ${expected}`)
+        }
+        await visitor.locator('#name').fill('Browser Visitor')
+        await visitor.locator('#email').fill('not-an-email')
+        await visitor.locator('#notes').fill('Keep this draft')
+        await visitor.locator('#consent').click()
+        await visitor.locator('form button[type="submit"]').click()
+        await waitVisible(visitor, visitor.locator('[role="alert"]').first())
+        await wait(visitor, `document.querySelector('#name')?.value === 'Browser Visitor' && document.querySelector('#notes')?.value === 'Keep this draft'`, 'intake draft not preserved')
+        assert.ok((await bodyText(visitor)).includes('Initial Consultation'), 'selected offering was lost after validation failure')
+        await visitor.locator('#email').fill('visitor@example.test')
+        await visitor.locator('form button[type="submit"]').click()
+        await wait(visitor, `document.body.innerText.includes('Thank you')`, 'intake submit failed')
+        const successText = await bodyText(visitor)
+        for (const hidden of ['Initial Consultation', '125.00', 'visitor@example.test', owner]) {
+          assert.ok(!successText.includes(hidden), `confirmation disclosed ${hidden}`)
+        }
+        const created = withDb(dbPath, db => ({
+          client: db.prepare(`SELECT display_name, email, possible_duplicate, intake_consented_at, intake_consent_text FROM clients WHERE email = ?`).get('visitor@example.test'),
+          request: db.prepare(`SELECT offering_name, price_amount, price_currency, price_variant, price_eligibility, recorded_at FROM intake_offering_requests`).get(),
+        }))
+        assert.equal(created.client.display_name, 'Browser Visitor')
+        assert.equal(created.client.possible_duplicate, 0)
+        assert.ok(created.client.intake_consented_at)
+        assert.equal(created.client.intake_consent_text, fixture.consent)
+        assert.equal(created.request.offering_name, 'Initial Consultation')
+        assert.equal(created.request.price_amount, '125.00')
+        assert.equal(created.request.price_currency, 'USD')
+        assert.equal(created.request.price_variant, 'Standard')
+        assert.equal(created.request.price_eligibility, 'New clients')
+        assert.ok(created.request.recorded_at)
+
+        await visitor.goto(`${origin}/intake?entry=${fixture.fixedEntry}&price=${fixture.fixedPrice}#${fixture.intake}`)
+        await waitVisible(visitor, visitor.locator('#name'))
+        await visitor.locator('#name').fill('Duplicate Visitor')
+        await visitor.locator('#email').fill('visitor@example.test')
+        await visitor.locator('#consent').click()
+        await visitor.locator('form button[type="submit"]').click()
+        await wait(visitor, `document.body.innerText.includes('Thank you')`, 'duplicate submit failed')
+        const duplicate = withDb(dbPath, db => ({
+          flag: db.prepare(`SELECT possible_duplicate FROM clients WHERE email = ? AND display_name = 'Duplicate Visitor'`).get('visitor@example.test').possible_duplicate,
+          clients: db.prepare(`SELECT COUNT(*) AS count FROM clients`).get().count,
+          snapshots: db.prepare(`SELECT COUNT(*) AS count FROM intake_offering_requests`).get().count,
+        }))
+        assert.equal(duplicate.flag, 1)
+        assert.equal(duplicate.clients, 2)
+        assert.equal(duplicate.snapshots, 2)
+
+        await visitor.goto(`${origin}/intake/${fixture.intake}?entry=general`)
+        await waitVisible(visitor, visitor.locator('#name'))
+        await visitor.goto(`${origin}/intake?entry=${fixture.draftEntry}&price=${fixture.draftPrice}#${fixture.intake}`)
+        await waitVisible(visitor, visitor.getByRole('heading', { name: 'Offering unavailable' }))
+        await visitor.goto(`${origin}/intake?entry=${fixture.archivedEntry}&price=${fixture.archivedPrice}#${fixture.intake}`)
+        await waitVisible(visitor, visitor.getByRole('heading', { name: 'Offering unavailable' }))
+        assert.equal(withDb(dbPath, db => db.prepare(`SELECT COUNT(*) AS count FROM clients`).get().count), 2)
+
+        await page.goto(`${origin}/workspaces/${fixture.workspace}/settings/intake`)
+        await waitVisible(page, page.getByRole('heading', { name: 'Public offerings' }))
+        await wait(page, `Array.from(document.querySelectorAll('button')).some(button => button.textContent?.trim() === 'Unpublish' && Object.keys(button).some(key => key.startsWith('__reactProps')))`, 'intake settings did not hydrate', 30000)
+        await visitor.goto(`${origin}/intake?entry=${fixture.manualEntry}&price=${fixture.manualPrice}#${fixture.intake}`)
+        await waitVisible(visitor, visitor.locator('#name'))
+        await visitor.locator('#name').fill('Draft Custom')
+        await visitor.locator('#email').fill('custom@example.test')
+        await visitor.locator('#notes').fill('Keep custom draft')
+        await visitor.locator('#consent').click()
+        const unpublish = async (name) => {
+          const row = page.locator('li').filter({ hasText: name })
+          const button = row.getByRole('button', { name: 'Unpublish' })
+          await button.focus()
+          await page.keyboard.press('Enter')
+          await wait(page, `Array.from(document.querySelectorAll('li')).find(li => li.innerText.includes(${JSON.stringify(name)}))?.innerText.includes('Not published')`, 'unpublish failed', 15000)
+        }
+        await unpublish('Custom Program')
+        await visitor.locator('form button[type="submit"]').click()
+        await waitVisible(visitor, visitor.getByText('This offering or form is no longer available. Copy your draft and contact the organization.', { exact: false }))
+        await wait(visitor, `document.querySelector('#name')?.value === 'Draft Custom' && document.querySelector('#notes')?.value === 'Keep custom draft'`, 'unavailable draft not preserved')
+        assert.equal(await visitor.locator('form button[type="submit"]').count(), 0)
+        assert.equal(withDb(dbPath, db => db.prepare(`SELECT COUNT(*) AS count FROM clients`).get().count), 2)
+        await unpublish('Initial Consultation')
+        await visitor.goto(`${origin}/intake#${fixture.intake}`)
+        await waitVisible(visitor, visitor.locator('#name'))
+        await page.goto(`${origin}/workspaces/${fixture.workspace}/settings/intake`)
+        await waitVisible(page, page.getByRole('heading', { name: 'Public offerings' }))
+        await wait(page, `Array.from(document.querySelectorAll('button')).some(button => button.textContent?.trim() === 'Disable link' && Object.keys(button).some(key => key.startsWith('__reactProps')))`, 'intake settings did not hydrate', 30000)
+        await page.getByRole('button', { name: 'Disable link' }).click()
+        await page.getByRole('button', { name: 'Confirm disable' }).click()
+        await wait(page, `document.body.innerText.includes('Link disabled')`, 'disable failed')
+        await visitor.goto(`${origin}/intake#${fixture.intake}`)
+        await waitVisible(visitor, visitor.getByRole('heading', { name: 'Form unavailable' }))
+        await assertNoOverflow(visitor, 'intake capability page overflowed narrow viewport')
+      } finally {
+        await context.close()
+        await visitorContext.close()
+      }
+      const [memberContext, memberPage] = await contextPage(390, 844)
+      try {
+        await signIn(memberPage, origin, member)
+        await memberPage.goto(`${origin}/workspaces/${fixture.workspace}/settings/intake`)
+        await waitVisible(memberPage, memberPage.getByRole('heading', { name: /not available|no disponible/i }))
+        await assertNoOverflow(memberPage, 'denied owner settings overflowed narrow viewport')
+      } finally {
+        await memberContext.close()
+      }
+    }, true)
+  }
+})
+
+test('SSR client email dispatch history, access and preference draft retention', { timeout: 900_000 }, async () => {
+  await appFixture('root', false, async (origin, dbPath) => {
+    const fixture = withDb(dbPath, db => {
+      const workspace = db.prepare(`SELECT wm.workspace_id AS id FROM workspace_members wm JOIN users u ON u.id = wm.user_id WHERE u.email = ?`).get(owner).id
+      const ownerID = db.prepare(`SELECT id FROM users WHERE email = ?`).get(owner).id
+      const stamp = '2026-01-01T00:00:00.000000000Z'
+      const clientID = insertId(db, `INSERT INTO clients (workspace_id, created_by_user_id, display_name, email, version, created_at, updated_at) VALUES (?, ?, 'Dispatch Client', 'dispatch@example.com', 1, ?, ?) RETURNING id`, workspace, ownerID, stamp, stamp)
+      const addDispatch = (purpose, status, lastError, messageID, requestKey, completed) => insertId(db, `INSERT INTO client_email_dispatches (workspace_id, client_id, purpose, channel, template, source_type, source_id, source_version, request_key, recipient_address, grant_version, status, attempt_count, idempotency_key, request_hash, token_key_version, provider_message_id, last_error, created_at, updated_at, completed_at) VALUES (?, ?, ?, 'email', 'client-message', 'test', 1, 'v1', ?, 'dispatch@example.com', 1, ?, 1, '', '', 0, ?, ?, ?, ?, ?) RETURNING id`, workspace, clientID, purpose, requestKey, status, messageID, lastError, stamp, stamp, completed)
+      addDispatch('operational', 'queued', '', '', 'browser-queued', null)
+      addDispatch('operational', 'accepted', '', 'msg-accepted', 'browser-accepted', null)
+      addDispatch('operational', 'delivered', '', 'msg-delivered', 'browser-delivered', stamp)
+      addDispatch('operational', 'failed', 'provider-rejected', '', 'browser-failed', null)
+      addDispatch('operational', 'unknown', 'provider-outcome-unknown', '', 'browser-unknown', null)
+      addDispatch('promotional', 'reconciliation', 'retry-window-expired', '', 'browser-reconciliation', stamp)
+      addDispatch('promotional', 'suppressed', 'withdrawn', '', 'browser-suppressed', stamp)
+      runSql(db, `UPDATE workspace_roles SET grants = ? WHERE workspace_id = ? AND id = 'browser-member'`, `[{"Permission":"workspace:read"},{"Permission":"clients:read"},{"Permission":"communication_preferences:read"}]`, workspace)
+      return { workspace, clientID, actorID: ownerID }
+    })
+    const clientPath = `${origin}/workspaces/${fixture.workspace}/clients/${encodeKey('client', fixture.clientID)}`
+    const preferencePath = `${clientPath}/communication-preferences`
+    const [ownerContext, ownerPage] = await openTab(origin, owner, { width: 390, height: 844, javaScript: true })
+    const [readerContext, readerPage] = await openTab(origin, member, { width: 390, height: 844, javaScript: true })
+    try {
+      await ownerPage.goto(clientPath)
+      await waitVisible(ownerPage, ownerPage.getByRole('link', { name: 'View email delivery history' }))
+      const historyLink = ownerPage.getByRole('link', { name: 'View email delivery history' })
+      await historyLink.focus()
+      await ownerPage.keyboard.press('Enter')
+      await wait(ownerPage, `location.pathname.endsWith('/communication-preferences') && location.search.includes('view=dispatches') && document.body.innerText.includes('Email delivery history')`, 'delivery history did not open')
+      const historyText = await bodyText(ownerPage)
+      for (const expected of ['Queued', 'Provider accepted', 'Delivered to mail server', 'Failed', 'Outcome unknown', 'Needs reconciliation', 'Suppressed', 'Provider acceptance does not confirm reading.', 'The provider rejected the message.', 'manual reconciliation is required.', 'Permission was withdrawn before sending.']) {
+        assert.ok(historyText.includes(expected), `delivery history missing ${expected}`)
+      }
+      await assertNoOverflow(ownerPage, 'delivery history overflowed at 390px')
+
+      await readerPage.goto(preferencePath)
+      await waitVisible(readerPage, readerPage.getByRole('heading', { name: 'Communication preferences' }))
+      assert.equal(await readerPage.getByRole('link', { name: 'Record permission' }).count(), 0, 'read-only member can open permission controls')
+      assert.equal(await readerPage.getByRole('link', { name: 'Record withdrawal' }).count(), 0, 'read-only member can open withdrawal controls')
+      await readerPage.goto(`${preferencePath}?view=dispatches`)
+      await waitVisible(readerPage, readerPage.getByRole('heading', { name: 'Email delivery history' }))
+      await assertNoOverflow(readerPage, 'read-only delivery history overflowed at 390px')
+
+      await ownerPage.goto(`${preferencePath}?purpose=promotional&decision=granted`)
+      await waitVisible(ownerPage, '#preference-source')
+      await ownerPage.locator('#preference-source').fill('Draft source kept')
+      await ownerPage.locator('#preference-policy').fill('Policy v2')
+      await ownerPage.locator('#preference-wording').fill('Draft wording kept')
+      withDb(dbPath, db => runSql(db, `INSERT INTO client_communication_preference_events (workspace_id, client_id, actor_id, purpose, channel, decision, source, policy_version, wording, address, created_at) VALUES (?, ?, ?, 'promotional', 'email', 'granted', 'Concurrent staff', 'v1', 'Concurrent wording', 'dispatch@example.com', ?)`, fixture.workspace, fixture.clientID, fixture.actorID, timestampWithNanoseconds(new Date())))
+      await ownerPage.getByRole('button', { name: 'Record permission' }).click()
+      await waitVisible(ownerPage, ownerPage.getByRole('alert'))
+      assert.match(await ownerPage.getByRole('alert').innerText(), /The preference changed\./)
+      assert.equal(await ownerPage.locator('input[name="source"]').inputValue(), 'Draft source kept', 'preference conflict did not preserve the draft source')
+      assert.equal(await ownerPage.locator('input[name="policyVersion"]').inputValue(), 'Policy v2', 'preference conflict did not preserve the draft policy')
+      assert.equal(await ownerPage.locator('textarea[name="wording"]').inputValue(), 'Draft wording kept', 'preference conflict did not preserve the draft wording')
+
+      withDb(dbPath, db => runSql(db, `UPDATE workspace_roles SET grants = ? WHERE workspace_id = ? AND id = 'browser-member'`, `[{"Permission":"workspace:read"},{"Permission":"clients:read"}]`, fixture.workspace))
+      await readerPage.goto(`${preferencePath}?view=dispatches`)
+      await readerPage.waitForLoadState('networkidle')
+      const deniedText = await bodyText(readerPage)
+      assert.ok(!deniedText.includes('Email delivery history') && !deniedText.includes('Provider accepted'), 'member without consent read permission saw delivery history')
+    } finally {
+      await ownerContext.close()
+      await readerContext.close()
+    }
+  }, true)
+})
+
+test('JavaScript session move review, draft retention, confirmation and read-only access', { timeout: 900_000 }, async () => {
+  await appFixture('root', false, async (origin, dbPath) => {
+    const fixture = withDb(dbPath, db => {
+      const workspace = db.prepare(`SELECT wm.workspace_id AS id FROM workspace_members wm JOIN users u ON u.id = wm.user_id WHERE u.email = ?`).get(owner).id
+      const ownerID = db.prepare(`SELECT id FROM users WHERE email = ?`).get(owner).id
+      const stamp = '2026-01-01T00:00:00.000000000Z'
+      const resource = insertId(db, `INSERT INTO scheduling_resources (workspace_id, name) VALUES (?, 'Move Room') RETURNING id`, workspace)
+      for (let weekday = 0; weekday < 7; weekday += 1) runSql(db, `INSERT INTO scheduling_working_hours (resource_id, weekday, start_time, end_time) VALUES (?, ?, '00:00', '23:59')`, resource, weekday)
+      const entry = insertId(db, `INSERT INTO catalog_entries (workspace_id, name, duration_minutes) VALUES (?, 'Move Session', 60) RETURNING id`, workspace)
+      const session = insertId(db, `INSERT INTO scheduling_bookings (workspace_id, resource_id, entry_id, starts_at, ends_at, status) VALUES (?, ?, ?, '2030-01-07T10:00:00.000000000Z', '2030-01-07T11:00:00.000000000Z', 'group') RETURNING id`, workspace, resource, entry)
+      runSql(db, `INSERT INTO scheduling_group_sessions (booking_id, workspace_id, capacity) VALUES (?, ?, 3)`, session, workspace)
+      runSql(db, `INSERT INTO scheduling_bookings (workspace_id, resource_id, entry_id, starts_at, ends_at, status) VALUES (?, ?, ?, '2030-01-07T12:00:00.000000000Z', '2030-01-07T13:00:00.000000000Z', 'booked')`, workspace, resource, entry)
+      const client = insertId(db, `INSERT INTO clients (workspace_id, created_by_user_id, display_name, version, created_at, updated_at) VALUES (?, ?, 'Move Client', 1, ?, ?) RETURNING id`, workspace, ownerID, stamp, stamp)
+      const reservation = insertId(db, `INSERT INTO scheduling_group_reservations (workspace_id, booking_id, client_id, status) VALUES (?, ?, ?, 'confirmed') RETURNING id`, workspace, session, client)
+      runSql(db, `UPDATE workspace_roles SET grants = ? WHERE workspace_id = ? AND id = 'browser-member'`, `[{"Permission":"workspace:read"},{"Permission":"scheduling_resources:read"},{"Permission":"bookings:read"},{"Permission":"working_hours:read"}]`, workspace)
+      return { workspace, resource, session, reservation, client }
+    })
+    const sessionURL = `${origin}/workspaces/${fixture.workspace}/scheduling?groupSession=${encodeKey('scheduling_booking', fixture.session)}`
+    const [ownerContext, page] = await openTab(origin, owner, { width: 390, height: 844, javaScript: true })
+    const [readerContext, readerPage] = await openTab(origin, member, { width: 390, height: 844, javaScript: true })
+    try {
+      await page.goto(sessionURL)
+      await waitVisible(page, page.getByRole('heading', { name: 'Move session' }))
+      await waitVisible(page, page.getByRole('button', { name: 'Review session move' }))
+      const startInput = page.getByLabel(/New start/)
+      await startInput.fill('2030-01-07T12:00')
+      await page.getByRole('button', { name: 'Review session move' }).click()
+      await waitVisible(page, page.getByRole('alert'))
+      assert.match(await page.getByRole('alert').innerText(), /overlaps another booking/)
+      assert.equal(await startInput.inputValue(), '2030-01-07T12:00', 'conflict did not retain the draft time')
+      assert.equal(withDb(dbPath, db => db.prepare(`SELECT starts_at FROM scheduling_bookings WHERE id = ?`).get(fixture.session).starts_at), '2030-01-07T10:00:00.000000000Z', 'failed review changed the session')
+      assert.equal(withDb(dbPath, db => db.prepare(`SELECT COUNT(*) AS count FROM scheduling_group_session_moves WHERE booking_id = ?`).get(fixture.session).count), 0, 'failed review recorded a move')
+
+      await startInput.fill('2030-01-07T14:00')
+      await startInput.focus()
+      await page.keyboard.press('Tab')
+      await page.keyboard.press('Tab')
+      assert.equal(await page.getByRole('button', { name: 'Review session move' }).evaluate(el => el === document.activeElement), true, 'keyboard did not reach the review button')
+      await page.keyboard.press('Enter')
+      await waitVisible(page, page.getByRole('button', { name: 'Confirm move' }))
+      const reviewText = await bodyText(page)
+      assert.ok(reviewText.includes('Original session') && reviewText.includes('Proposed session') && reviewText.includes('Active reservations preserved: 1'), 'review did not show the proposed change and preserved reservations')
+      assert.ok(reviewText.includes('No automatic change notice is sent.'), 'review did not instruct staff to notify clients separately')
+      assert.equal(withDb(dbPath, db => db.prepare(`SELECT starts_at FROM scheduling_bookings WHERE id = ?`).get(fixture.session).starts_at), '2030-01-07T10:00:00.000000000Z', 'review silently moved the session')
+      await page.getByRole('button', { name: 'Confirm move' }).click()
+      await waitVisible(page, page.getByRole('status').filter({ hasText: 'Session moved.' }))
+      const saved = withDb(dbPath, db => ({
+        booking: db.prepare(`SELECT starts_at, ends_at, resource_id FROM scheduling_bookings WHERE id = ?`).get(fixture.session),
+        reservation: db.prepare(`SELECT booking_id, status FROM scheduling_group_reservations WHERE id = ?`).get(fixture.reservation),
+        moves: db.prepare(`SELECT old_start, new_start, old_resource_id, new_resource_id FROM scheduling_group_session_moves WHERE booking_id = ?`).all(fixture.session),
+      }))
+      assert.equal(saved.booking.starts_at, '2030-01-07T14:00:00.000000000Z')
+      assert.equal(saved.booking.ends_at, '2030-01-07T15:00:00.000000000Z')
+      assert.equal(saved.reservation.booking_id, fixture.session)
+      assert.equal(saved.reservation.status, 'confirmed')
+      assert.equal(saved.moves.length, 1)
+      assert.equal(saved.moves[0].old_start, '2030-01-07T10:00:00.000000000Z')
+      assert.equal(saved.moves[0].new_start, '2030-01-07T14:00:00.000000000Z')
+      await wait(page, `document.body.innerText.includes('14:00')`, 'saved session time was not shown')
+      await assertNoOverflow(page, 'session move detail overflowed the narrow viewport')
+
+      await readerPage.goto(sessionURL)
+      await wait(readerPage, `document.body.innerText.includes('Move Session')`, 'read-only session detail unavailable')
+      assert.equal(await readerPage.getByRole('heading', { name: 'Move session' }).count(), 0, 'read-only member saw move controls')
+      assert.equal(await readerPage.getByRole('button', { name: 'Review session move' }).count(), 0, 'read-only member saw move review')
+      await assertNoOverflow(readerPage, 'read-only session overflowed the narrow viewport')
+
+      withDb(dbPath, db => runSql(db, `UPDATE workspace_roles SET grants = ? WHERE workspace_id = ? AND id = 'browser-member'`, `[{"Permission":"workspace:read"}]`, fixture.workspace))
+      await readerPage.goto(sessionURL)
+      await readerPage.waitForLoadState('networkidle')
+      const deniedText = await bodyText(readerPage)
+      assert.ok(!deniedText.includes('Move session') && !deniedText.includes('Move Session'), 'denied member saw session detail')
+    } finally {
+      await ownerContext.close()
+      await readerContext.close()
     }
   }, true)
 })

@@ -415,7 +415,8 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
   }
   if (search.groupSession) {
     if (!selectedSessionResource || !selectedSession || !('roster' in loaderData) || !loaderData.roster) return <InvalidIdScreen title={labels.denied} body={labels.deniedBody} />
-    return <GroupSessionDetail workspaceId={workspaceId} base={base} csrf={csrf} zone={zone} resource={selectedSessionResource} booking={selectedSession} roster={loaderData.roster} canUpdate={Boolean(enabled && context?.canUpdateBooking)} canReserve={Boolean(enabled && context?.canReserveGroup)} resources={resources} clientSearch={search.groupClientSearch ?? ''} clients={'clients' in loaderData ? loaderData.clients : null} />
+    return <GroupSessionDetail workspaceId={workspaceId} base={base} csrf={csrf} zone={zone} resource={selectedSessionResource} booking={selectedSession} roster={loaderData.roster} canUpdate={Boolean(enabled && context?.canUpdateBooking)} canReserve={Boolean(enabled && context?.canReserveGroup)} canMoveSession={Boolean(enabled && context?.canMoveSession)} resources={resources} clientSearch={search.groupClientSearch ?? ''} clients={'clients' in loaderData ? loaderData.clients : null} />
+
   }
 
   const memberOptions: ListData = [
@@ -613,7 +614,7 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
                                   <ul className="flex flex-col gap-1">
                                     {booking.history.map((move, index) => (
                                       <li key={index} className="break-words">
-                                        {move.oldLabel} → {move.newLabel}; {move.actorEmail || move.actorId || ''}; {move.movedLabel}
+                                        {move.oldResourceName && move.newResourceName && move.oldResourceName !== move.newResourceName ? `${move.oldResourceName} → ${move.newResourceName}; ` : ''}{move.oldLabel} → {move.newLabel}; {move.actorEmail || move.actorId || ''}; {move.movedLabel}
                                       </li>
                                     ))}
                                   </ul>

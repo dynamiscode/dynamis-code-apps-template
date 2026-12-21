@@ -7,9 +7,9 @@ import { consumePublicLimit } from './public-limit'
 
 // The intake token is a credential-like identifier: it travels only in the
 // JSON body between this server and Go, never in a URL query, log line, or
-// page data. The route reads it from its own path params in the component.
-// Both functions are POST so client-side navigation also keeps the token in
-// the body, and checking never disables the link.
+// page data. The route reads it from its path params or URL fragment in the
+// component. Both functions are POST so client-side navigation also keeps the
+// token in the body, and checking never disables the link.
 export const loadPublicIntake = createServerFn({ method: 'POST' })
   .validator((input: { token: string }) => input)
   .handler(async ({ data }): Promise<PublicIntakeStatus & { requestKey: string }> => {
@@ -54,6 +54,7 @@ export type IntakeFieldErrors = {
 export type SubmitPublicIntakeOutcome =
   | { outcome: 'submitted' }
   | { outcome: 'unavailable' }
+  | { outcome: 'consent-changed' }
   | { outcome: 'invalid'; detail: string; fields: IntakeFieldErrors }
   | { outcome: 'capacity'; detail: string }
   | { outcome: 'error'; detail: string | undefined }
@@ -78,6 +79,7 @@ export const submitPublicIntake = createServerFn({ method: 'POST' })
         email: data.email ?? '',
         notes: data.notes ?? '',
         consent: data.consent,
+        consentVersion: data.consentVersion,
         website: data.website ?? '',
         entryId: data.entryId,
         priceId: data.priceId,
@@ -101,6 +103,8 @@ export const submitPublicIntake = createServerFn({ method: 'POST' })
     switch (problem?.code) {
       case 'intake-unavailable':
         return { outcome: 'unavailable' }
+      case 'intake-consent-changed':
+        return { outcome: 'consent-changed' }
       case 'intake-capacity':
         return { outcome: 'capacity', detail: problem.detail }
       case 'intake-invalid':

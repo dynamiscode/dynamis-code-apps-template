@@ -862,6 +862,9 @@ export const privateUIContract: PrivateUIContract = {
           "consentText": {
             "type": "string"
           },
+          "consentVersion": {
+            "type": "string"
+          },
           "offerings": {
             "items": {
               "additionalProperties": false,
@@ -17683,6 +17686,18 @@ export const privateUIContract: PrivateUIContract = {
                 "id": {
                   "type": "string"
                 },
+                "intakeConsentText": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "intakeConsentVersion": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
                 "intakeConsentedAt": {
                   "type": [
                     "null",
@@ -17718,6 +17733,8 @@ export const privateUIContract: PrivateUIContract = {
                 "notes",
                 "archivedAt",
                 "intakeConsentedAt",
+                "intakeConsentText",
+                "intakeConsentVersion",
                 "possibleDuplicate",
                 "version",
                 "createdAt",
@@ -17784,6 +17801,105 @@ export const privateUIContract: PrivateUIContract = {
                 "wording",
                 "address",
                 "createdAt"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "emailDispatches": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "attemptCount": {
+                  "type": "integer"
+                },
+                "channel": {
+                  "type": "string"
+                },
+                "clientId": {
+                  "type": "string"
+                },
+                "completedAt": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "createdAt": {
+                  "type": "string"
+                },
+                "firstAttemptAt": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "grantVersion": {
+                  "type": "integer"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "lastAttemptAt": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "lastError": {
+                  "type": "string"
+                },
+                "providerMessageId": {
+                  "type": "string"
+                },
+                "purpose": {
+                  "type": "string"
+                },
+                "recipientAddress": {
+                  "type": "string"
+                },
+                "sourceId": {
+                  "type": "integer"
+                },
+                "sourceType": {
+                  "type": "string"
+                },
+                "sourceVersion": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string"
+                },
+                "template": {
+                  "type": "string"
+                },
+                "updatedAt": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "clientId",
+                "purpose",
+                "channel",
+                "template",
+                "sourceType",
+                "sourceId",
+                "sourceVersion",
+                "recipientAddress",
+                "grantVersion",
+                "status",
+                "attemptCount",
+                "lastError",
+                "providerMessageId",
+                "createdAt",
+                "updatedAt",
+                "firstAttemptAt",
+                "lastAttemptAt",
+                "completedAt"
               ],
               "type": "object"
             },

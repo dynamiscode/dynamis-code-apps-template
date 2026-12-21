@@ -73,12 +73,19 @@ func (s *Service) WithdrawPromotionalPermission(ctx context.Context, token strin
 	if raw, decodeErr := base64.RawURLEncoding.DecodeString(token); decodeErr != nil || len(raw) != 32 || len(token) != 43 {
 		return ErrPromotionalWithdrawal
 	}
-	defer func() {
-		var state interface{ SQLState() string }
-		if errors.As(err, &state) && (state.SQLState() == "40001" || state.SQLState() == "40P01") {
-			err = ErrPromotionalWithdrawal
+	for attempt := range 5 {
+		err = s.withdrawPromotionalPermissionOnce(ctx, token)
+		if err == nil || !serializationFailure(err) {
+			return err
 		}
-	}()
+		if attempt == 4 {
+			return ErrPromotionalWithdrawal
+		}
+	}
+	return ErrPromotionalWithdrawal
+}
+
+func (s *Service) withdrawPromotionalPermissionOnce(ctx context.Context, token string) (err error) {
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil {
 		return err
@@ -119,7 +126,8 @@ func (s *Service) WithdrawPromotionalPermission(ctx context.Context, token strin
 	if changed > 0 {
 		return ErrPromotionalWithdrawal
 	}
-	now := formatTime(s.now().UTC())
+	nowTime := s.now().UTC()
+	now := formatTime(nowTime)
 	result, err := s.exec(ctx, tx, `UPDATE client_promotional_withdrawal_tokens SET consumed_at = ? WHERE token_hash = ? AND consumed_at IS NULL AND invalidated_at IS NULL`, now, identity.SecretHash(token))
 	if err != nil {
 		return err
@@ -128,6 +136,9 @@ func (s *Service) WithdrawPromotionalPermission(ctx context.Context, token strin
 		return ErrPromotionalWithdrawal
 	}
 	if _, err = s.exec(ctx, tx, `INSERT INTO client_communication_preference_events (workspace_id, client_id, actor_id, purpose, channel, decision, source, policy_version, wording, address, created_at) VALUES (?, ?, NULL, 'promotional', 'email', 'withdrawn', 'Recipient unsubscribe link', ?, ?, ?, ?)`, workspaceID, clientID, policy, wording, address, now); err != nil {
+		return err
+	}
+	if err = s.suppressPendingEmailDispatchesTx(ctx, tx, workspaceID, clientID, EmailDispatchPurposePromotional, "withdrawn", nowTime); err != nil {
 		return err
 	}
 	return tx.Commit()

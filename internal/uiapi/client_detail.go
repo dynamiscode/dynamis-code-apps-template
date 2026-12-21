@@ -42,6 +42,7 @@ type clientDetailService interface {
 	ListTimelineEntriesNewestPage(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, clientID appclients.ClientID, limit, page int) ([]appclients.TimelineEntry, error)
 	CurrentCommunicationPreferences(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, clientID appclients.ClientID) (map[string]appclients.CommunicationPreference, bool, error)
 	ListCommunicationPreferences(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, clientID appclients.ClientID, limit, page int) ([]appclients.CommunicationPreference, error)
+	ListEmailDispatches(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, clientID appclients.ClientID, limit, page int) ([]appclients.EmailDispatch, error)
 	RecordCommunicationPreference(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, clientID appclients.ClientID, input appclients.CommunicationPreferenceInput, audit identity.AuditContext) (appclients.CommunicationPreference, error)
 	TimelineEntryNewestPage(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, clientID appclients.ClientID, entryID appclients.TimelineEntryID, limit int) (int, error)
 	AddTimelineEntry(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, clientID appclients.ClientID, input appclients.TimelineInput, audit identity.AuditContext) (appclients.TimelineEntry, error)
