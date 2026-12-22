@@ -81,6 +81,7 @@ func requireReceivableAccountStripeEvidence(ctx context.Context, tx *sql.Tx, wor
 }
 
 func (s *Service) ListProviderRefunds(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, collectionID int64) ([]ProviderRefund, error) {
+	ctx = withReadFeatureAccess(ctx)
 	if collectionID <= 0 {
 		return nil, ErrInvalidInput
 	}

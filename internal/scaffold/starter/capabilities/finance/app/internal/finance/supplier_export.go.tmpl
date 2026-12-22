@@ -15,6 +15,7 @@ type supplierExportLink struct {
 }
 
 func (s *Service) ExportSection(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspace identity.WorkspaceID, limit int) (map[string]any, int, error) {
+	ctx = withReadFeatureAccess(ctx)
 	sections, count, err := s.exportAccounts(ctx, tx, actor, workspace, limit)
 	if err != nil || count >= limit {
 		return sections, count, err

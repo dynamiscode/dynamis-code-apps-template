@@ -406,9 +406,11 @@ func (s *Service) identifyProviderCollection(ctx context.Context, actor identity
 	return c, tx.Commit()
 }
 func (s *Service) ListProviderCollections(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, id ReceivableID) ([]ProviderCollection, error) {
+	ctx = withReadFeatureAccess(ctx)
 	return s.ListProviderCollectionsPage(ctx, actor, workspace, id, 0)
 }
 func (s *Service) ListProviderCollectionsPage(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, id ReceivableID, afterID int64) ([]ProviderCollection, error) {
+	ctx = withReadFeatureAccess(ctx)
 	if id < 0 || afterID < 0 {
 		return nil, ErrInvalidInput
 	}
@@ -462,6 +464,7 @@ func (s *Service) ListProviderCollectionsPage(ctx context.Context, actor identit
 }
 
 func (s *Service) GetProviderCollection(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, id int64) (ProviderCollection, error) {
+	ctx = withReadFeatureAccess(ctx)
 	if id <= 0 {
 		return ProviderCollection{}, ErrInvalidInput
 	}
@@ -488,6 +491,7 @@ func (s *Service) GetProviderCollection(ctx context.Context, actor identity.Prin
 	return c, tx.Commit()
 }
 func (s *Service) GetProviderCollectionsByIDs(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, ids []int64) ([]ProviderCollection, error) {
+	ctx = withReadFeatureAccess(ctx)
 	if len(ids) == 0 || len(ids) > 500 {
 		return nil, ErrInvalidInput
 	}
@@ -843,6 +847,7 @@ func (s *Service) settleProviderCollections(ctx context.Context, actor identity.
 	return result, tx.Commit()
 }
 func (s *Service) GetProviderSettlement(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, id int64) (ProviderSettlement, []ProviderCollection, error) {
+	ctx = withReadFeatureAccess(ctx)
 	if id <= 0 {
 		return ProviderSettlement{}, nil, ErrInvalidInput
 	}

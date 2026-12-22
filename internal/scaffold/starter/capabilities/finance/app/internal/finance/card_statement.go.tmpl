@@ -44,6 +44,7 @@ func cardStatementBoundary(ctx context.Context, tx *sql.Tx, workspace identity.W
 }
 
 func (s *Service) PreviewCardStatement(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, id int64, input CardStatementInput) (CardStatementPreview, error) {
+	ctx = withReadFeatureAccess(ctx)
 	return s.cardStatement(ctx, actor, workspace, id, input, false)
 }
 
@@ -260,6 +261,7 @@ func (s *Service) cardStatement(ctx context.Context, actor identity.Principal, w
 }
 
 func (s *Service) ListCardStatements(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, id int64) ([]CardStatement, error) {
+	ctx = withReadFeatureAccess(ctx)
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil {
 		return nil, err

@@ -110,13 +110,28 @@ type Service struct {
 
 func NewService(db *sql.DB, auth *identity.Service) *Service { return &Service{db: db, auth: auth} }
 
+type readFeatureAccessKey struct{}
+
+// withReadFeatureAccess marks a read-only operation so feature admission does
+// not take the write lock shared with mutation transactions.
+func withReadFeatureAccess(ctx context.Context) context.Context {
+	return context.WithValue(ctx, readFeatureAccessKey{}, true)
+}
+
 func (s *Service) authorize(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspace identity.WorkspaceID, permission identity.Permission) error {
+	if readOnly, _ := ctx.Value(readFeatureAccessKey{}).(bool); readOnly {
+		return s.authorizeWithFeatureCheck(ctx, tx, actor, workspace, permission, s.auth.FeatureAvailableReadTx)
+	}
+	return s.authorizeWithFeatureCheck(ctx, tx, actor, workspace, permission, s.auth.FeatureAvailableInTx)
+}
+
+func (s *Service) authorizeWithFeatureCheck(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspace identity.WorkspaceID, permission identity.Permission, featureAvailable func(context.Context, *sql.Tx, identity.WorkspaceID, string) (bool, error)) error {
 	plan, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspace, permission)
 	if err != nil || !plan.Allows(identity.ResourceAttributes{}) {
 		return identity.ErrForbidden
 	}
 	for _, feature := range []string{"transactions", "finance"} {
-		available, err := s.auth.FeatureAvailableInTx(ctx, tx, workspace, feature)
+		available, err := featureAvailable(ctx, tx, workspace, feature)
 		if err != nil {
 			return err
 		}
@@ -132,6 +147,7 @@ func validText(value string, limit int) bool {
 }
 
 func (s *Service) Currencies(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID) ([]currency.Currency, error) {
+	ctx = withReadFeatureAccess(ctx)
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil {
 		return nil, err
@@ -767,6 +783,7 @@ func requireAccountStripeEvidence(ctx context.Context, tx *sql.Tx, workspace ide
 }
 
 func (s *Service) List(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, archived bool, page int) ([]Account, error) {
+	ctx = withReadFeatureAccess(ctx)
 	if page < 1 || page > 10000 {
 		return nil, ErrInvalidInput
 	}
@@ -815,6 +832,7 @@ func (s *Service) List(ctx context.Context, actor identity.Principal, workspace 
 }
 
 func (s *Service) Get(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, id AccountID) (Account, []Movement, error) {
+	ctx = withReadFeatureAccess(ctx)
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil {
 		return Account{}, nil, err

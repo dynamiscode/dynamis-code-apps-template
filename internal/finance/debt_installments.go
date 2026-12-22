@@ -88,6 +88,7 @@ func installmentStatus(item *DebtInstallment, today string) {
 }
 
 func (s *Service) ListDebtInstallments(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, debtID int64) ([]DebtInstallment, error) {
+	ctx = withReadFeatureAccess(ctx)
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil {
 		return nil, err
