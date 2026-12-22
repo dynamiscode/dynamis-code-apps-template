@@ -31,6 +31,10 @@ version and source commit as the backend and is tested with the optional AI
 Compose stack. Temporal Server and PostgreSQL are pinned deployment
 dependencies, not application images that we publish.
 
+A cross-platform frontend build fails if its output contains a native binary,
+Node addon, or symbolic link. If the frontend requires one of these files,
+build each target on native hardware before creating the multi-platform image.
+
 ## Enable publication
 
 Publication is disabled unless the repository variable `RELEASE_ENABLED` is
