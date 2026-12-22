@@ -10,10 +10,12 @@ import (
 	"testing"
 	"time"
 
+	"example.com/dynamis-code/apps-template/internal/catalog"
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/intake"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
 	"example.com/dynamis-code/apps-template/internal/platform/secretbox"
+	"example.com/dynamis-code/apps-template/internal/platform/testdb"
 )
 
 type intakeSettingsResponse struct {
@@ -150,5 +152,43 @@ func TestIntakeSettingsLifecycleAndDenied(t *testing.T) {
 	noIntake := New(service, "service-secret", "https://app.example")
 	if missing := intakeAuthorityRequest(noIntake, http.MethodGet, base, session.Secret, "", ""); missing.Code != http.StatusNotFound {
 		t.Fatalf("unavailable = %d %s", missing.Code, missing.Body.String())
+	}
+}
+
+func TestIntakeSettingsReadPostgresWithCatalog(t *testing.T) {
+	ctx := context.Background()
+	db := testdb.Postgres(t)
+	service, err := identity.NewService(db, config.Postgres)
+	if err != nil {
+		t.Fatal(err)
+	}
+	boot, err := service.BootstrapFirstOwner(ctx, identity.BootstrapInput{
+		Email: "owner@example.com", Password: "owner-long-password", WorkspaceName: "Alpha",
+	}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, err := service.CreateSession(ctx, boot.UserID, "local", "", time.Hour, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	actor, err := service.Authorize(ctx, boot.UserID, boot.WorkspaceID, "public_intake:manage")
+	if err != nil {
+		t.Fatal(err)
+	}
+	intakeService := intake.NewService(db, config.Postgres, service)
+	intakeService.ConfigureCatalog()
+	entry, err := catalog.NewService(db, service, nil).Create(ctx, actor, boot.WorkspaceID, "Consultation", nil, []catalog.PriceOption{{Mode: "manual", Currency: "USD", Variant: "Standard"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := intakeService.SetOfferingPublished(ctx, actor, boot.WorkspaceID, int64(entry.ID), int64(entry.Prices[0].ID), true, identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	handler := New(service, "service-secret", "https://app.example", WithIntake(intakeService))
+	base := fmt.Sprintf("/workspaces/%d/settings/intake", boot.WorkspaceID)
+	read := intakeAuthorityRequest(handler, http.MethodGet, base, session.Secret, "", "")
+	if read.Code != http.StatusOK || !strings.Contains(read.Body.String(), `"name":"Consultation"`) {
+		t.Fatalf("read = %d %s", read.Code, read.Body.String())
 	}
 }
