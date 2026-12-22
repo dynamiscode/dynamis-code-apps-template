@@ -119,6 +119,13 @@ func testAutoConcurrentBeginReportsUnknownWhileDispatching(t *testing.T, cfg con
 	if _, err := settings.Enable(t.Context(), owner, boot.WorkspaceID, saved.Revision, audit); err != nil {
 		t.Fatal(err)
 	}
+	if err := settings.SaveProviderPrivacy(t.Context(), owner, boot.WorkspaceID, workspaceai.ProviderPrivacyInput{
+		Provider: workspaceai.ProviderOpenAI, Model: "gpt-approved", ConnectionID: 0,
+		Account: "test-account", EvidenceReference: "https://example.com/provider-evidence",
+		RetainedContentExcluded: true, TrainingProhibited: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
 	dispatcher := &replayTestDispatcher{}
 	svc := NewService(db, cfg.Driver, auth, settings, WithDispatcher(dispatcher))
 
