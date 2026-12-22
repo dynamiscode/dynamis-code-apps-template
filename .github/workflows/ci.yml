@@ -530,7 +530,7 @@ jobs:
             pattern: '^(SSR (inventory|public offering|public ingress)|JavaScript session)'
           - name: clients-other
             target: ssr-regression-clients.test.mjs
-            pattern: '^(?!SSR (inventory|public offering|public ingress)|JavaScript session)'
+            pattern: '^(SSR client (context journey|email dispatch history, access and preference draft retention (root|generated-full)|outbound message compose review cancel confirm and history)|staff reservation review .*|SSR group courtesy journey|SSR onboarding (scoped access|journey)|SSR reply sources native journey|SSR review cases? .*|generated action recovery .*|action queue .*|due action .*|SSR promotional withdrawal capability links (root|generated-full))$'
           - name: finance-a
             target: ssr-regression-finance.test.mjs
             pattern: '^(SSR (provider refund journey|collection history pagination and provider reviews|cards journey and authorization|position recognizable sources|settlement recovery and detail|receivable journey|receivable receipt journey) )'
@@ -540,9 +540,12 @@ jobs:
           - name: finance-c
             target: ssr-regression-finance.test.mjs
             pattern: '^(SSR (expected expense journey|card payment and statement|card payable purchase|payables journey|supplier credits journey) )'
-          - name: finance-d
+          - name: finance-d1
             target: ssr-regression-finance.test.mjs
-            pattern: '^(?!SSR (provider refund journey|collection history pagination and provider reviews|cards journey and authorization|position recognizable sources|settlement recovery and detail|receivable journey|receivable receipt journey|debt|receipt without expense category access|finance movement journey|finance transfer journey|expected expense journey|card payment and statement|card payable purchase|payables journey|supplier credits journey) )'
+            pattern: '^SSR (starter theme generated-identity|obligations cutoff report drill-through and states generated-finance|finance and inventory reports CSV parity root|overdue receivable reminder settings, status and read-only states root)$'
+          - name: finance-d2
+            target: ssr-regression-finance.test.mjs
+            pattern: '^(SSR (supplier read only and denied generated-finance|obligations cutoff report drill-through and states root|finance and inventory reports CSV parity generated-(finance|inventory)|comparison recognized results, cash flow and return states (root|generated-finance)|overdue receivable reminder settings, status and read-only states generated-finance)|cash closing preserves account and period (root|generated-finance))$'
           - name: platform
             target: ssr-regression-platform.test.mjs
           - name: reconciliation
