@@ -2,7 +2,7 @@ name: UX review edits
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, edited, labeled]
+    types: [opened, synchronize, reopened, edited]
   release:
     types: [published]
   workflow_dispatch:
@@ -15,26 +15,28 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  ux-review:
-    if: github.event_name == 'workflow_dispatch' || github.event_name == 'release' || contains(github.event.pull_request.labels.*.name, 'full-ci')
+  changes:
     runs-on: ubuntu-24.04
+    outputs:
+      ux: ${{ steps.paths.outputs.ux }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
       - id: paths
-        if: github.event_name == 'pull_request'
         shell: bash
-        env:
-          BASE_REF: ${{ github.base_ref }}
-        run: |
-          set -euo pipefail
-          ux=false
-          if git diff --name-only "origin/$BASE_REF...HEAD" | grep -E '^(internal/|frontend/|cmd/(server|bootstrap-admin|webmcpfixture|scaffold)/)' >/dev/null; then
-            ux=true
-          fi
-          echo "ux=$ux" >> "$GITHUB_OUTPUT"
+        run: bash scripts/ci-paths.sh "$GITHUB_EVENT_NAME" >> "$GITHUB_OUTPUT"
+
+  ux-review:
+    needs: changes
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'release' || (github.event_name == 'pull_request' && needs.changes.outputs.ux == 'true')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
       - name: Require browser UX evidence
-        if: github.event_name == 'pull_request' && steps.paths.outputs.ux == 'true'
+        if: github.event_name == 'pull_request'
         run: node scripts/check-pr-ux-review.mjs "$GITHUB_EVENT_PATH"

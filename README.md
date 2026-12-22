@@ -130,8 +130,8 @@ See [template lifecycle](docs/template-lifecycle.md) for the update procedure.
 ## Verify
 
 Use `make fast-check` during ordinary iteration and `make full-check` or
-`make verify` for release-level local checks; apply the `full-ci` PR label for
-the full hosted tier.
+`make verify` for release-level local checks. Hosted CI selects automatic path
+tiers from changed files; no labels are required.
 
 ```sh
 make fast-check

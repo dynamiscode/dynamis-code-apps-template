@@ -249,7 +249,7 @@ function jobBlock(text, name) {
   return next ? rest.slice(0, next.index) : rest;
 }
 
-test("PR CI runs fast checks by default and gates heavy jobs on full-ci", () => {
+test("PR CI runs fast checks by default and gates heavy jobs on automatic path tiers", () => {
   const ci = workflow("ci.yml");
   const fast = jobBlock(ci, "fast");
   assert.match(fast, /needs: changes/);
@@ -260,40 +260,59 @@ test("PR CI runs fast checks by default and gates heavy jobs on full-ci", () => 
     assert.doesNotMatch(fast, new RegExp(forbidden, "i"), `fast job must not run ${forbidden}`);
   }
   const changes = jobBlock(ci, "changes");
-  assert.match(changes, /docs:.*steps\.paths\.outputs\.docs/);
-  assert.match(changes, /full:.*steps\.paths\.outputs\.full/);
-  for (const name of [
-    "go", "go-lint", "go-test", "go-build", "go-checks",
-    "scaffold-changes", "scaffold-smoke", "storybook", "template-smoke",
-    "go-race", "go-web", "go-scaffold", "postgres", "postgres-shards",
-    "accessibility", "browser-smoke", "browser-regression",
-    "source-vulnerabilities", "secrets-and-workflows", "container",
-  ]) {
-    assert.match(jobBlock(ci, name), /needs\.changes\.outputs\.full == 'true'/, `${name} must require full-ci`);
+  for (const output of ["docs", "full", "go", "checks", "scaffold", "container"]) {
+    assert.match(changes, new RegExp(`${output}:.*steps\\.paths\\.outputs\\.${output}`));
   }
+  const tiered = {
+    "go": /needs\.changes\.outputs\.go == 'true'/,
+    "go-lint": /needs\.changes\.outputs\.go == 'true'/,
+    "go-test": /needs\.changes\.outputs\.go == 'true'/,
+    "go-build": /needs\.changes\.outputs\.go == 'true'/,
+    "go-checks": /needs\.changes\.outputs\.checks == 'true'/,
+    "scaffold-smoke": /needs\.changes\.outputs\.scaffold == 'true'/,
+    "storybook": /needs\.changes\.outputs\.web == 'true'/,
+    "template-smoke": /needs\.changes\.outputs\.web == 'true'/,
+    "go-race": /needs\.changes\.outputs\.go == 'true'/,
+    "go-web": /needs\.changes\.outputs\.go == 'true'/,
+    "go-scaffold": /needs\.changes\.outputs\.go == 'true'/,
+    "postgres": /needs\.changes\.outputs\.go == 'true'/,
+    "postgres-shards": /needs\.changes\.outputs\.go == 'true'/,
+    "accessibility": /needs\.changes\.outputs\.web == 'true'/,
+    "browser-smoke": /needs\.changes\.outputs\.web == 'true'/,
+    "browser-regression": /needs\.changes\.outputs\.web == 'true'/,
+    "source-vulnerabilities": /needs\.changes\.outputs\.go == 'true'/,
+    "secrets-and-workflows": /needs\.changes\.outputs\.checks == 'true'/,
+    "container": /needs\.changes\.outputs\.container == 'true'/,
+  };
+  for (const [name, pattern] of Object.entries(tiered)) {
+    assert.match(jobBlock(ci, name), pattern, `${name} must require its automatic path tier`);
+  }
+  assert.doesNotMatch(ci, /full-ci|labels\.\*\.name/);
   assert.match(ci, /^  workflow_dispatch:$/m);
   assert.match(ci, /^  schedule:$/m);
   assert.match(ci, /^  push:\n    branches: \[main\]$/m);
-  assert.match(ci, /types: \[opened, synchronize, reopened, edited, labeled, unlabeled\]/);
+  assert.match(ci, /types: \[opened, synchronize, reopened, edited\]/);
 });
 
-test("source security and UX review stay off ordinary pull requests", () => {
+test("source security and UX review use automatic path tiers without labels", () => {
   const security = workflow("source-security.yml");
   assert.match(security, /^  workflow_dispatch:$/m);
   assert.match(security, /^  release:$/m);
   assert.match(security, /^  push:\n    branches: \[main\]$/m);
-  assert.match(security, /pull_request:\n    types: \[opened, synchronize, reopened, labeled, unlabeled\]/);
-  for (const name of ["codeql-go", "codeql-javascript", "fuzz-smoke"]) {
-    const job = jobBlock(security, name);
-    assert.match(job, /contains\(github\.event\.pull_request\.labels\.\*\.name, 'full-ci'\)/, `${name} must require full-ci`);
-    assert.match(job, /if: github\.event_name != 'pull_request'/);
-  }
+  assert.match(security, /pull_request:\n    types: \[opened, synchronize, reopened\]/);
+  assert.doesNotMatch(security, /full-ci|labels\.\*\.name/);
+  assert.match(jobBlock(security, "changes"), /scripts\/ci-paths\.sh/);
+  assert.match(jobBlock(security, "codeql-go"), /needs\.changes\.outputs\.go == 'true'/);
+  assert.match(jobBlock(security, "codeql-javascript"), /needs\.changes\.outputs\.js == 'true'/);
+  assert.match(jobBlock(security, "fuzz-smoke"), /needs\.changes\.outputs\.go == 'true'/);
 
   const ux = workflow("ux-review.yml");
   assert.match(ux, /^  workflow_dispatch:$/m);
   assert.match(ux, /^  release:$/m);
+  assert.doesNotMatch(ux, /full-ci|labels\.\*\.name/);
+  assert.match(jobBlock(ux, "changes"), /scripts\/ci-paths\.sh/);
   const uxJob = jobBlock(ux, "ux-review");
-  assert.match(uxJob, /contains\(github\.event\.pull_request\.labels\.\*\.name, 'full-ci'\)/);
+  assert.match(uxJob, /needs\.changes\.outputs\.ux == 'true'/);
   assert.match(uxJob, /if: github\.event_name == 'workflow_dispatch'/);
-  assert.match(uxJob, /if: github\.event_name == 'pull_request' && steps\.paths\.outputs\.ux == 'true'/);
+  assert.match(uxJob, /if: github\.event_name == 'pull_request'/);
 });

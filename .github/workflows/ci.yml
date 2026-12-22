@@ -2,7 +2,7 @@ name: CI
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, edited, labeled, unlabeled]
+    types: [opened, synchronize, reopened, edited]
   merge_group:
   push:
     branches: [main]
@@ -47,7 +47,7 @@ jobs:
         run: make fast-check
 
   go:
-    if: always() && needs.changes.outputs.full == 'true'
+    if: always() && (needs.changes.outputs.full == 'true' || needs.changes.outputs.go == 'true')
     needs: [changes, go-lint, go-test, go-build, go-checks, go-race, postgres]
     runs-on: ubuntu-24.04
     steps:
@@ -67,7 +67,7 @@ jobs:
 
   go-lint:
     needs: [changes]
-    if: needs.changes.outputs.full == 'true'
+    if: needs.changes.outputs.full == 'true' || needs.changes.outputs.go == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -95,7 +95,7 @@ jobs:
 
   go-test:
     needs: [changes]
-    if: needs.changes.outputs.full == 'true'
+    if: needs.changes.outputs.full == 'true' || needs.changes.outputs.go == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -124,7 +124,7 @@ jobs:
 
   go-build:
     needs: [changes]
-    if: needs.changes.outputs.full == 'true'
+    if: needs.changes.outputs.full == 'true' || needs.changes.outputs.go == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -145,7 +145,7 @@ jobs:
 
   go-checks:
     needs: [changes]
-    if: needs.changes.outputs.full == 'true'
+    if: needs.changes.outputs.full == 'true' || needs.changes.outputs.checks == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -190,23 +190,9 @@ jobs:
           diff -u <(printf '%s\n' "$verify" | sed '/^go test -race -timeout 30m \.\/\.\.\.$/d') <(printf '%s\n' "$remaining")
       - run: make deps-check workflow-check generate-check
 
-  scaffold-changes:
-    needs: [changes]
-    if: needs.changes.outputs.full == 'true'
-    runs-on: ubuntu-24.04
-    outputs:
-      run: ${{ steps.filter.outputs.run }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 2
-      - id: filter
-        shell: bash
-        run: bash scripts/ci-paths.sh "$GITHUB_EVENT_NAME" >> "$GITHUB_OUTPUT"
-
   scaffold-smoke:
-    needs: [changes, scaffold-changes]
-    if: needs.changes.outputs.full == 'true' && needs.scaffold-changes.outputs.run == 'true'
+    needs: [changes]
+    if: needs.changes.outputs.full == 'true' || needs.changes.outputs.scaffold == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -223,7 +209,7 @@ jobs:
 
   storybook:
     needs: [changes]
-    if: needs.changes.outputs.full == 'true'
+    if: needs.changes.outputs.full == 'true' || needs.changes.outputs.web == 'true' || needs.changes.outputs.scaffold == 'true'
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
@@ -289,28 +275,27 @@ jobs:
           SCRIPT
 
   template-smoke:
-    if: always() && needs.changes.outputs.full == 'true'
-    needs: [changes, scaffold-changes, scaffold-smoke, storybook]
+    if: always() && (needs.changes.outputs.full == 'true' || needs.changes.outputs.web == 'true' || needs.changes.outputs.scaffold == 'true')
+    needs: [changes, scaffold-smoke, storybook]
     runs-on: ubuntu-24.04
     steps:
       - name: Require scaffold smoke when applicable
         env:
-          CHANGES_RESULT: ${{ needs.scaffold-changes.result }}
-          RUN_SMOKE: ${{ needs.scaffold-changes.outputs.run }}
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          SCAFFOLD: ${{ needs.changes.outputs.scaffold }}
           SMOKE_RESULT: ${{ needs.scaffold-smoke.result }}
           STORYBOOK_RESULT: ${{ needs.storybook.result }}
         run: |
           test "$CHANGES_RESULT" = success
           test "$STORYBOOK_RESULT" = success
-          if [ "$RUN_SMOKE" = true ]; then
+          if [ "$SCAFFOLD" = true ]; then
             test "$SMOKE_RESULT" = success
           else
-            test "$RUN_SMOKE" = false
             test "$SMOKE_RESULT" = skipped
           fi
 
   go-race:
-    if: always() && needs.changes.outputs.full == 'true'
+    if: always() && (needs.changes.outputs.full == 'true' || needs.changes.outputs.go == 'true')
     needs: [changes, postgres, go-web, go-scaffold]
     runs-on: ubuntu-24.04
     steps:
@@ -322,7 +307,7 @@ jobs:
 
   go-web:
     needs: [changes]
-    if: needs.changes.outputs.full == 'true'
+    if: needs.changes.outputs.full == 'true' || needs.changes.outputs.go == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -335,7 +320,7 @@ jobs:
 
   go-scaffold:
     needs: [changes]
-    if: needs.changes.outputs.full == 'true'
+    if: needs.changes.outputs.full == 'true' || needs.changes.outputs.go == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -346,7 +331,7 @@ jobs:
       - run: go test -race ./internal/scaffold ./cmd/scaffold
 
   postgres:
-    if: always() && needs.changes.outputs.full == 'true'
+    if: always() && (needs.changes.outputs.full == 'true' || needs.changes.outputs.go == 'true')
     needs: [changes, postgres-shards]
     runs-on: ubuntu-24.04
     steps:
@@ -355,7 +340,7 @@ jobs:
 
   postgres-shards:
     needs: [changes]
-    if: needs.changes.outputs.full == 'true'
+    if: needs.changes.outputs.full == 'true' || needs.changes.outputs.go == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     strategy:
@@ -470,6 +455,10 @@ jobs:
       run: ${{ steps.paths.outputs.run }}
       docs: ${{ steps.paths.outputs.docs }}
       full: ${{ steps.paths.outputs.full }}
+      go: ${{ steps.paths.outputs.go }}
+      checks: ${{ steps.paths.outputs.checks }}
+      scaffold: ${{ steps.paths.outputs.scaffold }}
+      container: ${{ steps.paths.outputs.container }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -481,7 +470,7 @@ jobs:
 
   accessibility:
     needs: [changes, browser-smoke, browser-regression]
-    if: always() && needs.changes.outputs.full == 'true'
+    if: always() && (needs.changes.outputs.full == 'true' || needs.changes.outputs.web == 'true')
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -518,7 +507,7 @@ jobs:
 
   browser-smoke:
     needs: changes
-    if: needs.changes.outputs.full == 'true' && (needs.changes.outputs.web == 'true' || needs.changes.outputs.ux == 'true' || github.event_name != 'pull_request')
+    if: needs.changes.outputs.full == 'true' || needs.changes.outputs.web == 'true'
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
@@ -569,7 +558,7 @@ jobs:
 
   browser-regression:
     needs: changes
-    if: needs.changes.outputs.full == 'true' && (needs.changes.outputs.web == 'true' || needs.changes.outputs.ux == 'true' || github.event_name != 'pull_request')
+    if: needs.changes.outputs.full == 'true' || needs.changes.outputs.web == 'true'
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
@@ -645,7 +634,7 @@ jobs:
 
   source-vulnerabilities:
     needs: [changes]
-    if: needs.changes.outputs.full == 'true'
+    if: needs.changes.outputs.full == 'true' || needs.changes.outputs.go == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -666,7 +655,7 @@ jobs:
 
   secrets-and-workflows:
     needs: [changes]
-    if: needs.changes.outputs.full == 'true'
+    if: needs.changes.outputs.full == 'true' || needs.changes.outputs.checks == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -690,7 +679,7 @@ jobs:
 
   container:
     needs: [changes]
-    if: needs.changes.outputs.full == 'true'
+    if: needs.changes.outputs.full == 'true' || needs.changes.outputs.container == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

@@ -11,8 +11,8 @@
 ## Browser UX review
 
 <!-- For new journeys or meaningful interaction/visual changes, follow docs/ux-review.md.
-Deep UX review applies to PRs labeled `full-ci`, manual UX review runs, and releases;
-ordinary fast PRs do not require rendered evidence after every push. When the UX gate
+Deep UX review applies to PRs that change UX paths, manual UX review runs, and releases;
+other PRs do not require rendered evidence after every push. When the UX gate
 applies, CI requires either the reviewed fields below or an exemption:
 - Status: exempt
 - Reason: Explain why this change has no usability impact.
