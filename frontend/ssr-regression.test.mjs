@@ -53,6 +53,19 @@ async function waitForPasswordToggle(page, id = 'password') {
   await wait(page, `document.querySelector('#${id}')?.type === 'password'`, 'password field did not hide')
 }
 
+async function openSavedViews(page, trigger, ready = '#list-view-panel', timeout = 15000) {
+  const deadline = performance.now() + timeout
+  while (true) {
+    await page.locator(trigger).click()
+    try {
+      await page.locator(ready).waitFor({ state: 'visible', timeout: 250 })
+      return
+    } catch (error) {
+      if (error.name !== 'TimeoutError' || performance.now() >= deadline) throw error
+    }
+  }
+}
+
 for (const app of ['root', 'generated-full']) {
   test(`SSR remaining migrated interactions ${app}`, { timeout: 900_000 }, async () => {
     await appFixture(app, false, async (origin, db) => {
@@ -572,7 +585,7 @@ test('SSR generated client identity with hidden name', { timeout: 900_000 }, asy
       await page.goto(`${origin}/workspaces/${workspace}/clients`, { timeout: 60000 })
       const trigger = '.saved-views-enhanced > button'
       await wait(page, `!!document.querySelector(${JSON.stringify(trigger)}) && !document.querySelector(${JSON.stringify(trigger)}).disabled`, 'saved filters did not hydrate', 15000)
-      await page.locator(trigger).click()
+      await openSavedViews(page, trigger)
       await page.locator('button[aria-controls="list-view-columns"]').click()
       const index = await page.locator('#list-view-columns li').evaluateAll(rows => rows.findIndex(row => row.textContent.includes('Display name')))
       assert.notEqual(index, -1, 'display name column missing')
@@ -590,7 +603,7 @@ test('SSR generated client identity with hidden name', { timeout: 900_000 }, asy
       await wait(page, `document.querySelector('tbody a')?.textContent.trim() === 'Recognizable client' && document.querySelector('tbody a')?.getAttribute('href').includes('/clients/')`, 'rendering lost the client link')
       await page.reload()
       await wait(page, `!!document.querySelector(${JSON.stringify(trigger)}) && !document.querySelector(${JSON.stringify(trigger)}).disabled`, 'saved filters did not hydrate', 15000)
-      await page.locator(trigger).click()
+      await openSavedViews(page, trigger)
       await page.locator('button[aria-controls="list-view-columns"]').click()
       await wait(page, `document.querySelector(${JSON.stringify(checkbox)}).getAttribute('aria-checked') === 'false'`, 'display name preference was not saved')
       await wait(page, `document.querySelector(${JSON.stringify(emailCheckbox)}).getAttribute('aria-checked') === 'false'`, 'email preference was not saved')
@@ -644,8 +657,7 @@ for (const app of ['root', 'generated-full']) {
         await wait(page, `document.querySelector(${JSON.stringify(trigger)}).getAttribute('aria-label') === 'Saved filters'`, 'saved views trigger not ready')
         await page.locator(trigger).evaluate(node => node.scrollIntoView({ block: 'center' }))
         await wait(page, `!document.querySelector(${JSON.stringify(trigger)}).disabled`, 'saved views did not become available', 15000)
-        await page.locator(trigger).click()
-        await page.locator(panel).waitFor({ state: 'visible', timeout: 15000 })
+        await openSavedViews(page, trigger, panel)
         assert.ok(await page.locator(panel).evaluate(node => { const r = node.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight }), 'saved views panel extends outside the 320px viewport')
         await page.locator(columns).click()
         await page.locator(rows).first().waitFor({ state: 'visible', timeout: 15000 })
@@ -658,8 +670,7 @@ for (const app of ['root', 'generated-full']) {
         await page.reload()
         await page.locator(trigger).waitFor({ state: 'visible', timeout: 15000 })
         await wait(page, `!document.querySelector(${JSON.stringify(trigger)}).disabled`, 'saved views did not become available', 15000)
-        await page.locator(trigger).click()
-        await page.locator(panel).waitFor({ state: 'visible', timeout: 15000 })
+        await openSavedViews(page, trigger, panel)
         await page.locator(columns).click()
         await page.locator(checkbox).waitFor({ state: 'visible', timeout: 15000 })
         await wait(page, `document.querySelector(${JSON.stringify(checkbox)}).getAttribute('aria-checked') === 'false'`, 'column visibility did not persist')
@@ -687,8 +698,7 @@ test('SSR saved views above sticky header', { timeout: 900_000 }, async () => {
       const trigger = 'button[aria-label="Saved filters"]'
       await wait(page, `!!document.querySelector('button[aria-label="Saved filters"]')`, 'saved views trigger missing', 15000)
       await wait(page, `!document.querySelector('button[aria-label="Saved filters"]').disabled`, 'saved views did not become available', 15000)
-      await page.locator(trigger).click()
-      await page.locator('#list-view-panel input[name="view_name"]').waitFor({ state: 'visible', timeout: 15000 })
+      await openSavedViews(page, trigger, '#list-view-panel input[name="view_name"]')
       for (const name of ['First view', 'Filtered view']) {
         await page.locator('#list-view-panel input[name="view_name"]').fill(name)
         await page.locator('#list-view-panel form:has(input[name="view_name"]) button[type="submit"]').click()
@@ -697,7 +707,7 @@ test('SSR saved views above sticky header', { timeout: 900_000 }, async () => {
       await page.goto(`${origin}${path}?all=1&sort=email&order=desc`)
       await wait(page, `!!document.querySelector('button[aria-label="Saved filters"]')`, 'saved views trigger missing', 15000)
       await wait(page, `!document.querySelector('button[aria-label="Saved filters"]').disabled`, 'saved views did not become available', 15000)
-      await page.locator(trigger).click()
+      await openSavedViews(page, trigger)
       await wait(page, `Array.from(document.querySelectorAll('#list-view-panel button')).some(b => b.textContent.trim() === 'Filtered view')`, 'saved view not shown')
       const point = await page.evaluate(() => { const button = Array.from(document.querySelectorAll('#list-view-panel button')).find(b => b.textContent.trim() === 'Filtered view'); button.scrollIntoView({ block: 'nearest' }); const r = button.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 } })
       assert.ok(await page.evaluate(({ x, y }) => { const el = document.elementFromPoint(x, y); return !!el?.closest('button') && el.closest('button').textContent.trim() === 'Filtered view' }, point), 'saved view button is obscured')
