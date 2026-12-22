@@ -1,6 +1,6 @@
 # 0028: Notifications load-more is an append-only JS feed; URL pagination elsewhere is preserved
 
-- Status: accepted (2026-12-11)
+- Status: accepted (2026-12-11); no-JavaScript path clause superseded by [0036](0036-javascript-first-interactions.md)
 - Date: 2026-12-11
 - Owners: product and application maintainers
 

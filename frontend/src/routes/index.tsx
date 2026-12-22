@@ -6,7 +6,7 @@ import { busyFormOptions, useAppForm } from '../lib/app-form'
 import { Input } from '../components/ui/input'
 import type { ShellWorkspace } from '../server/private-ui-types'
 import { loadShellContext } from '../server/shell'
-import { createWorkspace, handleWorkspaceCreateNative } from '../server/workspace-selection'
+import { createWorkspace } from '../server/workspace-selection'
 import { createLabels, type Locale } from '../lib/locale'
 import { throwSignedOut } from '../lib/auth-redirects'
 import { CardShell } from '../lib/state-page'
@@ -74,7 +74,6 @@ export const Route = createFileRoute('/')({
     return { shell, csrf }
   },
   head: () => ({ meta: [{ title: 'Select workspace' }] }),
-  server: { handlers: { POST: ({ request }) => handleWorkspaceCreateNative(request) } },
   component: WorkspaceSelection,
 })
 
@@ -146,10 +145,8 @@ function WorkspaceSelection() {
           <span>{error}</span>
         </FocusAlert>
       ) : null}
-      <form className="mt-4" method="post" action="/" onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }} aria-busy={submitting} data-webmcp-tool="workspace-create-v1">
+      <form className="mt-4" onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }} aria-busy={submitting} data-webmcp-tool="workspace-create-v1">
         <form.AppForm>
-          <input type="hidden" name="csrf" value={csrf ?? ''} />
-          <input type="hidden" name="locale" value={locale} />
           <form.AppField name="name">
             {(field) => (
               <label className="flex w-full flex-col" htmlFor="workspace-name">

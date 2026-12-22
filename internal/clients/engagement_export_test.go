@@ -13,11 +13,12 @@ import (
 	"example.com/dynamis-code/apps-template/internal/platform/config"
 	"example.com/dynamis-code/apps-template/internal/platform/database"
 	"example.com/dynamis-code/apps-template/internal/platform/id"
+	"example.com/dynamis-code/apps-template/internal/platform/testdb"
 	"example.com/dynamis-code/apps-template/internal/portability"
 )
 
 func TestSQLiteEngagementExport(t *testing.T) {
-	runEngagementExport(t, openExportDB(t, config.SQLite), config.SQLite)
+	runEngagementExport(t, testdb.SQLite(t), config.SQLite)
 }
 func TestPostgresEngagementExport(t *testing.T) {
 	url := os.Getenv("POSTGRES_TEST_URL")

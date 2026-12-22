@@ -16,7 +16,7 @@ import { controlClass, errorClass } from './class-names'
 // `Intl.NumberFormat` in the given locale (page `lang` when omitted).
 // `name`/`required` also pass through: after hydration the SDK root
 // renders a hidden native input submitting the raw number (never the
-// formatted text). Pre-hydration (incl. no-JS) that carrier would submit
+// formatted text). Before hydration that carrier would submit
 // only the SSR value while the visible control is plain text, so a named
 // instance renders a real named `<input type="number">` until mount, then
 // swaps to the SDK control — the entered value posts either way.

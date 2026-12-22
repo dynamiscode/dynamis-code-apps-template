@@ -48,6 +48,17 @@ function fixture(t) {
   return { repo, put, git, base, run, calls: () => readFileSync(calls, "utf8") };
 }
 
+function assertNoHeavyChecks(calls) {
+  assert.doesNotMatch(calls, /make <ci-local>/);
+  assert.doesNotMatch(calls, /make <browser-smoke>/);
+  assert.doesNotMatch(calls, /make <browser-regression>/);
+  assert.doesNotMatch(calls, /make <accessibility-smoke>/);
+  assert.doesNotMatch(calls, /make <webmcp-smoke>/);
+  assert.doesNotMatch(calls, /make <scaffold-smoke>/);
+  assert.doesNotMatch(calls, /make <starter-webmcp-smoke>/);
+  assert.doesNotMatch(calls, /docker/);
+}
+
 test("unions staged, unstaged and untracked paths without splitting whitespace", (t) => {
   const f = fixture(t);
   f.put("internal/one/one.go", "package one\n// staged\n");
@@ -58,14 +69,13 @@ test("unions staged, unstaged and untracked paths without splitting whitespace",
   assert.equal(result.status, 0, result.stderr);
   assert.match(f.calls(), /go <test> <\.\/internal\/one>/);
   assert.match(f.calls(), /make <frontend-check>/);
-  assert.match(f.calls(), /make <browser-regression>/);
-  assert.match(f.calls(), /make <accessibility-smoke>/);
-  assert.match(f.calls(), /make <webmcp-smoke>/);
+  assert.match(f.calls(), /make <frontend-test>/);
+  assertNoHeavyChecks(f.calls());
   assert.match(result.stdout, /merge-base with origin\/main/);
   assert.match(result.stdout, /Hosted CI is authoritative/);
 });
 
-test("default merge-base includes committed changes", (t) => {
+test("default merge-base includes committed frontend changes", (t) => {
   const f = fixture(t);
   f.put("frontend/committed.ts");
   f.git("add", ".");
@@ -73,19 +83,102 @@ test("default merge-base includes committed changes", (t) => {
   const result = f.run();
   assert.equal(result.status, 0, result.stderr);
   assert.match(f.calls(), /make <frontend-check>/);
-  assert.match(f.calls(), /make <accessibility-smoke>/);
-  assert.match(f.calls(), /make <webmcp-smoke>/);
+  assert.match(f.calls(), /make <frontend-test>/);
+  assertNoHeavyChecks(f.calls());
 });
 
-test("frontend server changes select scaffold smoke", (t) => {
+test("documentation changes select only doc checks", (t) => {
+  const f = fixture(t);
+  f.put("docs/guide.md", "# Guide\n");
+  const result = f.run();
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(f.calls(), /make <doc-links>/);
+  assert.match(f.calls(), /make <repo-reference-check>/);
+  assert.doesNotMatch(f.calls(), /make <fast-check>/);
+  assert.doesNotMatch(f.calls(), /make <frontend-check>/);
+  assert.doesNotMatch(f.calls(), /go <test>/);
+  assertNoHeavyChecks(f.calls());
+});
+
+test("ordinary Go changes run only their package tests", (t) => {
+  const f = fixture(t);
+  f.put("internal/one/one.go", "package one\n// changed\n");
+  const result = f.run();
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(f.calls(), "go <test> <./internal/one>\n");
+});
+
+test("frontend source changes run typecheck and frontend tests without heavy checks", (t) => {
   const f = fixture(t);
   f.put("frontend/src/server/handler.ts");
   const result = f.run();
   assert.equal(result.status, 0, result.stderr);
-  assert.match(f.calls(), /make <scaffold-smoke>/);
+  assert.match(f.calls(), /make <frontend-check>/);
+  assert.match(f.calls(), /make <frontend-test>/);
+  assert.doesNotMatch(f.calls(), /scaffold-smoke/);
+  assertNoHeavyChecks(f.calls());
 });
 
-test("explicit base includes committed stack and renames and deletions retain both sides", (t) => {
+test("lockfile changes skip Docker install and still run frontend checks", (t) => {
+  const f = fixture(t);
+  f.put("frontend/package-lock.json", "{}");
+  const result = f.run();
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /skipping container dependency install/);
+  assert.match(result.stdout, /full-check/);
+  assert.match(f.calls(), /make <frontend-check>/);
+  assert.match(f.calls(), /make <frontend-test>/);
+  assertNoHeavyChecks(f.calls());
+});
+
+test("scaffold template and starter changes select only scaffold preflight", (t) => {
+  for (const path of [
+    "internal/scaffold/starter/base/frontend/a.ts",
+    "internal/scaffold/starter/base/internal/appmodules/generated/activation_fixture_off.go",
+  ]) {
+    const f = fixture(t);
+    f.put(path);
+    const result = f.run();
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(f.calls(), "make <scaffold-preflight-quick>\n");
+  }
+});
+
+test("Go scaffold package changes run their package tests", (t) => {
+  const f = fixture(t);
+  f.put("internal/scaffold/generate.go");
+  f.put("cmd/scaffold/main.go");
+  const result = f.run();
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(f.calls(), "go <test> <./cmd/scaffold> <./internal/scaffold>\n");
+});
+
+test("rename retains docs checks and fast-fallbacks the unknown side", (t) => {
+  const f = fixture(t);
+  f.git("mv", "docs/old name.md", "unknown name.txt");
+  const result = f.run();
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(f.calls(), /make <doc-links>/);
+  assert.match(f.calls(), /make <repo-reference-check>/);
+  assert.match(f.calls(), /make <fast-check>/);
+  assert.match(result.stdout, /Fast fallback for: "unknown name\.txt"/);
+  assert.match(result.stdout, /run make full-check/);
+  assertNoHeavyChecks(f.calls());
+});
+
+test("deleted Go package uses fast fallback instead of broad checks", (t) => {
+  const f = fixture(t);
+  f.git("rm", "internal/one/one.go");
+  rmSync(join(f.repo, "internal/one"), { recursive: true, force: true });
+  const result = f.run();
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(f.calls(), "make <fast-check>\n");
+  assert.match(result.stdout, /Fast fallback for: "internal\/one\/one\.go"/);
+  assert.match(result.stdout, /run make full-check/);
+  assertNoHeavyChecks(f.calls());
+});
+
+test("explicit base includes committed stack and rename sides", (t) => {
   const f = fixture(t);
   f.git("mv", "docs/old name.md", "docs/new name.md");
   f.put("frontend/committed.ts", "committed");
@@ -95,22 +188,12 @@ test("explicit base includes committed stack and renames and deletions retain bo
   assert.equal(result.status, 0, result.stderr);
   assert.match(f.calls(), /make <doc-links>/);
   assert.match(f.calls(), /make <frontend-check>/);
-  assert.match(f.calls(), /make <browser-regression>/);
+  assert.match(f.calls(), /make <frontend-test>/);
+  assertNoHeavyChecks(f.calls());
   assert.match(result.stdout, /Committed changes:/);
 });
 
-test("unknown rename and deleted Go package select broad checks", (t) => {
-  const f = fixture(t);
-  f.git("mv", "docs/old name.md", "unknown name.txt");
-  f.git("rm", "internal/one/one.go");
-  rmSync(join(f.repo, "internal/one"), { recursive: true, force: true });
-  const result = f.run();
-  assert.equal(result.status, 0, result.stderr);
-  assert.match(f.calls(), /make <-k> <ci-local>[\s\S]*make <-k> <browser-smoke>[\s\S]*make <scaffold-smoke>/);
-  assert.match(result.stdout, /unknown name\.txt/);
-});
-
-test("rename from an unknown path still triggers broad fallback", (t) => {
+test("rename from an unknown path still triggers fast fallback", (t) => {
   const f = fixture(t);
   f.put("mystery.txt");
   f.git("add", "mystery.txt");
@@ -120,41 +203,31 @@ test("rename from an unknown path still triggers broad fallback", (t) => {
   f.git("commit", "-qm", "rename");
   const result = f.run(["--base", base]);
   assert.equal(result.status, 0, result.stderr);
-  assert.match(f.calls(), /make <-k> <ci-local>[\s\S]*make <-k> <browser-smoke>[\s\S]*make <scaffold-smoke>/);
+  assert.match(f.calls(), /make <doc-links>/);
+  assert.match(f.calls(), /make <fast-check>/);
+  assert.match(result.stdout, /run make full-check/);
+  assertNoHeavyChecks(f.calls());
 });
 
-test("changed lockfiles run an isolated Linux npm install and failures do not skip checks", (t) => {
+test("unknown paths select fast fallback with a full-check hint", (t) => {
   const f = fixture(t);
-  f.put("frontend/package.json", "{}");
-  f.put("frontend/package-lock.json", "{}");
-  let result = f.run([], { FAIL_CHECK: "docker" });
-  assert.notEqual(result.status, 0);
-  assert.match(f.calls(), /docker <run> <--rm> <-i> <--platform> <linux\/amd64>/);
-  assert.match(f.calls(), /make <frontend-check>/);
-  result = f.run();
+  f.put("mystery.txt");
+  const result = f.run();
   assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stdout, /no workspace mount or credentials/);
-  assert.match(f.calls(), /make <frontend-check>/);
+  assert.equal(f.calls(), "make <fast-check>\n");
+  assert.match(result.stdout, /Fast fallback for: "mystery\.txt"/);
+  assert.match(result.stdout, /run make full-check/);
+  assertNoHeavyChecks(f.calls());
 });
 
 test("reports multiple failed checks and continues with later checks", (t) => {
   const f = fixture(t);
-  f.put("internal/one/one.go", "package one\n// changed\n");
   f.put("frontend/new.ts");
   const result = f.run([], { FAIL_CHECK: "make" });
   assert.notEqual(result.status, 0);
-  assert.match(f.calls(), /make <frontend-check>[\s\S]*make <browser-regression>[\s\S]*make <accessibility-smoke>[\s\S]*make <webmcp-smoke>/);
-  assert.match(result.stderr, /Failed checks:[\s\S]*make frontend-check[\s\S]*make browser-regression[\s\S]*make webmcp-smoke/);
-});
-
-test("starter changes select scaffold preflight", (t) => {
-  const f = fixture(t);
-  f.put("internal/scaffold/starter/base/frontend/a.ts", "change");
-  const result = f.run();
-  assert.equal(result.status, 0, result.stderr);
-  assert.match(f.calls(), /make <scaffold-preflight-quick>/);
-  assert.match(f.calls(), /make <scaffold-smoke>/);
-  assert.match(f.calls(), /make <starter-webmcp-smoke>/);
+  assert.match(f.calls(), /make <frontend-check>[\s\S]*make <frontend-test>/);
+  assert.match(result.stderr, /Failed checks:[\s\S]*make frontend-check[\s\S]*make frontend-test/);
+  assertNoHeavyChecks(f.calls());
 });
 
 test("invalid bases, git errors, and check failures fail closed", (t) => {
@@ -165,4 +238,21 @@ test("invalid bases, git errors, and check failures fail closed", (t) => {
   assert.notEqual(f.run([], { FAIL_GIT: "merge-base" }).status, 0);
   f.put("frontend/new.ts");
   assert.notEqual(f.run([], { FAIL_CHECK: "make" }).status, 0);
+});
+
+test("unmerged conflicts fail closed before running checks", (t) => {
+  const f = fixture(t);
+  const branch = f.git("rev-parse", "--abbrev-ref", "HEAD");
+  f.git("checkout", "-qb", "side");
+  f.put("docs/old name.md", "theirs\n");
+  f.git("commit", "-qam", "theirs");
+  f.git("checkout", "-q", branch);
+  f.put("docs/old name.md", "ours\n");
+  f.git("commit", "-qam", "ours");
+  const merge = spawnSync(gitBinary, ["merge", "side"], { cwd: f.repo, encoding: "utf8" });
+  assert.notEqual(merge.status, 0);
+  const result = f.run();
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /Unmerged paths must be resolved before checking/);
+  assert.equal(f.calls(), "");
 });

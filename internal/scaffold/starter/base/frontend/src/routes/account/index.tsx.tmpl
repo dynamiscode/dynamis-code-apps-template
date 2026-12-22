@@ -50,27 +50,6 @@ const LABELS: Record<Locale, Record<string, string>> = {
 const rootApi = getRouteApi('__root__')
 
 export const Route = createFileRoute('/account/')({
-  server: { handlers: { POST: async ({ request }) => {
-    const cookies = getCookies()
-    if (!publicOrigin || request.headers.get('origin') !== publicOrigin) return new Response('Request not permitted', { status: 403 })
-    const form = await request.formData()
-    const csrf = String(form.get('csrf') ?? '')
-    if (!csrf || csrf !== cookies[csrfCookieName]) return new Response('Invalid CSRF token', { status: 403 })
-    const response = await privateUIFetch({
-      path: '/_internal/ui/v1/account', method: 'PATCH', session: cookies[sessionCookieName], csrf,
-      origin: request.headers.get('origin') ?? undefined,
-      body: JSON.stringify({ displayName: String(form.get('displayName') ?? ''), timezone: String(form.get('timezone') ?? ''), locale: String(form.get('locale') ?? ''), theme: String(form.get('theme') ?? '') }),
-    })
-    if (response.status === 401) {
-      clearSessionCookies()
-      return new Response(null, { status: 303, headers: { Location: '/login?return_to=%2Faccount', 'Cache-Control': 'private, no-store' } })
-    }
-    if (!response.ok) {
-      const problem = await readProblem(response)
-      return new Response(problem?.detail ?? 'Unable to save account settings.', { status: response.status, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'private, no-store' } })
-    }
-    return new Response(null, { status: 303, headers: { Location: '/account', 'Cache-Control': 'private, no-store' } })
-  } } },
   head: () => ({ meta: [{ title: 'Account' }] }),
   loader: async () => {
     const result = await loadAccount()
@@ -198,8 +177,7 @@ function AccountPage() {
             <div ref={profileErrorRef} tabIndex={-1} role="alert" className="mt-4 rounded-md border border-destructive p-3 text-destructive outline-none"><span>{profileError}</span></div>
           ) : null}
 
-          <form method="post" onSubmit={onProfileSubmit} aria-busy={savingProfile}>
-            <input type="hidden" name="csrf" value={csrf} />
+          <form onSubmit={onProfileSubmit} aria-busy={savingProfile}>
             <div className="mt-4">
               <label htmlFor="display-name" className="mb-1 block font-medium">{labels.displayName} <span className="font-normal">{labels.optional}</span></label>
               <Input id="display-name" name="displayName" type="text" autoComplete="name" value={displayName} onChange={(e) => setDisplayName(e.target.value)} className="min-h-11 w-full" />
@@ -240,7 +218,7 @@ function AccountPage() {
             <div ref={notifErrorRef} tabIndex={-1} role="alert" className="mt-4 rounded-md border border-destructive p-3 text-destructive outline-none"><span>{notifError}</span></div>
           ) : null}
 
-          <form method="post" onSubmit={onNotificationsSubmit} aria-busy={savingNotifs}>
+          <form onSubmit={onNotificationsSubmit} aria-busy={savingNotifs}>
             <ul className="mt-4 flex list-none flex-col gap-3 p-0">
               {NOTIFICATION_TYPES.map((type) => {
                 const labelKey = type === 'security' ? 'notificationSecurity' : type === 'workspace' ? 'notificationWorkspace' : 'notificationSystem'

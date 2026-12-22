@@ -10,8 +10,8 @@ import (
 	"example.com/dynamis-code/apps-template/internal/engagement"
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
-	"example.com/dynamis-code/apps-template/internal/platform/database"
 	"example.com/dynamis-code/apps-template/internal/platform/secretbox"
+	"example.com/dynamis-code/apps-template/internal/platform/testdb"
 	"example.com/dynamis-code/apps-template/internal/usecases"
 )
 
@@ -27,14 +27,7 @@ type intakeUseCaseFixture struct {
 func newIntakeUseCaseFixture(t *testing.T) intakeUseCaseFixture {
 	t.Helper()
 	ctx := context.Background()
-	db, err := database.Open(ctx, config.Database{Driver: config.SQLite, SQLitePath: ":memory:", MaxOpenConns: 1, MaxIdleConns: 1})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { db.Close() })
-	if err := database.Migrate(ctx, db, config.SQLite); err != nil {
-		t.Fatal(err)
-	}
+	db := testdb.SQLite(t)
 	auth, err := identity.NewService(db, config.SQLite)
 	if err != nil {
 		t.Fatal(err)
@@ -115,11 +108,15 @@ func (f intakeUseCaseFixture) executePublicSubmit(t *testing.T, surface usecases
 func TestIntakeUseCasesCoverSettingsAuthoritiesAndPublicFlow(t *testing.T) {
 	ctx := context.Background()
 	f := newIntakeUseCaseFixture(t)
-	if len(f.registry.All()) != 11 {
-		t.Fatalf("registered use cases = %d, want 11", len(f.registry.All()))
+	if len(f.registry.All()) != 12 {
+		t.Fatalf("registered use cases = %d, want 12", len(f.registry.All()))
 	}
 	if descriptor, ok := f.registry.Get("public_intake_check_v1"); !ok || descriptor.Scope != usecases.ScopePlatform || descriptor.Risk != usecases.RiskRead {
 		t.Fatalf("public check descriptor = %#v", descriptor)
+	}
+	discoverDescriptor, ok := f.registry.Get("public_intake_discover_v1")
+	if !ok || discoverDescriptor.Scope != usecases.ScopeToken || discoverDescriptor.TokenKind != PublicIntakeTokenKind || discoverDescriptor.Risk != usecases.RiskRead {
+		t.Fatalf("public discovery descriptor = %#v", discoverDescriptor)
 	}
 	submitDescriptor, ok := f.registry.Get("public_intake_submit_v1")
 	if !ok || submitDescriptor.Scope != usecases.ScopeToken || submitDescriptor.TokenKind != PublicIntakeTokenKind ||
@@ -165,7 +162,7 @@ func TestIntakeUseCasesCoverSettingsAuthoritiesAndPublicFlow(t *testing.T) {
 	if err := json.Unmarshal(raw, &settings); err != nil {
 		t.Fatal(err)
 	}
-	if !settings.Active || settings.ConsentText != "Please agree." || settings.LinkState != intakeLinkAvailable || !strings.HasPrefix(settings.PublicLink, "https://app.example/intake/") {
+	if !settings.Active || settings.ConsentText != "Please agree." || settings.LinkState != intakeLinkAvailable || !strings.HasPrefix(settings.PublicLink, "https://app.example/intake#") {
 		t.Fatalf("created intake settings = %+v", settings)
 	}
 	token, err := f.service.GetToken(ctx, f.principal, f.workspace)
@@ -205,8 +202,21 @@ func TestIntakeUseCasesCoverSettingsAuthoritiesAndPublicFlow(t *testing.T) {
 	if err := json.Unmarshal(raw, &status); err != nil {
 		t.Fatal(err)
 	}
-	if !status.Available || status.ConsentText != "Rotated consent." {
+	if !status.Available || status.ConsentText != "Rotated consent." || status.ConsentVersion != ConsentVersion("Rotated consent.") {
 		t.Fatalf("public check = %+v", status)
+	}
+	discoveryInput, _ := json.Marshal(map[string]any{"token": newToken})
+	discovery, err := f.kernel.Execute(usecases.WithVerifiedToken(ctx, usecases.VerifiedToken{Kind: PublicIntakeTokenKind, Subject: f.workspace.String()}), usecases.Request{
+		UseCase: "public_intake_discover_v1", Surface: usecases.SurfaceAPI, PrincipalKind: usecases.PrincipalCapabilityToken,
+		Input: discoveryInput, RequestID: "req-public-intake",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var discovered publicIntakeDiscoveryView
+	raw, _ = json.Marshal(discovery.Data)
+	if err := json.Unmarshal(raw, &discovered); err != nil || discovered.ConsentText != "Rotated consent." || discovered.ConsentVersion != ConsentVersion("Rotated consent.") {
+		t.Fatalf("public discovery = %+v err=%v", discovered, err)
 	}
 	staleCheck, err := f.executePublic(t, "public_intake_check_v1", map[string]any{"token": token})
 	if err != nil {

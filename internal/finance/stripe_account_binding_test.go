@@ -10,7 +10,6 @@ import (
 
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
-	"example.com/dynamis-code/apps-template/internal/platform/database"
 	"example.com/dynamis-code/apps-template/internal/platform/secretbox"
 	"example.com/dynamis-code/apps-template/internal/platform/testdb"
 )
@@ -50,15 +49,7 @@ func (r *accountBindingReader) Refund(_ context.Context, key, id string) (stripe
 
 func TestStripeAccountlessEventAccountBinding(t *testing.T) {
 	t.Run("sqlite", func(t *testing.T) {
-		ctx := context.Background()
-		db, err := database.Open(ctx, config.Database{Driver: config.SQLite, SQLitePath: ":memory:", MaxOpenConns: 1, MaxIdleConns: 1})
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer db.Close()
-		if err := database.Migrate(ctx, db, config.SQLite); err != nil {
-			t.Fatal(err)
-		}
+		db := testdb.SQLite(t)
 		testStripeAccountlessEventAccountBinding(t, db, config.SQLite)
 	})
 	t.Run("postgres", func(t *testing.T) {
@@ -106,6 +97,18 @@ func testStripeAccountlessEventAccountBinding(t *testing.T, db *sql.DB, driver c
 	}
 	if connectionA.AccountID != "acct_a" || connectionB.AccountID != "acct_b" {
 		t.Fatalf("unexpected connected accounts: %+v %+v", connectionA, connectionB)
+	}
+	var clientID int64
+	if err = db.QueryRowContext(ctx, `INSERT INTO clients(workspace_id,created_by_user_id,display_name,version,created_at,updated_at) VALUES($1,$2,'Stripe client',1,'2020','2020') RETURNING id`, owner.WorkspaceID, owner.UserID).Scan(&clientID); err != nil {
+		t.Fatal(err)
+	}
+	finance := NewService(db, auth)
+	receivable, err := finance.CreateReceivable(ctx, actorA, owner.WorkspaceID, ReceivableInput{ClientID: clientID, Amount: "100.00", Currency: "USD", Locale: "en", IssueOn: "2020-01-01", Reason: "Historical", OperationKey: "stripe-binding-receivable"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.ExecContext(ctx, `INSERT INTO finance_provider_collections(workspace_id,receivable_id,amount_minor,currency,collected_on,provider,provider_account,provider_environment,provider_object_type,provider_reference,reason,operation_key,request_hash,created_by,created_at) VALUES($1,$2,1250,'USD','2021-01-01','stripe','acct_a','test','payment_intent','pi_1','Historical','stripe-binding-collection','hash',$3,'2021')`, owner.WorkspaceID, receivable.ID, owner.UserID); err != nil {
+		t.Fatal(err)
 	}
 
 	body := strings.Replace(stripeTestBody, `"account":"acct_1",`, "", 1)

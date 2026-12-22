@@ -99,6 +99,7 @@ type ModelOption struct {
 	Source                      string   `json:"source,omitempty"`
 	Verified                    bool     `json:"verified"`
 	Enabled                     bool     `json:"enabled"`
+	PrivacyStatus               string   `json:"privacyStatus,omitempty"`
 }
 
 // BillingConfigured reports whether the approved model catalog has a bounded
@@ -198,6 +199,45 @@ func (p Policy) ModelOption(model string) (ModelOption, bool) {
 		}
 	}
 	return ModelOption{}, false
+}
+
+// ModelOptionFor resolves one allowlisted model without ignoring its provider
+// identity, so a same-named model on another provider never silently wins.
+func (p Policy) ModelOptionFor(provider, model string) (ModelOption, bool) {
+	for _, option := range p.Models {
+		if option.Model != model {
+			continue
+		}
+		optionProvider := option.Provider
+		if optionProvider == "" {
+			optionProvider = p.Provider
+		}
+		if optionProvider == "" {
+			optionProvider = ProviderOpenAI
+		}
+		if optionProvider == provider {
+			return option, true
+		}
+	}
+	return ModelOption{}, false
+}
+
+// AllowsFor reports whether the exact provider, model and reasoning pair is
+// allowlisted and configured.
+func (p Policy) AllowsFor(provider, model, reasoning string) bool {
+	option, ok := p.ModelOptionFor(provider, model)
+	if !ok {
+		return false
+	}
+	if len(option.ReasoningLevels) == 0 {
+		return reasoning == ""
+	}
+	for _, level := range option.ReasoningLevels {
+		if level == reasoning {
+			return true
+		}
+	}
+	return false
 }
 
 // Allows reports whether model is on the allowlist and reasoning is a supported
@@ -316,6 +356,7 @@ type policyState struct {
 type PolicyEffects interface {
 	ReconcilePolicyTx(ctx context.Context, tx *sql.Tx, workspaceID identity.WorkspaceID, now time.Time) ([]int64, error)
 	ReconcileExceptionRevocationsTx(ctx context.Context, tx *sql.Tx, workspaceID identity.WorkspaceID, revocations []ExceptionRevocation, now time.Time) ([]int64, error)
+	ReconcileProviderPrivacyTx(ctx context.Context, tx *sql.Tx, workspaceID identity.WorkspaceID, provider, model string, now time.Time) ([]int64, error)
 	CancelRuns(ctx context.Context, workspaceID identity.WorkspaceID, runIDs []int64)
 }
 
@@ -650,7 +691,32 @@ func (s *Service) RuntimeFor(ctx context.Context, workspaceID identity.Workspace
 }
 
 func (s *Service) runtimeFromPolicy(ctx context.Context, workspaceID identity.WorkspaceID, policy Policy, model, reasoning string) (Runtime, error) {
-	row, found, err := s.loadFrom(ctx, s.db, workspaceID)
+	option, ok := policy.ModelOption(model)
+	if !ok {
+		return Runtime{}, ErrModelUnavailable
+	}
+	provider := option.Provider
+	if provider == "" {
+		provider = policy.Provider
+	}
+	if provider == "" {
+		provider = ProviderOpenAI
+	}
+	return s.runtimeForPolicyTx(ctx, s.db, workspaceID, policy, provider, model, reasoning)
+}
+
+// RuntimeForProvider returns the decrypted provider configuration only for the
+// exact provider/model/reasoning already pinned to a run.
+func (s *Service) RuntimeForProvider(ctx context.Context, workspaceID identity.WorkspaceID, provider, model, reasoning string) (Runtime, error) {
+	policy, err := s.PolicyFor(ctx, workspaceID)
+	if err != nil {
+		return Runtime{}, err
+	}
+	return s.runtimeForPolicyTx(ctx, s.db, workspaceID, policy, provider, model, reasoning)
+}
+
+func (s *Service) runtimeForPolicyTx(ctx context.Context, queryer queryer, workspaceID identity.WorkspaceID, policy Policy, provider, model, reasoning string) (Runtime, error) {
+	row, found, err := s.loadFrom(ctx, queryer, workspaceID)
 	if err != nil {
 		return Runtime{}, err
 	}
@@ -666,15 +732,11 @@ func (s *Service) runtimeFromPolicy(ctx context.Context, workspaceID identity.Wo
 	if !s.complete(row, policy.Models) {
 		return Runtime{}, ErrIncomplete
 	}
-	if !policy.Allows(model, reasoning) {
+	if !policy.AllowsFor(provider, model, reasoning) {
 		return Runtime{}, ErrModelUnavailable
 	}
-	option, _ := policy.ModelOption(model)
-	provider := option.Provider
-	if provider == "" {
-		provider = row.provider
-	}
-	if cfg, connected, err := s.providerConfig(ctx, s.db, workspaceID, provider); err != nil {
+	option, _ := policy.ModelOptionFor(provider, model)
+	if cfg, connected, err := s.providerConfig(ctx, queryer, workspaceID, provider); err != nil {
 		return Runtime{}, ErrUnavailable
 	} else if connected {
 		return Runtime{
@@ -737,6 +799,16 @@ func (s *Service) Get(ctx context.Context, actor identity.Principal, workspaceID
 // serializable transaction as the owner authorization and audit event. Access
 // grants that revoke a member require ConfirmRevocation.
 func (s *Service) Save(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, input SaveInput, audit identity.AuditContext) (Settings, error) {
+	var out Settings
+	err := retrySerializable(ctx, func() error {
+		var err error
+		out, err = s.save(ctx, actor, workspaceID, input, audit)
+		return err
+	})
+	return out, err
+}
+
+func (s *Service) save(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, input SaveInput, audit identity.AuditContext) (Settings, error) {
 	normalized, err := normalizeSave(input)
 	if err != nil {
 		return Settings{}, err
@@ -860,6 +932,8 @@ func (s *Service) Save(ctx context.Context, actor identity.Principal, workspaceI
 	if err := s.storePolicyTx(ctx, tx, workspaceID, before, normalized, now); err != nil {
 		return Settings{}, err
 	}
+	privacyPolicyChanged := normalized.Provider != before.row.provider || normalized.Model != before.row.model ||
+		keyChanged || !sameModelPolicy(before.models, after.models)
 	if before.found && (normalized.WorkspaceMonthlyBudgetCents > before.row.workspaceMonthlyBudgetCents ||
 		normalized.UserMonthlyBudgetCents > before.row.userMonthlyBudgetCents) {
 		if _, err := s.exec(ctx, tx, `
@@ -881,12 +955,23 @@ func (s *Service) Save(ctx context.Context, actor identity.Principal, workspaceI
 		enabled:                     enabled, revision: nextRevision, updatedAt: now,
 	}
 	after.found = true
-	var cancelRuns []int64
+	cancelRuns := make([]int64, 0)
 	if s.effects != nil {
-		cancelRuns, err = s.effects.ReconcilePolicyTx(ctx, tx, workspaceID, now)
-		if err != nil {
+		policyCancelRuns, reconcileErr := s.effects.ReconcilePolicyTx(ctx, tx, workspaceID, now)
+		if reconcileErr != nil {
+			return Settings{}, reconcileErr
+		}
+		cancelRuns = append(cancelRuns, policyCancelRuns...)
+	}
+	if privacyPolicyChanged && before.found {
+		if err := s.invalidateWorkspaceProviderPrivacyTx(ctx, tx, workspaceID); err != nil {
 			return Settings{}, err
 		}
+		privacyCancelRuns, reconcileErr := s.reconcileProviderPrivacyTx(ctx, tx, workspaceID, "", "", now)
+		if reconcileErr != nil {
+			return Settings{}, reconcileErr
+		}
+		cancelRuns = append(cancelRuns, privacyCancelRuns...)
 	}
 	autoMemberIDs := make([]int64, 0, len(after.autoMemberGrants))
 	unrestrictedMemberIDs := make([]int64, 0, len(after.unrestrictedMemberGrants))
@@ -2205,6 +2290,37 @@ func unrestrictedAccessChanged(before, after policyState, members []memberRow) b
 	return false
 }
 
+func sameModelPolicy(before, after []ModelOption) bool {
+	if len(before) != len(after) {
+		return false
+	}
+	for i := range before {
+		left, right := before[i], after[i]
+		if left.Provider != right.Provider || left.Model != right.Model ||
+			left.Tools != right.Tools || left.Vision != right.Vision ||
+			left.Streaming != right.Streaming || left.StructuredOutput != right.StructuredOutput ||
+			left.MaxInputTokens != right.MaxInputTokens ||
+			left.InputPriceMicrosPerMillion != right.InputPriceMicrosPerMillion ||
+			left.OutputPriceMicrosPerMillion != right.OutputPriceMicrosPerMillion ||
+			!stringSlicesEqual(left.ReasoningLevels, right.ReasoningLevels) {
+			return false
+		}
+	}
+	return true
+}
+
+func stringSlicesEqual(left, right []string) bool {
+	if len(left) != len(right) {
+		return false
+	}
+	for i := range left {
+		if left[i] != right[i] {
+			return false
+		}
+	}
+	return true
+}
+
 func modelNames(models []ModelOption) []string {
 	result := make([]string, 0, len(models))
 	for _, option := range models {
@@ -2242,4 +2358,24 @@ func metadata(value map[string]any) string {
 		return "{}"
 	}
 	return string(encoded)
+}
+
+type sqlStateError interface {
+	SQLState() string
+}
+
+func retrySerializable(ctx context.Context, operation func() error) error {
+	var err error
+	for attempt := 0; attempt < 3; attempt++ {
+		err = operation()
+		var state sqlStateError
+		if !errors.As(err, &state) || (state.SQLState() != "40001" && state.SQLState() != "40P01") {
+			return err
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		time.Sleep(time.Duration(attempt+1) * 20 * time.Millisecond)
+	}
+	return err
 }

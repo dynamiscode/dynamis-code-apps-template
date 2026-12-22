@@ -3,7 +3,7 @@ import { Link, Outlet, createFileRoute, useMatches } from '@tanstack/react-route
 import { z } from 'zod'
 import { Alert } from '../components/ui/alert'
 import { busyFormOptions, useAppForm } from '../lib/app-form'
-import { handlePasswordResetForm, requestPasswordReset } from '../server/password-reset'
+import { requestPasswordReset } from '../server/password-reset'
 import { CardShell } from '../lib/state-page'
 
 const INVALID_EMAIL = 'Enter a valid email address.'
@@ -24,7 +24,6 @@ const passwordResetSearchSchema = z.object({
 
 export const Route = createFileRoute('/password-reset')({
   validateSearch: passwordResetSearchSchema,
-  server: { handlers: { POST: ({ request }) => handlePasswordResetForm(request) } },
   head: () => ({ meta: [{ title: 'Reset password' }] }),
   component: PasswordResetRoute,
 })
@@ -108,7 +107,7 @@ function PasswordResetRequest() {
                   <span>{error}</span>
                 </Alert>
               ) : null}
-              <form className="mt-4" action="/password-reset" method="post" onSubmit={onSubmit} aria-busy={submitting}>
+              <form className="mt-4" onSubmit={onSubmit} aria-busy={submitting}>
                 <form.AppForm>
                   <form.AppField
                     name="email"

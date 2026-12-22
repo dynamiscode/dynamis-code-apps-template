@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -12,7 +13,6 @@ import (
 	"example.com/dynamis-code/apps-template/internal/clients"
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
-	"example.com/dynamis-code/apps-template/internal/platform/database"
 	"example.com/dynamis-code/apps-template/internal/platform/testdb"
 	"example.com/dynamis-code/apps-template/internal/scheduling"
 )
@@ -36,15 +36,7 @@ type courtesyFixture struct {
 
 func newCourtesySQLite(t *testing.T) *courtesyFixture {
 	t.Helper()
-	ctx := context.Background()
-	db, err := database.Open(ctx, config.Database{Driver: config.SQLite, SQLitePath: ":memory:", MaxOpenConns: 1, MaxIdleConns: 1})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = db.Close() })
-	if err := database.Migrate(ctx, db, config.SQLite); err != nil {
-		t.Fatal(err)
-	}
+	db := testdb.SQLite(t)
 	return newCourtesyFixture(t, db, config.SQLite)
 }
 
@@ -203,8 +195,17 @@ func testGroupCourtesy(t *testing.T, f *courtesyFixture) {
 	if err != nil || absent.Attendance != "absent" || absent.CourtesyState != "released" || len(absent.AttendanceEvents) != 1 {
 		t.Fatalf("absent = %+v, %v", absent, err)
 	}
+	if absent.AttendanceEvents[0].ActorUserID == nil || *absent.AttendanceEvents[0].ActorUserID != f.owner.UserID || absent.AttendanceEvents[0].CreatedAt == "" {
+		t.Fatalf("attendance actor/time = %+v", absent.AttendanceEvents[0])
+	}
+	if replay, err := f.svc.RecordGroupAttendance(ctx, f.member, f.workspace, f.sessionA, mustReservationID(t, second.ID), "absent", "another-key"); err != nil || len(replay.AttendanceEvents) != 1 {
+		t.Fatalf("same outcome replay = %+v, %v", replay, err)
+	}
+	if _, err := f.svc.RecordGroupAttendance(ctx, f.owner, f.workspace, f.sessionA, mustReservationID(t, second.ID), "attended", "different-outcome"); !errors.Is(err, ErrAttendanceRecorded) {
+		t.Fatalf("conflicting outcome = %v", err)
+	}
 	held := f.reserve(t, f.sessionB, f.client.ID, "reserve-4")
-	if _, err := f.svc.CorrectGroupAttendance(ctx, f.owner, f.workspace, f.sessionA, mustReservationID(t, second.ID), "attended", "Client arrived late", "correct-conflict"); !errors.Is(err, ErrCourtesyConflict) {
+	if _, err := f.svc.CorrectGroupAttendance(ctx, f.owner, f.workspace, f.sessionA, mustReservationID(t, second.ID), "attended", "Client arrived late", "correct-conflict", absent.AttendanceEvents[0].ID); !errors.Is(err, ErrCourtesyConflict) {
 		t.Fatalf("conflicting correction = %v", err)
 	}
 	current, err := f.svc.ClientCourtesyStatus(ctx, f.owner, f.workspace, f.client.ID)
@@ -214,20 +215,37 @@ func testGroupCourtesy(t *testing.T, f *courtesyFixture) {
 	if _, err := f.svc.CancelGroupReservation(ctx, f.owner, f.workspace, f.sessionB, mustReservationID(t, held.ID), "cancel-2"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.svc.CorrectGroupAttendance(ctx, f.member, f.workspace, f.sessionA, mustReservationID(t, second.ID), "attended", "Member correction", "member-correct"); !errors.Is(err, identity.ErrForbidden) {
+	if _, err := f.svc.CorrectGroupAttendance(ctx, f.member, f.workspace, f.sessionA, mustReservationID(t, second.ID), "attended", "Member correction", "member-correct", absent.AttendanceEvents[0].ID); !errors.Is(err, identity.ErrForbidden) {
 		t.Fatalf("member correction = %v", err)
 	}
-	if _, err := f.svc.CorrectGroupAttendance(ctx, f.admin, f.workspace, f.sessionA, mustReservationID(t, second.ID), "attended", " ", "missing-reason"); !errors.Is(err, ErrCorrectionReason) {
+	if _, err := f.svc.CorrectGroupAttendance(ctx, f.admin, f.workspace, f.sessionA, mustReservationID(t, second.ID), "attended", " ", "missing-reason", absent.AttendanceEvents[0].ID); !errors.Is(err, ErrCorrectionReason) {
 		t.Fatalf("missing reason = %v", err)
 	}
-	used, err := f.svc.CorrectGroupAttendance(ctx, f.admin, f.workspace, f.sessionA, mustReservationID(t, second.ID), "attended", "Client arrived late", "correct-1")
+	used, err := f.svc.CorrectGroupAttendance(ctx, f.admin, f.workspace, f.sessionA, mustReservationID(t, second.ID), "attended", "Client arrived late", "correct-1", absent.AttendanceEvents[0].ID)
 	if err != nil || used.Attendance != "attended" || used.CourtesyState != "used" || len(used.AttendanceEvents) != 2 {
 		t.Fatalf("corrected attended = %+v, %v", used, err)
 	}
 	if used.AttendanceEvents[0].Status != "absent" || used.AttendanceEvents[1].Status != "attended" || used.AttendanceEvents[1].Reason != "Client arrived late" {
 		t.Fatalf("events did not retain original and correction: %+v", used.AttendanceEvents)
 	}
-	released, err := f.svc.CorrectGroupAttendance(ctx, f.owner, f.workspace, f.sessionA, mustReservationID(t, second.ID), "absent", "Recorded by mistake", "correct-2")
+	if _, err := f.svc.CorrectGroupAttendance(ctx, f.owner, f.workspace, f.sessionA, mustReservationID(t, second.ID), "absent", "stale review", "stale", absent.AttendanceEvents[0].ID); !errors.Is(err, ErrAttendanceChanged) {
+		t.Fatalf("stale correction = %v", err)
+	}
+	if replay, err := f.svc.CorrectGroupAttendance(ctx, f.admin, f.workspace, f.sessionA, mustReservationID(t, second.ID), "attended", "Client arrived late", "correct-1", absent.AttendanceEvents[0].ID); err != nil || len(replay.AttendanceEvents) != 2 {
+		t.Fatalf("correction replay = %+v, %v", replay, err)
+	}
+	if _, err := f.svc.CorrectGroupAttendance(ctx, f.admin, f.workspace, f.sessionA, mustReservationID(t, second.ID), "attended", "Different reason", "correct-1", absent.AttendanceEvents[0].ID); !errors.Is(err, ErrIdempotencyConflict) {
+		t.Fatalf("changed correction replay = %v", err)
+	}
+	if _, err := f.svc.CorrectGroupAttendance(ctx, f.admin, f.workspace, f.sessionA, mustReservationID(t, second.ID), "attended", "Client arrived late", "correct-1", used.AttendanceEvents[1].ID); !errors.Is(err, ErrIdempotencyConflict) {
+		t.Fatalf("changed review replay = %v", err)
+	}
+	forged := f.member
+	forged.Role = identity.Owner
+	if _, err := f.svc.CorrectGroupAttendance(ctx, forged, f.workspace, f.sessionA, mustReservationID(t, second.ID), "absent", "forged role", "forged", used.AttendanceEvents[1].ID); !errors.Is(err, identity.ErrForbidden) {
+		t.Fatalf("forged correction = %v", err)
+	}
+	released, err := f.svc.CorrectGroupAttendance(ctx, f.owner, f.workspace, f.sessionA, mustReservationID(t, second.ID), "absent", "Recorded by mistake", "correct-2", used.AttendanceEvents[1].ID)
 	if err != nil || released.CourtesyState != "released" || len(released.AttendanceEvents) != 3 {
 		t.Fatalf("releasing earlier use = %+v, %v", released, err)
 	}
@@ -236,7 +254,7 @@ func testGroupCourtesy(t *testing.T, f *courtesyFixture) {
 	if err != nil || attended.CourtesyState != "used" {
 		t.Fatalf("later valid use = %+v, %v", attended, err)
 	}
-	if _, err := f.svc.CorrectGroupAttendance(ctx, f.owner, f.workspace, f.sessionA, mustReservationID(t, second.ID), "attended", "Back again", "correct-3"); !errors.Is(err, ErrCourtesyConflict) {
+	if _, err := f.svc.CorrectGroupAttendance(ctx, f.owner, f.workspace, f.sessionA, mustReservationID(t, second.ID), "attended", "Back again", "correct-3", released.AttendanceEvents[2].ID); !errors.Is(err, ErrCourtesyConflict) {
 		t.Fatalf("second use correction = %v", err)
 	}
 	if status, err := f.svc.ClientCourtesyStatus(ctx, f.owner, f.workspace, f.client.ID); err != nil || status.Status != "used" || status.ReservationID != third.ID {
@@ -266,6 +284,71 @@ func mustReservationID(t *testing.T, raw string) GroupReservationID {
 	return id
 }
 
+func TestOpposingGroupAttendanceSQLite(t *testing.T) {
+	testOpposingGroupAttendance(t, newCourtesySQLite(t))
+}
+
+func TestOpposingGroupAttendancePostgres(t *testing.T) {
+	testOpposingGroupAttendance(t, newCourtesyPostgres(t))
+}
+
+func testOpposingGroupAttendance(t *testing.T, f *courtesyFixture) {
+	t.Helper()
+	ctx := context.Background()
+	reservation := f.reserve(t, f.sessionA, f.client.ID, "opposing-reservation")
+	id := mustReservationID(t, reservation.ID)
+
+	type result struct {
+		status string
+		view   GroupReservation
+		err    error
+	}
+	var ready sync.WaitGroup
+	ready.Add(2)
+	start := make(chan struct{})
+	results := make(chan result, 2)
+	for _, outcome := range []string{"attended", "absent"} {
+		go func(status string) {
+			ready.Done()
+			<-start
+			view, err := f.svc.RecordGroupAttendance(ctx, f.owner, f.workspace, f.sessionA, id, status, "opposing-"+status)
+			results <- result{status: status, view: view, err: err}
+		}(outcome)
+	}
+	ready.Wait()
+	close(start)
+	first, second := <-results, <-results
+	winner, loser := first, second
+	if first.err != nil {
+		winner, loser = second, first
+	}
+	if winner.err != nil || !errors.Is(loser.err, ErrAttendanceRecorded) || winner.status == loser.status {
+		t.Fatalf("opposing outcomes: first=%+v second=%+v", first, second)
+	}
+	if winner.view.Attendance != winner.status || len(winner.view.AttendanceEvents) != 1 || winner.view.AttendanceEvents[0].Status != winner.status {
+		t.Fatalf("winning outcome = %+v", winner.view)
+	}
+	roster, err := f.svc.GroupRoster(ctx, f.owner, f.workspace, f.sessionA)
+	if err != nil || len(roster) != 1 || roster[0].Attendance != winner.status || len(roster[0].AttendanceEvents) != 1 || roster[0].AttendanceEvents[0].Status != winner.status {
+		t.Fatalf("persisted roster = %+v, %v", roster, err)
+	}
+	wantCourtesy, wantState := "available", "released"
+	if winner.status == "attended" {
+		wantCourtesy, wantState = "used", "used"
+	}
+	if roster[0].CourtesyState != wantState {
+		t.Fatalf("courtesy state = %q, want %q", roster[0].CourtesyState, wantState)
+	}
+	courtesy, err := f.svc.ClientCourtesyStatus(ctx, f.owner, f.workspace, f.client.ID)
+	if err != nil || courtesy.Status != wantCourtesy {
+		t.Fatalf("courtesy = %+v, %v; want %s", courtesy, err, wantCourtesy)
+	}
+	replay, err := f.svc.RecordGroupAttendance(ctx, f.owner, f.workspace, f.sessionA, id, winner.status, "opposing-replay")
+	if err != nil || replay.Attendance != winner.status || len(replay.AttendanceEvents) != 1 {
+		t.Fatalf("outcome replay = %+v, %v", replay, err)
+	}
+}
+
 func TestGroupCourtesyConcurrencyAndIsolationSQLite(t *testing.T) {
 	testGroupCourtesyConcurrencyAndIsolation(t, newCourtesySQLite(t))
 }
@@ -282,7 +365,7 @@ func testGroupCourtesyConcurrencyAndIsolation(t *testing.T, f *courtesyFixture) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.svc.ReserveGroupSession(ctx, f.owner, f.workspace, full.ID, f.other.ID, false, ""); err != nil {
+	if _, err := f.svc.ReserveGroupSession(ctx, f.owner, f.workspace, full.ID, f.other.ID, false, "full-setup"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.svc.ReserveGroupSession(ctx, f.owner, f.workspace, full.ID, f.client.ID, true, "full-1"); !errors.Is(err, ErrSessionFull) {
@@ -353,6 +436,38 @@ func testGroupCourtesyConcurrencyAndIsolation(t *testing.T, f *courtesyFixture) 
 	}
 	if status, err := f.svc.ClientCourtesyStatus(ctx, f.owner, f.workspace, f.client.ID); err != nil || status.Status != "used" || status.ReservationID != GroupReservationID(reservationID).String() {
 		t.Fatalf("used status = %+v, %v", status, err)
+	}
+	var eventID int64
+	if err := f.db.QueryRowContext(ctx, `SELECT id FROM scheduling_attendance_events WHERE workspace_id = $1 AND reservation_id = $2`, f.workspace, reservationID).Scan(&eventID); err != nil {
+		t.Fatal(err)
+	}
+	results = make(chan error, 2)
+	start = make(chan struct{})
+	for range 2 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			_, err := f.svc.CorrectGroupAttendance(ctx, f.owner, f.workspace, sessionID, GroupReservationID(reservationID), "absent", "Reviewed correction", "", strconv.FormatInt(eventID, 10))
+			results <- err
+		}()
+	}
+	close(start)
+	wg.Wait()
+	close(results)
+	successes, conflicts := 0, 0
+	for err := range results {
+		switch {
+		case err == nil:
+			successes++
+		case errors.Is(err, ErrAttendanceChanged):
+			conflicts++
+		default:
+			t.Fatalf("concurrent correction = %v", err)
+		}
+	}
+	if successes != 1 || conflicts != 1 {
+		t.Fatalf("concurrent correction successes=%d conflicts=%d", successes, conflicts)
 	}
 	// Customer journey is isolated to the linked client and workspace.
 	if _, err := f.svc.CustomerReserve(ctx, f.customer, f.workspace, full.ID, false, "customer-1"); err != nil && !errors.Is(err, ErrSessionFull) && !errors.Is(err, ErrAlreadyReserved) {

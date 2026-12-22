@@ -5,17 +5,16 @@ import { Button } from '../../../../../../../components/ui/button'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useSelector } from '@tanstack/react-form'
-import { SelectField, busyFormOptions, CsrfHidden, NumberField, useAppForm } from '../../../../../../../lib/app-form'
+import { SelectField, busyFormOptions, NumberField, useAppForm } from '../../../../../../../lib/app-form'
 import { parseRouteId } from '../../../../../../../lib/route-id'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { RoutePending } from '../../../../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../../../../lib/status-screen'
-import { createLabels, withCommonLabels, useLocale, useLabels } from '../../../../../../../lib/locale'
+import { withCommonLabels, useLocale, useLabels } from '../../../../../../../lib/locale'
 import { useErrorNotice } from '../../../../../../../lib/use-error-notice'
 import type { ManagementPresetControls, PresetPreviewResult } from '../../../../../../../server/private-ui-types'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { applyPreset, presetApplyOptions, previewPresetApply, type PresetApplyView } from '../../../../../../../server/workspace-preset-apply'
-import { handleNativePresetApply } from '../../../../../../../server/preset-apply-native'
 import {headingPageClass, headingSectionClass, textLinkClass, MUTED_TEXT, pageStackClass} from '../../../../../../../lib/table-classes'
 
 type Action = '' | 'set' | 'reset'
@@ -173,7 +172,6 @@ const LABELS = withCommonLabels({
 
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/managed-workspaces/presets/apply/$targetId')({
-  server: { handlers: { POST: ({ request, params }) => handleNativePresetApply(request, params.workspaceId, params.targetId) } },
   loader: async ({ params, context }) => {
     const workspaceId = parseRouteId(params.workspaceId)
     const targetId = parseRouteId(params.targetId)
@@ -459,10 +457,7 @@ function PresetApplyContent({ workspaceId, targetId }: { workspaceId: number; ta
             ) : null}
           </div>
 
-          <form method="post" onSubmit={(event) => void submitApply(event)} className="mt-6">
-            <CsrfHidden token={csrf ?? ''} />
-            <input type="hidden" name="locale" value={locale} />
-            <input type="hidden" name="reviewToken" value={review.reviewToken} />
+          <form onSubmit={(event) => void submitApply(event)} className="mt-6">
             <label className="flex min-h-11 items-center gap-2" htmlFor="preset-apply-confirm">
               <Checkbox
                 id="preset-apply-confirm"
@@ -531,15 +526,13 @@ function PresetApplyContent({ workspaceId, targetId }: { workspaceId: number; ta
             </div>
           </section>
 
-          <form method="post" onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }} className="flex flex-col gap-4" aria-busy={busy}><form.AppForm>
-            <CsrfHidden token={csrf ?? ''} />
-            <input type="hidden" name="locale" value={locale} />
+          <form onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }} className="flex flex-col gap-4" aria-busy={busy}><form.AppForm>
             <form.AppField name="presetId">
               {(field) => <input type="hidden" name="presetId" value={field.state.value ?? ''} readOnly />}
             </form.AppField>
             <p className={MUTED_TEXT}>{labels.resetHelp}</p>
 
-            {/* SDK-072: migrated to Collapsible (SDK-051/057 pattern). No-JS path is the noscript intent=edit form below the header, which posts to handleNativePresetApply's server-rendered editor (all sections, native inputs) — untouched; not the SDK-043/053/058 case where the enhanced form itself is the only fallback. */}
+            {/* SDK-072: migrated to Collapsible (SDK-051/057 pattern). */}
             <Collapsible
               trigger={labels.grants}
               // shortcut: [&>svg:last-child]:hidden hides the wrapper's chevron (no chevron in the old summary); drop when ui/collapsible gains a chevron opt-out.

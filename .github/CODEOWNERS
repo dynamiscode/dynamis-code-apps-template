@@ -1,6 +1,10 @@
 # Default review owner for release-critical files. Replace with a verified maintainer team when one exists.
 /.github/CODEOWNERS @davidlondono
 /.github/workflows/ @davidlondono
+/Makefile @davidlondono
+/scripts/check-ci-policy.mjs @davidlondono
+/scripts/check-ci-policy.test.mjs @davidlondono
+/scripts/ci-paths.sh @davidlondono
 /.release/ @davidlondono
 /VERSION @davidlondono
 /CHANGELOG.md @davidlondono

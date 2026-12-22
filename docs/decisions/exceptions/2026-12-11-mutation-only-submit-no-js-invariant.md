@@ -1,9 +1,11 @@
+> **Obsolete (2026-12-20):** [ADR 0036](../0036-javascript-first-interactions.md) removes the no-JavaScript invariant and directs the JavaScript-first migration. This unsigned draft is retained only as historical context and is not an active implementation rule.
+
 # Exception: mutation-only submit in place of native forms
 
 - Profile and requirement: no-JS native-form fallback invariant for the TanStack Start frontend (native `<form method=post action=>` submit path; see FORM-26 / QUERY-22 and [ADR 0021](../0021-tanstack-start-frontend.md) SSR/BFF boundary); deferred trigger in [capabilities ledger](../../capabilities.md#deferred-capabilities).
-- Status: proposed
+- Status: obsolete — superseded by [ADR 0036](../0036-javascript-first-interactions.md); this draft authorizes nothing
 - Responsible owner: repository maintainer
-- Approving maintainer: not approved — unsigned draft prepared 2026-12-11; no approval text is recorded
+- Approving maintainer: not applicable — obsolete under ADR 0036
 - Security-owner approval, when required: required (CSRF/session submit path changes); not obtained
 - Created: 2026-12-11
 - Review by: 2027-03-11

@@ -20,6 +20,8 @@ type receiptService interface {
 type receiptView struct {
 	ID            string  `json:"id"`
 	AccountID     string  `json:"accountId"`
+	TransactionID string  `json:"transactionId,omitempty"`
+	MovementID    string  `json:"movementId,omitempty"`
 	Amount        string  `json:"amount"`
 	AmountMinor   string  `json:"amountMinor"`
 	Currency      string  `json:"currency"`
@@ -69,7 +71,14 @@ func (h *Handler) receiptsContext(w http.ResponseWriter, r *http.Request) {
 			value := strconv.FormatInt(*v.CorrectionOf, 10)
 			correctionOf = &value
 		}
-		views = append(views, receiptView{strconv.FormatInt(v.ID, 10), v.AccountID.String(), transactions.FormatAmount(v.AmountMinor, v.Currency, locale), strconv.FormatInt(v.AmountMinor, 10), v.Currency, v.EffectiveOn, v.PaymentMethod, v.Reference, correctionOf, v.Reason, v.CreatedAt})
+		view := receiptView{ID: strconv.FormatInt(v.ID, 10), AccountID: v.AccountID.String(), Amount: transactions.FormatAmount(v.AmountMinor, v.Currency, locale), AmountMinor: strconv.FormatInt(v.AmountMinor, 10), Currency: v.Currency, EffectiveOn: v.EffectiveOn, PaymentMethod: v.PaymentMethod, Reference: v.Reference, CorrectionOf: correctionOf, Reason: v.Reason, CreatedAt: v.CreatedAt}
+		if v.TransactionID != 0 {
+			view.TransactionID = v.TransactionID.String()
+		}
+		if v.MovementID != 0 {
+			view.MovementID = v.MovementID.String()
+		}
+		views = append(views, view)
 	}
 	_, updateErr := h.identity.Authorize(r.Context(), session.UserID, workspace, "finance_accounts:update")
 	_, createErr := h.identity.Authorize(r.Context(), session.UserID, workspace, "transactions:create")
@@ -77,7 +86,16 @@ func (h *Handler) receiptsContext(w http.ResponseWriter, r *http.Request) {
 	_, voidErr := h.identity.Authorize(r.Context(), session.UserID, workspace, "transactions:void")
 	_, methodErr := h.identity.Authorize(r.Context(), session.UserID, workspace, "payment_methods:read")
 	_, currencyErr := h.identity.Authorize(r.Context(), session.UserID, workspace, "currencies:read")
-	result := map[string]any{"receipts": views, "outstandingMinor": strconv.FormatInt(outstanding, 10), "outstanding": transactions.FormatAmount(outstanding, receivable.Currency, locale), "currency": receivable.Currency, "canRecord": updateErr == nil && createErr == nil && readErr == nil && methodErr == nil && currencyErr == nil && receivable.Status != "canceled", "canCorrect": updateErr == nil && voidErr == nil && readErr == nil && (actor.Role == identity.Owner || actor.Role == identity.Admin)}
+	result := map[string]any{"receipts": views, "outstandingMinor": nil, "outstanding": nil, "currency": receivable.Currency, "reconciliationRequired": receivable.ReconciliationRequired, "canRecord": !receivable.ReconciliationRequired && updateErr == nil && createErr == nil && readErr == nil && methodErr == nil && currencyErr == nil && receivable.Status != "canceled", "canCorrect": !receivable.ReconciliationRequired && updateErr == nil && voidErr == nil && readErr == nil && (actor.Role == identity.Owner || actor.Role == identity.Admin)}
+	if receivable.ReconciliationRequired {
+		if r.URL.Query().Get("preview") != "" {
+			h.receivableError(w, r, finance.ErrConflict)
+			return
+		}
+	} else {
+		result["outstandingMinor"] = strconv.FormatInt(outstanding, 10)
+		result["outstanding"] = transactions.FormatAmount(outstanding, receivable.Currency, locale)
+	}
 	if raw := r.URL.Query().Get("accountId"); raw != "" {
 		accountID, err := finance.ParseAccountID(raw)
 		if err != nil || h.financeAccounts == nil {

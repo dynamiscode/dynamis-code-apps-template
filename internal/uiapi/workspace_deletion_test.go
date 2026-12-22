@@ -41,7 +41,7 @@ func TestWorkspaceDeletionPreviewBlockersAndMutations(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := accountFixture{handler: New(service, "service-secret", "https://app.example"), service: service, owner: owner, session: session}
+	f := accountFixture{handler: New(service, "service-secret", "https://app.example"), service: service, session: session}
 	base := fmt.Sprintf("/workspaces/%d/settings/deletion", owner.WorkspaceID)
 
 	// Signed out: 401.

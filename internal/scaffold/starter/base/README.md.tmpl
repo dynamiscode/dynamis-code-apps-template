@@ -8,15 +8,24 @@ Requirements: Docker with Compose and OpenSSL.
 
 ```sh
 export GO_UI_SERVICE_TOKEN="$(openssl rand -hex 32)"
+export PUBLIC_LIMIT_HMAC_SECRET="$(openssl rand -hex 32)"
 docker compose up --build -d
 ```
 
-Open `http://localhost:8080`. The edge sends `/api/v1` and Go-owned `/mcp`,
-`/oauth/*`, and OAuth metadata routes to Go; other public routes go to TanStack.
-It rejects `/_internal/ui/v1`; Go and frontend ports are not published.
+Open `http://localhost:8080`. The edge forwards every application route to
+the TanStack frontend, which is the sole public application entry. The
+frontend proxies `/api/v1/*`, provider webhooks, `/mcp`, `/.well-known/*`, and
+the public OAuth token/register/revoke routes to Go over private networking,
+strips untrusted forwarding headers and browser cookies, and enforces public
+limits. It rejects `/_internal/ui/v1`; Go and frontend ports are not published.
 Compose passes `GO_UI_SERVICE_TOKEN` to Go for validation and frontend for
-authorization. Only frontend receives `GO_UI_API_URL` and `PUBLIC_ORIGIN`.
-Use a unique random token for every environment.
+authorization. Only frontend receives `GO_UI_API_URL`, `PUBLIC_ORIGIN`, and
+`PUBLIC_LIMIT_HMAC_SECRET`. Use unique random values for every environment.
+Plain public HTTP is accepted by default; for optional frontend-direct HTTPS,
+mount a certificate and key and set `NITRO_SSL_CERT` and `NITRO_SSL_KEY` to
+their paths with an HTTPS `PUBLIC_ORIGIN`. Limiter storage defaults to bounded
+memory for one frontend instance; multi-instance PostgreSQL deployments set
+`PUBLIC_LIMIT_STORAGE=database`.
 
 Put Go's existing database, storage, authentication, and worker variables in
 optional `.env.go` or set `GO_ENV_FILE` to another environment file. Compose
@@ -30,16 +39,20 @@ in-flight request drain is bounded by 15 seconds; Go's HTTP and worker drain
 is bounded by `HTTP_SHUTDOWN_TIMEOUT` (10 seconds by default). Containers allow
 20 seconds before forced termination.
 
-For deployment, build the three service images with `Dockerfile.backend`,
-`Dockerfile.frontend`, and `Dockerfile.edge`, then deploy `compose.yaml` or
-equivalent service/network settings. Put a TLS-terminating public ingress in
-front of the edge. Set `PUBLIC_ORIGIN` to the exact HTTPS origin,
-`PUBLIC_HTTP_BIND=0.0.0.0:8080`, and `HTTP_SECURE=true`; the TLS ingress forwards
-to edge port 8080. Go is reachable from edge only for its public APIs and
-protocol routes. Edge rejects `/_internal/ui/v1`; frontend reaches Go over the
-private network. Never publish Go or frontend ports.
-Inject a unique `GO_UI_SERVICE_TOKEN` at runtime; it is server-only and must not be baked into
-either image or browser assets.
+For deployment, build the service images with `Dockerfile.backend`,
+`Dockerfile.frontend`, and optional `Dockerfile.edge`, then deploy
+`compose.yaml` or equivalent service/network settings. The frontend is the
+public application entry and reaches Go only over the private network; Go must
+never be published directly. Edge only forwards to the frontend and rejects
+`/_internal/ui/v1`. Set `PUBLIC_ORIGIN` to the exact public origin and
+`HTTP_SECURE=true` on Go. Plain public HTTP is the default accepted exposure;
+optional HTTPS can terminate directly in the frontend through mounted
+certificate/key paths and `NITRO_SSL_CERT`/`NITRO_SSL_KEY`, without a separate
+TLS proxy. Never publish Go or frontend ports directly unless serving the
+frontend as the deliberate public entry with its TLS configuration.
+Inject unique `GO_UI_SERVICE_TOKEN` and `PUBLIC_LIMIT_HMAC_SECRET` values at
+runtime; both are server-only and must not be baked into either image or
+browser assets.
 {{if .AI}}
 ## Run the optional AI profile
 
@@ -72,8 +85,10 @@ npm ci
 npm run dev
 ```
 
-The default development origin is `http://127.0.0.1:5173`. If you change the
-host or port, set `PUBLIC_ORIGIN` to the matching origin.
+The default development origin is `http://127.0.0.1:5173`. Set the required
+`PUBLIC_LIMIT_HMAC_SECRET` (and `GO_UI_API_URL`/`GO_UI_SERVICE_TOKEN` plus the
+matching backend configuration for private proxying). If you change the host
+or port, set `PUBLIC_ORIGIN` to the matching origin.
 
 For production, set `PUBLIC_ORIGIN` to the exact public origin, then build with
 `npm run build` and start the server with `npm start`.

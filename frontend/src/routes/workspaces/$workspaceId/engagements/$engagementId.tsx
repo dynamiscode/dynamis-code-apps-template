@@ -7,13 +7,14 @@ import { SelectField, ComboboxField, DateField, useAppForm } from '../../../../l
 import { createFileRoute, Link, notFound } from '@tanstack/react-router'
 import { z } from 'zod'
 import { useSuspenseQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
-import { engagementDetailOptions, handleEngagementDetailPost, mutateEngagementDetail } from '../../../../server/engagement-detail'
+import { engagementDetailOptions, mutateEngagementDetail } from '../../../../server/engagement-detail'
 import { EngagementNotesDisplay, EngagementNotesInput } from '../../../../components/engagement-notes'
-import { createLabels, useLocale, useLabels } from '../../../../lib/locale'
+import { createLabels, useLabels } from '../../../../lib/locale'
 import { applyWorkspaceTerms } from '../../../../lib/workspace-terms'
 import { RoutePending, RouteError } from '../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../lib/status-screen'
 import { throwSignedOut } from '../../../../lib/auth-redirects'
+import { actionQueueReturn } from '../../../../lib/action-queue-return'
 
 // catch+prefault: missing/invalid -> 1 (key always present, as manual validator).
 // coerce mirrors manual Number(value) (incl. bool/array string edges).
@@ -22,6 +23,7 @@ const engagementDetailSearchSchema = z.object({
   activity_page: pageParam,
   agreement_page: pageParam,
   list: z.string().optional().catch(undefined),
+  returnTo: z.string().optional().catch(undefined),
 })
 
 const NOTES_LABELS = createLabels({
@@ -62,10 +64,12 @@ const NOT_FOUND_LABELS = createLabels({
   notFound: 'Engagement not found.',
   notFoundBody: 'The requested engagement was not found.',
   back: 'Back to engagements',
+  back_to_action_queue: 'Back to action queue',
 }, {
   notFound: 'Gestión no encontrada.',
   notFoundBody: 'No se encontró la gestión solicitada.',
   back: 'Volver a gestiones',
+  back_to_action_queue: 'Volver a la cola de acciones',
 })
 
 // ROUTER-16 (board/transactions pattern): outlet-local skeleton; the root
@@ -81,6 +85,7 @@ const DETAIL_LABELS = createLabels({
   unable_to_save_try_again: "Unable to save. Try again.",
   unassigned: "Unassigned",
   back_to_engagements: "Back to engagements",
+  back_to_action_queue: "Back to action queue",
   engagement_saved: "Engagement saved.",
   reload_current_values: "Reload current values",
   edit_name: "Edit name",
@@ -134,6 +139,7 @@ const DETAIL_LABELS = createLabels({
   unable_to_save_try_again: "No se pudo guardar. Inténtalo de nuevo.",
   unassigned: "Sin asignar",
   back_to_engagements: "Volver a gestiones",
+  back_to_action_queue: "Volver a la cola de acciones",
   engagement_saved: "Gestión guardada.",
   reload_current_values: "Recargar valores actuales",
   edit_name: "Editar nombre",
@@ -181,10 +187,9 @@ const DETAIL_LABELS = createLabels({
 })
 
 export const Route = createFileRoute('/workspaces/$workspaceId/engagements/$engagementId')({
-  server: { handlers: { POST: ({ request, params }) => handleEngagementDetailPost(request, params.workspaceId, params.engagementId) } },
   validateSearch: engagementDetailSearchSchema,
   loaderDeps: ({ search }) => search,
-  loader: async ({ params, deps, context }: { params: { workspaceId: string; engagementId: string }; deps: { activity_page: number; agreement_page: number }; context: { queryClient: QueryClient } }) => {
+  loader: async ({ params, deps, context }: { params: { workspaceId: string; engagementId: string }; deps: { activity_page: number; agreement_page: number; list?: string; returnTo?: string }; context: { queryClient: QueryClient } }) => {
     // QUERY-10/17: mandatory awaited query() prefetch (no .catch noop);
     // engagement detail is critical page data and a failed load
     // propagates to the error boundary as before. The suspense read in
@@ -194,7 +199,15 @@ export const Route = createFileRoute('/workspaces/$workspaceId/engagements/$enga
     const result = await context.queryClient.query(
       engagementDetailOptions({ workspaceId: Number(params.workspaceId), engagementId: params.engagementId, activityPage: deps.activity_page, agreementPage: deps.agreement_page }),
     )
-    if (result.status === 'signed-out') throwSignedOut({ returnTo: `/workspaces/${params.workspaceId}/engagements/${params.engagementId}` })
+    if (result.status === 'signed-out') {
+      const query = new URLSearchParams()
+      if (deps.activity_page > 1) query.set('activity_page', String(deps.activity_page))
+      if (deps.agreement_page > 1) query.set('agreement_page', String(deps.agreement_page))
+      if (deps.list) query.set('list', deps.list)
+      if (deps.returnTo) query.set('returnTo', deps.returnTo)
+      const suffix = query.toString() ? `?${query}` : ''
+      throwSignedOut({ returnTo: `/workspaces/${encodeURIComponent(params.workspaceId)}/engagements/${encodeURIComponent(params.engagementId)}${suffix}` })
+    }
     // loadEngagementDetail collapses 403/404 to 'denied'; both surface as not-found.
     if (result.status === 'denied') throw notFound()
     return result
@@ -204,10 +217,13 @@ export const Route = createFileRoute('/workspaces/$workspaceId/engagements/$enga
   component: EngagementDetailPage,
   notFoundComponent: () => {
     const params = Route.useParams()
+    const search = Route.useSearch()
     const labels = useLabels(NOT_FOUND_LABELS)
+    const queueReturn = actionQueueReturn(search.returnTo, params.workspaceId)
     return (
       <DeniedScreen title={labels.notFound} body={labels.notFoundBody}>
         <p className="mt-4"><Link className="underline underline-offset-2" to="/workspaces/$workspaceId/engagements" params={{ workspaceId: params.workspaceId }}>{labels.back}</Link></p>
+        {queueReturn ? <p className="mt-2"><a className="underline underline-offset-2" href={queueReturn}>{labels.back_to_action_queue}</a></p> : null}
       </DeniedScreen>
     )
   },
@@ -217,6 +233,7 @@ function EngagementDetailPage() {
   const loaderData = Route.useLoaderData()
   const params = Route.useParams()
   const search = Route.useSearch()
+  const queueReturn = actionQueueReturn(search.returnTo, params.workspaceId)
   // QUERY-10: useSuspenseQuery over the same options the loader prefetched
   // via queryClient.query (mandatory, awaited). Hydration-safe by
   // construction: on SSR the loader await fills the dehydrated entry before
@@ -294,14 +311,19 @@ function EngagementDetailPage() {
     <section className="relative overflow-hidden rounded-2xl bg-hero-bg p-6 text-hero-text sm:p-8">
       <div aria-hidden className="absolute -right-20 -top-24 size-80 rounded-full bg-hero-glow" />
       <div className="relative flex flex-col gap-2">
-        <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-hero-accent"><Link className="underline underline-offset-2" to="/workspaces/$workspaceId/engagements" params={{ workspaceId: params.workspaceId }}>{labels.back_to_engagements}</Link><span aria-hidden>·</span><a className="underline underline-offset-2" href={`/workspaces/${encodeURIComponent(params.workspaceId)}/clients/${encodeURIComponent(String(item.clientId))}${search.list ? `?${new URLSearchParams({ list: search.list })}` : ''}`}>{item.clientName}</a></p>
+        <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-hero-accent">
+          <Link className="underline underline-offset-2" to="/workspaces/$workspaceId/engagements" params={{ workspaceId: params.workspaceId }}>{labels.back_to_engagements}</Link>
+          {queueReturn ? <><span aria-hidden>·</span><a className="underline underline-offset-2" href={queueReturn}>{labels.back_to_action_queue}</a></> : null}
+          <span aria-hidden>·</span>
+          <a className="underline underline-offset-2" href={`/workspaces/${encodeURIComponent(params.workspaceId)}/clients/${encodeURIComponent(String(item.clientId))}${search.list ? `?${new URLSearchParams({ list: search.list })}` : ''}`}>{item.clientName}</a>
+        </p>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex min-w-0 flex-col gap-2">
             <h1 className="break-words text-3xl font-semibold tracking-tight sm:text-4xl">{item.name}</h1>
             <p className="max-w-xl text-base text-hero-text/80">{context.canReadStages ? <>{stage(item.stageId)} · </> : null}{labels.assignee}: {member(item.assigneeId)}{item.nextAction.dueDate ? <> · {labels.due_date}: {item.nextAction.dueDate}</> : null}</p>
           </div>
           <AskAIButton reference={{ kind: 'record', type: 'engagement', id: params.engagementId }} label={item.name} />
-          {context.canUpdate && <Collapsible trigger={labels.edit_name} triggerClassName="min-h-11 w-auto cursor-pointer justify-start px-0 py-2 font-medium hover:bg-transparent [&>svg:last-child]:hidden" panelClassName="mt-2"><form method="post" onSubmit={(event) => { event.preventDefault(); void nameForm.handleSubmit() }}><nameForm.AppField name="name">{(field) => <field.TextField label={labels.name} maxLength={200} required />}</nameForm.AppField>{button(labels.save)}</form></Collapsible>}
+          {context.canUpdate && <Collapsible trigger={labels.edit_name} triggerClassName="min-h-11 w-auto cursor-pointer justify-start px-0 py-2 font-medium hover:bg-transparent [&>svg:last-child]:hidden" panelClassName="mt-2"><form onSubmit={(event) => { event.preventDefault(); void nameForm.handleSubmit() }}><nameForm.AppField name="name">{(field) => <field.TextField label={labels.name} maxLength={200} required />}</nameForm.AppField>{button(labels.save)}</form></Collapsible>}
         </div>
         {saved && <p role="status">{labels.engagement_saved}</p>}
         {error && <div role="alert"><p>{error}</p><Button variant="secondary" type="button" onClick={() => void queryClient.invalidateQueries({ queryKey: ['engagement-detail', { workspaceId: Number(params.workspaceId), engagementId: params.engagementId }] })}>{labels.reload_current_values}</Button></div>}
@@ -317,15 +339,15 @@ function EngagementDetailPage() {
       <p>{es ? 'Información registrada; no es una compra ni un precio vinculante.' : 'Informational snapshot; not a purchase or binding price.'}</p>
     </section> : null}
     <section className="flex flex-col gap-3 rounded-lg border border-border bg-card p-5 shadow-card"><h2>{labels.next_action}</h2><p className="break-words">{item.nextAction.text || labels.no_next_action} {item.nextAction.dueDate}</p>{item.nextAction.text && <p>{labels.owner}: {member(item.nextAction.ownerId)}</p>}
-      {context.canUpdate && <Collapsible trigger={labels.edit_next_action} triggerClassName="min-h-11 w-auto cursor-pointer justify-start px-0 py-2 font-medium hover:bg-transparent [&>svg:last-child]:hidden" panelClassName="mt-2"><form method="post" onSubmit={(event) => { event.preventDefault(); void nextActionForm.handleSubmit() }}><nextActionForm.AppField name="text">{(field) => <field.TextField label={labels.action} maxLength={5000} />}</nextActionForm.AppField><nextActionForm.AppField name="dueDate">{() => <DateField label={labels.due_date} />}</nextActionForm.AppField><nextActionForm.AppField name="ownerId">{(field) => <ComboboxField label={labels.owner} items={memberItems} />}</nextActionForm.AppField>{button(labels.save_action)}</form></Collapsible>}
-      {context.canUpdate && item.nextAction.text && <form method="post" onSubmit={(event) => { event.preventDefault(); void submitMutation({ kind: 'next-action', body: { text: '', dueDate: '', ownerId: 0, version: item.actionVersion, clear: true } }) }}>{button(labels.clear_next_action)}</form>}
+      {context.canUpdate && <Collapsible trigger={labels.edit_next_action} triggerClassName="min-h-11 w-auto cursor-pointer justify-start px-0 py-2 font-medium hover:bg-transparent [&>svg:last-child]:hidden" panelClassName="mt-2"><form onSubmit={(event) => { event.preventDefault(); void nextActionForm.handleSubmit() }}><nextActionForm.AppField name="text">{(field) => <field.TextField label={labels.action} maxLength={5000} />}</nextActionForm.AppField><nextActionForm.AppField name="dueDate">{() => <DateField label={labels.due_date} />}</nextActionForm.AppField><nextActionForm.AppField name="ownerId">{(field) => <ComboboxField label={labels.owner} items={memberItems} />}</nextActionForm.AppField>{button(labels.save_action)}</form></Collapsible>}
+      {context.canUpdate && item.nextAction.text && <form onSubmit={(event) => { event.preventDefault(); void submitMutation({ kind: 'next-action', body: { text: '', dueDate: '', ownerId: 0, version: item.actionVersion, clear: true } }) }}>{button(labels.clear_next_action)}</form>}
     </section>
-    {context.canReadStages && <section className="flex flex-col gap-3 rounded-lg border border-border bg-card p-5 shadow-card"><h2>{labels.stage}</h2><p>{stage(item.stageId)}</p>{context.canUpdate && <form method="post" onSubmit={(event) => { event.preventDefault(); void stageForm.handleSubmit() }}><stageForm.AppField name="stageId">{(field) => <SelectField label={labels.move_to} items={[...context.stages.filter((s) => !s.archived || s.id === item.stageId).map((s) => ({ value: String(s.id), label: s.name, disabled: s.archived }))]} />}</stageForm.AppField>{button(labels.save_stage)}</form>}</section>}
-    <section className="flex flex-col gap-3 rounded-lg border border-border bg-card p-5 shadow-card"><h2>{labels.assignee}</h2><p>{member(item.assigneeId)}</p>{context.canUpdate && <form method="post" onSubmit={(event) => { event.preventDefault(); void assigneeForm.handleSubmit() }}><assigneeForm.AppField name="assigneeId">{(field) => <ComboboxField label={labels.assignee} items={memberItems} />}</assigneeForm.AppField>{button(labels.save_assignee)}</form>}</section>
-    <section className="flex flex-col gap-3 rounded-lg border border-border bg-card p-5 shadow-card"><h2>{labels.notes}</h2><EngagementNotesDisplay notes={item.notes} />{context.canUpdate && <Collapsible trigger={labels.edit_notes} triggerClassName="min-h-11 w-auto cursor-pointer justify-start px-0 py-2 font-medium hover:bg-transparent [&>svg:last-child]:hidden" panelClassName="mt-2"><form method="post" onSubmit={(event) => { event.preventDefault(); notesDomValue.current = String(new FormData(event.currentTarget).get('notes') ?? ''); void notesForm.handleSubmit() }}><notesForm.AppField name="notes">{(field) => <div onInput={(event) => { const target = event.target; if (target instanceof HTMLTextAreaElement && target.name === 'notes') field.handleChange(target.value) }}><EngagementNotesInput initial={item.notes} label={labels.notes} labels={NOTES_LABELS[es ? 'es' : 'en']} /></div>}</notesForm.AppField>{button(labels.save_notes)}<Link className={buttonVariants({ variant: 'secondary' })} to="/workspaces/$workspaceId/engagements/$engagementId" params={{ workspaceId: params.workspaceId, engagementId: params.engagementId }}>{labels.cancel}</Link></form></Collapsible>}</section>
-    <section className="flex flex-col gap-3 rounded-lg border border-border bg-card p-5 shadow-card"><h2>{labels.agreement}</h2><p>{item.agreement.recorded ? labels.signed_agreement_recorded : labels.not_recorded} {item.agreement.fileId}</p>{context.canUpdate && <Collapsible trigger={labels.edit_agreement} triggerClassName="min-h-11 w-auto cursor-pointer justify-start px-0 py-2 font-medium hover:bg-transparent [&>svg:last-child]:hidden" panelClassName="mt-2"><form method="post" onSubmit={(event) => { event.preventDefault(); void agreementForm.handleSubmit() }}><agreementForm.AppField name="recorded">{(field) => <field.CheckboxField label={labels.signed_agreement_recorded} />}</agreementForm.AppField>{context.agreementFilesAvailable && <agreementForm.AppField name="selectedFile">{(field) => <ComboboxField label={labels.choose_a_file} items={[{ value: '', label: labels.use_file_id_below }, ...context.agreementFiles.map((f) => ({ value: String(f.id), label: f.name }))]} />}</agreementForm.AppField>}<agreementForm.AppField name="fileId">{(field) => <field.TextField label={labels.file_id} />}</agreementForm.AppField>{button(labels.save_agreement)}</form></Collapsible>}</section>
+    {context.canReadStages && <section className="flex flex-col gap-3 rounded-lg border border-border bg-card p-5 shadow-card"><h2>{labels.stage}</h2><p>{stage(item.stageId)}</p>{context.canUpdate && <form onSubmit={(event) => { event.preventDefault(); void stageForm.handleSubmit() }}><stageForm.AppField name="stageId">{(field) => <SelectField label={labels.move_to} items={[...context.stages.filter((s) => !s.archived || s.id === item.stageId).map((s) => ({ value: String(s.id), label: s.name, disabled: s.archived }))]} />}</stageForm.AppField>{button(labels.save_stage)}</form>}</section>}
+    <section className="flex flex-col gap-3 rounded-lg border border-border bg-card p-5 shadow-card"><h2>{labels.assignee}</h2><p>{member(item.assigneeId)}</p>{context.canUpdate && <form onSubmit={(event) => { event.preventDefault(); void assigneeForm.handleSubmit() }}><assigneeForm.AppField name="assigneeId">{(field) => <ComboboxField label={labels.assignee} items={memberItems} />}</assigneeForm.AppField>{button(labels.save_assignee)}</form>}</section>
+    <section className="flex flex-col gap-3 rounded-lg border border-border bg-card p-5 shadow-card"><h2>{labels.notes}</h2><EngagementNotesDisplay notes={item.notes} />{context.canUpdate && <Collapsible trigger={labels.edit_notes} triggerClassName="min-h-11 w-auto cursor-pointer justify-start px-0 py-2 font-medium hover:bg-transparent [&>svg:last-child]:hidden" panelClassName="mt-2"><form onSubmit={(event) => { event.preventDefault(); notesDomValue.current = String(new FormData(event.currentTarget).get('notes') ?? ''); void notesForm.handleSubmit() }}><notesForm.AppField name="notes">{(field) => <div onInput={(event) => { const target = event.target; if (target instanceof HTMLTextAreaElement && target.name === 'notes') field.handleChange(target.value) }}><EngagementNotesInput initial={item.notes} label={labels.notes} labels={NOTES_LABELS[es ? 'es' : 'en']} /></div>}</notesForm.AppField>{button(labels.save_notes)}<Link className={buttonVariants({ variant: 'secondary' })} to="/workspaces/$workspaceId/engagements/$engagementId" params={{ workspaceId: params.workspaceId, engagementId: params.engagementId }}>{labels.cancel}</Link></form></Collapsible>}</section>
+    <section className="flex flex-col gap-3 rounded-lg border border-border bg-card p-5 shadow-card"><h2>{labels.agreement}</h2><p>{item.agreement.recorded ? labels.signed_agreement_recorded : labels.not_recorded} {item.agreement.fileId}</p>{context.canUpdate && <Collapsible trigger={labels.edit_agreement} triggerClassName="min-h-11 w-auto cursor-pointer justify-start px-0 py-2 font-medium hover:bg-transparent [&>svg:last-child]:hidden" panelClassName="mt-2"><form onSubmit={(event) => { event.preventDefault(); void agreementForm.handleSubmit() }}><agreementForm.AppField name="recorded">{(field) => <field.CheckboxField label={labels.signed_agreement_recorded} />}</agreementForm.AppField>{context.agreementFilesAvailable && <agreementForm.AppField name="selectedFile">{(field) => <ComboboxField label={labels.choose_a_file} items={[{ value: '', label: labels.use_file_id_below }, ...context.agreementFiles.map((f) => ({ value: String(f.id), label: f.name }))]} />}</agreementForm.AppField>}<agreementForm.AppField name="fileId">{(field) => <field.TextField label={labels.file_id} />}</agreementForm.AppField>{button(labels.save_agreement)}</form></Collapsible>}</section>
     {context.canUpdate && context.agreementFilesAvailable && context.agreementFilesTotal > 100 && <nav aria-label={labels.agreement_file_pages}><p>{labels.changing_pages_discards_unsaved_agreement_ch}</p>{context.agreementFilesPage > 1 && <a className="underline underline-offset-2" href={`?activity_page=${context.activityPage}&agreement_page=${context.agreementFilesPage - 1}`}>{labels.previous_files}</a>} {context.agreementFilesPage * 100 < context.agreementFilesTotal && <a className="underline underline-offset-2" href={`?activity_page=${context.activityPage}&agreement_page=${context.agreementFilesPage + 1}`}>{labels.next_files}</a>}</nav>}
-    <section className="flex flex-col gap-3 rounded-lg border border-border bg-card p-5 shadow-card"><h2>{labels.quote}</h2><p>{item.quote.status} {item.quote.amount} {item.quote.dateSent}</p>{context.canUpdate && <Collapsible trigger={labels.edit_quote} triggerClassName="min-h-11 w-auto cursor-pointer justify-start px-0 py-2 font-medium hover:bg-transparent [&>svg:last-child]:hidden" panelClassName="mt-2"><form method="post" onSubmit={(event) => { event.preventDefault(); void quoteForm.handleSubmit() }}><quoteForm.AppField name="status">{(field) => <SelectField label={labels.status} items={[...['not_sent', 'sent', 'pending', 'accepted', 'declined'].map((s) => ({ value: String(s), label: s.replace('_', ' ') }))]} />}</quoteForm.AppField><quoteForm.AppField name="amount">{(field) => <field.TextField label={labels.amount} />}</quoteForm.AppField><quoteForm.AppField name="dateSent">{() => <DateField label={labels.date_sent} />}</quoteForm.AppField>{button(labels.save_quote)}</form></Collapsible>}</section>
+    <section className="flex flex-col gap-3 rounded-lg border border-border bg-card p-5 shadow-card"><h2>{labels.quote}</h2><p>{item.quote.status} {item.quote.amount} {item.quote.dateSent}</p>{context.canUpdate && <Collapsible trigger={labels.edit_quote} triggerClassName="min-h-11 w-auto cursor-pointer justify-start px-0 py-2 font-medium hover:bg-transparent [&>svg:last-child]:hidden" panelClassName="mt-2"><form onSubmit={(event) => { event.preventDefault(); void quoteForm.handleSubmit() }}><quoteForm.AppField name="status">{(field) => <SelectField label={labels.status} items={[...['not_sent', 'sent', 'pending', 'accepted', 'declined'].map((s) => ({ value: String(s), label: s.replace('_', ' ') }))]} />}</quoteForm.AppField><quoteForm.AppField name="amount">{(field) => <field.TextField label={labels.amount} />}</quoteForm.AppField><quoteForm.AppField name="dateSent">{() => <DateField label={labels.date_sent} />}</quoteForm.AppField>{button(labels.save_quote)}</form></Collapsible>}</section>
     <section className="flex flex-col gap-3 rounded-lg border border-border bg-card p-5 shadow-card"><h2>{labels.activity}</h2>{context.activity.length === 0 ? <p>{labels.no_activity_yet}</p> : <Timeline>{context.activity.map((a, i) => <TimelineItem key={`${a.createdAt}-${i}`}><TimelineMarker /><TimelineConnector /><TimelineTitle className="break-words">{a.kind === 'stage' ? `${stage(a.fromStageId)} → ${stage(a.toStageId)}` : `${a.outcome}: ${a.text} ${a.dueDate} ${a.ownerName}`} — {a.actorName}</TimelineTitle><TimelineTime dateTime={a.createdAt}>{a.createdAt}</TimelineTime></TimelineItem>)}</Timeline>}{context.activityPage > 1 && <a className="underline underline-offset-2" href={`?activity_page=${context.activityPage - 1}`}>{labels.previous}</a>} {context.activityHasMore && <a className="underline underline-offset-2" href={`?activity_page=${context.activityPage + 1}`}>{labels.next}</a>}</section>
   </div>
 }

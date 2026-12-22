@@ -58,7 +58,7 @@ func (s *Service) ReminderStatus(ctx context.Context, actor identity.Principal, 
 			return status, tx.Commit()
 		}
 	}
-	err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM background_jobs WHERE workspace_id = $1 AND kind = $2 AND status = 'failed')`, workspace, notifications.BookingReminderKind).Scan(&status.FailedDeliveries)
+	err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM background_jobs WHERE workspace_id = $1 AND kind IN ($2, $3) AND status = 'failed')`, workspace, notifications.BookingReminderKind, notifications.GroupReservationReminderKind).Scan(&status.FailedDeliveries)
 	if err != nil {
 		return status, err
 	}

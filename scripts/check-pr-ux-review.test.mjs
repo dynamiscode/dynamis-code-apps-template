@@ -5,7 +5,7 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { checkReview } from "./check-pr-ux-review.mjs";
+import { checkReview, formatReviewGateError } from "./check-pr-ux-review.mjs";
 
 const head = "abc1234567890123456789012345678901234567";
 const resolve = (revision) => {
@@ -96,6 +96,21 @@ test("reports both resolved revisions when a review is stale", () => {
   assert.match(error, new RegExp(`Reviewed SHA: ${head}`));
   assert.match(error, new RegExp(`Current SHA: ${current}`));
   assert.doesNotMatch(error, /UI unchanged/i);
+});
+
+test("formats UX failures with subcode, field and local validation command", () => {
+  const missing = formatReviewGateError(check(reviewed.replace("- Role: owner\n", "")));
+  assert.match(missing, /MISSING_FIELD \(field: role\): Missing UX review field: role/);
+  assert.match(missing, /node scripts\/check-current-pr-ux-review\.mjs --local --json/);
+
+  const stale = formatReviewGateError(check(reviewed, "def1234567890123456789012345678901234567"));
+  assert.match(stale, /STALE_REVISION \(field: revision\): UX review revision must identify the current PR head commit/);
+  assert.match(stale, new RegExp(`Reviewed SHA: ${head}`));
+  assert.match(stale, /node scripts\/check-current-pr-ux-review\.mjs --local --json/);
+
+  const blocked = formatReviewGateError(check(reviewed.replace("- Status: reviewed", "- Status: blocked")));
+  assert.match(blocked, /INVALID_STATUS \(field: status\)/);
+  assert.match(blocked, /node scripts\/check-current-pr-ux-review\.mjs --local --json/);
 });
 
 test("requires a classification and provenance for each state of every journey", () => {

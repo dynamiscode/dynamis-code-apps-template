@@ -190,9 +190,11 @@ type toolCallRow struct {
 	FinishedAt sql.NullString
 }
 
-func (s *Service) loadToolCallTx(ctx context.Context, tx *sql.Tx, workspaceID identity.WorkspaceID, runID int64, callID string) (toolCallRow, error) {
+func (s *Service) loadToolCall(ctx context.Context, q interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}, workspaceID identity.WorkspaceID, runID int64, callID string) (toolCallRow, error) {
 	var row toolCallRow
-	err := s.queryRow(ctx, tx, `
+	err := s.queryRow(ctx, q, `
 		SELECT id, call_id, tool_name, title, arguments, status, summary, detail, error_code,
 			created_at, updated_at, finished_at
 		FROM ai_tool_calls WHERE workspace_id = ? AND run_id = ? AND call_id = ?
@@ -292,10 +294,6 @@ func (s *Service) recordToolEventAuditTx(ctx context.Context, tx *sql.Tx, worksp
 	})
 }
 
-// WorkerBeginTool records a complete, schema-validated tool call as pending
-// after rechecking delegated authority and live tool permission. Invalid or
-// partial arguments and unavailable tools are recorded as failed and never
-// executed. The call ID makes duplicate starts idempotent.
 func writeProposalFailure(err error) (code, summary string) {
 	switch {
 	case errors.Is(err, identity.ErrForbidden):
@@ -311,6 +309,10 @@ func writeProposalFailure(err error) (code, summary string) {
 	}
 }
 
+// WorkerBeginTool records a validated tool call after rechecking delegated
+// authority and live tool permission. The call ID makes starts idempotent.
+// Only reads return pending for worker execution. An automatic write replay
+// returns the recorded result or outcome_unknown if the result is not yet known.
 func (s *Service) WorkerBeginTool(ctx context.Context, req DelegationRequest, callID, toolName string, arguments json.RawMessage) (ToolCallResult, error) {
 	if !validToolIdentifier(callID, true) || !validToolIdentifier(toolName, false) {
 		return ToolCallResult{}, &InvalidError{Fields: map[string]string{"tool": "The tool call identity is invalid."}}
@@ -349,34 +351,27 @@ func (s *Service) WorkerBeginTool(ctx context.Context, req DelegationRequest, ca
 		s.pauseIfAuthorityError(ctx, req, err)
 		return ToolCallResult{}, err
 	}
-	if existing, err := s.loadToolCallTx(ctx, tx, req.WorkspaceID, req.RunID, callID); err == nil {
+	if existing, err := s.loadToolCall(ctx, tx, req.WorkspaceID, req.RunID, callID); err == nil {
+		var approvalKey int64
+		var decision, status, dispatchState string
 		if existing.Status == ToolStatusPending {
-			var approvalKey int64
-			approvalErr := s.queryRow(ctx, tx, `
-				SELECT id FROM ai_approvals
-				WHERE workspace_id = ? AND run_id = ? AND call_id = ?
+			err := s.queryRow(ctx, tx, `
+				SELECT id, decision, status, dispatch_state FROM ai_approvals
+				WHERE workspace_id = ? AND conversation_id = ? AND run_id = ? AND call_id = ?
 				ORDER BY id DESC LIMIT 1
-			`, req.WorkspaceID, req.RunID, callID).Scan(&approvalKey)
-			if approvalErr == nil {
-				approval, loadErr := loadApprovalRow(ctx, tx, s.bind, req.WorkspaceID, req.ConversationID, approvalKey)
-				if loadErr == nil && approval.Decision == ApprovalDecisionAuto {
-					switch {
-					case approval.Status == ApprovalStatusApproved && approval.DispatchState == DispatchStatePrepared:
-						if err := tx.Commit(); err != nil {
-							return ToolCallResult{}, err
-						}
-						return s.dispatchAutomaticApproval(ctx, req, approvalKey, verified, identity.AuditContext{})
-					case approval.Status == ApprovalStatusDispatching:
-						if err := tx.Commit(); err != nil {
-							return ToolCallResult{}, err
-						}
-						return ToolCallResult{CallID: callID, ToolName: existing.ToolName, Status: ToolStatusUnknown, Summary: "The action did not report a result; its outcome is unknown.", ErrorCode: "outcome_unknown"}, nil
-					}
-				}
+			`, req.WorkspaceID, req.ConversationID, req.RunID, callID).Scan(&approvalKey, &decision, &status, &dispatchState)
+			if err != nil && !errors.Is(err, sql.ErrNoRows) {
+				return ToolCallResult{}, err
 			}
 		}
 		if err := tx.Commit(); err != nil {
 			return ToolCallResult{}, err
+		}
+		if decision == ApprovalDecisionAuto {
+			if status == ApprovalStatusApproved && dispatchState == DispatchStatePrepared {
+				return s.dispatchAutomaticApproval(ctx, req, approvalKey, verified, identity.AuditContext{})
+			}
+			return automaticToolResult(existing), nil
 		}
 		return toolResultFromRow(existing), nil
 	} else if !errors.Is(err, ErrToolCallNotFound) {
@@ -591,7 +586,7 @@ func (s *Service) WorkerExecuteTool(ctx context.Context, req DelegationRequest, 
 		s.pauseIfAuthorityError(recordCtx, req, err)
 		return ToolCallResult{}, err
 	}
-	current, err := s.loadToolCallTx(recordCtx, outcomeTx, req.WorkspaceID, req.RunID, callID)
+	current, err := s.loadToolCall(recordCtx, outcomeTx, req.WorkspaceID, req.RunID, callID)
 	if err != nil {
 		return ToolCallResult{}, err
 	}
@@ -606,7 +601,7 @@ func (s *Service) WorkerExecuteTool(ctx context.Context, req DelegationRequest, 
 		return ToolCallResult{}, err
 	}
 	if !updated {
-		current, err = s.loadToolCallTx(recordCtx, outcomeTx, req.WorkspaceID, req.RunID, callID)
+		current, err = s.loadToolCall(recordCtx, outcomeTx, req.WorkspaceID, req.RunID, callID)
 		if err != nil {
 			return ToolCallResult{}, err
 		}
@@ -637,7 +632,7 @@ func (s *Service) prepareToolExecutionTx(ctx context.Context, tx *sql.Tx, req De
 	if _, _, err := s.verifyDelegationTx(ctx, tx, req, verified.principal.Role, now); err != nil {
 		return toolCallRow{}, workspacetools.Tool{}, nil, err
 	}
-	row, err := s.loadToolCallTx(ctx, tx, req.WorkspaceID, req.RunID, callID)
+	row, err := s.loadToolCall(ctx, tx, req.WorkspaceID, req.RunID, callID)
 	if err != nil {
 		return toolCallRow{}, workspacetools.Tool{}, nil, err
 	}

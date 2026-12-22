@@ -110,7 +110,7 @@ function LanguagePage() {
             <div ref={errorRef} tabIndex={-1} role="alert" className={alertVariants({ variant: 'destructive', className: 'mt-4 outline-none' })}><span>{error}</span></div>
           ) : null}
 
-          <form method="post" onSubmit={onSubmit} aria-busy={saving}>
+          <form onSubmit={onSubmit} aria-busy={saving}>
             <fieldset className="mt-4" aria-describedby={error ? 'language-error' : undefined}>
               <legend className="mb-1 font-medium">{labels.title}</legend>
               <RadioGroup name="locale" value={choice} onValueChange={(next) => setChoice((next ?? '') as AccountLocale)} className="flex flex-col gap-2">

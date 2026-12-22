@@ -110,25 +110,9 @@ func TestTransactionsTotalsPaginationBeyondCollectionLimit(t *testing.T) {
 	if err := currency.NewService(state.db, state.auth).SetCurrencies(context.Background(), state.actor, state.workspaceKey, configured); err != nil {
 		t.Fatal(err)
 	}
+	seedTransactionsTotalsPagination(t, state)
 	handler := managementRegistryHandler(t, state, config.MCP{}, WithTransactions(transactions.NewService(state.db, state.auth)))
 	owner := connectClient(t, handler, state.token.Secret, false)
-	create := func(tool string, args map[string]any) *mcp.CallToolResult {
-		result := callTool(t, owner, tool, args)
-		if result.IsError {
-			t.Fatalf("%s: %s", tool, contentText(result))
-		}
-		return result
-	}
-	for i := range 101 {
-		category := decodeOutput[transactionsCategoryOutput](t, create("transactions_category_create_v1", map[string]any{"workspaceId": state.workspaceID, "name": fmt.Sprintf("Category %03d", i)}))
-		create("transactions_create_v1", map[string]any{"workspaceId": state.workspaceID, "description": "Expense", "direction": "out", "amountMinor": 1, "currency": "USD", "paymentMethod": "cash", "categoryId": category.ID, "occurredOn": "2026-01-01"})
-		if i == 0 {
-			create("transactions_category_archive_v1", map[string]any{"workspaceId": state.workspaceID, "categoryId": category.ID})
-		}
-	}
-	for _, item := range configured[1:] {
-		create("transactions_create_v1", map[string]any{"workspaceId": state.workspaceID, "description": "Receipt", "direction": "in", "amountMinor": 1, "currency": item.Code, "paymentMethod": "card", "occurredOn": "2026-01-01"})
-	}
 	args := map[string]any{"workspaceId": state.workspaceID, "period": "custom", "start": "2026-01-01", "end": "2026-01-31", "limit": 100}
 	counts := map[transactionsTotalsKind]int{}
 	seen := map[string]bool{}
@@ -137,7 +121,7 @@ func TestTransactionsTotalsPaginationBeyondCollectionLimit(t *testing.T) {
 		if pages > 4 {
 			t.Fatal("pagination did not terminate")
 		}
-		page := decodeOutput[transactionsTotalsOutput](t, create("transactions_totals_v1", args))
+		page := decodeOutput[transactionsTotalsOutput](t, callTool(t, owner, "transactions_totals_v1", args))
 		if len(page.Items) == 0 || len(page.Items) > 100 {
 			t.Fatalf("invalid page size: %d", len(page.Items))
 		}
@@ -162,6 +146,40 @@ func TestTransactionsTotalsPaginationBeyondCollectionLimit(t *testing.T) {
 	}
 	if counts["currency"] != 102 || counts["method"] != 102 || counts["category"] != 101 || archived != 1 {
 		t.Fatalf("counts = %v, archived = %d", counts, archived)
+	}
+}
+
+func seedTransactionsTotalsPagination(t *testing.T, state *testState) {
+	t.Helper()
+	tx, err := state.db.BeginTx(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec(`INSERT INTO transactions_payment_methods (workspace_id, name, display_name) VALUES (?, 'cash', 'cash'), (?, 'card', 'card')`, state.workspaceKey, state.workspaceKey); err != nil {
+		t.Fatal(err)
+	}
+	for i := range 101 {
+		if _, err := tx.Exec(`INSERT INTO transactions_expense_categories (workspace_id, name, archived) VALUES (?, ?, ?)`, state.workspaceKey, fmt.Sprintf("Category %03d", i), i == 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := tx.Exec(`
+		INSERT INTO transactions_entries (workspace_id, direction, amount_minor, currency, payment_method, occurred_on, note, created_by, created_at, category_id, description)
+		SELECT workspace_id, 'out', 1, 'USD', 'cash', '2026-01-01', '', ?, '2026-01-01T00:00:00Z', id, 'Expense'
+		FROM transactions_expense_categories WHERE workspace_id = ?`,
+		state.actor.UserID, state.workspaceKey); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(`
+		INSERT INTO transactions_entries (workspace_id, direction, amount_minor, currency, payment_method, occurred_on, note, created_by, created_at, description)
+		SELECT workspace_id, 'in', 1, code, 'card', '2026-01-01', '', ?, '2026-01-01T00:00:00Z', 'Receipt'
+		FROM workspace_currencies WHERE workspace_id = ? AND code <> 'USD'`,
+		state.actor.UserID, state.workspaceKey); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
 	}
 }
 

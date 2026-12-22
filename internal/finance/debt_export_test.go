@@ -10,35 +10,18 @@ import (
 
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
-	"example.com/dynamis-code/apps-template/internal/platform/database"
 	"example.com/dynamis-code/apps-template/internal/platform/testdb"
 	"example.com/dynamis-code/apps-template/internal/portability"
 )
 
 func TestDebtExportSQLite(t *testing.T) {
-	ctx := context.Background()
-	db, err := database.Open(ctx, config.Database{Driver: config.SQLite, SQLitePath: ":memory:", MaxOpenConns: 1, MaxIdleConns: 1})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	if err := database.Migrate(ctx, db, config.SQLite); err != nil {
-		t.Fatal(err)
-	}
+	db := testdb.SQLite(t)
 	testDebtExport(t, db, config.SQLite)
 }
 func TestDebtExportPostgres(t *testing.T) { testDebtExport(t, testdb.Postgres(t), config.Postgres) }
 
 func TestLargePrincipalExportSQLite(t *testing.T) {
-	ctx := context.Background()
-	db, err := database.Open(ctx, config.Database{Driver: config.SQLite, SQLitePath: ":memory:", MaxOpenConns: 1, MaxIdleConns: 1})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	if err := database.Migrate(ctx, db, config.SQLite); err != nil {
-		t.Fatal(err)
-	}
+	db := testdb.SQLite(t)
 	testLargePrincipalExport(t, db, config.SQLite)
 }
 
@@ -108,7 +91,11 @@ func testDebtExport(t *testing.T, db *sql.DB, driver config.DatabaseDriver) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.RepayDebt(ctx, actor, owner.WorkspaceID, debt.ID, DebtRepaymentInput{MovementID: movement, Amount: "10.00", Locale: "en", OperationKey: "repayment-secret", ExpectedRevision: 1}); err != nil {
+	installment, err := s.SaveDebtInstallment(ctx, actor, owner.WorkspaceID, debt.ID, 0, DebtInstallmentInput{DueOn: "2024-02-01", Principal: "15.00", Locale: "en", OperationKey: "installment-secret", ExpectedRevision: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.RepayDebt(ctx, actor, owner.WorkspaceID, debt.ID, DebtRepaymentInput{MovementID: movement, Amount: "10.00", Locale: "en", OperationKey: "repayment-secret", ExpectedRevision: 2, Allocations: []DebtAllocationInput{{InstallmentID: installment.ID, Amount: "5.00"}}}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.CorrectDebtRepayment(ctx, actor, owner.WorkspaceID, PrincipalCorrection{AccountID: account.ID, MovementID: movement, EffectiveOn: "2024-01-03", Reason: "Correction evidence", OperationKey: "correction-secret", ExpectedBalanceMinor: "4000", ExpectedRevision: "2"}); err != nil {
@@ -120,12 +107,12 @@ func testDebtExport(t *testing.T, db *sql.DB, driver config.DatabaseDriver) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, expected := range []string{"Lender export", "Repayment evidence", "Correction evidence", "principalMovements", "debtRepaymentReversals"} {
+	for _, expected := range []string{"Lender export", "Repayment evidence", "Correction evidence", "principalMovements", "debtRepaymentReversals", "debtInstallments", "debtInstallmentChanges", "debtAllocationChanges", "debtInstallmentAllocations", `"amountMinor":"500"`} {
 		if !strings.Contains(string(document), expected) {
 			t.Fatalf("missing %q", expected)
 		}
 	}
-	for _, secret := range []string{"movement-secret", "debt-secret", "repayment-secret", "correction-secret"} {
+	for _, secret := range []string{"movement-secret", "debt-secret", "repayment-secret", "correction-secret", "installment-secret"} {
 		if strings.Contains(string(document), secret) {
 			t.Fatalf("export disclosed operation key %q", secret)
 		}

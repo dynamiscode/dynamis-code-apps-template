@@ -4,12 +4,12 @@ import { panelVariants } from '../../../../components/ui/panel'
 import { headingPageClass, pageStackClass } from '../../../../lib/table-classes'
 import { useEffect, useRef, useState } from 'react'
 import { useSelector } from '@tanstack/react-form'
-import { ComboboxField, PasswordField, CsrfHidden, useAppForm } from '../../../../lib/app-form'
+import { ComboboxField, PasswordField, useAppForm } from '../../../../lib/app-form'
 import { parseRouteId } from '../../../../lib/route-id'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { RoutePending, InvalidIdScreen } from '../../../../lib/route-boundaries'
 import { throwSignedOut, goToLogin } from '../../../../lib/auth-redirects'
-import { createLabels, withCommonLabels, formatTime, useLocale, useLabels } from '../../../../lib/locale'
+import { withCommonLabels, formatTime, useLocale, useLabels } from '../../../../lib/locale'
 import { useSuspenseQuery, useQueryClient } from '@tanstack/react-query'
 import {
   acceptOwnership,
@@ -117,8 +117,6 @@ const ownershipSearchSchema = z
 
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/ownership')({
-  // A static import of the native handler exposes server-only dependencies to the client bundle.
-  server: { handlers: { POST: async ({ request, params }) => (await import('../../../../server/ownership')).handleOwnershipForm(request, Number(params.workspaceId)) } },
   head: () => ({ meta: [{ title: 'Ownership and membership' }] }),
   validateSearch: ownershipSearchSchema,
   loader: async ({ params, context }) => {
@@ -414,13 +412,9 @@ function OwnershipContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
         <section className={panelVariants({ className: 'mt-4 min-w-0' })} aria-label={labels.propose}>
           <p>{labels.proposeExplanation.replace('{{.email}}', selectedMember.email)}</p>
           <form
-            method="post"
-            action={`/workspaces/${workspaceId}/settings/ownership`}
             className="mt-4 flex flex-col gap-4"
             onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}
           >
-            <CsrfHidden token={csrf} />
-            <input type="hidden" name="action" value="propose" />
             <form.AppForm>
             <div className="flex flex-col gap-1">
               <form.AppField name="memberId">
@@ -452,13 +446,9 @@ function OwnershipContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
             {labels.expires.replace('{{.time}}', formatTime(locale, pending.expiresAt))}
           </p>
           <form
-            method="post"
-            action={`/workspaces/${workspaceId}/settings/ownership`}
             className="mt-4 flex flex-col gap-4"
             onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}
           >
-            <CsrfHidden token={csrf} />
-            <input type="hidden" name="action" value="cancel" />
             <form.AppForm>
             {confirmField('confirm-cancel-transfer', labels.cancelConfirm)}
             <Button type="submit" variant="outline" className="min-h-11 self-start" disabled={busy !== null}>
@@ -476,13 +466,9 @@ function OwnershipContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
             {labels.expires.replace('{{.time}}', formatTime(locale, pending.expiresAt))}
           </p>
           <form
-            method="post"
-            action={`/workspaces/${workspaceId}/settings/ownership`}
             className="mt-4 flex flex-col gap-4"
             onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}
           >
-            <CsrfHidden token={csrf} />
-            <input type="hidden" name="action" value="accept" />
             <form.AppForm>
             {freshAuth('accept')}
             {confirmField('confirm-ownership-accept', labels.acceptConfirm)}
@@ -498,13 +484,9 @@ function OwnershipContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
         <section className={panelVariants({ className: 'mt-4 min-w-0' })} aria-label={labels.leave}>
           <p>{labels.leaveExplanation}</p>
           <form
-            method="post"
-            action={`/workspaces/${workspaceId}/settings/ownership`}
             className="mt-4 flex flex-col gap-4"
             onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}
           >
-            <CsrfHidden token={csrf} />
-            <input type="hidden" name="action" value="leave" />
             <form.AppForm>
             {confirmField('confirm-leave-workspace', labels.leaveConfirm)}
             <Button type="submit" variant="destructive" className="min-h-11 self-start" disabled={busy !== null}>

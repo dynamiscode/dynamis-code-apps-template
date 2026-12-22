@@ -27,8 +27,7 @@ actual layout, keyboard behavior, or user completion rate.
 Seed two similar engagements using disposable data. Starting from the normal
 entry point, find the correct item, open it, attempt an invalid update, recover,
 complete the task, and return. Capture actions and observed results plus desktop
-and narrow screenshots. Repeat the relevant role, keyboard, and no-JavaScript
-paths. If the feature or test environment lacks an action, record the blocker;
+and narrow screenshots. Repeat the relevant role, keyboard, and narrow-screen paths. If the feature or test environment lacks an action, record the blocker;
 do not claim it passed or invent behavior.
 
 For actual user research, give participants a realistic goal without naming

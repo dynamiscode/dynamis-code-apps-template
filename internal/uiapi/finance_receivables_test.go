@@ -64,7 +64,32 @@ func TestReceivableRESTMoneyAndCSRF(t *testing.T) {
 		t.Fatalf("precision: %d %s", response.Code, response.Body.String())
 	}
 	detail := path + "/" + result.ID
-	correction := `{"amount":"90071992547409.93","currency":"USD","issueOn":"2026-01-01","dueOn":"2026-01-02","reason":"Correction","revision":1,"operationKey":"rest-correction"}`
+	provider := detail + "/provider-collections"
+	identified := `{"amount":"1.00","currency":"USD","collectedOn":"2026-01-03","provider":"manual","providerReference":"bank-reference","operationKey":"provider-identify"}`
+	if response := send("POST", provider, identified, ""); response.Code != http.StatusForbidden {
+		t.Fatalf("provider collection missing CSRF: %d", response.Code)
+	}
+	if response := send("GET", provider, "", ""); response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"collections":[]`) {
+		t.Fatalf("provider collection history: %d %s", response.Code, response.Body.String())
+	}
+	collection := detail + "/collection"
+	schedule := `{"expectedOn":"2026-01-03","revision":0,"operationKey":"rest-schedule"}`
+	if response := send("POST", collection, schedule, ""); response.Code != http.StatusForbidden {
+		t.Fatalf("collection missing CSRF: %d", response.Code)
+	}
+	if response := send("POST", collection, strings.Replace(schedule, "2026-01-03", "2025-12-31", 1), session.CSRFSecret); response.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("collection invalid date: %d %s", response.Code, response.Body.String())
+	}
+	if response := send("POST", collection, schedule, session.CSRFSecret); response.Code != http.StatusOK {
+		t.Fatalf("schedule: %d %s", response.Code, response.Body.String())
+	}
+	if response := send("POST", collection, strings.Replace(schedule, "rest-schedule", "rest-stale", 1), session.CSRFSecret); response.Code != http.StatusConflict {
+		t.Fatalf("stale collection: %d %s", response.Code, response.Body.String())
+	}
+	if response := send("GET", collection, "", ""); response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"expectedOn":"2026-01-03"`) {
+		t.Fatalf("collection: %d %s", response.Code, response.Body.String())
+	}
+	correction := `{"amount":"90071992547409.93","currency":"USD","issueOn":"2026-01-01","dueOn":"2026-01-02","correctionOn":"2026-01-03","reason":"Correction","revision":1,"operationKey":"rest-correction"}`
 	for i := range 2 {
 		response := send("POST", detail, correction, session.CSRFSecret)
 		if response.Code != http.StatusOK {
@@ -86,6 +111,19 @@ func TestReceivableRESTMoneyAndCSRF(t *testing.T) {
 	if len(record.History) != 2 || (record.History[0].AmountMinor != "9007199254740993" && record.History[1].AmountMinor != "9007199254740993") {
 		t.Fatalf("history after correction retry: %s", response.Body.String())
 	}
+	if _, err := db.Exec(`UPDATE finance_receivable_revisions SET correction_on=NULL WHERE workspace_id=? AND receivable_id=? AND revision=2`, owner.WorkspaceID, result.ID); err != nil {
+		t.Fatal(err)
+	}
+	resolve := detail + "/revisions/2/resolve-date"
+	if response := send("POST", resolve, `{"correctionOn":"2026-01-03","reason":"Verified"}`, ""); response.Code != http.StatusForbidden {
+		t.Fatalf("resolution without CSRF: %d", response.Code)
+	}
+	if response := send("POST", resolve, `{"correctionOn":"2026-01-03","reason":"Verified"}`, session.CSRFSecret); response.Code != http.StatusOK {
+		t.Fatalf("resolution: %d %s", response.Code, response.Body.String())
+	}
+	if response := send("GET", detail, "", ""); !strings.Contains(response.Body.String(), `"correctionOn":"2026-01-03"`) {
+		t.Fatalf("resolved history: %d %s", response.Code, response.Body.String())
+	}
 }
 
 func TestReceivableCreateCapabilityRequiresRead(t *testing.T) {
@@ -101,5 +139,13 @@ func TestReceivableCreateCapabilityRequiresRead(t *testing.T) {
 	handler.ServeHTTP(response, request)
 	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"canCreate":false`) {
 		t.Fatalf("create-only capability: %d %s", response.Code, response.Body.String())
+	}
+	request = httptest.NewRequest("GET", fmt.Sprintf("%s/workspaces/%d/finance/receivables/1/collection", prefix, f.owner.WorkspaceID), nil)
+	request.Header.Set("Authorization", "Bearer service-secret")
+	request.AddCookie(&http.Cookie{Name: "session", Value: f.plain})
+	response = httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Code != http.StatusForbidden {
+		t.Fatalf("collection without read permission: %d %s", response.Code, response.Body.String())
 	}
 }

@@ -93,7 +93,7 @@ func TestPrivateNotificationStreamAuthDeliveryAndRevocation(t *testing.T) {
 	if response.StatusCode != http.StatusOK || !strings.HasPrefix(response.Header.Get("Content-Type"), "text/event-stream") {
 		t.Fatalf("stream response: %s %q", response.Status, response.Header.Get("Content-Type"))
 	}
-	notice, err := f.service.CreateNotification(ctx, identity.Principal{AuthMethod: "system"}, identity.NotificationInput{RecipientUserID: f.owner.UserID, NotificationType: "system", Title: "Live notice", Body: "Live body"}, identity.AuditContext{})
+	notice, err := f.service.CreateNotification(ctx, identity.Principal{AuthMethod: "system"}, identity.NotificationInput{RecipientUserID: f.session.UserID, NotificationType: "system", Title: "Live notice", Body: "Live body"}, identity.AuditContext{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -102,7 +102,7 @@ func TestPrivateNotificationStreamAuthDeliveryAndRevocation(t *testing.T) {
 	if !strings.Contains(event, notice.ID.String()) || !strings.Contains(event, "Live notice") {
 		t.Fatalf("notification event = %q", event)
 	}
-	if _, err := f.service.RevokeSession(ctx, f.owner.UserID, f.session.ID, identity.AuditContext{}); err != nil {
+	if _, err := f.service.RevokeSession(ctx, f.session.UserID, f.session.ID, identity.AuditContext{}); err != nil {
 		t.Fatal(err)
 	}
 	remaining, err := io.ReadAll(reader)

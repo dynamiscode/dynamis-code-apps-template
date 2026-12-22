@@ -49,8 +49,8 @@ func TestWorkspaceEmailUseCasesMaskSecretsAndPropose(t *testing.T) {
 	ctx := context.Background()
 	service, _, owner, _ := testService(t, nil)
 	registry, kernel := workspaceEmailKernel(t, service)
-	if len(registry.All()) != 2 {
-		t.Fatalf("registered use cases = %d, want 2", len(registry.All()))
+	if len(registry.All()) != 3 {
+		t.Fatalf("registered use cases = %d, want 3", len(registry.All()))
 	}
 	get, ok := registry.Get("workspace_email_get_v1")
 	if !ok || get.Risk != usecases.RiskRead || len(get.Permissions) != 1 || get.Permissions[0] != "workspace_email:read" || !get.Supports(usecases.SurfaceAssistant) {
@@ -59,6 +59,10 @@ func TestWorkspaceEmailUseCasesMaskSecretsAndPropose(t *testing.T) {
 	update, ok := registry.Get("workspace_email_update_v1")
 	if !ok || update.Risk != usecases.RiskWrite || update.Propose() == nil || update.EffectiveClassification().Category != usecases.ActionCategoryExternalDelivery || !update.Supports(usecases.SurfaceAssistant) {
 		t.Fatalf("update descriptor = %#v", update)
+	}
+	approvalDescriptor, ok := registry.Get("workspace_email_operational_approval_update_v1")
+	if !ok || approvalDescriptor.Risk != usecases.RiskWrite || approvalDescriptor.Propose() == nil || approvalDescriptor.EffectiveClassification().Category != usecases.ActionCategoryExternalDelivery || !approvalDescriptor.Supports(usecases.SurfaceAssistant) {
+		t.Fatalf("operational approval descriptor = %#v", approvalDescriptor)
 	}
 
 	initial, err := workspaceEmailExecute(t, kernel, owner, owner.WorkspaceID, "workspace_email_get_v1", map[string]any{})
@@ -72,6 +76,30 @@ func TestWorkspaceEmailUseCasesMaskSecretsAndPropose(t *testing.T) {
 	}
 	if view.Configured || view.PasswordSet || view.AccountTokenSet {
 		t.Fatalf("initial settings = %+v", view)
+	}
+	if view.OperationalApproval.Status != OperationalApprovalStatusNotConfigured || view.OperationalApproval.Effective ||
+		view.OperationalApproval.Reason != OperationalBasisReasonMissing || !view.OperationalApproval.CanManage {
+		t.Fatalf("initial operational approval = %+v", view.OperationalApproval)
+	}
+	approved, err := workspaceEmailExecute(t, kernel, owner, owner.WorkspaceID, "workspace_email_operational_approval_update_v1", map[string]any{
+		"action": "approve", "lawfulBasis": "Owner approved operational lawful basis", "expectedRevision": 0,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if approved.Reference == nil || approved.Reference.Type != "workspace_email" {
+		t.Fatalf("approval reference = %#v", approved.Reference)
+	}
+	var approvalEnvelope struct {
+		Data workspaceEmailSettingsView `json:"data"`
+	}
+	approvalEncoded, _ := json.Marshal(approved)
+	if err := json.Unmarshal(approvalEncoded, &approvalEnvelope); err != nil {
+		t.Fatal(err)
+	}
+	if !approvalEnvelope.Data.OperationalApproval.Effective || approvalEnvelope.Data.OperationalApproval.Revision != 1 ||
+		approvalEnvelope.Data.OperationalApproval.ApprovedByUserID == nil || *approvalEnvelope.Data.OperationalApproval.ApprovedByUserID != owner.UserID {
+		t.Fatalf("approved operational approval = %+v", approvalEnvelope.Data.OperationalApproval)
 	}
 
 	saved, err := workspaceEmailExecute(t, kernel, owner, owner.WorkspaceID, "workspace_email_update_v1", map[string]any{
@@ -117,14 +145,14 @@ func TestWorkspaceEmailUseCasesMaskSecretsAndPropose(t *testing.T) {
 		}
 	}
 	// The precondition fingerprint covers masked settings only (secret values
-	// are never hashed): provider|sender|name|host|port|username|passwordSet|tokenSet.
+	// are never hashed): provider|sender|name|host|port|username|passwordSet|tokenSet|webhookSecretSet.
 	var decodedProposal struct {
 		PreconditionHash string `json:"PreconditionHash"`
 	}
 	if err := json.Unmarshal(proposalJSON, &decodedProposal); err != nil {
 		t.Fatal(err)
 	}
-	sum := sha256.Sum256([]byte("smtp|mailer@alpha.example|Alpha|smtp.alpha.example|587|alpha|true|false"))
+	sum := sha256.Sum256([]byte("smtp|mailer@alpha.example|Alpha|smtp.alpha.example|587|alpha|true|false|false"))
 	if decodedProposal.PreconditionHash != hex.EncodeToString(sum[:]) {
 		t.Fatalf("precondition hash = %q, want masked-settings fingerprint %q", decodedProposal.PreconditionHash, hex.EncodeToString(sum[:]))
 	}
@@ -152,6 +180,8 @@ func TestWorkspaceEmailUseCaseErrorLegacyCodes(t *testing.T) {
 		{"resend check failed", ProviderResend, &LoginError{Reason: "bad key"}, http.StatusUnprocessableEntity, "email-check-failed", "Resend check failed. Check the API key, then save again. Nothing was saved.", nil},
 		{"postmark check failed", ProviderPostmark, &LoginError{Reason: "bad token"}, http.StatusUnprocessableEntity, "email-check-failed", "Postmark check failed. Check the server and account tokens, then save again. Nothing was saved.", nil},
 		{"invalid", ProviderSMTP, ErrInvalidInput, http.StatusUnprocessableEntity, "email-invalid", "The email settings are invalid.", nil},
+		{"operational invalid", ProviderSMTP, ErrOperationalApprovalInvalid, http.StatusUnprocessableEntity, "email-operational-invalid", "Enter the approved operational email lawful basis.", map[string]string{"lawfulBasis": "Enter the approved operational email lawful basis."}},
+		{"operational stale", ProviderSMTP, ErrOperationalApprovalConflict, http.StatusConflict, "email-operational-stale", "Operational email approval changed while you were saving. Review the current approval and try again.", nil},
 		{"stale", ProviderSMTP, ErrSettingsStale, http.StatusConflict, "email-settings-stale", "Email settings changed while you were saving. Review the current settings and try again.", nil},
 		{"secret key", ProviderSMTP, ErrSecretKey, http.StatusUnprocessableEntity, "email-secret-key", "Secret encryption is not configured. Set ENCRYPTION_KEY and restart the server.", nil},
 		{"unreadable", ProviderSMTP, ErrUnreadable, http.StatusUnprocessableEntity, "email-save-failed", "The email settings could not be saved.", nil},
@@ -186,7 +216,7 @@ func TestWorkspaceEmailUseCaseErrorLegacyCodes(t *testing.T) {
 			}
 		})
 	}
-	for _, err := range []error{ErrPasswordRequired, ErrAccountTokenRequired, ErrInvalidInput, &LoginError{Reason: "x"}} {
+	for _, err := range []error{ErrPasswordRequired, ErrAccountTokenRequired, ErrInvalidInput, ErrOperationalApprovalInvalid, &LoginError{Reason: "x"}} {
 		if !errors.Is(workspaceEmailUseCaseError(ProviderSMTP, err), usecases.ErrInvalidInput) {
 			t.Fatalf("error %v should wrap usecases.ErrInvalidInput", err)
 		}

@@ -6,9 +6,6 @@ import { useRouteQuery } from '../../lib/use-route-query'
 import { tableFeatures, useTable, type ColumnDef } from '@tanstack/react-table'
 import { useServerFn } from '@tanstack/react-start'
 import type { AccountSession } from '../../server/private-ui-types'
-import { getCookies } from '@tanstack/react-start/server'
-import { privateUIFetch, publicOrigin, csrfCookieName, sessionCookieName } from '../../server/private-ui'
-import { clearSessionCookies } from '../../server/session'
 import { Button } from '../../components/ui/button'
 import { FocusAlert } from '../../lib/focus-alert'
 import { Badge } from '../../components/ui/badge'
@@ -45,34 +42,13 @@ const LABELS = createLabels({
 // TABLE-25 pilot (UNBLOCK-R13, user-directed): sessions render as a plain
 // table. Core-only — no sort/filter/selection features registered: no
 // sort or bulk-revoke requirement exists for this list, sessions are few
-// and loader-ordered, and interactive sort headers would add JS-only state
-// with no no-JS equivalent. Table only owns row/cell rendering.
+// and loader-ordered, and interactive sort headers would add unnecessary
+// state. Table only owns row/cell rendering.
 const sessionsTableFeatures = tableFeatures({})
 type SessionsTableFeatures = typeof sessionsTableFeatures
 
 
 export const Route = createFileRoute('/account/sessions')({
-  server: { handlers: { POST: async ({ request }) => {
-    const cookies = getCookies()
-    if (!publicOrigin || request.headers.get('origin') !== publicOrigin) return new Response('Request not permitted', { status: 403 })
-    const form = await request.formData()
-    const csrf = String(form.get('csrf') ?? '')
-    if (!csrf || csrf !== cookies[csrfCookieName]) return new Response('Invalid CSRF token', { status: 403 })
-    const session = await privateUIFetch({ path: '/_internal/ui/v1/session', method: 'GET', session: cookies[sessionCookieName] })
-    if (session.status === 401) {
-      clearSessionCookies()
-      return new Response(null, { status: 303, headers: { Location: '/login', 'Cache-Control': 'private, no-store' } })
-    }
-    if (!session.ok) return new Response('Unable to sign out. Please try again.', { status: 503, headers: { 'Cache-Control': 'private, no-store' } })
-    const current = await session.json()
-    const response = await privateUIFetch({
-      path: `/_internal/ui/v1/account/sessions/${encodeURIComponent(current.sessionId)}/revoke`,
-      method: 'POST', session: cookies[sessionCookieName], csrf, origin: request.headers.get('origin') ?? undefined,
-    })
-    if (!response.ok && response.status !== 401) return new Response('Unable to sign out. Please try again.', { status: 503, headers: { 'Cache-Control': 'private, no-store' } })
-    clearSessionCookies()
-    return new Response(null, { status: 303, headers: { Location: '/login', 'Cache-Control': 'private, no-store' } })
-  } } },
   head: () => ({ meta: [{ title: 'Sessions' }] }),
   pendingComponent: RoutePending,
   errorComponent: TableRouteError,
@@ -100,9 +76,8 @@ function SessionsPage() {
   const csrf = data.csrf ?? ''
   const now = Date.now()
 
-  // QUERY-21: JS-enhancement mutation over the server fn (useServerFn).
-  // Button stays type=button exactly as before; no native form exists on
-  // this route, so no-JS path is unchanged. Busy derives from mutation.
+  // QUERY-21: mutation over the server fn (useServerFn). Busy derives from
+  // mutation state.
   const revokeFn = useServerFn(revokeSession)
   const revokeMutation = useMutation({
     mutationFn: (session: AccountSession) => revokeFn({ data: { sessionId: session.id, csrf } }),

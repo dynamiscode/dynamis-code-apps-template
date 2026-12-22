@@ -1,19 +1,13 @@
 import { Alert } from '../../../../../components/ui/alert'
-import { ComboboxField, busyFormOptions, CsrfHidden, showProblem, submitMutation, useAppForm, FIELD_CLASS } from '../../../../../lib/app-form'
+import { ComboboxField, busyFormOptions, showProblem, submitMutation, useAppForm, FIELD_CLASS } from '../../../../../lib/app-form'
 import { parseRouteId } from '../../../../../lib/route-id'
 import { useSelector } from '@tanstack/react-form'
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { RoutePending, InvalidIdScreen } from '../../../../../lib/route-boundaries'
-import { createLabels, withCommonLabels, useLabels } from '../../../../../lib/locale'
+import { withCommonLabels, useLabels } from '../../../../../lib/locale'
 import { useSuspenseQuery } from '@tanstack/react-query'
-import {
-  clearIntakeEmailAuthority,
-  intakeEmailAuthorityOptions,
-  retryIntakeEmailDeliveries,
-  saveIntakeEmailAuthority,
-  type IntakeEmailAuthorityView,
-} from '../../../../../server/intake-email-authority'
+import { clearIntakeEmailAuthority, intakeEmailAuthorityOptions, retryIntakeEmailDeliveries, saveIntakeEmailAuthority } from '../../../../../server/intake-email-authority'
 import {headingPageClass, headingSectionClass, textLinkClass, MUTED_TEXT, pageStackClass} from '../../../../../lib/table-classes'
 import { PageHeader } from '../../../../../components/PageHeader'
 import { panelVariants } from '../../../../../components/ui/panel'
@@ -266,8 +260,7 @@ function IntakeEmailAuthorityContent({ routeWorkspaceId }: { routeWorkspaceId: n
             {retryError ? (
               <Alert variant="destructive" ref={retryErrorRef} tabIndex={-1} role="alert" className="mt-4 outline-none"><span>{retryError}</span></Alert>
             ) : null}
-            <form method="post" onSubmit={(event) => { event.preventDefault(); void retryForm.handleSubmit() }} aria-busy={retrying} className="mt-4"><retryForm.AppForm>
-              <CsrfHidden token={csrfToken} />
+            <form onSubmit={(event) => { event.preventDefault(); void retryForm.handleSubmit() }} aria-busy={retrying} className="mt-4"><retryForm.AppForm>
               <retryForm.SubmitButton disabled={busy} className="min-h-11 w-full sm:w-auto" pendingChildren={labels.retrying}>{labels.retry}</retryForm.SubmitButton>
             </retryForm.AppForm></form>
           </div>
@@ -288,8 +281,7 @@ function IntakeEmailAuthorityContent({ routeWorkspaceId }: { routeWorkspaceId: n
           {context.tokens.length === 0 ? (
             <p className="mt-4 text-sm text-muted-foreground">{labels.empty}</p>
           ) : (
-            <form method="post" onSubmit={(event) => { event.preventDefault(); void saveForm.handleSubmit() }} aria-busy={saving}><saveForm.AppForm>
-              <CsrfHidden token={csrfToken} />
+            <form onSubmit={(event) => { event.preventDefault(); void saveForm.handleSubmit() }} aria-busy={saving}><saveForm.AppForm>
               <saveForm.AppField name="tokenId">
                 {(field) => (
                   <ComboboxField id="authority-token" name="token_id" required label={labels.token} error={saveError} errorClassName="mt-1 text-sm" disabled={busy} aria-describedby="intake-email-scopes-help" className={FIELD_CLASS} items={[{ value: '', label: labels.choose }, ...context.tokens.map((token) => (
@@ -304,8 +296,7 @@ function IntakeEmailAuthorityContent({ routeWorkspaceId }: { routeWorkspaceId: n
             </saveForm.AppForm></form>
           )}
 
-          <form method="post" onSubmit={(event) => { event.preventDefault(); void clearForm.handleSubmit() }} aria-busy={clearing} className="mt-6"><clearForm.AppForm>
-            <CsrfHidden token={csrfToken} />
+          <form onSubmit={(event) => { event.preventDefault(); void clearForm.handleSubmit() }} aria-busy={clearing} className="mt-6"><clearForm.AppForm>
             <clearForm.SubmitButton disabled={busy || !context.currentTokenId} variant="outline" className="min-h-11 w-full sm:w-auto">{labels.clear}</clearForm.SubmitButton>
           </clearForm.AppForm></form>
         </div>

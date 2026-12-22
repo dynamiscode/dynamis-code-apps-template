@@ -19,6 +19,7 @@ type RunRef struct {
 }
 
 type ConversationContext struct {
+	Provider      string
 	Model         string
 	Messages      []provider.Message
 	Mode          string

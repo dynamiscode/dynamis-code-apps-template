@@ -13,8 +13,6 @@ const failedMessage =
 
 
 export const Route = createFileRoute('/managed-invitations/verify/$token')({
-  // Keep the private API adapter out of the client bundle.
-  server: { handlers: { POST: async ({ request, params }) => (await import('../../../server/native-invitation-proof')).handleNativeInvitationProof(request, params.token, true) } },
   // QUERY-17: critical page data, awaited via queryClient.query; a failed
   // load propagates to the error boundary as before.
   loader: ({ params, context }) => context.queryClient.query(managedInvitationProofOptions(params.token)),
@@ -40,7 +38,6 @@ function ManagedInvitationProofPage() {
       title="Create account"
       unavailableMessage={unavailableMessage}
       failedMessage={failedMessage}
-      formAction={`/managed-invitations/verify/${encodeURIComponent(token)}`}
       complete={async (completeToken, password) => {
         const result = await completeManagedInvitationProof({ data: { token: completeToken, password } })
         return result.outcome === 'created'

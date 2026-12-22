@@ -1,0 +1,157 @@
+import { createFileRoute } from '@tanstack/react-router'
+import { z } from 'zod'
+import { loadObligations } from '../../../../server/finance-obligations'
+import { throwSignedOut } from '../../../../lib/auth-redirects'
+import { useLocale } from '../../../../lib/locale'
+import { buttonVariants } from '../../../../components/ui/button'
+
+const searchSchema = z.object({ cutoff: z.string().optional().catch(undefined) })
+
+function formatExactMinor(amount: string, decimals: number, locale: string) {
+  const negative = amount.startsWith('-')
+  const digits = (negative ? amount.slice(1) : amount).padStart(decimals + 1, '0')
+  const whole = decimals ? digits.slice(0, -decimals) : digits
+  const fraction = decimals ? `${locale === 'es' ? ',' : '.'}${digits.slice(-decimals)}` : ''
+  return `${negative ? '-' : ''}${whole}${fraction}`
+}
+
+export const Route = createFileRoute('/workspaces/$workspaceId/finance/obligations')({
+  validateSearch: searchSchema,
+  loaderDeps: ({ search }) => ({ cutoff: search.cutoff ?? '' }),
+  staleTime: 0,
+  loader: async ({ params, deps }) => {
+    const workspaceId = Number(params.workspaceId)
+    if (!Number.isSafeInteger(workspaceId) || workspaceId < 1) return { status: 'denied' as const }
+    const result = await loadObligations({ data: { workspaceId, cutoff: deps.cutoff } })
+    if (result.status === 'signed-out') throwSignedOut({ returnTo: `/workspaces/${encodeURIComponent(params.workspaceId)}/finance/obligations?${new URLSearchParams({ cutoff: deps.cutoff })}` })
+    return result
+  },
+  component: ObligationsPage,
+})
+
+function ObligationsPage() {
+  const result = Route.useLoaderData()
+  const { workspaceId } = Route.useParams()
+  const search = Route.useSearch()
+  const locale = useLocale()
+  const t = (en: string, es: string) => locale === 'es' ? es : en
+  const base = `/workspaces/${encodeURIComponent(workspaceId)}/finance`
+  const date = result.status === 'ok' ? result.data.cutoff : search.cutoff ?? ''
+  const failureMessage = result.status === 'invalid' ? t('Enter a valid cutoff date.', 'Introduce una fecha de corte válida.')
+    : result.status === 'denied' ? t('Access limited. Obligations are unavailable because complete access to their source records cannot be confirmed.', 'Acceso limitado. Las obligaciones no están disponibles porque no se puede confirmar el acceso completo a sus registros de origen.')
+    : result.status === 'unresolved' ? t('Historical obligations require reconciliation or missing correction dates to be resolved by an authorized user.', 'Las obligaciones históricas requieren conciliación o que una persona autorizada resuelva las fechas de corrección faltantes.')
+    : result.status === 'unavailable' ? t('Obligations are unavailable. Try again.', 'Las obligaciones no están disponibles. Inténtalo de nuevo.') : ''
+  const data = result.status === 'ok' && result.data.status === 'available' ? result.data : null
+  const context = data ? new URLSearchParams({ obligationsCutoff: data.cutoff }).toString() : ''
+  const sourceLink = (section: 'payables' | 'cards' | 'debts', id: string, anchor: string) => `${base}/${section}/${encodeURIComponent(id)}?${context}#${anchor}`
+  const laterKind = (kind: string) => kind === 'card_purchase' ? t('Card purchase', 'Compra con tarjeta') : kind === 'credit' ? t('Credit', 'Crédito') : kind === 'card_payment' ? t('Card payment', 'Pago de tarjeta') : kind === 'principal_repayment' ? t('Principal repayment', 'Pago del principal') : t('Payment', 'Pago')
+  const upcomingKind = (kind: string) => kind === 'supplier_bill' ? t('Supplier bill', 'Factura del proveedor') : kind === 'card_statement' ? t('Card minimum payment', 'Pago mínimo de tarjeta') : t('Loan installment', 'Cuota préstamo')
+  const totals = new Map<string, { currency: string; decimals: number; bills: bigint; cards: bigint; loans: bigint }>()
+  if (data) {
+    const add = (groups: { currency: string; decimals: number; amountMinor: string }[], key: 'bills' | 'cards' | 'loans') => {
+      for (const group of groups) {
+        const current = totals.get(group.currency) ?? { currency: group.currency, decimals: group.decimals, bills: 0n, cards: 0n, loans: 0n }
+        current[key] += BigInt(group.amountMinor)
+        totals.set(group.currency, current)
+      }
+    }
+    add(data.supplierBills, 'bills')
+    add(data.cardDebt, 'cards')
+    add(data.loans, 'loans')
+  }
+  const totalRows = [...totals.values()].sort((a, b) => a.currency.localeCompare(b.currency))
+  const empty = data !== null && data.supplierBills.length === 0 && data.cardDebt.length === 0 && data.loans.length === 0 && data.upcoming.length === 0
+  const laterPayments = (group: { currency: string; decimals: number }, payments: { effectiveOn: string; amountMinor: string; kind: string }[]) => payments.map((payment, index) => <p key={`${payment.kind}-${payment.effectiveOn}-${index}`}>{t('Later', 'Posterior')} {laterKind(payment.kind).toLowerCase()} · {payment.effectiveOn} · {formatExactMinor(payment.amountMinor, group.decimals, locale)} {group.currency}</p>)
+  return <div className="space-y-6">
+    <h1 className="text-2xl font-bold">{t('Obligations at cutoff', 'Obligaciones a la fecha de corte')}</h1>
+    <p>{t('Outstanding supplier bills, card debt and loans at an inclusive workspace-local cutoff. Later payments are labeled and do not change the historical amount. This report does not verify bank settlement.', 'Facturas de proveedores pendientes, deuda de tarjetas y préstamos a una fecha de corte local e inclusiva. Los pagos posteriores se etiquetan y no cambian el importe histórico. Este informe no verifica la liquidación bancaria.')}</p>
+    <form method="get" className="flex flex-wrap items-end gap-3">
+      <label>{t('Cutoff date', 'Fecha de corte')} <input type="date" name="cutoff" defaultValue={date} required aria-describedby={result.status === 'invalid' ? 'obligations-error' : undefined}/></label>
+      <button className={buttonVariants()} type="submit">{t('Show obligations', 'Mostrar obligaciones')}</button>
+    </form>
+    {failureMessage && <p id="obligations-error" role="alert">{failureMessage}</p>}
+    {result.status === 'ok' && result.data.status !== 'available' && <p role="alert">{result.data.status === 'restricted' ? t('Access limited. Obligations and upcoming amounts are hidden because complete access to every source record cannot be confirmed.', 'Acceso limitado. Las obligaciones y los importes próximos están ocultos porque no se puede confirmar el acceso completo a cada registro de origen.') : t('Historical obligations require reconciliation or missing correction dates to be resolved by an authorized user.', 'Las obligaciones históricas requieren conciliación o que una persona autorizada resuelva las fechas de corrección faltantes.')}</p>}
+    {data && <>
+      <p>{t('Cutoff', 'Fecha de corte')}: {data.cutoff}. {t('Upcoming window', 'Ventana próxima')}: {data.cutoff} – {data.upcomingThrough} ({t('inclusive, workspace-local dates', 'fechas locales del espacio, inclusivas')}). {t('Results may be stale after later entries or corrections; refresh to update.', 'Los resultados pueden quedar desactualizados tras registros o correcciones posteriores; actualiza para verlos.')}</p>
+      {empty && <p role="status">{t('No outstanding obligations or upcoming amounts for this cutoff.', 'No hay obligaciones pendientes ni importes próximos para esta fecha de corte.')}</p>}
+      {totalRows.length > 0 && <section className="space-y-3">
+        <h2 className="text-xl font-semibold">{t('Debt at cutoff by currency', 'Deuda a la fecha de corte por moneda')}</h2>
+        <p>{t('Currencies are never combined or converted.', 'Las monedas nunca se combinan ni convierten.')}</p>
+        <div className="overflow-x-auto"><table className="w-full text-left">
+          <thead><tr><th scope="col">{t('Currency', 'Moneda')}</th><th scope="col">{t('Supplier bills', 'Facturas de proveedores')}</th><th scope="col">{t('Card debt', 'Deuda de tarjetas')}</th><th scope="col">{t('Loans', 'Préstamos')}</th><th scope="col">{t('Total', 'Total')}</th></tr></thead>
+          <tbody>{totalRows.map(row => <tr key={row.currency}><th scope="row">{row.currency}</th><td>{formatExactMinor(row.bills.toString(), row.decimals, locale)} {row.currency}</td><td>{formatExactMinor(row.cards.toString(), row.decimals, locale)} {row.currency}</td><td>{formatExactMinor(row.loans.toString(), row.decimals, locale)} {row.currency}</td><td>{formatExactMinor((row.bills + row.cards + row.loans).toString(), row.decimals, locale)} {row.currency}</td></tr>)}</tbody>
+        </table></div>
+      </section>}
+      <section className="space-y-3">
+        <h2 className="text-xl font-semibold">{t('Supplier bills', 'Facturas de proveedores')}</h2>
+        {data.supplierBills.length === 0 ? <p>{t('No outstanding supplier bills at this cutoff.', 'No hay facturas de proveedores pendientes en esta fecha de corte.')}</p> : data.supplierBills.map(group => <section key={group.currency} className="space-y-2">
+          <h3 className="font-semibold">{group.currency}</h3>
+          <p>{t('Total', 'Total')}: {formatExactMinor(group.amountMinor, group.decimals, locale)} {group.currency}</p>
+          <div className="overflow-x-auto"><table className="w-full text-left">
+            <thead><tr><th scope="col">{t('Source record', 'Registro de origen')}</th><th scope="col">{t('Effective date', 'Fecha efectiva')}</th><th scope="col">{t('Due date', 'Vencimiento')}</th><th scope="col">{t('Amount', 'Importe')}</th><th scope="col">{t('Status', 'Estado')}</th></tr></thead>
+            <tbody>{group.items.map(item => <tr key={item.id}>
+              <td><a href={sourceLink('payables', item.id, 'record-payment')}>{item.supplierName}{item.documentNumber ? ` · ${item.documentNumber}` : ''}</a></td>
+              <td>{item.effectiveOn}</td><td>{item.dueOn}</td>
+              <td>{formatExactMinor(item.amountMinor, group.decimals, locale)} {group.currency}</td>
+              <td><p>{item.settledAfterCutoff ? `${t('Settled after cutoff', 'Saldada después de la fecha de corte')}${item.settledOn ? ` · ${item.settledOn}` : ''}` : item.status === 'overdue' ? t('Overdue', 'Vencida') : t('Outstanding', 'Pendiente')}</p>{laterPayments(group, item.laterPayments)}</td>
+            </tr>)}</tbody>
+          </table></div>
+        </section>)}
+      </section>
+      <section className="space-y-3">
+        <h2 className="text-xl font-semibold">{t('Card debt', 'Deuda de tarjetas')}</h2>
+        {data.cardDebt.length === 0 ? <p>{t('No card debt at this cutoff.', 'No hay deuda de tarjetas en esta fecha de corte.')}</p> : data.cardDebt.map(group => <section key={group.currency} className="space-y-2">
+          <h3 className="font-semibold">{group.currency}</h3>
+          <p>{t('Total', 'Total')}: {formatExactMinor(group.amountMinor, group.decimals, locale)} {group.currency}</p>
+          <div className="overflow-x-auto"><table className="w-full text-left">
+            <thead><tr><th scope="col">{t('Source record', 'Registro de origen')}</th><th scope="col">{t('Effective date', 'Fecha efectiva')}</th><th scope="col">{t('Amount', 'Importe')}</th><th scope="col">{t('Status', 'Estado')}</th></tr></thead>
+            <tbody>{group.items.map(item => <tr key={item.id}>
+              <td><a href={sourceLink('cards', item.id, 'record-card-payment')}>{item.name}</a></td>
+              <td>{item.effectiveOn}</td>
+              <td>{formatExactMinor(item.amountMinor, group.decimals, locale)} {group.currency}</td>
+              <td><p>{t('Outstanding', 'Pendiente')}</p>{laterPayments(group, item.laterPayments)}</td>
+            </tr>)}</tbody>
+          </table></div>
+        </section>)}
+      </section>
+      <section className="space-y-3">
+        <h2 className="text-xl font-semibold">{t('Loans', 'Préstamos')}</h2>
+        {data.loans.length === 0 ? <p>{t('No loans at this cutoff.', 'No hay préstamos en esta fecha de corte.')}</p> : data.loans.map(group => <section key={group.currency} className="space-y-2">
+          <h3 className="font-semibold">{group.currency}</h3>
+          <p>{t('Total', 'Total')}: {formatExactMinor(group.amountMinor, group.decimals, locale)} {group.currency}</p>
+          <div className="overflow-x-auto"><table className="w-full text-left">
+            <thead><tr><th scope="col">{t('Source record', 'Registro de origen')}</th><th scope="col">{t('Effective date', 'Fecha efectiva')}</th><th scope="col">{t('Principal outstanding', 'Principal pendiente')}</th><th scope="col">{t('Status', 'Estado')}</th></tr></thead>
+            <tbody>{group.items.map(item => <tr key={item.id}>
+              <td><a href={sourceLink('debts', item.id, 'record-principal-repayment')}>{item.counterparty}</a></td>
+              <td>{item.effectiveOn}</td>
+              <td>{formatExactMinor(item.amountMinor, group.decimals, locale)} {group.currency}</td>
+              <td><p>{t('Outstanding', 'Pendiente')}</p>{laterPayments(group, item.laterPayments)}</td>
+            </tr>)}</tbody>
+          </table></div>
+        </section>)}
+      </section>
+      <section className="space-y-3">
+        <h2 className="text-xl font-semibold">{t('Upcoming amounts due', 'Importes próximos a vencer')}</h2>
+        <p>{t('Due from', 'Vencen desde')} {data.cutoff} {t('through', 'hasta')} {data.upcomingThrough} ({t('inclusive', 'inclusivo')}). {t('Scheduled payments are shown separately from full principal.', 'Los pagos previstos se muestran por separado del principal total.')}</p>
+        {data.upcoming.length === 0 ? <p>{t('No amounts due in this window.', 'No hay importes pendientes en esta ventana.')}</p> : data.upcoming.map(group => <section key={group.currency} className="space-y-2">
+          <h3 className="font-semibold">{group.currency}</h3>
+          <div className="overflow-x-auto"><table className="w-full text-left">
+            <thead><tr><th scope="col">{t('Due date', 'Vencimiento')}</th><th scope="col">{t('Source record', 'Registro de origen')}</th><th scope="col">{t('Kind', 'Tipo')}</th><th scope="col">{t('Scheduled amount', 'Importe previsto')}</th><th scope="col">{t('Full principal', 'Principal total')}</th></tr></thead>
+            <tbody>{group.items.map(item => {
+              const section = item.kind === 'supplier_bill' ? 'payables' : item.kind === 'card_statement' ? 'cards' : 'debts'
+              const anchor = section === 'payables' ? 'record-payment' : section === 'cards' ? 'record-card-payment' : 'record-principal-repayment'
+              return <tr key={`${item.kind}-${item.sourceId}-${item.installmentId ?? ''}-${item.dueOn}`}>
+                <td>{item.dueOn}</td>
+                <td><a href={sourceLink(section, item.sourceId, anchor)}>{item.name}{item.documentNumber ? ` · ${item.documentNumber}` : ''}{item.reference ? ` · ${item.reference}` : ''}{item.installmentId ? ` · ${t('Installment', 'Cuota')} ${item.installmentId}` : ''}</a></td>
+                <td>{upcomingKind(item.kind)}</td>
+                <td>{formatExactMinor(item.scheduledMinor, group.decimals, locale)} {group.currency}</td>
+                <td>{formatExactMinor(item.principalMinor, group.decimals, locale)} {group.currency}</td>
+              </tr>
+            })}</tbody>
+            <tfoot><tr><th scope="row" colSpan={3}>{t('Total scheduled', 'Total previsto')}</th><td>{formatExactMinor(group.scheduledMinor, group.decimals, locale)} {group.currency}</td><td></td></tr></tfoot>
+          </table></div>
+        </section>)}
+      </section>
+    </>}
+  </div>
+}

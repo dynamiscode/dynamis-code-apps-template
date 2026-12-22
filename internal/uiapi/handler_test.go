@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -19,7 +18,7 @@ import (
 	"example.com/dynamis-code/apps-template/internal/i18n"
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
-	"example.com/dynamis-code/apps-template/internal/platform/database"
+	"example.com/dynamis-code/apps-template/internal/platform/testdb"
 )
 
 func TestServiceCredentialRequiredAndResponsesArePrivate(t *testing.T) {
@@ -130,28 +129,10 @@ func TestLocaleMutationRequiresLiveSessionAndCSRF(t *testing.T) {
 	}
 }
 func TestLocaleAutomaticClearsExplicitAndInvalidRejected(t *testing.T) {
-	service, _ := testIdentity(t)
+	f := newAccountFixture(t)
 	ctx := context.Background()
-	owner, err := service.BootstrapFirstOwner(ctx, identity.BootstrapInput{
-		Email: "owner@example.com", Password: "owner-long-password", WorkspaceName: "Workspace",
-	}, identity.AuditContext{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	session, err := service.CreateSession(ctx, owner.UserID, "local", "", time.Hour, identity.AuditContext{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	handler := New(service, "service-secret", "https://app.example")
 	patch := func(body string) *httptest.ResponseRecorder {
-		request := httptest.NewRequest(http.MethodPatch, prefix+"/account/locale", strings.NewReader(body))
-		request.Header.Set("Authorization", "Bearer service-secret")
-		request.Header.Set("Origin", "https://app.example")
-		request.Header.Set("X-CSRF-Token", session.CSRFSecret)
-		request.AddCookie(&http.Cookie{Name: "session", Value: session.Secret})
-		response := httptest.NewRecorder()
-		handler.ServeHTTP(response, request)
-		return response
+		return f.request(http.MethodPatch, "/account/locale", body, f.session.CSRFSecret, true)
 	}
 	if response := patch(`{"locale":"es"}`); response.Code != http.StatusNoContent {
 		t.Fatalf("set es status = %d, want 204", response.Code)
@@ -160,13 +141,13 @@ func TestLocaleAutomaticClearsExplicitAndInvalidRejected(t *testing.T) {
 	if response.Code != http.StatusBadRequest || !strings.Contains(response.Body.String(), "invalid-locale") {
 		t.Fatalf("invalid locale status = %d body = %s, want 400 invalid-locale", response.Code, response.Body.String())
 	}
-	if locale, _ := service.GetUserLocale(ctx, owner.UserID); locale != "es" {
+	if locale, _ := f.service.GetUserLocale(ctx, f.session.UserID); locale != "es" {
 		t.Fatalf("locale after rejected value = %q, want unchanged es", locale)
 	}
 	if response := patch(`{"locale":""}`); response.Code != http.StatusNoContent {
 		t.Fatalf("automatic status = %d, want 204", response.Code)
 	}
-	if locale, _ := service.GetUserLocale(ctx, owner.UserID); locale != "" {
+	if locale, _ := f.service.GetUserLocale(ctx, f.session.UserID); locale != "" {
 		t.Fatalf("locale after automatic = %q, want cleared", locale)
 	}
 }
@@ -387,14 +368,7 @@ func TestSignInContextReportsSetupProvidersAndSafeReturn(t *testing.T) {
 // the result is a short-lived challenge handoff for the MFA page instead.
 func TestSignInHandsMFAEnrolledUserToChallenge(t *testing.T) {
 	ctx := context.Background()
-	db, err := database.Open(ctx, config.Database{Driver: config.SQLite, SQLitePath: filepath.Join(t.TempDir(), "uiapi-mfa.db"), MaxOpenConns: 1, MaxIdleConns: 1})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = db.Close() })
-	if err := database.Migrate(ctx, db, config.SQLite); err != nil {
-		t.Fatal(err)
-	}
+	db := testdb.SQLite(t)
 	service, err := identity.NewServiceWithMFA(db, config.SQLite, identity.MFAConfig{
 		Enabled: true, EncryptionKey: []byte("01234567890123456789012345678901"),
 		RelyingPartyID: "localhost", Origins: []string{"http://localhost:8080"}, DisplayName: "Dynamis Code",
@@ -461,15 +435,7 @@ func totpCode(secret string, now time.Time) string {
 
 func testIdentity(t *testing.T) (*identity.Service, *sql.DB) {
 	t.Helper()
-	ctx := context.Background()
-	db, err := database.Open(ctx, config.Database{Driver: config.SQLite, SQLitePath: filepath.Join(t.TempDir(), "uiapi.db"), MaxOpenConns: 1, MaxIdleConns: 1})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = db.Close() })
-	if err := database.Migrate(ctx, db, config.SQLite); err != nil {
-		t.Fatal(err)
-	}
+	db := testdb.SQLite(t)
 	service, err := identity.NewService(db, config.SQLite)
 	if err != nil {
 		t.Fatal(err)

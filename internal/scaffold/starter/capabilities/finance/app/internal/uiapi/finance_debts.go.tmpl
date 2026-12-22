@@ -19,6 +19,9 @@ type debtService interface {
 	RepayDebt(context.Context, identity.Principal, identity.WorkspaceID, int64, finance.DebtRepaymentInput) (finance.Debt, error)
 	PreviewDebtRepayment(context.Context, identity.Principal, identity.WorkspaceID, int64, finance.DebtRepaymentInput) (finance.DebtRepaymentPreview, error)
 	RecordPrincipal(context.Context, identity.Principal, identity.WorkspaceID, finance.PrincipalInput) (finance.MovementID, error)
+	ListDebtInstallments(context.Context, identity.Principal, identity.WorkspaceID, int64) ([]finance.DebtInstallment, error)
+	SaveDebtInstallment(context.Context, identity.Principal, identity.WorkspaceID, int64, int64, finance.DebtInstallmentInput) (finance.DebtInstallment, error)
+	CorrectDebtAllocations(context.Context, identity.Principal, identity.WorkspaceID, int64, int64, finance.DebtAllocationCorrectionInput) (finance.Debt, error)
 }
 
 func WithDebts(s debtService) Option { return func(h *Handler) { h.debts = s } }
@@ -169,6 +172,11 @@ func (h *Handler) debtDetail(w http.ResponseWriter, r *http.Request) {
 		h.debtError(w, r, err)
 		return
 	}
+	installments, err := h.debts.ListDebtInstallments(r.Context(), actor, workspace, id)
+	if err != nil {
+		h.debtError(w, r, err)
+		return
+	}
 	_, ce := h.identity.Authorize(r.Context(), session.UserID, workspace, "finance_accounts:create")
 	movements := []principalMovementView{}
 	locale := txnLocale(h, r, session, workspace)
@@ -180,32 +188,51 @@ func (h *Handler) debtDetail(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	type payment struct {
-		ID          int64              `json:"id"`
-		MovementID  finance.MovementID `json:"movementId"`
-		Amount      string             `json:"amount"`
-		EffectiveOn string             `json:"effectiveOn"`
-		Reversed    bool               `json:"reversed"`
+		ID                int64              `json:"id"`
+		MovementID        finance.MovementID `json:"movementId"`
+		Amount            string             `json:"amount"`
+		EffectiveOn       string             `json:"effectiveOn"`
+		Reversed          bool               `json:"reversed"`
+		AllocationHistory []map[string]any   `json:"allocationHistory"`
 	}
 	payments := []payment{}
 	for _, p := range history {
-		payments = append(payments, payment{p.ID, p.MovementID, transactions.FormatAmount(p.AmountMinor, d.Currency, locale), p.EffectiveOn, p.Reversed})
+		changes := make([]map[string]any, 0, len(p.AllocationHistory))
+		for _, change := range p.AllocationHistory {
+			allocations := make([]map[string]any, 0, len(change.Allocations))
+			for _, allocation := range change.Allocations {
+				allocations = append(allocations, map[string]any{"installmentId": allocation.InstallmentID, "amountMinor": strconv.FormatInt(allocation.AmountMinor, 10), "amount": transactions.FormatAmount(allocation.AmountMinor, d.Currency, locale)})
+			}
+			changes = append(changes, map[string]any{"id": change.ID, "reason": change.Reason, "createdBy": change.CreatedBy, "createdAt": change.CreatedAt, "allocations": allocations})
+		}
+		payments = append(payments, payment{p.ID, p.MovementID, transactions.FormatAmount(p.AmountMinor, d.Currency, locale), p.EffectiveOn, p.Reversed, changes})
 	}
-	writeJSON(w, 200, map[string]any{"debt": debtJSON(d, locale), "history": payments, "movements": movements, "canRepay": ce == nil, "locale": locale})
+	installmentViews := make([]map[string]any, 0, len(installments))
+	for _, installment := range installments {
+		installmentViews = append(installmentViews, map[string]any{
+			"id": installment.ID, "debtId": installment.DebtID, "dueOn": installment.DueOn,
+			"principalMinor": strconv.FormatInt(installment.PrincipalMinor, 10), "paidMinor": strconv.FormatInt(installment.PaidMinor, 10),
+			"principal": transactions.FormatAmount(installment.PrincipalMinor, d.Currency, locale), "paid": transactions.FormatAmount(installment.PaidMinor, d.Currency, locale),
+			"status": installment.Status, "revision": installment.Revision,
+		})
+	}
+	writeJSON(w, 200, map[string]any{"debt": debtJSON(d, locale), "history": payments, "installments": installmentViews, "movements": movements, "canRepay": ce == nil, "locale": locale})
 }
 
 type debtRequest struct {
-	Counterparty string `json:"counterparty"`
-	ClientID     string `json:"clientId"`
-	SupplierID   string `json:"supplierId"`
-	Direction    string `json:"direction"`
-	Principal    string `json:"principal"`
-	Currency     string `json:"currency"`
-	StartOn      string `json:"startOn"`
-	Reason       string `json:"reason"`
-	MovementID   string `json:"movementId"`
-	Amount       string `json:"amount"`
-	Revision     int64  `json:"revision"`
-	OperationKey string `json:"operationKey"`
+	Counterparty string                        `json:"counterparty"`
+	ClientID     string                        `json:"clientId"`
+	SupplierID   string                        `json:"supplierId"`
+	Direction    string                        `json:"direction"`
+	Principal    string                        `json:"principal"`
+	Currency     string                        `json:"currency"`
+	StartOn      string                        `json:"startOn"`
+	Reason       string                        `json:"reason"`
+	MovementID   string                        `json:"movementId"`
+	Amount       string                        `json:"amount"`
+	Revision     int64                         `json:"revision"`
+	OperationKey string                        `json:"operationKey"`
+	Allocations  []finance.DebtAllocationInput `json:"allocations"`
 }
 
 func (h *Handler) createDebt(w http.ResponseWriter, r *http.Request) {
@@ -269,12 +296,82 @@ func (h *Handler) repayDebt(w http.ResponseWriter, r *http.Request) {
 		h.debtError(w, r, finance.ErrInvalidInput)
 		return
 	}
-	d, err := h.debts.RepayDebt(r.Context(), actor, workspace, id, finance.DebtRepaymentInput{MovementID: movement, Amount: b.Amount, Locale: txnLocale(h, r, session, workspace), OperationKey: b.OperationKey, ExpectedRevision: b.Revision})
+	d, err := h.debts.RepayDebt(r.Context(), actor, workspace, id, finance.DebtRepaymentInput{MovementID: movement, Amount: b.Amount, Locale: txnLocale(h, r, session, workspace), OperationKey: b.OperationKey, ExpectedRevision: b.Revision, Allocations: b.Allocations})
 	if err != nil {
 		h.debtError(w, r, err)
 		return
 	}
 	writeJSON(w, 200, map[string]any{"id": d.ID})
+}
+
+type installmentRequest struct {
+	DueOn        string                        `json:"dueOn"`
+	Principal    string                        `json:"principal"`
+	Revision     int64                         `json:"revision"`
+	OperationKey string                        `json:"operationKey"`
+	Reason       string                        `json:"reason"`
+	Allocations  []finance.DebtAllocationInput `json:"allocations"`
+}
+
+func (h *Handler) saveDebtInstallment(w http.ResponseWriter, r *http.Request) {
+	session, actor, workspace, ok := h.txnMutationActor(w, r, "finance_accounts:create")
+	if !ok {
+		return
+	}
+	debt, err := debtID(r)
+	if err != nil {
+		h.debtError(w, r, err)
+		return
+	}
+	var installment int64
+	if value := r.PathValue("installmentId"); value != "" {
+		installment, err = strconv.ParseInt(value, 10, 64)
+		if err != nil || installment <= 0 {
+			h.debtError(w, r, identity.ErrNotFound)
+			return
+		}
+	}
+	var b installmentRequest
+	if !decodeTxnBody(w, r, &b) {
+		return
+	}
+	result, err := h.debts.SaveDebtInstallment(r.Context(), actor, workspace, debt, installment, finance.DebtInstallmentInput{
+		DueOn: b.DueOn, Principal: b.Principal, Locale: txnLocale(h, r, session, workspace), OperationKey: b.OperationKey, ExpectedRevision: b.Revision,
+	})
+	if err != nil {
+		h.debtError(w, r, err)
+		return
+	}
+	writeJSON(w, 200, map[string]any{"id": result.ID})
+}
+
+func (h *Handler) correctDebtAllocations(w http.ResponseWriter, r *http.Request) {
+	session, actor, workspace, ok := h.txnMutationActor(w, r, "finance_accounts:create")
+	if !ok {
+		return
+	}
+	debt, err := debtID(r)
+	if err != nil {
+		h.debtError(w, r, err)
+		return
+	}
+	repayment, err := strconv.ParseInt(r.PathValue("repaymentId"), 10, 64)
+	if err != nil || repayment <= 0 {
+		h.debtError(w, r, identity.ErrNotFound)
+		return
+	}
+	var b installmentRequest
+	if !decodeTxnBody(w, r, &b) {
+		return
+	}
+	result, err := h.debts.CorrectDebtAllocations(r.Context(), actor, workspace, debt, repayment, finance.DebtAllocationCorrectionInput{
+		Allocations: b.Allocations, Locale: txnLocale(h, r, session, workspace), Reason: b.Reason, OperationKey: b.OperationKey, ExpectedRevision: b.Revision,
+	})
+	if err != nil {
+		h.debtError(w, r, err)
+		return
+	}
+	writeJSON(w, 200, map[string]any{"id": result.ID})
 }
 
 type principalRequest struct {
@@ -335,7 +432,7 @@ func (h *Handler) reviewDebtRepayment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	locale := txnLocale(h, r, session, workspace)
-	preview, err := h.debts.PreviewDebtRepayment(r.Context(), actor, workspace, id, finance.DebtRepaymentInput{MovementID: movement, Amount: b.Amount, Locale: locale, OperationKey: b.OperationKey, ExpectedRevision: b.Revision})
+	preview, err := h.debts.PreviewDebtRepayment(r.Context(), actor, workspace, id, finance.DebtRepaymentInput{MovementID: movement, Amount: b.Amount, Locale: locale, OperationKey: b.OperationKey, ExpectedRevision: b.Revision, Allocations: b.Allocations})
 	if err != nil {
 		h.debtError(w, r, err)
 		return

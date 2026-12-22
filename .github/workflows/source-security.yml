@@ -2,9 +2,14 @@ name: Source security
 
 on:
   pull_request:
-  merge_group:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
   push:
     branches: [main]
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+  release:
+    types: [published]
 
 permissions:
   contents: read
@@ -16,6 +21,7 @@ concurrency:
 jobs:
   codeql-go:
     name: CodeQL (Go)
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci')
     runs-on: ubuntu-24.04
     permissions:
       actions: read
@@ -37,6 +43,7 @@ jobs:
 
   codeql-javascript:
     name: CodeQL (JavaScript)
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci')
     runs-on: ubuntu-24.04
     permissions:
       actions: read
@@ -52,6 +59,7 @@ jobs:
 
   fuzz-smoke:
     name: Fuzz smoke
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci')
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

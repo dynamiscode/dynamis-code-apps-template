@@ -5,7 +5,7 @@ import { z } from 'zod'
 import { Alert } from '../../components/ui/alert'
 import { mismatchError, PasswordConfirmField, PasswordField, passwordMismatchMessage } from '../../components/password-fields'
 import { busyFormOptions, useAppForm } from '../../lib/app-form'
-import { completePasswordReset, handlePasswordResetTokenForm, passwordResetTokenOptions } from '../../server/password-reset-token'
+import { completePasswordReset, passwordResetTokenOptions } from '../../server/password-reset-token'
 import { RoutePending } from '../../lib/route-boundaries'
 import { CardShell, StatePage } from '../../lib/state-page'
 
@@ -17,7 +17,7 @@ type FieldErrors = {
 const unavailableMessage = 'This password reset link is invalid or has expired.'
 const passwordLengthMessage = 'The password must be 12 to 1024 characters.'
 
-// required + minLength=12 + maxLength=1024 (HTML attrs stay for the no-JS path)
+// required + minLength=12 + maxLength=1024 (HTML attrs preserved)
 function validatePasswordLength(value: string): string | undefined {
   return value.length < 12 || value.length > 1024 ? passwordLengthMessage : undefined
 }
@@ -30,7 +30,6 @@ const passwordResetSearchSchema = z.object({
 
 export const Route = createFileRoute('/password-reset/$token')({
   validateSearch: passwordResetSearchSchema,
-  server: { handlers: { POST: ({ request, params }) => handlePasswordResetTokenForm(request, params.token) } },
   // QUERY-17: critical page data, awaited via queryClient.query; a failed
   // load propagates to the error boundary as before.
   loader: ({ params, context }) => context.queryClient.query(passwordResetTokenOptions(params.token)),
@@ -159,7 +158,7 @@ function ResetForm() {
             </Alert>
           ) : null}
 
-          <form className="mt-4" method="post" onSubmit={onSubmit} aria-busy={submitting}>
+          <form className="mt-4" onSubmit={onSubmit} aria-busy={submitting}>
             <form.AppForm>
               <form.AppField
                 name="password"

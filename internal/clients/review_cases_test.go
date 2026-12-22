@@ -13,6 +13,56 @@ import (
 func TestReviewCasesSQLite(t *testing.T)   { exerciseReviewCases(t, newFixture(t)) }
 func TestReviewCasesPostgres(t *testing.T) { exerciseReviewCases(t, newPostgresFixture(t)) }
 
+func TestReviewQueueRequiresCaseAndClientAccess(t *testing.T) {
+	f := newFixture(t)
+	ctx, workspace := f.ctx, f.workspaceID
+	var readerID identity.UserID
+	if err := f.db.QueryRowContext(ctx, `INSERT INTO users (email, created_at) VALUES ('review-queue@example.com', '2030-01-01T00:00:00Z') RETURNING id`).Scan(&readerID); err != nil {
+		t.Fatal(err)
+	}
+	grants := `[{"Permission":"resources:read"},{"Permission":"clients:read","Conditions":["created_by_current_member"]},{"Permission":"review_cases:read","Conditions":["assigned_to_current_member"]}]`
+	if _, err := f.db.ExecContext(ctx, `INSERT INTO workspace_roles (workspace_id, id, version, name, parents, grants) VALUES (?, 'review-queue', 1, 'Review queue', '[]', ?)`, workspace, grants); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.auth.AddMember(ctx, f.owner, readerID, identity.Member, identity.AuditContext{}, "review-queue"); err != nil {
+		t.Fatal(err)
+	}
+	reader := principalFor(t, f.auth, readerID, workspace, identity.ResourcesRead)
+	visibleClient, err := f.service.Create(ctx, f.owner, workspace, Input{DisplayName: "Visible"}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	hiddenClient, err := f.service.Create(ctx, f.owner, workspace, Input{DisplayName: "Hidden"}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.db.ExecContext(ctx, `UPDATE clients SET created_by_user_id = ? WHERE workspace_id = ? AND id = ?`, readerID, workspace, visibleClient.ID); err != nil {
+		t.Fatal(err)
+	}
+	create := func(client ClientID, assignee identity.UserID, key string) ReviewCase {
+		t.Helper()
+		item, err := f.service.CreateReviewCase(ctx, f.owner, workspace, ReviewCaseInput{ClientID: client, AssigneeID: assignee, Reason: key, NextAction: "Review", RequestKey: key}, identity.AuditContext{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return item
+	}
+	visible := create(visibleClient.ID, readerID, "visible")
+	hidden := create(hiddenClient.ID, f.owner.UserID, "hidden client")
+	if _, err := f.db.ExecContext(ctx, `UPDATE review_cases SET assignee_id = ? WHERE workspace_id = ? AND id = ?`, readerID, workspace, hidden.ID); err != nil {
+		t.Fatal(err)
+	}
+	create(visibleClient.ID, f.owner.UserID, "hidden case")
+	items, err := f.service.ListReviewCases(ctx, reader, workspace, 0, 0, false, 1, 1)
+	if err != nil || len(items) != 1 || items[0].ID != visible.ID {
+		t.Fatalf("authorized queue: %+v, %v", items, err)
+	}
+	items, err = f.service.ListReviewCases(ctx, reader, workspace, 0, 0, false, 1, 2)
+	if err != nil || len(items) != 0 {
+		t.Fatalf("hidden cases affect pagination: %+v, %v", items, err)
+	}
+}
+
 func exerciseReviewCases(t *testing.T, f fixture) {
 	t.Helper()
 	ctx, workspace, audit := f.ctx, f.workspaceID, identity.AuditContext{}

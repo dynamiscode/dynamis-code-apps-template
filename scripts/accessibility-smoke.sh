@@ -49,6 +49,7 @@ done
   cd frontend
   PRIVATE_UI_API_URL="http://127.0.0.1:$api_port" \
     PRIVATE_UI_SERVICE_CREDENTIAL="$credential" PUBLIC_ORIGIN="http://127.0.0.1:$port" \
+    PUBLIC_LIMIT_HMAC_SECRET="accessibility-public-limit-secret" \
     exec ./node_modules/.bin/vite --host 127.0.0.1 --port "$port" --strictPort
 ) >"$work/frontend.log" 2>&1 &
 frontend_pid=$!

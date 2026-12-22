@@ -621,7 +621,7 @@
     "/api/v1/intake/{token}": {
       "post": {
         "operationId": "submitPublicIntake",
-        "description": "Submit a public intake form. No workspace or submitted data is returned.",
+        "description": "Submit a public intake form. Offering selections require the consent version and revisions from discovery; generic submissions remain supported without them. No workspace or submitted data is returned.",
         "parameters": [
           {
             "name": "token",
@@ -663,6 +663,9 @@
                   "consent": {
                     "type": "boolean"
                   },
+                  "consentVersion": {
+                    "type": "string"
+                  },
                   "website": {
                     "type": "string"
                   }
@@ -677,6 +680,109 @@
           },
           "400": {
             "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      },
+      "get": {
+        "operationId": "discoverPublicIntake",
+        "description": "Return the current consent statement, its version, and owner-published offerings for this intake link.",
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current public intake form",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "consentText",
+                    "consentVersion",
+                    "offerings"
+                  ],
+                  "properties": {
+                    "consentText": {
+                      "type": "string"
+                    },
+                    "consentVersion": {
+                      "type": "string"
+                    },
+                    "offerings": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "entryId",
+                          "priceId",
+                          "entryRevision",
+                          "priceRevision",
+                          "name",
+                          "mode",
+                          "amount",
+                          "currency",
+                          "variant",
+                          "eligibility"
+                        ],
+                        "properties": {
+                          "entryId": {
+                            "type": "integer"
+                          },
+                          "priceId": {
+                            "type": "integer"
+                          },
+                          "entryRevision": {
+                            "type": "integer"
+                          },
+                          "priceRevision": {
+                            "type": "integer"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "mode": {
+                            "type": "string"
+                          },
+                          "amount": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "currency": {
+                            "type": "string"
+                          },
+                          "variant": {
+                            "type": "string"
+                          },
+                          "eligibility": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
           },
           "404": {
             "$ref": "#/components/responses/Problem"
@@ -12134,6 +12240,13 @@
             }
           },
           "excluded": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "warnings": {
+            "description": "Additive v1 warning list. File-reference metadata may be present, while file bytes are excluded and require a separate backup.",
             "type": "array",
             "items": {
               "type": "string"

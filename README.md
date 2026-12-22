@@ -50,11 +50,16 @@ go run ./cmd/server
 ```
 
 The separate `frontend/` service is a minimal TanStack Start sample. Run it in
-another terminal with `make frontend-dev`. It is not yet connected to the Go
-service.
+another terminal with `make frontend-dev` and the required dedicated
+`PUBLIC_LIMIT_HMAC_SECRET`; set `PRIVATE_UI_API_URL` and
+`PRIVATE_UI_SERVICE_CREDENTIAL` to proxy public and machine routes to the Go
+service. It is not yet connected to the Go service by default.
 The frontend defaults to `http://127.0.0.1:5173` in development. If you change
 the host or port, set `PUBLIC_ORIGIN` to the matching origin. Production
-requires `PUBLIC_ORIGIN` to be the exact public origin.
+requires `PUBLIC_ORIGIN` to be the exact public origin and a unique
+`PUBLIC_LIMIT_HMAC_SECRET`. See
+[deployment](docs/deployment.md#vps-public-entry) for the public entry and
+optional direct HTTPS configuration.
 
 Create the first owner through environment bootstrap:
 
@@ -124,8 +129,13 @@ See [template lifecycle](docs/template-lifecycle.md) for the update procedure.
 
 ## Verify
 
+Use `make fast-check` during ordinary iteration and `make full-check` or
+`make verify` for release-level local checks; apply the `full-ci` PR label for
+the full hosted tier.
+
 ```sh
-make verify
+make fast-check
+make full-check
 make accessibility-smoke
 make docker-smoke
 ```

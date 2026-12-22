@@ -13,6 +13,7 @@ import (
 	"{{.Module}}/internal/identity"
 	identityusecases "{{.Module}}/internal/identity/usecases"
 	appmail "{{.Module}}/internal/platform/mail"
+	"{{.Module}}/internal/platform/publiclimits"
 	"{{.Module}}/internal/realtime"
 	"{{.Module}}/internal/uiapi"
 	"{{.Module}}/internal/usecases"
@@ -110,6 +111,12 @@ func Compose(baseServices *base.Services{{if .Agent}}, agentConfig config.AgentC
 	coreServices.Portability.AddSource(transactionServices.Transactions)
 {{if .Onboarding}}	clientServices.Clients.SetOnboardingPaymentSource(transactionServices.Transactions)
 {{end}}{{end}}{{if .Finance}}	financeService := finance.Compose(baseServices)
+	if err := financeService.ConfigureReceivableReminders(baseServices.Jobs, clientServices.Clients); err != nil {
+		return err
+	}
+	if err := baseServices.Jobs.Register(domainfinance.ReceivableReminderJobKind, financeService.ReceivableReminderHandler()); err != nil {
+		return err
+	}
 	coreServices.Portability.AddSource(financeService)
 	stripeKeys := secretbox.New(baseServices.Config.Encryption.Keys, baseServices.Config.Encryption.Primary)
 	stripeService := domainfinance.NewStripeService(baseServices.DB, baseServices.Identity, &stripeKeys)
@@ -292,6 +299,7 @@ func Compose(baseServices *base.Services{{if .Agent}}, agentConfig config.AgentC
 			return ok && exposure.Allows(useCaseRegistry, descriptor, usecases.SurfacePrivateUI)
 		}),
 		uiapi.WithRealtime(streams.Notifications, {{if .Clients}}streams.Clients(clientServices.Clients){{else}}nil{{end}}),
+		uiapi.WithPublicLimits(publiclimits.New(baseServices.DB, baseServices.Config.Database.Driver)),
 		uiapi.WithSetupToken(baseServices.Config.Bootstrap.SetupToken),
 		uiapi.WithOIDC(baseServices.OIDC),
 		uiapi.WithPasswordResetDelivery(baseServices.Mailer, catalog, baseServices.Config.PublicURL),
@@ -305,6 +313,7 @@ func Compose(baseServices *base.Services{{if .Agent}}, agentConfig config.AgentC
 		uiapi.WithAssistant(aiServices.Assistant, aiConfig.WorkerServiceCredential),
 {{end}}		uiapi.WithWorkspaceExport(coreServices.Portability),
 {{if .GroupSessions}}		uiapi.WithGroupScheduling(catalogServices.Scheduling),
+		uiapi.WithFollowUps(clientCatalogScheduling),
 {{end}}
 		uiapi.WithProvisioningPublicURL(baseServices.Config.PublicURL),
 		uiapi.WithCurrencySettings(coreServices.Currency),
@@ -326,10 +335,12 @@ func Compose(baseServices *base.Services{{if .Agent}}, agentConfig config.AgentC
 		uiapi.WithExpenseCategories(transactionServices.Transactions),
 		uiapi.WithTransactions(transactionServices.Transactions, clientServices.Clients),
 {{end}}{{if .Finance}}		uiapi.WithFinanceAccounts(financeService),
+		uiapi.WithFinancePosition(financeService),
 		uiapi.WithDebts(financeService),
 		uiapi.WithReceivables(financeService),
 		uiapi.WithSuppliers(financeService),
 		uiapi.WithPayables(financeService),
+		uiapi.WithExpectedExpenses(financeService),
 {{end}}{{if and .Clients .Catalog}}		uiapi.WithReminderAuthority(clientCatalogScheduling),
 {{end}}{{if .Catalog}}		uiapi.WithScheduling(coreServices.Scheduling, catalogServices.Scheduling, {{if .Clients}}clientCatalogScheduling{{else}}nil{{end}}, catalogServices.Catalog),
 {{end}}	}

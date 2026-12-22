@@ -9,22 +9,14 @@ import (
 	"sync"
 	"testing"
 
+	"example.com/dynamis-code/apps-template/internal/clients"
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
-	"example.com/dynamis-code/apps-template/internal/platform/database"
 	"example.com/dynamis-code/apps-template/internal/platform/testdb"
 )
 
 func TestOpeningDebtSQLite(t *testing.T) {
-	ctx := context.Background()
-	db, err := database.Open(ctx, config.Database{Driver: config.SQLite, SQLitePath: ":memory:", MaxOpenConns: 1, MaxIdleConns: 1})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	if err := database.Migrate(ctx, db, config.SQLite); err != nil {
-		t.Fatal(err)
-	}
+	db := testdb.SQLite(t)
 	testOpeningDebt(t, db, config.SQLite)
 }
 func TestOpeningDebtPostgres(t *testing.T) { testOpeningDebt(t, testdb.Postgres(t), config.Postgres) }
@@ -101,7 +93,7 @@ func testOpeningDebt(t *testing.T, db *sql.DB, driver config.DatabaseDriver) {
 		t.Fatalf("cross workspace: %v", err)
 	}
 	var client int64
-	if err := db.QueryRowContext(ctx, `INSERT INTO clients(workspace_id,created_by_user_id,display_name,version,created_at,updated_at) VALUES($1,$2,'Client',1,'2020','2020') RETURNING id`, owner.WorkspaceID, owner.UserID).Scan(&client); err != nil {
+	if err := db.QueryRowContext(ctx, `INSERT INTO clients(workspace_id,created_by_user_id,display_name,version,created_at,updated_at) VALUES($1,$2,'Client',1,'2020-01-01T00:00:00Z','2020-01-01T00:00:00Z') RETURNING id`, owner.WorkspaceID, owner.UserID).Scan(&client); err != nil {
 		t.Fatal(err)
 	}
 	linked := input
@@ -141,6 +133,10 @@ func testOpeningDebt(t *testing.T, db *sql.DB, driver config.DatabaseDriver) {
 	if err != nil || got.CounterpartyName != "Supplier" {
 		t.Fatalf("supplier detail: %+v %v", got, err)
 	}
+	clientService := clients.NewService(db, driver, auth, 50)
+	if err := clientService.Delete(ctx, actor, owner.WorkspaceID, clients.ClientID(client), identity.AuditContext{}); !errors.Is(err, clients.ErrHasFinancialRecords) {
+		t.Fatalf("client delete with debt = %v, want ErrHasFinancialRecords", err)
+	}
 	if _, err := db.ExecContext(ctx, `DELETE FROM clients WHERE workspace_id=$1 AND id=$2`, owner.WorkspaceID, client); err == nil {
 		t.Fatal("deleted client with debt")
 	}
@@ -161,15 +157,7 @@ func TestDebtMoneyJSON(t *testing.T) {
 }
 
 func TestDebtRepaymentSQLite(t *testing.T) {
-	ctx := context.Background()
-	db, err := database.Open(ctx, config.Database{Driver: config.SQLite, SQLitePath: ":memory:", MaxOpenConns: 1, MaxIdleConns: 1})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	if err := database.Migrate(ctx, db, config.SQLite); err != nil {
-		t.Fatal(err)
-	}
+	db := testdb.SQLite(t)
 	testDebtRepayment(t, db, config.SQLite)
 }
 func TestDebtRepaymentPostgres(t *testing.T) {

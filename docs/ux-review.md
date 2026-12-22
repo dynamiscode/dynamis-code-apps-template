@@ -1,15 +1,23 @@
 # Browser UX review
 
-Required for new browser journeys and meaningful interaction or visual changes.
-Backend-only changes and copy-only changes without usability impact are exempt;
-state why. This is a completion gate, not an automated CI guarantee. An
-independent reviewer is useful when available and authorized, but no particular
-AI tool or model is required.
-For pull requests touching `internal/` or browser-related commands, CI requires
-a structured review record or a reasoned non-visual exemption. A reviewed
-record must name the reviewed commit SHA or an unambiguous prefix of at least
-seven hex digits. For meaningful visual or user-journey changes, repeat the
-affected drive and update the review and evidence for the current PR head.
+Required for new browser journeys and meaningful interaction or visual changes
+when running the deep/release UX gate. Backend-only changes and copy-only
+changes without usability impact are exempt; state why. This is a completion
+gate for that deep review, not an automated CI guarantee. An independent
+reviewer is useful when available and authorized, but no particular AI tool or
+model is required.
+The `ux-review` workflow validates a structured review record or reasoned
+non-visual exemption for pull requests labeled `full-ci` that touch `internal/`,
+`frontend/`, or browser-related commands (`cmd/server`, `cmd/bootstrap-admin`,
+`cmd/webmcpfixture`, `cmd/scaffold`). Manual `workflow_dispatch` runs and
+published releases start the `ux-review` workflow, but they have no pull request
+body to validate and do not enforce a structured record automatically; apply
+this review process to them manually. Ordinary unlabelled PRs run the fast CI
+lane and never block on UX evidence, and do not require a record after every
+push or `full-check`. A reviewed record must name the reviewed commit SHA or an
+unambiguous prefix of at least seven hex digits. For meaningful visual or
+user-journey changes, repeat the affected drive and update the review and
+evidence for the current PR head before the deep gate.
 
 For a later test-only or demonstrably nonvisual revision, retain the complete
 review, its original `Revision`, journeys, states, and evidence, and add:
@@ -50,20 +58,23 @@ and HTTPS link syntax. It does not fetch links or establish that artifacts are
 durable, accessible, or genuine; nor does it validate reasons, completeness of
 the journey inventory or path filter, or usability. Reviewers must judge those.
 
-The lightweight `ux-review` check runs on pull request creation, updates,
-reopening, and body edits without restarting CI. Configure branch protection to
-require `ux-review` before relying on it to enforce body edits. If the original
-CI accessibility job failed because the record was incomplete, rerun that job
-after correcting the record; the lightweight check does not replace it. The
+The `ux-review` workflow listens for pull request creation, updates, reopening,
+body edits, and labeling, plus manual dispatch and releases. Its `ux-review` job
+runs only when a pull request has the `full-ci` label, on `workflow_dispatch`,
+or on a published release; ordinary fast PRs skip it. On a `full-ci` pull
+request, the evidence step validates the PR body only when changed paths match
+the UX scope; manual dispatch and release runs do not validate a record. If the
+full CI `accessibility` job failed because the record was incomplete, rerun that
+job after correcting the record; the lightweight check does not replace it. The
 accessibility job fetches the current PR record and fails if its head changed
 since the workflow run began.
 
 ## Validate and update the PR record
 
-Before pushing, save the proposed complete PR body to a local file. For an
-existing PR, start from its latest body and coordinate with other editors so
-you do not overwrite their changes. Validate the proposed record against the
-local HEAD:
+When a `full-ci` or release UX record applies, save the proposed complete PR
+body to a local file before pushing. For an existing PR, start from its latest
+body and coordinate with other editors so you do not overwrite their changes.
+Validate the proposed record against the local HEAD:
 
 ```sh
 node scripts/check-current-pr-ux-review.mjs --local --body-file /tmp/pr-body.md
@@ -93,15 +104,16 @@ record or a record for the wrong head, regardless of the order chosen. Do not
 request review or merge during the transition. If the head or body changes,
 reconcile the record with the latest head and repeat validation.
 
-After updating the PR, and before requesting review, check the live record:
+For a `full-ci` or release UX record, check the live record after updating the
+PR head or body and before requesting review or merge:
 
 ```sh
 node scripts/check-current-pr-ux-review.mjs --local
 ```
 
-Run the live check after every push or PR body edit. It reports a stale revision
-instead of accepting the old record, without changing the record or attestation
-for you.
+It reports a stale revision instead of accepting the old record, without
+changing the record or attestation for you. Ordinary fast PRs do not require
+this live UX check after every push.
 
 Use `--json` for a structured result with `ok`, `code`, and `action`. A
 `REVIEW_BLOCKED` result includes a `subcode` identifying the record problem,

@@ -1,22 +1,15 @@
 import { Alert } from '../../../../components/ui/alert'
 import { Button } from '../../../../components/ui/button'
-import { useEffect, useRef, useState } from 'react'
-import { CsrfHidden, useAppForm } from '../../../../lib/app-form'
+import { useRef, useState } from 'react'
+import { useAppForm } from '../../../../lib/app-form'
 import { parseRouteId } from '../../../../lib/route-id'
 import { createFileRoute } from '@tanstack/react-router'
 import { RoutePending, InvalidIdScreen } from '../../../../lib/route-boundaries'
 import { throwSignedOut, goToLogin } from '../../../../lib/auth-redirects'
-import { createLabels, withCommonLabels, formatTime, useLocale, type Locale, useLabels } from '../../../../lib/locale'
+import { withCommonLabels, formatTime, useLocale, type Locale, useLabels } from '../../../../lib/locale'
 import { useErrorNotice } from '../../../../lib/use-error-notice'
 import { useSuspenseQuery, useQueryClient } from '@tanstack/react-query'
-import {
-  cancelWorkspaceDeletion,
-  deleteWorkspace,
-  handleWorkspaceDeletionNative,
-  scheduleWorkspaceDeletion,
-  workspaceDeletionOptions,
-  type WorkspaceDeletionView,
-} from '../../../../server/workspace-deletion'
+import { cancelWorkspaceDeletion, deleteWorkspace, scheduleWorkspaceDeletion, workspaceDeletionOptions } from '../../../../server/workspace-deletion'
 import { panelVariants } from '../../../../components/ui/panel'
 import { headingPageClass, headingSectionClass, pageStackClass } from '../../../../lib/table-classes'
 import type { WorkspaceDeletionControl, WorkspaceDeletionPreview } from '../../../../server/private-ui-types'
@@ -81,7 +74,6 @@ const LABELS = withCommonLabels({
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/deletion')({
   head: () => ({ meta: [{ title: 'Delete workspace' }] }),
-  server: { handlers: { POST: ({ request, params }) => handleWorkspaceDeletionNative(request, params.workspaceId) } },
   loader: async ({ params, context }) => {
     const workspaceId = parseRouteId(params.workspaceId)
     const returnTo = `/workspaces/${encodeURIComponent(params.workspaceId)}/settings/deletion`
@@ -386,16 +378,11 @@ function DeletionPreview(props: DeletionPreviewProps) {
             <time dateTime={preview.scheduledAt}>{formatTime(locale, preview.scheduledAt)}</time>
           </p>
           <form
-            method="post"
-            action={props.page}
             onSubmit={(event) => {
               event.preventDefault()
               props.onCancelScheduled()
             }}
           >
-            <CsrfHidden token={props.csrf} />
-            <input type="hidden" name="locale" value={locale} />
-            <input type="hidden" name="operation" value="cancel-scheduled" />
             <Button
               type="submit"
               variant="outline" className="min-h-11 self-start"
@@ -409,8 +396,6 @@ function DeletionPreview(props: DeletionPreviewProps) {
 
       <form
         className="mt-6 flex flex-col gap-4"
-        method="post"
-        action={props.page}
         onSubmit={(event) => {
           event.preventDefault()
           const submitter = (event.nativeEvent as SubmitEvent).submitter
@@ -418,8 +403,6 @@ function DeletionPreview(props: DeletionPreviewProps) {
           void form.handleSubmit(operation)
         }}
       >
-        <CsrfHidden token={props.csrf} />
-        <input type="hidden" name="locale" value={locale} />
         <input type="hidden" name="consequenceToken" value={preview.consequenceToken} />
         <form.AppForm>
         <form.AppField name="confirm">

@@ -31,29 +31,6 @@ const mfaSearchSchema = z.object({
 })
 
 export const Route = createFileRoute('/mfa')({
-  server: {
-    handlers: {
-      POST: async ({ request }) => {
-        const form = await request.formData()
-        const kind = form.get('kind')
-        if (kind !== 'totp' && kind !== 'recovery') return new Response('Invalid verification method', { status: 400 })
-        const value = (key: string) => {
-          const entry = form.get(key)
-          return typeof entry === 'string' ? entry : ''
-        }
-        const returnTo = safeReturnTo(value('returnTo'), { blockMfa: true })
-        const data = { code: value('code'), csrf: value('csrf'), returnTo }
-        const result = kind === 'totp' ? await verifyMFATOTP({ data }) : await verifyMFARecovery({ data })
-        if (result.outcome === 'error' && result.status === 403) {
-          return new Response('Request denied.', { status: 403, headers: { 'Cache-Control': 'private, no-store' } })
-        }
-        const location = result.outcome === 'signed_in' ? safeReturnTo(result.returnTo, { blockMfa: true })
-          : result.outcome === 'challenge_ended' ? '/login?mfa=ended'
-          : `/mfa?return_to=${encodeURIComponent(returnTo)}&error=${kind}`
-        return new Response(null, { status: 303, headers: { Location: location, 'Cache-Control': 'private, no-store' } })
-      },
-    },
-  },
   validateSearch: mfaSearchSchema,
   loaderDeps: ({ search }) => ({ returnTo: search.return_to, error: search.error }),
   loader: async ({ deps }) => {
@@ -288,8 +265,6 @@ function MFAChallenge() {
               </h2>
               <p className="mt-1">Enter the current code from your authenticator app.</p>
               <form
-                method="post"
-                action="/mfa"
                 className="mt-2"
                 onSubmit={(event) => {
                   event.preventDefault()
@@ -297,9 +272,6 @@ function MFAChallenge() {
                 }}
                 aria-busy={busy === 'totp'}
               >
-                <input type="hidden" name="kind" value="totp" />
-                <input type="hidden" name="csrf" value={csrf} />
-                <input type="hidden" name="returnTo" value={returnTo} />
                 <totpForm.AppForm>
                   <totpForm.AppField name="code">
                     {(field) => (
@@ -334,8 +306,6 @@ function MFAChallenge() {
               </h2>
               <p className="mt-1">Each recovery code works once. Use one if you cannot access your other method.</p>
               <form
-                method="post"
-                action="/mfa"
                 className="mt-2"
                 onSubmit={(event) => {
                   event.preventDefault()
@@ -343,9 +313,6 @@ function MFAChallenge() {
                 }}
                 aria-busy={busy === 'recovery'}
               >
-                <input type="hidden" name="kind" value="recovery" />
-                <input type="hidden" name="csrf" value={csrf} />
-                <input type="hidden" name="returnTo" value={returnTo} />
                 <recoveryForm.AppForm>
                   <recoveryForm.AppField name="code">
                     {(field) => (

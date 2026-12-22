@@ -119,6 +119,7 @@ var mcpStatus = map[string]int{
 	"workspace not found":     http.StatusNotFound,
 	"custom field not found":  http.StatusNotFound,
 	"choice option not found": http.StatusNotFound,
+	"client has linked financial records; archive the client instead": http.StatusConflict,
 }
 
 // matrixApprovalID is the human-approval input that destructive MCP tools request.

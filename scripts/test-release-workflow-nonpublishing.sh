@@ -32,4 +32,6 @@ do
 	fi
 done
 
+"$root/scripts/test-dependabot-auto-merge.sh"
+
 echo "release workflow nonpublishing check: passed"

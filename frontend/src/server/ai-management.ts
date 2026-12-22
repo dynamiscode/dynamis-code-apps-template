@@ -16,6 +16,37 @@ export interface AIProviderDefinition {
   supportsBaseUrl: boolean
 }
 
+export interface AIPrivacyReview {
+  provider: string
+  model: string
+  connectionId: number
+  account: string
+  endpoint?: string
+  region?: string
+  features?: string
+  evidenceReference: string
+  exceptions?: string
+  reviewerUserId: number
+  reviewerEmail?: string
+  reviewerName?: string
+  reviewedAt: string
+  expiresAt: string
+  status: 'owner-reviewed' | 'expired' | 'invalid' | string
+}
+
+export interface AIPrivacyReviewInput {
+  workspaceId: number
+  csrf: string
+  provider: string
+  model: string
+  connectionId: number
+  account: string
+  evidenceReference: string
+  exceptions: string
+  retainedContentExcluded: boolean
+  trainingProhibited: boolean
+}
+
 export interface AIConnection {
   id: number
   provider: string
@@ -128,6 +159,25 @@ export interface AIModelTarget {
 }
 
 const base = (workspaceId: number) => `/_internal/ui/v1/workspaces/${workspaceId}/settings/ai`
+
+export const loadAIPrivacyReviews = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
+  .validator((input: { workspaceId: number }) => input)
+  .handler(async ({ data, context }) => {
+    return loadAuthedGet<{ reviews: AIPrivacyReview[] }>(context, {
+      path: `${base(data.workspaceId)}/provider-privacy`,
+      deniedStatuses: [403],
+      errorMessage: 'Unable to load provider privacy reviews',
+    }, { onUnauthorized: () => clearSessionCookies() })
+  })
+
+export const saveAIPrivacyReview = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
+  .validator((input: AIPrivacyReviewInput) => input)
+  .handler(async ({ data, context }) => {
+    const { workspaceId, csrf, ...body } = data
+    return mutateAuthed<{ reviews: AIPrivacyReview[] }>(context, {
+      path: `${base(workspaceId)}/provider-privacy`, method: 'POST', csrf, body,
+    }, { onUnauthorized: () => clearSessionCookies() })
+  })
 
 export const loadAIProviders = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number }) => input)

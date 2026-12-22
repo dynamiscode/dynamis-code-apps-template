@@ -8,7 +8,6 @@ import (
 
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
-	"example.com/dynamis-code/apps-template/internal/platform/database"
 	"example.com/dynamis-code/apps-template/internal/platform/testdb"
 )
 
@@ -17,15 +16,7 @@ func TestPostgresConcurrentReceipts(t *testing.T) {
 }
 
 func TestSQLiteConcurrentReceipts(t *testing.T) {
-	ctx := context.Background()
-	db, err := database.Open(ctx, config.Database{Driver: config.SQLite, SQLitePath: ":memory:", MaxOpenConns: 1, MaxIdleConns: 1})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	if err := database.Migrate(ctx, db, config.SQLite); err != nil {
-		t.Fatal(err)
-	}
+	db := testdb.SQLite(t)
 	testConcurrentReceipts(t, newReceiptFixture(t, db, config.SQLite))
 }
 
@@ -65,14 +56,7 @@ func testConcurrentReceipts(t *testing.T, f receiptFixture) {
 
 func TestReceiptHiddenRelatedAccess(t *testing.T) {
 	ctx := context.Background()
-	db, err := database.Open(ctx, config.Database{Driver: config.SQLite, SQLitePath: ":memory:", MaxOpenConns: 1, MaxIdleConns: 1})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	if err := database.Migrate(ctx, db, config.SQLite); err != nil {
-		t.Fatal(err)
-	}
+	db := testdb.SQLite(t)
 	f := newReceiptFixture(t, db, config.SQLite)
 	var user identity.UserID
 	var member identity.MemberID

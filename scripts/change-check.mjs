@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 
 const usage = "Usage: node scripts/change-check.mjs [--base COMMIT]";
@@ -33,72 +33,63 @@ try {
   for (const path of readPaths("diff", "--no-ext-diff", "--no-renames", "--name-only", "-z", base, "HEAD", "--")) paths.add(path);
   console.log(`Committed changes: ${base} to HEAD (${args.length ? "explicit base" : "merge-base with origin/main"}).`);
   console.log("Includes staged, unstaged and untracked non-ignored files.");
-  console.log("Excluded: ignored files, PostgreSQL, container checks, vulnerability and CodeQL scans, fuzz, workflow checks and rendered UX review. Dependent Go packages and other checks run only when selected below. Hosted CI is authoritative.");
+  console.log("Excluded: ignored files, PostgreSQL, container checks, vulnerability and CodeQL scans, fuzz, workflow checks and rendered UX review. Dependency installs run only in explicit full-check or hosted CI. Hosted CI is authoritative.");
 
   const packages = new Set();
   const targets = new Set();
-  const lockfiles = new Set();
-  let broad = false;
+  const lockfileDirs = new Set();
+  const fallbackPaths = new Set();
   for (const path of paths) {
-    if (basename(path) === "package-lock.json") lockfiles.add(dirname(path));
+    if (basename(path) === "package-lock.json") {
+      lockfileDirs.add(dirname(path));
+      if (path.startsWith("frontend/")) {
+        targets.add("frontend-check");
+        targets.add("frontend-test");
+      } else {
+        fallbackPaths.add(path);
+      }
+      continue;
+    }
     if (path.includes("\ufffd")) {
-      broad = true;
-    } else if (path.startsWith("docs/") && path.endsWith(".md")) {
+      fallbackPaths.add(path);
+    } else if ((path.startsWith("docs/") && path.endsWith(".md")) || /^[^/]+\.md$/.test(path)) {
       targets.add("doc-links");
       targets.add("repo-reference-check");
-    } else if (path.startsWith("internal/scaffold/") || path.startsWith("cmd/scaffold/")) {
-      targets.add("scaffold-preflight-quick");
-      targets.add("scaffold-smoke");
-      targets.add("starter-webmcp-smoke");
     } else if (path.startsWith("frontend/")) {
       targets.add("frontend-check");
-      targets.add("browser-regression");
-      targets.add("accessibility-smoke");
-      targets.add("webmcp-smoke");
-      targets.add("test-wiring-check");
-      if (path.startsWith("frontend/src/server/")) targets.add("scaffold-smoke");
-    } else if (/^(internal|cmd|api)\/.+\.go$/.test(path)) {
+      targets.add("frontend-test");
+    } else if (path.endsWith(".go") && !path.startsWith("internal/scaffold/starter/")) {
       const dir = dirname(path);
-      if (!existsSync(join(root, dir))) broad = true;
-      else packages.add(`./${dir}`);
-      if (/^(internal\/(uiapi|ssrtest|realtime)\/|cmd\/(server|webmcpfixture)\/)/.test(path)) targets.add("browser-regression");
+      if (existsSync(join(root, dir))) packages.add(dir === "." ? "." : `./${dir}`);
+      else fallbackPaths.add(path);
+    } else if (path.startsWith("internal/scaffold/") || path.startsWith("cmd/scaffold/")) {
+      targets.add("scaffold-preflight-quick");
     } else {
-      console.log(`Broad fallback for: ${JSON.stringify(path)}`);
-      broad = true;
+      fallbackPaths.add(path);
     }
   }
-  const inputs = [...lockfiles].map((dir) => ({
-    dir,
-    manifest: readFileSync(join(root, dir, "package.json"), "utf8"),
-    lock: readFileSync(join(root, dir, "package-lock.json"), "utf8"),
-  }));
+  for (const dir of lockfileDirs) {
+    console.log(`Lockfile changed in ${JSON.stringify(dir)}: skipping container dependency install; verify a clean install with make full-check or hosted CI.`);
+  }
+  if (fallbackPaths.size) {
+    for (const path of fallbackPaths) console.log(`Fast fallback for: ${JSON.stringify(path)}`);
+    targets.add("fast-check");
+    console.log("Unknown or unclassified paths selected make fast-check; run make full-check for full local coverage. Hosted CI is authoritative.");
+  }
   const failures = [];
-  const run = (label, command, argv, input) => {
+  const run = (label, command, argv) => {
     console.log(`Running: ${label}`);
     try {
-      execFileSync(command, argv, input === undefined
-        ? { stdio: "inherit" }
-        : { input, stdio: ["pipe", "inherit", "inherit"] });
+      execFileSync(command, argv, { stdio: "inherit" });
     } catch (error) {
       failures.push(label);
       console.error(`Failed: ${label} (${error.message})`);
     }
   };
-  for (const { dir, manifest, lock } of inputs) {
-    const install = `const fs = require("fs"); const {spawnSync} = require("child_process"); const data = JSON.parse(fs.readFileSync(0, "utf8")); fs.mkdirSync("/tmp/check"); process.chdir("/tmp/check"); fs.writeFileSync("package.json", data.manifest); fs.writeFileSync("package-lock.json", data.lock); const result = spawnSync("npm", ["ci"], {stdio: "inherit"}); process.exit(result.status ?? 1);`;
-    run(`Linux amd64 Node 24 clean npm ci for ${JSON.stringify(dir)} in Docker (no workspace mount or credentials)`,
-      "docker", ["run", "--rm", "-i", "--platform", "linux/amd64", "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "node:24-bookworm", "node", "-e", install],
-      JSON.stringify({ manifest, lock }));
-  }
-  if (broad) {
-    run("make -k ci-local", "make", ["-k", "ci-local"]);
-    run("make -k browser-smoke", "make", ["-k", "browser-smoke"]);
-    run("make scaffold-smoke", "make", ["scaffold-smoke"]);
-  } else {
-    if (packages.size) run(`go test ${[...packages].map((part) => JSON.stringify(part)).join(" ")}`, "go", ["test", ...packages]);
-    for (const target of targets) run(`make ${target}`, "make", [target]);
-    if (!paths.size) console.log("No changes selected; no checks run.");
-  }
+  const sortedPackages = [...packages].sort();
+  if (sortedPackages.length) run(`go test ${sortedPackages.map((part) => JSON.stringify(part)).join(" ")}`, "go", ["test", ...sortedPackages]);
+  for (const target of targets) run(`make ${target}`, "make", [target]);
+  if (!sortedPackages.length && !targets.size) console.log("No changes selected; no checks run.");
   if (failures.length) {
     console.error(`Failed checks:\n${failures.map((label) => `- ${label}`).join("\n")}`);
     process.exitCode = 1;

@@ -5,12 +5,11 @@ import { parseRouteId } from '../../../../lib/route-id'
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { RoutePending, InvalidIdScreen } from '../../../../lib/route-boundaries'
-import { createLabels, withCommonLabels, useLabels, useLocale } from '../../../../lib/locale'
+import { withCommonLabels, useLabels, useLocale } from '../../../../lib/locale'
 import { workspaceTerms } from '../../../../lib/workspace-terms'
 import { useQueryClient, useSuspenseQuery, type QueryClient } from '@tanstack/react-query'
 import { useSelector } from '@tanstack/react-form'
-import { updateWorkspaceGeneralNotificationPreference, updateWorkspaceGeneralSettings, updateWorkspaceGeneralTerminology, workspaceGeneralSettingsOptions, type WorkspaceGeneralSettingsView } from '../../../../server/workspace-general'
-import { submitWorkspaceGeneralForm } from '../../../../server/workspace-general-form'
+import { updateWorkspaceGeneralNotificationPreference, updateWorkspaceGeneralSettings, updateWorkspaceGeneralTerminology, workspaceGeneralSettingsOptions } from '../../../../server/workspace-general'
 import { PageHeader } from '../../../../components/PageHeader'
 import { panelVariants } from '../../../../components/ui/panel'
 import { headingPageClass, headingSectionClass, pageStackClass, textLinkClass } from '../../../../lib/table-classes'
@@ -76,7 +75,6 @@ saved: 'Configuración del espacio de trabajo guardada.',
 
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/general')({
-  server: { handlers: { POST: ({ request, params }) => submitWorkspaceGeneralForm(request, params.workspaceId) } },
   loader: async ({ params, context }: { params: { workspaceId: string }; context: { queryClient: QueryClient } }) => {
     const workspaceId = parseRouteId(params.workspaceId)
     if (workspaceId === null) return { status: 'denied' as const }
@@ -291,9 +289,7 @@ function WorkspaceGeneralSettingsContent({ routeWorkspaceId }: { routeWorkspaceI
             <Alert variant="destructive" ref={localeErrorRef} tabIndex={-1} role="alert" className="mt-4 outline-none"><span>{localeError}</span></Alert>
           ) : null}
 
-          <form method="post" onSubmit={(event) => { event.preventDefault(); void localeForm.handleSubmit() }} aria-busy={savingLocale}><localeForm.AppForm>
-            <input type="hidden" name="csrf" value={csrfToken} />
-            <input type="hidden" name="operation" value="locale" />
+          <form onSubmit={(event) => { event.preventDefault(); void localeForm.handleSubmit() }} aria-busy={savingLocale}><localeForm.AppForm>
             <localeForm.AppField name="locale">
               {(field) => (
                 <SelectField id="workspace-locale" name="locale" label={labels.language} disabled={!general.canManage} aria-describedby="workspace-locale-help" error={localeError} errorClassName="mt-1 text-sm" className={FIELD_CLASS} items={[...LOCALES.map((value) => (
@@ -318,9 +314,7 @@ function WorkspaceGeneralSettingsContent({ routeWorkspaceId }: { routeWorkspaceI
               <Alert variant="destructive" ref={terminologyErrorRef} tabIndex={-1} role="alert" className="mt-4 outline-none"><span>{terminologyError}</span></Alert>
             ) : null}
 
-            <form method="post" onSubmit={(event) => { event.preventDefault(); void terminologyForm.handleSubmit() }} aria-busy={savingTerminology}><terminologyForm.AppForm>
-              <input type="hidden" name="csrf" value={csrfToken} />
-              <input type="hidden" name="operation" value="terminology" />
+            <form onSubmit={(event) => { event.preventDefault(); void terminologyForm.handleSubmit() }} aria-busy={savingTerminology}><terminologyForm.AppForm>
               <div className="mt-4 flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-start">
                 <div className="w-full sm:w-56">
                   <terminologyForm.AppField name="singularLabel">
@@ -383,9 +377,7 @@ function WorkspaceGeneralSettingsContent({ routeWorkspaceId }: { routeWorkspaceI
               <p className="mt-4 text-sm text-muted-foreground">{labels.notificationsEmpty}</p>
             )}
 
-            <form method="post" onSubmit={(event) => { event.preventDefault(); void notificationForm.handleSubmit() }} aria-busy={savingNotification}><notificationForm.AppForm>
-              <input type="hidden" name="csrf" value={csrfToken} />
-              <input type="hidden" name="operation" value="notification" />
+            <form onSubmit={(event) => { event.preventDefault(); void notificationForm.handleSubmit() }} aria-busy={savingNotification}><notificationForm.AppForm>
               <div className="mt-4 flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-end">
                 <div>
                   <notificationForm.AppField name="notificationType">
