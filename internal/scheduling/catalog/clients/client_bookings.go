@@ -39,7 +39,7 @@ func (s *Service) ClientBookings(ctx context.Context, actor identity.Principal, 
 		}
 	}
 	for _, feature := range []string{"catalog", "clients"} {
-		available, err := s.auth.FeatureAvailableInTx(ctx, tx, workspace, feature)
+		available, err := s.auth.FeatureAvailableReadTx(ctx, tx, workspace, feature)
 		if err != nil {
 			return result, err
 		}

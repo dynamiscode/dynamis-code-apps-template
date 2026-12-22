@@ -13,6 +13,12 @@ import (
 	"{{.Module}}/internal/platform/id"
 )
 
+// S3ReconciliationSupported reports whether the configured store can prove confirmed immutable snapshots.
+func (s *Service) S3ReconciliationSupported() bool {
+	store, ok := s.store.(*s3Store)
+	return ok && store.ProvesSuccessfulPut()
+}
+
 // ReconcileConfirmedS3 verifies one confirmed, immutable S3 publication with bounded bandwidth.
 func (s *Service) ReconcileConfirmedS3(ctx context.Context) error {
 	store, ok := s.store.(*s3Store)

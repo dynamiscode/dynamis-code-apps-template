@@ -22,7 +22,9 @@ func (s *Service) QueueBookings(ctx context.Context, actor identity.Principal, w
 		if !plan.Allows(identity.ResourceAttributes{}) { return nil, identity.ErrForbidden }
 	}
 	for _, feature := range []string{"catalog", "clients"} {
-		if err := s.requireFeatureInTx(ctx, tx, workspace, feature); err != nil { return nil, err }
+		available, err := s.auth.FeatureAvailableReadTx(ctx, tx, workspace, feature)
+		if err != nil { return nil, err }
+		if !available { return nil, identity.ErrForbidden }
 	}
 	engagementPlan, engagementErr := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspace, "engagements:read")
 	if engagementErr != nil && !errors.Is(engagementErr, identity.ErrForbidden) { return nil, engagementErr }

@@ -28,8 +28,12 @@ func (s *Service) QueueBookings(ctx context.Context, actor identity.Principal, w
 		}
 	}
 	for _, feature := range []string{"catalog", "clients"} {
-		if err := s.requireFeatureInTx(ctx, tx, workspace, feature); err != nil {
+		available, err := s.auth.FeatureAvailableReadTx(ctx, tx, workspace, feature)
+		if err != nil {
 			return nil, err
+		}
+		if !available {
+			return nil, identity.ErrForbidden
 		}
 	}
 	engagementPlan, engagementErr := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspace, "engagements:read")

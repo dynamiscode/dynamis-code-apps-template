@@ -65,8 +65,10 @@ func fileCleanupWorker(service *appfiles.Service, logger *slog.Logger) base.Work
 			if _, err := service.CleanupScheduledFiles(ctx, time.Now().Add(-appfiles.UploadLeaseDuration)); err != nil && ctx.Err() == nil {
 				logger.ErrorContext(ctx, "clean interrupted file uploads", "error", err)
 			}
-			if err := service.ReconcileConfirmedS3(ctx); err != nil && ctx.Err() == nil {
-				logger.ErrorContext(ctx, "verify retained S3 object", "error", err)
+			if service.S3ReconciliationSupported() {
+				if err := service.ReconcileConfirmedS3(ctx); err != nil && ctx.Err() == nil {
+					logger.ErrorContext(ctx, "verify retained S3 object", "error", err)
+				}
 			}
 			select {
 			case <-ctx.Done():

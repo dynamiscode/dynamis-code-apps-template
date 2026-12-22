@@ -291,6 +291,7 @@ test("PR CI runs fast checks by default and gates heavy jobs on automatic path t
   assert.match(ci, /^  workflow_dispatch:$/m);
   assert.match(ci, /^  schedule:$/m);
   assert.match(ci, /^  push:\n    branches: \[main\]$/m);
+  assert.match(ci, /^concurrency:\n  group: .*github\.event_name == 'push' && github\.ref_name.*\n  cancel-in-progress: .*github\.event_name == 'push'/m);
   assert.match(ci, /types: \[opened, synchronize, reopened, edited\]/);
 });
 
@@ -299,6 +300,7 @@ test("source security and UX review use automatic path tiers without labels", ()
   assert.match(security, /^  workflow_dispatch:$/m);
   assert.match(security, /^  release:$/m);
   assert.match(security, /^  push:\n    branches: \[main\]$/m);
+  assert.match(security, /^concurrency:\n  group: .*github\.event_name == 'push' && github\.ref_name.*\n  cancel-in-progress: .*github\.event_name == 'push'/m);
   assert.match(security, /pull_request:\n    types: \[opened, synchronize, reopened\]/);
   assert.doesNotMatch(security, /full-ci|labels\.\*\.name/);
   assert.match(jobBlock(security, "changes"), /scripts\/ci-paths\.sh/);
