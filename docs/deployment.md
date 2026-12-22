@@ -180,10 +180,10 @@ object bytes go to one private bucket. Variables are described in
    STORAGE_S3_SECRET_ACCESS_KEY=<token-secret-access-key>
    ```
 
-   Leaving both `STORAGE_S3_ACCESS_KEY_ID` and
-   `STORAGE_S3_SECRET_ACCESS_KEY` unset falls back to the AWS SDK default
-   credential chain (`AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY`, shared config,
-   or role metadata). Set only one and startup fails naming the missing variable.
+   Set both `STORAGE_S3_ACCESS_KEY_ID` and
+   `STORAGE_S3_SECRET_ACCESS_KEY`. A partial pair fails startup naming the
+   missing variable. Leaving both unset uses the AWS SDK workload/role
+   credential chain (shared config or assigned role).
 
 4. Verify the endpoint from a source checkout with a dedicated test bucket. The
    suite writes and deletes objects under a random `conformance-` prefix. Enter
@@ -205,8 +205,7 @@ object bytes go to one private bucket. Variables are described in
    `STORAGE_S3_VERSIONED_SNAPSHOTS`; in-process coverage does not replace it.
    The conformance test uses the provider-neutral pair when both variables are
    set and rejects a partial pair. When neither is set, it uses the AWS SDK
-   standard chain (`AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY`, shared config,
-   or role metadata).
+   workload/role credential chain (shared config or assigned role).
    `S3_CONFORMANCE_FORCE_PATH_STYLE=true` selects path-style addressing for
    endpoints that need it. The test is skipped unless the endpoint and bucket
    are set. For a private or

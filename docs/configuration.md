@@ -73,8 +73,8 @@ begins. Changes require restart.
 | `STORAGE_S3_REGION` | non-empty region | `us-east-1` | S3 only | No |
 | `STORAGE_S3_BUCKET` | bucket name | none | S3 only | No |
 | `STORAGE_S3_PREFIX` | safe object prefix | none | No | No |
-| `STORAGE_S3_ACCESS_KEY_ID` | non-empty access key ID; pair with `STORAGE_S3_SECRET_ACCESS_KEY` | none | Unset pair uses the AWS SDK default credential chain | Yes |
-| `STORAGE_S3_SECRET_ACCESS_KEY` | non-empty secret access key; pair with `STORAGE_S3_ACCESS_KEY_ID` | none | Unset pair uses the AWS SDK default credential chain | Yes |
+| `STORAGE_S3_ACCESS_KEY_ID` | non-empty access key ID; requires `STORAGE_S3_SECRET_ACCESS_KEY` | none | Both unset uses the SDK workload/role credential chain; partial pair rejected | Yes |
+| `STORAGE_S3_SECRET_ACCESS_KEY` | non-empty secret access key; requires `STORAGE_S3_ACCESS_KEY_ID` | none | Both unset uses the SDK workload/role credential chain; partial pair rejected | Yes |
 | `STORAGE_S3_ALLOW_INSECURE_HTTP` | boolean | `false` | Allows non-loopback HTTP endpoints; exposes credentials and presigned URLs | No |
 | `STORAGE_S3_FORCE_PATH_STYLE` | boolean | `false` | No | No |
 | `STORAGE_S3_CONFIRMED_PUT_SEMANTICS` | boolean | `false` | S3 writes require verified provider guarantees | No |
@@ -226,11 +226,11 @@ and local loopback HTTP for development, and rejects private resolved addresses.
 The optional Files profile stores metadata in SQLite or PostgreSQL and object
 bytes in the local filesystem by default. S3 mode uses one S3-compatible
 endpoint configuration for AWS S3, R2, MinIO, Wasabi, Backblaze, and similar
-services. Set `STORAGE_S3_ACCESS_KEY_ID` and `STORAGE_S3_SECRET_ACCESS_KEY` to
-authenticate with provider-neutral static credentials. When both are unset, the
-AWS SDK default credential chain (`AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY`,
-shared config, or role metadata) is used. Setting only one fails startup naming
-the missing variable. Credentials are never logged.
+services. Set both `STORAGE_S3_ACCESS_KEY_ID` and
+`STORAGE_S3_SECRET_ACCESS_KEY` to authenticate with provider-neutral static
+credentials. A partial pair fails startup naming the missing variable. When
+neither is set, the AWS SDK workload/role credential chain (shared config or
+assigned role) is used. Credentials are never logged.
 
 Endpoints require HTTPS. Loopback HTTP endpoints (`localhost`, `127.0.0.1`,
 `::1`) are accepted for local development. Set

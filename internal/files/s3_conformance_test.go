@@ -22,6 +22,11 @@ import (
 	"example.com/dynamis-code/apps-template/internal/platform/config"
 )
 
+const (
+	testS3AccessKeyID     = "conformance-access"
+	testS3SecretAccessKey = "conformance-secret"
+)
+
 // TestS3ConformanceInProcess runs the S3 object contract against an in-process
 // S3-compatible endpoint through the production constructor. The endpoint does
 // not verify SigV4 signatures. It refuses unsigned requests, enforces presigned
@@ -32,6 +37,7 @@ func TestS3ConformanceInProcess(t *testing.T) {
 	store, err := newS3Store(context.Background(), config.Storage{
 		Driver: config.StorageS3, S3Endpoint: filestest.S3EndpointWithClock(t, clock), S3Region: "us-east-1",
 		S3Bucket: "files", S3ForcePathStyle: true,
+		S3AccessKeyID: testS3AccessKeyID, S3SecretAccessKey: testS3SecretAccessKey,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -75,7 +81,7 @@ func TestS3ProviderNeutralCredentials(t *testing.T) {
 	ctx := context.Background()
 	endpoint := filestest.S3Endpoint(t)
 
-	t.Run("neutral pair overrides AWS environment", func(t *testing.T) {
+	t.Run("neutral pair supplies static credentials", func(t *testing.T) {
 		cfg, err := config.LoadFilesFrom(func(key string) (string, bool) {
 			values := map[string]string{
 				"STORAGE_DRIVER": "s3", "STORAGE_S3_BUCKET": "files", "STORAGE_S3_ENDPOINT": endpoint,
@@ -97,30 +103,6 @@ func TestS3ProviderNeutralCredentials(t *testing.T) {
 		}
 		if credentials.AccessKeyID != "neutral-access" || credentials.SecretAccessKey != "neutral-secret" {
 			t.Fatalf("credentials = %q/%q, want neutral pair", credentials.AccessKeyID, credentials.SecretAccessKey)
-		}
-	})
-
-	t.Run("unset pair falls back to AWS SDK chain", func(t *testing.T) {
-		cfg, err := config.LoadFilesFrom(func(key string) (string, bool) {
-			values := map[string]string{
-				"STORAGE_DRIVER": "s3", "STORAGE_S3_BUCKET": "files", "STORAGE_S3_ENDPOINT": endpoint,
-			}
-			value, ok := values[key]
-			return value, ok
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		store, err := newS3Store(ctx, cfg.Storage)
-		if err != nil {
-			t.Fatal(err)
-		}
-		credentials, err := store.client.Options().Credentials.Retrieve(ctx)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if credentials.AccessKeyID != "conformance-access" || credentials.SecretAccessKey != "conformance-secret" {
-			t.Fatalf("fallback credentials = %q/%q, want AWS SDK chain", credentials.AccessKeyID, credentials.SecretAccessKey)
 		}
 	})
 

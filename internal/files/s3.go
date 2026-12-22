@@ -33,17 +33,20 @@ func newS3Store(ctx context.Context, cfg config.Storage) (*s3Store, error) {
 	if err := config.ValidateS3Credentials(cfg.S3AccessKeyID, cfg.S3SecretAccessKey); err != nil {
 		return nil, err
 	}
-	loadOptions := []func(*awsconfig.LoadOptions) error{awsconfig.WithRegion(cfg.S3Region)}
+	var awsCfg aws.Config
 	if cfg.S3AccessKeyID != "" {
-		loadOptions = append(loadOptions, awsconfig.WithCredentialsProvider(aws.CredentialsProviderFunc(
-			func(context.Context) (aws.Credentials, error) {
+		awsCfg = aws.Config{
+			Region: cfg.S3Region,
+			Credentials: aws.CredentialsProviderFunc(func(context.Context) (aws.Credentials, error) {
 				return aws.Credentials{AccessKeyID: cfg.S3AccessKeyID, SecretAccessKey: cfg.S3SecretAccessKey}, nil
-			},
-		)))
-	}
-	awsCfg, err := awsconfig.LoadDefaultConfig(ctx, loadOptions...)
-	if err != nil {
-		return nil, err
+			}),
+		}
+	} else {
+		var err error
+		awsCfg, err = awsconfig.LoadDefaultConfig(ctx, awsconfig.WithRegion(cfg.S3Region))
+		if err != nil {
+			return nil, err
+		}
 	}
 	client := s3.NewFromConfig(awsCfg, func(options *s3.Options) {
 		options.UsePathStyle = cfg.S3ForcePathStyle

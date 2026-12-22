@@ -361,6 +361,8 @@ func TestS3InitiatedUploadStreamsThroughApplication(t *testing.T) {
 		storage.S3Endpoint = filestest.S3Endpoint(t)
 		storage.S3Region = "us-east-1"
 		storage.S3Bucket = "files"
+		storage.S3AccessKeyID = "conformance-access"
+		storage.S3SecretAccessKey = "conformance-secret"
 		storage.S3ForcePathStyle = true
 		storage.S3ConfirmedPutSemantics = true
 		storage.S3VersionedSnapshots = true
@@ -439,6 +441,8 @@ func TestUnverifiedS3ProviderReturnsActionableError(t *testing.T) {
 		storage.S3Endpoint = filestest.S3Endpoint(t)
 		storage.S3Region = "us-east-1"
 		storage.S3Bucket = "files"
+		storage.S3AccessKeyID = "conformance-access"
+		storage.S3SecretAccessKey = "conformance-secret"
 		storage.S3ForcePathStyle = true
 		storage.S3ConfirmedPutSemantics = false
 	})

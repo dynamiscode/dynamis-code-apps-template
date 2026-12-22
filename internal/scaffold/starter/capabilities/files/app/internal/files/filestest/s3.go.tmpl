@@ -9,7 +9,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -20,11 +19,10 @@ import (
 
 const amzDateLayout = "20060102T150405Z"
 
-// S3Endpoint starts a path-style S3-compatible endpoint and points the AWS SDK
-// credential chain at fixed test credentials. It returns the endpoint URL, which
-// the caller passes as the storage endpoint. The endpoint does not verify SigV4
-// signatures. It refuses unsigned requests, enforces presigned expiry, honors
-// If-None-Match: *, and decodes aws-chunked uploads.
+// S3Endpoint starts a path-style S3-compatible endpoint. It returns the endpoint
+// URL, which the caller passes as the storage endpoint. The endpoint does not
+// verify SigV4 signatures. It refuses unsigned requests, enforces presigned
+// expiry, honors If-None-Match: *, and decodes aws-chunked uploads.
 func S3Endpoint(t testing.TB) string {
 	t.Helper()
 	return S3EndpointWithClock(t, nil)
@@ -54,17 +52,10 @@ func (c *S3Clock) Advance(d time.Duration) {
 }
 
 // S3EndpointWithClock is S3Endpoint with presigned expiry evaluated against
-// clock. A nil clock uses the wall clock.
+// clock. A nil clock uses the wall clock. Callers pass explicit storage
+// credentials in their config.
 func S3EndpointWithClock(t testing.TB, clock *S3Clock) string {
 	t.Helper()
-	t.Setenv("AWS_ACCESS_KEY_ID", "conformance-access")
-	t.Setenv("AWS_SECRET_ACCESS_KEY", "conformance-secret")
-	t.Setenv("AWS_SESSION_TOKEN", "")
-	t.Setenv("AWS_PROFILE", "")
-	t.Setenv("AWS_CONFIG_FILE", filepath.Join(t.TempDir(), "config"))
-	t.Setenv("AWS_SHARED_CREDENTIALS_FILE", filepath.Join(t.TempDir(), "credentials"))
-	t.Setenv("AWS_EC2_METADATA_DISABLED", "true")
-
 	server := httptest.NewServer(&fakeS3{objects: map[string][]fakeS3Version{}, clock: clock})
 	t.Cleanup(server.Close)
 	return server.URL
