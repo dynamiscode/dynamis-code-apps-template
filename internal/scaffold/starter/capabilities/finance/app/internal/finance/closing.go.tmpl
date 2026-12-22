@@ -63,6 +63,7 @@ type ClosingAccountChoice struct {
 }
 
 func (s *Service) ClosingAccountChoices(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, archived bool, page int) ([]ClosingAccountChoice, error) {
+	ctx = withReadFeatureAccess(ctx)
 	if page < 1 || page > 10000 {
 		return nil, ErrInvalidInput
 	}
@@ -105,6 +106,7 @@ func (s *Service) ClosingAccountChoices(ctx context.Context, actor identity.Prin
 
 // Closing reconciles an account at inclusive workspace-local calendar cutoffs.
 func (s *Service) Closing(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, accountID AccountID, period, start, end string) (ClosingReport, error) {
+	ctx = withReadFeatureAccess(ctx)
 	var report ClosingReport
 	if accountID <= 0 {
 		return report, ErrInvalidInput

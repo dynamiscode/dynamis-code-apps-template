@@ -199,6 +199,7 @@ func (s *Service) ensureReportAccount(ctx context.Context, tx *sql.Tx, actor ide
 // ReportView builds one authorized finance report table using the same
 // authorization and filters for display and CSV export.
 func (s *Service) ReportView(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, kind string, request ReportRequest) (reporting.Table, error) {
+	ctx = withReadFeatureAccess(ctx)
 	switch kind {
 	case ReportPayments:
 		return s.paymentsReport(ctx, actor, workspace, request)

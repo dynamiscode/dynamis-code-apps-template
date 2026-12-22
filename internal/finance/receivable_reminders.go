@@ -454,6 +454,7 @@ func (s *Service) receivableReminderSettingsViewTx(ctx context.Context, tx *sql.
 }
 
 func (s *Service) ReceivableReminderSettings(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID) (ReceivableReminderSettingsView, error) {
+	ctx = withReadFeatureAccess(ctx)
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil {
 		return ReceivableReminderSettingsView{}, err
@@ -960,6 +961,7 @@ func (s *Service) receivableReceivableForReminderViewTx(ctx context.Context, tx 
 }
 
 func (s *Service) GetReceivableReminder(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, receivableID ReceivableID) (ReceivableReminderView, error) {
+	ctx = withReadFeatureAccess(ctx)
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil {
 		return ReceivableReminderView{}, err
@@ -982,6 +984,7 @@ func (s *Service) GetReceivableReminder(ctx context.Context, actor identity.Prin
 }
 
 func (s *Service) ListClientReceivableReminders(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, clientID int64) ([]ReceivableReminderView, error) {
+	ctx = withReadFeatureAccess(ctx)
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil {
 		return nil, err

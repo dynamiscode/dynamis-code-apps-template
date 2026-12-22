@@ -53,6 +53,7 @@ func (s *Service) collectionReceivable(ctx context.Context, tx *sql.Tx, actor id
 }
 
 func (s *Service) GetCollectionSchedule(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, id ReceivableID) (CollectionSchedule, error) {
+	ctx = withReadFeatureAccess(ctx)
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil {
 		return CollectionSchedule{}, err

@@ -246,7 +246,7 @@ func TestGenerateCreatesIndependentServicesAndRecordsSelection(t *testing.T) {
 		"Dockerfile.backend", "Dockerfile.frontend", "Dockerfile.edge", ".dockerignore", ".gitignore", "Caddyfile", "compose.yaml",
 		"capabilities/manifest.json", "template.lock", "VERSION", "CHANGELOG.md",
 		".github/workflows/ci.yml", ".github/workflows/propose-release.yml", ".github/workflows/publish-release.yml",
-		".release/authorize.py", ".release/proposal.py", ".release/publish.py", ".release/registry.sh", ".release/smoke.sh",
+		".release/authorize.py", ".release/dependency_update.py", ".release/proposal.py", ".release/publish.py", ".release/registry.sh", ".release/smoke.sh",
 	} {
 		if _, err := os.Stat(filepath.Join(destination, path)); err != nil {
 			t.Errorf("generated file %s: %v", path, err)
@@ -295,6 +295,22 @@ func TestGenerateCreatesIndependentServicesAndRecordsSelection(t *testing.T) {
 			t.Errorf("template.lock missing provenance %q", value)
 		}
 	}
+	for path, want := range map[string]string{
+		"internal/mcpserver/server.go":       `Name: "ledger"`,
+		"internal/platform/config/config.go": `valueOrDefault(lookup, "OTEL_SERVICE_NAME", "ledger")`,
+		"frontend/src/routes/__root.tsx":     `title: "Ledger"`,
+	} {
+		content, err := os.ReadFile(filepath.Join(destination, path))
+		if err != nil {
+			t.Fatalf("read %s: %v", path, err)
+		}
+		if !strings.Contains(string(content), want) {
+			t.Errorf("%s does not contain generated identity %q", path, want)
+		}
+		if strings.Contains(string(content), "dynamis-code-apps-template") || strings.Contains(string(content), "Cue Ledger") {
+			t.Errorf("%s retains template identity", path)
+		}
+	}
 }
 
 func TestGenerateAIIncludesWorkerDeployment(t *testing.T) {
@@ -311,6 +327,13 @@ func TestGenerateAIIncludesWorkerDeployment(t *testing.T) {
 		if _, err := os.Stat(filepath.Join(destination, path)); err != nil {
 			t.Errorf("AI deployment file %s: %v", path, err)
 		}
+	}
+	replay, err := os.ReadFile(filepath.Join(destination, "internal/assistant/auto_replay_test.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(replay), "SaveProviderPrivacy") {
+		t.Error("generated AI replay test does not seed provider privacy")
 	}
 }
 

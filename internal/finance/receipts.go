@@ -134,6 +134,7 @@ func (s *Service) receiptHistoryAccess(ctx context.Context, tx *sql.Tx, actor id
 	return rows.Err()
 }
 func (s *Service) ListReceipts(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, id ReceivableID) ([]Receipt, error) {
+	ctx = withReadFeatureAccess(ctx)
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil {
 		return nil, err
