@@ -539,7 +539,7 @@ func loadData(lookup LookupEnv) (Data, error) {
 
 func loadTelemetry(lookup LookupEnv) (Telemetry, error) {
 	value := Telemetry{
-		ServiceName: strings.TrimSpace(valueOrDefault(lookup, "OTEL_SERVICE_NAME", "dynamis-code-apps-template")),
+		ServiceName: strings.TrimSpace(valueOrDefault(lookup, "OTEL_SERVICE_NAME", {{printf "%q" .ServiceName}})),
 		Endpoint:    strings.TrimSpace(valueOrDefault(lookup, "OTEL_EXPORTER_OTLP_ENDPOINT", "")),
 	}
 	if value.ServiceName == "" || len(value.ServiceName) > 255 {

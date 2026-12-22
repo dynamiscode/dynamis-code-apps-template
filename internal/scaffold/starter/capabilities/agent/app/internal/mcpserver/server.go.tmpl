@@ -231,7 +231,7 @@ func NewHandler(
 	}
 	h := &handler{identity: identityService, logger: logger, tools: map[string]*mcp.Tool{}, useCaseScopes: map[string][]identity.Permission{}, registeredUseCases: map[string]bool{}}
 	server := mcp.NewServer(&mcp.Implementation{
-		Name: "dynamis-code-apps-template", Version: "0.1.0",
+		Name: {{printf "%q" .ServiceName}}, Version: "0.1.0",
 	}, &mcp.ServerOptions{
 		Capabilities: &mcp.ServerCapabilities{}, PageSize: 100,
 		// The catalog is identical for every authenticated principal and holds no

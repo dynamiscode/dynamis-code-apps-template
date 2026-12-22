@@ -30,6 +30,7 @@ type Input struct {
 
 type templateData struct {
 	Input
+	ServiceName    string
 	Agent          bool
 	Files          bool
 	Clients        bool
@@ -129,7 +130,7 @@ func validateInput(input Input) error {
 }
 
 func templateDataFor(input Input, selected selection) templateData {
-	data := templateData{Input: input}
+	data := templateData{Input: input, ServiceName: serviceName(input.Name)}
 	for _, id := range selected {
 		switch id {
 		case CapabilityAgent:
@@ -157,6 +158,25 @@ func templateDataFor(input Input, selected selection) templateData {
 		}
 	}
 	return data
+}
+
+func serviceName(name string) string {
+	var b strings.Builder
+	separator := false
+	for _, r := range strings.ToLower(name) {
+		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') {
+			b.WriteRune(r)
+			separator = false
+		} else if !separator {
+			b.WriteByte('-')
+			separator = true
+		}
+	}
+	slug := strings.TrimSuffix(b.String(), "-")
+	if slug == "" {
+		return "app"
+	}
+	return slug
 }
 
 func assetTreesFor(selected selection) []string {
