@@ -203,9 +203,10 @@ object bytes go to one private bucket. Variables are described in
    Real-provider verification (for example MinIO or Railway) remains required
    before enabling `STORAGE_S3_CONFIRMED_PUT_SEMANTICS` or
    `STORAGE_S3_VERSIONED_SNAPSHOTS`; in-process coverage does not replace it.
-   The conformance test accepts the provider-neutral pair when both variables
-   are set and otherwise falls back to the AWS SDK standard chain
-   (`AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY`, shared config, or role metadata).
+   The conformance test uses the provider-neutral pair when both variables are
+   set and rejects a partial pair. When neither is set, it uses the AWS SDK
+   standard chain (`AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY`, shared config,
+   or role metadata).
    `S3_CONFORMANCE_FORCE_PATH_STYLE=true` selects path-style addressing for
    endpoints that need it. The test is skipped unless the endpoint and bucket
    are set. For a private or

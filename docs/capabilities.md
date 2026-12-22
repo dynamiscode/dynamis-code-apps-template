@@ -1618,8 +1618,9 @@ Verified 2026-11-11 with Go 1.27.4 on the in-process conformance suite:
 - `TestS3ConformanceConfiguredEndpoint` runs the same suite when
   `S3_CONFORMANCE_ENDPOINT` and `S3_CONFORMANCE_BUCKET` are set, and skips
   otherwise. Credentials come from
-  `STORAGE_S3_ACCESS_KEY_ID`/`STORAGE_S3_SECRET_ACCESS_KEY` when both are set,
-  otherwise the AWS SDK standard chain; values are not logged.
+  `STORAGE_S3_ACCESS_KEY_ID`/`STORAGE_S3_SECRET_ACCESS_KEY` when set as a
+  complete pair; a partial pair is rejected. When neither is set, the AWS SDK
+  standard chain is used; values are not logged.
 - no new storage driver; the change adds tests and documentation only
 - passed: `make test`, `make lint`, `make doc-links`, `make generate-check`,
   `make secret-check`, and `go test -race ./internal/files/...`
