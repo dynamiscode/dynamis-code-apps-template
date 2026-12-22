@@ -76,7 +76,12 @@ credentials. Prefer HTTPS endpoints; loopback HTTP is allowed for local
 development, while other HTTP endpoints need
 `STORAGE_S3_ALLOW_INSECURE_HTTP=true` and expose credentials and presigned URLs.
 Presigned GET URLs point at the configured endpoint, so a browser must be able
-to reach it. See [deployment](deployment.md#cloudflare-r2-object-storage).
+to reach it. The suite covers an object larger than 16 MiB that generic
+S3-compatible endpoints reject when uploads carry unsolicited flexible checksum
+encodings. Real-provider verification (for example MinIO or Railway) is still
+required before enabling `STORAGE_S3_CONFIRMED_PUT_SEMANTICS` or
+`STORAGE_S3_VERSIONED_SNAPSHOTS`; in-process coverage does not replace it. See
+[deployment](deployment.md#cloudflare-r2-object-storage).
 
 ## Change workflow
 

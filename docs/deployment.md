@@ -198,6 +198,11 @@ object bytes go to one private bucket. Variables are described in
    unset STORAGE_S3_SECRET_ACCESS_KEY
    ```
 
+   The suite also writes, verifies, and deletes an object larger than 16 MiB so
+   endpoints that reject unsolicited flexible checksum uploads are exercised.
+   Real-provider verification (for example MinIO or Railway) remains required
+   before enabling `STORAGE_S3_CONFIRMED_PUT_SEMANTICS` or
+   `STORAGE_S3_VERSIONED_SNAPSHOTS`; in-process coverage does not replace it.
    The conformance test also accepts the AWS SDK fallback
    (`AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY` and the standard chain).
    `S3_CONFORMANCE_FORCE_PATH_STYLE=true` selects path-style addressing for

@@ -102,12 +102,18 @@ func (f *fakeS3) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.put(w, r)
 	case http.MethodGet, http.MethodHead:
 		f.get(w, r)
+	case http.MethodDelete:
+		f.delete(w, r)
 	default:
 		writeFakeS3Error(w, http.StatusMethodNotAllowed, "MethodNotAllowed", "method not allowed")
 	}
 }
 
 func (f *fakeS3) put(w http.ResponseWriter, r *http.Request) {
+	if fakeS3RejectsUnsolicitedChecksum(r) {
+		writeFakeS3Error(w, http.StatusBadRequest, "InvalidRequest", "unsolicited checksum upload exceeds 16 MiB")
+		return
+	}
 	var body []byte
 	var err error
 	if strings.Contains(r.Header.Get("Content-Encoding"), "aws-chunked") {
@@ -130,6 +136,13 @@ func (f *fakeS3) put(w http.ResponseWriter, r *http.Request) {
 	f.objects[r.URL.Path] = append(f.objects[r.URL.Path], version)
 	w.Header().Set("x-amz-version-id", version.id)
 	w.WriteHeader(http.StatusOK)
+}
+
+func (f *fakeS3) delete(w http.ResponseWriter, r *http.Request) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	delete(f.objects, r.URL.Path)
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (f *fakeS3) get(w http.ResponseWriter, r *http.Request) {
@@ -183,6 +196,39 @@ func fakeS3PresignExpired(r *http.Request, now time.Time) bool {
 // chunk, so a hostile size header cannot force a huge allocation. It matches
 // the default per-object limit.
 const maxFakeS3ChunkSize = 16 << 20
+
+// maxFakeS3UnsolicitedChecksumSize models MinIO-style endpoints that reject
+// unsolicited aws-chunked or checksum uploads above 16 MiB.
+const maxFakeS3UnsolicitedChecksumSize = 16 << 20
+
+// fakeS3RejectsUnsolicitedChecksum reports whether an upload larger than
+// 16 MiB carries flexible checksum headers or aws-chunked trailers that the
+// production S3 client must not emit without an explicit input checksum.
+func fakeS3RejectsUnsolicitedChecksum(r *http.Request) bool {
+	checksummed := strings.Contains(r.Header.Get("Content-Encoding"), "aws-chunked") ||
+		r.Header.Get("X-Amz-Trailer") != "" ||
+		r.Header.Get("X-Amz-Sdk-Checksum-Algorithm") != ""
+	if !checksummed {
+		for name := range r.Header {
+			if strings.HasPrefix(strings.ToLower(name), "x-amz-checksum-") {
+				checksummed = true
+				break
+			}
+		}
+	}
+	if !checksummed {
+		return false
+	}
+	size := r.ContentLength
+	if decoded := r.Header.Get("X-Amz-Decoded-Content-Length"); decoded != "" {
+		parsed, err := strconv.ParseInt(decoded, 10, 64)
+		if err != nil {
+			return true
+		}
+		size = parsed
+	}
+	return size > maxFakeS3UnsolicitedChecksumSize
+}
 
 // readFakeS3ChunkedBody decodes an aws-chunked payload and ignores trailers.
 func readFakeS3ChunkedBody(source io.Reader) ([]byte, error) {

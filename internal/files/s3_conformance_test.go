@@ -1,8 +1,10 @@
 package files
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"io"
@@ -149,18 +151,27 @@ func TestS3ProviderNeutralCredentials(t *testing.T) {
 	})
 }
 
+const conformanceLargeObjectSize = 17 << 20
+
 // runS3Conformance asserts the object behavior the file service relies on:
 // private objects, round trips, conditional create, not-found normalization,
-// presigned GET with the requested expiry, and expired URL refusal.
+// presigned GET with the requested expiry, and expired URL refusal. It also
+// round-trips and deletes an object larger than 16 MiB to catch unsolicited
+// flexible checksum uploads that generic endpoints reject.
 // advance moves the endpoint clock when the endpoint supports it; a nil advance
 // waits for the requested one-second expiry on a real endpoint.
 // Every object it creates lives under prefix and is deleted at cleanup.
+
 func runS3Conformance(t *testing.T, store *s3Store, prefix string, advance func(time.Duration)) {
 	t.Helper()
 	ctx := context.Background()
 	objectKey := prefix + "/object.txt"
+	largeKey := prefix + "/large-object.bin"
 	t.Cleanup(func() {
-		_, _ = store.client.DeleteObject(context.Background(), &s3.DeleteObjectInput{Bucket: &store.bucket, Key: &objectKey})
+		for _, key := range []string{objectKey, largeKey} {
+			key := key
+			_, _ = store.client.DeleteObject(context.Background(), &s3.DeleteObjectInput{Bucket: &store.bucket, Key: &key})
+		}
 	})
 
 	if err := store.Put(ctx, objectKey, strings.NewReader("hello"), 5, "text/plain"); err != nil {
@@ -224,6 +235,38 @@ func runS3Conformance(t *testing.T, store *s3Store, prefix string, advance func(
 	}
 	if status, body := conformanceRequest(t, http.MethodGet, shortURL, nil, nil); status < 400 || body == "hello" {
 		t.Fatalf("expired presigned GET status = %d; expiry must be enforced", status)
+	}
+
+	payload := make([]byte, conformanceLargeObjectSize)
+	for i := range payload {
+		payload[i] = byte((i*31 + 7) % 251)
+	}
+	wantDigest := sha256.Sum256(payload)
+	if err := store.Put(ctx, largeKey, bytes.NewReader(payload), int64(len(payload)), "application/octet-stream"); err != nil {
+		t.Fatalf("large put (%d bytes): %v", len(payload), err)
+	}
+	largeInfo, err := store.Head(ctx, largeKey)
+	if err != nil || largeInfo.Size != int64(len(payload)) || largeInfo.ContentType != "application/octet-stream" {
+		t.Fatalf("large head = %+v, error = %v; want size %d", largeInfo, err, len(payload))
+	}
+	reader, err = store.Get(ctx, largeKey)
+	if err != nil {
+		t.Fatalf("large get: %v", err)
+	}
+	hasher := sha256.New()
+	written, copyErr := io.Copy(hasher, reader)
+	reader.Close()
+	if copyErr != nil || written != int64(len(payload)) {
+		t.Fatalf("large get read %d bytes, error = %v; want %d", written, copyErr, len(payload))
+	}
+	if got := hasher.Sum(nil); !bytes.Equal(got, wantDigest[:]) {
+		t.Fatalf("large get digest = %x, want %x", got, wantDigest)
+	}
+	if _, err := store.client.DeleteObject(ctx, &s3.DeleteObjectInput{Bucket: &store.bucket, Key: &largeKey}); err != nil {
+		t.Fatalf("large delete: %v", err)
+	}
+	if _, err := store.Head(ctx, largeKey); !errors.Is(err, ErrObjectNotFound) {
+		t.Fatalf("large head after delete error = %v, want ErrObjectNotFound", err)
 	}
 }
 

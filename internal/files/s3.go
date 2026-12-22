@@ -51,6 +51,10 @@ func newS3Store(ctx context.Context, cfg config.Storage) (*s3Store, error) {
 	}
 	client := s3.NewFromConfig(awsCfg, func(options *s3.Options) {
 		options.UsePathStyle = cfg.S3ForcePathStyle
+		// Generic S3-compatible endpoints reject unsolicited flexible checksum
+		// trailers on large uploads; require explicit checksum inputs instead.
+		options.RequestChecksumCalculation = aws.RequestChecksumCalculationWhenRequired
+		options.ResponseChecksumValidation = aws.ResponseChecksumValidationWhenRequired
 		if cfg.S3Endpoint != "" {
 			options.BaseEndpoint = aws.String(cfg.S3Endpoint)
 		}
