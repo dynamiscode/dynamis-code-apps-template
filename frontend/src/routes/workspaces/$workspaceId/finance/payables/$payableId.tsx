@@ -365,6 +365,7 @@ function NewCardPurchaseSection({ workspaceId, payableId, payable, csrf, locale,
   const alertRef = useRef<HTMLDivElement>(null)
   useEffect(() => { if (error || unknownMsg) alertRef.current?.focus() }, [error, unknownMsg])
   const returnTo = `/workspaces/${encodeURIComponent(workspaceId)}/finance/payables/${encodeURIComponent(payableId)}${positionAsOf ? `?positionAsOf=${encodeURIComponent(positionAsOf)}` : ''}`
+  const cancel = () => { setPhase('idle'); setStartData(null); setReview(null); setSavedDraft(null); setUnknownMsg(null); setError(null) }
   const start = async (event?: FormEvent) => {
     event?.preventDefault()
     if (busy) return
@@ -408,7 +409,7 @@ function NewCardPurchaseSection({ workspaceId, payableId, payable, csrf, locale,
       <h3 className="text-lg font-semibold">{t('Record card purchase','Registrar compra con tarjeta')}</h3>
       {!error && <p>{t('Current amount due','Importe pendiente actual')}: {startData.outstanding} {startData.currency}</p>}
       {error && <div ref={alertRef} tabIndex={-1} role="alert" id="card-purchase-error" className="rounded-md border border-destructive bg-destructive/10 px-4 py-3 outline-none">{error}</div>}
-      <p><Link className="underline underline-offset-4" href={returnTo}>{t('Cancel and return to bill','Cancelar y volver a la factura')}</Link></p>
+      <p><Link className="underline underline-offset-4" href={returnTo} onClick={cancel}>{t('Cancel and return to bill','Cancelar y volver a la factura')}</Link></p>
       <form className="space-y-3" onSubmit={event => { void preview(event) }}>
         <input type="hidden" name="kind" value="cardPurchase" />
         <div><label className={FIELD_LABEL_CLASS} htmlFor="card-purchase-cardId">{t('Card','Tarjeta')}</label><select id="card-purchase-cardId" name="cardId" required aria-describedby={error ? 'card-purchase-error' : undefined} className={`min-h-10 w-full pointer-coarse:min-h-11 ${controlClass} ${focusRingClass}`} value={values.cardId} onChange={event => setValues(previous => ({ ...previous, cardId: event.target.value }))}><option value="">{t('Select card','Selecciona tarjeta')}</option>{startData.cards.map(card => <option key={card.id} value={card.id}>{card.name} · {card.currency}</option>)}</select></div>
@@ -424,7 +425,7 @@ function NewCardPurchaseSection({ workspaceId, payableId, payable, csrf, locale,
       {error && <div ref={alertRef} tabIndex={-1} role="alert" className="rounded-md border border-destructive bg-destructive/10 px-4 py-3 outline-none">{error}</div>}
       <dl className="grid gap-3 break-words">{review.rows.map(([label, value]) => row(label, value))}</dl>
       <p>{review.explanation}</p>
-      <p><Link className="underline underline-offset-4" href={returnTo}>{t('Cancel and return to bill','Cancelar y volver a la factura')}</Link></p>
+      <p><Link className="underline underline-offset-4" href={returnTo} onClick={cancel}>{t('Cancel and return to bill','Cancelar y volver a la factura')}</Link></p>
       <div className="flex flex-wrap gap-3"><Button className="min-h-11" type="button" name="step" value="confirm" disabled={busy} onClick={() => { void save() }}>{t('Confirm','Confirmar')}</Button><Button className="min-h-11" type="button" name="step" value="edit" variant="outline" disabled={busy} onClick={() => { setPhase('form'); setReview(null); setError(null); setSavedDraft(null) }}>{t('Edit draft','Editar borrador')}</Button></div>
     </>}
     {phase === 'unknown' && unknownMsg && <>
