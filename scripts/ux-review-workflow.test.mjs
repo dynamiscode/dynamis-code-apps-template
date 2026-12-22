@@ -274,7 +274,7 @@ test("PR CI runs fast checks by default and gates heavy jobs on full-ci", () => 
   assert.match(ci, /^  workflow_dispatch:$/m);
   assert.match(ci, /^  schedule:$/m);
   assert.match(ci, /^  push:\n    branches: \[main\]$/m);
-  assert.match(ci, /types: \[opened, synchronize, reopened, labeled, unlabeled\]/);
+  assert.match(ci, /types: \[opened, synchronize, reopened, edited, labeled, unlabeled\]/);
 });
 
 test("source security and UX review stay off ordinary pull requests", () => {
