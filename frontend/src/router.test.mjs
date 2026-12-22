@@ -5,6 +5,7 @@ import { getRouter } from './router.tsx'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { Route as rootRoute } from './routes/__root.tsx'
+import { RoutePending, TableRouteError } from './lib/route-boundaries.tsx'
 
 // UNBLOCK-R3: getRouter({history}) is harness-only; prod calls getRouter()
 // with no args (SSR per-request), so the default history is unchanged.
@@ -47,6 +48,62 @@ test('root error offers a native retry in English and Spanish', () => {
   assert.match(html, /<a [^>]*href=""/)
   assert.match(html, /Try again/)
   assert.match(html, /Volver a intentar/)
+})
+
+test('router defaults provide shell-safe pending and error boundaries for routes without their own', () => {
+  const router = getRouter({ history: createMemoryHistory({ initialEntries: ['/login'] }) })
+
+  assert.equal(router.options.defaultPendingComponent, RoutePending)
+  assert.equal(router.options.defaultErrorComponent, TableRouteError)
+  assert.ok(Number.isFinite(router.options.defaultPendingMs))
+  assert.ok(router.options.defaultPendingMs > 0 && router.options.defaultPendingMs <= 1000)
+  assert.ok(Number.isFinite(router.options.defaultPendingMinMs))
+  assert.ok(router.options.defaultPendingMinMs >= 0 && router.options.defaultPendingMinMs <= 1000)
+})
+
+test('routes without own pending/error components, including suspense routes, resolve to router defaults', () => {
+  const router = getRouter({ history: createMemoryHistory({ initialEntries: ['/login'] }) })
+  const routes = Object.values(router.routesById).filter((route) => route.id !== '__root__')
+
+  const withoutPending = routes.filter((route) => !route.options.pendingComponent)
+  const withoutError = routes.filter((route) => !route.options.errorComponent)
+  assert.ok(withoutPending.length > 0)
+  assert.ok(withoutError.length > 0)
+  for (const route of routes) {
+    assert.ok(route.options.pendingComponent ?? router.options.defaultPendingComponent, `missing pending boundary for ${route.id}`)
+    assert.ok(route.options.errorComponent ?? router.options.defaultErrorComponent, `missing error boundary for ${route.id}`)
+  }
+  for (const route of withoutPending) {
+    assert.equal(route.options.pendingComponent ?? router.options.defaultPendingComponent, RoutePending)
+  }
+  for (const route of withoutError) {
+    assert.equal(route.options.errorComponent ?? router.options.defaultErrorComponent, TableRouteError)
+  }
+
+  // Cold useSuspenseQuery cache misses suspend inside the root Outlet; the
+  // outlet Suspense fallback uses defaultPendingComponent when no route
+  // pendingComponent is defined.
+  for (const routeId of [
+    '/workspaces/$workspaceId/finance/debts/$debtId',
+    '/workspaces/$workspaceId/review-cases/$caseId',
+    '/workspaces/$workspaceId/review-cases/$caseId_/resolve',
+    '/workspaces/$workspaceId/review-cases/',
+    '/workspaces/$workspaceId/review-cases/new',
+  ]) {
+    const route = router.routesById[routeId]
+    assert.ok(route, `missing route ${routeId}`)
+    assert.equal(route.options.pendingComponent ?? router.options.defaultPendingComponent, RoutePending)
+    assert.equal(route.options.errorComponent ?? router.options.defaultErrorComponent, TableRouteError)
+  }
+})
+
+test('root pending renders before root loader data with en/es status and aria', () => {
+  const html = renderToStaticMarkup(createElement(rootRoute.options.pendingComponent))
+  assert.match(html, /id="main-content"/)
+  assert.match(html, /aria-busy="true"/)
+  assert.match(html, /role="status"/)
+  assert.match(html, /lang="en">Loading…/)
+  assert.match(html, /lang="es">Cargando…/)
 })
 
 test('getRouter returns a fresh router (and history) per call', () => {

@@ -1,6 +1,7 @@
 import { MutationCache, QueryCache, QueryClient } from '@tanstack/react-query'
 import { createRouter, type RouterHistory } from '@tanstack/react-router'
 import { setupRouterSsrQueryIntegration } from '@tanstack/react-router-ssr-query'
+import { RoutePending, TableRouteError } from './lib/route-boundaries'
 import { routeTree } from './routeTree.gen'
 
 // Observational only: stamp the error onto the entry's own meta. Writes go
@@ -39,6 +40,11 @@ export function getRouter(opts?: { history?: RouterHistory }) {
         staleTime: 60_000,
         gcTime: 5 * 60_000,
         retry: 2,
+        // Suspense reads observe data their route loader already awaited through
+        // queryClient.query (including SSR hydration). Mounting the observer must
+        // not refetch staleTime 0 data immediately: loaders still revalidate on
+        // every navigation, and focus/invalidation/SSE refetches stay unchanged.
+        refetchOnMount: (query) => !query.observers.some((observer) => observer.options.suspense === true),
       },
       mutations: {
         retry: 0,
@@ -53,7 +59,14 @@ export function getRouter(opts?: { history?: RouterHistory }) {
     // history on the client, none on the server) unchanged by construction.
     ...(opts?.history ? { history: opts.history } : {}),
     context: { queryClient },
-    defaultPendingMs: 1000,
+    // Router-wide fallback for routes without their own pending/error UI. The
+    // root route keeps its own shell-less pending/error components. These
+    // render at the child match inside the root Outlet, so AppShell stays
+    // mounted; RoutePending's locale read comes from the committed root match.
+    defaultPendingComponent: RoutePending,
+    defaultErrorComponent: TableRouteError,
+    defaultPendingMs: 250,
+    defaultPendingMinMs: 300,
     // Intent preload (hover/touch on <Link>): preload-lane only, never commits
     // a navigation; a redirecting beforeLoad/loader (auth) settles as
     // REDIRECTED without caching loader data, and beforeLoad reruns on the

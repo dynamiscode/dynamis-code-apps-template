@@ -9,6 +9,7 @@ import { Input } from '../../../../../components/ui/input'
 import { FinanceEvidence } from '../../../../../components/FinanceEvidence'
 import { obligationsSearch, ObligationsReturn } from '../../../../../components/finance-obligations-return'
 import { comparisonSearch, ComparisonReturn } from '../../../../../components/finance-comparison-return'
+import { InternalLink as Link } from '../-internal-link'
 
 export const Route = createFileRoute('/workspaces/$workspaceId/finance/cards/$cardId')({
   validateSearch: z.object({ ...obligationsSearch, ...comparisonSearch, saved: z.union([z.string(), z.number()]).transform(String).optional().catch(undefined), positionAsOf: z.string().optional().catch(undefined) }),
@@ -30,7 +31,7 @@ function CardPage() {
   const navigate = useNavigate()
   const router = useRouter()
   const back = `/workspaces/${encodeURIComponent(workspaceId)}/finance/cards`
-  if (result.status !== 'ok') return <div><h1>Card unavailable</h1><p>You cannot view this card, or it does not exist.</p><a href={back}>Back to cards</a>{search.positionAsOf && <p><a href={`/workspaces/${encodeURIComponent(workspaceId)}/finance/position?${new URLSearchParams({ asOf: search.positionAsOf })}`}>Back to financial position</a></p>}</div>
+  if (result.status !== 'ok') return <div><h1>Card unavailable</h1><p>You cannot view this card, or it does not exist.</p><Link href={back}>Back to cards</Link>{search.positionAsOf && <p><Link href={`/workspaces/${encodeURIComponent(workspaceId)}/finance/position?${new URLSearchParams({ asOf: search.positionAsOf })}`}>Back to financial position</Link></p>}</div>
   const { card, corrections, cardPurchases, cardCredits, payments, statements, canCorrect, canPay, canConfirmStatement, locale } = result.data
   const es = locale === 'es'
   const positionQuery = search.positionAsOf ? `?${new URLSearchParams({ positionAsOf: search.positionAsOf })}` : ''
@@ -45,7 +46,7 @@ function CardPage() {
   }
   const accountHref = (accountId: string, movementId?: string) => `/workspaces/${encodeURIComponent(workspaceId)}/finance/accounts/${encodeURIComponent(accountId)}${positionQuery}${movementId ? `#movement-${encodeURIComponent(movementId)}` : ''}`
   const payableHref = (payableId: string) => `/workspaces/${encodeURIComponent(workspaceId)}/finance/payables/${encodeURIComponent(payableId)}${positionQuery}`
-  return <div className="space-y-6"><a href={back}>{es ? 'Volver a tarjetas' : 'Back to cards'}</a><ComparisonReturn workspaceId={workspaceId} search={search} locale={locale}/><ObligationsReturn workspaceId={workspaceId} search={search} locale={locale}/>{search.positionAsOf && <p><a href={`/workspaces/${encodeURIComponent(workspaceId)}/finance/position?${new URLSearchParams({ asOf: search.positionAsOf })}`}>{es ? 'Volver a situación financiera' : 'Back to financial position'}</a></p>}<h1 className="text-2xl font-bold">{card.name}</h1>
+  return <div className="space-y-6"><Link href={back}>{es ? 'Volver a tarjetas' : 'Back to cards'}</Link><ComparisonReturn workspaceId={workspaceId} search={search} locale={locale}/><ObligationsReturn workspaceId={workspaceId} search={search} locale={locale}/>{search.positionAsOf && <p><Link href={`/workspaces/${encodeURIComponent(workspaceId)}/finance/position?${new URLSearchParams({ asOf: search.positionAsOf })}`}>{es ? 'Volver a situación financiera' : 'Back to financial position'}</Link></p>}<h1 className="text-2xl font-bold">{card.name}</h1>
     {search.saved === '1' && <p role="status">{es ? 'Tarjeta guardada.' : 'Card saved.'}</p>}
     {search.saved === 'payment' && <p role="status">{es ? 'Pago registrado. Esto no confirma la liquidación bancaria. Puedes comparar un extracto por separado; cancelar o salir no revierte el pago.' : 'Payment recorded. This does not confirm bank settlement. You can compare a statement separately; canceling or leaving will not reverse the payment.'}</p>}
     {search.saved === 'statement' && <p role="status">{es ? 'Comparación de extracto registrada.' : 'Statement comparison recorded.'}</p>}
@@ -54,17 +55,17 @@ function CardPage() {
     {cardPurchases && <section className="space-y-3">
       <h2 className="text-xl font-semibold">{es ? 'Compras con tarjeta' : 'Card purchases'}</h2>
       {cardPurchases.length === 0 ? <p>{es ? 'No hay compras con tarjeta registradas.' : 'No card purchases recorded.'}</p> : <ul className="space-y-3">{cardPurchases.map(purchase => <li key={purchase.id}>
-        <p><a href={payableHref(purchase.payableId)}>{es ? 'Factura del proveedor' : 'Supplier bill'}</a> · {purchase.reference} · {purchase.amount} {purchase.currency} · {purchase.effectiveOn}</p>
+        <p><Link href={payableHref(purchase.payableId)}>{es ? 'Factura del proveedor' : 'Supplier bill'}</Link> · {purchase.reference} · {purchase.amount} {purchase.currency} · {purchase.effectiveOn}</p>
         <p>{es ? 'Importe restante a acreditar' : 'Remaining creditable amount'}: {purchase.creditable} {purchase.currency}{purchase.creditableMinor === '0' && ` · ${es ? 'Totalmente acreditada' : 'Fully credited'}`}</p>
         {purchase.corrected && <p>{es ? 'Corregida' : 'Corrected'} · {purchase.correctionOn} · {purchase.correctionReason}</p>}
       </li>)}</ul>}
       {cardCredits && cardCredits.length > 0 && <><h3 className="text-lg font-semibold">{es ? 'Créditos del proveedor' : 'Supplier credits'}</h3><ul className="space-y-3">{cardCredits.map(credit => <li key={credit.id}>
-        <p><a href={`${payableHref(credit.payableId)}#purchase-${encodeURIComponent(credit.purchaseId)}`}>{es ? 'Compra original' : 'Original purchase'}</a> · {credit.reference} · {credit.amount} {credit.currency} · {credit.effectiveOn} · {credit.status === 'pending_review' ? (es ? 'Pendiente de revisión' : 'Pending review') : (es ? 'Aplicado' : 'Applied')}</p>
+        <p><Link href={`${payableHref(credit.payableId)}#purchase-${encodeURIComponent(credit.purchaseId)}`}>{es ? 'Compra original' : 'Original purchase'}</Link> · {credit.reference} · {credit.amount} {credit.currency} · {credit.effectiveOn} · {credit.status === 'pending_review' ? (es ? 'Pendiente de revisión' : 'Pending review') : (es ? 'Aplicado' : 'Applied')}</p>
         <p>{es ? 'Registrado' : 'Recorded'}: {credit.createdAt}</p>
       </li>)}</ul></>}
     </section>}
     <section className="space-y-3"><h2 className="text-xl font-semibold">{es ? 'Correcciones' : 'Corrections'}</h2>{corrections.length === 0 ? <p>{es ? 'No hay correcciones.' : 'No corrections yet.'}</p> : <ul className="space-y-3">{corrections.map(correction => <li key={correction.id}><p>{correction.effectiveOn} — {es ? 'Ajuste' : 'Adjustment'}: {correction.amount}</p><p>{correction.reason}</p><p>{es ? 'Registrada' : 'Recorded'}: {correction.createdAt}</p></li>)}</ul>}</section>
-    {payments && <section className="space-y-3"><h2 className="text-xl font-semibold">{es ? 'Pagos registrados' : 'Recorded payments'}</h2>{payments.length === 0 ? <p>{es ? 'No hay pagos registrados.' : 'No payments recorded.'}</p> : <ul className="space-y-3">{payments.map(payment => <li key={payment.id}><p>{payment.effectiveOn} · {payment.amount} {payment.currency} · {es ? 'Referencia (solo texto)' : 'Reference (text only)'}: {payment.reference}</p><p>{es ? 'Cuenta' : 'Account'}: <a className="underline underline-offset-2" href={accountHref(payment.accountId, payment.movementId)}>{payment.accountId}</a> · {es ? 'Registrado' : 'Recorded'}: {payment.createdAt}</p>{payment.reason && <p>{payment.reason}</p>}</li>)}</ul>}</section>}
+    {payments && <section className="space-y-3"><h2 className="text-xl font-semibold">{es ? 'Pagos registrados' : 'Recorded payments'}</h2>{payments.length === 0 ? <p>{es ? 'No hay pagos registrados.' : 'No payments recorded.'}</p> : <ul className="space-y-3">{payments.map(payment => <li key={payment.id}><p>{payment.effectiveOn} · {payment.amount} {payment.currency} · {es ? 'Referencia (solo texto)' : 'Reference (text only)'}: {payment.reference}</p><p>{es ? 'Cuenta' : 'Account'}: <Link className="underline underline-offset-2" href={accountHref(payment.accountId, payment.movementId)}>{payment.accountId}</Link> · {es ? 'Registrado' : 'Recorded'}: {payment.createdAt}</p>{payment.reason && <p>{payment.reason}</p>}</li>)}</ul>}</section>}
     {statements && <section className="space-y-3"><h2 className="text-xl font-semibold">{es ? 'Extractos comparados' : 'Statement comparisons'}</h2><p>{es ? 'Las referencias de extracto son referencias de texto y no verifican un documento original.' : 'Statement references are text references and do not verify an original document.'}</p>{statements.length === 0 ? <p>{es ? 'No hay extractos comparados.' : 'No statements compared.'}</p> : <ul className="space-y-3">{statements.map(statement => <li key={statement.id}><p>{statement.statementOn} · {statement.reference}</p><dl><dt>{es ? 'Saldo calculado' : 'Calculated balance'}</dt><dd>{statement.calculatedBalance}</dd><dt>{es ? 'Saldo del emisor' : 'Issuer balance'}</dt><dd>{statement.issuerBalance}</dd><dt>{es ? 'Diferencia' : 'Difference'}</dt><dd>{statement.difference}</dd><dt>{es ? 'Crédito disponible' : 'Available credit'}</dt><dd>{statement.availableCredit || '—'}</dd><dt>{es ? 'Tasa anual informativa' : 'Informational annual rate'}</dt><dd>{statement.annualRate || '—'}</dd><dt>{es ? 'Pago mínimo informativo' : 'Informational minimum payment'}</dt><dd>{statement.minimumPayment || '—'}</dd><dt>{es ? 'Vencimiento' : 'Due date'}</dt><dd>{statement.dueOn || '—'}</dd></dl>{statement.adjustmentType && <p>{es ? 'Ajuste registrado' : 'Recorded adjustment'}: {statement.adjustmentType === 'interest' ? (es ? 'Interés' : 'Interest') : statement.adjustmentType === 'fee' ? (es ? 'Comisión' : 'Fee') : statement.adjustmentType === 'charge_correction' ? (es ? 'Corrección de cargo' : 'Charge correction') : statement.adjustmentType} · {statement.reason}</p>}{statement.categoryId && <p>{es ? 'Categoría de gasto' : 'Expense category'}: {result.categories?.find(category => category.id === statement.categoryId)?.name || statement.categoryId} · {es ? 'Clasificación del gasto' : 'Expense classification'}: {statement.classification === 'fixed' ? (es ? 'Fijo' : 'Fixed') : statement.classification === 'variable' ? 'Variable' : statement.classification}</p>}<p>{es ? 'Registrado' : 'Recorded'}: {statement.createdAt}</p></li>)}</ul>}</section>}
     {canPay && csrf && <PaymentSection workspaceId={Number(workspaceId)} cardId={cardId} csrf={csrf} operationKey={result.paymentKey} locale={locale} returnHref={returnHref} onSaved={() => saveAndReload('payment')} />}
     {canConfirmStatement && csrf && <StatementSection workspaceId={Number(workspaceId)} cardId={cardId} csrf={csrf} operationKey={result.statementKey} locale={locale} returnHref={returnHref} categories={result.categories} onSaved={() => saveAndReload('statement')} />}
@@ -111,7 +112,7 @@ function CorrectionSection({ workspaceId, cardId, csrf, operationKey, locale, re
   const editDraft = () => { setReview(null); setUnknown(false); setFailure(null) }
   const cancel = () => { setDraft({ amount: '', effectiveOn: '', reason: '' }); setReview(null); setUnknown(false); setFailure(null) }
   return <section className="max-w-xl space-y-3">
-    <a href={returnHref} onClick={cancel}>{es ? 'Cancelar y volver a la tarjeta' : 'Cancel and return to card'}</a>
+    <Link href={returnHref} onClick={cancel}>{es ? 'Cancelar y volver a la tarjeta' : 'Cancel and return to card'}</Link>
     <h2 className="text-xl font-semibold">{review ? (es ? 'Revisar corrección' : 'Review correction') : (es ? 'Corregir deuda inicial' : 'Correct opening liability')}</h2>
     {failure && <div ref={alertRef} tabIndex={-1} role="alert" id="correction-error" className="rounded-md border border-destructive bg-destructive/10 px-4 py-3 outline-none">{failure}</div>}
     {review ? <>
@@ -184,7 +185,7 @@ function PaymentSection({ workspaceId, cardId, csrf, operationKey, locale, retur
   const cancel = () => { setStarted(false); setDraft({ accountId: '', amount: '', effectiveOn: '', reference: '', reason: '' }); setReview(null); setUnknown(false); setFailure(null); setWarning(null) }
   const selectedAvailable = accounts.some(account => account.id === draft.accountId)
   return <section id="record-card-payment" className="max-w-xl space-y-3">
-    {started && <a href={returnHref} onClick={cancel}>{es ? 'Cancelar y volver a la tarjeta' : 'Cancel and return to card'}</a>}
+    {started && <Link href={returnHref} onClick={cancel}>{es ? 'Cancelar y volver a la tarjeta' : 'Cancel and return to card'}</Link>}
     <h2 className="text-xl font-semibold">{es ? 'Registrar pago de tarjeta' : 'Record card payment'}</h2>
     <p>{es ? 'Registra el pago después de realizarlo. Esta acción no envía dinero al emisor.' : 'Record the payment after making it. This action does not send money to the issuer.'}</p>
     {failure && <div ref={alertRef} tabIndex={-1} role="alert" id="payment-error" className="rounded-md border border-destructive bg-destructive/10 px-4 py-3 outline-none">{failure}</div>}
@@ -245,7 +246,7 @@ function StatementSection({ workspaceId, cardId, csrf, operationKey, locale, ret
   const cancel = () => { setDraft({ statementOn: '', issuerBalance: '', availableCredit: '', annualRate: '', minimumPayment: '', dueOn: '', reference: '', adjustmentType: '', categoryId: '', classification: '', reason: '' }); setReview(null); setUnknown(false); setFailure(null) }
   const setField = (key: keyof typeof draft, value: string) => setDraft(previous => ({ ...previous, [key]: value }))
   return <section className="max-w-xl space-y-3">
-    <a href={returnHref} onClick={cancel}>{es ? 'Cancelar y volver a la tarjeta' : 'Cancel and return to card'}</a>
+    <Link href={returnHref} onClick={cancel}>{es ? 'Cancelar y volver a la tarjeta' : 'Cancel and return to card'}</Link>
     <h2 className="text-xl font-semibold">{es ? 'Comparar extracto' : 'Compare statement'}</h2>
     <p>{es ? 'Opcional: comparar no registra ni revierte un pago. La tasa y el pago mínimo son informativos; el mínimo no es el capital total.' : 'Optional: comparison does not record or reverse a payment. The rate and minimum payment are informational; the minimum is not the full principal.'}</p>
     {failure && <div ref={alertRef} tabIndex={-1} role="alert" id="statement-error" className="rounded-md border border-destructive bg-destructive/10 px-4 py-3 outline-none">{failure}</div>}

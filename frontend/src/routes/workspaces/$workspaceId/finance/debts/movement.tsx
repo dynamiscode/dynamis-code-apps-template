@@ -6,6 +6,7 @@ import { previewPrincipalMovement, savePrincipalMovement, type PrincipalMovement
 import { throwSignedOut, goToLogin } from '../../../../../lib/auth-redirects'
 import { buttonVariants } from '../../../../../components/ui/button'
 import { Input } from '../../../../../components/ui/input'
+import { InternalLink as Link } from '../-internal-link'
 
 export const Route = createFileRoute('/workspaces/$workspaceId/finance/debts/movement')({
  validateSearch:z.object({returnTo:z.union([z.string(),z.number()]).transform(String).optional().catch(undefined),page:z.coerce.number().int().min(1).max(10000).optional().catch(undefined)}),
@@ -19,7 +20,7 @@ function MovementPage(){
  const [review,setReview]=useState<PrincipalMovementReview|null>(null)
  const [busy,setBusy]=useState(false);const [error,setError]=useState<string|null>(null);const errorRef=useRef<HTMLParagraphElement>(null)
  useEffect(()=>{if(error)errorRef.current?.focus()},[error])
- if(result.status!=='ok'||!result.data.canRead||!result.csrf)return <div><h1>Record principal movement</h1><p>Account information is unavailable or you do not have permission.</p><a href={back}>Back to debt</a></div>
+ if(result.status!=='ok'||!result.data.canRead||!result.csrf)return <div><h1>Record principal movement</h1><p>Account information is unavailable or you do not have permission.</p><Link href={back}>Back to debt</Link></div>
  const csrf=result.csrf; const page=search.page??1; const operationKey=result.operationKey; const accounts=result.data.accounts; const workspaceIdNum=Number(workspaceId)
  const pageHref=(n:number)=>`${list}/movement?${new URLSearchParams({page:String(n),...(returnTo?{returnTo}:{})})}`
  const field=(key:'amount'|'effectiveOn'|'reference'|'reason')=>({value:draft[key],disabled:busy,'aria-describedby':error?'movement-error':undefined,onChange:(event:{target:{value:string}})=>setDraft(current=>({...current,[key]:event.target.value}))})
@@ -49,7 +50,7 @@ function MovementPage(){
     :(es?'Se desconoce el resultado. Reintenta la misma operación.':'The movement result is unknown. Retry the same operation.'))
   } catch { setError(es?'Se desconoce el resultado. Reintenta la misma operación.':'The movement result is unknown. Retry the same operation.') } finally { setBusy(false) }
  }
- return <div className="max-w-xl space-y-6"><a href={back}>{es?'Volver a la deuda':'Back to debt'}</a><h1 className="text-2xl font-bold">{es?'Registrar movimiento de principal':'Record principal movement'}</h1><p>{es?'Registra un movimiento de dinero real antes de vincularlo a una deuda. No es ingreso ni gasto.':'Record an actual money movement before linking it to a debt. It is not income or expense.'}</p>
+ return <div className="max-w-xl space-y-6"><Link href={back}>{es?'Volver a la deuda':'Back to debt'}</Link><h1 className="text-2xl font-bold">{es?'Registrar movimiento de principal':'Record principal movement'}</h1><p>{es?'Registra un movimiento de dinero real antes de vincularlo a una deuda. No es ingreso ni gasto.':'Record an actual money movement before linking it to a debt. It is not income or expense.'}</p>
   {error&&<p id="movement-error" role="alert" tabIndex={-1} ref={errorRef} className="outline-none">{error}</p>}
   {accounts.length===0?<p>{es?'No hay cuentas disponibles en esta página.':'No accounts are available on this page.'}</p>
    :review?<section className="space-y-3" aria-label={es?'Revisar movimiento de principal':'Review principal movement'}><h2 className="text-xl font-semibold">{es?'Revisar movimiento de principal':'Review principal movement'}</h2>
@@ -66,6 +67,6 @@ function MovementPage(){
     <div><label htmlFor="reason">{es?'Motivo para fecha anterior':'Reason for backdating'}</label><Input id="reason" name="reason" {...field('reason')}/></div>
     <button type="submit" name="action" value="review" disabled={busy} className={buttonVariants()}>{es?'Revisar movimiento':'Review movement'}</button>
    </form>}
-  <nav aria-label={es?'Páginas de cuentas':'Account pages'} className="flex gap-4">{page>1&&<a href={pageHref(page-1)}>{es?'Anterior':'Previous'}</a>}{result.data.hasNext&&<a href={pageHref(page+1)}>{es?'Siguiente':'Next'}</a>}</nav>
+  <nav aria-label={es?'Páginas de cuentas':'Account pages'} className="flex gap-4">{page>1&&<Link href={pageHref(page-1)}>{es?'Anterior':'Previous'}</Link>}{result.data.hasNext&&<Link href={pageHref(page+1)}>{es?'Siguiente':'Next'}</Link>}</nav>
  </div>
 }

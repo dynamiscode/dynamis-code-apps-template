@@ -5,6 +5,7 @@ import { reviewCard, saveCard, loadCardList, type CardDraft, type CardReview } f
 import { goToLogin, throwSignedOut } from '../../../../../lib/auth-redirects'
 import { Button } from '../../../../../components/ui/button'
 import { Input } from '../../../../../components/ui/input'
+import { InternalLink as Link } from '../-internal-link'
 
 export const Route = createFileRoute('/workspaces/$workspaceId/finance/cards/new')({
   validateSearch: z.object({ positionAsOf: z.string().optional().catch(undefined), obligationsCutoff: z.string().optional().catch(undefined) }),
@@ -32,7 +33,7 @@ function NewCardPage() {
   const [busy, setBusy] = useState(false)
   const alertRef = useRef<HTMLDivElement>(null)
   useEffect(() => { if (failure) alertRef.current?.focus() }, [failure])
-  if (result.status !== 'ok' || !result.data.canCreate || !result.csrf) return <div><h1>Create card</h1><p>You do not have permission to create a card.</p><a href={base}>Back to cards</a></div>
+  if (result.status !== 'ok' || !result.data.canCreate || !result.csrf) return <div><h1>Create card</h1><p>You do not have permission to create a card.</p><Link href={base}>Back to cards</Link></div>
   const es = result.data.locale === 'es'
   const csrf = result.csrf
   const cardDraft = (): CardDraft => ({ ...draft, effectiveOn: '', operationKey: result.operationKey })
@@ -70,7 +71,7 @@ function NewCardPage() {
   const editDraft = () => { setReview(null); setUnknown(false); setFailure(null) }
   const field = (key: 'name' | 'currency' | 'amount' | 'openingOn' | 'reference' | 'reason' | 'evidenceFileId') => draft[key]
   const setField = (key: 'name' | 'currency' | 'amount' | 'openingOn' | 'reference' | 'reason' | 'evidenceFileId', value: string) => setDraft(previous => ({ ...previous, [key]: value }))
-  return <div className="max-w-xl space-y-6"><a href={base}>{es ? 'Volver a tarjetas' : 'Back to cards'}</a><h1 className="text-2xl font-bold">{review ? (es ? 'Revisar tarjeta' : 'Review card') : (es ? 'Crear tarjeta' : 'Create card')}</h1>
+  return <div className="max-w-xl space-y-6"><Link href={base}>{es ? 'Volver a tarjetas' : 'Back to cards'}</Link><h1 className="text-2xl font-bold">{review ? (es ? 'Revisar tarjeta' : 'Review card') : (es ? 'Crear tarjeta' : 'Create card')}</h1>
     {failure && <div ref={alertRef} tabIndex={-1} role="alert" id="card-error" className="rounded-md border border-destructive bg-destructive/10 px-4 py-3 outline-none">{failure}</div>}
     {review ? <>
       {unknown ? <Button type="button" name="cardAction" value="confirm" disabled={busy} onClick={() => { void confirm() }}>{es ? 'Reintentar la misma solicitud' : 'Retry same request'}</Button> : <>

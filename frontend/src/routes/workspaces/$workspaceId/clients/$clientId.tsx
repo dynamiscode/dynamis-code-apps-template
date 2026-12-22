@@ -8,8 +8,9 @@ import { Button, buttonVariants } from '../../../../components/ui/button'
 import { Collapsible } from '../../../../components/ui/collapsible'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { SelectField, ComboboxField, NumberField, DateField, useAppForm } from '../../../../lib/app-form'
-import { createFileRoute, Link, notFound } from '@tanstack/react-router'
+import { createFileRoute, defer, Link, notFound } from '@tanstack/react-router'
 import { useSuspenseQuery, useQueryClient } from '@tanstack/react-query'
+import { DeferredSection } from '../../../../components/DeferredSection'
 import { z } from 'zod'
 import {
   addClientTimelineEntry,
@@ -26,7 +27,8 @@ import {
 import type { ClientDetailOutcome } from '../../../../server/client-detail'
 import { loadClientBookings } from '../../../../server/client-bookings'
 import { reviewQueueOptions } from '../../../../server/review-cases'
-import type { ClientDetailValue } from '../../../../server/private-ui-types'
+import type { ReviewQueue } from '../../../../server/review-cases'
+import type { ClientDetailValue, PostSelectView } from '../../../../server/private-ui-types'
 import { createLabels, withCommonLabels, useLocale, type Locale, useLabels } from '../../../../lib/locale'
 import { applyWorkspaceTerms } from '../../../../lib/workspace-terms'
 import { RoutePending } from '../../../../lib/route-boundaries'
@@ -176,15 +178,18 @@ export const Route = createFileRoute('/workspaces/$workspaceId/clients/$clientId
     // loadClientDetail collapses 403/404 to 'denied'; both surface as not-found.
     if (result.status === 'denied') throw notFound()
     if (result.status === 'ok') {
+      const workspaceId = Number(params.workspaceId)
       const clientId = result.context.client.id
-      const bookings = await loadClientBookings({ data: {
-        workspaceId: Number(params.workspaceId), clientId,
+      const bookings = defer(loadClientBookings({ data: {
+        workspaceId, clientId,
         period: deps.bookings ? deps.period : 'upcoming', page: deps.bookings ? deps.bookingPage : 1,
         limit: deps.bookings ? 20 : 5,
-      } })
-      if (bookings.status === 'signed-out') throwSignedOut({ returnTo })
-      await context.queryClient.query(reviewQueueOptions({ workspaceId: Number(params.workspaceId), status: 'open', assigneeId: '', clientId, page: 1 }))
-      return { ...result, bookings, headTitle: result.context.client.displayName }
+      } }).then((bookings) => {
+        if (bookings.status === 'signed-out') throwSignedOut({ returnTo })
+        return bookings
+      }))
+      const reviewCases = defer(context.queryClient.fetchQuery(reviewQueueOptions({ workspaceId, status: 'open', assigneeId: '', clientId, page: 1 })))
+      return { ...result, bookings, reviewCases, headTitle: result.context.client.displayName }
     }
     return result
   },
@@ -204,6 +209,7 @@ export const Route = createFileRoute('/workspaces/$workspaceId/clients/$clientId
 })
 
 type Labels = Record<string, string>
+type ReviewCasesResult = PostSelectView<{ queue: ReviewQueue; csrf: string | null; requestKey: string }>
 type NativeFormProps = { actionPath: string; csrf: string; locale: Locale; version: number }
 type ProblemLike = { code?: string; fields?: Record<string, string> } | null
 
@@ -254,7 +260,6 @@ function ClientDetailPage() {
   )
   const data = queryData.status === 'ok' ? queryData : loaderData
   const clientId = data.status === 'ok' ? (data.context.client.id || params.clientId) : params.clientId
-  const { data: cases } = useSuspenseQuery(reviewQueueOptions({ workspaceId: Number(params.workspaceId), status: 'open', assigneeId: '', clientId, page: 1 }))
   const locale = useLocale()
   const baseLabels = LABELS[locale]
   const queryClient = useQueryClient()
@@ -262,6 +267,7 @@ function ClientDetailPage() {
   const [error, setError] = useState<string | null>(null)
   const [confirmArchive, setConfirmArchive] = useState(false)
   const [showUndoArchive, setShowUndoArchive] = useState(false)
+  const [reviewReplacement, setReviewReplacement] = useState<{ source: Promise<ReviewCasesResult>; promise: Promise<ReviewCasesResult> } | null>(null)
   const errorRef = useRef<HTMLDivElement>(null)
   const confirmRef = useRef<HTMLButtonElement>(null)
 
@@ -301,7 +307,28 @@ function ClientDetailPage() {
   }
 
   const archived = Boolean(context.client.archivedAt)
-  const bookingResult = loaderData.status === 'ok' ? loaderData.bookings : null
+  const workspaceIdNumber = Number(params.workspaceId)
+  const bookingInput = {
+    workspaceId: workspaceIdNumber, clientId,
+    period: search.bookings ? search.period : 'upcoming', page: search.bookings ? search.booking_page : 1,
+    limit: search.bookings ? 20 : 5,
+  } as const
+  const reviewInput = { workspaceId: workspaceIdNumber, status: 'open', assigneeId: '', clientId, page: 1 }
+  const loadBookings = () => loadClientBookings({ data: bookingInput }).then((bookings) => {
+    if (bookings.status === 'signed-out') throwSignedOut({ returnTo: `${base}/clients/${encodeURIComponent(clientId)}` })
+    return bookings
+  })
+  const loaderReviewCases = loaderData.status === 'ok' ? loaderData.reviewCases : null
+  const reviewCasesPromise: Promise<ReviewCasesResult> | null = reviewReplacement && reviewReplacement.source === loaderReviewCases ? reviewReplacement.promise : loaderReviewCases
+  const loadReviewCases = (): Promise<ReviewCasesResult> => {
+    const next = queryClient.fetchQuery(reviewQueueOptions(reviewInput))
+    if (loaderReviewCases) setReviewReplacement({ source: loaderReviewCases, promise: next })
+    return next
+  }
+  const bookingPromise = loaderData.status === 'ok' ? loaderData.bookings : null
+  const deferredLabels = locale === 'es'
+    ? { retry: 'Volver a intentar', bookings: 'No se pudieron cargar las reservas.', bookingsLoading: 'Cargando reservas…', review: 'No se pudieron cargar los casos abiertos.', reviewLoading: 'Cargando casos abiertos…' }
+    : { retry: 'Try again', bookings: 'Bookings could not be loaded.', bookingsLoading: 'Loading bookings…', review: 'Open cases could not be loaded.', reviewLoading: 'Loading open cases…' }
   const bookingParams = (extra: Record<string, string>) => new URLSearchParams({
     ...(search.list ? { list: search.list } : {}), ...extra,
   }).toString()
@@ -501,43 +528,53 @@ function ClientDetailPage() {
         </section>
       ) : null}
 
-      {bookingResult?.status === 'ok' ? (
-        <section aria-labelledby="bookings-heading" className="flex flex-col rounded-lg border border-border bg-card p-6 shadow-card">
-          <h2 id="bookings-heading" className="text-xl font-bold">{search.bookings ? labels.bookingsAll : labels.bookings}</h2>
-          {search.bookings ? (
-            <nav aria-label={labels.bookingsAll} className="mt-3 flex flex-wrap gap-4">
-              <a href={`${clientURL}?${bookingParams({ bookings: 'all', period: 'upcoming' })}`} aria-current={search.period === 'upcoming' ? 'page' : undefined}>{labels.upcoming}</a>
-              <a href={`${clientURL}?${bookingParams({ bookings: 'all', period: 'past' })}`} aria-current={search.period === 'past' ? 'page' : undefined}>{labels.past}</a>
-            </nav>
+      {bookingPromise ? (
+        <DeferredSection
+          promise={bookingPromise}
+          retry={loadBookings}
+          loadingLabel={deferredLabels.bookingsLoading}
+          errorMessage={deferredLabels.bookings}
+          retryLabel={deferredLabels.retry}
+        >
+          {(bookingResult) => bookingResult.status === 'ok' ? (
+            <section aria-labelledby="bookings-heading" className="flex flex-col rounded-lg border border-border bg-card p-6 shadow-card">
+              <h2 id="bookings-heading" className="text-xl font-bold">{search.bookings ? labels.bookingsAll : labels.bookings}</h2>
+              {search.bookings ? (
+                <nav aria-label={labels.bookingsAll} className="mt-3 flex flex-wrap gap-4">
+                  <a href={`${clientURL}?${bookingParams({ bookings: 'all', period: 'upcoming' })}`} aria-current={search.period === 'upcoming' ? 'page' : undefined}>{labels.upcoming}</a>
+                  <a href={`${clientURL}?${bookingParams({ bookings: 'all', period: 'past' })}`} aria-current={search.period === 'past' ? 'page' : undefined}>{labels.past}</a>
+                </nav>
+              ) : null}
+              {bookingResult.data.bookings.length === 0 ? <p className="mt-2">{labels.bookingsEmpty}</p> : (
+                <ul className="mt-3 flex flex-col gap-2">
+                  {bookingResult.data.bookings.map((booking) => (
+                    <li key={booking.id} className="flex flex-col gap-2">
+                      <a className="block break-words underline underline-offset-2" href={booking.status === 'group'
+                        ? `${base}/scheduling?groupSession=${encodeURIComponent(booking.id)}`
+                        : `${base}/scheduling?${new URLSearchParams({
+                          client: clientId, ...(search.list ? { list: search.list } : {}),
+                          period: search.bookings ? search.period : 'upcoming',
+                          page: String(search.bookings ? search.booking_page : 1), booking: booking.id,
+                        })}#booking-${encodeURIComponent(booking.id)}`}>
+                        {booking.start.replace('T', ' ')} · {booking.resourceName}{booking.entryName ? ` · ${booking.entryName}` : ''}
+                      </a>
+                      {booking.status === 'group' && data.status === 'ok' ? (
+                        <FollowUpEventPanel workspaceId={workspaceId} clientId={clientId} csrf={csrf} locale={locale} bookingId={booking.id} idPrefix={`booking-${booking.id}`} context={data.followUp} unavailable={data.followUpUnavailable} onUpdated={() => { void refresh() }} />
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {search.bookings ? (
+                <nav aria-label={labels.bookingsAll} className="mt-3 flex flex-wrap gap-4">
+                  {search.booking_page > 1 ? <a href={`${clientURL}?${bookingParams({ bookings: 'all', period: search.period, booking_page: String(search.booking_page - 1) })}`}>{labels.previous}</a> : null}
+                  {bookingResult.data.hasNext ? <a href={`${clientURL}?${bookingParams({ bookings: 'all', period: search.period, booking_page: String(search.booking_page + 1) })}`}>{labels.next}</a> : null}
+                  <a href={`${clientURL}?${bookingParams({})}`}>{labels.backSummary}</a>
+                </nav>
+              ) : <p className="mt-3"><a href={`${clientURL}?${bookingParams({ bookings: 'all' })}`}>{labels.viewBookings}</a></p>}
+            </section>
           ) : null}
-          {bookingResult.data.bookings.length === 0 ? <p className="mt-2">{labels.bookingsEmpty}</p> : (
-            <ul className="mt-3 flex flex-col gap-2">
-              {bookingResult.data.bookings.map((booking) => (
-                <li key={booking.id} className="flex flex-col gap-2">
-                  <a className="block break-words underline underline-offset-2" href={booking.status === 'group'
-                    ? `${base}/scheduling?groupSession=${encodeURIComponent(booking.id)}`
-                    : `${base}/scheduling?${new URLSearchParams({
-                      client: clientId, ...(search.list ? { list: search.list } : {}),
-                      period: search.bookings ? search.period : 'upcoming',
-                      page: String(search.bookings ? search.booking_page : 1), booking: booking.id,
-                    })}#booking-${encodeURIComponent(booking.id)}`}>
-                    {booking.start.replace('T', ' ')} · {booking.resourceName}{booking.entryName ? ` · ${booking.entryName}` : ''}
-                  </a>
-                  {booking.status === 'group' && data.status === 'ok' ? (
-                    <FollowUpEventPanel workspaceId={workspaceId} clientId={clientId} csrf={csrf} locale={locale} bookingId={booking.id} idPrefix={`booking-${booking.id}`} context={data.followUp} unavailable={data.followUpUnavailable} onUpdated={() => { void refresh() }} />
-                  ) : null}
-                </li>
-              ))}
-            </ul>
-          )}
-          {search.bookings ? (
-            <nav aria-label={labels.bookingsAll} className="mt-3 flex flex-wrap gap-4">
-              {search.booking_page > 1 ? <a href={`${clientURL}?${bookingParams({ bookings: 'all', period: search.period, booking_page: String(search.booking_page - 1) })}`}>{labels.previous}</a> : null}
-              {bookingResult.data.hasNext ? <a href={`${clientURL}?${bookingParams({ bookings: 'all', period: search.period, booking_page: String(search.booking_page + 1) })}`}>{labels.next}</a> : null}
-              <a href={`${clientURL}?${bookingParams({})}`}>{labels.backSummary}</a>
-            </nav>
-          ) : <p className="mt-3"><a href={`${clientURL}?${bookingParams({ bookings: 'all' })}`}>{labels.viewBookings}</a></p>}
-        </section>
+        </DeferredSection>
       ) : null}
 
       {financeEnabled && <p><a href={`${base}/finance/receivables?clientId=${encodeURIComponent(clientId)}`}>{locale === 'es' ? 'Cuentas por cobrar de este cliente' : 'Receivables for this client'}</a></p>}
@@ -585,12 +622,22 @@ function ClientDetailPage() {
         </section>
       ) : null}
 
-      {cases.status === 'ok' && <section aria-labelledby="review-cases-heading" className="flex flex-col rounded-lg border border-border bg-card p-6">
-        <h2 id="review-cases-heading" className="text-xl font-bold">{locale === 'es' ? 'Casos abiertos' : 'Open cases'}</h2>
-        {cases.queue.cases.length === 0 ? <p>{locale === 'es' ? 'No hay casos abiertos.' : 'No open cases.'}</p> : <ul>{cases.queue.cases.map((item) => <li key={item.id}><a className="underline" href={`${base}/review-cases/${encodeURIComponent(item.id)}?clientId=${encodeURIComponent(clientId)}`}>{item.reason}</a> — {item.nextAction} — {cases.queue.members.find((member) => member.id === item.assigneeId)?.email ?? (item.assigneeId === cases.queue.currentUserId ? (locale === 'es' ? 'Tú' : 'You') : (locale === 'es' ? 'No disponible' : 'Unavailable'))}</li>)}</ul>}
-        <a className="underline" href={`${base}/review-cases?clientId=${encodeURIComponent(clientId)}`}>{locale === 'es' ? 'Ver historial de casos' : 'View case history'}</a>
-        {cases.queue.canCreate && cases.queue.eligibleAssignees.length > 0 && <a className="underline" href={`${base}/review-cases/new?clientId=${encodeURIComponent(clientId)}`}>{locale === 'es' ? 'Crear caso' : 'Create case'}</a>}
-      </section>}
+      {reviewCasesPromise ? (
+        <DeferredSection
+          promise={reviewCasesPromise}
+          retry={loadReviewCases}
+          loadingLabel={deferredLabels.reviewLoading}
+          errorMessage={deferredLabels.review}
+          retryLabel={deferredLabels.retry}
+        >
+          {(cases) => cases.status === 'ok' ? <section aria-labelledby="review-cases-heading" className="flex flex-col rounded-lg border border-border bg-card p-6">
+            <h2 id="review-cases-heading" className="text-xl font-bold">{locale === 'es' ? 'Casos abiertos' : 'Open cases'}</h2>
+            {cases.queue.cases.length === 0 ? <p>{locale === 'es' ? 'No hay casos abiertos.' : 'No open cases.'}</p> : <ul>{cases.queue.cases.map((item) => <li key={item.id}><a className="underline" href={`${base}/review-cases/${encodeURIComponent(item.id)}?clientId=${encodeURIComponent(clientId)}`}>{item.reason}</a> — {item.nextAction} — {cases.queue.members.find((member) => member.id === item.assigneeId)?.email ?? (item.assigneeId === cases.queue.currentUserId ? (locale === 'es' ? 'Tú' : 'You') : (locale === 'es' ? 'No disponible' : 'Unavailable'))}</li>)}</ul>}
+            <a className="underline" href={`${base}/review-cases?clientId=${encodeURIComponent(clientId)}`}>{locale === 'es' ? 'Ver historial de casos' : 'View case history'}</a>
+            {cases.queue.canCreate && cases.queue.eligibleAssignees.length > 0 && <a className="underline" href={`${base}/review-cases/new?clientId=${encodeURIComponent(clientId)}`}>{locale === 'es' ? 'Crear caso' : 'Create case'}</a>}
+          </section> : null}
+        </DeferredSection>
+      ) : null}
       {context.onboarding ? <ClientOnboardingChecklist state={context.onboarding} canUpdate={Boolean(context.canUpdateOnboarding) && !archived} transactions={Boolean(context.onboardingTransactions)} workspacePath={base} locale={locale} engagements={context.engagements} busy={busy} onSubmit={async (body) => run(() => updateClientOnboarding({ data: { workspaceId, clientId, csrf, body } }), 'onboarding')} /> : null}
 
       {data.status === 'ok' && (data.messagesUnavailable || data.outboundMessages.length > 0 || data.messagesPage > 1 || data.preferences) ? (
@@ -649,7 +696,18 @@ function ClientDetailPage() {
                 </TimelineTitle>
                 <TimelineTime dateTime={entry.createdAt}>{entry.type === 'message' ? (locale === 'es' ? 'Registrado: ' : 'Recorded: ') : ''}{entry.createdAt.replace('T', ' ').replace(/Z$/, ' UTC')}</TimelineTime>
                 <TimelineDescription className="whitespace-pre-wrap break-words text-foreground">{entry.text}</TimelineDescription>
-                {cases.status === 'ok' && cases.queue.canCreate && cases.queue.eligibleAssignees.length > 0 && <a className="underline" href={`${base}/review-cases/new?clientId=${encodeURIComponent(clientId)}&sourceId=${encodeURIComponent(entry.id)}`}>{locale === 'es' ? 'Crear caso desde esta entrada' : 'Create case from this entry'}</a>}
+                {reviewCasesPromise ? (
+                  <DeferredSection
+                    promise={reviewCasesPromise}
+                    loadingLabel={deferredLabels.reviewLoading}
+                    errorMessage={deferredLabels.review}
+                    retryLabel={deferredLabels.retry}
+                    fallback={null}
+                    errorFallback={null}
+                  >
+                    {(cases) => cases.status === 'ok' && cases.queue.canCreate && cases.queue.eligibleAssignees.length > 0 ? <a className="underline" href={`${base}/review-cases/new?clientId=${encodeURIComponent(clientId)}&sourceId=${encodeURIComponent(entry.id)}`}>{locale === 'es' ? 'Crear caso desde esta entrada' : 'Create case from this entry'}</a> : null}
+                  </DeferredSection>
+                ) : null}
                 {entry.correctsId ? (
                   <TimelineDescription>
                     {labels.timelineCorrects}:{' '}

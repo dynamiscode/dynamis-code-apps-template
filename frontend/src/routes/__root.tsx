@@ -6,6 +6,7 @@ import { buttonVariants } from '../components/ui/button'
 import { ToastHost } from '../components/ui/toast'
 import { eyebrowClass, headingPageClass } from '../lib/table-classes'
 import { loadShellContext } from '../server/shell'
+import type { ShellContext } from '../server/private-ui-types'
 import { useWebMCP } from '../webmcp'
 import '../styles.css'
 
@@ -76,6 +77,32 @@ function loadedShellWorkspaceId(loaderData: unknown): number | null {
   return typeof shell?.currentWorkspace?.id === 'number' ? shell.currentWorkspace.id : null
 }
 
+function loadedRequestedWorkspaceId(loaderData: unknown): number | null {
+  const value = (loaderData as { shellRequestedWorkspaceId?: unknown } | undefined)?.shellRequestedWorkspaceId
+  return typeof value === 'number' ? value : null
+}
+
+type ReusableShellData = {
+  shell: ShellContext | null
+  csrf: string | null
+  locale: 'en' | 'es'
+  shellRequestedWorkspaceId: number | null
+}
+
+// Same-workspace navigations reuse the committed shell (including CSRF and
+// locale) instead of awaiting a fresh shell-context request. Invalidation and
+// workspace changes still fetch.
+function reusableShellData(match: unknown, requestedWorkspaceId: number | undefined): ReusableShellData | null {
+  if (!match || typeof match !== 'object') return null
+  const { status, invalid, loaderData } = match as { status?: unknown; invalid?: unknown; loaderData?: unknown }
+  if (status !== 'success' || invalid) return null
+  if (!loaderData || typeof loaderData !== 'object') return null
+  const data = loaderData as Partial<ReusableShellData>
+  if (!('shell' in data) || !('csrf' in data) || !('locale' in data) || !('shellRequestedWorkspaceId' in data)) return null
+  if (data.shellRequestedWorkspaceId !== (requestedWorkspaceId ?? null)) return null
+  return data as ReusableShellData
+}
+
 function RootError() {
   return (
     <main id="main-content" className="mx-auto flex max-w-xl flex-col gap-4 p-6" role="alert">
@@ -108,28 +135,53 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
   loaderDeps: ({ search }: { search: Record<string, unknown> }) => ({ workspaceId: search.workspaceId }),
   beforeLoad: async ({ location, matches }) => {
     const previousWorkspaceId = loadedShellWorkspaceId(matches[0]?.loaderData)
-    const shell = await loadShellContext({ data: { workspaceId: workspaceIdFrom(location.pathname, location.search) } })
-    return { ...shell, shellWorkspaceChanged: previousWorkspaceId !== loadedShellWorkspaceId(shell) }
+    const requestedWorkspaceId = workspaceIdFrom(location.pathname, location.search)
+    const cached = reusableShellData(matches[0], requestedWorkspaceId)
+    if (cached) {
+      return {
+        shell: cached.shell,
+        csrf: cached.csrf,
+        locale: cached.locale,
+        shellWorkspaceChanged: false,
+        shellRequestedWorkspaceId: requestedWorkspaceId ?? null,
+      }
+    }
+    const shell = await loadShellContext({ data: { workspaceId: requestedWorkspaceId } })
+    return {
+      ...shell,
+      shellWorkspaceChanged:
+        previousWorkspaceId !== loadedShellWorkspaceId(shell) ||
+        loadedRequestedWorkspaceId(matches[0]?.loaderData) !== (requestedWorkspaceId ?? null),
+      shellRequestedWorkspaceId: requestedWorkspaceId ?? null,
+    }
   },
   // Workspace path changes keep the same root match; reload the shell so the
   // header and assistant switch workspace without remounting AppShell.
   shouldReload: ({ context, preload }) => !preload && context.shellWorkspaceChanged,
   // Shell carries auth/permissions/CSRF: never paint stale shell while revalidating.
-  // Trade-off (accepted): staleTime 0 + blocking reload refetches the shell on
-  // every navigation and intent-preload. Skipping the root on preload
-  // (preload: false) is unsafe: layout beforeLoads consume context.shell
-  // (account/route.tsx, workspaces/$workspaceId/route.tsx) and would see
-  // undefined during preload; preloadStaleTime would serve stale auth.
+  // Same-workspace navigations reuse committed loader data; invalidation marks
+  // the match invalid and blocks on a fresh shell, and workspace switches fetch.
   staleTime: 0,
   loader: {
     staleReloadMode: 'blocking',
-    handler: ({ context }) => ({ shell: context.shell, csrf: context.csrf, locale: context.locale }),
+    handler: ({ context }) => ({
+      shell: context.shell,
+      csrf: context.csrf,
+      locale: context.locale,
+      shellRequestedWorkspaceId: context.shellRequestedWorkspaceId,
+    }),
   },
+  // Root pending renders before root loader data exists, so it cannot use
+  // RoutePending/useLocale. Keep it shell-less and bilingual via static lang tags.
   pendingComponent: () => (
     <main id="main-content" aria-busy="true" className="mx-auto max-w-xl p-6">
       <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
       <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <span className="sr-only">Loading…</span>
+      <span role="status" className="sr-only">
+        <span lang="en">Loading…</span>
+        <span aria-hidden="true"> / </span>
+        <span lang="es">Cargando…</span>
+      </span>
     </main>
   ),
   errorComponent: RootError,

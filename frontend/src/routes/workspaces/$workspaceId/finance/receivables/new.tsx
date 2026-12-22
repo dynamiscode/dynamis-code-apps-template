@@ -5,6 +5,7 @@ import { createReceivable, loadReceivables } from '../../../../../server/finance
 import { throwSignedOut } from '../../../../../lib/auth-redirects'
 import { buttonVariants } from '../../../../../components/ui/button'
 import { Input } from '../../../../../components/ui/input'
+import { InternalLink as Link } from '../-internal-link'
 
 const queryId = z.union([z.string(), z.number()]).transform(String).optional().catch(undefined)
 const schema=z.object({asOf:z.string().optional().catch(undefined),clientId:queryId,engagementId:queryId,status:z.string().optional().catch(undefined),page:z.coerce.number().int().min(1).max(10000).optional().catch(undefined)})
@@ -12,7 +13,7 @@ export const Route=createFileRoute('/workspaces/$workspaceId/finance/receivables
 function Page(){
  const result=Route.useLoaderData();const {workspaceId}=Route.useParams();const search=Route.useSearch()
  const base=`/workspaces/${encodeURIComponent(workspaceId)}/finance/receivables`;const params=new URLSearchParams();for(const [key,value] of Object.entries(search))if(value)params.set(key,String(value));const back=`${base}${params.toString()?`?${params}`:''}`
- if(result.status!=='ok'||!result.data.canCreate||!result.csrf)return <div><h1>Create receivable</h1><p>You do not have permission to create a receivable.</p><a href={back}>Back to receivables</a></div>
+ if(result.status!=='ok'||!result.data.canCreate||!result.csrf)return <div><h1>Create receivable</h1><p>You do not have permission to create a receivable.</p><Link href={back}>Back to receivables</Link></div>
  return <CreateReceivableForm workspaceId={Number(workspaceId)} locale={result.data.locale} csrf={result.csrf} operationKey={result.operationKey} search={search} back={back} base={base} />
 }
 type Search = z.infer<typeof schema>
@@ -51,7 +52,7 @@ function CreateReceivableForm({ workspaceId, locale, csrf, operationKey, search,
   }catch{setUncertain(true);setError(t('The result is unknown. Retry using the same form to avoid a duplicate.','Se desconoce el resultado. Reintenta con el mismo formulario para evitar duplicados.'))}finally{setBusy(false)}
  }
  const labels:Record<keyof Draft,string>={clientId:t('Client ID','ID de cliente'),engagementId:t('Engagement ID (optional)','ID de gestión (opcional)'),amount:t('Agreed amount','Importe acordado'),currency:t('Currency','Moneda'),issueOn:t('Issue date','Fecha de emisión'),dueOn:t('Due date (optional)','Vencimiento (opcional)'),reason:t('Reason (required for a backdated issue date)','Motivo (obligatorio si la fecha de emisión es anterior a hoy)')}
- return <div className="space-y-6 max-w-xl"><a href={back}>{t('Back to receivables','Volver a cuentas por cobrar')}</a><h1 className="text-2xl font-bold">{t('Create receivable','Crear cuenta por cobrar')}</h1><p>{t('Recording a receivable does not record a payment.','Registrar una cuenta por cobrar no registra un pago.')}</p>
+ return <div className="space-y-6 max-w-xl"><Link href={back}>{t('Back to receivables','Volver a cuentas por cobrar')}</Link><h1 className="text-2xl font-bold">{t('Create receivable','Crear cuenta por cobrar')}</h1><p>{t('Recording a receivable does not record a payment.','Registrar una cuenta por cobrar no registra un pago.')}</p>
  {error?<p ref={errorRef} tabIndex={-1} id="receivable-error" role="alert" className="outline-none">{error}</p>:null}
  {uncertain?<form className="space-y-4" noValidate onSubmit={(event)=>void submit(event)}>
   {(['clientId','engagementId','amount','currency','issueOn','dueOn','reason'] as (keyof Draft)[]).map(key=><input key={key} type="hidden" name={key} value={draft[key]} />)}

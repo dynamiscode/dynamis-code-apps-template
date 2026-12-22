@@ -6,6 +6,7 @@ import { throwSignedOut, goToLogin } from '../../../../../lib/auth-redirects'
 import { Button } from '../../../../../components/ui/button'
 import { Input } from '../../../../../components/ui/input'
 import { controlClass, focusRingClass } from '../../../../../components/ui/class-names'
+import { InternalLink as Link } from '../-internal-link'
 
 export const Route = createFileRoute('/workspaces/$workspaceId/finance/suppliers/new')({
   validateSearch: z.object({ archived: z.union([z.string(), z.number()]).transform(String).optional().catch(undefined) }),
@@ -30,7 +31,7 @@ function NewSupplierPage() {
   const [busy, setBusy] = useState(false)
   const alertRef = useRef<HTMLDivElement>(null)
   useEffect(() => { if (failure) alertRef.current?.focus() }, [failure])
-  if (result.status !== 'ok' || !result.data.canCreate || !result.csrf) return <div><h1>Create supplier</h1><p>You do not have permission to create a supplier.</p><a href={back}>Back to suppliers</a></div>
+  if (result.status !== 'ok' || !result.data.canCreate || !result.csrf) return <div><h1>Create supplier</h1><p>You do not have permission to create a supplier.</p><Link href={back}>Back to suppliers</Link></div>
   const es = result.data.locale === 'es'
   const t = (en: string, spanish: string) => es ? spanish : en
   const submit = async (event?: FormEvent) => {
@@ -56,7 +57,7 @@ function NewSupplierPage() {
       setFailure({ kind: 'unknown', message: t('The result is unknown. Check the supplier list before submitting again.', 'Se desconoce el resultado. Revisa la lista de proveedores antes de volver a enviar.'), allowRetry: false })
     } finally { setBusy(false) }
   }
-  return <div className="max-w-xl space-y-6"><a href={back}>{es ? 'Volver a proveedores' : 'Back to suppliers'}</a><h1 className="text-2xl font-bold">{failure?.kind === 'unknown' ? t('Supplier result unknown', 'Resultado del proveedor desconocido') : failure ? t('Supplier not saved', 'Proveedor no guardado') : es ? 'Crear proveedor' : 'Create supplier'}</h1>
+  return <div className="max-w-xl space-y-6"><Link href={back}>{es ? 'Volver a proveedores' : 'Back to suppliers'}</Link><h1 className="text-2xl font-bold">{failure?.kind === 'unknown' ? t('Supplier result unknown', 'Resultado del proveedor desconocido') : failure ? t('Supplier not saved', 'Proveedor no guardado') : es ? 'Crear proveedor' : 'Create supplier'}</h1>
     {failure && <div ref={alertRef} tabIndex={-1} role="alert" id="supplier-error" className="rounded-md border border-destructive bg-destructive/10 px-4 py-3 outline-none">{failure.message}</div>}
     <form className="space-y-4" onSubmit={event => { void submit(event) }}>
       <div><label htmlFor="supplier-name">{es ? 'Nombre' : 'Name'}</label><Input id="supplier-name" name="name" maxLength={200} required aria-describedby={failure ? 'supplier-error' : undefined} value={values.name} onChange={event => setValues(previous => ({ ...previous, name: event.target.value }))} /></div>
