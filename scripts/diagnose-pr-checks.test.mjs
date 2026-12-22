@@ -53,6 +53,7 @@ test("identifies confirmed UX evidence step without suggesting browser diagnosis
   assert.equal(result.body.checks[0].link, link);
   assert.match(result.body.checks[0].action, /check-current-pr-ux-review\.mjs --local --json/);
   assert.match(result.body.checks[0].action, /does not prove UX/);
+  assert.equal(result.body.checks[0].replay, "node scripts/check-current-pr-ux-review.mjs --local --json");
 }));
 
 test("does not infer UX from job name or ambiguous failed steps", () => fixture((data, invoke) => {
@@ -115,4 +116,55 @@ test("uses latest status and handles no checks and invalid arguments", () => fix
   data[statusPath] = [{ id: 1, context: "provider", state: "failure" }, { id: 2, context: "provider", state: "success" }];
   assert.equal(invoke("--json").body.code, "SUCCESS");
   assert.equal(invoke("--json", "--bad").body.code, "INVALID_ARGUMENTS");
+}));
+
+test("reports failed fast job with exact local replay command", () => fixture((data, invoke) => {
+  const run = data[checkPath].check_runs[0];
+  run.name = "fast";
+  data[`repos/${repo}/actions/jobs/20`].name = "fast";
+  data[`repos/${repo}/actions/jobs/20`].steps = [{ name: "Run fast checks", conclusion: "failure" }];
+  const failed = invoke("--json");
+  assert.equal(failed.status, 1);
+  assert.equal(failed.body.checks[0].name, "fast");
+  assert.equal(failed.body.checks[0].category, "unknown");
+  assert.equal(failed.body.checks[0].replay, "make fast-check");
+  assert.match(failed.body.checks[0].action, /gh run view 10 --log-failed/);
+  assert.match(failed.body.checks[0].action, /make fast-check/);
+
+  data[`repos/${repo}/actions/jobs/20`].steps = [{ name: "Run documentation checks", conclusion: "failure" }];
+  assert.equal(invoke("--json").body.checks[0].replay, "make doc-links");
+}));
+
+test("reports unknown check action and replay without guessing unsupported jobs", () => fixture((data, invoke) => {
+  const run = data[checkPath].check_runs[0];
+  run.name = "go-test";
+  data[`repos/${repo}/actions/jobs/20`].name = "go-test";
+  data[`repos/${repo}/actions/jobs/20`].steps = [{ name: "Run unit tests", conclusion: "failure" }];
+  const known = invoke("--json").body.checks[0];
+  assert.equal(known.category, "unknown");
+  assert.equal(known.replay, "make test-unit");
+  assert.match(known.action, /Replay locally with `make test-unit`/);
+
+  data[`repos/${repo}/actions/jobs/20`].steps = [{ name: "Unrecognized step", conclusion: "failure" }];
+  data[`repos/${repo}/actions/runs/10`].path = ".github/workflows/unrelated.yml";
+  const unknown = invoke("--json").body.checks[0];
+  assert.equal(unknown.category, "unknown");
+  assert.equal(unknown.replay, null);
+  assert.match(unknown.action, /gh run view 10 --log-failed/);
+}));
+
+test("reports clean pass with structured check shape", () => fixture((data, invoke) => {
+  const run = data[checkPath].check_runs[0];
+  run.status = "completed";
+  run.conclusion = "success";
+  const result = invoke("--json");
+  assert.equal(result.status, 0);
+  assert.equal(result.body.ok, true);
+  assert.equal(result.body.code, "SUCCESS");
+  assert.equal(result.body.state, "success");
+  assert.deepEqual(Object.keys(result.body), ["ok", "code", "state", "checks", "action"]);
+  assert.deepEqual(Object.keys(result.body.checks[0]), ["name", "state", "category", "link", "action", "replay"]);
+  assert.equal(result.body.checks[0].state, "success");
+  assert.equal(result.body.checks[0].action, null);
+  assert.equal(result.body.checks[0].replay, null);
 }));

@@ -7,7 +7,6 @@ import { fileURLToPath } from "node:url";
 import test from "node:test";
 
 const script = fileURLToPath(new URL("./pre-push-gate.mjs", import.meta.url));
-const DEFAULT_MAKE = "arg=migration-history-check arg=migration-history-guard arg=generate-check arg=scaffold-preflight-quick";
 
 function fixture(t) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "pre-push-gate-")));
@@ -17,6 +16,18 @@ function fixture(t) {
   mkdirSync(bin);
   mkdirSync(join(root, "frontend"));
   writeFileSync(calls, "");
+  const tsc = join(root, "frontend", "node_modules", ".bin", "tsc");
+  mkdirSync(join(root, "frontend", "node_modules", ".bin"), { recursive: true });
+  writeFileSync(tsc, [
+    "#!/bin/sh",
+    `printf '%s' 'tsc' >> "$CALLS"`,
+    `printf ' cwd=%s' "$PWD" >> "$CALLS"`,
+    `for arg in "$@"; do printf ' arg=%s' "$arg" >> "$CALLS"; done`,
+    `printf '\\n' >> "$CALLS"`,
+    `if [ -n "\${FAIL_TSC}" ]; then exit "\${FAIL_TSC}"; fi`,
+    "",
+  ].join("\n"));
+  chmodSync(tsc, 0o755);
   const fake = (name) => {
     const upper = name.toUpperCase();
     writeFileSync(join(bin, name), [
@@ -31,7 +42,6 @@ function fixture(t) {
     chmodSync(join(bin, name), 0o755);
   };
   fake("make");
-  fake("npx");
   const run = (input = "", args = [], env = {}) => {
     writeFileSync(calls, "");
     return spawnSync(process.execPath, [script, ...args], {
@@ -42,12 +52,12 @@ function fixture(t) {
     });
   };
   const lines = () => readFileSync(calls, "utf8").split("\n").filter(Boolean);
-  return { root, run, lines };
+  return { root, tsc, run, lines };
 }
 
 test("skips documentation-only and empty updates", (t) => {
   const { run, lines } = fixture(t);
-  for (const input of ["", "docs/guide.md\n", "docs/a.md\ndocs/b.md\n"]) {
+  for (const input of ["", "docs\n", "docs/guide.md\n", "docs/a.md\ndocs/b.md\n"]) {
     const result = run(input);
     assert.equal(result.status, 0, result.stderr);
     assert.match(result.stdout, /Skipping pre-push checks/);
@@ -55,88 +65,105 @@ test("skips documentation-only and empty updates", (t) => {
   }
 });
 
-test("workflow changes run only workflow-check", (t) => {
+test("frontend changes run only local typecheck without downloading tools", (t) => {
   const { root, run, lines } = fixture(t);
-  for (const path of [".github/workflows/ci.yml", "scripts/check-action-pins.sh"]) {
-    const result = run(`${path}\n`);
-    assert.equal(result.status, 0, result.stderr);
-    assert.deepEqual(lines(), [`make cwd=${root} arg=workflow-check`]);
-  }
-});
-
-test("frontend and OpenAPI changes run tsc in frontend plus generated checks", (t) => {
-  const { root, run, lines } = fixture(t);
-  for (const path of ["frontend/src/routes/index.tsx", "api/private-ui-openapi.json", "api/modules/catalog.json"]) {
+  for (const path of ["frontend/src/routes/index.tsx", "frontend/package-lock.json"]) {
     const result = run(`${path}\n`);
     assert.equal(result.status, 0, result.stderr);
     assert.deepEqual(lines(), [
-      `npx cwd=${join(root, "frontend")} arg=tsc arg=--noEmit`,
-      `make cwd=${root} arg=generate-check`,
+      `tsc cwd=${join(root, "frontend")} arg=--noEmit`,
     ]);
   }
 });
 
-test("test and secret-sensitive changes run secret-check", (t) => {
+test("missing local TypeScript fails with an offline frontend-deps message", (t) => {
+  const { root, tsc, run, lines } = fixture(t);
+  rmSync(tsc);
+  const result = run("frontend/src/routes/index.tsx\n");
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /frontend\/node_modules\/\.bin\/tsc is missing/);
+  assert.match(result.stderr, /make frontend-deps/);
+  assert.doesNotMatch(result.stderr, /npx/i);
+  assert.deepEqual(lines(), []);
+});
+
+test("API, contract and generated changes run only generate-check", (t) => {
   const { root, run, lines } = fixture(t);
-  for (const path of ["scripts/example.test.mjs", ".gitleaks.toml", ".env.example"]) {
+  for (const path of [
+    "api/private-ui-openapi.json",
+    "api/modules/catalog.json",
+    "api/contract.gen.go",
+    "internal/mcpserver/testdata/clients-tools-v1.json",
+  ]) {
     const result = run(`${path}\n`);
     assert.equal(result.status, 0, result.stderr);
-    assert.deepEqual(lines(), [`make cwd=${root} arg=secret-check`]);
+    assert.deepEqual(lines(), [`make cwd=${root} arg=generate-check`]);
   }
 });
 
-test("Go, scaffold and migration changes run the existing default checks", (t) => {
+test("migration and database changes run only migration checks", (t) => {
   const { root, run, lines } = fixture(t);
-  const paths = [
-    "internal/appmodules/root/root.go",
-    "internal/scaffold/generate.go",
-    "internal/scaffold/starter/base/go.mod.tmpl",
-    "cmd/scaffold/main.go",
+  for (const path of [
     "internal/platform/database/migrations/000001_initial.sql",
-  ];
-  for (const path of paths) {
+    "internal/platform/database/migrate.go",
+    "internal/appmodules/core/migrations/migrations/000002_second.sql",
+    "scripts/check-migration-history.sh",
+  ]) {
     const result = run(`${path}\n`);
     assert.equal(result.status, 0, result.stderr);
-    assert.deepEqual(lines(), [`make cwd=${root} ${DEFAULT_MAKE}`]);
+    assert.deepEqual(lines(), [
+      `make cwd=${root} arg=migration-history-check arg=migration-history-guard`,
+    ]);
   }
 });
 
-test("unions classes and runs generated checks once", (t) => {
+test("scaffold and starter changes run only scaffold preflight", (t) => {
   const { root, run, lines } = fixture(t);
-  const mixed = run([
+  for (const path of [
+    "internal/scaffold/generate.go",
+    "internal/scaffold/starter/base/frontend/src/app.tsx",
+    "cmd/scaffold/main.go",
+  ]) {
+    const result = run(`${path}\n`);
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(lines(), [`make cwd=${root} arg=scaffold-preflight-quick`]);
+  }
+});
+
+test("unions applicable checks and runs each once", (t) => {
+  const { root, run, lines } = fixture(t);
+  const result = run([
     "frontend/src/routes/index.tsx",
-    "scripts/example.test.mjs",
-    ".github/workflows/ci.yml",
+    "frontend/src/server/private-ui-schema.d.ts",
+    "api/openapi.json",
+    "internal/platform/database/migrations/000001_initial.sql",
+    "internal/scaffold/generate.go",
   ].join("\n") + "\n");
-  assert.equal(mixed.status, 0, mixed.stderr);
+  assert.equal(result.status, 0, result.stderr);
   assert.deepEqual(lines(), [
-    `make cwd=${root} arg=workflow-check`,
-    `npx cwd=${join(root, "frontend")} arg=tsc arg=--noEmit`,
-    `make cwd=${root} arg=secret-check`,
+    `tsc cwd=${join(root, "frontend")} arg=--noEmit`,
     `make cwd=${root} arg=generate-check`,
-  ]);
-
-  const frontendAndShared = run("frontend/src/routes/index.tsx\ninternal/appmodules/root/root.go\n");
-  assert.equal(frontendAndShared.status, 0, frontendAndShared.stderr);
-  assert.deepEqual(lines(), [
-    `npx cwd=${join(root, "frontend")} arg=tsc arg=--noEmit`,
-    `make cwd=${root} ${DEFAULT_MAKE}`,
-  ]);
-
-  const goTest = run("internal/intake/token_test.go\n");
-  assert.equal(goTest.status, 0, goTest.stderr);
-  assert.deepEqual(lines(), [
-    `make cwd=${root} arg=secret-check`,
-    `make cwd=${root} ${DEFAULT_MAKE}`,
+    `make cwd=${root} arg=migration-history-check arg=migration-history-guard`,
+    `make cwd=${root} arg=scaffold-preflight-quick`,
   ]);
 });
 
-test("unknown paths and --default run the existing default checks", (t) => {
-  const { root, run, lines } = fixture(t);
-  for (const [input, args] of [["moved.md\n", []], ["", ["--default"]], ["docs/guide.md\n", ["--default"]]]) {
-    const result = run(input, args);
+test("ordinary Go, workflow, secret-sensitive and unknown paths run no checks", (t) => {
+  const { run, lines } = fixture(t);
+  for (const input of [
+    "internal/appmodules/root/root.go\n",
+    ".github/workflows/ci.yml\n",
+    "scripts/example.test.mjs\n",
+    ".gitleaks.toml\n",
+    ".env.example\n",
+    "moved.md\n",
+    "tooling/new-config.toml\n",
+  ]) {
+    const result = run(input);
     assert.equal(result.status, 0, result.stderr);
-    assert.deepEqual(lines(), [`make cwd=${root} ${DEFAULT_MAKE}`]);
+    assert.match(result.stdout, /No path-specific pre-push checks selected/);
+    assert.match(result.stdout, /make full-check/);
+    assert.deepEqual(lines(), []);
   }
   const invalid = run("", ["--bogus"]);
   assert.equal(invalid.status, 2);
@@ -144,20 +171,39 @@ test("unknown paths and --default run the existing default checks", (t) => {
   assert.deepEqual(lines(), []);
 });
 
+test("--default runs only offline required fallback checks", (t) => {
+  const { root, run, lines } = fixture(t);
+  const result = run("", ["--default"]);
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(lines(), [
+    `make cwd=${root} arg=migration-history-check arg=migration-history-guard arg=generate-check arg=scaffold-preflight-quick`,
+  ]);
+  assert.doesNotMatch(
+    `${result.stdout}\n${result.stderr}`,
+    /\b(?:workflow-check|secret-check|vuln-check|actionlint|gitleaks|npx|npm ci|playwright|postgres|browser|scaffold-smoke)\b/i,
+  );
+
+  const failed = run("", ["--default"], { FAIL_MAKE: "7" });
+  assert.equal(failed.status, 7);
+  assert.deepEqual(lines(), [
+    `make cwd=${root} arg=migration-history-check arg=migration-history-guard arg=generate-check arg=scaffold-preflight-quick`,
+  ]);
+});
+
 test("runs every selected check and preserves the failing status", (t) => {
   const { root, run, lines } = fixture(t);
-  const result = run(".github/workflows/ci.yml\nscripts/example.test.mjs\n", [], { FAIL_MAKE: "7" });
+  const result = run("internal/platform/database/migrations/000001_initial.sql\napi/openapi.json\n", [], { FAIL_MAKE: "7" });
   assert.equal(result.status, 7);
   assert.match(result.stderr, /Failed pre-push checks/);
   assert.deepEqual(lines(), [
-    `make cwd=${root} arg=workflow-check`,
-    `make cwd=${root} arg=secret-check`,
+    `make cwd=${root} arg=generate-check`,
+    `make cwd=${root} arg=migration-history-check arg=migration-history-guard`,
   ]);
 
-  const frontend = run("frontend/src/routes/index.tsx\n", [], { FAIL_NPX: "4" });
+  const frontend = run("frontend/src/routes/index.tsx\napi/openapi.json\n", [], { FAIL_TSC: "4" });
   assert.equal(frontend.status, 4);
   assert.deepEqual(lines(), [
-    `npx cwd=${join(root, "frontend")} arg=tsc arg=--noEmit`,
+    `tsc cwd=${join(root, "frontend")} arg=--noEmit`,
     `make cwd=${root} arg=generate-check`,
   ]);
 });

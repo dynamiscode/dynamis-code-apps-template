@@ -3,6 +3,9 @@ name: Publish approved release
 on:
   push:
     branches: [main]
+    paths:
+      - VERSION
+      - CHANGELOG.md
 
 permissions:
   contents: read
@@ -24,8 +27,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Skip auto-merged dependency updates
+        id: dependencies
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_SHA: ${{ github.sha }}
+        run: python3 .release/dependency_update.py
       - name: Authorize the merged release PR and exact-SHA checks
         id: check
+        if: steps.dependencies.outputs.skip != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_APPROVER_ID: ${{ vars.RELEASE_APPROVER_ID }}

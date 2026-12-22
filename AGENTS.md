@@ -40,23 +40,28 @@ maintainable, and evidenced.
 
 ## Change obligations
 
+- Use `make fast-check` by default; use `make full-check` or apply the `full-ci`
+  PR label for release-level checks.
 - For test design, test removal, or CI changes, follow
   [test and CI practices](docs/development.md#test-and-ci-practices).
-- Before opening a PR, run `make pre-pr` on a clean committed tree. Watch PR checks
-  with `node scripts/watch-pr-checks.mjs` (see [development](docs/development.md#pull-requests-and-merge-guidance)).
+- Before opening a PR, run `make pre-pr` on a clean committed tree; it defaults to
+  the fast checks, and `make full-check` covers the full local pre-PR set. Watch PR
+  checks with `node scripts/watch-pr-checks.mjs` (see [development](docs/development.md#pull-requests-and-merge-guidance)).
   For a failed check, run `node scripts/diagnose-pr-checks.mjs --json` and follow
   its reported action ([diagnose CI failures](docs/development.md#diagnose-ci-failures)).
-- Start a PR body from `.github/pull_request_template.md` and validate its browser UX
-  record with `node scripts/check-current-pr-ux-review.mjs --local --json` after every
-  push or body edit.
+- Start a PR body from `.github/pull_request_template.md`. Validate a browser UX
+  record with `node scripts/check-current-pr-ux-review.mjs --local --json` when the
+  PR has a browser UX record or applies the `full-ci`/release UX gate; ordinary
+  fast PRs do not require UX evidence after every push.
 - Changes to `frontend/src/server` with a starter counterpart must sync `internal/scaffold/starter/base/frontend/` in the same commit (grep the twin for changed literals).
 - After editing `internal/scaffold/**/*.tmpl`, run `make scaffold-smoke`; its generated
   frontend build catches template syntax errors. `make lint` also runs the fast
   `scripts/check-scaffold-frontend-syntax.mjs` generated-TSX check.
 
 - For new browser journeys or meaningful interaction or visual changes, follow
-  [UX review](docs/ux-review.md). Missing rendered-browser evidence blocks
-  completion; automated checks alone do not establish usability.
+  [UX review](docs/ux-review.md) and the `ux-workflow` skill. Deep rendered-browser
+  evidence gates `full-ci` PRs and releases; missing evidence blocks that gate,
+  and automated checks alone do not establish usability.
 - For browser work, exercise the TanStack frontend against the Go service using
   `node scripts/table-browser-fixture.mjs` and its printed origin. Keep synthetic
   fixtures out of production. Stage editor or engagement settings changes must run

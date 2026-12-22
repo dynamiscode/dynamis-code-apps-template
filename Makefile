@@ -2,12 +2,12 @@ GOVULNCHECK_VERSION ?= v1.7.0
 ACTIONLINT_VERSION ?= v1.7.12
 GITLEAKS_VERSION ?= v8.30.1
 
-.PHONY: setup setup-hooks fmt-check lint test ci-local vet race deps-check secret-check vuln-check workflow-check fuzz-smoke generate-check build frontend-build frontend-check frontend-test frontend-dev image docker-smoke accessibility-smoke browser-smoke browser-regression browser-regression-file browser-regression-assistant webmcp-smoke starter-webmcp-smoke scaffold-smoke scaffold-generate-smoke scaffold-preflight scaffold-preflight-quick scaffold-frontend-check verify test-unit test-postgres test-postgres-routing logger-injection commit-msg-hook submitbutton-check migration-history-check repo-reference-check test-wiring-check
+.PHONY: setup setup-hooks fmt-check lint test test-go fast-check full-check ci-local vet race deps-check secret-check vuln-check workflow-check ci-policy-check fuzz-smoke generate-check build frontend-deps frontend-deps-check frontend-build frontend-check frontend-test frontend-dev image docker-smoke accessibility-smoke browser-smoke browser-regression browser-regression-file browser-regression-assistant webmcp-smoke starter-webmcp-smoke scaffold-smoke scaffold-generate-smoke scaffold-preflight scaffold-preflight-quick scaffold-frontend-check verify test-unit fast-tests test-postgres test-postgres-routing logger-injection commit-msg-hook submitbutton-check migration-history-check repo-reference-check test-wiring-check
 
 setup: setup-hooks
 	test -f .env || cp .env.example .env
 	go mod download
-	cd frontend && npm ci
+	$(MAKE) frontend-deps
 
 setup-hooks:
 	if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then git config core.hooksPath .githooks && test "$$(git config --get core.hooksPath)" = .githooks && git config --local rerere.enabled true && test "$$(git config --get rerere.enabled)" = true; fi
@@ -24,20 +24,22 @@ doc-links:
 	node --test scripts/check-formal-verification.test.mjs
 	node scripts/check-formal-verification.mjs
 
-test-unit: frontend-test
+test-unit: fast-tests
+	node --test scripts/webmcp-smoke.test.mjs
+	node --test scripts/table-browser-fixture.test.mjs
+	node --test scripts/browser-lock.test.mjs
+	sh scripts/test-postgres-routing.sh
+	sh scripts/test-postgres-workflow.sh
+
+fast-tests: frontend-test
 	node scripts/check-generated-parity.mjs
 	node --test scripts/check-generated-parity.test.mjs
 	node --test scripts/pre-push-gate.test.mjs
 	node --test scripts/change-check.test.mjs
 	node --test scripts/pr-security-inventory.test.mjs
-	node --test scripts/webmcp-smoke.test.mjs
-	node --test scripts/table-browser-fixture.test.mjs
-	node --test scripts/browser-lock.test.mjs
 	node --test scripts/ui-sdk-verify.test.mjs scripts/visual-regression.test.mjs
 	node --test scripts/watch-ci.test.mjs scripts/watch-pr-checks.test.mjs scripts/diagnose-pr-checks.test.mjs scripts/ci-runner-wait.test.mjs scripts/pre-pr-check.test.mjs scripts/pre-push.test.mjs
-	sh scripts/test-postgres-routing.sh
 	sh scripts/test-compare-baselines.sh
-	sh scripts/test-postgres-workflow.sh
 
 test-postgres:
 	sh scripts/test-postgres.sh
@@ -45,7 +47,7 @@ test-postgres:
 test-postgres-routing:
 	sh scripts/test-postgres-routing.sh
 
-lint: fmt-check vet doc-links logger-injection commit-msg-hook migration-history-guard scaffold-preflight-quick frontend-check scaffold-frontend-check submitbutton-check repo-reference-check test-wiring-check
+lint: ci-policy-check fmt-check vet doc-links logger-injection commit-msg-hook migration-history-guard scaffold-preflight-quick frontend-check scaffold-frontend-check submitbutton-check repo-reference-check test-wiring-check
 
 submitbutton-check:
 	./scripts/check-submitbutton-appform.sh
@@ -79,7 +81,9 @@ commit-msg-hook:
 	./scripts/test-commit-msg-hook.sh
 	sh scripts/test-verify-commit.sh
 
-test: test-unit
+test: test-unit test-go
+
+test-go:
 	go test -timeout 30m ./...
 
 vet:
@@ -104,6 +108,10 @@ workflow-check:
 	PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s .release
 	./scripts/check-action-pins.sh
 
+ci-policy-check:
+	node scripts/check-ci-policy.mjs
+	node --test scripts/check-ci-policy.test.mjs
+
 fuzz-smoke:
 	go test ./internal/portability -run '^$$' -fuzz FuzzParseImport -fuzztime 2s
 	go test ./internal/webhooks -run '^$$' -fuzz FuzzValidateURL -fuzztime 2s
@@ -117,16 +125,22 @@ generate-check:
 	go test ./internal/usecases/contractgen ./internal/appmodules/root -run '^(TestGeneratedContractsMatchSnapshots|TestComposedContractsMatchSnapshots)$$'
 
 
-frontend-build:
-	cd frontend && npm ci && npm run build
+frontend-deps:
+	cd frontend && npm ci
+
+frontend-deps-check:
+	@test -d frontend/node_modules || { echo "frontend/node_modules is missing; run 'make frontend-deps' first." >&2; exit 1; }
+
+frontend-build: frontend-deps-check
+	cd frontend && npm run build
 
 frontend-check: frontend-build
 	cd frontend && npx tsc --noEmit
 
-frontend-test:
+frontend-test: frontend-deps-check
 	cd frontend && npm test
 
-frontend-dev:
+frontend-dev: frontend-deps-check
 	cd frontend && npm run dev
 build:
 	go build ./cmd/...
@@ -191,7 +205,16 @@ scaffold-generate-smoke:
 # needs the separate Playwright Chromium install (see docs/development.md) and drives
 # real browser servers with a 15m timeout; run `make browser-regression` explicitly
 # after installing the driver. See docs/development.md.
-ci-local: lint test-unit race deps-check generate-check build secret-check migration-history-check scaffold-generate-smoke
+ci-local: frontend-deps lint test-unit race deps-check generate-check build secret-check migration-history-check scaffold-generate-smoke
+
+# fast-check is the default local verification: static/type checks, non-service
+# tests, and builds without npm ci, race, Docker/PostgreSQL, browser, Storybook,
+# scaffold smoke, or downloaded tools. full-check is a superset of fast-check
+# plus the heavy pre-pr set.
+fast-check: ci-policy-check lint fast-tests test-go build deps-check
+
+full-check: frontend-deps lint test-unit race test-go deps-check workflow-check generate-check build frontend-build secret-check scaffold-smoke
+	@if [ -n "$${PR_BODY_FILE:-}" ]; then node scripts/check-current-pr-ux-review.mjs --local --body-file "$$PR_BODY_FILE"; fi
 
 .PHONY: change-check pre-pr
 change-check:
@@ -200,4 +223,4 @@ change-check:
 pre-pr:
 	sh scripts/pre-pr-check.sh
 
-verify: lint test-unit race deps-check workflow-check generate-check build scaffold-smoke
+verify: frontend-deps lint test-unit race test-go deps-check workflow-check generate-check build scaffold-smoke

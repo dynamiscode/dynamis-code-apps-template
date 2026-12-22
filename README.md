@@ -129,8 +129,13 @@ See [template lifecycle](docs/template-lifecycle.md) for the update procedure.
 
 ## Verify
 
+Use `make fast-check` during ordinary iteration and `make full-check` or
+`make verify` for release-level local checks; apply the `full-ci` PR label for
+the full hosted tier.
+
 ```sh
-make verify
+make fast-check
+make full-check
 make accessibility-smoke
 make docker-smoke
 ```

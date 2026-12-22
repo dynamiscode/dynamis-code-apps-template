@@ -2,12 +2,13 @@ name: CI
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened]
+    types: [opened, synchronize, reopened, labeled, unlabeled]
   merge_group:
   push:
     branches: [main]
   schedule:
     - cron: '0 6 * * 1'
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -18,9 +19,36 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  fast:
+    needs: changes
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: true
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - uses: oven-sh/setup-bun@735343b667d3e6f658f44d0eca948eb6282f2b76 # v2.0.2
+        with:
+          bun-version: 1.4.5
+      - name: Run documentation checks
+        if: needs.changes.outputs.docs == 'true'
+        run: make doc-links
+      - name: Install frontend dependencies
+        if: needs.changes.outputs.docs != 'true'
+        run: make frontend-deps
+      - name: Run fast checks
+        if: needs.changes.outputs.docs != 'true'
+        run: make fast-check
+
   go:
-    if: always()
-    needs: [go-lint, go-test, go-build, go-checks, go-race, postgres]
+    if: always() && needs.changes.outputs.full == 'true'
+    needs: [changes, go-lint, go-test, go-build, go-checks, go-race, postgres]
     runs-on: ubuntu-24.04
     steps:
       - name: Require Go verification
@@ -33,6 +61,8 @@ jobs:
           test '${{ needs.postgres.result }}' = success
 
   go-lint:
+    needs: [changes]
+    if: needs.changes.outputs.full == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -54,9 +84,13 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
+      - name: Install frontend dependencies
+        run: make frontend-deps
       - run: make lint
 
   go-test:
+    needs: [changes]
+    if: needs.changes.outputs.full == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -84,6 +118,8 @@ jobs:
       - run: make test-unit
 
   go-build:
+    needs: [changes]
+    if: needs.changes.outputs.full == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -103,6 +139,8 @@ jobs:
       - run: make build
 
   go-checks:
+    needs: [changes]
+    if: needs.changes.outputs.full == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -143,11 +181,13 @@ jobs:
           test "$(make -n race)" = 'go test -race -timeout 30m ./...'
           verify=$(make -n verify)
           # scaffold-smoke runs in its own path-filtered job.
-          remaining=$(make -n lint test-unit deps-check workflow-check generate-check build; make -n scaffold-smoke)
+          remaining=$(make -n frontend-deps lint test-unit test-go deps-check workflow-check generate-check build; make -n scaffold-smoke)
           diff -u <(printf '%s\n' "$verify" | sed '/^go test -race -timeout 30m \.\/\.\.\.$/d') <(printf '%s\n' "$remaining")
       - run: make deps-check workflow-check generate-check
 
   scaffold-changes:
+    needs: [changes]
+    if: needs.changes.outputs.full == 'true'
     runs-on: ubuntu-24.04
     outputs:
       run: ${{ steps.filter.outputs.run }}
@@ -160,8 +200,8 @@ jobs:
         run: bash scripts/ci-paths.sh "$GITHUB_EVENT_NAME" >> "$GITHUB_OUTPUT"
 
   scaffold-smoke:
-    needs: scaffold-changes
-    if: needs.scaffold-changes.outputs.run == 'true'
+    needs: [changes, scaffold-changes]
+    if: needs.changes.outputs.full == 'true' && needs.scaffold-changes.outputs.run == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -177,6 +217,8 @@ jobs:
       - run: make scaffold-smoke
 
   storybook:
+    needs: [changes]
+    if: needs.changes.outputs.full == 'true'
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
@@ -242,8 +284,8 @@ jobs:
           SCRIPT
 
   template-smoke:
-    if: always()
-    needs: [scaffold-changes, scaffold-smoke, storybook]
+    if: always() && needs.changes.outputs.full == 'true'
+    needs: [changes, scaffold-changes, scaffold-smoke, storybook]
     runs-on: ubuntu-24.04
     steps:
       - name: Require scaffold smoke when applicable
@@ -263,8 +305,8 @@ jobs:
           fi
 
   go-race:
-    if: always()
-    needs: [postgres, go-web, go-scaffold]
+    if: always() && needs.changes.outputs.full == 'true'
+    needs: [changes, postgres, go-web, go-scaffold]
     runs-on: ubuntu-24.04
     steps:
       - name: Require race verification
@@ -274,6 +316,8 @@ jobs:
           test '${{ needs.go-scaffold.result }}' = success
 
   go-web:
+    needs: [changes]
+    if: needs.changes.outputs.full == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -285,6 +329,8 @@ jobs:
       - run: go test -race -tags oidcfixture -run '^Test(ExtractedOIDC|OIDCBegin|OIDCCallback)' ./internal/uiapi
 
   go-scaffold:
+    needs: [changes]
+    if: needs.changes.outputs.full == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -295,14 +341,16 @@ jobs:
       - run: go test -race ./internal/scaffold ./cmd/scaffold
 
   postgres:
-    if: always()
-    needs: [postgres-shards]
+    if: always() && needs.changes.outputs.full == 'true'
+    needs: [changes, postgres-shards]
     runs-on: ubuntu-24.04
     steps:
       - name: Require all PostgreSQL shards
         run: test '${{ needs.postgres-shards.result }}' = success
 
   postgres-shards:
+    needs: [changes]
+    if: needs.changes.outputs.full == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     strategy:
@@ -414,6 +462,9 @@ jobs:
     outputs:
       web: ${{ steps.paths.outputs.web }}
       ux: ${{ steps.paths.outputs.ux }}
+      run: ${{ steps.paths.outputs.run }}
+      docs: ${{ steps.paths.outputs.docs }}
+      full: ${{ steps.paths.outputs.full }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -425,7 +476,7 @@ jobs:
 
   accessibility:
     needs: [changes, browser-smoke, browser-regression]
-    if: always()
+    if: always() && needs.changes.outputs.full == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -462,7 +513,7 @@ jobs:
 
   browser-smoke:
     needs: changes
-    if: needs.changes.outputs.web == 'true' || needs.changes.outputs.ux == 'true' || github.event_name != 'pull_request'
+    if: needs.changes.outputs.full == 'true' && (needs.changes.outputs.web == 'true' || needs.changes.outputs.ux == 'true' || github.event_name != 'pull_request')
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
@@ -513,7 +564,7 @@ jobs:
 
   browser-regression:
     needs: changes
-    if: needs.changes.outputs.web == 'true' || needs.changes.outputs.ux == 'true' || github.event_name != 'pull_request'
+    if: needs.changes.outputs.full == 'true' && (needs.changes.outputs.web == 'true' || needs.changes.outputs.ux == 'true' || github.event_name != 'pull_request')
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
@@ -588,6 +639,8 @@ jobs:
         run: make browser-regression-assistant
 
   source-vulnerabilities:
+    needs: [changes]
+    if: needs.changes.outputs.full == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -607,6 +660,8 @@ jobs:
       - run: make vuln-check
 
   secrets-and-workflows:
+    needs: [changes]
+    if: needs.changes.outputs.full == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -629,6 +684,8 @@ jobs:
       - run: make secret-check
 
   container:
+    needs: [changes]
+    if: needs.changes.outputs.full == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
