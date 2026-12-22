@@ -1,14 +1,14 @@
 import { Alert } from '../../../../../components/ui/alert'
 import { Button } from '../../../../../components/ui/button'
 import { Collapsible } from '../../../../../components/ui/collapsible'
-import { applyProblem, busyFormOptions, CsrfHidden, useAppForm } from '../../../../../lib/app-form'
+import { applyProblem, busyFormOptions, useAppForm } from '../../../../../lib/app-form'
 import { parseRouteId } from '../../../../../lib/route-id'
 import { useSelector } from '@tanstack/react-form'
 import { useEffect, useRef, useState } from 'react'
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { RoutePending, InvalidIdScreen } from '../../../../../lib/route-boundaries'
 import { goToLogin, throwSignedOut } from '../../../../../lib/auth-redirects'
-import { createLabels, withCommonLabels, type Locale, useLabels } from '../../../../../lib/locale'
+import { withCommonLabels, type Locale, useLabels } from '../../../../../lib/locale'
 import { useSuspenseQuery, useQueryClient } from '@tanstack/react-query'
 import {
   archiveExpenseCategory,
@@ -21,7 +21,6 @@ import {
 import {pageStackClass} from '../../../../../lib/table-classes'
 import { PageHeader } from '../../../../../components/PageHeader'
 import { panelVariants } from '../../../../../components/ui/panel'
-import { handleExpenseCategoryForm } from '../../../../../server/expense-categories-form'
 import type { ExpenseCategoryItem } from '../../../../../server/private-ui-types'
 import { HubTabs } from '../../../../../components/HubTabs'
 
@@ -63,7 +62,6 @@ const LABELS = withCommonLabels({
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/transactions/categories')({
   head: () => ({ meta: [{ title: 'Manage expense categories' }] }),
-  server: { handlers: { POST: ({ request, params }) => handleExpenseCategoryForm(request, params.workspaceId) } },
   loader: async ({ params, context }) => {
     const workspaceId = parseRouteId(params.workspaceId)
     const returnTo = `/workspaces/${encodeURIComponent(params.workspaceId)}/settings/transactions/categories`
@@ -272,9 +270,7 @@ function ExpenseCategoriesContent({ workspaceIdNum, loaderData }: { workspaceIdN
         ) : null}
 
         {context?.canCreate ? (
-          <form method="post" className="mt-4 flex max-w-xl flex-col gap-3" noValidate aria-busy={savingCreate} onSubmit={(event) => { event.preventDefault(); void createForm.handleSubmit() }}><createForm.AppForm>
-            <CsrfHidden token={csrf} />
-            <input type="hidden" name="action" value="create" />
+          <form className="mt-4 flex max-w-xl flex-col gap-3" noValidate aria-busy={savingCreate} onSubmit={(event) => { event.preventDefault(); void createForm.handleSubmit() }}><createForm.AppForm>
             <div>
               <createForm.AppField
                 name="name"
@@ -401,14 +397,11 @@ function CategoryEditForm({
   })
   const saving = useSelector(form.store, (state) => state.isSubmitting)
   return (
-    <form
-      method="post" className="mt-3 flex max-w-xl flex-col gap-3"
+    <form className="mt-3 flex max-w-xl flex-col gap-3"
       noValidate
       aria-busy={saving}
       onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}
     ><form.AppForm>
-      <CsrfHidden token={csrf} />
-      <input type="hidden" name="action" value="rename" />
       <input type="hidden" name="id" value={item.id} />
       <div>
         <form.AppField

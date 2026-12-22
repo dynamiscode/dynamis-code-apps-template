@@ -484,7 +484,7 @@ func (s *Service) remainingUseCases() ([]*usecases.Descriptor, error) {
 			if ex.Surface == usecases.SurfaceAPI {
 				clientID, _ := parseClientIDForSurface(ex.Surface, input.ClientID)
 				if err := s.Delete(ctx, ex.Actor, ex.WorkspaceID, clientID, identity.AuditContext{RequestID: ex.RequestID}); err != nil {
-					return usecases.Reply[any]{}, clientAPIError(err)
+					return s.apiClientWriteFailure(ctx, ex, clientID, err)
 				}
 				return usecases.Reply[any]{
 					Summary:   "Permanently deleted client " + clientID.String() + ".",

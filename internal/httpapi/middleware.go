@@ -337,13 +337,6 @@ func (writer *statusWriter) WriteHeader(status int) {
 	writer.ResponseWriter.WriteHeader(status)
 }
 
-func (writer *statusWriter) Write(value []byte) (int, error) {
-	if writer.status == 0 {
-		writer.status = http.StatusOK
-	}
-	return writer.ResponseWriter.Write(value)
-}
-
 func loggingMiddleware(next http.Handler, logger *slog.Logger) http.Handler {
 	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		started := time.Now()
@@ -371,7 +364,7 @@ func loggingMiddleware(next http.Handler, logger *slog.Logger) http.Handler {
 }
 
 func logPath(path string) string {
-	for _, prefix := range []string{"/intake/", "/api/v1/intake/", "/webhooks/stripe/"} {
+	for _, prefix := range []string{"/intake/", "/api/v1/intake/", "/webhooks/stripe/", "/webhooks/resend/", "/unsubscribe/"} {
 		if strings.HasPrefix(path, prefix) {
 			return prefix + "[redacted]"
 		}

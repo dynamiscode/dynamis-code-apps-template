@@ -2,6 +2,7 @@ package workspaceemail
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"example.com/dynamis-code/apps-template/internal/identity"
@@ -58,6 +59,17 @@ func (s *managedSender) SendIdempotent(ctx context.Context, recipient, subject, 
 		return s.record(ctx, sender.SendIdempotent(ctx, recipient, subject, body, key))
 	}
 	return s.Send(ctx, recipient, subject, body)
+}
+
+func (s *managedSender) SendIdempotentResult(ctx context.Context, recipient, subject, body, key string) (appmail.ProviderReceipt, error) {
+	if sender, ok := s.sender.(interface {
+		SendIdempotentResult(context.Context, string, string, string, string) (appmail.ProviderReceipt, error)
+	}); ok {
+		receipt, err := sender.SendIdempotentResult(ctx, recipient, subject, body, key)
+		return receipt, s.record(ctx, err)
+	}
+	err := fmt.Errorf("%w: sender has no idempotent result", appmail.ErrProviderRejected)
+	return appmail.ProviderReceipt{}, s.record(ctx, err)
 }
 
 type managedTrackedSender struct {

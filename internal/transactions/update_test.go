@@ -12,19 +12,11 @@ import (
 	"example.com/dynamis-code/apps-template/internal/currency"
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
-	"example.com/dynamis-code/apps-template/internal/platform/database"
 	"example.com/dynamis-code/apps-template/internal/platform/testdb"
 )
 
 func TestUpdateSQLite(t *testing.T) {
-	db, err := database.Open(context.Background(), config.Database{Driver: config.SQLite, SQLitePath: ":memory:", MaxOpenConns: 1, MaxIdleConns: 1})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	if err := database.Migrate(context.Background(), db, config.SQLite); err != nil {
-		t.Fatal(err)
-	}
+	db := testdb.SQLite(t)
 	testUpdate(t, db, config.SQLite)
 }
 
@@ -202,7 +194,10 @@ func testUpdate(t *testing.T, db *sql.DB, driver config.DatabaseDriver) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := clientService.Delete(ctx, actor, owner.WorkspaceID, client.ID, identity.AuditContext{}); err != nil {
+	if err := clientService.Delete(ctx, actor, owner.WorkspaceID, client.ID, identity.AuditContext{}); !errors.Is(err, clients.ErrHasFinancialRecords) {
+		t.Fatalf("linked client delete error = %v, want ErrHasFinancialRecords", err)
+	}
+	if _, err := db.ExecContext(ctx, `UPDATE transactions_entries SET client_id = NULL WHERE workspace_id = $1 AND id = $2`, owner.WorkspaceID, linked.ID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := update(linked.ID, linked.Revision, "note", "stale client"); !errors.Is(err, ErrConflict) {
@@ -271,18 +266,18 @@ func testUpdate(t *testing.T, db *sql.DB, driver config.DatabaseDriver) {
 		if updateErr != nil && !errors.Is(updateErr, ErrConflict) {
 			t.Fatalf("concurrent client update: %v", updateErr)
 		}
-		if deleteErr != nil {
+		if deleteErr != nil && !errors.Is(deleteErr, clients.ErrHasFinancialRecords) {
 			var state interface{ SQLState() string }
 			if !errors.As(deleteErr, &state) || state.SQLState() != "40001" {
 				t.Fatalf("concurrent client delete: %v", deleteErr)
 			}
-			if err := clientService.Delete(ctx, actor, owner.WorkspaceID, raceClient.ID, identity.AuditContext{}); err != nil {
-				t.Fatal(err)
-			}
+		}
+		if err := clientService.Delete(ctx, actor, owner.WorkspaceID, raceClient.ID, identity.AuditContext{}); !errors.Is(err, clients.ErrHasFinancialRecords) {
+			t.Fatalf("retry linked client delete error = %v, want ErrHasFinancialRecords", err)
 		}
 		raceEntries, err := s.EntriesByID(ctx, actor, owner.WorkspaceID, []EntryID{raceEntry.ID})
-		if err != nil || raceEntries[raceEntry.ID].ClientID != nil || raceEntries[raceEntry.ID].Revision <= raceEntry.Revision || (updateErr == nil && raceEntries[raceEntry.ID].Note != "concurrent edit") {
-			t.Fatalf("concurrent client erasure: %+v %v", raceEntries, err)
+		if err != nil || raceEntries[raceEntry.ID].ClientID == nil || *raceEntries[raceEntry.ID].ClientID != raceClient.ID || (updateErr == nil && raceEntries[raceEntry.ID].Note != "concurrent edit") {
+			t.Fatalf("concurrent linked client deletion: %+v %v", raceEntries, err)
 		}
 		raceReceipt, err := s.Create(ctx, actor, owner.WorkspaceID, Input{Description: "Concurrent receipt", Direction: "in", AmountMinor: 1000, Currency: "USD", PaymentMethod: "cash"})
 		if err != nil {

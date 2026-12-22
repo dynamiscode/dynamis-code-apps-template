@@ -1,6 +1,6 @@
 # 0025: SSE-owned queries do not refetch on window focus
 
-- Status: proposed
+- Status: proposed; no-JavaScript clause superseded by [0036](0036-javascript-first-interactions.md)
 - Date: 2026-12-11
 - Owners: product and application maintainers
 

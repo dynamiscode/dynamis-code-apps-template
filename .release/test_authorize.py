@@ -49,6 +49,13 @@ class ReleaseAuthorizationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.check()
 
+    def test_rejects_dependabot_update_as_release(self):
+        pull = copy.deepcopy(self.pull)
+        pull["user"] = {"type": "Bot", "login": "dependabot[bot]", "id": 49699333}
+        pull["head"]["ref"] = "dependabot/go_modules/example"
+        with self.assertRaises(ValueError):
+            authorize(pull, self.commit, [self.review], self.repo, self.sha, 12, "1.5.0", "1.5.0")
+
     def test_requires_builtin_actions_account_for_both_pr_and_signed_head(self):
         for actor in (self.pull["user"], self.commit["author"]):
             with self.subTest(actor=actor):

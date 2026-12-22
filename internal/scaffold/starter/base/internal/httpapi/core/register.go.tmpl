@@ -69,6 +69,11 @@ func Register(router *httpapi.Router, identityService *identity.Service, webhook
 		mailer: base.Mailer, managedEmail: managedEmailService, webhooks: webhookService,
 		scheduling: schedulingService, router: router,
 	}
+	if intake, ok := managedEmailService.(resendWebhookIntake); ok {
+		if err := router.Handle("POST /webhooks/resend/{endpointToken}", resendWebhook(intake)); err != nil {
+			return err
+		}
+	}
 	return router.RegisterExcept(spec, map[string]http.HandlerFunc{
 		"getOpenAPI": h.openAPI, "loginLocal": h.login, "logoutLocal": h.logout,
 		"mfaLoginPasskey": h.mfaLoginPasskey, "mfaPasskeyComplete": h.mfaPasskeyComplete,

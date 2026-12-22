@@ -40,10 +40,11 @@ frontend_port=$9
 shift 9
 ssr_port=$1
 
+go build -o "$work/scaffold" ./cmd/scaffold
 common="-name Ledger -module example.com/acme/ledger -repository https://github.com/acme/ledger -security-url https://github.com/acme/ledger/security/advisories/new -maintainer @acme/platform -source https://github.com/dynamiscode/dynamis-code-apps-template -version 0.1.0 -commit 0123456789abcdef0123456789abcdef01234567"
 generate() {
   # shellcheck disable=SC2086
-  go run "$root/cmd/scaffold" -output "$1" $common -capabilities "$2"
+  "$work/scaffold" -output "$1" $common -capabilities "$2"
 }
 
 generate "$work/minimal" Core,Identity
@@ -86,12 +87,13 @@ do
   test ! -e "$work/minimal/$path"
 done
 
+# Strip variant directory paths so Go can reuse unchanged builds and tests.
 for app in minimal files-only catalog-only agent-only agent-clients clients-catalog transactions full; do
   (
     cd "$work/$app"
-    go build ./cmd/...
-    go test ./internal/...
-    go build -o "$work/$app-server" ./cmd/server
+    go build -trimpath ./cmd/...
+    go test -trimpath ./internal/...
+    go build -trimpath -o "$work/$app-server" ./cmd/server
   )
 done
 
@@ -235,7 +237,7 @@ expect_route_status full "$full_port" PATCH "/api/v1/workspaces/test-workspace/c
 expect_route_status full "$full_port" PATCH "/api/v1/workspaces/test-workspace/transactions/entries" 405
 
 (cd "$work/full/frontend" && npm ci && npm run build)
-(cd "$work/full/frontend" && exec env PUBLIC_ORIGIN="http://127.0.0.1:$frontend_port" GO_UI_API_URL="http://127.0.0.1:$full_port" GO_UI_SERVICE_TOKEN=scaffold-smoke-service-token ./node_modules/.bin/vite --host 127.0.0.1 --port "$frontend_port" >"$work/frontend.log" 2>&1) &
+(cd "$work/full/frontend" && exec env PUBLIC_ORIGIN="http://127.0.0.1:$frontend_port" GO_UI_API_URL="http://127.0.0.1:$full_port" GO_UI_SERVICE_TOKEN=scaffold-smoke-service-token PUBLIC_LIMIT_HMAC_SECRET=scaffold-smoke-public-limit-secret ./node_modules/.bin/vite --host 127.0.0.1 --port "$frontend_port" >"$work/frontend.log" 2>&1) &
 front_pid=$!
 for attempt in $(seq 1 600); do
   if curl --silent --include "http://127.0.0.1:$frontend_port/" >"$work/frontend-response" 2>/dev/null && grep -qiE 'Cue Ledger|location: /login' "$work/frontend-response"; then break; fi
@@ -287,6 +289,7 @@ test -s "$work/api-port"
 (cd "$root/frontend" && npm ci && npm run build)
 PRIVATE_UI_API_URL="http://127.0.0.1:$(cat "$work/api-port")" \
   PRIVATE_UI_SERVICE_CREDENTIAL=ssr-service-secret PUBLIC_ORIGIN="http://127.0.0.1:$ssr_port" \
+  PUBLIC_LIMIT_HMAC_SECRET=scaffold-ssr-public-limit-secret \
   PORT="$ssr_port" HOST=127.0.0.1 node "$root/frontend/.output/server/index.mjs" >"$work/ssr-frontend.log" 2>&1 &
 front_pid=$!
 for attempt in $(seq 1 600); do

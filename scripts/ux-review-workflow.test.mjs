@@ -236,3 +236,64 @@ test("reruns use current PR metadata and reject stale or unverifiable heads", (t
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /unable to fetch/i);
 });
+
+function workflow(name) {
+  return readFileSync(fileURLToPath(new URL(`../.github/workflows/${name}`, import.meta.url)), "utf8");
+}
+
+function jobBlock(text, name) {
+  const match = new RegExp(`^  ${name}:\\r?$`, "m").exec(text);
+  assert.ok(match, `missing job ${name}`);
+  const rest = text.slice(match.index + match[0].length);
+  const next = /^  [a-z][a-z0-9-]*:\r?$/m.exec(rest);
+  return next ? rest.slice(0, next.index) : rest;
+}
+
+test("PR CI runs fast checks by default and gates heavy jobs on full-ci", () => {
+  const ci = workflow("ci.yml");
+  const fast = jobBlock(ci, "fast");
+  assert.match(fast, /needs: changes/);
+  assert.match(fast, /uses: oven-sh\/setup-bun@735343b667d3e6f658f44d0eca948eb6282f2b76 # v2\.0\.2/);
+  assert.match(fast, /bun-version: 1\.4\.5/);
+  assert.match(fast, /run: make fast-check/);
+  for (const forbidden of ["postgres", "playwright", "storybook", "scaffold-smoke", "trivy", "sbom", "vuln-check", "codeql", "docker"]) {
+    assert.doesNotMatch(fast, new RegExp(forbidden, "i"), `fast job must not run ${forbidden}`);
+  }
+  const changes = jobBlock(ci, "changes");
+  assert.match(changes, /docs:.*steps\.paths\.outputs\.docs/);
+  assert.match(changes, /full:.*steps\.paths\.outputs\.full/);
+  for (const name of [
+    "go", "go-lint", "go-test", "go-build", "go-checks",
+    "scaffold-changes", "scaffold-smoke", "storybook", "template-smoke",
+    "go-race", "go-web", "go-scaffold", "postgres", "postgres-shards",
+    "accessibility", "browser-smoke", "browser-regression",
+    "source-vulnerabilities", "secrets-and-workflows", "container",
+  ]) {
+    assert.match(jobBlock(ci, name), /needs\.changes\.outputs\.full == 'true'/, `${name} must require full-ci`);
+  }
+  assert.match(ci, /^  workflow_dispatch:$/m);
+  assert.match(ci, /^  schedule:$/m);
+  assert.match(ci, /^  push:\n    branches: \[main\]$/m);
+  assert.match(ci, /types: \[opened, synchronize, reopened, labeled, unlabeled\]/);
+});
+
+test("source security and UX review stay off ordinary pull requests", () => {
+  const security = workflow("source-security.yml");
+  assert.match(security, /^  workflow_dispatch:$/m);
+  assert.match(security, /^  release:$/m);
+  assert.match(security, /^  push:\n    branches: \[main\]$/m);
+  assert.match(security, /pull_request:\n    types: \[opened, synchronize, reopened, labeled, unlabeled\]/);
+  for (const name of ["codeql-go", "codeql-javascript", "fuzz-smoke"]) {
+    const job = jobBlock(security, name);
+    assert.match(job, /contains\(github\.event\.pull_request\.labels\.\*\.name, 'full-ci'\)/, `${name} must require full-ci`);
+    assert.match(job, /if: github\.event_name != 'pull_request'/);
+  }
+
+  const ux = workflow("ux-review.yml");
+  assert.match(ux, /^  workflow_dispatch:$/m);
+  assert.match(ux, /^  release:$/m);
+  const uxJob = jobBlock(ux, "ux-review");
+  assert.match(uxJob, /contains\(github\.event\.pull_request\.labels\.\*\.name, 'full-ci'\)/);
+  assert.match(uxJob, /if: github\.event_name == 'workflow_dispatch'/);
+  assert.match(uxJob, /if: github\.event_name == 'pull_request' && steps\.paths\.outputs\.ux == 'true'/);
+});

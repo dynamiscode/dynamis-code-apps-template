@@ -91,6 +91,13 @@ func (s *Service) ReconcileReminders(ctx context.Context) error {
 func (s *Service) RefreshClientRemindersTx(ctx context.Context, tx *sql.Tx, workspace identity.WorkspaceID, client clients.ClientID) error {
 	return s.catalogTestAdapter().clients.RefreshClientRemindersTx(ctx, tx, workspace, client)
 }
+
+var testReminderDispatch *clients.Service
+
 func (s *Service) ReminderHandler(sender mail.Sender) jobs.Handler {
-	return s.catalogTestAdapter().clients.ReminderHandler(sender)
+	composite := s.catalogTestAdapter().clients
+	if testReminderDispatch != nil {
+		composite.SetEmailDispatch(testReminderDispatch)
+	}
+	return composite.ReminderHandler(sender)
 }

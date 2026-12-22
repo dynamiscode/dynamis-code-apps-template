@@ -101,6 +101,79 @@ func TestVerifyStripeSnapshotReviewAndVersion(t *testing.T) {
 	}
 }
 
+func TestVerifyStripeSnapshotPaymentIntentAmounts(t *testing.T) {
+	now := time.Unix(1700000100, 0)
+	base := strings.Replace(stripeTestBody, "refund.updated", "payment_intent.succeeded", 1)
+	base = strings.Replace(base, `"object":"refund"`, `"object":"payment_intent"`, 1)
+	for _, tt := range []struct {
+		name, amountFields                     string
+		amount, received                       int64
+		hasAmount, hasReceived, review, reject bool
+	}{
+		{"full", `"amount":1250,"amount_received":1250,`, 1250, 1250, true, true, false, false},
+		{"partial", `"amount":1250,"amount_received":500,`, 1250, 500, true, true, false, false},
+		{"missing received", `"amount":1250,`, 1250, 0, true, false, true, false},
+		{"null received", `"amount":1250,"amount_received":null,`, 1250, 0, true, false, true, false},
+		{"zero received", `"amount":1250,"amount_received":0,`, 1250, 0, true, true, true, false},
+		{"negative received", `"amount":1250,"amount_received":-1,`, 1250, -1, true, true, true, false},
+		{"excess received", `"amount":1250,"amount_received":1251,`, 1250, 1251, true, true, true, false},
+		{"malformed received", `"amount":1250,"amount_received":"500",`, 0, 0, false, false, false, true},
+		{"fractional received", `"amount":1250,"amount_received":1.5,`, 0, 0, false, false, false, true},
+		{"missing amount", `"amount_received":500,`, 0, 500, false, true, true, false},
+		{"zero amount", `"amount":0,"amount_received":500,`, 0, 500, true, true, true, false},
+		{"negative amount", `"amount":-1,"amount_received":500,`, -1, 500, true, true, true, false},
+		{"malformed amount", `"amount":"1250","amount_received":500,`, 0, 0, false, false, false, true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			body := strings.Replace(base, `"amount":1250,`, tt.amountFields, 1)
+			snapshot, err := VerifyStripeSnapshot([]byte(body), stripeTestSignature(body, now.Unix()), stripeTestSecret, now)
+			if (err != nil) != tt.reject {
+				t.Fatalf("snapshot = %+v, error = %v", snapshot, err)
+			}
+			if err != nil {
+				return
+			}
+			if snapshot.RequiresReview != tt.review ||
+				(snapshot.Amount != nil) != tt.hasAmount ||
+				(snapshot.AmountReceived != nil) != tt.hasReceived ||
+				(snapshot.Amount != nil && *snapshot.Amount != tt.amount) ||
+				(snapshot.AmountReceived != nil && *snapshot.AmountReceived != tt.received) {
+				t.Fatalf("unexpected snapshot: %+v", snapshot)
+			}
+		})
+	}
+}
+
+func TestVerifyStripeSnapshotRefundIgnoresAmountReceived(t *testing.T) {
+	now := time.Unix(1700000100, 0)
+	body := strings.Replace(stripeTestBody, `"amount":1250,`, `"amount":1250,"amount_received":"invalid",`, 1)
+	snapshot, err := VerifyStripeSnapshot([]byte(body), stripeTestSignature(body, now.Unix()), stripeTestSecret, now)
+	if err != nil || snapshot.RequiresReview || snapshot.AmountReceived != nil {
+		t.Fatalf("snapshot = %+v, error = %v", snapshot, err)
+	}
+}
+
+func TestStripeSnapshotReceivedEvidenceComparison(t *testing.T) {
+	amount, other := int64(500), int64(501)
+	for _, tt := range []struct {
+		name  string
+		a, b  *int64
+		equal bool
+	}{
+		{"both absent", nil, nil, true},
+		{"same value", &amount, &amount, true},
+		{"different values", &amount, &other, false},
+		{"missing first", nil, &amount, false},
+		{"missing second", &amount, nil, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := sameStripeSnapshot(StripeSnapshot{AmountReceived: tt.a}, StripeSnapshot{AmountReceived: tt.b}); got != tt.equal {
+				t.Fatalf("equal = %v, want %v", got, tt.equal)
+			}
+		})
+	}
+}
+
 func TestVerifyStripeSnapshotApprovedEvents(t *testing.T) {
 	now := time.Unix(1700000100, 0)
 	for _, tt := range []struct {
@@ -117,6 +190,9 @@ func TestVerifyStripeSnapshotApprovedEvents(t *testing.T) {
 		t.Run(tt.event, func(t *testing.T) {
 			body := strings.Replace(stripeTestBody, "refund.updated", tt.event, 1)
 			body = strings.Replace(body, `"object":"refund"`, `"object":"`+tt.object+`"`, 1)
+			if tt.object == "payment_intent" {
+				body = strings.Replace(body, `"amount":1250`, `"amount":1250,"amount_received":1250`, 1)
+			}
 			snapshot, err := VerifyStripeSnapshot([]byte(body), stripeTestSignature(body, now.Unix()), stripeTestSecret, now)
 			if err != nil || snapshot.EventType != tt.event || snapshot.ObjectType != tt.object || snapshot.RequiresReview != tt.review {
 				t.Fatalf("snapshot = %+v, error = %v", snapshot, err)

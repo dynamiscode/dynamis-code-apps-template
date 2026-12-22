@@ -108,6 +108,9 @@ func (s *Service) recordPrincipal(ctx context.Context, actor identity.Principal,
 	if !errors.Is(err, sql.ErrNoRows) {
 		return 0, err
 	}
+	if err := requireAccountStripeEvidence(ctx, tx, workspace, int64(input.AccountID)); err != nil {
+		return 0, err
+	}
 	if archived || actualRevision != revision {
 		return 0, ErrConflict
 	}
@@ -209,6 +212,9 @@ func (s *Service) correctPrincipalInTx(ctx context.Context, tx *sql.Tx, actor id
 		return 0, identity.ErrNotFound
 	}
 	if err != nil {
+		return 0, err
+	}
+	if err := requireAccountStripeEvidence(ctx, tx, workspace, int64(input.AccountID)); err != nil {
 		return 0, err
 	}
 	if archived || actualRevision != revision {

@@ -2,18 +2,17 @@ import { Alert } from '../../../../../../components/ui/alert'
 import { Button } from '../../../../../../components/ui/button'
 import { useEffect, useRef, useState } from 'react'
 import { useSelector } from '@tanstack/react-form'
-import { busyFormOptions, CsrfHidden, useAppForm } from '../../../../../../lib/app-form'
+import { busyFormOptions, useAppForm } from '../../../../../../lib/app-form'
 import { parseRouteId } from '../../../../../../lib/route-id'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { RoutePending } from '../../../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../../../lib/status-screen'
-import { createLabels, withCommonLabels, useLabels } from '../../../../../../lib/locale'
+import { withCommonLabels, useLabels } from '../../../../../../lib/locale'
 import { useErrorNotice } from '../../../../../../lib/use-error-notice'
 import type { ManagedLimits, ManagedLimitsContext } from '../../../../../../server/private-ui-types'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { applyManagedLimits, loadManagedLimits, managedLimitsOptions, previewManagedLimits } from '../../../../../../server/managed-limits'
 import type { ManagedLimitsDraft, ManagedLimitsPreviewResult } from '../../../../../../server/managed-limits'
-import { handleManagedControlsForm } from '../../../../../../server/managed-controls-form'
 import { headingPageClass, headingSectionClass, pageStackClass, textLinkClass } from '../../../../../../lib/table-classes'
 
 type LimitName = 'descendants' | 'memberships' | 'clients' | 'retainedBytes'
@@ -83,7 +82,6 @@ export const Route = createFileRoute(
   '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/limits',
 )({
   pendingComponent: RoutePending,
-  server: { handlers: { POST: ({ request, params }) => handleManagedControlsForm(request, params.workspaceId, params.targetId, 'limits') } },
   loader: async ({ params, context }) => {
     const workspaceId = parseRouteId(params.workspaceId)
     const targetId = parseRouteId(params.targetId)
@@ -322,8 +320,7 @@ function ManagedLimitsContent({ workspaceId, targetId }: { workspaceId: number; 
               ))}
             </ul>
             <p role="alert">{labels.warning}</p>
-            <form method="post" onSubmit={(event) => { event.preventDefault(); void applyForm.handleSubmit() }} aria-busy={busy} className="flex flex-col gap-4"><applyForm.AppForm>
-              <CsrfHidden token={csrf} />
+            <form onSubmit={(event) => { event.preventDefault(); void applyForm.handleSubmit() }} aria-busy={busy} className="flex flex-col gap-4"><applyForm.AppForm>
               <input type="hidden" name="revision" value={context.revision} />
               {names.map((name) => (
                 <input key={name} type="hidden" name={name} value={draft[name]} />
@@ -338,8 +335,7 @@ function ManagedLimitsContent({ workspaceId, targetId }: { workspaceId: number; 
             </applyForm.AppForm></form>
           </section>
         ) : (
-          <form method="post" onSubmit={(event) => { event.preventDefault(); void reviewForm.handleSubmit() }} noValidate className="mt-4 flex flex-col gap-4"><reviewForm.AppForm>
-            <CsrfHidden token={csrf} />
+          <form onSubmit={(event) => { event.preventDefault(); void reviewForm.handleSubmit() }} noValidate className="mt-4 flex flex-col gap-4"><reviewForm.AppForm>
             <input type="hidden" name="revision" value={context.revision} />
             <p>{labels.help}</p>
             {names.map((name) => (

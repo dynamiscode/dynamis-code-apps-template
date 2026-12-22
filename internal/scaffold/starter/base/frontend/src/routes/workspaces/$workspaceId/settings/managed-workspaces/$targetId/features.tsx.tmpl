@@ -51,7 +51,6 @@ const rootApi = getRouteApi('__root__')
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/managed-workspaces/$targetId/features')({
   // Server-only dependencies must stay out of the client bundle.
-  server: { handlers: { POST: async ({ request, params }) => (await import('../../../../../../server/managed-workspaces-native')).handleManagedWorkspaceForm(request, Number(params.workspaceId), Number(params.targetId), 'features') } },
   validateSearch: (search: Record<string, unknown>) => ({ saved: search.saved === '1' || search.saved === 1 || search.saved === true, error: typeof search.error === 'string' ? search.error : undefined }),
   loader: ({ params }) => {
     const workspaceId = Number(params.workspaceId)
@@ -185,8 +184,7 @@ function ManagedFeaturesPage() {
             <p className="mt-1">{labels.allowed}</p>
           )}
           {context.manager ? (
-            <form method="post" className="mt-2" onSubmit={(event) => { event.preventDefault(); void toggle(feature.name, !feature.direct, feature.revision) }}>
-              <input type="hidden" name="csrf" value={csrf ?? ''} />
+            <form className="mt-2" onSubmit={(event) => { event.preventDefault(); void toggle(feature.name, !feature.direct, feature.revision) }}>
               <input type="hidden" name="feature" value={feature.name} />
               <input type="hidden" name="restricted" value={String(!feature.direct)} />
               <input type="hidden" name="revision" value={feature.revision} />

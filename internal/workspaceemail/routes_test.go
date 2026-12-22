@@ -49,7 +49,7 @@ func TestWorkspaceEmailRoutesMatchLegacyRawShapeAndMaskSecrets(t *testing.T) {
 	if err := json.Unmarshal(get.Body.Bytes(), &before); err != nil {
 		t.Fatal(err)
 	}
-	for _, key := range []string{"workspaceId", "workspaceName", "role", "canRead", "canUpdate", "configured", "provider", "senderAddress", "senderName", "host", "port", "username", "passwordSet", "accountTokenSet", "senderDomainStatus", "effective"} {
+	for _, key := range []string{"workspaceId", "workspaceName", "role", "canRead", "canUpdate", "configured", "provider", "senderAddress", "senderName", "host", "port", "username", "passwordSet", "accountTokenSet", "resendWebhookURL", "resendWebhookSecretSet", "senderDomainStatus", "effective"} {
 		if _, ok := before[key]; !ok {
 			t.Fatalf("GET response missing %q: %s", key, get.Body.String())
 		}

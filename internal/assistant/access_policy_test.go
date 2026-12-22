@@ -17,10 +17,10 @@ func addAssistantMember(t *testing.T, f *fixture, email string, role identity.Ro
 	t.Helper()
 	ctx := context.Background()
 	var userID int64
-	if err := f.db.QueryRow(`INSERT INTO users (email, password_hash, created_at) VALUES (?, ?, ?) RETURNING id`, email, "unused", stamp(f.now)).Scan(&userID); err != nil {
+	if err := f.service.queryRow(ctx, f.db, `INSERT INTO users (email, password_hash, created_at) VALUES (?, ?, ?) RETURNING id`, email, "unused", stamp(f.now)).Scan(&userID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.db.Exec(`INSERT INTO workspace_members (workspace_id, user_id, role, created_at) VALUES (?, ?, ?, ?)`, f.boot.WorkspaceID, userID, role, stamp(f.now)); err != nil {
+	if _, err := f.service.exec(ctx, f.db, `INSERT INTO workspace_members (workspace_id, user_id, role, created_at) VALUES (?, ?, ?, ?)`, f.boot.WorkspaceID, userID, role, stamp(f.now)); err != nil {
 		t.Fatal(err)
 	}
 	assignReaderRole(t, f, userID)
@@ -74,6 +74,7 @@ func updateWorkspacePolicy(t *testing.T, f *fixture, mutate func(*workspaceai.Sa
 	if err != nil {
 		t.Fatalf("save policy: %v", err)
 	}
+	seedProviderPrivacy(t, f)
 	return saved
 }
 

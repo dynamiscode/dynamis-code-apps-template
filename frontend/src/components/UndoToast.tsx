@@ -4,7 +4,7 @@ import { toaster } from './ui/toast'
 const UNDO_TIMEOUT_MS = 5_000
 
 // Client-only 5s undo toast (bottom-left, rendered by ToastHost in the root).
-// Mounting fires the toast; unmount dismisses it, so no-JS render never
+// Mounting fires the toast; unmount dismisses it, so SSR render never
 // shows it. Callback refs keep the latest handlers without re-firing.
 export function UndoToast(props: {
   message: string

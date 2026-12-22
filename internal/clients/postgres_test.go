@@ -324,3 +324,7 @@ func TestPostgresClientArchiveAndDelete(t *testing.T) {
 func TestPostgresServiceIsolatesWorkspaces(t *testing.T) {
 	assertWorkspaceIsolation(t, newPostgresFixture(t))
 }
+
+func TestPostgresFinancialLinksBlockClientDeletion(t *testing.T) {
+	testFinancialLinksBlockClientDeletion(t, newPostgresFixture(t))
+}

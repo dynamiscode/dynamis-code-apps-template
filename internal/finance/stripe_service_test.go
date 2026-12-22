@@ -12,7 +12,6 @@ import (
 
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
-	"example.com/dynamis-code/apps-template/internal/platform/database"
 	"example.com/dynamis-code/apps-template/internal/platform/secretbox"
 	"example.com/dynamis-code/apps-template/internal/platform/testdb"
 )
@@ -68,15 +67,7 @@ func (r *stripeServiceReader) Refund(context.Context, string, string) (stripeRes
 
 func TestStripeIntakeLifecycle(t *testing.T) {
 	t.Run("sqlite", func(t *testing.T) {
-		ctx := context.Background()
-		db, err := database.Open(ctx, config.Database{Driver: config.SQLite, SQLitePath: ":memory:", MaxOpenConns: 1, MaxIdleConns: 1})
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer db.Close()
-		if err = database.Migrate(ctx, db, config.SQLite); err != nil {
-			t.Fatal(err)
-		}
+		db := testdb.SQLite(t)
 		testStripeIntakeLifecycle(t, db, config.SQLite)
 	})
 	t.Run("postgres", func(t *testing.T) { testStripeIntakeLifecycle(t, testdb.Postgres(t), config.Postgres) })
@@ -94,6 +85,18 @@ func testStripeIntakeLifecycle(t *testing.T, db *sql.DB, driver config.DatabaseD
 	}
 	actor, err := auth.Authorize(ctx, owner.UserID, owner.WorkspaceID, identity.WebhooksManage)
 	if err != nil {
+		t.Fatal(err)
+	}
+	var clientID int64
+	if err = db.QueryRowContext(ctx, `INSERT INTO clients(workspace_id,created_by_user_id,display_name,version,created_at,updated_at) VALUES($1,$2,'Stripe client',1,'2020','2020') RETURNING id`, owner.WorkspaceID, owner.UserID).Scan(&clientID); err != nil {
+		t.Fatal(err)
+	}
+	finance := NewService(db, auth)
+	receivable, err := finance.CreateReceivable(ctx, actor, owner.WorkspaceID, ReceivableInput{ClientID: clientID, Amount: "100.00", Currency: "USD", Locale: "en", IssueOn: "2020-01-01", Reason: "Historical", OperationKey: "stripe-receivable"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.ExecContext(ctx, `INSERT INTO finance_provider_collections(workspace_id,receivable_id,amount_minor,currency,collected_on,provider,provider_account,provider_environment,provider_object_type,provider_reference,reason,operation_key,request_hash,created_by,created_at) VALUES($1,$2,1250,'USD','2021-01-01','stripe','acct_1','test','payment_intent','pi_1','Historical','stripe-collection','hash',$3,'2021')`, owner.WorkspaceID, receivable.ID, owner.UserID); err != nil {
 		t.Fatal(err)
 	}
 	keys := secretbox.New(map[int][]byte{1: []byte("01234567890123456789012345678901")}, 1)
@@ -155,7 +158,7 @@ func testStripeIntakeLifecycle(t *testing.T, db *sql.DB, driver config.DatabaseD
 	if err != nil || len(foreign) != 0 {
 		t.Fatalf("cross-workspace reviews: %+v %v", foreign, err)
 	}
-	if err = service.Reconcile(ctx, otherActor, other, reviews[0].ID, "reviewed", "foreign"); !errors.Is(err, sql.ErrNoRows) {
+	if err = service.Reconcile(ctx, otherActor, other, reviews[0].ID, "reviewed", "foreign"); !errors.Is(err, identity.ErrNotFound) {
 		t.Fatalf("cross-workspace reconcile: %v", err)
 	}
 	if _, err = db.ExecContext(ctx, `INSERT INTO managed_workspace_relationships (workspace_id,managing_workspace_id,created_at) VALUES ($1,$2,$3)`, owner.WorkspaceID, other, stripeNow()); err != nil {
@@ -217,19 +220,31 @@ func testStripeIntakeLifecycle(t *testing.T, db *sql.DB, driver config.DatabaseD
 		t.Fatal(err)
 	}
 	reviews, err = service.Reviews(ctx, actor, owner.WorkspaceID, 1)
-	if err != nil || len(reviews) != 2 || reviews[0].ObjectType != "event" || reviews[0].ObjectID != "evt_unsupported" || reviews[1].ProviderStatus != "succeeded" || reviews[1].ReconciliationStatus != "reviewed" {
+	if err != nil || len(reviews) != 1 || reviews[0].ProviderStatus != "succeeded" || reviews[0].ReconciliationStatus != "reviewed" {
 		t.Fatalf("unsupported update replaced evidence: %+v %v", reviews, err)
+	}
+	var unsupportedID int64
+	if err = db.QueryRowContext(ctx, `SELECT id FROM finance_stripe_object_reviews WHERE workspace_id=$1 AND object_type='event' AND object_id='evt_unsupported'`, owner.WorkspaceID).Scan(&unsupportedID); err != nil {
+		t.Fatal(err)
+	}
+	if err = service.Reconcile(ctx, actor, owner.WorkspaceID, unsupportedID, "reviewed", "unknown event"); !errors.Is(err, identity.ErrNotFound) {
+		t.Fatalf("unsupported review exposed: %v", err)
 	}
 	reader.err = errors.New("timeout")
 	if err = ingest(strings.Replace(stripeTestBody, "evt_1", "evt_2", 1)); err != nil {
 		t.Fatal(err)
 	}
 	reviews, err = service.Reviews(ctx, actor, owner.WorkspaceID, 1)
-	if err != nil || len(reviews) != 2 || reviews[1].ProviderStatus != "unknown" || reviews[1].ReconciliationStatus != "unknown" || reviews[1].LatestEventID != "evt_2" {
+	if err != nil || len(reviews) != 1 || reviews[0].ProviderStatus != "unknown" || reviews[0].ReconciliationStatus != "unknown" || reviews[0].LatestEventID != "evt_2" {
 		t.Fatalf("timeout review: %+v %v", reviews, err)
 	}
-	for i := range 50 {
-		if err = ingest(strings.Replace(unsupported, "evt_unsupported", fmt.Sprintf("evt_extra_%d", i), 1)); err != nil {
+	var rawPI, rawCharge string
+	if err = db.QueryRowContext(ctx, `SELECT review_payment_intent_id,review_charge_id FROM finance_stripe_events WHERE workspace_id=$1 AND event_id='evt_2'`, owner.WorkspaceID).Scan(&rawPI, &rawCharge); err != nil || rawPI != "pi_1" || rawCharge != "ch_1" {
+		t.Fatalf("timeout lost immutable event references: %q %q %v", rawPI, rawCharge, err)
+	}
+	for i := range 51 {
+		body := fmt.Sprintf(`{"id":"evt_extra_%d","type":"payment_intent.succeeded","account":"acct_1","livemode":false,"created":1700000000,"api_version":"2026-10-28.endive","data":{"object":{"id":"pi_extra_%d","object":"payment_intent","status":"succeeded","amount":1000,"amount_received":900,"currency":"usd"}}}`, i, i)
+		if err = ingest(body); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -249,9 +264,26 @@ func testStripeIntakeLifecycle(t *testing.T, db *sql.DB, driver config.DatabaseD
 	if err = ingest(earlier); err != nil {
 		t.Fatal(err)
 	}
+	var disputeID int64
+	var disputeStatus string
+	if err = db.QueryRowContext(ctx, `SELECT id,provider_status FROM finance_stripe_object_reviews WHERE workspace_id=$1 AND object_type='dispute' AND object_id='dp_1'`, owner.WorkspaceID).Scan(&disputeID, &disputeStatus); err != nil || disputeStatus != "unknown" {
+		t.Fatalf("dispute not retained: %q %v", disputeStatus, err)
+	}
+	if err = service.Reconcile(ctx, actor, owner.WorkspaceID, disputeID, "reviewed", "dispute"); !errors.Is(err, identity.ErrNotFound) {
+		t.Fatalf("unlinked dispute exposed: %v", err)
+	}
+	var disputePI sql.NullString
+	if err = db.QueryRowContext(ctx, `SELECT review_payment_intent_id,review_charge_id FROM finance_stripe_events WHERE workspace_id=$1 AND event_id='evt_dispute_closed'`, owner.WorkspaceID).Scan(&disputePI, &rawCharge); err != nil || disputePI.Valid || rawCharge != "ch_1" {
+		t.Fatalf("dispute event references: %+v %q %v", disputePI, rawCharge, err)
+	}
 	disputeReviews, err := service.Reviews(ctx, actor, owner.WorkspaceID, 1)
-	if err != nil || len(disputeReviews) < 1 || disputeReviews[0].ObjectType != "dispute" || disputeReviews[0].ObjectID != "dp_1" || disputeReviews[0].ProviderStatus != "unknown" {
-		t.Fatalf("dispute review: %+v %v", disputeReviews, err)
+	if err != nil || len(disputeReviews) != 51 {
+		t.Fatalf("dispute review page: %+v %v", disputeReviews, err)
+	}
+	for _, review := range disputeReviews {
+		if review.ID == disputeID || review.ID == unsupportedID {
+			t.Fatalf("unlinked review exposed: %+v", review)
+		}
 	}
 	if err = service.Disconnect(ctx, actor, owner.WorkspaceID); err != nil {
 		t.Fatal(err)

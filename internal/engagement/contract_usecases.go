@@ -289,7 +289,7 @@ func (s *Service) contractActionUseCases() ([]*usecases.Descriptor, error) {
 			return usecases.Reply[engagementDueActionSavedResult]{}, fmt.Errorf("%w: operation is invalid", usecases.ErrNotExposed)
 		}
 		if err != nil {
-			return usecases.Reply[engagementDueActionSavedResult]{}, engagementContractError(ex.Surface, err)
+			return usecases.Reply[engagementDueActionSavedResult]{}, engagementDueActionError(ex.Surface, err)
 		}
 		return usecases.Reply[engagementDueActionSavedResult]{
 			Data:      engagementDueActionSavedResult{EngagementID: engagementID.String(), Operation: input.Operation, Saved: true},

@@ -212,13 +212,6 @@ func (writer *statusWriter) WriteHeader(status int) {
 	writer.ResponseWriter.WriteHeader(status)
 }
 
-func (writer *statusWriter) Write(value []byte) (int, error) {
-	if writer.status == 0 {
-		writer.status = http.StatusOK
-	}
-	return writer.ResponseWriter.Write(value)
-}
-
 func (writer *statusWriter) Flush() {
 	if flusher, ok := writer.ResponseWriter.(http.Flusher); ok {
 		flusher.Flush()

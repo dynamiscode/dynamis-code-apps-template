@@ -7,6 +7,225 @@ group rows describe the supported application.
 
 This ledger records implemented conformance evidence and deferred triggers.
 
+> **Amendment (2026-12-20):** [ADR 0036](decisions/0036-javascript-first-interactions.md)
+> removes mandatory no-JavaScript behavior. Dated references below to
+> no-JavaScript browser parity, fallback forms, or reviews are historical evidence
+> or superseded requirements, not current obligations.
+
+## Reviewed outbound client messages (DCS-441, 2026-12-20)
+
+The optional Clients capability lets authorized staff compose one plain-text
+email for one client, review the recipient, channel, purpose, current
+permission, authorization and exact message, cancel back to the preserved
+draft, and confirm explicitly. Confirmation serializes authority, current
+verified contact and promotional consent or approved operational lawful basis
+through the DCS-517 dispatch boundary with a stable idempotency key and the
+approved 24-hour retry window; withdrawn, changed-address, unverified or
+revoked-authority pending sends suppress without a provider call. The client detail history shows queued, provider-accepted,
+failed, unknown, suppressed, canceled and reconciliation outcomes without
+claiming delivery without provider evidence, and never shows request keys,
+idempotency keys, hashes or tokens. Promotional messages include the
+DCS-500/DCS-517 fragment withdrawal link. Ambiguous older outcomes require an
+explicit audited staff reconciliation recorded as not sent before a new
+message is allowed. Authorized bounded workspace export includes
+`outboundMessages` without internal keys or secrets. The JavaScript-first
+compose, review, confirmation, blocked-draft and history journeys are covered
+by the browser regression suite with synthetic data and a fake provider; no
+real provider, legal review, pilot or representative-user validation is
+claimed. Evidence: [`outbound_messages.go`](../internal/clients/outbound_messages.go),
+[`outbound_messages_test.go`](../internal/clients/outbound_messages_test.go),
+[`outbound_messages_test.go`](../internal/uiapi/outbound_messages_test.go),
+ migration `template_20200101000435_61100000-0000-4000-8000-000000000441_client_outbound_messages.sql`,
+and `frontend/ssr-regression-clients.test.mjs`.
+
+## Consent-aware complimentary session follow-up (DCS-436, 2026-12-21)
+
+The optional Clients and GroupSessions capabilities let workspace owners and
+administrators configure one approved plain-text follow-up template (subject up
+to 200 characters, body up to 2,000 characters) with revision checks. Any
+eligible complimentary attended session with a verified current address and
+affirmative promotional permission can receive one follow-up scheduled 24 hours
+after attendance is recorded; scheduling requires explicit staff confirmation
+and the current `client_followups`, `communication_preferences` and client
+permissions. One event, purpose, recipient and channel maps to one persistent
+request and one dispatch job, so duplicate submission, provider retry, restart
+and replay return the existing request without another active send. Changing
+the approved template or disabling follow-ups suppresses pending work.
+
+Booking cancellation or change, attendance correction, client archive,
+promotional withdrawal, address change, unverified contact, lost authority and
+staff cancellation suppress pending work before provider initiation; re-grant
+and restored attendance do not revive canceled or suppressed work. The
+DCS-517 dispatch boundary rechecks current authority, verified address,
+purpose consent, source event version and template revision inside the
+serialized attempt, uses workspace Resend only with a stable idempotency key
+and bounded 24-hour retry window, and appends the DCS-500/DCS-517 fragment
+withdrawal link to promotional bodies. The client page and review flow show
+pending, provider accepted, delivered-to-mail-server, failed, unknown,
+suppressed, canceled and reconciliation states with reasons and booking links,
+without claiming provider acceptance proves delivery. Authorized staff also
+review, explicitly confirm and cancel the follow-up from its related group
+session reservation and from the client booking context, which shows the
+current state and suppression or cancellation reason beside the booking; the
+client bookings response includes group-session bookings holding a reservation
+for the client. The JavaScript-first flow covers selection, context review and
+confirmation from session and booking views, draft retention, keyboard focus,
+narrow layout, read-only access, denied access and cancellation.
+Authorized bounded workspace export includes `followUps` and
+`followUpSettings` without request keys, idempotency keys, tokens, hashes or
+credentials. Evidence: SQLite and PostgreSQL lifecycle, settings, suppression,
+retry/reconciliation and concurrency tests in
+[`internal/scheduling/follow_up_test.go`](../internal/scheduling/follow_up_test.go),
+rest and authorization tests in
+[`internal/uiapi/follow_ups_test.go`](../internal/uiapi/follow_ups_test.go),
+client booking context, session inclusion and follow-up service tests in
+[`internal/scheduling/catalog/clients/client_bookings_test.go`](../internal/scheduling/catalog/clients/client_bookings_test.go),
+bounded export tests in
+[`internal/clients/follow_ups_export_test.go`](../internal/clients/follow_ups_export_test.go),
+migration `template_20200101000436_61100000-0000-4000-8000-000000000436_client_follow_ups.sql`,
+and the JavaScript-enabled browser journey in
+`frontend/ssr-regression-clients.test.mjs`. No real email, legal review, pilot
+or representative-user validation is claimed.
+
+## Published catalog offerings in public intake (DCS-437, 2026-12-20)
+
+Authorized workspace owners can publish selected active catalog price options
+(including configured fixed prices, manual prices, variants and eligibility)
+on the public intake flow. New intake links place the opaque token in the URL
+fragment and use the JavaScript-first `/intake` route; copied legacy
+`/intake/$token` links remain capability-redacted and accepted. Visitors see
+the exact configured fixed price, `Price on request` or `Price unavailable`
+and the terms, then explicitly select one offering for the intake form; the
+selection stays visible when validation fails, and the request is not a
+purchase. Invalid input, unavailable or unpublished offerings, disabled links
+and missing catalog/stage configuration preserve the draft and create nothing.
+A valid submission stores an informational timestamped offering and price
+snapshot and reviewed consent version, creates one client and first-stage
+engagement through the existing intake service with the existing honeypot,
+possible-duplicate flag and no automatic merge, and shows one generic
+confirmation without workspace, client or submitted data. Offerings with
+historical requests cannot be deleted, and authorized workspace export includes
+published offerings and offering request snapshots only when their catalog,
+price, currency, engagement and client access is verified. Evidence: SQLite
+and PostgreSQL service/REST tests in `internal/intake` and `internal/httpapi`,
+frontend server/handler tests, and JavaScript-enabled browser regression for
+fragment/legacy links, fixed and manual prices, keyboard selection, narrow
+layout, validation, unavailable offerings, duplicate flag, owner
+publish/unpublish/disable controls and denied member access.
+
+## Verified consent-aware email dispatch (DCS-517, 2026-12-20)
+
+The optional Clients capability provides one server-side email dispatch boundary
+for client operational and promotional mail through the workspace's explicit
+Resend configuration only; SMTP, Postmark, and the instance sender are never
+fallbacks. Every attempt rechecks workspace feature availability, current
+recipient authority, the exact current verified address, promotional permission
+and grant version where applicable, the approved operational template/lawful
+basis for operational mail, and source/template eligibility inside a serializable
+transaction that locks the client row. Operational mail does not require a
+per-client permission grant; a recorded operational withdrawal still suppresses.
+Promotional withdrawal and address changes that commit first suppress pending
+queued work and prevent new sends; an already admitted in-flight or
+provider-accepted request is reported honestly and cannot be recalled. Re-grant
+does not revive canceled rows. Promotional bodies include a deterministic,
+version-bound fragment withdrawal link whose raw token is never stored, and the
+existing withdrawal service consumes it through the DCS-500 endpoint.
+
+Dispatches keep stable idempotency keys, retry failed or ambiguous attempts only
+while still eligible and within 24 hours of the local first attempt, expose
+queued, dispatching, accepted, delivered, failed, unknown, suppressed, canceled
+and reconciliation states, and require reconciliation rather than a new send
+when the window expires or content changes. Workspace Resend responses report
+provider acceptance separately from delivery. A per-workspace Resend webhook
+signing secret, stored sealed with `ENCRYPTION_KEY` and configured in the
+existing email settings page, protects `POST /webhooks/resend/{endpointToken}`
+through the frontend public ingress and Go route. The route preserves the raw
+body and `Svix-*` headers, verifies the Svix signature and five-minute
+timestamp tolerance, rejects oversized bodies, deduplicates provider event ids
+per workspace, and maps `email.sent`, `email.delivered`, `email.bounced`, and
+`email.failed` to accepted, delivered, failed, and unknown dispatch evidence
+without changing terminal states incorrectly or storing message content. The
+endpoint token is redacted from Go logs and error output. Booking reminders use the boundary and
+remain at-least-once; tests use deterministic provider doubles and never send
+real email. Authorized bounded workspace export includes dispatch status records
+without idempotency keys, request hashes, tokens, credentials, or message bodies.
+The JavaScript-first client communication preference page shows the bounded
+dispatch history and statuses. Evidence: dispatch, outcome, race, replay,
+authorization, export, and delivery-evidence tests in
+[`internal/clients/email_dispatch_test.go`](../internal/clients/email_dispatch_test.go),
+[`internal/workspaceemail/resend_webhook_test.go`](../internal/workspaceemail/resend_webhook_test.go),
+[`internal/clients/resend_webhook_test.go`](../internal/clients/resend_webhook_test.go),
+[`internal/httpapi/core/resend_webhook_test.go`](../internal/httpapi/core/resend_webhook_test.go),
+the frontend public-ingress and webhook-forwarder tests, and
+reminder integration in [`internal/scheduling/reminder_test.go`](../internal/scheduling/reminder_test.go),
+and the JavaScript-enabled browser journey in
+`frontend/ssr-regression-clients.test.mjs`. Production provider-account evidence,
+legal review, and representative-user validation remain enablement gates.
+
+## Reviewed group session moves and reminder replacement (DCS-518, 2026-12-20)
+
+Authorized staff review a proposed time or resource change from the existing
+session detail. The proposal resolves local times with the workspace IANA zone,
+rejects nonexistent times and requires an explicit offset for repeated local
+times. Confirmation rechecks workspace hours, resource overlap, catalog
+duration, capacity and the saved session version in a serializable transaction,
+and fails closed when any reservation has recorded attendance. Active
+reservations keep their identity and booking link; successful moves preserve
+source and audit history in bounded export. Failed, stale, conflicting or
+partially failed moves leave the session, reservations and pending reminders
+unchanged and preserve the draft in the JavaScript-first session detail.
+
+Successful moves update every confirmed reservation's pending
+`group-reservation-reminder` job in the same transaction, replacing the old
+start time and invalidating stale worker leases. Reservation creation, move and
+cancellation keep reminders aligned; attendance cancels pending reminders.
+Delivery uses the DCS-517 verified consent-aware dispatch boundary with a stable
+idempotency key, source checks for the current session start and reservation
+status, and the recorded reminder authority. Withdrawal, address change and
+unknown provider outcomes suppress or reconcile without duplicate sends, and
+no separate automatic change notice is sent; staff are instructed to notify
+affected clients through an approved channel. Evidence: SQLite and targeted
+PostgreSQL move, preview, conflict, attendance, concurrency, rollback and
+reminder replacement tests in
+[`internal/scheduling/catalog/group_session_move_test.go`](../internal/scheduling/catalog/group_session_move_test.go)
+and [`internal/scheduling/group_reminder_test.go`](../internal/scheduling/group_reminder_test.go),
+UI route DST/authorization tests in
+[`internal/uiapi/group_session_move_test.go`](../internal/uiapi/group_session_move_test.go),
+and the JavaScript-enabled browser journey in
+`frontend/ssr-regression-clients.test.mjs`. Representative-user research and
+feature-wide review remain outstanding.
+
+
+## Promotional withdrawal and public ingress (DCS-500, 2026-12-20)
+
+The optional Clients capability provides single-use promotional withdrawal
+capability links under [ADRs 0033, 0035 and 0036](decisions/0035-self-hosted-public-ingress-and-capability-links.md).
+New links carry the opaque token in the `/unsubscribe` URL fragment; the
+JavaScript page reads it without sending it to the server and submits it only
+on explicit POST. Tokens are stored as SHA-256 hashes, bound to the current
+address, purpose and grant version, invalidated by address or grant changes,
+and consumed once. Success, repeat, invalid, stale and changed-address attempts
+return one generic outcome. Withdrawal history records source and time in the
+existing immutable preference events and authorized export includes it without
+tokens or hashes. DCS-517 still owns real dispatch integration and
+dispatch/withdrawal ordering; this evidence does not claim delivery.
+
+The frontend public ingress proxies intended Go public and machine routes over
+private networking, preserves method/body/signatures/Origin, strips untrusted
+forwarding headers and browser/webhook credentials, and derives source identity
+from the peer connection. Keyed HMAC buckets enforce per-source, per-target and
+global ceilings with bounded memory or PostgreSQL-backed limits through the
+private Go store; storage failures fail closed and throttling is generic with no
+raw source, token or query logging. Legacy `/intake/$token` pages receive
+no-referrer headers and keyed limits.
+
+Verified with focused SQLite and PostgreSQL service/REST tests (including
+replay, concurrent withdrawal/regrant, export leakage, REST generic outcomes
+and shared limiter concurrency), frontend unit/proxy/limit/handler tests,
+JavaScript-enabled browser regression for fragment confirmation, keyboard
+focus, repeat, stale and changed-address generic outcomes, migration and
+contract generation checks, and scaffold frontend/Go generation checks.
+
 ## Approved future finance and inventory (DCS-427, DCS-502)
 
 [ADR 0034](decisions/0034-finance-inventory-boundaries.md) records the approved
@@ -16,6 +235,34 @@ or a claim that the capabilities exist. The owner superseded the earlier
 three-of-six and third-real-case scope gates for the named DCS-427 capabilities;
 a representative-user pilot remains required before sensitive production use.
 Other prior decisions remain applicable except where explicitly superseded.
+
+## Overdue receivable reminders (DCS-478, 2026-12-21)
+
+The optional finance capability lets authorized workspace owners and administrators approve one plain-text operational email template and a deployment lawful basis before any automatic overdue reminder is scheduled. Eligible receivables with a due date schedule at most one reminder for 09:00 workspace-local time on the next local day; nonexistent local times use the first valid later time, ambiguous times use the earlier occurrence, and undated receivables schedule none. Changing the expected collection date alone has no effect. Before dispatch the finance handler atomically rechecks the receivable, current authorized outstanding balance, approved settings and lawful basis, current approving actor authority, recipient verification, recorded operational withdrawal, provider configuration, and overdue state through the DCS-517 client email dispatch boundary with a stable request key and bounded idempotent retry. Payment, cancellation, withdrawal, disabled settings, revoked authority, or other disqualifying changes suppress obsolete work; suppressed, canceled, or completed work is never revived. Ambiguous outcomes outside the provider window require explicit owner/admin reconciliation recorded as not sent. Authorized receivable and client views show pending, suppressed, accepted, delivered, failed, or unknown with safe reasons, and exports include reminder history and settings without queue, idempotency, token, or provider secrets. The JavaScript-first settings, receivable, and client status journeys cover keyboard, error, narrow, read-only, and denied states with synthetic data and a fake provider; no real send, provider-account evidence, legal review, production pilot, or representative-user validation is claimed. Evidence: [reminder service and SQLite/PostgreSQL tests](../internal/finance/receivable_reminders_test.go), [REST authorization and reconciliation tests](../internal/uiapi/receivable_reminders_test.go), migration `template_20200101000437_61100000-0000-4000-8000-000000000478_receivable_reminders.sql`, and `frontend/ssr-regression-finance.test.mjs`.
+
+## Finance and inventory reports (DCS-467)
+
+Authorized finance and inventory readers can view and export payments,
+supported and unsupported expenses, upcoming obligations, supplier bills,
+ledger movements, cash closing, and current inventory through the private UI
+report routes. Exports include authorized rows matching active filters and
+ordering across pages, enforce the 10,000-row and 10 MiB limits without partial
+files, retain exact numeric and date fields, and escape formula-leading text
+with an apostrophe as documented in [private UI API](private-ui-api.md).
+Current inventory reports current units, unit cost, price, and total cost
+rather than date-filtered history. Report permissions match their source
+records: payables readers can view and export supplier bills without account
+read, while account, inventory, and other reports keep their source read
+permissions; services omit rows whose related records are inaccessible.
+Evidence: [reporting CSV tests](../internal/reporting/reporting_test.go),
+[finance report service tests](../internal/finance/report_test.go),
+[inventory report service tests](../internal/inventory/report_test.go),
+[private UI REST and CSV tests](../internal/uiapi/finance_reports_test.go),
+and the no-JavaScript browser parity test in
+`frontend/ssr-regression-finance.test.mjs`. SQLite and PostgreSQL service tests
+share the same report cases and skip PostgreSQL when its test database is
+unavailable. Representative-user validation and production enablement remain
+outside this evidence.
 
 ## Transactions filters and client history (#633)
 
@@ -414,7 +661,7 @@ reconciliation](web.md#browser-journey-coverage-reconciliation).
 | Clients | partial | Create and edit clients over REST and web: [service tests](../internal/clients/service_test.go), [PostgreSQL lifecycle](../internal/clients/postgres_test.go), [REST tests](../internal/httpapi/clients_test.go), [web tests](https://github.com/dynamiscode/dynamis-code-apps-template/blob/4a282b65db2ad13531a675480c54e94fbd633be8/internal/web/clients_test.go), template-init generation tests (`cmd/template-init`). Client list, detail, and custom-field management pages use templ and shared form components; detail and field lifecycle route checks are in [client web tests](https://github.com/dynamiscode/dynamis-code-apps-template/blob/4a282b65db2ad13531a675480c54e94fbd633be8/internal/web/clients_test.go), [field tests](https://github.com/dynamiscode/dynamis-code-apps-template/blob/4a282b65db2ad13531a675480c54e94fbd633be8/internal/web/client_fields_test.go), [option tests](https://github.com/dynamiscode/dynamis-code-apps-template/blob/4a282b65db2ad13531a675480c54e94fbd633be8/internal/web/client_options_test.go), and [field-delete tests](https://github.com/dynamiscode/dynamis-code-apps-template/blob/4a282b65db2ad13531a675480c54e94fbd633be8/internal/web/client_field_delete_test.go). The list uses `clients.templ`, loads local HTMX and the shared `alpine-components.js`, and refreshes its list fragment from the `client.changed` and `resync` SSE events under `ResourcesRead`; it defers replacement while forms are focused, dirty, or submitting: [#415 evidence](clients-list-evidence-415.md), [browser coverage](https://github.com/dynamiscode/dynamis-code-apps-template/blob/4a282b65db2ad13531a675480c54e94fbd633be8/internal/browsertest/clients_list_test.go), [listener tests](https://github.com/dynamiscode/dynamis-code-apps-template/blob/4a282b65db2ad13531a675480c54e94fbd633be8/internal/web/assets/realtime-lists.test.mjs). Define, archive, and restore text, number, date, and yes/no custom fields over REST and web: [field service tests](../internal/clients/fields_test.go), [REST tests](../internal/httpapi/client_fields_test.go), [slot-index tests](../internal/platform/database/client_slot_indexes_test.go). Set and clear text, number, date, and yes/no values with the field type lock: [value service tests](../internal/clients/values_test.go), [typed value tests](../internal/clients/typed_values_test.go), [PostgreSQL values](../internal/clients/postgres_test.go), [REST tests](../internal/httpapi/client_values_test.go), [web tests](https://github.com/dynamiscode/dynamis-code-apps-template/blob/4a282b65db2ad13531a675480c54e94fbd633be8/internal/web/client_values_test.go). Client changes have a workspace SSE feed and list fragment: [change feed tests](../internal/clients/events_test.go), [PostgreSQL feed check](../internal/clients/postgres_test.go), [stream and fragment tests](https://github.com/dynamiscode/dynamis-code-apps-template/blob/4a282b65db2ad13531a675480c54e94fbd633be8/internal/web/clients_events_test.go), [listener unit tests](https://github.com/dynamiscode/dynamis-code-apps-template/blob/4a282b65db2ad13531a675480c54e94fbd633be8/internal/web/assets/realtime-lists.test.mjs). Single-choice fields with up to 100 options per field over REST and web, with option deletion clearing values: [option service tests](../internal/clients/options_test.go), [option ID tests](../internal/clients/option_id_test.go), [PostgreSQL options](../internal/clients/postgres_test.go), [REST tests](../internal/httpapi/client_options_test.go). Permanent deletion of an archived custom field over REST and web, clearing its values and choice options in one transaction: [field delete service tests](../internal/clients/field_delete_test.go), [REST tests](../internal/httpapi/client_field_delete_test.go), [PostgreSQL lifecycle](../internal/clients/postgres_test.go). Client archive, unarchive, and permanent client delete over REST and web, with the archived list selector: [lifecycle service tests](../internal/clients/lifecycle_test.go), [PostgreSQL archive and delete](../internal/clients/postgres_test.go), [REST tests](../internal/httpapi/client_lifecycle_test.go), [web tests](https://github.com/dynamiscode/dynamis-code-apps-template/blob/4a282b65db2ad13531a675480c54e94fbd633be8/internal/web/client_lifecycle_test.go). Client webhook events `client.created`, `client.updated`, `client.archived`, and `client.deleted` through the existing outbox, written in the change's transaction, with custom value set and clear emitting `client.updated`: [SQLite and PostgreSQL outbox tests](../internal/clients/webhook_events_test.go), [subscription test](../internal/webhooks/client_events_test.go). Client export, MCP, and `appctl` for archive and delete not implemented |
 | Client timeline service | partial | Append-only manual entries, same-client corrections, read/write authorization, audit and client change events: [SQLite and PostgreSQL service tests](../internal/clients/timeline_test.go). Timeline entries are exposed through web, REST, and MCP; workspace export remains separate. |
 | Clients shared list view | partial | Per-user columns and custom Client values, responsive table/card markup, sort/filter/pagination URL state, explicit-empty and typed timestamp filters, filter chips, reset actions, and viewer isolation: [web behavior tests](https://github.com/dynamiscode/dynamis-code-apps-template/blob/4a282b65db2ad13531a675480c54e94fbd633be8/internal/web/clients_test.go), [typed query tests](../internal/clients/query_test.go), [REST compatibility tests](../internal/httpapi/clients_test.go), [preference service tests](../internal/listprefs/service_test.go), and generated-profile checks (`cmd/template-init`). Required 1,000/10,000-row latency benchmarks and VoiceOver walkthrough remain pending. |
-| Members shared list view | partial | Per-user email/role/created visibility, responsive shared table/card layout, email and role filters, stable sorting, full results by default, opt-in numbered paging in web and REST, separate CSRF-protected role/removal/ownership forms, explicit no-JavaScript confirmations, and user-controlled WebMCP actions: [web behavior tests](https://github.com/dynamiscode/dynamis-code-apps-template/blob/4a282b65db2ad13531a675480c54e94fbd633be8/internal/web/members_list_test.go), [mutation tests](https://github.com/dynamiscode/dynamis-code-apps-template/blob/4a282b65db2ad13531a675480c54e94fbd633be8/internal/web/members_role_test.go), [member browser coverage](https://github.com/dynamiscode/dynamis-code-apps-template/blob/4a282b65db2ad13531a675480c54e94fbd633be8/internal/browsertest/members_test.go), [REST behavior tests](../internal/httpapi/handler_test.go), and [preference service tests](../internal/listprefs/service_test.go). Member browser suite includes responsive/theme snapshots, no-JavaScript empty/filter states, an axe scan, action and permission states, and Spanish; it is not exhaustive accessibility coverage of every member state/locale/theme. The general accessibility-smoke route list does not itself establish member-page coverage. Required 1,000/10,000-row latency benchmarks and manual VoiceOver walkthrough remain pending. |
+| Members shared list view | partial | Per-user email/role/created visibility, responsive shared table/card layout, email and role filters, stable sorting, full results by default, opt-in numbered paging in web and REST, separate CSRF-protected role/removal/ownership interactions, explicit confirmation controls, and user-controlled WebMCP actions: [web behavior tests](https://github.com/dynamiscode/dynamis-code-apps-template/blob/4a282b65db2ad13531a675480c54e94fbd633be8/internal/web/members_list_test.go), [mutation tests](https://github.com/dynamiscode/dynamis-code-apps-template/blob/4a282b65db2ad13531a675480c54e94fbd633be8/internal/web/members_role_test.go), [member browser coverage](https://github.com/dynamiscode/dynamis-code-apps-template/blob/4a282b65db2ad13531a675480c54e94fbd633be8/internal/browsertest/members_test.go), [REST behavior tests](../internal/httpapi/handler_test.go), and [preference service tests](../internal/listprefs/service_test.go). Member browser suite includes responsive/theme snapshots, no-JavaScript empty/filter states, an axe scan, action and permission states, and Spanish; it is not exhaustive accessibility coverage of every member state/locale/theme. The general accessibility-smoke route list does not itself establish member-page coverage. Required 1,000/10,000-row latency benchmarks and manual VoiceOver walkthrough remain pending. |
 | Files shared list view | partial | Saved columns, typed filters, stable sorting, numbered pages, and shared responsive table/card rendering: [Files web tests](https://github.com/dynamiscode/dynamis-code-apps-template/blob/4a282b65db2ad13531a675480c54e94fbd633be8/internal/web/files_test.go), service tests and generated-profile checks. Required 1,000/10,000-row latency benchmarks and VoiceOver walkthrough remain pending. |
 | Production | not applicable | No deployment serves real users or durable data |
 
@@ -486,7 +733,7 @@ does not by itself establish implementation.
 | Search engine | deferred | Database search fails measured relevance or scale needs |
 | Internal AI | partial | Owner workspace AI settings (DCS-485), durable private assistant conversations (DCS-486), private conversation management with author-only search/pagination, rename, deletion with cancellation reconciliation and deletion-pending status (DCS-487), and owner-only role/individual AI access grants with model allowlists, reasoning choices, member defaults, per-conversation overrides, explicit reselection, and revocation cancellation of active runs and pending approvals (DCS-488), and labeled removable record/list reference chips with shared route filter validation, server-side current-authorization re-resolution, safe unavailable states and worker context wiring (DCS-490), and monthly workspace and per-member USD caps with 00:00 UTC first-of-month reset, owner-lowerable request/output/input bounds, fail-closed model pricing, serializable worst-case reservations against both caps, authoritative usage reconciliation, held unknown/overage charges, owner usage and member own-allowance display (DCS-489) are implemented behind the optional AI capability, which requires Identity and omits AI routes, workspaceai/assistant packages, worker command, configuration and Temporal dependencies when unselected. App DB stores author-private conversations, messages, runs, persisted events, durable start intents/run IDs, hash-only session/actor/workspace/run-scoped delegations (15-minute cap and never beyond session), idempotent operation records, unknown/held outcome fields, and deletion tombstones; list rows expose latest run status and deletion state, and deleting an active conversation stops new work, requests cancellation, waits for the worker result before removing primary content, keeps deletion pending when reconciliation is required, and preserves independent audit events. Send records state before dispatch; duplicate start/reconnect reuse the same run; stop prevents new work without claiming undo; ambiguous dispatch/provider outcomes stay outcome_unknown with reserved budget held. A separately deployed `cmd/assistant-worker` uses pinned Temporal Go SDK v1.53.0 (workflow history only opaque IDs/codes) and a OpenAI Responses foreground streaming adapter with `store:false` and validated complete tool calls; tests use Temporal testsuite and a deterministic fake provider. The BFF proxies authenticated SSE without buffering. Real-user activation remains closed until DCS-504 verifies provider, Temporal persistence/recovery, retention and deployment guarantees; [ADR 0029](decisions/0029-ai-integration-amendment-proposed.md) remains the architecture decision and mandatory approvals are unchanged. Authorized read tools (DCS-491) use a shared catalog independent of the optional MCP profile, filtered by live role, membership, workspace capability and owner AI policy, rechecked on every execution, and invoked only through named workspace-scoped Go use cases; activity persists pending/completed/failed/unknown states with on-demand redacted details and audit. Platform-maintained skills are owner-enabled guidance only and cannot grant authority or override system policy. Evidence: [service/auth/isolation/operation tests](../internal/assistant/service_test.go), [conversation management tests](../internal/assistant/conversation_management_test.go), [tool tests](../internal/assistant/tools_test.go), [provider tests](../internal/assistant/provider/provider_test.go), [Temporal workflow tests](../internal/assistant/worker/workflow_test.go) and [tool workflow tests](../internal/assistant/worker/tools_test.go), [private UI/worker/stream tests](../internal/uiapi/assistant_test.go), [workspace AI settings and skill tests](../internal/workspaceai/service_test.go), and [client](../internal/clients/assistant_usecases_test.go)/[transaction](../internal/transactions/assistant_usecases_test.go) tool provider tests. DCS-488 focused tests: [workspaceai](../internal/workspaceai/access_policy_test.go), [assistant](../internal/assistant/access_policy_test.go), [private UI](../internal/uiapi/ai_settings_test.go), [frontend helper](../frontend/src/lib/ai-settings.test.mjs); DCS-487 frontend tests: [draft helper](../frontend/src/lib/assistant-drafts.test.mjs), [BFF conversation management](../frontend/src/server/assistant-conversations.test.mjs); AI stays disabled for real users until the release verification gate is accepted. Require-approval proposals (DCS-492) persist exact action arguments, target summary, consequences and record preconditions in `ai_approvals`; supported write tools (`clients_update_v1`, `transactions_update_v1`) are exposed only when currently authorized and never execute from the worker. Decision and dispatch recheck the live session, membership, role, permission, AI enablement, mode, run state and record state; changed state supersedes the stale card with a fresh pending proposal, lost access/disable/membership removal cancels pending approvals without revival, duplicate decisions and retries execute once, and ambiguous outcomes remain unknown without retry. Approvals audit proposal/decision/cancel/outcome atomically with local mutations and omit sensitive arguments and prompts; owner-granted Auto mode (DCS-493) adds separate role/individual Auto grants with affected-user confirmation and audit, conversation mode binding with safe Require approval fallback on revocation or demotion, versioned server-side action classification where only ordinary writable tools run automatically while high-risk and unclassified actions still require exact approval, and automatic dispatch that rechecks live session, membership, role, AI access, Auto grant, permission, arguments and record state, uses idempotent operation IDs, records automatic/approved/denied/failed/unknown audit outcomes and never blindly retries unknown outcomes while existing MCP approvals remain unchanged. Owner-granted Unrestricted mode (DCS-494) requires both Auto and Unrestricted grants with affected-member review, confirmation and audit; explicit per-conversation activation with a warning naming the conversation and consequences; return to Require approval on conversation switch, revocation, loss of Auto, demotion, membership removal or AI disable without reviving canceled work or approvals; and no automatic Unrestricted execution without a security-approved, workspace-enabled, named-member-granted catalog entry; every other action, including ordinary, high-risk, unclassified and non-delegable controls, requires exact human approval. The DCS-496 modification-action catalog, two-level workspace enablement and named-member grants, dispatch rechecks and audit are implemented with real-user activation closed by default until the security owner records per-action acceptance and the DCS-504 deployment gate passes. Evidence: [unrestricted grants tests](../internal/workspaceai/unrestricted_mode_test.go), [unrestricted mode tests](../internal/assistant/unrestricted_mode_test.go), [unrestricted panel test](../frontend/src/components/AssistantPanel.unrestricted.test.mjs), and [approval lifecycle tests](../internal/assistant/approvals_test.go), [PostgreSQL seam test](../internal/assistant/approvals_postgres_test.go), [worker pause test](../internal/assistant/worker/tools_test.go), and [private UI approval tests](../internal/uiapi/assistant_test.go). AI action audit (DCS-497) extends the existing permission-gated workspace audit history with sanitized assistant action, approval decision, mode, exception-use and outcome data (denied, pending, successful, failed, unknown) while keeping the 100-event cap, `audit:read`, workspace isolation, 365-day retention and conversation-deletion survival; prompt/completion content and sensitive arguments are never projected. Evidence: [audit projection tests](../internal/identity/audit_test.go), [assistant audit metadata tests](../internal/assistant/audit_history_test.go), [private UI audit tests](../internal/uiapi/audit_history_test.go), [frontend helpers](../frontend/src/lib/audit-history.test.mjs), and rendered-browser evidence in `ux-evidence/dcs-497/`. DCS-498 retention and recovery: fixed 90-day inactivity expiry measured from user/assistant activity (pending approval alone does not reset it), durable workspace+conversation tombstones and stable deletion identities, membership-removal and workspace-deletion lifecycle hooks, deletion-pending reconciliation that keeps private content hidden and preserves unknown/held billable state until known terminal outcomes, restore-time tombstone replay with a hash-only proof and AI disabled unresolved-recovery state, separated 365-day audit retention, workspace-export exclusions, and operator `cmd/assistant-maintenance` commands are implemented and tested with SQLite plus PostgreSQL session/approval seams; [retention/restore tests](../internal/assistant/retention_test.go), [membership/workspace hooks](../internal/identity/lifecycle_hooks_test.go), [PostgreSQL retention test](../internal/assistant/retention_postgres_test.go), [portability exclusion tests](../internal/portability/service_test.go), and [frontend retention copy tests](../frontend/src/lib/assistant-retention.test.mjs). DCS-505 adds the operator-run `cmd/assistant-verify` harness, [AI deployment verification runbook](ai-deployment-verification.md), and deterministic [harness tests](../internal/assistant/verify/verify_test.go) for non-secret versions/topology/config, activation-gate closure, AI-disabled usability, provider review checklist, backup/restore/retention/recovery, security and budget checklist items, explicit provider smoke opt-in, and report redaction; the harness never accepts release evidence or opens the gate. Real-user AI activation and actual encrypted backup/restore, provider retention and Temporal deployment verification remain the DCS-504 release gate. |
 | Workspace domains and routing | deferred | Users require workspace-specific domains or URLs |
-| Public sharing or guest access | deferred | Files, general public APIs, guest collaboration, or other resource types require a separate accepted contract. Narrow planned customer and withdrawal paths are recorded in [decision 0033](decisions/0033-customer-public-access.md). |
+| Public sharing or guest access | deferred | Files, general public APIs, guest collaboration, or other resource types require a separate accepted contract. Narrow promotional withdrawal is implemented (DCS-500); customer paths remain recorded in [decision 0033](decisions/0033-customer-public-access.md). |
 | Public intake | partial | Hashed link management with encrypted token retrieval for workspace administrators (migration 000055); legacy hash-only links remain usable but require rotation for retrieval. Public web and REST submission create a client, first-stage engagement, staff notifications, and a queued email atomically; possible duplicates are flagged: [service tests](../internal/intake/submission_test.go), [web tests](https://github.com/dynamiscode/dynamis-code-apps-template/blob/4a282b65db2ad13531a675480c54e94fbd633be8/internal/web/intake_test.go), [REST tests](../internal/httpapi/intake_test.go). |
 | Showcase items (`CompanySite` profile) | deferred | Accepted showcase decision; see [decision 0014](decisions/0014-showcase-items.md) (proposed) |
 | Fine-grained permissions | deferred | Baseline roles cannot express a measured requirement |
@@ -514,7 +761,7 @@ does not by itself establish implementation.
 | TanStack Virtual horizontal scrolling (VIRTUAL-12 / UNBLOCK-R208) | permanently closed — rejected-by-fact | Closed 2026-12-11 (UNBLOCK-R208): horizontal containers hold ≤25 board columns/cards or ≤100 table rows (`overflow-x-auto` wrappers); nothing horizontal exceeds the paginated caps. Revisit ONLY via UNBLOCK-R209 when a product spec names a horizontal surface with >100 items requiring virtualized rendering |
 | TanStack Virtual chat/log anchoring (VIRTUAL-15 / UNBLOCK-R208) | permanently closed — rejected-by-fact | Closed 2026-12-11 (UNBLOCK-R208): no chat/log stream UI exists; nearest feeds (notifications, clients SSE) reload the current capped page (20/100 rows) and never append an end-anchored stream. Revisit ONLY via UNBLOCK-R209 when a product spec names an end-anchored append stream (chat/log) surface; SSE page reloads do not qualify |
 | SPA mode / SSR-invariant repeal (START-22 / UNBLOCK-R6) | deferred — exception drafted, unsigned | Draft exception [2026-12-11-spa-mode-ssr-invariant.md](decisions/exceptions/2026-12-11-spa-mode-ssr-invariant.md) is PROPOSED and unsigned; it authorizes nothing. Signing requires the R6 evidence bar (measured SSR cost saved + auth-gated first-hit behavior proven on one public-route spike) and security-owner approval; a permanent repeal then belongs in an ADR amendment to [0021](decisions/0021-tanstack-start-frontend.md), not in the exception |
-| Mutation-only submit / no-JS-invariant repeal (QUERY-22 / UNBLOCK-R7) | deferred — exception drafted, unsigned | Draft exception [2026-12-11-mutation-only-submit-no-js-invariant.md](decisions/exceptions/2026-12-11-mutation-only-submit-no-js-invariant.md) is PROPOSED and unsigned; it authorizes nothing. The QUERY-21 `useMutation` JS-enhancement layer (native `action` retained) needs no exception and is unaffected; removing the native submit path requires signed approval plus no-JS-loss acceptance recorded against the measured 95 native `action=` forms |
+| Mutation-only submit / no-JS-invariant repeal (QUERY-22 / UNBLOCK-R7) | accepted — migration in progress | [ADR 0036](decisions/0036-javascript-first-interactions.md) accepted 2026-12-20 removes mandatory no-JavaScript behavior and directs immediate JavaScript-first migration across root and starter/capability templates. The unsigned no-JS exception draft is obsolete; no separate exception is needed. Remove native fallback actions/handlers and replace no-JS tests with JavaScript-enabled coverage while keeping SSR and server security boundaries. |
 | List page-cap raise to >500 rows (VIRTUAL-03..08 / UNBLOCK-R202) | deferred — no cap raise, 2026-12-11 | Per-surface evidence from UNBLOCK-R201: every bounded surface cannot reach 500 rows today — audit history cap 100, notifications 20/page (100 max), clients/files/members/transactions/engagements paginated at ≤100 rows/page, engagement board ≤25 cards per column, webhook deliveries cap 100, home activity 5 — so no cap raise is justified for them now. `catalog`, `invitations`, and `managed-workspaces` are unbounded loaders whose production row counts are unknown; production telemetry (UNBLOCK-R210) is needed before any per-surface cap-change ADR. Trigger: telemetry records a per-surface production count above 500 (with Gate G measurement under UNBLOCK-R201), then an accepted per-surface ADR raises the limit or adds an additive cursor/stream endpoint under [ADR 0022](decisions/0022-additive-private-ui-api-evolution.md) (proposed) while preserving URL pagination for no-JS; the unbounded surfaces are exempt from a Go change |
 | TanStack Pacer Lite (`@tanstack/pacer-lite`, PACER-08 / UNBLOCK-R315) | permanently closed — rejected-by-fact | Closed 2026-12-11 (UNBLOCK-R315): this app is not a published npm library (`frontend/package.json` sets `"private": true`), and Pacer Lite targets library authors; the installed full Pacer debouncer already covers the consumer. Revisit ONLY if this repository becomes a published library, or upstream ships a Lite-only feature a named consumer here requires |
 | TanStack AI (MISC-02, MISC-03, MISC-04 / UNBLOCK-R403) | deferred — not adopted | As of 2026-12-11 no named product feature required TanStack AI: 0 `@tanstack/ai*` dependencies or AI routes, and no requirement naming a route, data classes sent to a provider, retention, workspace authorization, cost/rate cap, and success metric had been recorded (UNBLOCK-R403). Approval of the scoped DCS-483 feature in [ADR 0029](decisions/0029-ai-integration-amendment-proposed.md) does not adopt TanStack AI; MISC-02, MISC-03, and MISC-04 remain deferred. |
@@ -796,10 +1043,9 @@ public response headers, and public-token path redaction tests. REST, CLI, MCP,
 WebMCP, file sharing, public writes through Item sharing, search, listing, and
 indexing were intentionally omitted by the accepted
 [decision](decisions/0005-public-sharing.md). The separate public intake write
-path is accepted by [decision 0016](decisions/0016-public-intake.md). Planned
-offering disclosure, customer grants and promotional withdrawal are recorded
-separately in [decision 0033](decisions/0033-customer-public-access.md); they
-are not evidence of implementation. Owners
+path is accepted by [decision 0016](decisions/0016-public-intake.md). Promotional withdrawal is implemented by DCS-500 as recorded above; planned
+offering disclosure and customer grants remain recorded separately in
+[decision 0033](decisions/0033-customer-public-access.md). Owners
 and admins can manage its hashed link and consent text. The public form and
 REST submission validate consent and contact details, create a client and
 engagement together, and refuse links with no open stage. Matching email or

@@ -11,20 +11,13 @@ import (
 	"example.com/dynamis-code/apps-template/internal/currency"
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
-	"example.com/dynamis-code/apps-template/internal/platform/database"
+	"example.com/dynamis-code/apps-template/internal/platform/testdb"
 	"example.com/dynamis-code/apps-template/internal/portability"
 )
 
 func TestAccountsSQLite(t *testing.T) {
 	ctx := context.Background()
-	db, err := database.Open(ctx, config.Database{Driver: config.SQLite, SQLitePath: ":memory:", MaxOpenConns: 1, MaxIdleConns: 1})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	if err := database.Migrate(ctx, db, config.SQLite); err != nil {
-		t.Fatal(err)
-	}
+	db := testdb.SQLite(t)
 	auth, err := identity.NewService(db, config.SQLite)
 	if err != nil {
 		t.Fatal(err)
@@ -137,8 +130,46 @@ func TestAccountsSQLite(t *testing.T) {
 		t.Fatal(err)
 	}
 	section, count, err := service.ExportSection(ctx, tx, actor, owner.WorkspaceID, 100)
-	if err != nil || count != 7 || len(section["financeAccounts"].([]Account)) != 2 || len(section["financeAccountMovements"].([]Movement)) != 2 || len(section["financeAccountRevisions"].([]accountRevision)) != 3 {
+	if err != nil || count != 7 {
 		t.Fatalf("finance export: %#v count %d error %v", section, count, err)
+	}
+	data, err := json.Marshal(section)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var decoded struct {
+		Accounts []struct {
+			ID                     string  `json:"id"`
+			BalanceMinor           *string `json:"balanceMinor"`
+			ReconciliationRequired bool    `json:"reconciliationRequired"`
+		} `json:"financeAccounts"`
+		Movements []struct {
+			AmountMinor            *string `json:"amountMinor"`
+			ReconciliationRequired bool    `json:"reconciliationRequired"`
+		} `json:"financeAccountMovements"`
+		Revisions []json.RawMessage `json:"financeAccountRevisions"`
+	}
+	if err := json.Unmarshal(data, &decoded); err != nil {
+		t.Fatal(err)
+	}
+	if len(decoded.Accounts) != 2 || len(decoded.Movements) != 2 || len(decoded.Revisions) != 3 {
+		t.Fatalf("finance export sections: %s", data)
+	}
+	balances := map[string]string{account.ID.String(): "1234", futureAccount.ID.String(): "0"}
+	for _, exported := range decoded.Accounts {
+		want, ok := balances[exported.ID]
+		if !ok || exported.BalanceMinor == nil || *exported.BalanceMinor != want || exported.ReconciliationRequired {
+			t.Fatalf("finance account export: %+v", exported)
+		}
+		delete(balances, exported.ID)
+	}
+	if len(balances) != 0 {
+		t.Fatalf("finance export missing accounts: %v", balances)
+	}
+	for _, movement := range decoded.Movements {
+		if movement.AmountMinor == nil || *movement.AmountMinor != "1234" || movement.ReconciliationRequired {
+			t.Fatalf("finance movement export: %+v", movement)
+		}
 	}
 	_, count, err = service.ExportSection(ctx, tx, actor, owner.WorkspaceID, 3)
 	if err != nil || count != 3 {
@@ -184,14 +215,7 @@ func TestAccountsSQLite(t *testing.T) {
 
 func TestConcurrentAccountCreateSQLite(t *testing.T) {
 	ctx := context.Background()
-	db, err := database.Open(ctx, config.Database{Driver: config.SQLite, SQLitePath: ":memory:", MaxOpenConns: 1, MaxIdleConns: 1})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	if err := database.Migrate(ctx, db, config.SQLite); err != nil {
-		t.Fatal(err)
-	}
+	db := testdb.SQLite(t)
 	auth, err := identity.NewService(db, config.SQLite)
 	if err != nil {
 		t.Fatal(err)

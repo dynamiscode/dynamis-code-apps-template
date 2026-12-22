@@ -10,12 +10,14 @@ import (
 )
 
 type BookingMove struct {
-	OldStart time.Time       `json:"oldStart"`
-	OldEnd   time.Time       `json:"oldEnd"`
-	NewStart time.Time       `json:"newStart"`
-	NewEnd   time.Time       `json:"newEnd"`
-	ActorID  identity.UserID `json:"actorId,omitempty"`
-	MovedAt  time.Time       `json:"movedAt"`
+	OldStart      time.Time       `json:"oldStart"`
+	OldEnd        time.Time       `json:"oldEnd"`
+	NewStart      time.Time       `json:"newStart"`
+	NewEnd        time.Time       `json:"newEnd"`
+	OldResourceID ResourceID      `json:"oldResourceId,omitempty"`
+	NewResourceID ResourceID      `json:"newResourceId,omitempty"`
+	ActorID       identity.UserID `json:"actorId,omitempty"`
+	MovedAt       time.Time       `json:"movedAt"`
 }
 
 func (s *Service) BookingHistory(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, resource ResourceID, booking BookingID) ([]BookingMove, error) {
@@ -33,7 +35,11 @@ func (s *Service) BookingHistory(ctx context.Context, actor identity.Principal, 
 	if !exists {
 		return nil, ErrNotFound
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT old_start, old_end, new_start, new_end, actor_id, moved_at FROM scheduling_booking_moves WHERE workspace_id = $1 AND booking_id = $2 ORDER BY id`, workspace, booking)
+	rows, err := s.db.QueryContext(ctx, `SELECT old_start, old_end, new_start, new_end, actor_id, moved_at, old_resource, new_resource FROM (
+		SELECT old_start, old_end, new_start, new_end, actor_id, moved_at, $3 AS old_resource, $3 AS new_resource, 0 AS source, id AS source_id FROM scheduling_booking_moves WHERE workspace_id = $1 AND booking_id = $2
+		UNION ALL
+		SELECT old_start, old_end, new_start, new_end, COALESCE(actor_user_id, 0), created_at, old_resource_id, new_resource_id, 1 AS source, id AS source_id FROM scheduling_group_session_moves WHERE workspace_id = $1 AND booking_id = $2
+	) AS moves ORDER BY moved_at, source, source_id`, workspace, booking, resource)
 	if err != nil {
 		return nil, err
 	}
@@ -42,9 +48,11 @@ func (s *Service) BookingHistory(ctx context.Context, actor identity.Principal, 
 	for rows.Next() {
 		var m BookingMove
 		var oldStart, oldEnd, newStart, newEnd, movedAt string
-		if err := rows.Scan(&oldStart, &oldEnd, &newStart, &newEnd, &m.ActorID, &movedAt); err != nil {
+		var oldResource, newResource int64
+		if err := rows.Scan(&oldStart, &oldEnd, &newStart, &newEnd, &m.ActorID, &movedAt, &oldResource, &newResource); err != nil {
 			return nil, err
 		}
+		m.OldResourceID, m.NewResourceID = ResourceID(oldResource), ResourceID(newResource)
 		if membersErr != nil {
 			m.ActorID = 0
 		}

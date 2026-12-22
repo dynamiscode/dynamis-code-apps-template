@@ -202,10 +202,42 @@ export function checkReview(body, head, resolveRevision = (revision) => git(["re
   return errors.length ? errors.join("\n") : null;
 }
 
+function classifyReviewLine(line) {
+  const states = stateNames.join("|");
+  if (line === "UX review status must be reviewed or exempt; blocked reviews cannot pass") {
+    return { subcode: "INVALID_STATUS", field: "status" };
+  }
+  let match = /^Missing UX review field: (reason|revision|role|viewport|actions and outcomes|evidence|unresolved gaps|journey)$/.exec(line);
+  if (match) return { subcode: "MISSING_FIELD", field: match[1] };
+  match = new RegExp(`^Missing UX review state (${states}) for journey: `).exec(line);
+  if (match) return { subcode: "MISSING_STATE", field: "state", state: match[1] };
+  match = new RegExp(`^Blocked UX review state: (${states})$`, "i").exec(line);
+  if (match) return { subcode: "BLOCKED_STATE", field: "state", state: match[1].toLowerCase() };
+  match = new RegExp(`^UX review state (${states}) must include a valid HTTPS artifact link$`, "i").exec(line);
+  if (match) return { subcode: "MISSING_ARTIFACT", field: "state", state: match[1].toLowerCase() };
+  if (line === "UX review evidence must include a valid HTTPS link") {
+    return { subcode: "MISSING_ARTIFACT", field: "evidence" };
+  }
+  if (/^(?:Updated )?UX review revision (?:must identify the current PR head commit|is unknown or ambiguous)$/.test(line) ||
+      line === "UX review revision update requires verified ancestry and only eligible nonvisual changes") {
+    return { subcode: "STALE_REVISION", field: "revision" };
+  }
+  if (/^(?:Invalid UX review|Duplicate UX review|A revision update|UX review state must follow a journey)/.test(line)) {
+    return { subcode: "INVALID_REVIEW" };
+  }
+  return null;
+}
+
 export function formatReviewGateError(error) {
+  const lines = String(error?.message ?? error).split("\n");
   return [
     "UX review gate failed:",
-    ...String(error?.message ?? error).split("\n"),
+    ...lines.flatMap((line) => {
+      const issue = classifyReviewLine(line);
+      if (!issue) return [line];
+      const detail = issue.field ? ` (field: ${issue.field})` : "";
+      return [`${issue.subcode}${detail}: ${line}`];
+    }),
     "",
     "Review docs/ux-review.md and update the PR body's `## Browser UX review` section.",
     "Validate locally: node scripts/check-current-pr-ux-review.mjs --local --json",

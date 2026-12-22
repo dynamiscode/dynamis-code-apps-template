@@ -6,13 +6,12 @@ import (
 	"encoding/json"
 	"errors"
 	"net/url"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"example.com/dynamis-code/apps-template/internal/platform/config"
-	"example.com/dynamis-code/apps-template/internal/platform/database"
+	"example.com/dynamis-code/apps-template/internal/platform/testdb"
 	"golang.org/x/oauth2"
 )
 
@@ -1135,18 +1134,7 @@ func FuzzParsePasswordHash(f *testing.F) {
 
 func newTestService(t *testing.T) (*Service, *sql.DB) {
 	t.Helper()
-	ctx := context.Background()
-	db, err := database.Open(ctx, config.Database{
-		Driver: config.SQLite, SQLitePath: filepath.Join(t.TempDir(), "identity.db"),
-		MaxOpenConns: 1, MaxIdleConns: 1,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { db.Close() })
-	if err := database.Migrate(ctx, db, config.SQLite); err != nil {
-		t.Fatal(err)
-	}
+	db := testdb.SQLite(t)
 	service, err := NewService(db, config.SQLite)
 	if err != nil {
 		t.Fatal(err)

@@ -2,17 +2,21 @@ name: UX review edits
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, edited]
+    types: [opened, synchronize, reopened, edited, labeled]
+  release:
+    types: [published]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
 jobs:
   ux-review:
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'release' || contains(github.event.pull_request.labels.*.name, 'full-ci')
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -20,6 +24,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - id: paths
+        if: github.event_name == 'pull_request'
         shell: bash
         env:
           BASE_REF: ${{ github.base_ref }}
@@ -31,5 +36,5 @@ jobs:
           fi
           echo "ux=$ux" >> "$GITHUB_OUTPUT"
       - name: Require browser UX evidence
-        if: steps.paths.outputs.ux == 'true'
+        if: github.event_name == 'pull_request' && steps.paths.outputs.ux == 'true'
         run: node scripts/check-pr-ux-review.mjs "$GITHUB_EVENT_PATH"

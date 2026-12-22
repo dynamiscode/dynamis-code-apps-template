@@ -20,7 +20,13 @@ type inventoryService interface {
 
 // WithInventory enables stock reads and adjustments for catalog entries.
 func WithInventory(service inventoryService) Option {
-	return func(h *Handler) { h.inventory = service }
+	return func(h *Handler) {
+		h.inventory = service
+		h.purchases, _ = service.(inventoryPurchaseService)
+		if reports, ok := service.(inventoryReportService); ok {
+			h.inventoryReports = reports
+		}
+	}
 }
 
 type inventoryStockJSON struct {
@@ -78,7 +84,8 @@ func (h *Handler) inventoryStock(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	stock, movements, err := h.inventory.Get(r.Context(), actor, workspace, catalog.ParseEntryID(r.PathValue("entryId")))
+	entry := catalog.ParseEntryID(r.PathValue("entryId"))
+	stock, movements, err := h.inventory.Get(r.Context(), actor, workspace, entry)
 	if err != nil && !errors.Is(err, inventory.ErrNotTracked) {
 		h.inventoryProblem(w, r, err)
 		return
@@ -94,14 +101,48 @@ func (h *Handler) inventoryStock(w http.ResponseWriter, r *http.Request) {
 		h.inventoryProblem(w, r, err)
 		return
 	}
+	canConsume := false
+	if service, ok := h.inventory.(inventoryConsumptionService); ok && enabled {
+		canConsume, err = service.CanConsume(r.Context(), actor, workspace)
+		if err != nil {
+			h.inventoryProblem(w, r, err)
+			return
+		}
+	}
+	canPurchase := enabled && h.purchases != nil
+	if canPurchase {
+		for _, permission := range []identity.Permission{"inventory:update", "catalog_entries:read", "payables:create", "payables:read", "finance_accounts:read", "suppliers:read", "currencies:read", "expense_categories:read"} {
+			if _, err := h.identity.Authorize(r.Context(), actor.UserID, workspace, permission); err != nil {
+				if !errors.Is(err, identity.ErrForbidden) {
+					h.inventoryProblem(w, r, err)
+					return
+				}
+				canPurchase = false
+				break
+			}
+		}
+	}
+	purchases := []inventoryPurchaseJSON{}
+	canReadPurchases := false
+	if enabled {
+		purchases, canReadPurchases, err = h.purchaseHistory(r, actor, workspace, entry)
+		if err != nil {
+			h.inventoryProblem(w, r, err)
+			return
+		}
+	}
 	response := struct {
-		Enabled   bool                    `json:"enabled"`
-		CanRead   bool                    `json:"canRead"`
-		CanEnable bool                    `json:"canEnable"`
-		CanAdjust bool                    `json:"canAdjust"`
-		Stock     *inventoryStockJSON     `json:"stock"`
-		Movements []inventoryMovementJSON `json:"movements"`
-	}{Enabled: enabled, CanRead: true, CanEnable: canEnable, CanAdjust: canAdjust, Movements: make([]inventoryMovementJSON, 0, len(movements))}
+		Enabled          bool                    `json:"enabled"`
+		CanRead          bool                    `json:"canRead"`
+		CanEnable        bool                    `json:"canEnable"`
+		CanAdjust        bool                    `json:"canAdjust"`
+		CanConsume       bool                    `json:"canConsume"`
+		CanPurchase      bool                    `json:"canPurchase"`
+		CanReadPurchases bool                    `json:"canReadPurchases"`
+		Stock            *inventoryStockJSON     `json:"stock"`
+		Movements        []inventoryMovementJSON `json:"movements"`
+		Purchases        []inventoryPurchaseJSON `json:"purchases"`
+	}{Enabled: enabled, CanRead: true, CanEnable: canEnable, CanAdjust: canAdjust, CanConsume: canConsume, CanPurchase: canPurchase, CanReadPurchases: canReadPurchases, Purchases: purchases, Movements: make([]inventoryMovementJSON, 0, len(movements))}
 	if enabled {
 		value := stockJSON(stock)
 		response.Stock = &value

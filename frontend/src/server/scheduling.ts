@@ -178,3 +178,59 @@ export const setWorkspaceSchedulingBookingEngagement = createServerFn({ method: 
       data.body,
     ),
   )
+
+export type GroupCheckInResult = { reservationId?: string }
+
+export const createWorkspaceGroupSession = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
+  .validator((input: { workspaceId: number; resourceId: string; csrf: string; body: { entryId: string; start: string; offset: string; capacity: number } }) => input)
+  .handler(({ data, context }): Promise<WorkspaceSchedulingOutcome<SchedulingOkResult>> =>
+    schedulingPost<SchedulingOkResult>(context, `${schedulingPath(data.workspaceId)}/${encodeURIComponent(data.resourceId)}/group-sessions`, data.csrf, data.body),
+  )
+
+export const reserveGroupSession = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
+  .validator((input: { workspaceId: number; bookingId: string; csrf: string; body: { clientId: string; courtesy: boolean; idempotencyKey: string } }) => input)
+  .handler(({ data, context }): Promise<WorkspaceSchedulingOutcome<SchedulingOkResult>> =>
+    schedulingPost<SchedulingOkResult>(context, `${schedulingPath(data.workspaceId)}/group-sessions/${encodeURIComponent(data.bookingId)}/reservations`, data.csrf, data.body),
+  )
+
+export const cancelGroupReservation = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
+  .validator((input: { workspaceId: number; bookingId: string; reservationId: string; csrf: string; body: { idempotencyKey: string } }) => input)
+  .handler(({ data, context }): Promise<WorkspaceSchedulingOutcome<SchedulingOkResult>> =>
+    schedulingPost<SchedulingOkResult>(context, `${schedulingPath(data.workspaceId)}/group-sessions/${encodeURIComponent(data.bookingId)}/reservations/${encodeURIComponent(data.reservationId)}/cancel`, data.csrf, data.body),
+  )
+
+export const moveGroupReservation = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
+  .validator((input: { workspaceId: number; bookingId: string; reservationId: string; csrf: string; body: { targetBookingId: string; idempotencyKey: string } }) => input)
+  .handler(({ data, context }): Promise<WorkspaceSchedulingOutcome<SchedulingOkResult>> =>
+    schedulingPost<SchedulingOkResult>(context, `${schedulingPath(data.workspaceId)}/group-sessions/${encodeURIComponent(data.bookingId)}/reservations/${encodeURIComponent(data.reservationId)}/move`, data.csrf, data.body),
+  )
+
+export const updateGroupSessionCapacity = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
+  .validator((input: { workspaceId: number; bookingId: string; csrf: string; body: { capacity: number } }) => input)
+  .handler(({ data, context }): Promise<WorkspaceSchedulingOutcome<SchedulingOkResult>> =>
+    schedulingPost<SchedulingOkResult>(context, `${schedulingPath(data.workspaceId)}/group-sessions/${encodeURIComponent(data.bookingId)}/capacity`, data.csrf, data.body),
+  )
+
+export const recordGroupAttendance = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
+  .validator((input: { workspaceId: number; bookingId: string; reservationId: string; csrf: string; body: { status: 'attended' | 'absent'; idempotencyKey: string } }) => input)
+  .handler(({ data, context }): Promise<WorkspaceSchedulingOutcome<SchedulingOkResult>> =>
+    schedulingPost<SchedulingOkResult>(context, `${schedulingPath(data.workspaceId)}/group-sessions/${encodeURIComponent(data.bookingId)}/reservations/${encodeURIComponent(data.reservationId)}/attendance`, data.csrf, data.body),
+  )
+
+export const correctGroupAttendance = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
+  .validator((input: { workspaceId: number; bookingId: string; reservationId: string; csrf: string; body: { status: 'attended' | 'absent'; reason: string; expectedEventId: string; idempotencyKey: string } }) => input)
+  .handler(({ data, context }): Promise<WorkspaceSchedulingOutcome<SchedulingOkResult>> =>
+    schedulingPost<SchedulingOkResult>(context, `${schedulingPath(data.workspaceId)}/group-sessions/${encodeURIComponent(data.bookingId)}/reservations/${encodeURIComponent(data.reservationId)}/attendance/corrections`, data.csrf, data.body),
+  )
+
+export const resolveGroupCheckIn = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
+  .validator((input: { workspaceId: number; bookingId: string; csrf: string; code: string }) => input)
+  .handler(({ data, context }): Promise<WorkspaceSchedulingOutcome<GroupCheckInResult>> =>
+    schedulingPost<GroupCheckInResult>(context, `${schedulingPath(data.workspaceId)}/group-sessions/${encodeURIComponent(data.bookingId)}/check-in/resolve`, data.csrf, { code: data.code }),
+  )
+
+export const confirmGroupCheckIn = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
+  .validator((input: { workspaceId: number; bookingId: string; csrf: string; code: string }) => input)
+  .handler(({ data, context }): Promise<WorkspaceSchedulingOutcome<SchedulingOkResult>> =>
+    schedulingPost<SchedulingOkResult>(context, `${schedulingPath(data.workspaceId)}/group-sessions/${encodeURIComponent(data.bookingId)}/check-in/confirm`, data.csrf, { code: data.code }),
+  )

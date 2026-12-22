@@ -38,18 +38,20 @@ type DebtInput struct {
 	MovementID                                                            *MovementID
 }
 type DebtRepayment struct {
-	ID          int64           `json:"id"`
-	MovementID  MovementID      `json:"movementId"`
-	AmountMinor int64           `json:"amountMinor,string"`
-	EffectiveOn string          `json:"effectiveOn"`
-	Reversed    bool            `json:"reversed"`
-	CreatedBy   identity.UserID `json:"createdBy"`
-	CreatedAt   string          `json:"createdAt"`
+	ID                int64                  `json:"id"`
+	MovementID        MovementID             `json:"movementId"`
+	AmountMinor       int64                  `json:"amountMinor,string"`
+	EffectiveOn       string                 `json:"effectiveOn"`
+	Reversed          bool                   `json:"reversed"`
+	CreatedBy         identity.UserID        `json:"createdBy"`
+	CreatedAt         string                 `json:"createdAt"`
+	AllocationHistory []DebtAllocationChange `json:"allocationHistory"`
 }
 type DebtRepaymentInput struct {
 	MovementID                   MovementID
 	Amount, Locale, OperationKey string
 	ExpectedRevision             int64
+	Allocations                  []DebtAllocationInput
 }
 
 const debtFields = `d.id,d.counterparty,d.client_id,d.supplier_id,d.direction,d.principal_minor,d.currency,d.start_on,d.loan_movement_id,d.revision,d.created_by,d.created_at`
@@ -316,6 +318,9 @@ func (s *Service) checkDebtMovement(ctx context.Context, tx *sql.Tx, actor ident
 	if err := s.requireKnownSources(ctx, tx, actor, workspace, int64(account)); err != nil {
 		return err
 	}
+	if err := requireAccountStripeEvidence(ctx, tx, workspace, int64(account)); err != nil {
+		return err
+	}
 	if err := s.authorizeMovementDebts(ctx, tx, actor, workspace, movement); err != nil {
 		return err
 	}
@@ -484,6 +489,12 @@ func (s *Service) GetDebt(ctx context.Context, actor identity.Principal, workspa
 	if err := rows.Close(); err != nil {
 		return Debt{}, nil, err
 	}
+	for i := range result {
+		result[i].AllocationHistory, err = debtAllocationHistory(ctx, tx, workspace, result[i].ID)
+		if err != nil {
+			return Debt{}, nil, err
+		}
+	}
 	if err := debtOutstanding(ctx, tx, workspace, &d); err != nil {
 		return Debt{}, nil, err
 	}
@@ -527,12 +538,17 @@ func (s *Service) repayDebt(ctx context.Context, actor identity.Principal, works
 	if err != nil || amount <= 0 {
 		return Debt{}, ErrInvalidInput
 	}
+	allocations, err := parseDebtAllocations(input.Allocations, d.Currency, input.Locale, amount)
+	if err != nil {
+		return Debt{}, err
+	}
 	encoded, err := json.Marshal(struct {
-		Debt     int64
-		Movement MovementID
-		Amount   int64
-		Revision int64
-	}{id, input.MovementID, amount, input.ExpectedRevision})
+		Debt        int64
+		Movement    MovementID
+		Amount      int64
+		Revision    int64
+		Allocations []DebtAllocation `json:",omitempty"`
+	}{id, input.MovementID, amount, input.ExpectedRevision, allocations})
 	if err != nil {
 		return Debt{}, err
 	}
@@ -589,6 +605,9 @@ func (s *Service) repayDebt(ctx context.Context, actor identity.Principal, works
 	if err := tx.QueryRowContext(ctx, `SELECT effective_on FROM finance_account_movements WHERE workspace_id=$1 AND id=$2`, workspace, input.MovementID).Scan(&effective); err != nil {
 		return Debt{}, err
 	}
+	if err := validateDebtAllocations(ctx, tx, workspace, id, 0, effective, allocations); err != nil {
+		return Debt{}, err
+	}
 	if _, err := debtRepaymentProjection(ctx, tx, workspace, d, effective, amount); err != nil {
 		return Debt{}, err
 	}
@@ -603,9 +622,15 @@ func (s *Service) repayDebt(ctx context.Context, actor identity.Principal, works
 		d.OutstandingMinor -= amount
 	}
 	now := time.Now().UTC()
-	_, err = tx.ExecContext(ctx, `INSERT INTO finance_debt_repayments(workspace_id,debt_id,movement_id,amount_minor,effective_on,operation_key,request_hash,result_revision,result_outstanding_minor,created_by,created_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`, workspace, id, input.MovementID, amount, effective, input.OperationKey, hash, revision+1, d.OutstandingMinor, actor.UserID, now.Format(time.RFC3339Nano))
+	var repaymentID int64
+	err = tx.QueryRowContext(ctx, `INSERT INTO finance_debt_repayments(workspace_id,debt_id,movement_id,amount_minor,effective_on,operation_key,request_hash,result_revision,result_outstanding_minor,created_by,created_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`, workspace, id, input.MovementID, amount, effective, input.OperationKey, hash, revision+1, d.OutstandingMinor, actor.UserID, now.Format(time.RFC3339Nano)).Scan(&repaymentID)
 	if err != nil {
 		return Debt{}, err
+	}
+	if len(allocations) != 0 {
+		if err := insertDebtAllocations(ctx, tx, workspace, id, repaymentID, input.OperationKey, hash, "", revision+1, d.OutstandingMinor, actor, allocations, now); err != nil {
+			return Debt{}, err
+		}
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE finance_debts SET revision=revision+1 WHERE workspace_id=$1 AND id=$2`, workspace, id); err != nil {
 		return Debt{}, err

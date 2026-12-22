@@ -40,29 +40,53 @@ function statusOf(status, conclusion) {
   if (["failure", "cancelled", "timed_out", "action_required", "stale", "startup_failure"].includes(conclusion)) return "failure";
   stop("INVALID_METADATA", "A check has an unknown conclusion.", "Inspect checks with `gh pr checks`.");
 }
-function categoryFor(run, repo, link, head) {
-  if (run.app?.slug && run.app.slug !== "github-actions") return "external";
-  if (run.app?.slug !== "github-actions" || !link) return "unknown";
+const localReplayTargets = {
+  "go-lint": "make lint",
+  "go-test": "make test-unit",
+  "go-build": "make build",
+  "go-checks": "make deps-check workflow-check generate-check",
+  "go-race": "make race",
+  "scaffold-smoke": "make scaffold-smoke",
+  "template-smoke": "make scaffold-smoke",
+  "postgres": "make test-postgres",
+  "postgres-shards": "make test-postgres",
+  "accessibility": "make accessibility-smoke",
+  "browser-smoke": "make browser-smoke",
+  "browser-regression": "make browser-regression",
+};
+function replayFor(jobName, workflow, head, failedStep) {
+  if (workflow.id !== undefined && workflow.head_sha !== head) return null;
+  if (workflow.path === ".github/workflows/ux-review.yml" && jobName === "ux-review" && failedStep === "Require browser UX evidence") {
+    return "node scripts/check-current-pr-ux-review.mjs --local --json";
+  }
+  if (workflow.path !== ".github/workflows/ci.yml") return null;
+  if (jobName === "fast") return failedStep === "Run documentation checks" ? "make doc-links" : "make fast-check";
+  return localReplayTargets[jobName] ?? null;
+}
+function failureFor(run, repo, link, head) {
+  if (run.app?.slug && run.app.slug !== "github-actions") return { category: "external", replay: null };
+  if (run.app?.slug !== "github-actions" || !link) return { category: "unknown", replay: null };
   const match = link.match(/\/actions\/runs\/(\d+)\/job\/(\d+)$/);
-  if (!match) return "unknown";
+  if (!match) return { category: "unknown", replay: null };
   const job = api(`repos/${repo}/actions/jobs/${match[2]}`);
   if (job.id !== Number(match[2]) || job.run_id !== Number(match[1]) || job.name !== run.name || job.status !== "completed" || !Array.isArray(job.steps)) stop("INVALID_METADATA", "Job metadata does not match the failed check.", "Inspect checks with `gh pr checks`.");
   const failed = job.steps.filter((step) => step.conclusion === "failure");
-  if (failed.length !== 1) return "unknown";
+  if (failed.length !== 1) return { category: "unknown", replay: null };
+  if (["Set up job", "Complete job"].includes(failed[0].name) || /^Run actions\/(checkout|setup-node|setup-go)@/.test(failed[0].name)) return { category: "setup", replay: null };
+  const workflow = api(`repos/${repo}/actions/runs/${match[1]}`);
+  if (workflow.id !== Number(match[1])) return { category: "unknown", replay: null };
   if (["accessibility", "ux-review"].includes(run.name) && failed[0].name === "Require browser UX evidence") {
-    const workflow = api(`repos/${repo}/actions/runs/${match[1]}`);
     const expected = run.name === "accessibility" ? ".github/workflows/ci.yml" : ".github/workflows/ux-review.yml";
-    if (workflow.id !== Number(match[1]) || workflow.head_sha !== head || workflow.event !== "pull_request" || workflow.path !== expected) return "unknown";
-    return "ux_review";
+    if (workflow.head_sha !== head || workflow.event !== "pull_request" || workflow.path !== expected) return { category: "unknown", replay: null };
+    return { category: "ux_review", replay: "node scripts/check-current-pr-ux-review.mjs --local --json" };
   }
-  if (["Set up job", "Complete job"].includes(failed[0].name) || /^Run actions\/(checkout|setup-node|setup-go)@/.test(failed[0].name)) return "setup";
-  return "unknown";
+  return { category: "unknown", replay: replayFor(job.name, workflow, head, failed[0].name) };
 }
-function actionFor(category, link) {
+function actionFor(category, link, replay) {
   if (category === "ux_review") return "Run `node scripts/check-current-pr-ux-review.mjs --local --json`. Do not open a browser just to diagnose; this preflight does not prove UX.";
   const run = link?.match(/\/actions\/runs\/(\d+)/)?.[1];
-  if (run) return `Run \`gh run view ${run}\` to inspect the failed job; do not print raw logs or secrets.`;
-  return "Run `gh pr checks` to inspect the check and its provider.";
+  const inspect = run ? `Run \`gh run view ${run} --log-failed\` to inspect the failed job; do not print raw logs or secrets.` : "Run `gh pr checks` to inspect the check and its provider.";
+  return replay ? `${inspect} Replay locally with \`${replay}\`.` : inspect;
 }
 function prMatches(pr, head, branch) {
   return pr?.state === "open" && pr.head?.sha === head && pr.head?.ref === branch;
@@ -94,8 +118,8 @@ function diagnose() {
   for (const run of latest.values()) {
     const state = statusOf(run.status, run.conclusion);
     const link = safeLink(run.html_url, repo);
-    const category = state === "failure" ? categoryFor(run, repo, link, head) : null;
-    items.push({ name: run.name, state, category, link, action: state === "failure" ? actionFor(category, link) : null });
+    const failure = state === "failure" ? failureFor(run, repo, link, head) : null;
+    items.push({ name: run.name, state, category: failure?.category ?? null, link, action: failure ? actionFor(failure.category, link, failure.replay) : null, replay: failure?.replay ?? null });
   }
   const latestStatuses = new Map();
   for (const status of statuses) {
@@ -107,7 +131,7 @@ function diagnose() {
     const state = status.state === "success" ? "success" : status.state === "pending" ? "pending" : ["failure", "error"].includes(status.state) ? "failure" : null;
     if (!state) stop("INVALID_METADATA", "A status has an unknown state.", "Inspect checks with `gh pr checks`.");
     const link = safeLink(status.target_url, repo);
-    items.push({ name: status.context, state, category: state === "failure" ? "unknown" : null, link, action: state === "failure" ? actionFor("unknown", link) : null });
+    items.push({ name: status.context, state, category: state === "failure" ? "unknown" : null, link, action: state === "failure" ? actionFor("unknown", link, null) : null, replay: null });
   }
   if (git("rev-parse", "--verify", "HEAD^{commit}") !== head || git("branch", "--show-current") !== branch || !prMatches(api(prPath), head, branch)) stop("STALE_HEAD", "PR head or current branch changed during diagnosis.", "Retry on the current PR head.");
   const state = items.some((item) => item.state === "failure") ? "failure" : !items.length || items.some((item) => item.state === "pending") ? "pending" : "success";
@@ -119,7 +143,7 @@ try {
   if (json) console.log(JSON.stringify(result));
   else {
     console.log(`${result.state}: observed PR checks`);
-    for (const item of result.checks) console.log(`${item.state}: ${item.name}${item.category ? ` [${item.category}]` : ""}${item.link ? ` ${item.link}` : ""}${item.action ? `\n  ${item.action}` : ""}`);
+    for (const item of result.checks) console.log(`${item.state}: ${item.name}${item.category ? ` [${item.category}]` : ""}${item.link ? ` ${item.link}` : ""}${item.action ? `\n  ${item.action}` : ""}${item.replay ? `\n  Replay locally: ${item.replay}` : ""}`);
     console.log(result.action);
   }
   if (!result.ok) process.exitCode = 1;

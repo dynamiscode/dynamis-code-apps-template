@@ -4,12 +4,13 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
-	"example.com/dynamis-code/apps-template/internal/platform/database"
+	"example.com/dynamis-code/apps-template/internal/platform/testdb"
 )
 
 type fixture struct {
@@ -26,33 +27,61 @@ type fixture struct {
 func newFixture(t *testing.T) fixture {
 	t.Helper()
 	ctx := context.Background()
-	db, err := database.Open(ctx, config.Database{
-		Driver: config.SQLite, SQLitePath: ":memory:", MaxOpenConns: 1, MaxIdleConns: 1,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { db.Close() })
-	if err := database.Migrate(ctx, db, config.SQLite); err != nil {
-		t.Fatal(err)
-	}
+	db := testdb.SQLitePrepared(t, "clients.fixture", prepareFixture)
 	auth, err := identity.NewService(db, config.SQLite)
 	if err != nil {
 		t.Fatal(err)
+	}
+	var ownerID, memberID, viewerID identity.UserID
+	var workspaceID identity.WorkspaceID
+	if err := db.QueryRowContext(ctx, `
+		SELECT wm.user_id, wm.workspace_id FROM workspace_members wm
+		JOIN users u ON u.id = wm.user_id WHERE u.email = ?
+	`, "owner@example.com").Scan(&ownerID, &workspaceID); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.QueryRowContext(ctx, `SELECT id FROM users WHERE email = ?`, "member@example.com").Scan(&memberID); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.QueryRowContext(ctx, `SELECT id FROM users WHERE email = ?`, "viewer@example.com").Scan(&viewerID); err != nil {
+		t.Fatal(err)
+	}
+	owner := principalFor(t, auth, ownerID, workspaceID, identity.ResourcesWrite)
+	member := principalFor(t, auth, memberID, workspaceID, clientRead)
+	viewer := principalFor(t, auth, viewerID, workspaceID, clientRead)
+	return fixture{
+		ctx: ctx, db: db, auth: auth, service: NewService(db, config.SQLite, auth, 50),
+		owner: owner, member: member, viewer: viewer, workspaceID: workspaceID,
+	}
+}
+
+func prepareFixture(ctx context.Context, db *sql.DB) error {
+	auth, err := identity.NewService(db, config.SQLite)
+	if err != nil {
+		return err
 	}
 	ownerAuth, err := auth.BootstrapFirstOwner(ctx, identity.BootstrapInput{
 		Email: "owner@example.com", Password: "long-enough-password", WorkspaceName: "Example",
 	}, identity.AuditContext{})
 	if err != nil {
-		t.Fatal(err)
+		return err
 	}
-	owner := principalFor(t, auth, ownerAuth.UserID, ownerAuth.WorkspaceID, identity.ResourcesWrite)
-	member := addMember(t, ctx, db, auth, owner, ownerAuth.WorkspaceID, "member@example.com", identity.Member)
-	viewer := addMember(t, ctx, db, auth, owner, ownerAuth.WorkspaceID, "viewer@example.com", identity.Viewer)
-	return fixture{
-		ctx: ctx, db: db, auth: auth, service: NewService(db, config.SQLite, auth, 50),
-		owner: owner, member: member, viewer: viewer, workspaceID: ownerAuth.WorkspaceID,
+	owner, err := auth.Authorize(ctx, ownerAuth.UserID, ownerAuth.WorkspaceID, identity.ResourcesWrite)
+	if err != nil {
+		return err
 	}
+	for _, member := range []struct {
+		email string
+		role  identity.Role
+	}{
+		{"member@example.com", identity.Member},
+		{"viewer@example.com", identity.Viewer},
+	} {
+		if _, err := seedMember(ctx, db, auth, owner, ownerAuth.WorkspaceID, member.email, member.role); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func addMember(
@@ -66,12 +95,28 @@ func addMember(
 	role identity.Role,
 ) identity.Principal {
 	t.Helper()
+	userID, err := seedMember(ctx, db, auth, owner, workspaceID, email, role)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return principalFor(t, auth, userID, workspaceID, clientRead)
+}
+
+func seedMember(
+	ctx context.Context,
+	db *sql.DB,
+	auth *identity.Service,
+	owner identity.Principal,
+	workspaceID identity.WorkspaceID,
+	email string,
+	role identity.Role,
+) (identity.UserID, error) {
 	var userID identity.UserID
 	if err := db.QueryRowContext(ctx,
 		"INSERT INTO users (email, created_at) VALUES ($1, $2) RETURNING id",
 		email, time.Now().UTC().Format(time.RFC3339Nano),
 	).Scan(&userID); err != nil {
-		t.Fatal(err)
+		return 0, err
 	}
 	var roleIDs []identity.WorkspaceRoleID
 	if role != identity.Admin {
@@ -82,14 +127,14 @@ func addMember(
 		change := identity.RoleChange{Kind: identity.RoleChangeCreate, Draft: identity.WorkspaceRoleDraft{Name: email, Grants: grants}}
 		preview, err := auth.PreviewWorkspaceRoleChange(ctx, owner, change, identity.RoleImpactQuery{})
 		if err != nil {
-			t.Fatal(err)
+			return 0, err
 		}
 		if err := auth.ApplyWorkspaceRoleChange(ctx, owner, change, preview.PreviewToken, identity.AuditContext{}); err != nil {
-			t.Fatal(err)
+			return 0, err
 		}
 		roles, err := auth.ListWorkspaceRoles(ctx, owner)
 		if err != nil {
-			t.Fatal(err)
+			return 0, err
 		}
 		for _, workspaceRole := range roles {
 			if workspaceRole.Name == email {
@@ -97,14 +142,14 @@ func addMember(
 			}
 		}
 		if len(roleIDs) != 1 {
-			t.Fatalf("role for %s not found", email)
+			return 0, fmt.Errorf("role for %s not found", email)
 		}
 		role = identity.Member
 	}
 	if err := auth.AddMember(ctx, owner, userID, role, identity.AuditContext{}, roleIDs...); err != nil {
-		t.Fatal(err)
+		return 0, err
 	}
-	return principalFor(t, auth, userID, workspaceID, clientRead)
+	return userID, nil
 }
 
 func principalFor(

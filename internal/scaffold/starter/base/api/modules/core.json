@@ -6647,6 +6647,13 @@
             "items": {
               "type": "string"
             }
+          },
+          "warnings": {
+            "description": "Additive v1 warning list. File-reference metadata may be present, while file bytes are excluded and require a separate backup.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },

@@ -1,4 +1,5 @@
 import { CatalogStock } from '../../../components/CatalogStock'
+import { comparisonSearch, ComparisonReturn } from '../../../components/finance-comparison-return'
 import { loadStock } from '../../../server/stock'
 import { FilterPanel } from '../../../components/FilterPanel'
 import { FilterActions, FilterCondition } from '../../../components/FilterCondition'
@@ -32,10 +33,10 @@ import {
 } from '../../../server/catalog'
 import {headingSectionClass, MUTED_TEXT, formHintClass, formLabelClass, pageStackClass, stickyTableHeadClass} from '../../../lib/table-classes'
 import { PageHeader } from '../../../components/PageHeader'
+import { FinanceReportReturn } from '../../../components/finance-report-return'
 import { StatCard } from '../../../components/charts'
 import { Coins, Plus, Tag } from 'lucide-react'
 import { EmptyState } from '../../../lib/empty-state'
-import { handleCatalogMutation } from '../../../server/catalog-native'
 import {
   columnFilteringFeature,
   createFilteredRowModel,
@@ -61,7 +62,7 @@ import { SortHeaderCell } from '../../../lib/sort-header'
 // so rowPaginationFeature is deliberately not registered (it would slice
 // the list). Prices stay rendered inside the cell (TABLE-19 choice): an
 // expanding sub-row model needs a unified entry/price row type and its
-// collapsed state is client-only, which would hide prices from SSR/no-JS.
+// collapsed state is client-only, which would hide prices from SSR.
 const catalogTableFeatures = tableFeatures({
   rowSortingFeature,
   sortedRowModel: createSortedRowModel(),
@@ -96,13 +97,14 @@ const catalogTextParam = z
   .prefault(undefined)
 
 const catalogSearchSchema = z.object({
+  ...comparisonSearch,
   includeArchived: catalogTextParam,
   entry: catalogTextParam,
   create: catalogTextParam,
   sort: catalogTextParam,
   direction: catalogTextParam,
   created: catalogTextParam,
-  stockSaved: catalogTextParam,
+  reportReturn: catalogTextParam,
 })
 
 type CatalogSearch = z.infer<typeof catalogSearchSchema>
@@ -193,7 +195,6 @@ const LABELS = withCommonLabels({
 })
 
 export const Route = createFileRoute('/workspaces/$workspaceId/catalog')({
-  server: { handlers: { POST: ({ request, params }) => handleCatalogMutation(request, params.workspaceId) } },
   head: () => ({ meta: [{ title: 'Catalog' }] }),
   validateSearch: catalogSearchSchema,
   // Reference data (entries/currencies/prices): bounded 30s freshness; mutations invalidate
@@ -421,12 +422,9 @@ function PriceFields({ form, idPrefix, amountLabel, labels, currencies }: {
   )
 }
 
-function CreateEntryForm({ labels, currencies, csrf, locale, basePath, busy, error, onCancel, onSubmit }: {
+function CreateEntryForm({ labels, currencies, busy, error, onCancel, onSubmit }: {
   labels: CatalogLabels
   currencies: CatalogCurrency[]
-  csrf: string
-  locale: string
-  basePath: string
   busy: boolean
   error: string | null
   onCancel: () => void
@@ -440,9 +438,7 @@ function CreateEntryForm({ labels, currencies, csrf, locale, basePath, busy, err
   const [advancedOpen, setAdvancedOpen] = useState(false)
   useEffect(() => { if (error) setAdvancedOpen(true) }, [error])
   return (
-    <form className="mt-4 flex flex-col gap-4" method="post" action={basePath} noValidate onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}><form.AppForm>
-      <input type="hidden" name="csrf" value={csrf} />
-      <input type="hidden" name="locale" value={locale} />
+    <form className="mt-4 flex flex-col gap-4" noValidate onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}><form.AppForm>
       <h3 className="font-semibold">{labels.entryDetails}</h3>
       <div>
         <form.AppField name="name">
@@ -510,12 +506,9 @@ function CreateEntryForm({ labels, currencies, csrf, locale, basePath, busy, err
   )
 }
 
-function EditEntryForm({ labels, entry, csrf, locale, basePath, busy, onCancel, onSave }: {
+function EditEntryForm({ labels, entry, busy, onCancel, onSave }: {
   labels: CatalogLabels
   entry: CatalogEntry
-  csrf: string
-  locale: string
-  basePath: string
   busy: boolean
   onCancel: () => void
   onSave: (value: EditEntryValues) => void
@@ -528,12 +521,7 @@ function EditEntryForm({ labels, entry, csrf, locale, basePath, busy, onCancel, 
     onSubmit: async ({ value }) => { onSave(value) },
   })
   return (
-    <form className="mt-4 flex flex-col gap-4" method="post" action={basePath} noValidate onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}><form.AppForm>
-      <input type="hidden" name="csrf" value={csrf} />
-      <input type="hidden" name="locale" value={locale} />
-      <input type="hidden" name="action" value="edit-entry" />
-      <input type="hidden" name="entry" value={entry.id} />
-      <input type="hidden" name="revision" value={entry.revision} />
+    <form className="mt-4 flex flex-col gap-4" noValidate onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}><form.AppForm>
       <div>
         <form.AppField name="name">
           {(field) => (
@@ -565,12 +553,9 @@ function EditEntryForm({ labels, entry, csrf, locale, basePath, busy, onCancel, 
   )
 }
 
-function AddPriceForm({ labels, currencies, csrf, locale, basePath, entry, busy, onCancel, onAdd }: {
+function AddPriceForm({ labels, currencies, entry, busy, onCancel, onAdd }: {
   labels: CatalogLabels
   currencies: CatalogCurrency[]
-  csrf: string
-  locale: string
-  basePath: string
   entry: CatalogEntry
   busy: boolean
   onCancel: () => void
@@ -581,11 +566,7 @@ function AddPriceForm({ labels, currencies, csrf, locale, basePath, entry, busy,
     onAdd,
   )
   return (
-    <form className="mt-4 flex flex-col gap-4" method="post" action={basePath} noValidate onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}><form.AppForm>
-      <input type="hidden" name="csrf" value={csrf} />
-      <input type="hidden" name="locale" value={locale} />
-      <input type="hidden" name="action" value="add-price" />
-      <input type="hidden" name="entry" value={entry.id} />
+    <form className="mt-4 flex flex-col gap-4" noValidate onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}><form.AppForm>
       <PriceFields form={form} idPrefix={`catalog-add-${entry.id}`} amountLabel={labels.amount} labels={labels} currencies={currencies} />
       <div className="flex flex-wrap gap-2">
         <form.SubmitButton className="min-h-11" disabled={busy}>{labels.addPrice}</form.SubmitButton>
@@ -595,13 +576,9 @@ function AddPriceForm({ labels, currencies, csrf, locale, basePath, entry, busy,
   )
 }
 
-function EditPriceForm({ labels, currencies, csrf, locale, basePath, entry, price, summary, busy, onCancel, onSave }: {
+function EditPriceForm({ labels, currencies, price, summary, busy, onCancel, onSave }: {
   labels: CatalogLabels
   currencies: CatalogCurrency[]
-  csrf: string
-  locale: string
-  basePath: string
-  entry: CatalogEntry
   price: CatalogPrice
   summary: ReactNode
   busy: boolean
@@ -610,13 +587,7 @@ function EditPriceForm({ labels, currencies, csrf, locale, basePath, entry, pric
 }) {
   const form = useCatalogPriceForm(priceToDraft(price, currencies), onSave)
   return (
-    <form className="flex flex-col gap-4" method="post" action={basePath} noValidate onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}><form.AppForm>
-      <input type="hidden" name="csrf" value={csrf} />
-      <input type="hidden" name="locale" value={locale} />
-      <input type="hidden" name="action" value="edit-price" />
-      <input type="hidden" name="entry" value={entry.id} />
-      <input type="hidden" name="price" value={price.id} />
-      <input type="hidden" name="revision" value={price.revision} />
+    <form className="flex flex-col gap-4" noValidate onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}><form.AppForm>
       {summary}
       <PriceFields form={form} idPrefix={`catalog-edit-${price.id}`} amountLabel={labels.amount} labels={labels} currencies={currencies} />
       <div className="flex flex-wrap gap-2">
@@ -787,7 +758,7 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
     { id: 'actions', header: labels.actions, enableSorting: false, enableColumnFilter: false },
   ]
 
-  // URL search stays the source of truth (SSR/no-JS): sorting/filter state is
+  // URL search stays the source of truth (SSR): sorting/filter state is
   // seeded from it, and the sync-back handlers write the same params. The
   // native sort anchors and status form remain the primary controls.
   const seededSorting: SortingState =
@@ -1100,10 +1071,10 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
 
   return (
     <div className={`catalog-page ${pageStackClass}`}>
-      <noscript><style>{'.catalog-page button[type="button"] { display: none; }'}</style></noscript>
       {search.entry ? (
         <p><a href={basePath} className="text-primary underline underline-offset-4 hover:text-primary/80">{labels.back}</a></p>
       ) : null}
+      <ComparisonReturn workspaceId={params.workspaceId} search={search} locale={locale} />
 
       <PageHeader
         title={search.entry && detailEntry ? detailEntry.name : labels.title}
@@ -1170,24 +1141,6 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
 
       {canCreate && !search.entry ? (
         <>
-          <noscript>
-            <details open={search.create === 'true' || !context?.canRead}>
-              <summary className={buttonVariants({ className: 'min-h-11 w-fit cursor-pointer' })}>{labels.create}</summary>
-              <form method="post" action={basePath} className="mt-4 flex flex-col gap-4">
-                <input type="hidden" name="csrf" value={csrf} />
-                <input type="hidden" name="locale" value={locale} />
-                <label className={formLabelClass}>{labels.name}<input className={FIELD_CLASS} name="name" required /></label>
-                <label className={formLabelClass}>{labels.duration}<input className={FIELD_CLASS} name="duration_minutes" type="number" min="1" step="1" /></label>
-                <label className={formLabelClass}>{labels.createAmount}<input className={FIELD_CLASS} name="amount" inputMode="decimal" /></label>
-                <label className={formLabelClass}>{labels.currency}
-                  <select className={FIELD_CLASS} name="currency" defaultValue={defaultCurrency(currencies)} required>
-                    {currencies.map((currency) => <option key={currency.code} value={currency.code}>{currency.code} — {currency.decimals}</option>)}
-                  </select>
-                </label>
-                <button className={buttonVariants({ className: 'min-h-11 w-fit' })} type="submit">{labels.createAction}</button>
-              </form>
-            </details>
-          </noscript>
           <button type="button" className={buttonVariants({ className: "min-h-11 w-fit" })} onClick={() => { setError(null); setCreateOpen(true) }}>
             <Plus size={16} aria-hidden /> {labels.create}
           </button>
@@ -1198,7 +1151,7 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
               </div>
             ) : null}
             {createOpen ? <CreateEntryForm
-              labels={labels} currencies={currencies} csrf={csrf} locale={locale} basePath={basePath}
+              labels={labels} currencies={currencies}
               busy={busy !== null} error={error} onCancel={() => { setError(null); setCreateOpen(false) }} onSubmit={onCreate}
             /> : null}
           </Dialog>
@@ -1357,6 +1310,7 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
 
       {detailEntry ? (
         <article className="rounded-lg border bg-card text-card-foreground p-4 shadow-card sm:p-6">
+          <FinanceReportReturn workspaceId={params.workspaceId} reportReturn={search.reportReturn} locale={locale} />
           <h2 className={headingSectionClass}>{labels.entryDetails}</h2>
           <div className="mt-2 flex flex-wrap items-center gap-2">
             {detailEntry.archived ? <span className={badgeVariants({  })}>{labels.archived}</span> : null}
@@ -1376,27 +1330,13 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
 
           {canUpdate && editingEntry ? (
             <EditEntryForm
-              labels={labels} entry={detailEntry} csrf={csrf} locale={locale} basePath={basePath}
+              labels={labels} entry={detailEntry}
               busy={busy !== null} onCancel={() => setEditingEntry(false)}
               onSave={(value) => onEditEntry(detailEntry, value)}
             />
           ) : null}
 
-          {canUpdate ? <noscript><details>
-            <summary className={buttonVariants({ variant: 'secondary', size: 'sm', className: 'min-h-11 w-fit cursor-pointer' })}>{labels.editEntry}</summary>
-            <form method="post" action={basePath} className="mt-4 flex flex-col gap-4">
-              <input type="hidden" name="csrf" value={csrf} />
-              <input type="hidden" name="locale" value={locale} />
-              <input type="hidden" name="action" value="edit-entry" />
-              <input type="hidden" name="entry" value={detailEntry.id} />
-              <input type="hidden" name="revision" value={detailEntry.revision} />
-              <label className={formLabelClass}>{labels.name}<input className={FIELD_CLASS} name="name" defaultValue={detailEntry.name} required /></label>
-              <label className={formLabelClass}>{labels.duration}<input className={FIELD_CLASS} name="duration_minutes" type="number" min="1" step="1" defaultValue={detailEntry.durationMinutes ?? ''} /></label>
-              <button className={buttonVariants({ className: 'min-h-11 w-fit' })} type="submit">{labels.save}</button>
-            </form>
-          </details></noscript> : null}
-
-          <CatalogStock view={stock} entryId={detailEntry.id} archived={detailEntry.archived} csrf={csrf} locale={locale} basePath={buildHref(basePath, search, {}, (merged, query) => { if (merged.includeArchived) query.set('includeArchived', merged.includeArchived); if (merged.sort) query.set('sort', merged.sort); if (merged.direction) query.set('direction', merged.direction) })} saved={search.stockSaved === '1'} />
+          <CatalogStock view={stock} entryId={detailEntry.id} archived={detailEntry.archived} csrf={csrf} locale={locale} basePath={buildHref(basePath, search, {}, (merged, query) => { if (merged.includeArchived) query.set('includeArchived', merged.includeArchived); if (merged.sort) query.set('sort', merged.sort); if (merged.direction) query.set('direction', merged.direction) })} />
 
           <h3 className={`mt-6 ${headingSectionClass}`}>{labels.prices}</h3>
           {canPriceCreate && !detailEntry.archived && !addingPrice ? (
@@ -1409,7 +1349,7 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
 
           {canPriceCreate && !detailEntry.archived && addingPrice ? (
             <AddPriceForm
-              labels={labels} currencies={currencies} csrf={csrf} locale={locale} basePath={basePath}
+              labels={labels} currencies={currencies}
               entry={detailEntry} busy={busy !== null} onCancel={() => setAddingPrice(false)}
               onAdd={(draft) => onAddPrice(detailEntry, draft)}
             />
@@ -1453,8 +1393,8 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
                   ) : null}
                   {editingPrice ? (
                     <EditPriceForm
-                      labels={labels} currencies={currencies} csrf={csrf} locale={locale} basePath={basePath}
-                      entry={detailEntry} price={price} summary={<p>{priceSummary(price)}</p>}
+                      labels={labels} currencies={currencies}
+                      price={price} summary={<p>{priceSummary(price)}</p>}
                       busy={busy !== null} onCancel={() => closeEditPrice(price.id)}
                       onSave={(draft) => onEditPrice(detailEntry, price, draft)}
                     />

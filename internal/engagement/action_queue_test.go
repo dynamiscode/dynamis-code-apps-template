@@ -9,19 +9,12 @@ import (
 	"example.com/dynamis-code/apps-template/internal/clients"
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
-	"example.com/dynamis-code/apps-template/internal/platform/database"
+	"example.com/dynamis-code/apps-template/internal/platform/testdb"
 )
 
 func TestActionQueue(t *testing.T) {
 	ctx := context.Background()
-	db, err := database.Open(ctx, config.Database{Driver: config.SQLite, SQLitePath: ":memory:", MaxOpenConns: 1, MaxIdleConns: 1})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	if err := database.Migrate(ctx, db, config.SQLite); err != nil {
-		t.Fatal(err)
-	}
+	db := testdb.SQLite(t)
 	auth, err := identity.NewService(db, config.SQLite)
 	if err != nil {
 		t.Fatal(err)
@@ -116,6 +109,32 @@ func TestActionQueue(t *testing.T) {
 				t.Fatalf("entry: %+v", p.Entries[i])
 			}
 		}
+	}
+	for _, zone := range []string{"Pacific/Kiritimati", "Pacific/Honolulu"} {
+		location, err := time.LoadLocation(zone)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.ExecContext(ctx, `UPDATE workspaces SET time_zone = ? WHERE id = ?`, zone, boot.WorkspaceID); err != nil {
+			t.Fatal(err)
+		}
+		localToday := time.Now().In(location).Format("2006-01-02")
+		p, err := svc.ListActionQueue(ctx, owner, boot.WorkspaceID, ActionQueueOptions{Filter: ActionQueueToday, Page: 1, Limit: 10})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var want []ID
+		for i, date := range dates[:2] {
+			if date == localToday {
+				want = append(want, ids[i])
+			}
+		}
+		if len(p.Entries) != len(want) || len(want) > 0 && p.Entries[0].EngagementID != want[0] {
+			t.Fatalf("today in %s: %+v, want %v", zone, p.Entries, want)
+		}
+	}
+	if _, err := db.ExecContext(ctx, `UPDATE workspaces SET time_zone = 'UTC' WHERE id = ?`, boot.WorkspaceID); err != nil {
+		t.Fatal(err)
 	}
 	first, err := svc.ListActionQueue(ctx, owner, boot.WorkspaceID, ActionQueueOptions{Page: 1, Limit: 1})
 	if err != nil || !first.HasMore || len(first.Entries) != 1 || first.Entries[0].EngagementID != ids[0] {
@@ -232,8 +251,8 @@ func TestActionQueue(t *testing.T) {
 	}
 	actor := identity.Principal{UserID: user, WorkspaceID: boot.WorkspaceID, AuthMethod: "test"}
 	p, err = svc.ListActionQueue(ctx, actor, boot.WorkspaceID, ActionQueueOptions{Page: 1, Limit: 1})
-	if err != nil || len(p.Entries) != 1 || p.HasMore || p.Entries[0].EngagementID != ids[1] || p.Entries[0].ClientID != 0 || p.Entries[0].ClientName != "" || p.Entries[0].Action.OwnerID != 0 || p.Entries[0].OwnerEmail != "" {
-		t.Fatalf("conditional queue: %+v %v", p, err)
+	if err != nil || len(p.Entries) != 0 || p.HasMore {
+		t.Fatalf("queue must exclude unreadable clients before pagination: %+v %v", p, err)
 	}
 	p, err = svc.ListActionQueue(ctx, actor, boot.WorkspaceID, ActionQueueOptions{OwnerID: &boot.UserID, Page: 1, Limit: 1})
 	if err != nil || len(p.Entries) != 0 || p.HasMore {

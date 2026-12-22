@@ -35,7 +35,6 @@ type MenuActionItemDef = {
   href?: string
   render?: ReactElement
   current?: boolean
-  form?: { action: string; method?: 'get' | 'post'; fields: Record<string, string> }
   onSelect?: () => unknown
   dataOperation?: string
 }
@@ -173,18 +172,6 @@ function renderItem(item: MenuItemDef, index: number): ReactNode {
     'aria-current': item.current || undefined,
     'data-private-ui-operation': item.dataOperation,
     className: menuItemClass,
-  }
-  if (item.form) {
-    return (
-      <form key={item.value} action={item.form.action} method={item.form.method ?? 'post'}>
-        {Object.entries(item.form.fields).map(([name, value]) => (
-          <input key={name} type="hidden" name={name} value={value} />
-        ))}
-        <MenuItem {...common} render={<button type="submit" />}>
-          {actionContent(item)}
-        </MenuItem>
-      </form>
-    )
   }
   if (item.render) {
     return (

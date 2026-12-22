@@ -1,10 +1,12 @@
 import { Alert } from '../../../../components/ui/alert'
 import { CustomerGrantSection } from '../../../../components/CustomerGrantSection'
 import { CourtesyStatus } from '../../../../components/CourtesyStatus'
+import { ClientAttendanceHistory } from '../../../../components/ClientAttendanceHistory'
+import { ClientFollowUpsSection, FollowUpEventPanel } from '../../../../components/ClientFollowUps'
 import { Badge } from '../../../../components/ui/badge'
 import { Button, buttonVariants } from '../../../../components/ui/button'
 import { Collapsible } from '../../../../components/ui/collapsible'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { SelectField, ComboboxField, NumberField, DateField, useAppForm } from '../../../../lib/app-form'
 import { createFileRoute, Link, notFound } from '@tanstack/react-router'
 import { useSuspenseQuery, useQueryClient } from '@tanstack/react-query'
@@ -14,7 +16,9 @@ import {
   archiveClient,
   clearClientValue,
   clientDetailOptions,
-  handleClientDetailNative,
+  sendClientEmailVerification,
+  attestClientEmailVerification,
+  updateClientOnboarding,
   setClientValue,
   unarchiveClient,
   updateClientField,
@@ -31,6 +35,7 @@ import { throwSignedOut } from '../../../../lib/auth-redirects'
 import { headingPageClass, headingSectionClass } from '../../../../lib/table-classes'
 import { UndoToast } from '../../../../components/UndoToast'
 import { AskAIButton } from '../../../../components/AskAIButton'
+import { ClientReceivableReminders } from '../../../../components/ClientReceivableReminders'
 import { ClientOnboardingChecklist } from '../../../../components/ClientOnboardingChecklist'
 import { Checkbox } from '../../../../components/ui/checkbox'
 import { Timeline, TimelineConnector, TimelineDescription, TimelineItem, TimelineMarker, TimelineTime, TimelineTitle } from '../../../../components/ui/timeline'
@@ -103,6 +108,42 @@ const LABELS = withCommonLabels({
 
 const TYPE_LABELS = createLabels({ note: 'Note', call: 'Call', visit: 'Visit', document: 'Document', update: 'Update', change: 'Change', delay: 'Delay' }, { note: 'Nota', call: 'Llamada', visit: 'Visita', document: 'Documento', update: 'Actualización', change: 'Cambio', delay: 'Demora' })
 const CHANNEL_LABELS = createLabels({ '': 'None', phone: 'Phone', whatsapp: 'WhatsApp', email: 'Email', in_person: 'In person', other: 'Other' }, { '': 'Ninguno', phone: 'Teléfono', whatsapp: 'WhatsApp', email: 'Correo electrónico', in_person: 'En persona', other: 'Otro' })
+const MESSAGE_STATUS_LABELS = createLabels({
+  queued: 'Queued — not sent yet', dispatching: 'Dispatching — not confirmed', accepted: 'Provider accepted — not yet delivered',
+  delivered: 'Delivered to mail server — does not confirm reading', failed: 'Failed', unknown: 'Outcome unknown',
+  suppressed: 'Not sent — suppressed', canceled: 'Canceled — not sent', reconciliation: 'Needs reconciliation',
+}, {
+  queued: 'En cola — aún no enviado', dispatching: 'Enviando — sin confirmar', accepted: 'Aceptado por el proveedor — aún no entregado',
+  delivered: 'Entregado al servidor de correo — no confirma lectura', failed: 'Falló', unknown: 'Resultado desconocido',
+  suppressed: 'No enviado — suprimido', canceled: 'Cancelado — no enviado', reconciliation: 'Requiere reconciliación',
+})
+const MESSAGE_REASON_LABELS = createLabels({
+  withdrawn: 'Permission was withdrawn before sending.', 'consent-withdrawn': 'Permission was withdrawn before sending.',
+  'consent-missing': 'No current permission or approved operational lawful basis.', 'email-unverified': 'The email address is not verified.',
+  'address-mismatch': 'The address changed before sending.', 'address-changed': 'The address changed before sending.',
+  'address-changed-after-grant': 'The address changed after permission was recorded.', 'client-archived': 'The client is archived.',
+  'authority-revoked': 'The sender no longer has authority to send.', 'operational-basis-missing': 'The workspace has no approved operational email lawful basis.',
+  'operational-basis-withdrawn': 'The workspace operational email approval was withdrawn.', 'operational-basis-changed': 'The approved operational email policy changed and must be approved again.',
+  'provider-unavailable': 'The workspace Resend configuration is unavailable.',
+  'provider-unsupported': 'The configured provider does not support idempotent dispatch.', 'provider-rejected': 'The provider rejected the message.',
+  'provider-outcome-unknown': 'The provider outcome is unknown. Retry is limited to 24 hours.', 'retry-window-expired': 'The outcome is ambiguous after 24 hours; manual reconciliation is required.',
+  'request-changed': 'The message content changed from the pending request; manual reconciliation is required.', 'template-unavailable': 'The approved template is unavailable.',
+  'withdrawal-link-unavailable': 'The withdrawal link could not be created.', 'attempts-exhausted': 'Attempts were exhausted.', 'lease-lost': 'Another worker claimed the job.',
+  'message-unavailable': 'The approved message is unavailable.', 'reconciled-not-sent': 'Staff confirmed with the provider that the message was not sent.',
+}, {
+  withdrawn: 'El permiso se retiró antes del envío.', 'consent-withdrawn': 'El permiso se retiró antes del envío.',
+  'consent-missing': 'No hay permiso vigente ni base legal operativa aprobada.', 'email-unverified': 'La dirección de correo no está verificada.',
+  'address-mismatch': 'La dirección cambió antes del envío.', 'address-changed': 'La dirección cambió antes del envío.',
+  'address-changed-after-grant': 'La dirección cambió después de registrar el permiso.', 'client-archived': 'El cliente está archivado.',
+  'authority-revoked': 'El remitente ya no tiene autoridad para enviar.', 'operational-basis-missing': 'El espacio de trabajo no tiene una base legal operativa aprobada.',
+  'operational-basis-withdrawn': 'La aprobación de correo operativo del espacio de trabajo fue retirada.', 'operational-basis-changed': 'La política aprobada de correo operativo cambió y debe aprobarse de nuevo.',
+  'provider-unavailable': 'La configuración de Resend del espacio de trabajo no está disponible.',
+  'provider-unsupported': 'El proveedor configurado no admite envíos idempotentes.', 'provider-rejected': 'El proveedor rechazó el mensaje.',
+  'provider-outcome-unknown': 'El resultado del proveedor es desconocido. Solo se reintenta dentro de 24 horas.', 'retry-window-expired': 'El resultado es ambiguo después de 24 horas; requiere reconciliación manual.',
+  'request-changed': 'El contenido cambió respecto al envío pendiente; requiere reconciliación manual.', 'template-unavailable': 'La plantilla aprobada no está disponible.',
+  'withdrawal-link-unavailable': 'No se pudo crear el enlace de retirada.', 'attempts-exhausted': 'Se agotaron los intentos.', 'lease-lost': 'Otro proceso reclamó el trabajo.',
+  'message-unavailable': 'El mensaje aprobado no está disponible.', 'reconciled-not-sent': 'El personal confirmó con el proveedor que el mensaje no se envió.',
+})
 
 
 // Manual semantics kept: string-only, Number(value) > 0 (Infinity kept), else 1 (key always present).
@@ -112,6 +153,7 @@ const clientDetailSearchSchema = z.object({
   bookings: z.literal('all').optional().catch(undefined),
   period: z.enum(['upcoming', 'past']).catch('upcoming').prefault('upcoming'),
   booking_page: z.coerce.number().int().min(1).max(100000).catch(1).prefault(1),
+  messages_page: z.coerce.number().int().min(1).max(1000000).catch(1).prefault(1),
 })
 
 // ROUTER-16 pattern (audit): outlet-local skeleton; the root AppShell
@@ -120,13 +162,13 @@ const clientDetailSearchSchema = z.object({
 export const Route = createFileRoute('/workspaces/$workspaceId/clients/$clientId')({
   pendingComponent: RoutePending,
   validateSearch: clientDetailSearchSchema,
-  loaderDeps: ({ search }) => ({ timelinePage: search.timeline_page, bookings: search.bookings, period: search.period, bookingPage: search.booking_page }),
+  loaderDeps: ({ search }) => ({ timelinePage: search.timeline_page, messagesPage: search.messages_page, bookings: search.bookings, period: search.period, bookingPage: search.booking_page }),
   loader: async ({ params, deps, context }) => {
     const returnTo = `/workspaces/${encodeURIComponent(params.workspaceId)}/clients/${encodeURIComponent(params.clientId)}`
     // QUERY-17: client detail is critical page data, so await (no .catch
     // noop); a failed load propagates to the error boundary as before.
     const result = await context.queryClient.query(
-      clientDetailOptions({ workspaceId: Number(params.workspaceId), clientId: params.clientId, timelinePage: deps.timelinePage }),
+      clientDetailOptions({ workspaceId: Number(params.workspaceId), clientId: params.clientId, timelinePage: deps.timelinePage, messagesPage: deps.messagesPage }),
     )
     if (result.status === 'signed-out') {
       throwSignedOut({ returnTo })
@@ -149,7 +191,6 @@ export const Route = createFileRoute('/workspaces/$workspaceId/clients/$clientId
   head: ({ loaderData }) => ({
     meta: [{ title: loaderData?.status === 'ok' ? loaderData.headTitle : 'Client' }],
   }),
-  server: { handlers: { POST: ({ request, params }) => handleClientDetailNative(request, params.workspaceId, params.clientId) } },
   component: ClientDetailPage,
   notFoundComponent: () => {
     const params = Route.useParams()
@@ -166,7 +207,7 @@ type Labels = Record<string, string>
 type NativeFormProps = { actionPath: string; csrf: string; locale: Locale; version: number }
 type ProblemLike = { code?: string; fields?: Record<string, string> } | null
 
-function problemText(labels: Labels, outcome: ClientDetailOutcome<unknown>, kind: 'field' | 'value' | 'timeline'): string {
+function problemText(labels: Labels, outcome: ClientDetailOutcome<unknown>, kind: 'field' | 'value' | 'timeline' | 'onboarding' | 'onboarding'): string {
   const problem = outcome.problem as ProblemLike
   const code = problem?.code
   if (outcome.status === 412 || code === 'client-changed') return labels.changed
@@ -209,7 +250,7 @@ function ClientDetailPage() {
   // previous client's data/forms. Params + timeline_page search stay
   // the source of truth above.
   const { data: queryData } = useSuspenseQuery(
-    clientDetailOptions({ workspaceId: Number(params.workspaceId), clientId: params.clientId, timelinePage: search.timeline_page }),
+    clientDetailOptions({ workspaceId: Number(params.workspaceId), clientId: params.clientId, timelinePage: search.timeline_page, messagesPage: search.messages_page }),
   )
   const data = queryData.status === 'ok' ? queryData : loaderData
   const clientId = data.status === 'ok' ? (data.context.client.id || params.clientId) : params.clientId
@@ -240,7 +281,7 @@ function ClientDetailPage() {
   const native: NativeFormProps = { actionPath: `${base}/clients/${encodeURIComponent(clientId)}${search.list ? `?${new URLSearchParams({ list: search.list })}` : ''}`, csrf, locale, version }
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['client-detail', { workspaceId, clientId }] })
 
-  async function run<T>(action: () => Promise<ClientDetailOutcome<T>>, kind: 'field' | 'value' | 'timeline'): Promise<boolean> {
+  async function run<T>(action: () => Promise<ClientDetailOutcome<T>>, kind: 'field' | 'value' | 'timeline' | 'onboarding'): Promise<boolean> {
     setBusy(true)
     setError(null)
     try {
@@ -294,16 +335,11 @@ function ClientDetailPage() {
           ) : null}
           {archived && context.canRestore ? (
             <form
-              method="post"
-              action={native.actionPath}
               onSubmit={(event) => {
                 event.preventDefault()
                 void run(() => unarchiveClient({ data: { workspaceId, clientId, csrf } }), 'field')
               }}
             >
-              <input type="hidden" name="csrf" value={csrf} />
-              <input type="hidden" name="locale" value={locale} />
-              <input type="hidden" name="operation" value="unarchive" />
               <Button
                 type="submit" variant="secondary" className="min-h-11" disabled={busy}
               >
@@ -330,8 +366,6 @@ function ClientDetailPage() {
           <h2 id="archive-confirm-title" className="font-semibold">{labels.archiveConfirm}</h2>
           <p className="mt-1 break-words">{context.client.displayName}</p>
           <form
-            method="post"
-            action={native.actionPath}
             className="mt-3 flex flex-wrap gap-2"
             onSubmit={async (event) => {
               event.preventDefault()
@@ -341,8 +375,6 @@ function ClientDetailPage() {
               }
             }}
           >
-            <input type="hidden" name="csrf" value={csrf} />
-            <input type="hidden" name="locale" value={locale} />
             <input type="hidden" name="operation" value="archive" />
             <label className="flex w-full min-h-11 items-center gap-2">
               <Checkbox name="confirm" value="yes" required />
@@ -380,9 +412,11 @@ function ClientDetailPage() {
       ) : null}
       {!context.canUpdate ? <p className="status-line">{labels.readOnly}</p> : null}
 
-      <CustomerGrantSection grant={data.customerGrant} action={native.actionPath} csrf={csrf} locale={locale} />
+      <CustomerGrantSection grant={data.customerGrant} workspaceId={workspaceId} clientId={clientId} csrf={csrf} locale={locale} />
       {data.courtesy ? <CourtesyStatus courtesy={data.courtesy} workspace={params.workspaceId} locale={locale} /> : null}
       {data.courtesyUnavailable ? <p role="status">{locale === 'es' ? 'No se pudo cargar la sesión de cortesía.' : 'Complimentary session status is unavailable.'}</p> : null}
+      <ClientAttendanceHistory history={data.attendanceHistory} unavailable={data.attendanceHistoryUnavailable} locale={locale} />
+      {data.status === 'ok' ? <ClientFollowUpsSection workspaceId={workspaceId} clientId={clientId} csrf={csrf} locale={locale} context={data.followUp} unavailable={data.followUpUnavailable} /> : null}
       {data.status === 'ok' && data.preferencesUnavailable ? <p role="status">{locale === 'es' ? 'No se pudieron cargar las preferencias de comunicación.' : 'Communication preferences are unavailable.'}</p> : null}
       {data.status === 'ok' && data.preferences ? (
         <section aria-labelledby="communication-preferences-heading" className="flex flex-col gap-3 rounded-lg border border-border bg-card p-6">
@@ -395,7 +429,7 @@ function ClientDetailPage() {
             const path = `${native.actionPath}/communication-preferences`
             return <div key={purpose} className="border-t pt-3"><h3 className="font-semibold">{title}</h3><p>{state}{item ? ` — ${item.createdAt} — ${item.source}${item.actorId ? ` — ${locale === 'es' ? 'Registrado por' : 'Recorded by'} ${item.actorId}` : ''}` : ''}</p>{data.preferences?.canRecord ? <p className="mt-2 flex flex-wrap gap-4"><a className="underline" href={`${path}?purpose=${purpose}&decision=granted`}>{locale === 'es' ? 'Registrar permiso' : 'Record permission'}</a><a className="underline" href={`${path}?purpose=${purpose}&decision=withdrawn`}>{locale === 'es' ? 'Registrar retirada' : 'Record withdrawal'}</a></p> : null}</div>
           })}
-          <p><a className="underline" href={`${native.actionPath}/communication-preferences?view=history`}>{locale === 'es' ? 'Ver historial' : 'View preference history'}</a></p>
+          <p><a className="underline" href={`${native.actionPath}/communication-preferences?view=history`}>{locale === 'es' ? 'Ver historial' : 'View preference history'}</a> · <a className="underline" href={`${native.actionPath}/communication-preferences?view=dispatches`}>{locale === 'es' ? 'Ver historial de envíos' : 'View email delivery history'}</a></p>
         </section>
       ) : null}
 
@@ -433,21 +467,7 @@ function ClientDetailPage() {
             </p>
             {context.canVerifyEmail && context.client.email && !archived ? (
               <div className="mt-3 space-y-3">
-                <form method="post" action={native.actionPath}>
-                  <input type="hidden" name="csrf" value={csrf} />
-                  <input type="hidden" name="locale" value={locale} />
-                  <input type="hidden" name="operation" value="verify-send" />
-                  <Button type="submit" variant="secondary">{locale === 'es' ? 'Enviar código de verificación' : 'Send verification code'}</Button>
-                </form>
-                <form method="post" action={native.actionPath} className="space-y-2">
-                  <input type="hidden" name="csrf" value={csrf} />
-                  <input type="hidden" name="locale" value={locale} />
-                  <input type="hidden" name="operation" value="verify-attest" />
-                  <label htmlFor="email-attestation-evidence" className="block">{locale === 'es' ? 'Referencia de la evidencia' : 'Evidence reference'}</label>
-                  <input id="email-attestation-evidence" name="evidence" required maxLength={1000} className="min-h-11 w-full rounded-md border border-input bg-background px-3" />
-                  <p>{locale === 'es' ? 'La declaración del personal no es una prueba independiente de identidad.' : 'Staff attestation is not independent proof of identity.'}</p>
-                  <Button type="submit" variant="secondary">{locale === 'es' ? 'Registrar declaración' : 'Record staff attestation'}</Button>
-                </form>
+                <EmailVerificationForms workspaceId={workspaceId} clientId={clientId} csrf={csrf} es={locale === 'es'} disabled={busy} onRefresh={() => { void refresh() }} />
               </div>
             ) : null}
           </div>
@@ -493,14 +513,19 @@ function ClientDetailPage() {
           {bookingResult.data.bookings.length === 0 ? <p className="mt-2">{labels.bookingsEmpty}</p> : (
             <ul className="mt-3 flex flex-col gap-2">
               {bookingResult.data.bookings.map((booking) => (
-                <li key={booking.id}>
-                  <a className="block break-words underline underline-offset-2" href={`${base}/scheduling?${new URLSearchParams({
-                    client: clientId, ...(search.list ? { list: search.list } : {}),
-                    period: search.bookings ? search.period : 'upcoming',
-                    page: String(search.bookings ? search.booking_page : 1), booking: booking.id,
-                  })}#booking-${encodeURIComponent(booking.id)}`}>
+                <li key={booking.id} className="flex flex-col gap-2">
+                  <a className="block break-words underline underline-offset-2" href={booking.status === 'group'
+                    ? `${base}/scheduling?groupSession=${encodeURIComponent(booking.id)}`
+                    : `${base}/scheduling?${new URLSearchParams({
+                      client: clientId, ...(search.list ? { list: search.list } : {}),
+                      period: search.bookings ? search.period : 'upcoming',
+                      page: String(search.bookings ? search.booking_page : 1), booking: booking.id,
+                    })}#booking-${encodeURIComponent(booking.id)}`}>
                     {booking.start.replace('T', ' ')} · {booking.resourceName}{booking.entryName ? ` · ${booking.entryName}` : ''}
                   </a>
+                  {booking.status === 'group' && data.status === 'ok' ? (
+                    <FollowUpEventPanel workspaceId={workspaceId} clientId={clientId} csrf={csrf} locale={locale} bookingId={booking.id} idPrefix={`booking-${booking.id}`} context={data.followUp} unavailable={data.followUpUnavailable} onUpdated={() => { void refresh() }} />
+                  ) : null}
                 </li>
               ))}
             </ul>
@@ -566,10 +591,49 @@ function ClientDetailPage() {
         <a className="underline" href={`${base}/review-cases?clientId=${encodeURIComponent(clientId)}`}>{locale === 'es' ? 'Ver historial de casos' : 'View case history'}</a>
         {cases.queue.canCreate && cases.queue.eligibleAssignees.length > 0 && <a className="underline" href={`${base}/review-cases/new?clientId=${encodeURIComponent(clientId)}`}>{locale === 'es' ? 'Crear caso' : 'Create case'}</a>}
       </section>}
-      {context.onboarding ? <ClientOnboardingChecklist state={context.onboarding} canUpdate={Boolean(context.canUpdateOnboarding) && !archived} transactions={Boolean(context.onboardingTransactions)} actionPath={native.actionPath} workspacePath={base} csrf={csrf} locale={locale} engagements={context.engagements} /> : null}
+      {context.onboarding ? <ClientOnboardingChecklist state={context.onboarding} canUpdate={Boolean(context.canUpdateOnboarding) && !archived} transactions={Boolean(context.onboardingTransactions)} workspacePath={base} locale={locale} engagements={context.engagements} busy={busy} onSubmit={async (body) => run(() => updateClientOnboarding({ data: { workspaceId, clientId, csrf, body } }), 'onboarding')} /> : null}
+
+      {data.status === 'ok' && (data.messagesUnavailable || data.outboundMessages.length > 0 || data.messagesPage > 1 || data.preferences) ? (
+        <section aria-labelledby="outbound-messages-heading" className="flex flex-col gap-3 rounded-lg border border-border bg-card p-6 shadow-card">
+          <h2 id="outbound-messages-heading" className="text-xl font-bold">{locale === 'es' ? 'Mensajes salientes' : 'Outbound messages'}</h2>
+          <p>{locale === 'es' ? 'El historial refleja resultados reales del proveedor; aceptado no confirma entrega ni lectura.' : 'History reflects actual provider outcomes; accepted does not confirm delivery or reading.'}</p>
+          {data.messagesUnavailable ? <p role="status">{locale === 'es' ? 'El historial de mensajes no está disponible.' : 'Message history is unavailable.'}</p> : null}
+          {!data.messagesUnavailable && data.outboundMessages.length === 0 ? <p>{locale === 'es' ? 'No hay mensajes salientes registrados.' : 'No outbound messages recorded.'}</p> : null}
+          {data.outboundMessages.length > 0 ? (
+            <ol className="flex flex-col gap-4">
+              {data.outboundMessages.map((item) => (
+                <li key={item.id} className="border-t pt-3">
+                  <p className="font-medium break-words">{item.subject}</p>
+                  <p>{MESSAGE_STATUS_LABELS[locale][item.status] ?? item.status}</p>
+                  <p>{locale === 'es' ? 'Destinatario' : 'Recipient'}: {item.recipientAddress} · {locale === 'es' ? 'Canal' : 'Channel'}: {locale === 'es' ? 'Correo electrónico' : 'Email'} · {item.purpose === 'operational' ? (locale === 'es' ? 'Operativo' : 'Operational') : (locale === 'es' ? 'Promocional' : 'Promotional')}</p>
+                  <p>{locale === 'es' ? 'Intentos' : 'Attempts'}: {item.attemptCount} · {item.createdAt.replace('T', ' ').replace(/Z$/, ' UTC')}</p>
+                  {item.lastError ? <p>{locale === 'es' ? 'Motivo' : 'Reason'}: {MESSAGE_REASON_LABELS[locale][item.lastError] ?? item.lastError}</p> : null}
+                  {item.reconciliationDue && item.status !== 'canceled' ? <p role="status">{locale === 'es' ? 'Requiere reconciliación manual antes de un nuevo mensaje.' : 'Manual reconciliation is required before a new message.'}</p> : null}
+                  {item.reconciliationNote ? <p>{locale === 'es' ? 'Reconciliación' : 'Reconciliation'}: {item.reconciliationNote}</p> : null}
+                  <details className="mt-2">
+                    <summary className="min-h-11 cursor-pointer">{locale === 'es' ? 'Ver mensaje' : 'View message'}</summary>
+                    <p className="whitespace-pre-wrap break-words">{item.body}</p>
+                  </details>
+                </li>
+              ))}
+            </ol>
+          ) : null}
+          <nav aria-label={locale === 'es' ? 'Mensajes salientes' : 'Outbound messages'} className="flex flex-wrap gap-2">
+            {data.messagesPage > 1 ? <a href={`?${new URLSearchParams({ messages_page: String(data.messagesPage - 1), ...(search.timeline_page > 1 ? { timeline_page: String(search.timeline_page) } : {}), ...(search.list ? { list: search.list } : {}) })}#outbound-messages-heading`} className={buttonVariants({ variant: 'secondary', size: 'sm', className: 'min-h-11' })}>{locale === 'es' ? 'Página anterior' : 'Previous messages'}</a> : null}
+            {data.messagesHasMore ? <a href={`?${new URLSearchParams({ messages_page: String(data.messagesPage + 1), ...(search.timeline_page > 1 ? { timeline_page: String(search.timeline_page) } : {}), ...(search.list ? { list: search.list } : {}) })}#outbound-messages-heading`} className={buttonVariants({ variant: 'secondary', size: 'sm', className: 'min-h-11' })}>{locale === 'es' ? 'Página siguiente' : 'Next messages'}</a> : null}
+          </nav>
+        </section>
+      ) : null}
+
+      {data.status === 'ok' && data.receivableReminders.length > 0 ? <ClientReceivableReminders workspaceId={workspaceId} reminders={data.receivableReminders} locale={locale} /> : null}
 
       <section aria-labelledby="client-timeline-heading" className="flex flex-col rounded-lg border border-border bg-card p-6 shadow-card">
-        <h2 id="client-timeline-heading" className="text-xl font-bold">{labels.timeline}</h2>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 id="client-timeline-heading" className="text-xl font-bold">{labels.timeline}</h2>
+          {data.status === 'ok' && !archived && data.preferences?.canRecord ? (
+            <a href={`${base}/clients/${encodeURIComponent(clientId)}/messages/new`} className={buttonVariants({ variant: 'secondary', className: 'min-h-11' })}>{locale === 'es' ? 'Redactar mensaje' : 'Compose message'}</a>
+          ) : null}
+        </div>
         {context.timeline.length === 0 ? (
           <p className="mt-2">{labels.timelineEmpty}</p>
         ) : (
@@ -609,7 +673,7 @@ function ClientDetailPage() {
         </nav>
 
         {context.canUpdate && data.status === 'ok' ? (
-          <RecordMessageForm native={native} requestKey={data.messageRequestKey} correctionOptions={context.timeline} />
+          <RecordMessageForm requestKey={data.messageRequestKey} correctionOptions={context.timeline} locale={locale} busy={busy} onSubmit={async (body) => run(() => addClientTimelineEntry({ data: { workspaceId, clientId, csrf, body } }), 'timeline')} />
         ) : null}
         {context.canUpdate ? (
           <TimelineForm
@@ -663,12 +727,7 @@ function CommonField(props: {
       <dt className="mt-3 text-sm font-semibold first:mt-0">{props.label}{props.required ? '' : ` ${labels.optional}`}</dt>
       <dd className="min-w-0 break-words">
         {editing ? (
-          <form className="flex flex-wrap items-end gap-2" method="post" action={props.native.actionPath} onSubmit={(e) => { e.preventDefault(); void form.handleSubmit() }}>
-            <input type="hidden" name="csrf" value={props.native.csrf} />
-            <input type="hidden" name="locale" value={props.native.locale} />
-            <input type="hidden" name="operation" value="field" />
-            <input type="hidden" name="field" value={props.field} />
-            <input type="hidden" name="version" value={props.native.version} />
+          <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); void form.handleSubmit() }}>
             <div className="min-w-0 flex-1">
               <form.AppField name="value">
                 {(field) => (
@@ -724,12 +783,7 @@ function NotesField(props: {
     )
   }
   return (
-    <form method="post" action={props.native.actionPath} onSubmit={(e) => { e.preventDefault(); void form.handleSubmit() }}>
-      <input type="hidden" name="csrf" value={props.native.csrf} />
-      <input type="hidden" name="locale" value={props.native.locale} />
-      <input type="hidden" name="operation" value="field" />
-      <input type="hidden" name="field" value="notes" />
-      <input type="hidden" name="version" value={props.native.version} />
+    <form onSubmit={(e) => { e.preventDefault(); void form.handleSubmit() }}>
       <form.AppField name="value">
         {(field) => (
           <field.TextareaField
@@ -786,15 +840,10 @@ function CustomValueField(props: {
         ) : (
           <form
             className="flex flex-wrap items-end gap-2"
-            method="post"
-            action={props.native.actionPath}
             onSubmit={(e) => { e.preventDefault(); void form.handleSubmit() }}
           >
-            <input type="hidden" name="csrf" value={props.native.csrf} />
-            <input type="hidden" name="locale" value={props.native.locale} />
             <input type="hidden" name="operation" value="value" />
             <input type="hidden" name="fieldId" value={row.fieldId} />
-            <input type="hidden" name="version" value={props.native.version} />
             <div className="min-w-0 basis-full sm:flex-1">
               <form.AppField name="value">
                 {(field) => row.type === 'yes_no' ? (
@@ -838,15 +887,67 @@ function CustomValueField(props: {
   )
 }
 
-function RecordMessageForm({ native, requestKey, correctionOptions }: { native: NativeFormProps; requestKey: string; correctionOptions: { id: string; text: string }[] }) {
-  const es = native.locale === 'es'
+function EmailVerificationForms({ workspaceId, clientId, csrf, es, disabled, onRefresh }: { workspaceId: number; clientId: string; csrf: string; es: boolean; disabled: boolean; onRefresh: () => void }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
+  const errorRef = useRef<HTMLParagraphElement>(null)
+  useEffect(() => { if (error) errorRef.current?.focus() }, [error])
+  async function send() {
+    if (busy || disabled) return
+    setBusy(true); setError(null); setNotice(null)
+    try {
+      const outcome = await sendClientEmailVerification({ data: { workspaceId, clientId, csrf } })
+      if (outcome.status >= 200 && outcome.status < 300) { setNotice(es ? 'Se envió un código de verificación.' : 'A verification code was sent.'); return }
+      setError(es ? 'No se pudo completar la verificación. Inténtalo de nuevo.' : 'Verification could not be completed. Try again.')
+    } catch { setError(es ? 'No se pudo completar la verificación. Inténtalo de nuevo.' : 'Verification could not be completed. Try again.') } finally { setBusy(false) }
+  }
+  async function attest(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (busy || disabled) return
+    const form = new FormData(event.currentTarget)
+    setBusy(true); setError(null); setNotice(null)
+    try {
+      const outcome = await attestClientEmailVerification({ data: { workspaceId, clientId, csrf, evidence: String(form.get('evidence') ?? '') } })
+      if (outcome.status >= 200 && outcome.status < 300) { setNotice(es ? 'Correo verificado por declaración del personal.' : 'Email verified by staff attestation.'); onRefresh(); return }
+      setError(es ? 'No se pudo completar la verificación. Inténtalo de nuevo.' : 'Verification could not be completed. Try again.')
+    } catch { setError(es ? 'No se pudo completar la verificación. Inténtalo de nuevo.' : 'Verification could not be completed. Try again.') } finally { setBusy(false) }
+  }
+  return <div className="mt-3 space-y-3">
+    {error ? <p ref={errorRef} tabIndex={-1} role="alert" className="outline-none">{error}</p> : null}
+    {notice ? <p role="status">{notice}</p> : null}
+    <form noValidate onSubmit={(event) => { event.preventDefault(); void send() }}>
+      <Button type="submit" variant="secondary" disabled={busy || disabled}>{es ? 'Enviar código de verificación' : 'Send verification code'}</Button>
+    </form>
+    <form noValidate className="space-y-2" onSubmit={(event) => void attest(event)}>
+      <label htmlFor="email-attestation-evidence" className="block">{es ? 'Referencia de la evidencia' : 'Evidence reference'}</label>
+      <input id="email-attestation-evidence" name="evidence" required maxLength={1000} className="min-h-11 w-full rounded-md border border-input bg-background px-3" />
+      <p>{es ? 'La declaración del personal no es una prueba independiente de identidad.' : 'Staff attestation is not independent proof of identity.'}</p>
+      <Button type="submit" variant="secondary" disabled={busy || disabled}>{es ? 'Registrar declaración' : 'Record staff attestation'}</Button>
+    </form>
+  </div>
+}
+
+function RecordMessageForm({ requestKey, correctionOptions, locale, busy, onSubmit }: { requestKey: string; correctionOptions: { id: string; text: string }[]; locale: Locale; busy: boolean; onSubmit: (body: { type: 'message'; channel: string; direction: string; text: string; requestKey: string; correctsId: string | null }) => Promise<boolean> }) {
+  const es = locale === 'es'
+  const [submitting, setSubmitting] = useState(false)
+  const disabled = Boolean(busy || submitting)
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (disabled) return
+    const formElement = event.currentTarget
+    const data = new FormData(formElement)
+    setSubmitting(true)
+    try {
+      const ok = await onSubmit({
+        type: 'message', channel: String(data.get('channel') ?? ''), direction: String(data.get('direction') ?? ''),
+        text: String(data.get('text') ?? ''), requestKey, correctsId: String(data.get('correctsId') ?? '') || null,
+      })
+      if (ok) formElement.reset()
+    } finally { setSubmitting(false) }
+  }
   return (
-    <form method="post" action={native.actionPath} className="mt-6 border-t border-border pt-4">
-      <input type="hidden" name="csrf" value={native.csrf} />
-      <input type="hidden" name="locale" value={native.locale} />
-      <input type="hidden" name="operation" value="timeline" />
-      <input type="hidden" name="type" value="message" />
-      <input type="hidden" name="requestKey" value={requestKey} />
+    <form noValidate onSubmit={(event) => void submit(event)} className="mt-6 border-t border-border pt-4">
       <h3 className={headingSectionClass}>{es ? 'Registrar mensaje' : 'Record message'}</h3>
       <p className="mt-2">{es ? 'Esto registra el mensaje; no lo envía.' : 'This records the message; it does not send it.'}</p>
       <label className="mt-3 block" htmlFor="message-direction">{es ? 'Dirección' : 'Direction'}</label>
@@ -858,7 +959,7 @@ function RecordMessageForm({ native, requestKey, correctionOptions }: { native: 
       <label className="mt-3 block" htmlFor="message-channel">{es ? 'Canal' : 'Channel'}</label>
       <select id="message-channel" name="channel" required defaultValue="" className="mt-1 min-h-11 w-full rounded border border-border bg-background px-3">
         <option value="" disabled>{es ? 'Elige un canal' : 'Choose a channel'}</option>
-        {Object.entries(CHANNEL_LABELS[native.locale]).filter(([value]) => value !== '').map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+        {Object.entries(CHANNEL_LABELS[locale]).filter(([value]) => value !== '').map(([value, label]) => <option key={value} value={value}>{label}</option>)}
       </select>
       <label className="mt-3 block" htmlFor="message-text">{es ? 'Texto' : 'Text'}</label>
       <textarea id="message-text" name="text" required maxLength={2000} className="mt-1 min-h-32 w-full rounded border border-border bg-background p-3" />
@@ -867,7 +968,7 @@ function RecordMessageForm({ native, requestKey, correctionOptions }: { native: 
         <option value="">{es ? 'Ninguna' : 'None'}</option>
         {correctionOptions.map((entry) => <option key={entry.id} value={entry.id}>{entry.id} — {entry.text}</option>)}
       </select>
-      <button type="submit" className={buttonVariants({ className: 'mt-3 min-h-11' })}>{es ? 'Registrar mensaje' : 'Record message'}</button>
+      <button type="submit" disabled={disabled} className={buttonVariants({ className: 'mt-3 min-h-11' })}>{es ? 'Registrar mensaje' : 'Record message'}</button>
     </form>
   )
 }
@@ -894,12 +995,8 @@ function TimelineForm(props: {
   return (
     <form
       className="mt-6 border-t border-border pt-4"
-      method="post"
-      action={props.native.actionPath}
       onSubmit={(e) => { e.preventDefault(); void form.handleSubmit() }}
     >
-      <input type="hidden" name="csrf" value={props.native.csrf} />
-      <input type="hidden" name="locale" value={locale} />
       <input type="hidden" name="operation" value="timeline" />
       <h3 className={headingSectionClass}>{labels.timelineAdd}</h3>
       <div className="mt-3">
@@ -907,10 +1004,13 @@ function TimelineForm(props: {
           {(field) => (
             <field.TextareaField
               id="timeline-text" name="text" label={labels.timelineText} labelClassName="block font-medium" required maxLength={2000} disabled={props.busy}
-              error={fieldError} className="mt-1 min-h-32 w-full"
+              aria-invalid={fieldError ? true : undefined}
+              aria-describedby={fieldError ? 'timeline-text-error' : undefined}
+              className="mt-1 min-h-32 w-full"
             />
           )}
         </form.AppField>
+        {fieldError ? <p id="timeline-text-error" role="alert" className="mt-1 text-sm text-destructive">{fieldError}</p> : null}
       </div>
       <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div>

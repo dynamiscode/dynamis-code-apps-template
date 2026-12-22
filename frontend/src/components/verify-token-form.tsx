@@ -23,7 +23,6 @@ export interface VerifyTokenFormProps {
   title: string
   unavailableMessage: string
   failedMessage: string
-  formAction: string
   complete: (token: string, password: string) => Promise<VerifyTokenCompleteOutcome>
   showLoginLinkInUnavailable?: boolean
   unavailableHeadingClassName?: string
@@ -49,7 +48,7 @@ export function VerifyTokenForm(props: VerifyTokenFormProps) {
   return <VerifyTokenFormInner {...props} />
 }
 
-function VerifyTokenFormInner({ token, email, headingId, title, unavailableMessage, failedMessage, formAction, complete, showLoginLinkInUnavailable, unavailableHeadingClassName, unavailableHeadingTabIndex, unavailableFocusOnMount, notice, footer }: VerifyTokenFormProps) {
+function VerifyTokenFormInner({ token, email, headingId, title, unavailableMessage, failedMessage, complete, showLoginLinkInUnavailable, unavailableHeadingClassName, unavailableHeadingTabIndex, unavailableFocusOnMount, notice, footer }: VerifyTokenFormProps) {
   const [formError, setFormError] = useState<string | null>(null)
   const [passwordError, setPasswordError] = useState<string | null>(null)
   const [unavailable, setUnavailable] = useState(false)
@@ -127,7 +126,7 @@ function VerifyTokenFormInner({ token, email, headingId, title, unavailableMessa
             </Alert>
           ) : null}
 
-          <form className="mt-4" method="post" action={formAction} onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }} aria-busy={submitting}>
+          <form className="mt-4" onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }} aria-busy={submitting}>
           <form.AppForm>
             <form.AppField name="password" listeners={{ onChange: () => setPasswordError(null) }}>
               {() => (

@@ -1,9 +1,11 @@
 # 0032: Scoped policy for staff-reviewed reply drafts
 
-- Status: accepted
+- Status: accepted; no-JavaScript exception superseded by [0036](0036-javascript-first-interactions.md)
 - Date: 2026-12-17
 - Owners: product owner and security owner
 - Scope: DCS-440 reply drafts; policy prerequisite DCS-480
+
+> **Amendment (2026-12-20):** [ADR 0036](0036-javascript-first-interactions.md) removes mandatory no-JavaScript behavior globally. The DCS-440-only no-JavaScript exception below is superseded; the provider-retention, authorization, budget and evidence gates remain in force.
 
 ## Context
 
@@ -15,7 +17,7 @@ On 2026-12-17, authenticated Plan user @davidlondono9 confirmed they are the aut
 
 ### Request and authority
 
-Allow an ordinary non-streaming form and result for DCS-440 with or without JavaScript. The TanStack BFF and Go backend retain ADR 0021's private-network and service-credential boundary. Validate the live session and current workspace and client permissions, exact origin, and session-bound CSRF token for mutations. Sensitive SSR responses use `private, no-store`. Recheck current authorization when accepting the request, at worker activity, and at result retrieval. Revocation blocks access and new protected work; enforce cross-workspace isolation.
+Allow a non-streaming form and result for DCS-440 in the JavaScript-enabled interface. The TanStack BFF and Go backend retain ADR 0021's private-network and service-credential boundary. Validate the live session and current workspace and client permissions, exact origin, and session-bound CSRF token for mutations. Sensitive SSR responses use `private, no-store`. Recheck current authorization when accepting the request, at worker activity, and at result retrieval. Revocation blocks access and new protected work; enforce cross-workspace isolation.
 
 Reuse the DCS-483 Go and Temporal foundation, workspace-owned provider credentials, shared authorization, approved model catalog, budget reservations, audit, and retention machinery. Use existing eligible provider adapters rather than restricting drafts to OpenAI. The optional capability must not force AI into unrelated generated profiles. Shared assistant prerequisites and this amendment must be complete before DCS-440 implementation.
 
@@ -45,7 +47,7 @@ DCS-484 records the verification plan. DCS-504 and feature-specific evidence mus
 
 ## Consequences
 
-The exception supports staff review without JavaScript while preserving the shared assistant's existing policy. Temporary content and asynchronous provider outcomes require explicit cleanup and reconciliation. Reusing shared budgets prevents a separate feature from bypassing workspace limits. The alternative of retaining drafts as 90-day assistant conversations does not meet the approved minimum-data and temporary-retention boundary.
+The former no-JavaScript exception is superseded by ADR 0036; temporary content and asynchronous provider outcomes require explicit cleanup and reconciliation. Reusing shared budgets prevents a separate feature from bypassing workspace limits. The alternative of retaining drafts as 90-day assistant conversations does not meet the approved minimum-data and temporary-retention boundary.
 
 ## Revisit when
 

@@ -1,5 +1,4 @@
 import { Alert } from '../../../../components/ui/alert'
-import { Checkbox } from '../../../../components/ui/checkbox'
 import { Select } from '../../../../components/ui/select'
 import { Badge } from '../../../../components/ui/badge'
 import { Button, buttonVariants } from '../../../../components/ui/button'
@@ -8,7 +7,7 @@ import { useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, ChevronsUpDown } from 'lucide-react'
 import { createFileRoute, Link, redirect } from '@tanstack/react-router'
 import { RoutePending, TableRouteError, InvalidIdScreen } from '../../../../lib/route-boundaries'
-import { createLabels, withCommonLabels, useLocale, formatDateMedium, type Locale } from '../../../../lib/locale'
+import { withCommonLabels, useLocale, formatDateMedium } from '../../../../lib/locale'
 import { z } from 'zod'
 import { useSuspenseQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import {
@@ -35,7 +34,7 @@ import type { ListViewsContext, WorkspaceMember } from '../../../../server/priva
 import { ListViewSwitcher } from '../../../../components/ListViewSwitcher'
 import { FilterPanel } from '../../../../components/FilterPanel'
 import { FilterCondition, FilterAddCondition, FilterActions } from '../../../../components/FilterCondition'
-import { NativeSelectField, NumberField, CsrfHidden, showProblem, submitMutation, useAppForm, FIELD_CLASS } from '../../../../lib/app-form'
+import { NativeSelectField, NumberField, showProblem, submitMutation, useAppForm, FIELD_CLASS } from '../../../../lib/app-form'
 
 
 const LABELS = withCommonLabels({
@@ -181,8 +180,6 @@ function membersQueryFor(workspaceId: number, search: MembersSearch): WorkspaceM
 
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/members')({
-  // Keep server-only dependencies out of the client bundle.
-  server: { handlers: { POST: async ({ request, params }) => (await import('../../../../server/workspace-members-form')).handleWorkspaceMembersForm(request, Number(params.workspaceId)) } },
   validateSearch: membersSearchSchema,
 
   loaderDeps: ({ search }: { search: MembersSearch }) => search,
@@ -267,12 +264,9 @@ function MemberRoleForm({ member, labels, csrfToken, pagePath, onRoleChange }: {
     },
   })
   return (
-    <form method="post" action={pagePath} onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}
+    <form onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}
       data-webmcp-tool="member-role-update-v1"
       data-webmcp-id={member.shortId}><form.AppForm>
-      <CsrfHidden token={csrfToken} />
-      <input type="hidden" name="action" value="role" />
-      <input type="hidden" name="member_id" value={member.id} />
       <form.AppField name="role">
         {(field) => (
           <NativeSelectField id={`role-${member.id}`} name="role" label={labels.adminStatus} labelClassName="block text-sm font-medium" className="mt-1 min-h-11 w-full">
@@ -310,12 +304,9 @@ function MemberRemoveForm({ member, labels, csrfToken, pagePath, onRemove }: {
     },
   })
   return (
-    <form method="post" action={pagePath} onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}
+    <form onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}
       data-webmcp-tool="member-remove-v1"
       data-webmcp-id={member.shortId}><form.AppForm>
-      <CsrfHidden token={csrfToken} />
-      <input type="hidden" name="action" value="remove" />
-      <input type="hidden" name="member_id" value={member.id} />
       <p id={`remove-consequence-${member.id}`} className={MUTED_TEXT}>
         {labels.removeConsequence}
       </p>
@@ -345,10 +336,7 @@ function BlindRemoveForm({ labels, csrfToken, onSubmitRemove }: {
     },
   })
   return (
-    <form method="post" onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}><form.AppForm>
-      <CsrfHidden token={csrfToken} />
-      <input type="hidden" name="action" value="remove" />
-      <input type="hidden" name="blind" value="1" />
+    <form onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}><form.AppForm>
       <form.AppField name="memberId">
         {() => (
           <NumberField id="blind-member-id" name="member_id" min={1} required incrementLabel={labels.increase} decrementLabel={labels.decrease} label={labels.memberId} labelClassName="block font-medium" className={FIELD_CLASS} />
@@ -461,8 +449,8 @@ function WorkspaceMembersPage() {
   }
 
   // State is seeded from URL search and synced back to the same params.
-  // <Link> sort/pagination links and the GET filter form stay primary
-  // (no-JS); these handlers are the programmatic sync-back path.
+  // <Link> sort/pagination links and the GET filter form stay primary; these
+  // handlers are the programmatic sync-back path.
   const syncSearch = (patch: Partial<MembersSearch>) => {
     void navigate({ replace: true, search: (prev: MembersSearch) => ({ ...prev, ...patch }) })
   }

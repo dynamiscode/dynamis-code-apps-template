@@ -3,7 +3,9 @@
 Use this guide with the [UX standard](ux.md) before building a new journey or
 changing a meaningful interaction. Assess the whole task, not each control in
 isolation. Product context and observed user needs take precedence over generic
-examples; accessibility and security requirements remain binding.
+examples; accessibility and security requirements remain binding. JavaScript
+is allowed and no-JavaScript paths are no longer required under
+[ADR 0036](decisions/0036-javascript-first-interactions.md).
 
 ## Decide before building
 
@@ -33,7 +35,7 @@ examples; accessibility and security requirements remain binding.
 | Forms and recovery | Are inputs clearly labeled, optionality and constraints clear, and values preserved on rejection? Explain errors near fields, offer a summary where appropriate, and provide cancel or recovery. |
 | Feedback and state | Can users tell what is saved, pending, failed, or unavailable, and what to do next? Cover applicable empty, loading, success, error, permission, and long-content states. |
 | Content and trust | Use familiar terms, specific action labels, and concise explanations. Make consequential actions, privacy implications, and irreversible outcomes clear before action. |
-| Accessibility and context | Can people complete the same task with keyboard, assistive technology, zoom, touch, and narrow screens? Preserve focus, meaningful order, accessible names, and non-JavaScript paths. |
+| Accessibility and context | Can people complete the same task with keyboard, assistive technology, zoom, touch, and narrow screens? Preserve focus, meaningful order, and accessible names. |
 | Performance and scale | Can people find and act on work with realistic amounts of data? Check long text, repeated records, delay feedback, and list navigation without claiming unmeasured performance. |
 | Visual coherence | Use typography, spacing, color, and grouping to make relationships visible. Reuse design tokens and components when suitable; improve a weak pattern rather than copying it blindly. |
 

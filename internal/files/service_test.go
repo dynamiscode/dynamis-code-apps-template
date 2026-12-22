@@ -19,7 +19,7 @@ import (
 
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
-	"example.com/dynamis-code/apps-template/internal/platform/database"
+	"example.com/dynamis-code/apps-template/internal/platform/testdb"
 )
 
 func testFileDigest(value string) [sha256.Size]byte {
@@ -2047,15 +2047,7 @@ func (*putFailureStore) Put(context.Context, string, io.Reader, int64, string) e
 
 func openTestDB(t *testing.T) *sql.DB {
 	t.Helper()
-	db, err := database.Open(context.Background(), config.Database{Driver: config.SQLite, SQLitePath: ":memory:", MaxOpenConns: 1, MaxIdleConns: 1})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { db.Close() })
-	if err := database.Migrate(context.Background(), db, config.SQLite); err != nil {
-		t.Fatal(err)
-	}
-	return db
+	return testdb.SQLite(t)
 }
 
 func TestFileStateTransitions(t *testing.T) {

@@ -6,7 +6,7 @@ import { createServer } from 'node:http'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { after, before, test } from 'node:test'
-import { appFixture, assertNoOverflow, contextPage, nativeMode, owner, setupHarness, signIn, teardownHarness } from './ssr-regression-harness.mjs'
+import { appFixture, assertNoOverflow, contextPage, owner, setupHarness, signIn, teardownHarness } from './ssr-regression-harness.mjs'
 
 before(setupHarness)
 after(teardownHarness)
@@ -157,7 +157,7 @@ test('SSR generated Stripe webhook ingress', { timeout: 900_000 }, async t => {
   }
 })
 
-test('SSR workspace export limit no JavaScript', { timeout: 900_000 }, async () => {
+test('SSR workspace export limit', { timeout: 900_000 }, async () => {
   await appFixture('root', false, async (origin, dbPath) => {
     const db = new DatabaseSync(dbPath)
     let workspace
@@ -172,11 +172,10 @@ test('SSR workspace export limit no JavaScript', { timeout: 900_000 }, async () 
     const path = `/workspaces/${workspace}/settings/export`
     const [context, page] = await contextPage(375, 812)
     try {
-      await nativeMode(context, page, 'no-javascript', origin)
       await signIn(page, origin)
       await page.goto(`${origin}${path}`)
       await page.locator('a[data-webmcp-tool="workspace-export-v1"]').click()
-      const alert = page.locator('[role="alert"]').first()
+      const alert = page.locator('[role="alert"]:not([data-ui-sdk-announcer])').first()
       await alert.waitFor({ state: 'visible', timeout: 15000 })
       const message = await alert.textContent()
       assert.ok(message.includes('exceeds the export limit'), `export recovery message = ${JSON.stringify(message)}`)

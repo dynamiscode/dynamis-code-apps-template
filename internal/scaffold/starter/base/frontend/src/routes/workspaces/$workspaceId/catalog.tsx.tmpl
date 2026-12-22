@@ -1,6 +1,9 @@
 {{if .Inventory}}import { CatalogStock } from '../../../components/CatalogStock'
 import { loadStock } from '../../../server/stock'
 {{end}}
+{{if .Finance}}import { ComparisonReturn } from '../../../components/finance-comparison-return'
+import { FinanceReportReturn } from '../../../components/finance-report-return'
+{{end}}
 import { FilterPanel } from '../../../components/FilterPanel'
 import { FilterActions, FilterCondition } from '../../../components/FilterCondition'
 import { Combobox } from '../../../components/ui/combobox'
@@ -23,7 +26,6 @@ import {
   updateWorkspaceCatalogEntry,
   updateWorkspaceCatalogPrice,
 } from '../../../server/catalog'
-import { handleCatalogMutation } from '../../../server/catalog-native'
 import type {
   CatalogCurrency,
   CatalogEntry,
@@ -40,7 +42,15 @@ type CatalogSearch = {
   sort?: string
   direction?: string
   created?: string
-  stockSaved?: string
+  comparisonPeriod?: string
+  comparisonStart?: string
+  comparisonEnd?: string
+  comparisonCurrency?: string
+  closingAccount?: string
+  closingPeriod?: string
+  closingStart?: string
+  closingEnd?: string
+  reportReturn?: string
 }
 
 // Legacy catalog strings, kept word for word in both locales.
@@ -124,7 +134,6 @@ const LABELS: Record<Locale, Record<string, string>> = {
 const rootApi = getRouteApi('__root__')
 
 export const Route = createFileRoute('/workspaces/$workspaceId/catalog')({
-  server: { handlers: { POST: ({ request, params }) => handleCatalogMutation(request, params.workspaceId) } },
   head: () => ({ meta: [{ title: 'Catalog' }] }),
   validateSearch: (search: Record<string, unknown>): CatalogSearch => {
     const text = (value: unknown) =>
@@ -140,7 +149,15 @@ export const Route = createFileRoute('/workspaces/$workspaceId/catalog')({
       sort: text(search.sort),
       direction: text(search.direction),
       created: text(search.created),
-      stockSaved: text(search.stockSaved),
+      comparisonPeriod: text(search.comparisonPeriod),
+      comparisonStart: text(search.comparisonStart),
+      comparisonEnd: text(search.comparisonEnd),
+      comparisonCurrency: text(search.comparisonCurrency),
+      closingAccount: text(search.closingAccount),
+      closingPeriod: text(search.closingPeriod),
+      closingStart: text(search.closingStart),
+      closingEnd: text(search.closingEnd),
+      reportReturn: text(search.reportReturn),
     }
   },
   {{if .Inventory}}loaderDeps: ({ search }) => ({ entry: search.entry }),
@@ -542,10 +559,10 @@ function CatalogPage() {
 
   return (
     <div className="catalog-page flex flex-col gap-6">
-      <noscript><style>{'.catalog-page button[type="button"] { display: none; }'}</style></noscript>
       {search.entry ? (
         <p><a href={basePath} className="text-primary underline underline-offset-4">{labels.back}</a></p>
       ) : null}
+      {{if .Finance}}<ComparisonReturn workspaceId={params.workspaceId} search={search} locale={locale} />{{end}}
 
       <div className="feature-list-heading flex flex-wrap items-start justify-between gap-3">
         <h1 className="text-2xl font-bold">{search.entry && detailEntry ? detailEntry.name : labels.title}</h1>
@@ -571,22 +588,6 @@ function CatalogPage() {
         </div>
       ) : null}
 
-      {canCreate && !search.entry ? <noscript><details open={search.create === 'true' || !context?.canRead}>
-        <summary className={buttonVariants({ className: 'min-h-11 w-fit cursor-pointer' })}>{labels.create}</summary>
-        <form method="post" action={basePath} className="mt-4 flex flex-col gap-4">
-          <input type="hidden" name="csrf" value={csrf} />
-          <input type="hidden" name="locale" value={locale} />
-          <label className="mt-1 block font-medium">{labels.name}<input className="mt-1 min-h-11 w-full max-w-md" name="name" required /></label>
-          <label className="mt-1 block font-medium">{labels.duration}<input className="mt-1 min-h-11 w-full max-w-md" name="duration_minutes" type="number" min="1" step="1" /></label>
-          <label className="mt-1 block font-medium">{labels.createAmount}<input className="mt-1 min-h-11 w-full max-w-md" name="amount" inputMode="decimal" /></label>
-          <label className="mt-1 block font-medium">{labels.currency}
-            <select className="mt-1 min-h-11 w-full max-w-md" name="currency" defaultValue={defaultCurrency(currencies)} required>
-              {currencies.map((currency) => <option key={currency.code} value={currency.code}>{currency.code} — {currency.decimals}</option>)}
-            </select>
-          </label>
-          <button className={buttonVariants({ className: 'min-h-11 w-fit' })} type="submit">{labels.createAction}</button>
-        </form>
-      </details></noscript> : null}
       {canCreate && !search.entry ? (
         <Dialog open={hydrated && createOpen} onClose={() => { setError(null); setCreateOpen(false) }} title={labels.newItem} closeLabel={labels.close} size="sm" preventClose={busy !== null}>
             {error ? (
@@ -594,9 +595,7 @@ function CatalogPage() {
                 <span>{error}</span>
               </div>
             ) : null}
-            <form className="mt-4 flex flex-col gap-4" method="post" action={basePath} noValidate onSubmit={(event) => void onCreate(event)}>
-              <input type="hidden" name="csrf" value={csrf} />
-              <input type="hidden" name="locale" value={locale} />
+            <form className="mt-4 flex flex-col gap-4" noValidate onSubmit={(event) => void onCreate(event)}>
               <h3 className="font-semibold">{labels.entryDetails}</h3>
               <div>
                 <label htmlFor="catalog-create-name" className="mt-1 block font-medium">{labels.name}</label>
@@ -806,7 +805,8 @@ function CatalogPage() {
 
       {detailEntry ? (
         <article className="rounded-lg border border-border bg-surface text-foreground p-4 shadow-xl sm:p-6">
-          <h2 className="text-lg font-semibold">{labels.entryDetails}</h2>
+          {{if .Finance}}<FinanceReportReturn workspaceId={params.workspaceId} reportReturn={search.reportReturn} locale={locale} />
+          {{end}}<h2 className="text-lg font-semibold">{labels.entryDetails}</h2>
           <div className="mt-2 flex flex-wrap items-center gap-2">
             {detailEntry.archived ? <span className="inline-flex items-center rounded-md border border-border px-2 py-0.5 text-xs font-medium">{labels.archived}</span> : null}
             <p className="text-sm">{labels.durationLabel}: {durationText(detailEntry)}</p>
@@ -853,21 +853,7 @@ function CatalogPage() {
             </form>
           ) : null}
 
-          {canUpdate ? <noscript><details>
-            <summary className={buttonVariants({ variant: 'secondary', size: 'sm', className: 'min-h-11 w-fit cursor-pointer' })}>{labels.editEntry}</summary>
-            <form method="post" action={basePath} className="mt-4 flex flex-col gap-4">
-              <input type="hidden" name="csrf" value={csrf} />
-              <input type="hidden" name="locale" value={locale} />
-              <input type="hidden" name="action" value="edit-entry" />
-              <input type="hidden" name="entry" value={detailEntry.id} />
-              <input type="hidden" name="revision" value={detailEntry.revision} />
-              <label className="mt-1 block font-medium">{labels.name}<input className="mt-1 min-h-11 w-full max-w-md" name="name" defaultValue={detailEntry.name} required /></label>
-              <label className="mt-1 block font-medium">{labels.duration}<input className="mt-1 min-h-11 w-full max-w-md" name="duration_minutes" type="number" min="1" step="1" defaultValue={detailEntry.durationMinutes ?? ''} /></label>
-              <button className={buttonVariants({ className: 'min-h-11 w-fit' })} type="submit">{labels.save}</button>
-            </form>
-          </details></noscript> : null}
-
-          {{if .Inventory}}<CatalogStock view={data.stock} entryId={detailEntry.id} archived={detailEntry.archived} csrf={csrf} locale={locale} basePath={`${basePath}?${new URLSearchParams(Object.entries({ includeArchived: search.includeArchived, sort: search.sort, direction: search.direction }).filter((entry): entry is [string, string] => entry[1] !== undefined))}`} saved={search.stockSaved === '1'} />{{end}}
+          {{if .Inventory}}<CatalogStock view={data.stock} entryId={detailEntry.id} archived={detailEntry.archived} csrf={csrf} locale={locale} basePath={`${basePath}?${new URLSearchParams(Object.entries({ includeArchived: search.includeArchived, sort: search.sort, direction: search.direction }).filter((entry): entry is [string, string] => entry[1] !== undefined))}`} />{{end}}
 
           <h3 className="mt-6 text-lg font-semibold">{labels.prices}</h3>
           {canPriceCreate && !detailEntry.archived && !addingPrice ? (

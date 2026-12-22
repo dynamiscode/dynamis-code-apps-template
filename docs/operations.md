@@ -1,5 +1,7 @@
 # Operations
 
+Stripe collection reconciliation requires a stop-the-world upgrade: stop all old writers before applying the migration, and do not restart them afterward. Old binaries can bypass received-amount and hold checks; the database does not enforce a mixed-version writer gate. Inventory each deployment's migration and company-stream history, test the selected profile and any reviewed conversion on restored copies, and follow the migration review procedure before release. Keep unresolved collections on hold; future refund mutations must check the same hold under the same transaction and locking protocol. Restoring a pre-upgrade backup loses subsequent writes; do not roll back to an old writer against an upgraded database.
+
 Catalog revision migration 000056 initializes existing entry revisions to 1 without changing entry data. Follow the stop-the-world upgrade procedure below: old binaries do not increment revisions and must not run alongside the new version. Rolling back to an old binary loses stale-write protection; restore a pre-upgrade backup to remove the schema, losing subsequent writes.
 
 The revision migrations add revisions for currency settings, managed limits, managed features, and catalog prices. Follow the stop-the-world upgrade procedure below. Older application versions can submit unconditional writes and do not protect their own stale forms. Rolling back to an older binary removes that protection; restoring a pre-upgrade backup also loses subsequent writes.

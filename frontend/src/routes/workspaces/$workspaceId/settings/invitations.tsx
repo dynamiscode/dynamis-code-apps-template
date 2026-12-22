@@ -2,7 +2,7 @@ import { Alert } from '../../../../components/ui/alert'
 import { disabledClass, focusRingClass } from '../../../../components/ui/class-names'
 import { Button } from '../../../../components/ui/button'
 import { InviteSharePanel } from '../../../../components/InviteSharePanel'
-import { SelectField, busyFormOptions, CsrfHidden, NumberField, showProblem, submitMutation, useAppForm, FIELD_CLASS } from '../../../../lib/app-form'
+import { SelectField, busyFormOptions, NumberField, showProblem, submitMutation, useAppForm, FIELD_CLASS } from '../../../../lib/app-form'
 import { parseRouteId } from '../../../../lib/route-id'
 import { invitationFieldErrors } from '../../../../lib/invitation-errors'
 import { useSelector } from '@tanstack/react-form'
@@ -10,17 +10,10 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createFileRoute, getRouteApi } from '@tanstack/react-router'
 import { RoutePending, TableRouteError, InvalidIdScreen } from '../../../../lib/route-boundaries'
 import { throwSignedOut } from '../../../../lib/auth-redirects'
-import { createLabels, withCommonLabels, formatTime, useLocale, useLabels } from '../../../../lib/locale'
+import { withCommonLabels, formatTime, useLocale, useLabels } from '../../../../lib/locale'
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { tableFeatures, useTable, type ColumnDef } from '@tanstack/react-table'
-import {
-  checkWorkspaceInvitation,
-  createWorkspaceInvitation,
-  workspaceInvitationsOptions,
-  resendWorkspaceInvitation,
-  revokeWorkspaceInvitation,
-  type WorkspaceInvitationsView,
-} from '../../../../server/workspace-invitations'
+import { checkWorkspaceInvitation, createWorkspaceInvitation, workspaceInvitationsOptions, resendWorkspaceInvitation, revokeWorkspaceInvitation } from '../../../../server/workspace-invitations'
 import {headingSectionClass, MUTED_TEXT, pageStackClass} from '../../../../lib/table-classes'
 import { PageHeader } from '../../../../components/PageHeader'
 import { panelVariants } from '../../../../components/ui/panel'
@@ -86,8 +79,6 @@ const rootApi = getRouteApi('__root__')
 
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/invitations')({
-  // Keep the server-only handler out of the client bundle.
-  server: { handlers: { POST: async ({ request, params }) => (await import('../../../../server/invitations-form')).handleInvitationsForm(request, params.workspaceId) } },
   head: () => ({ meta: [{ title: 'Invitations' }] }),
   loader: async ({ params, context }) => {
     const workspaceId = parseRouteId(params.workspaceId)
@@ -314,10 +305,7 @@ function WorkspaceInvitationsContent({ workspaceIdNum }: { workspaceIdNum: numbe
             data-webmcp-tool={context?.canDelete && invitation.status === 'pending' ? 'invitation-revoke-v1' : undefined}
             data-webmcp-id={context?.canDelete && invitation.status === 'pending' ? invitation.id : undefined}>
             {context?.canResend && (invitation.status === 'pending' || invitation.status === 'expired') ? (
-              <form method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/settings/invitations`} onSubmit={(event) => { event.preventDefault(); void onResend(invitation) }}>
-                <CsrfHidden token={csrf} />
-                <input type="hidden" name="action" value="resend" />
-                <input type="hidden" name="invitation_id" value={invitation.id} />
+              <form onSubmit={(event) => { event.preventDefault(); void onResend(invitation) }}>
               <Button
                 type="submit" variant="outline" className="min-h-11"
                 disabled={busy !== null}
@@ -328,10 +316,7 @@ function WorkspaceInvitationsContent({ workspaceIdNum }: { workspaceIdNum: numbe
               </form>
             ) : null}
             {context?.canDelete && invitation.status === 'pending' ? (
-              <form method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/settings/invitations`} onSubmit={(event) => { event.preventDefault(); void onRevoke(invitation) }}>
-                <CsrfHidden token={csrf} />
-                <input type="hidden" name="action" value="revoke" />
-                <input type="hidden" name="invitation_id" value={invitation.id} />
+              <form onSubmit={(event) => { event.preventDefault(); void onRevoke(invitation) }}>
                 <label className="flex min-h-11 items-center gap-2">
                   {/* Native checkbox: SDK checkbox renders a button, so prepareWebMCP would focus it instead of the revoke button (member-role NativeSelectField precedent). */}
                   <input
@@ -482,12 +467,9 @@ function WorkspaceInvitationsContent({ workspaceIdNum }: { workspaceIdNum: numbe
             {restored ? <p role="status">{labels.restored}</p> : null}
             <form
               className="mt-4 flex min-w-0 flex-col gap-4"
-              method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/settings/invitations`}
               onSubmit={(event) => { event.preventDefault(); void createForm.handleSubmit() }}
             >
             <createForm.AppForm>
-              <CsrfHidden token={csrf} />
-              <input type="hidden" name="action" value="create" />
               <fieldset disabled={busy === 'create'} className="flex min-w-0 flex-col gap-4">
               <div>
                 <createForm.AppField

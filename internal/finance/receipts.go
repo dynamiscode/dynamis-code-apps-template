@@ -79,7 +79,11 @@ func receiptNumber(v string, positive bool) (int64, error) {
 // receiptOutstandingInTx is the authoritative signed allocation total for a receivable.
 func receiptOutstandingInTx(ctx context.Context, tx *sql.Tx, workspace identity.WorkspaceID, id ReceivableID, amount int64, asOf string) (int64, error) {
 	var applied int64
-	err := tx.QueryRowContext(ctx, `SELECT COALESCE(SUM(amount_minor),0) FROM finance_receipt_allocations WHERE workspace_id=$1 AND receivable_id=$2 AND ($3='' OR effective_on<=$3)`, workspace, id, asOf).Scan(&applied)
+	err := tx.QueryRowContext(ctx, `SELECT COALESCE(SUM(amount_minor),0) FROM (
+		SELECT amount_minor, effective_on FROM finance_receipt_allocations WHERE workspace_id=$1 AND receivable_id=$2
+		UNION ALL SELECT amount_minor, collected_on FROM finance_provider_collections WHERE workspace_id=$1 AND receivable_id=$2
+		UNION ALL SELECT -f.amount_minor, f.effective_on FROM finance_provider_refunds f JOIN finance_provider_collections c ON c.workspace_id=f.workspace_id AND c.id=f.collection_id WHERE c.workspace_id=$1 AND c.receivable_id=$2
+	) allocations WHERE ($3='' OR effective_on<=$3)`, workspace, id, asOf).Scan(&applied)
 	if err != nil {
 		return 0, err
 	}
@@ -111,7 +115,9 @@ func (s *Service) receiptHistoryAccess(ctx context.Context, tx *sql.Tx, actor id
 	if err != nil {
 		return identity.ErrForbidden
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT e.created_by FROM finance_receipt_allocations a JOIN finance_direct_movements d ON d.workspace_id=a.workspace_id AND d.id=a.direct_id JOIN transactions_entries e ON e.workspace_id=d.workspace_id AND e.id=d.transaction_id WHERE a.workspace_id=$1 AND a.receivable_id=$2`, workspace, id)
+	rows, err := tx.QueryContext(ctx, `SELECT e.created_by FROM finance_receipt_allocations a JOIN finance_direct_movements d ON d.workspace_id=a.workspace_id AND d.id=a.direct_id JOIN transactions_entries e ON e.workspace_id=d.workspace_id AND e.id=d.transaction_id WHERE a.workspace_id=$1 AND a.receivable_id=$2
+		UNION ALL SELECT created_by FROM finance_provider_collections WHERE workspace_id=$1 AND receivable_id=$2
+		UNION ALL SELECT f.created_by FROM finance_provider_refunds f JOIN finance_provider_collections c ON c.workspace_id=f.workspace_id AND c.id=f.collection_id WHERE c.workspace_id=$1 AND c.receivable_id=$2`, workspace, id)
 	if err != nil {
 		return err
 	}
@@ -283,6 +289,12 @@ func (s *Service) recordReceipt(ctx context.Context, actor identity.Principal, w
 	if !errors.Is(err, sql.ErrNoRows) {
 		return Receipt{}, err
 	}
+	if err = requireAccountStripeEvidence(ctx, tx, workspace, int64(input.AccountID)); err != nil {
+		return Receipt{}, err
+	}
+	if err = requireStripeCollectionEvidence(ctx, tx, workspace, input.ReceivableID); err != nil {
+		return Receipt{}, err
+	}
 	if archived || revision != revisionExpected || receivable.Status == "canceled" {
 		return Receipt{}, ErrConflict
 	}
@@ -357,13 +369,22 @@ func (s *Service) recordReceipt(ctx context.Context, actor identity.Principal, w
 		return Receipt{}, err
 	}
 	var overallocated bool
-	if err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM (SELECT SUM(amount_minor) OVER (ORDER BY effective_on,id ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS applied FROM finance_receipt_allocations WHERE workspace_id=$1 AND receivable_id=$2) amounts WHERE applied<0 OR applied>$3)`, workspace, input.ReceivableID, receivable.AmountMinor).Scan(&overallocated); err != nil {
+	if err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM (SELECT SUM(amount_minor) OVER (ORDER BY effective_on) AS applied FROM (
+		SELECT effective_on, SUM(amount_minor) AS amount_minor FROM (
+			SELECT effective_on, amount_minor FROM finance_receipt_allocations WHERE workspace_id=$1 AND receivable_id=$2
+			UNION ALL SELECT collected_on, amount_minor FROM finance_provider_collections WHERE workspace_id=$1 AND receivable_id=$2
+			UNION ALL SELECT f.effective_on, -f.amount_minor FROM finance_provider_refunds f JOIN finance_provider_collections c ON c.workspace_id=f.workspace_id AND c.id=f.collection_id WHERE c.workspace_id=$1 AND c.receivable_id=$2
+		) events GROUP BY effective_on
+	) dates) amounts WHERE applied<0 OR applied>$3)`, workspace, input.ReceivableID, receivable.AmountMinor).Scan(&overallocated); err != nil {
 		return Receipt{}, err
 	}
 	if overallocated {
 		return Receipt{}, ErrInvalidInput
 	}
 	if _, err = tx.ExecContext(ctx, `UPDATE finance_accounts SET revision=revision+1 WHERE workspace_id=$1 AND id=$2`, workspace, input.AccountID); err != nil {
+		return Receipt{}, err
+	}
+	if err = s.syncReceivableReminderTx(ctx, tx, workspace, input.ReceivableID); err != nil {
 		return Receipt{}, err
 	}
 	if err = s.auth.RecordAuditInTx(ctx, tx, identity.AuditEvent{EventType: "finance.receipt.created", ActorUserID: actor.UserID, AuthMethod: actor.AuthMethod, WorkspaceID: workspace, TargetType: "finance_receivable", TargetKey: int64(input.ReceivableID), Action: "finance.receipt.create", Outcome: "success", Metadata: "{}", CreatedAt: now}); err != nil {
@@ -472,6 +493,12 @@ func (s *Service) correctReceipt(ctx context.Context, actor identity.Principal, 
 	if !errors.Is(err, sql.ErrNoRows) {
 		return Receipt{}, err
 	}
+	if err = requireAccountStripeEvidence(ctx, tx, workspace, int64(original.AccountID)); err != nil {
+		return Receipt{}, err
+	}
+	if err = requireStripeCollectionEvidence(ctx, tx, workspace, original.ReceivableID); err != nil {
+		return Receipt{}, err
+	}
 	if original.CorrectionOf != nil || original.AmountMinor <= 0 || input.EffectiveOn < original.EffectiveOn {
 		return Receipt{}, ErrInvalidInput
 	}
@@ -541,7 +568,24 @@ func (s *Service) correctReceipt(ctx context.Context, actor identity.Principal, 
 	if err != nil {
 		return Receipt{}, err
 	}
+	var overallocated bool
+	if err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM finance_receivable_revisions WHERE workspace_id=$1 AND receivable_id=$2 AND revision>1 AND (correction_on IS NULL OR correction_on='')) OR EXISTS(SELECT 1 FROM (SELECT effective_on, SUM(amount_minor) OVER (ORDER BY effective_on) AS applied FROM (
+		SELECT effective_on, SUM(amount_minor) AS amount_minor FROM (
+			SELECT effective_on, amount_minor FROM finance_receipt_allocations WHERE workspace_id=$1 AND receivable_id=$2
+			UNION ALL SELECT collected_on, amount_minor FROM finance_provider_collections WHERE workspace_id=$1 AND receivable_id=$2
+			UNION ALL SELECT f.effective_on, -f.amount_minor FROM finance_provider_refunds f JOIN finance_provider_collections c ON c.workspace_id=f.workspace_id AND c.id=f.collection_id WHERE c.workspace_id=$1 AND c.receivable_id=$2
+			UNION ALL SELECT correction_on, 0 FROM finance_receivable_revisions WHERE workspace_id=$1 AND receivable_id=$2 AND revision>1 AND correction_on IS NOT NULL AND correction_on<>''
+		) events GROUP BY effective_on
+	) dates) amounts WHERE applied<0 OR applied>COALESCE((SELECT CASE WHEN rev.canceled OR rev.issue_on>amounts.effective_on THEN 0 ELSE rev.amount_minor END FROM finance_receivable_revisions rev WHERE rev.workspace_id=$1 AND rev.receivable_id=$2 AND (rev.revision=1 OR rev.correction_on<=amounts.effective_on) ORDER BY rev.revision DESC LIMIT 1),0))`, workspace, original.ReceivableID).Scan(&overallocated); err != nil {
+		return Receipt{}, err
+	}
+	if overallocated {
+		return Receipt{}, ErrInvalidInput
+	}
 	if _, err = tx.ExecContext(ctx, `UPDATE finance_accounts SET revision=revision+1 WHERE workspace_id=$1 AND id=$2`, workspace, original.AccountID); err != nil {
+		return Receipt{}, err
+	}
+	if err = s.syncReceivableReminderTx(ctx, tx, workspace, original.ReceivableID); err != nil {
 		return Receipt{}, err
 	}
 	if err = s.auth.RecordAuditInTx(ctx, tx, identity.AuditEvent{EventType: "finance.receipt.corrected", ActorUserID: actor.UserID, AuthMethod: actor.AuthMethod, WorkspaceID: workspace, TargetType: "finance_receivable", TargetKey: int64(original.ReceivableID), Action: "finance.receipt.correct", Outcome: "success", Metadata: "{}", CreatedAt: now}); err != nil {

@@ -10,7 +10,6 @@ import (
 
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
-	"example.com/dynamis-code/apps-template/internal/platform/database"
 	"example.com/dynamis-code/apps-template/internal/platform/testdb"
 	"example.com/dynamis-code/apps-template/internal/transactions"
 )
@@ -62,15 +61,7 @@ func (f receiptFixture) input() ReceiptInput {
 }
 
 func TestReceiptsSQLite(t *testing.T) {
-	ctx := context.Background()
-	db, err := database.Open(ctx, config.Database{Driver: config.SQLite, SQLitePath: ":memory:", MaxOpenConns: 1, MaxIdleConns: 1})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	if err := database.Migrate(ctx, db, config.SQLite); err != nil {
-		t.Fatal(err)
-	}
+	db := testdb.SQLite(t)
 	testReceipts(t, newReceiptFixture(t, db, config.SQLite))
 }
 
@@ -80,14 +71,7 @@ func TestReceiptsPostgres(t *testing.T) {
 
 func TestReceiptExactLargeAmounts(t *testing.T) {
 	ctx := context.Background()
-	db, err := database.Open(ctx, config.Database{Driver: config.SQLite, SQLitePath: ":memory:", MaxOpenConns: 1, MaxIdleConns: 1})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	if err := database.Migrate(ctx, db, config.SQLite); err != nil {
-		t.Fatal(err)
-	}
+	db := testdb.SQLite(t)
 	f := newReceiptFixture(t, db, config.SQLite)
 	receivable, err := f.service.CreateReceivable(ctx, f.actor, f.workspace, ReceivableInput{ClientID: f.client, Amount: "90071992547409.93", Currency: "USD", Locale: "en", IssueOn: "2020-01-01", Reason: "Historical", OperationKey: "large-receivable"})
 	if err != nil {
@@ -131,14 +115,7 @@ func TestReceiptExactLargeAmounts(t *testing.T) {
 
 func TestReceiptCorrectionRejectsChangedOutstanding(t *testing.T) {
 	ctx := context.Background()
-	db, err := database.Open(ctx, config.Database{Driver: config.SQLite, SQLitePath: ":memory:", MaxOpenConns: 1, MaxIdleConns: 1})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	if err := database.Migrate(ctx, db, config.SQLite); err != nil {
-		t.Fatal(err)
-	}
+	db := testdb.SQLite(t)
 	f := newReceiptFixture(t, db, config.SQLite)
 	first, err := f.service.RecordReceipt(ctx, f.actor, f.workspace, f.input())
 	if err != nil {
@@ -161,14 +138,7 @@ func TestReceiptCorrectionRejectsChangedOutstanding(t *testing.T) {
 
 func TestReceiptAllocationFailureRollsBack(t *testing.T) {
 	ctx := context.Background()
-	db, err := database.Open(ctx, config.Database{Driver: config.SQLite, SQLitePath: ":memory:", MaxOpenConns: 1, MaxIdleConns: 1})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	if err := database.Migrate(ctx, db, config.SQLite); err != nil {
-		t.Fatal(err)
-	}
+	db := testdb.SQLite(t)
 	f := newReceiptFixture(t, db, config.SQLite)
 	if _, err := db.ExecContext(ctx, `CREATE TRIGGER fail_receipt_allocation BEFORE INSERT ON finance_receipt_allocations BEGIN SELECT RAISE(ABORT, 'allocation failure'); END`); err != nil {
 		t.Fatal(err)

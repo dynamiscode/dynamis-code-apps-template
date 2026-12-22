@@ -30,6 +30,9 @@ const (
 	SyncInterval = 15 * time.Minute
 	StaleAfter   = 30 * time.Minute
 	MaxSnapshots = 30
+
+	defaultListLimit = 50
+	maxListLimit     = 100
 )
 
 type Model struct {
@@ -124,6 +127,9 @@ type Service struct {
 	db     *sql.DB
 	driver config.DatabaseDriver
 	opts   Options
+
+	invalidatePrivacy func(context.Context, *sql.Tx, int64, string, string, time.Time) ([]int64, error)
+	cancelPrivacyRuns func(context.Context, int64, []int64)
 }
 
 func New(db *sql.DB, driver config.DatabaseDriver, opts Options) *Service {
@@ -148,6 +154,80 @@ func New(db *sql.DB, driver config.DatabaseDriver, opts Options) *Service {
 func (s *Service) bind(query string) string { return database.Rebind(s.driver, query) }
 func (s *Service) now() time.Time           { return s.opts.Now().UTC() }
 func stamp(t time.Time) string              { return t.UTC().Format(time.RFC3339Nano) }
+
+// SetPrivacyEffects wires provider-privacy invalidation into catalog snapshot
+// switches. Without a hook, affected review rows are still invalidated.
+func (s *Service) SetPrivacyEffects(invalidate func(context.Context, *sql.Tx, int64, string, string, time.Time) ([]int64, error), cancel func(context.Context, int64, []int64)) {
+	s.invalidatePrivacy = invalidate
+	s.cancelPrivacyRuns = cancel
+}
+
+type privacyCancelGroup struct {
+	workspaceID int64
+	runIDs      []int64
+}
+
+// invalidateChangedReviewsTx invalidates only reviews whose model metadata or
+// features changed between the old and new active snapshots. Sync with identical
+// catalog data therefore does not expire owner reviews.
+func (s *Service) invalidateChangedReviewsTx(ctx context.Context, tx *sql.Tx, oldActive, newActive int64, now time.Time) ([]privacyCancelGroup, error) {
+	if oldActive == 0 || newActive == 0 || oldActive == newActive {
+		return nil, nil
+	}
+	rows, err := tx.QueryContext(ctx, s.bind(`
+		SELECT r.workspace_id, r.provider, r.model
+		FROM ai_provider_privacy_reviews r
+		WHERE NOT EXISTS (
+			SELECT 1 FROM ai_catalog_models o
+			JOIN ai_catalog_models n ON n.snapshot_id = ? AND n.provider = o.provider AND n.model = o.model
+			WHERE o.snapshot_id = ? AND o.provider = r.provider AND o.model = r.model
+				AND o.lifecycle = n.lifecycle AND o.context_limit = n.context_limit AND o.max_output_tokens = n.max_output_tokens
+				AND o.tools = n.tools AND o.vision = n.vision AND o.streaming = n.streaming AND o.structured_output = n.structured_output
+				AND o.reasoning_levels = n.reasoning_levels
+				AND o.input_price_micros_per_million = n.input_price_micros_per_million
+				AND o.output_price_micros_per_million = n.output_price_micros_per_million
+		)
+	`), newActive, oldActive)
+	if err != nil {
+		return nil, err
+	}
+	type target struct {
+		workspaceID                     int64
+		provider, model                 string
+	}
+	targets := make([]target, 0)
+	for rows.Next() {
+		var item target
+		if err := rows.Scan(&item.workspaceID, &item.provider, &item.model); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		targets = append(targets, item)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	groups := make([]privacyCancelGroup, 0)
+	for _, item := range targets {
+		if s.invalidatePrivacy != nil {
+			runs, err := s.invalidatePrivacy(ctx, tx, item.workspaceID, item.provider, item.model, now)
+			if err != nil {
+				return nil, err
+			}
+			if len(runs) > 0 {
+				groups = append(groups, privacyCancelGroup{workspaceID: item.workspaceID, runIDs: runs})
+			}
+			continue
+		}
+		if _, err := tx.ExecContext(ctx, s.bind(`UPDATE ai_provider_privacy_reviews SET snapshot = '' WHERE workspace_id = ? AND provider = ? AND model = ?`), item.workspaceID, item.provider, item.model); err != nil {
+			return nil, err
+		}
+	}
+	return groups, nil
+}
 
 // Start ensures the catalog state row exists, performs an initial sync when no
 // snapshot is available, and runs the 15-minute background refresh until ctx is
@@ -381,6 +461,25 @@ func (s *Service) Sync(ctx context.Context, trigger string) (SyncResult, error) 
 			return SyncResult{}, err
 		}
 	}
+	var oldCurrent sql.NullInt64
+	var pinned sql.NullInt64
+	if err := tx.QueryRowContext(ctx, s.bind(`SELECT current_snapshot_id, pinned_snapshot_id FROM ai_catalog_state WHERE id = 1`)).Scan(&oldCurrent, &pinned); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return SyncResult{}, err
+	}
+	oldActive := int64(0)
+	if pinned.Valid {
+		oldActive = pinned.Int64
+	} else if oldCurrent.Valid {
+		oldActive = oldCurrent.Int64
+	}
+	newActive := snapshotID
+	if pinned.Valid {
+		newActive = pinned.Int64
+	}
+	cancelGroups, err := s.invalidateChangedReviewsTx(ctx, tx, oldActive, newActive, now)
+	if err != nil {
+		return SyncResult{}, err
+	}
 	if _, err := tx.ExecContext(ctx, s.bind(`
 		UPDATE ai_catalog_state SET current_snapshot_id = ?, last_synced_at = ?, last_attempt_at = ?, last_error = '', sources = ?, updated_at = ?
 		WHERE id = 1
@@ -399,6 +498,11 @@ func (s *Service) Sync(ctx context.Context, trigger string) (SyncResult, error) 
 	}
 	if err := tx.Commit(); err != nil {
 		return SyncResult{}, err
+	}
+	if s.cancelPrivacyRuns != nil {
+		for _, group := range cancelGroups {
+			s.cancelPrivacyRuns(ctx, group.workspaceID, group.runIDs)
+		}
 	}
 	return SyncResult{SnapshotID: snapshotID, ModelCount: len(list), FetchedAt: now, Sources: sources, Errors: errorsBySource}, nil
 }
@@ -433,10 +537,10 @@ func (s *Service) List(ctx context.Context, query Query) (Result, error) {
 		return Result{Models: []Model{}, SnapshotID: 0}, nil
 	}
 	if query.Limit <= 0 {
-		query.Limit = 50
+		query.Limit = defaultListLimit
 	}
-	if query.Limit > 100 {
-		query.Limit = 100
+	if query.Limit > maxListLimit {
+		query.Limit = maxListLimit
 	}
 	if query.Offset < 0 {
 		query.Offset = 0
@@ -538,7 +642,7 @@ func (s *Service) List(ctx context.Context, query Query) (Result, error) {
 		return Result{}, err
 	}
 	defer rows.Close()
-	models := make([]Model, 0, query.Limit)
+	var models []Model
 	for rows.Next() {
 		var model Model
 		var tools, vision, streaming, structured int
@@ -562,6 +666,9 @@ func (s *Service) List(ctx context.Context, query Query) (Result, error) {
 	if err := rows.Err(); err != nil {
 		return Result{}, err
 	}
+	if models == nil {
+		models = []Model{}
+	}
 	result := Result{Models: models, Total: total, SnapshotID: snapshotID}
 	if query.Offset+len(models) < total {
 		next := query.Offset + len(models)
@@ -577,17 +684,53 @@ func (s *Service) Snapshots(ctx context.Context) ([]Snapshot, error) {
 // Pin selects a previous snapshot as the active catalog, or nil to follow the
 // newest successful snapshot again.
 func (s *Service) Pin(ctx context.Context, snapshotID int64) error {
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
 	if snapshotID > 0 {
 		var exists int
-		if err := s.db.QueryRowContext(ctx, s.bind(`SELECT COUNT(*) FROM ai_catalog_snapshots WHERE id = ?`), snapshotID).Scan(&exists); err != nil {
+		if err := tx.QueryRowContext(ctx, s.bind(`SELECT COUNT(*) FROM ai_catalog_snapshots WHERE id = ?`), snapshotID).Scan(&exists); err != nil {
 			return err
 		}
 		if exists == 0 {
 			return sql.ErrNoRows
 		}
 	}
-	_, err := s.db.ExecContext(ctx, s.bind(`UPDATE ai_catalog_state SET pinned_snapshot_id = ?, updated_at = ? WHERE id = 1`), sql.NullInt64{Int64: snapshotID, Valid: snapshotID > 0}, stamp(s.now()))
-	return err
+	var current, pinned sql.NullInt64
+	if err := tx.QueryRowContext(ctx, s.bind(`SELECT current_snapshot_id, pinned_snapshot_id FROM ai_catalog_state WHERE id = 1`)).Scan(&current, &pinned); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	oldActive := int64(0)
+	if pinned.Valid {
+		oldActive = pinned.Int64
+	} else if current.Valid {
+		oldActive = current.Int64
+	}
+	newActive := int64(0)
+	if snapshotID > 0 {
+		newActive = snapshotID
+	} else if current.Valid {
+		newActive = current.Int64
+	}
+	now := s.now()
+	cancelGroups, err := s.invalidateChangedReviewsTx(ctx, tx, oldActive, newActive, now)
+	if err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, s.bind(`UPDATE ai_catalog_state SET pinned_snapshot_id = ?, updated_at = ? WHERE id = 1`), sql.NullInt64{Int64: snapshotID, Valid: snapshotID > 0}, stamp(now)); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	if s.cancelPrivacyRuns != nil {
+		for _, group := range cancelGroups {
+			s.cancelPrivacyRuns(ctx, group.workspaceID, group.runIDs)
+		}
+	}
+	return nil
 }
 
 func (s *Service) fetchJSON(ctx context.Context, url string, headers map[string]string) ([]byte, error) {

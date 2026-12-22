@@ -12,8 +12,8 @@ import (
 
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
-	"example.com/dynamis-code/apps-template/internal/platform/database"
 	"example.com/dynamis-code/apps-template/internal/platform/secretbox"
+	"example.com/dynamis-code/apps-template/internal/platform/testdb"
 	"example.com/dynamis-code/apps-template/internal/workspaceai"
 )
 
@@ -79,22 +79,13 @@ func newFixture(t *testing.T) *fixture {
 
 func newFixtureWithOptions(t *testing.T, extra ...Option) *fixture {
 	t.Helper()
+	return newFixtureOnDB(t, testdb.SQLite(t), config.SQLite, extra...)
+}
+
+func newFixtureOnDB(t *testing.T, db *sql.DB, driver config.DatabaseDriver, extra ...Option) *fixture {
+	t.Helper()
 	ctx := context.Background()
-	cfg, err := config.LoadSharedFrom(func(string) (string, bool) { return "", false })
-	if err != nil {
-		t.Fatal(err)
-	}
-	cfg.Database.SQLitePath = ":memory:"
-	cfg.Database.MaxOpenConns, cfg.Database.MaxIdleConns = 1, 1
-	db, err := database.Open(ctx, cfg.Database)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { db.Close() })
-	if err := database.Migrate(ctx, db, config.SQLite); err != nil {
-		t.Fatal(err)
-	}
-	auth, err := identity.NewService(db, config.SQLite)
+	auth, err := identity.NewService(db, driver)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -109,7 +100,7 @@ func newFixtureWithOptions(t *testing.T, extra ...Option) *fixture {
 		t.Fatal(err)
 	}
 	secrets := secretbox.New(map[int][]byte{config.GeneralKeyVersion: testKey}, config.GeneralKeyVersion)
-	settings := workspaceai.NewService(db, config.SQLite, auth, secrets, true)
+	settings := workspaceai.NewService(db, driver, auth, secrets, true)
 	saved, err := settings.Save(ctx, owner, boot.WorkspaceID, workspaceai.SaveInput{
 		Provider: workspaceai.ProviderOpenAI, Model: "gpt-approved",
 		Models: []workspaceai.ModelInput{{
@@ -140,22 +131,49 @@ func newFixtureWithOptions(t *testing.T, extra ...Option) *fixture {
 	}
 	options := []Option{WithDispatcher(dispatcher), WithClock(func() time.Time { return f.now })}
 	options = append(options, extra...)
-	f.service = NewService(db, config.SQLite, auth, settings, options...)
+	f.service = NewService(db, driver, auth, settings, options...)
 	settings.SetPolicyEffects(f.service)
+	seedProviderPrivacy(t, f)
 	return f
+}
+
+// seedProviderPrivacy records a test-only owner review covering every enabled
+// workspace model so behavior tests unrelated to privacy can exercise sends.
+func seedProviderPrivacy(t *testing.T, f *fixture) {
+	t.Helper()
+	ctx := context.Background()
+	current, err := f.settings.Get(ctx, f.owner, f.boot.WorkspaceID)
+	if err != nil {
+		t.Fatalf("read settings for privacy seed: %v", err)
+	}
+	var connectionID int64
+	for _, option := range current.Models {
+		provider := option.Provider
+		if provider == "" {
+			provider = current.Provider
+		}
+		if err := f.settings.SaveProviderPrivacy(ctx, f.owner, f.boot.WorkspaceID, workspaceai.ProviderPrivacyInput{
+			Provider: provider, Model: option.Model, ConnectionID: connectionID,
+			Account: "test-account", EvidenceReference: "https://example.com/provider-evidence",
+			RetainedContentExcluded: true, TrainingProhibited: true,
+		}); err != nil {
+			t.Fatalf("seed privacy review %s/%s: %v", provider, option.Model, err)
+		}
+	}
 }
 
 func assignReaderRole(t *testing.T, f *fixture, userID int64) {
 	t.Helper()
+	ctx := context.Background()
 	var memberID int64
-	if err := f.db.QueryRow(`SELECT id FROM workspace_members WHERE workspace_id = ? AND user_id = ?`, f.boot.WorkspaceID, userID).Scan(&memberID); err != nil {
+	if err := f.service.queryRow(ctx, f.db, `SELECT id FROM workspace_members WHERE workspace_id = ? AND user_id = ?`, f.boot.WorkspaceID, userID).Scan(&memberID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.db.Exec(`INSERT INTO workspace_roles (workspace_id, id, version, name, parents, grants) VALUES (?, 'workspace-reader', 1, 'Workspace reader', '[]', ?)`,
+	if _, err := f.service.exec(ctx, f.db, `INSERT INTO workspace_roles (workspace_id, id, version, name, parents, grants) VALUES (?, 'workspace-reader', 1, 'Workspace reader', '[]', ?)`,
 		f.boot.WorkspaceID, `[{"Permission":"workspace:read"}]`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.db.Exec(`INSERT INTO workspace_role_assignments (workspace_id, member_id, role_id) VALUES (?, ?, 'workspace-reader')`, f.boot.WorkspaceID, memberID); err != nil {
+	if _, err := f.service.exec(ctx, f.db, `INSERT INTO workspace_role_assignments (workspace_id, member_id, role_id) VALUES (?, ?, 'workspace-reader')`, f.boot.WorkspaceID, memberID); err != nil {
 		t.Fatal(err)
 	}
 }

@@ -24,18 +24,40 @@ function readRequired(root, relative) {
   return readFileSync(path.join(root, relative), "utf8");
 }
 
+function keepNonComment(token) {
+  return token.startsWith("#") ? "" : token;
+}
+
+function stripShellComments(text) {
+  return text.replace(/\\[\s\S]|"(?:\\[\s\S]|[^"\\])*"|'[^']*'|(?<![^\s;&|()<>])#[^\r\n]*/g, keepNonComment);
+}
+
+function makefileReferences(text) {
+  const references = [];
+  // A continued Makefile comment can cover more than one physical line.
+  for (const [line] of text.matchAll(/(?:\\(?:\r?\n|.)|[^\\\r\n]|\\)+/g)) {
+    const recipe = /^(\t|[^#:=\r\n]+:[^#=;\r\n]*;)[ \t]*[@+-]*/.exec(line);
+    references.push(recipe
+      ? recipe[1] + stripShellComments(line.slice(recipe[0].length))
+      : line.replace(/\\[\s\S]|#[\s\S]*/g, (token) => token === "\\#" ? "#" : keepNonComment(token)));
+  }
+  return references.join("\n");
+}
+
+// Check literal Makefile references and CI target entries, not execution reachability.
 export function findUnwiredTests(root) {
   const files = [];
   for (const directory of ["frontend", "scripts"]) walk(root, directory, files);
-  const makefile = readRequired(root, "Makefile")
-    .split(/\r?\n/)
-    .filter((line) => !/^\s*#/.test(line))
-    .join("\n");
+  const makefile = makefileReferences(readRequired(root, "Makefile"));
   const packageJson = JSON.parse(readRequired(root, "frontend/package.json"));
-  const testScript = packageJson.scripts?.test ?? "";
+  const testScript = stripShellComments(packageJson.scripts?.test ?? "");
   const discoversSrc = /\bfind\s+src\b/.test(testScript) && testScript.includes("*.test.*");
   const ciPath = ".github/workflows/ci.yml";
   const ci = existsSync(path.join(root, ciPath)) ? readRequired(root, ciPath) : "";
+  const ciTargets = new Set(Array.from(
+    ci.matchAll(/^[ \t]*(?:-[ \t]+)?target:[ \t]+(?:"([^"\r\n]+)"|'([^'\r\n]+)'|([^"'#\s]+))[ \t]*(?:#[^\r\n]*)?$/gm),
+    ([, doubleQuoted, singleQuoted, plain]) => doubleQuoted ?? singleQuoted ?? plain,
+  ));
   const errors = [];
 
   for (const file of files.sort()) {
@@ -49,7 +71,7 @@ export function findUnwiredTests(root) {
     if (!makefile.includes(basename)) {
       errors.push(`${file}: not referenced by Makefile; wire it into a check target`);
     }
-    if (/^frontend\/ssr-regression.*\.test\.[^/]+$/.test(file) && !ci.includes(basename)) {
+    if (/^frontend\/ssr-.*\.test\.[^/]+$/.test(file) && !ciTargets.has(basename)) {
       errors.push(`${file}: not listed in ${ciPath} browser-regression shards`);
     }
   }

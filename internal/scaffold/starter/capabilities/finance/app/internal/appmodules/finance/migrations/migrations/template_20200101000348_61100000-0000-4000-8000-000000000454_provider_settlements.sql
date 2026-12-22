@@ -1,0 +1,62 @@
+CREATE TABLE finance_provider_settlements (
+    id {{integer_pk}},
+    workspace_id BIGINT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    account_id BIGINT NOT NULL,
+    movement_id BIGINT,
+    gross_minor BIGINT NOT NULL CHECK (gross_minor > 0),
+    fee_minor BIGINT NOT NULL CHECK (fee_minor >= 0),
+    adjustment_minor BIGINT NOT NULL,
+    adjustment_reason TEXT NOT NULL,
+    net_minor BIGINT NOT NULL CHECK (net_minor > 0),
+    currency TEXT NOT NULL,
+    settled_on TEXT NOT NULL,
+    reference TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    operation_key TEXT NOT NULL,
+    request_hash TEXT NOT NULL,
+    created_by BIGINT NOT NULL,
+    created_at TEXT NOT NULL,
+    UNIQUE (workspace_id,id),
+    UNIQUE (workspace_id,operation_key),
+    UNIQUE (workspace_id,reference),
+    FOREIGN KEY (workspace_id,account_id) REFERENCES finance_accounts(workspace_id,id)
+);
+CREATE TABLE finance_provider_settlement_lines (
+    id {{integer_pk}},
+    workspace_id BIGINT NOT NULL,
+    settlement_id BIGINT NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('fee','adjustment')),
+    amount_minor BIGINT NOT NULL CHECK (amount_minor <> 0 AND (kind <> 'fee' OR amount_minor > 0)),
+    category TEXT NOT NULL,
+    category_id BIGINT,
+    classification TEXT NOT NULL,
+    reference TEXT NOT NULL,
+    FOREIGN KEY (workspace_id,category_id) REFERENCES transactions_expense_categories(workspace_id,id),
+    FOREIGN KEY (workspace_id,settlement_id) REFERENCES finance_provider_settlements(workspace_id,id)
+);
+CREATE TABLE finance_provider_collections (
+    id {{integer_pk}},
+    workspace_id BIGINT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    receivable_id BIGINT NOT NULL,
+    amount_minor BIGINT NOT NULL CHECK (amount_minor > 0),
+    currency TEXT NOT NULL,
+    collected_on TEXT NOT NULL,
+    provider TEXT NOT NULL,
+    provider_account TEXT NOT NULL,
+    provider_environment TEXT NOT NULL,
+    provider_object_type TEXT NOT NULL,
+    provider_reference TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    settlement_id BIGINT,
+    operation_key TEXT NOT NULL,
+    request_hash TEXT NOT NULL,
+    created_by BIGINT NOT NULL,
+    created_at TEXT NOT NULL,
+    UNIQUE (workspace_id,id),
+    UNIQUE (workspace_id,operation_key),
+    UNIQUE (workspace_id,provider,provider_account,provider_environment,provider_object_type,provider_reference),
+    FOREIGN KEY (workspace_id,receivable_id) REFERENCES finance_receivables(workspace_id,id),
+    FOREIGN KEY (workspace_id,settlement_id) REFERENCES finance_provider_settlements(workspace_id,id)
+);
+CREATE INDEX finance_provider_collections_receivable_idx ON finance_provider_collections(workspace_id,receivable_id,collected_on);
+CREATE INDEX finance_provider_collections_settlement_idx ON finance_provider_collections(workspace_id,settlement_id);

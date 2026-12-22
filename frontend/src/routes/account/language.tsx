@@ -7,7 +7,7 @@ import { busyFormOptions, useAppForm } from '../../lib/app-form'
 import { Alert } from '../../components/ui/alert'
 import { FocusAlert } from '../../lib/focus-alert'
 import { RoutePending } from '../../lib/route-boundaries'
-import { createLabels, useLocale, type Locale } from '../../lib/locale'
+import { createLabels, useLocale } from '../../lib/locale'
 import { loginReturnTo, throwSignedOut } from '../../lib/auth-redirects'
 import { headingPageClass, headingSectionClass } from '../../lib/table-classes'
 import { Radio, RadioGroup } from '../../components/ui/radio'
@@ -113,7 +113,7 @@ function LanguagePage() {
             <FocusAlert signal={error} role="alert" variant="destructive" className="mt-4"><span>{error}</span></FocusAlert>
           ) : null}
 
-          <form method="post" onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }} aria-busy={saving}>
+          <form onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }} aria-busy={saving}>
             <form.AppForm>
               <form.AppField name="locale">
                 {(field) => (

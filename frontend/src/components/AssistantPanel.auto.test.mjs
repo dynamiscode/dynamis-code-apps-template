@@ -88,7 +88,7 @@ createRoot(document.getElementById('root')).render(React.createElement(App))`
     await page.addInitScript((fixture) => { window.__fixture = fixture }, {
       context: {
         available: true, canUse: true, provider: 'openai', model: 'gpt-approved', reasoningLevel: '', modelState: 'available',
-        models: [{ model: 'gpt-approved', reasoningLevels: [] }], mode: 'require_approval', autoAllowed: true,
+        models: [{ model: 'gpt-approved', reasoningLevels: [], privacyStatus: 'owner-reviewed' }], mode: 'require_approval', autoAllowed: true,
         status: 'enabled', activationGateOpen: true,
       },
       view: null,
@@ -118,7 +118,7 @@ createRoot(document.getElementById('root')).render(React.createElement(App))`
     await ineligible.addInitScript((fixture) => { window.__fixture = fixture }, {
       context: {
         available: true, canUse: true, provider: 'openai', model: 'gpt-approved', reasoningLevel: '', modelState: 'available',
-        models: [{ model: 'gpt-approved', reasoningLevels: [] }], mode: 'require_approval', autoAllowed: false, autoReason: 'auto_not_granted',
+        models: [{ model: 'gpt-approved', reasoningLevels: [], privacyStatus: 'owner-reviewed' }], mode: 'require_approval', autoAllowed: false, autoReason: 'auto_not_granted',
         status: 'enabled', activationGateOpen: true,
       },
       view: null,
@@ -137,7 +137,7 @@ createRoot(document.getElementById('root')).render(React.createElement(App))`
       initialConversationId: 'c1',
       context: {
         available: true, canUse: true, provider: 'openai', model: 'gpt-approved', reasoningLevel: '', modelState: 'available',
-        models: [{ model: 'gpt-approved', reasoningLevels: [] }], mode: 'auto', autoAllowed: false, autoReason: 'auto_not_granted',
+        models: [{ model: 'gpt-approved', reasoningLevels: [], privacyStatus: 'owner-reviewed' }], mode: 'auto', autoAllowed: false, autoReason: 'auto_not_granted',
         status: 'enabled', activationGateOpen: true,
       },
       view: {

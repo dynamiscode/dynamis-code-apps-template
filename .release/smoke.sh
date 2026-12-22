@@ -10,6 +10,8 @@ export PUBLIC_HTTP_BIND="127.0.0.1:$port"
 export PUBLIC_ORIGIN="http://127.0.0.1:$port"
 export GO_UI_SERVICE_TOKEN
 GO_UI_SERVICE_TOKEN=$(openssl rand -hex 32)
+export PUBLIC_LIMIT_HMAC_SECRET
+PUBLIC_LIMIT_HMAC_SECRET=$(openssl rand -hex 32)
 
 flags=(-p "$project" --project-directory "$root" -f "$root/compose.yaml")
 compose() { docker compose "${flags[@]}" "$@"; }

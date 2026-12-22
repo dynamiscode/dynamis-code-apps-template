@@ -9,7 +9,7 @@ type Operation struct {
 }
 
 const OpenAPIVersion = "3.1.0"
-const OpenAPISHA256 = "f846d8b692465ec19b5b661791989116993dd3de1d9a4eeacc45ba5a017462b4"
+const OpenAPISHA256 = "902c71227cb18592c1d5244100f5d8975970f59438bb1b89774aaa7ba27a68d2"
 
 var Operations = []Operation{
 	{Method: "GET", Path: "/api/openapi.json", ID: "getOpenAPI"},
@@ -25,6 +25,7 @@ var Operations = []Operation{
 	{Method: "POST", Path: "/api/v1/auth/mfa/totp", ID: "mfaLoginTOTP"},
 	{Method: "POST", Path: "/api/v1/auth/mfa/totp/complete", ID: "mfaTotpComplete"},
 	{Method: "POST", Path: "/api/v1/auth/mfa/totp/enroll", ID: "mfaTotpEnroll"},
+	{Method: "GET", Path: "/api/v1/intake/{token}", ID: "discoverPublicIntake"},
 	{Method: "POST", Path: "/api/v1/intake/{token}", ID: "submitPublicIntake"},
 	{Method: "GET", Path: "/api/v1/recoverable-workspaces", ID: "listRecoverableWorkspaces"},
 	{Method: "POST", Path: "/api/v1/recoverable-workspaces/{workspaceId}/restore", ID: "restoreWorkspace"},

@@ -9,8 +9,9 @@ import (
 
 type GroupSession struct {
 	Booking
-	Capacity  int `json:"capacity"`
-	Confirmed int `json:"confirmed"`
+	Capacity  int   `json:"capacity"`
+	Confirmed int   `json:"confirmed"`
+	Version   int64 `json:"version"`
 }
 
 func (s *Service) GroupSchedule(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, resource ResourceID) ([]GroupSession, string, error) {
@@ -25,7 +26,7 @@ func (s *Service) GroupSchedule(ctx context.Context, actor identity.Principal, w
 	if !available {
 		return nil, "", identity.ErrForbidden
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT g.booking_id, g.capacity, COUNT(r.id) FROM scheduling_group_sessions g JOIN scheduling_bookings b ON b.id = g.booking_id AND b.workspace_id = g.workspace_id LEFT JOIN scheduling_group_reservations r ON r.booking_id = g.booking_id AND r.workspace_id = g.workspace_id AND r.status = 'confirmed' WHERE g.workspace_id = $1 AND b.resource_id = $2 GROUP BY g.booking_id, g.capacity`, workspace, resource)
+	rows, err := s.db.QueryContext(ctx, `SELECT g.booking_id, g.capacity, g.version, COUNT(r.id) FROM scheduling_group_sessions g JOIN scheduling_bookings b ON b.id = g.booking_id AND b.workspace_id = g.workspace_id LEFT JOIN scheduling_group_reservations r ON r.booking_id = g.booking_id AND r.workspace_id = g.workspace_id AND r.status = 'confirmed' WHERE g.workspace_id = $1 AND b.resource_id = $2 GROUP BY g.booking_id, g.capacity, g.version`, workspace, resource)
 	if err != nil {
 		return nil, "", err
 	}
@@ -34,7 +35,7 @@ func (s *Service) GroupSchedule(ctx context.Context, actor identity.Principal, w
 	for rows.Next() {
 		var id BookingID
 		var session GroupSession
-		if err := rows.Scan(&id, &session.Capacity, &session.Confirmed); err != nil {
+		if err := rows.Scan(&id, &session.Capacity, &session.Version, &session.Confirmed); err != nil {
 			return nil, "", err
 		}
 		capacity[id] = session

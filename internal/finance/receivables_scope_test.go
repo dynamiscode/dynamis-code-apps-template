@@ -3,26 +3,19 @@ package finance
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"testing"
 
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
-	"example.com/dynamis-code/apps-template/internal/platform/database"
 	"example.com/dynamis-code/apps-template/internal/platform/testdb"
 )
 
 func TestReceivableScopedAccess(t *testing.T) {
-	ctx := context.Background()
-	db, err := database.Open(ctx, config.Database{Driver: config.SQLite, SQLitePath: ":memory:", MaxOpenConns: 1, MaxIdleConns: 1})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	if err := database.Migrate(ctx, db, config.SQLite); err != nil {
-		t.Fatal(err)
-	}
+	db := testdb.SQLite(t)
 	testReceivableScopedAccess(t, db, config.SQLite)
 }
 
@@ -112,13 +105,16 @@ func testReceivableScopedAccess(t *testing.T, db *sql.DB, driver config.Database
 	if err != nil {
 		t.Fatal(err)
 	}
+	var hidden []ReceivableID
 	for _, bad := range []ReceivableInput{{ClientID: foreignClient, Amount: input.Amount, Currency: input.Currency, Locale: input.Locale, IssueOn: input.IssueOn, Reason: input.Reason, OperationKey: "scope-foreign-client"}, {ClientID: ownClient, EngagementID: &foreignEngagement, Amount: input.Amount, Currency: input.Currency, Locale: input.Locale, IssueOn: input.IssueOn, Reason: input.Reason, OperationKey: "scope-foreign-engagement"}} {
 		if _, err := service.CreateReceivable(ctx, actor, owner.WorkspaceID, bad); !errors.Is(err, ErrInvalidInput) {
 			t.Fatalf("hidden related record: %v", err)
 		}
-		if _, err := service.CreateReceivable(ctx, admin, owner.WorkspaceID, bad); err != nil {
+		created, err := service.CreateReceivable(ctx, admin, owner.WorkspaceID, bad)
+		if err != nil {
 			t.Fatal(err)
 		}
+		hidden = append(hidden, created.ID)
 	}
 	for i := range 52 {
 		v := input
@@ -170,11 +166,47 @@ func testReceivableScopedAccess(t *testing.T, db *sql.DB, driver config.Database
 	if err != nil || len(second) != 3 {
 		t.Fatalf("no-engagement page: %d %v", len(second), err)
 	}
+	otherWorkspace, err := auth.CreateWorkspace(ctx, admin, identity.WorkspaceCreateInput{Name: "Other"}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	otherActor, err := auth.Authorize(ctx, owner.UserID, otherWorkspace, identity.ResourcesWrite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var otherClient int64
+	if err := db.QueryRowContext(ctx, `INSERT INTO clients(workspace_id,created_by_user_id,display_name,version,created_at,updated_at) VALUES($1,$2,'Other',1,'2020','2020') RETURNING id`, otherWorkspace, owner.UserID).Scan(&otherClient); err != nil {
+		t.Fatal(err)
+	}
+	otherInput := input
+	otherInput.ClientID, otherInput.OperationKey = otherClient, "scope-other-workspace"
+	other, err := service.CreateReceivable(ctx, otherActor, otherWorkspace, otherInput)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range []struct {
+		workspace identity.WorkspaceID
+		id        ReceivableID
+		revision  int
+		expected  string
+		key       string
+	}{
+		{owner.WorkspaceID, own.ID, 2, "2025-02-02", "visible-2"},
+		{owner.WorkspaceID, own.ID, 1, "2025-01-01", "visible-1"},
+		{owner.WorkspaceID, engaged.ID, 1, "2025-03-03", "hidden-engagement"},
+		{owner.WorkspaceID, hidden[0], 1, "2025-04-04", "hidden-client"},
+		{owner.WorkspaceID, hidden[1], 1, "2025-04-05", "hidden-resource"},
+		{otherWorkspace, other.ID, 1, "2025-05-05", "hidden-workspace"},
+	} {
+		if _, err := db.ExecContext(ctx, `INSERT INTO finance_receivable_collection_history(workspace_id,receivable_id,revision,expected_on,operation_key,created_by,created_at) VALUES($1,$2,$3,$4,$5,$6,$7)`, row.workspace, row.id, row.revision, row.expected, row.key, owner.UserID, "2025-01-01T00:00:00Z"); err != nil {
+			t.Fatal(err)
+		}
+	}
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	sections, count, err := service.exportAccounts(ctx, tx, actor, owner.WorkspaceID, 107)
+	sections, count, err := service.exportAccounts(ctx, tx, actor, owner.WorkspaceID, 109)
 	if err != nil {
 		tx.Rollback()
 		t.Fatal(err)
@@ -182,8 +214,40 @@ func testReceivableScopedAccess(t *testing.T, db *sql.DB, driver config.Database
 	if err := tx.Rollback(); err != nil {
 		t.Fatal(err)
 	}
-	if count != 106 || len(sections["financeReceivables"].([]Receivable)) != 53 {
+	if count != 108 || len(sections["financeReceivables"].([]Receivable)) != 53 {
 		t.Fatalf("scoped export: count=%d sections=%v", count, sections)
+	}
+	got, err := json.Marshal(sections["financeReceivableCollectionHistory"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := json.Marshal([]map[string]any{
+		{"receivableId": own.ID, "revision": 1, "expectedOn": "2025-01-01", "createdBy": owner.UserID, "createdAt": "2025-01-01T00:00:00Z"},
+		{"receivableId": own.ID, "revision": 2, "expectedOn": "2025-02-02", "createdBy": owner.UserID, "createdAt": "2025-01-01T00:00:00Z"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var gotValues, wantValues []map[string]any
+	if err := json.Unmarshal(got, &gotValues); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(want, &wantValues); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(gotValues, wantValues) {
+		t.Fatalf("collection history: got %s, want %s", got, want)
+	}
+	tx, err = db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sections, count, err = service.exportAccounts(ctx, tx, actor, owner.WorkspaceID, 108)
+	if rollbackErr := tx.Rollback(); rollbackErr != nil {
+		t.Fatal(rollbackErr)
+	}
+	if err != nil || sections != nil || count != 108 {
+		t.Fatalf("bounded collection export: count=%d sections=%v err=%v", count, sections, err)
 	}
 	if _, err := db.ExecContext(ctx, `UPDATE clients SET created_by_user_id=$1 WHERE id=$2 AND workspace_id=$3`, owner.UserID, ownClient, owner.WorkspaceID); err != nil {
 		t.Fatal(err)

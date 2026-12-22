@@ -4,7 +4,7 @@ import { useSyncExternalStore } from 'react'
 // never sent to the server. Cell padding reads --row-pad (default 0.75rem
 // = comfortable, the old p-3); the density class sets the var on the
 // table element so it overrides the base padding with no specificity
-// fight. SSR/no-JS always render comfortable; the hook swaps to compact
+// fight. SSR always renders comfortable; the hook swaps to compact
 // after hydration when the stored pref says so.
 export const DENSITY_STORAGE_KEY = 'dyco-density'
 export const DENSITY_CHANGE_EVENT = 'dyco-density-change'
