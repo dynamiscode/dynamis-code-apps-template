@@ -80,9 +80,9 @@ if [[ -f capabilities/manifest.json ]]; then
     services=(edge frontend go)
 else
     export APP_PORT=0
-    jq --arg origin "$PUBLIC_ORIGIN" --arg credential "$GO_UI_SERVICE_TOKEN" --arg binding "$PUBLIC_HTTP_BIND" '
+    jq --arg origin "$PUBLIC_ORIGIN" --arg credential "$GO_UI_SERVICE_TOKEN" --arg binding "$PUBLIC_HTTP_BIND" --arg limit "$PUBLIC_LIMIT_HMAC_SECRET" '
         {services:{app:{image:.backend, environment:{APP_PUBLIC_URL:$origin,PRIVATE_UI_SERVICE_CREDENTIAL:$credential}},
-                   frontend:{image:.frontend,environment:{PUBLIC_ORIGIN:$origin, PRIVATE_UI_API_URL:"http://app:8080",PRIVATE_UI_SERVICE_CREDENTIAL:$credential},
+                   frontend:{image:.frontend,environment:{PUBLIC_ORIGIN:$origin, PRIVATE_UI_API_URL:"http://app:8080",PRIVATE_UI_SERVICE_CREDENTIAL:$credential, PUBLIC_LIMIT_HMAC_SECRET:$limit},
                              ports:[$binding+":3000"], depends_on:{app:{condition:"service_healthy"}}}}}' "$candidates" > "$work/override.json"
     compose up --no-build --pull always --wait --wait-timeout 240
     curl --silent --show-error --fail --location --max-redirs 5 --max-time 5 "$PUBLIC_ORIGIN/" > "$work/home"
