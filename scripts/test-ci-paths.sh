@@ -49,7 +49,8 @@ while IFS='|' read -r case_name path web ux run docs full go checks scaffold con
 done <<'CASES'
 root docs|README.md|false|false|false|true|false|false|false|false|false|false
 docs only|docs/operations.md|false|false|false|true|false|false|false|false|false|false
-scaffold guidance|docs/development.md|false|false|true|true|false|false|false|false|false|false
+ scaffold guidance|docs/development.md|false|false|true|true|false|false|false|false|false|false
+pr template|.github/pull_request_template.md|false|false|true|true|false|false|false|false|false|false
 browser helper|scripts/browser-lock.mjs|true|true|true|false|false|false|true|false|false|true
 frontend code|FIXTURE_FRONTEND/src/example.tsx|true|true|true|false|false|false|true|false|false|true
 generated starter|internal/scaffold/starter/base/frontend/index.tsx.tmpl|true|true|true|false|false|false|true|true|false|true
