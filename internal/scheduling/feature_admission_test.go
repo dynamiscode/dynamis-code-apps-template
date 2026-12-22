@@ -15,15 +15,7 @@ import (
 )
 
 func TestSchedulingFollowsCatalogRestriction(t *testing.T) {
-	ctx := context.Background()
-	db, err := database.Open(ctx, config.Database{Driver: config.SQLite, SQLitePath: ":memory:", MaxOpenConns: 1, MaxIdleConns: 1})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	if err := database.Migrate(ctx, db, config.SQLite); err != nil {
-		t.Fatal(err)
-	}
+	db := testdb.SQLite(t)
 	testSchedulingFollowsCatalogRestriction(t, db, config.SQLite)
 }
 

@@ -17,7 +17,6 @@ import (
 	"example.com/dynamis-code/apps-template/internal/jobs"
 	"example.com/dynamis-code/apps-template/internal/notifications"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
-	"example.com/dynamis-code/apps-template/internal/platform/database"
 	"example.com/dynamis-code/apps-template/internal/platform/mail"
 	"example.com/dynamis-code/apps-template/internal/platform/testdb"
 	bookingcatalog "example.com/dynamis-code/apps-template/internal/scheduling/catalog"
@@ -45,15 +44,7 @@ type groupReminderFixture struct {
 
 func newGroupReminderSQLite(t *testing.T) *groupReminderFixture {
 	t.Helper()
-	ctx := context.Background()
-	db, err := database.Open(ctx, config.Database{Driver: config.SQLite, SQLitePath: ":memory:", MaxOpenConns: 1, MaxIdleConns: 1})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = db.Close() })
-	if err := database.Migrate(ctx, db, config.SQLite); err != nil {
-		t.Fatal(err)
-	}
+	db := testdb.SQLite(t)
 	return newGroupReminderFixture(t, db, config.SQLite)
 }
 

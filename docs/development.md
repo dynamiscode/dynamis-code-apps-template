@@ -113,9 +113,9 @@ From the repository root, use these [Makefile targets](../Makefile):
   `make browser-regression-assistant`. This runs
   `bun test ./assistant-notes.integration.test.mjs` from `frontend/`.
 - Run `make browser-regression` for all six SSR files, followed by the Bun
-  integration test. CI runs `ssr-regression.test.mjs` as two pattern-selected
-  shards, each other SSR file as its own shard, and the assistant-notes
-  integration test as a separate `browser-regression` shard.
+  integration test. CI splits large SSR files by test-name pattern and runs the
+  remaining SSR files and assistant-notes integration test as separate
+  `browser-regression` shards.
 
 Keep browser journey coverage in these JavaScript tests.
 

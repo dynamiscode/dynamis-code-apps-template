@@ -95,15 +95,7 @@ type followUpFixture struct {
 
 func newFollowUpFixtureSQLite(t *testing.T) *followUpFixture {
 	t.Helper()
-	ctx := context.Background()
-	db, err := database.Open(ctx, config.Database{Driver: config.SQLite, SQLitePath: ":memory:", MaxOpenConns: 1, MaxIdleConns: 1})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = db.Close() })
-	if err := database.Migrate(ctx, db, config.SQLite); err != nil {
-		t.Fatal(err)
-	}
+	db := testdb.SQLite(t)
 	return newFollowUpFixture(t, db, config.SQLite, true)
 }
 
