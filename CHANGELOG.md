@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.1.2 - 2026-12-22
+
+### Fixes
+
+- update PR trigger assertion for edited events (#771) (152643d)
+- avoid emulation in frontend image builds (#767) (45d7f5a)
+
 ## 0.1.1 - 2026-12-19
 
 Supersedes unpublished v0.1.0.
