@@ -5,28 +5,18 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"strings"
 	"testing"
 
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
-	"example.com/dynamis-code/apps-template/internal/platform/database"
 	"example.com/dynamis-code/apps-template/internal/platform/publiclimits"
+	"example.com/dynamis-code/apps-template/internal/platform/testdb"
 )
 
 func TestPublicLimitsRESTAuthorizationAndEnforcement(t *testing.T) {
 	ctx := context.Background()
-	db, err := database.Open(ctx, config.Database{
-		Driver: config.SQLite, SQLitePath: filepath.Join(t.TempDir(), "limits.db"), MaxOpenConns: 1, MaxIdleConns: 1,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = db.Close() })
-	if err := database.Migrate(ctx, db, config.SQLite); err != nil {
-		t.Fatal(err)
-	}
+	db := testdb.SQLite(t)
 	auth, err := identity.NewService(db, config.SQLite)
 	if err != nil {
 		t.Fatal(err)

@@ -21,8 +21,8 @@ import (
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/managementinput"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
-	"example.com/dynamis-code/apps-template/internal/platform/database"
 	"example.com/dynamis-code/apps-template/internal/platform/secretbox"
+	"example.com/dynamis-code/apps-template/internal/platform/testdb"
 	"example.com/dynamis-code/apps-template/internal/transactions"
 	"example.com/dynamis-code/apps-template/internal/usecases"
 	"example.com/dynamis-code/apps-template/internal/usecases/mcpadapter"
@@ -230,16 +230,7 @@ func newTestStateWith(t *testing.T, mcpConfig config.MCP, withClients bool) *tes
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg.Database.SQLitePath = ":memory:"
-	cfg.Database.MaxOpenConns, cfg.Database.MaxIdleConns = 1, 1
-	db, err := database.Open(ctx, cfg.Database)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { db.Close() })
-	if err := database.Migrate(ctx, db, cfg.Database.Driver); err != nil {
-		t.Fatal(err)
-	}
+	db := testdb.SQLite(t)
 	authService, err := identity.NewService(db, cfg.Database.Driver)
 	if err != nil {
 		t.Fatal(err)

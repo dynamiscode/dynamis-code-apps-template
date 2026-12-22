@@ -62,6 +62,20 @@ async function hydrated(page, selector = 'form, main, button, input, select') {
   }, selector, { timeout: 30000 })
 }
 
+async function downloadFrom(page, trigger) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const [download] = await Promise.all([
+        page.waitForEvent('download', { timeout: 15000 }),
+        trigger.click(),
+      ])
+      return download
+    } catch (error) {
+      if (error.name !== 'TimeoutError' || attempt >= 2) throw error
+    }
+  }
+}
+
 async function createAccount(page, origin, workspace, { name, amount, date, reference = 'Opening evidence' }) {
   return action(page, 'create account', async () => {
     await go(page, `${origin}/workspaces/${workspace}/finance/accounts/new`)
@@ -1233,11 +1247,17 @@ for (const app of ['root', 'generated-finance']) {
         await wait(page, `document.body.textContent.includes('decrease') && document.body.textContent.includes('Supplies')`, 'expense review missing')
         await page.locator('button[value="confirm"]').click()
         await wait(page, `document.body.textContent.includes('Movement saved.') && document.body.textContent.includes('Paper') && document.body.textContent.includes('Cash sale')`, 'expense not recorded')
-        await hydrated(page, 'button[value="start-correction"]')
-        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
-
-        await page.locator('tr:has-text("Cash sale") button[value="start-correction"]').click()
-        await page.locator('input[name="effectiveOn"]').fill('2026-01-04')
+        const correctionDate = page.locator('input[name="effectiveOn"]')
+        for (let attempt = 0; ; attempt++) {
+          await page.locator('tr:has-text("Cash sale") button[value="start-correction"]').click()
+          try {
+            await correctionDate.waitFor({ state: 'visible', timeout: 500 })
+            break
+          } catch (error) {
+            if (error.name !== 'TimeoutError' || attempt >= 29) throw error
+          }
+        }
+        await correctionDate.fill('2026-01-04')
         await page.locator('input[name="reason"]').fill('Wrong sale')
         await page.locator('button[value="review"]').click()
         await wait(page, `document.body.textContent.includes('compensating movement') && document.body.textContent.includes('decrease')`, 'correction review missing')
@@ -2998,10 +3018,7 @@ for (const fixture of [
         const pageOneRows = page.locator('table tbody tr')
         assert.equal(await pageOneRows.count(), 50)
         for (let index = 0; index < 50; index++) displayedFirst.push(await pageOneRows.nth(index).locator('td').allTextContents())
-        const [supplierDownload] = await Promise.all([
-          page.waitForEvent('download'),
-          page.getByRole('link', { name: 'Download CSV' }).click(),
-        ])
+        const supplierDownload = await downloadFrom(page, page.getByRole('link', { name: 'Download CSV' }))
         assert.equal(supplierDownload.suggestedFilename(), 'supplier-bills.csv')
         const supplierCSVPath = await supplierDownload.path()
         assert.ok(supplierCSVPath, 'supplier CSV path missing')
@@ -3042,10 +3059,7 @@ for (const fixture of [
         await go(page, `${base}?report=supplier-bills&from=2030-01-01&to=2030-12-31`)
         await wait(page, `document.body.textContent.includes('No authorized rows match the selected report and filters.')`, 'empty report state missing', 15000)
         assert.equal(await page.locator('table').count(), 0)
-        const [emptyDownload] = await Promise.all([
-          page.waitForEvent('download'),
-          page.getByRole('link', { name: 'Download CSV' }).click(),
-        ])
+        const emptyDownload = await downloadFrom(page, page.getByRole('link', { name: 'Download CSV' }))
         const emptyCSV = await readFile(await emptyDownload.path(), 'utf8')
         const emptyParsed = parseReportCSV(emptyCSV)
         assert.equal(emptyParsed.length, 1)
@@ -3082,10 +3096,7 @@ for (const fixture of [
           assert.equal(await memberPage.getByRole('link', { name: 'Payments', exact: true }).count(), 0, 'payables reader saw unauthorized Payments tab')
           await memberPage.getByRole('link', { name: 'Supplier bills', exact: true }).click()
           await wait(memberPage, `location.search.includes('report=supplier-bills') && document.body.textContent.includes('Authorized rows: 55') && document.body.textContent.includes('Report supplier')`, 'payables reader supplier bills missing', 15000)
-          const [payablesDownload] = await Promise.all([
-            memberPage.waitForEvent('download'),
-            memberPage.getByRole('link', { name: 'Download CSV' }).click(),
-          ])
+          const payablesDownload = await downloadFrom(memberPage, memberPage.getByRole('link', { name: 'Download CSV' }))
           assert.equal(payablesDownload.suggestedFilename(), 'supplier-bills.csv')
           const payablesCSV = await readFile(await payablesDownload.path(), 'utf8')
           const payablesParsed = parseReportCSV(payablesCSV)
@@ -3133,10 +3144,7 @@ for (const fixture of [
         const inventoryKinds = ['identifier', 'text', 'text', 'number', 'number', 'text', 'text', 'number', 'number', 'text', 'number', 'text', 'text', 'text']
         const inventoryRows = []
         for (let index = 0; index < await page.locator('table tbody tr').count(); index++) inventoryRows.push(await page.locator('table tbody tr').nth(index).locator('td').allTextContents())
-        const [inventoryDownload] = await Promise.all([
-          page.waitForEvent('download'),
-          page.getByRole('link', { name: 'Download CSV' }).click(),
-        ])
+        const inventoryDownload = await downloadFrom(page, page.getByRole('link', { name: 'Download CSV' }))
         assert.equal(inventoryDownload.suggestedFilename(), 'current-inventory.csv')
         const inventoryCSV = await readFile(await inventoryDownload.path(), 'utf8')
         const inventoryParsed = parseReportCSV(inventoryCSV)

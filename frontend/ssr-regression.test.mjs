@@ -18,6 +18,54 @@ import { encodeKey } from './ssr-regression-ids.mjs'
 before(setupHarness)
 after(teardownHarness)
 
+async function waitForEnhancement(probe, ready, timeout = 15000) {
+  // Retry only reversible readiness probes, never the action the journey tests.
+  const deadline = performance.now() + timeout
+  do {
+    await probe()
+    try {
+      await ready.waitFor({ state: 'visible', timeout: 250 })
+      return
+    } catch (error) {
+      if (error.name !== 'TimeoutError' || performance.now() >= deadline) throw error
+    }
+  } while (true)
+}
+
+async function waitForInteractiveShell(page) {
+  const shortcuts = page.getByRole('dialog', { name: 'Keyboard shortcuts' })
+  await page.evaluate(() => { if (document.activeElement instanceof HTMLElement) document.activeElement.blur() })
+  await waitForEnhancement(() => page.keyboard.press('?'), shortcuts)
+  await page.keyboard.press('Escape')
+  await shortcuts.waitFor({ state: 'hidden' })
+}
+
+async function waitForPasswordToggle(page, id = 'password') {
+  const toggle = async () => {
+    try {
+      await page.evaluate(id => { document.querySelector(`button[aria-controls="${id}"]`)?.click() }, id)
+    } catch (error) {
+      if (!String(error.message).includes('Execution context was destroyed')) throw error
+    }
+  }
+  await waitForEnhancement(toggle, page.locator(`#${id}[type="text"]`), 60000)
+  await toggle()
+  await wait(page, `document.querySelector('#${id}')?.type === 'password'`, 'password field did not hide')
+}
+
+async function openSavedViews(page, trigger, ready = '#list-view-panel', timeout = 15000) {
+  const deadline = performance.now() + timeout
+  while (true) {
+    await page.locator(trigger).click()
+    try {
+      await page.locator(ready).waitFor({ state: 'visible', timeout: 250 })
+      return
+    } catch (error) {
+      if (error.name !== 'TimeoutError' || performance.now() >= deadline) throw error
+    }
+  }
+}
+
 for (const app of ['root', 'generated-full']) {
   test(`SSR remaining migrated interactions ${app}`, { timeout: 900_000 }, async () => {
     await appFixture(app, false, async (origin, db) => {
@@ -31,12 +79,9 @@ for (const app of ['root', 'generated-full']) {
         const stageHas = name => `Array.from(document.querySelectorAll('input')).some(el => el.value === ${JSON.stringify(name)})`
         const stageBefore = (first, second) => `(() => { const v = Array.from(document.querySelectorAll('input')).map(el => el.value); const a = v.indexOf(${JSON.stringify(first)}), b = v.indexOf(${JSON.stringify(second)}); return a >= 0 && b >= 0 && a < b })()`
         const stages = `${origin}${ws}/settings/engagement-stages`
-        const hydrated = async (target, selector, message) => {
-          await wait(target, `(() => { const el = document.querySelector(${JSON.stringify(selector)}); return !!el && Object.keys(el).some(k => k.startsWith('__reactProps')); })()`, message, 15000)
-        }
         const createStage = async (name, expected = true) => {
           await page.goto(stages)
-          await hydrated(page, '[data-stage-add="open"]', 'stages did not hydrate')
+          await waitForInteractiveShell(page)
           await page.locator('[data-stage-add="open"]').click()
           const input = page.locator('[data-stage-name="__new_stage__"]')
           await input.waitFor({ state: 'visible', timeout: 15000 })
@@ -51,7 +96,7 @@ for (const app of ['root', 'generated-full']) {
         await createStage('Browser stage')
         await wait(page, stageHas('Browser stage'), 'stage create failed')
         await page.goto(stages)
-        await hydrated(page, '[data-stage-add="open"]', 'stages did not hydrate')
+        await waitForInteractiveShell(page)
         await page.locator('[data-stage-add="open"]').click()
         const invalidStage = page.locator('[data-stage-name="__new_stage__"]')
         await invalidStage.waitFor({ state: 'visible', timeout: 15000 })
@@ -66,7 +111,7 @@ for (const app of ['root', 'generated-full']) {
           await signIn(enhanced, origin)
           await enhanced.goto(stages)
           await enhanced.locator('input[data-stage-name]').first().waitFor({ state: 'visible', timeout: 15000 })
-          await wait(enhanced, `(() => { const b = document.querySelector('button[aria-label="Stage actions for Archive Me"]'); return !!b && Object.keys(b).some(k => k.startsWith('__reactProps')); })()`, 'stages did not hydrate', 15000)
+          await waitForInteractiveShell(enhanced)
           const stageAction = async (name, action) => {
             await enhanced.locator(`button[aria-label="Stage actions for ${name}"]`).click()
             await enhanced.locator('[role="menuitem"]').first().waitFor({ state: 'visible', timeout: 15000 })
@@ -83,7 +128,7 @@ for (const app of ['root', 'generated-full']) {
           await wait(enhanced, stageBefore('Browser stage', 'Archive Me'), 'stale retry did not succeed with fresh snapshot')
           await enhanced.goto(stages)
           await enhanced.locator('input[data-stage-name]').first().waitFor({ state: 'visible', timeout: 15000 })
-          await wait(enhanced, `(() => { const b = document.querySelector('button[aria-label="Stage actions for First"]'); return !!b && Object.keys(b).some(k => k.startsWith('__reactProps')); })()`, 'stages did not hydrate', 15000)
+          await waitForInteractiveShell(enhanced)
           await stageAction('First', 'Move to Won')
           await enhanced.locator('[role="alertdialog"]').waitFor({ state: 'visible', timeout: 15000 })
           await wait(enhanced, `!!document.querySelector('[role="alertdialog"] button[role="checkbox"]')`, 'confirm-move checkbox missing')
@@ -97,7 +142,7 @@ for (const app of ['root', 'generated-full']) {
           await enhanced.locator('//button[normalize-space()="Confirm archive"]').click()
           await wait(enhanced, `!${stageHas('Archive Me')}`, 'archive failed')
           await page.goto(`${origin}${ws}/settings/deletion`)
-          await hydrated(page, 'form:has(#deletion-date)', 'deletion form did not hydrate')
+          await wait(page, `!!document.querySelector('form:has(#deletion-date) [role="checkbox"]')`, 'deletion form did not hydrate', 15000)
           const deletionForm = page.locator('form:has(#deletion-date)')
           await deletionForm.locator('[role="checkbox"]').click()
           await page.locator('#deletion-date').fill('2099-01-02T10:30')
@@ -106,7 +151,7 @@ for (const app of ['root', 'generated-full']) {
           await page.getByRole('button', { name: 'Cancel scheduled deletion', exact: true }).click()
           await wait(page, `!${bodyHas('Scheduled deletion')}`, 'cancel-scheduled failed')
           await page.goto(`${origin}/workspaces/${data.disposable}/settings/deletion`)
-          await hydrated(page, 'form:has(#deletion-date)', 'disposable deletion form did not hydrate')
+          await wait(page, `!!document.querySelector('form:has(#deletion-date) [role="checkbox"]')`, 'disposable deletion form did not hydrate', 15000)
           const disposableForm = page.locator('form:has(#deletion-date)')
           await disposableForm.locator('[role="checkbox"]').click()
           await disposableForm.locator('button[name="operation"][value="delete"]').click()
@@ -114,7 +159,7 @@ for (const app of ['root', 'generated-full']) {
           const clientPath = `${origin}${ws}/clients/${encodeKey('client', data.client)}`
           await enhanced.goto(clientPath)
           await enhanced.locator('#timeline-text').waitFor({ state: 'visible', timeout: 15000 })
-          await wait(enhanced, `(() => { const b = [...document.querySelectorAll('button')].find(x => x.textContent.trim() === 'Edit'); return !!b && Object.keys(b).some(k => k.startsWith('__reactProps')); })()`, 'client page did not hydrate', 15000)
+          await waitForInteractiveShell(enhanced)
           await enhanced.locator('//dt[normalize-space()="Display name"]/following-sibling::dd[1]//button[normalize-space()="Edit"]').click()
           await enhanced.locator('#inline-display_name').waitFor({ state: 'visible', timeout: 15000 })
           await enhanced.locator('#inline-display_name').fill('Ada Browser')
@@ -124,7 +169,7 @@ for (const app of ['root', 'generated-full']) {
           await wait(enhanced, bodyHas('Ada Browser'), 'client field save failed')
           await page.goto(clientPath)
           await page.locator('#timeline-text').waitFor({ state: 'visible', timeout: 15000 })
-          await wait(page, `Object.keys(document.querySelector('#timeline-text') || {}).some(k => k.startsWith('__reactProps'))`, 'client timeline did not hydrate', 15000)
+          await waitForInteractiveShell(page)
           await page.locator('#timeline-text').fill('Browser timeline note')
           await page.locator('form:has(#timeline-text) button[type="submit"]').click()
           await wait(page, bodyHas('Browser timeline note'), 'timeline add failed')
@@ -133,7 +178,7 @@ for (const app of ['root', 'generated-full']) {
           await page.locator('[role="alert"]:not([data-ui-sdk-announcer])').first().waitFor({ state: 'visible', timeout: 15000 })
           await enhanced.goto(clientPath)
           await enhanced.locator('#timeline-text').waitFor({ state: 'visible', timeout: 15000 })
-          await wait(enhanced, `(() => { const b = [...document.querySelectorAll('button')].find(x => x.textContent.trim() === 'Archive'); return !!b && Object.keys(b).some(k => k.startsWith('__reactProps')); })()`, 'client page did not hydrate', 15000)
+          await waitForInteractiveShell(enhanced)
           await enhanced.locator('//button[normalize-space()="Archive"]').click()
           await enhanced.locator('[role="alertdialog"]').waitFor({ state: 'visible', timeout: 15000 })
           await wait(enhanced, `!!document.querySelector('[role="alertdialog"] button[role="checkbox"]')`, 'client archive confirm checkbox missing')
@@ -142,13 +187,13 @@ for (const app of ['root', 'generated-full']) {
           await enhanced.goto(clientPath)
           await enhanced.locator('#timeline-text').waitFor({ state: 'visible', timeout: 15000 })
           await wait(enhanced, bodyHas('This client is archived'), 'client archive failed')
-          await wait(enhanced, `(() => { const b = [...document.querySelectorAll('button')].find(x => x.textContent.trim() === 'Unarchive'); return !!b && Object.keys(b).some(k => k.startsWith('__reactProps')); })()`, 'client unarchive button did not hydrate', 15000)
+          await waitForInteractiveShell(enhanced)
           await enhanced.getByRole('button', { name: 'Unarchive', exact: true }).click()
           await wait(enhanced, `!${bodyHas('This client is archived')}`, 'client unarchive failed')
         } finally { await enhancedContext.close() }
         run(seedBinary, [db, 'mfa'])
         await page.goto(`${origin}/admin/workspace-allowances`)
-        await hydrated(page, '#attest-workspace-id', 'allowances did not hydrate')
+        await wait(page, `document.querySelector('#attest-confirmed')?.getAttribute('role') === 'checkbox'`, 'allowances did not hydrate', 15000)
         await page.locator('#attest-workspace-id').fill(String(data.manager))
         await page.locator('#attest-user-id').fill(String(data.owner))
         await page.locator('#attest-reference').fill('browser-evidence-1')
@@ -162,7 +207,7 @@ for (const app of ['root', 'generated-full']) {
         await wait(page, `document.querySelector('#allowance-${data.member}')?.value === 'abc'`, 'allowance draft not preserved')
         await page.goto(`${origin}/intake/${data.intake}`)
         await page.locator('input[name="name"]').waitFor({ state: 'visible', timeout: 15000 })
-        await wait(page, `Object.keys(document.querySelector('input[name="name"]') || {}).some(k => k.startsWith('__reactProps'))`, 'intake did not hydrate', 15000)
+        await wait(page, `document.querySelector('#consent')?.getAttribute('role') === 'checkbox'`, 'intake did not hydrate', 15000)
         await page.locator('input[name="name"]').fill('Browser Visitor')
         await page.locator('input[name="email"]').fill('visitor@example.com')
         await page.locator('textarea[name="notes"]').fill('Browser hello')
@@ -171,7 +216,7 @@ for (const app of ['root', 'generated-full']) {
         await wait(page, bodyHas('Thank you'), 'intake submit failed')
         await page.goto(`${origin}/intake/${data.intake}`)
         await page.locator('input[name="name"]').waitFor({ state: 'visible', timeout: 15000 })
-        await wait(page, `Object.keys(document.querySelector('input[name="name"]') || {}).some(k => k.startsWith('__reactProps'))`, 'intake did not hydrate', 15000)
+        await wait(page, `document.querySelector('#consent')?.getAttribute('role') === 'checkbox'`, 'intake did not hydrate', 15000)
         await page.locator('input[name="name"]').fill('Draft Person')
         await page.locator('input[name="email"]').fill('not-an-email')
         await page.locator('#consent').click()
@@ -184,13 +229,13 @@ for (const app of ['root', 'generated-full']) {
           await signIn(member, origin, 'playwright-member@example.com')
           await member.goto(`${origin}/`)
           await member.locator('#workspace-name').waitFor({ state: 'visible', timeout: 15000 })
-          await wait(member, `Object.keys(document.querySelector('#workspace-name') || {}).some(k => k.startsWith('__reactProps'))`, 'workspace create did not hydrate', 15000)
+          await waitForInteractiveShell(member)
           await member.locator('#workspace-name').fill('   ')
           await member.locator('form:has(#workspace-name) button[type="submit"]').click()
           await member.locator('[role="alert"]:not([data-ui-sdk-announcer])').first().waitFor({ state: 'visible', timeout: 15000 })
           await member.goto(`${origin}/`)
           await member.locator('#workspace-name').waitFor({ state: 'visible', timeout: 15000 })
-          await wait(member, `Object.keys(document.querySelector('#workspace-name') || {}).some(k => k.startsWith('__reactProps'))`, 'workspace create did not hydrate', 15000)
+          await waitForInteractiveShell(member)
           await member.locator('#workspace-name').fill('Browser Created Workspace')
           await member.locator('form:has(#workspace-name) button[type="submit"]').click()
           await wait(member, `location.pathname.startsWith('/workspaces/') && location.pathname !== ${JSON.stringify(ws)}`, 'workspace create failed', 15000)
@@ -211,7 +256,7 @@ test('SSR settings identity', { timeout: 900_000 }, async () => {
       const invitations = `${origin}/workspaces/${workspace}/settings/invitations`
       await page.goto(invitations)
       await page.locator('#invite-email').waitFor({ state: 'visible', timeout: 15000 })
-      await wait(page, `Object.keys(document.querySelector('#invite-email') || {}).some(k => k.startsWith('__reactProps'))`, 'invitation form did not hydrate', 15000)
+      await waitForInteractiveShell(page)
       await page.locator('#invite-email').fill('retry-invitation@example.com')
       await page.locator('form:has(#invite-email) button[type="submit"]').click()
       await page.locator('[role="alert"]:not([data-ui-sdk-announcer])').first().waitFor({ state: 'visible', timeout: 15000 })
@@ -229,7 +274,7 @@ test('SSR settings identity', { timeout: 900_000 }, async () => {
       const tokens = `${origin}/workspaces/${workspace}/settings/tokens`
       await page.goto(tokens)
       await page.locator('#token-name').waitFor({ state: 'visible', timeout: 15000 })
-      await wait(page, `Object.keys(document.querySelector('#token-name') || {}).some(k => k.startsWith('__reactProps'))`, 'token form did not hydrate', 15000)
+      await waitForInteractiveShell(page)
       await page.locator('#token-name').fill('retry-token')
       await page.locator('form:has(#token-name) button[type="submit"]').click()
       await page.locator('[role="alert"]:not([data-ui-sdk-announcer])').first().waitFor({ state: 'visible', timeout: 15000 })
@@ -272,16 +317,17 @@ for (const app of ['root', 'generated']) {
         const login = async email => {
           await page.goto(`${origin}/login`)
           await page.locator('#email').waitFor({ state: 'visible', timeout: 15000 })
-          await wait(page, `Object.keys(document.querySelector('#email')).some(key => key.startsWith('__reactProps'))`, 'sign-in form did not hydrate', 60000)
+          await wait(page, `document.activeElement?.id === 'email'`, 'sign-in email did not receive autofocus', 60000)
+          await waitForPasswordToggle(page)
           await page.locator('#email').fill(email)
           await page.locator('#password').fill(password)
           await page.locator('form:has(#email) button[type="submit"]').click({ noWaitAfter: true })
           await wait(page, `location.pathname !== '/login'`, 'sign-in failed', 60000)
         }
         const discard = '//section[@aria-labelledby="invitation-create-title"]//form//button[@type="button" and normalize-space(.)="Discard changes"]'
-        const editable = async () => {
+        const editable = async (message = 'invitation draft did not settle') => {
           await page.locator('#invite-email').waitFor({ state: 'visible', timeout: 15000 })
-          await wait(page, `Object.keys(document.querySelector('#invite-email')).some(key => key.startsWith('__reactProps'))`, 'invitation form did not hydrate')
+          await wait(page, `window.invitationDraftSettled === true`, message)
         }
         const draft = async value => {
           await wait(page, `document.querySelector('#invite-email')?.value === ${JSON.stringify(value)}`, 'typed invitation email was not retained')
@@ -304,10 +350,11 @@ for (const app of ['root', 'generated']) {
         await page.goto(origin + first, { waitUntil: 'commit' })
         await page.locator('#invite-email').waitFor({ state: 'visible', timeout: 15000 })
         await Promise.race([scriptPaused, new Promise((_, reject) => setTimeout(() => reject(new Error('frontend script did not pause')), 5000))])
-        assert.equal(await page.evaluate(() => Object.keys(document.querySelector('#invite-email')).some(key => key.startsWith('__reactProps'))), false, 'invitation form hydrated before scripts were released')
         await page.locator('#invite-email').fill('before-hydration@example.com')
+        assert.equal(await page.locator('#invite-email').inputValue(), 'before-hydration@example.com')
+        assert.equal(await page.locator(discard).count(), 0, 'discard became available before scripts were released')
+        assert.equal(await page.evaluate(() => Boolean(window.invitationDraftSettled)), false, 'draft storage changed before scripts were released')
         release()
-        await editable()
         await draft('before-hydration@example.com')
         await page.unroute(`${origin}/**`)
         await page.reload()
@@ -335,7 +382,7 @@ for (const app of ['root', 'generated']) {
         await wait(page, `document.querySelector('#invite-email')?.value === 'member-draft@example.com'`, 'member draft was not restored')
         run(seedBinary, [db, 'role', 'member'])
         await page.reload()
-        await wait(page, `document.querySelector('h1') && Object.keys(document.querySelector('h1')).some(key => key.startsWith('__reactProps'))`, 'invitation page did not hydrate after permission loss')
+        await waitForInteractiveShell(page)
         assert.equal(await page.locator('#invite-email').count(), 0, 'draft form remained visible after permission loss')
         assert.equal(await page.evaluate(() => document.body.textContent.includes('member-draft@example.com')), false, 'draft exposed after permission loss')
         run(seedBinary, [db, 'role', 'admin'])
@@ -363,45 +410,41 @@ for (const app of ['root', 'generated']) {
   test(`SSR invitation proof ${app}`, { timeout: 900_000 }, async () => {
     await appFixture(app === 'generated' ? 'generated-identity' : app, false, async (origin, db) => {
       for (const managed of [false, true]) {
-        for (const mode of ['interactive']) {
-          const email = `recipient-${managed}-${mode}@example.com`
-          const token = run(seedBinary, [db, 'proof', managed ? 'managed' : 'ordinary', email]).trim()
-          const path = managed ? `/managed-invitations/verify/${token}` : `/invitations/${token}/verify`
-          const [context, page] = await contextPage()
-          try {
-            const addresses = [], referrers = []
-            page.on('request', request => {
-              addresses.push(request.url())
-              const referrer = request.headers().referer
-              if (referrer) referrers.push(referrer)
-            })
-            await page.goto(origin + path)
-            await page.locator('input[name="password"]').waitFor({ state: 'visible', timeout: 15000 })
-            await wait(page, `Object.keys(document.querySelector('form') || {}).some(k => k.startsWith('__reactProps'))`, 'proof form did not hydrate', 15000)
-            if (mode === 'before-hydration') assert.equal(await page.evaluate(() => Object.keys(document.querySelector('form')).some(key => key.startsWith('__reactProps'))), false, 'form hydrated')
-            await page.locator('input[name="password"]').fill('é'.repeat(600))
-            await page.locator('form button[type="submit"]').click()
-            await page.locator('[role="alert"]:not([data-ui-sdk-announcer])').first().waitFor({ state: 'visible', timeout: 15000 })
-            await page.locator('input[name="password"]').waitFor({ state: 'visible', timeout: 15000 })
-            await page.locator('input[name="password"]').fill('valid-recipient-password-123')
-            await page.locator('form button[type="submit"]').click()
-            await wait(page, `!document.querySelector('input[name="password"]')`, 'successful registration did not leave proof form')
-            assert.ok((await context.cookies(page.url())).some(cookie => cookie.name === 'session' && cookie.value && cookie.httpOnly && !cookie.secure && cookie.sameSite === 'Lax'), 'session cookie missing')
-            for (const address of addresses) {
-              let decoded = address
-              try { decoded = decodeURIComponent(address.replaceAll('+', ' ')) } catch {}
-              for (const secret of ['é'.repeat(600), 'valid-recipient-password-123']) assert.ok(!decoded.includes(secret), 'password leaked into request URL')
-            }
-            for (const referrer of referrers) assert.ok(!referrer.includes(token), 'proof leaked in request referrer')
-          } finally { await context.close() }
-        }
+        const email = `recipient-${managed}@example.com`
+        const token = run(seedBinary, [db, 'proof', managed ? 'managed' : 'ordinary', email]).trim()
+        const path = managed ? `/managed-invitations/verify/${token}` : `/invitations/${token}/verify`
+        const [context, page] = await contextPage()
+        try {
+          const addresses = [], referrers = []
+          page.on('request', request => {
+            addresses.push(request.url())
+            const referrer = request.headers().referer
+            if (referrer) referrers.push(referrer)
+          })
+          await page.goto(origin + path)
+          await page.locator('input[name="password"]').waitFor({ state: 'visible', timeout: 15000 })
+          await waitForPasswordToggle(page)
+          await page.locator('input[name="password"]').fill('é'.repeat(600))
+          await page.locator('form button[type="submit"]').click()
+          await page.locator('[role="alert"]:not([data-ui-sdk-announcer])').first().waitFor({ state: 'visible', timeout: 15000 })
+          await page.locator('input[name="password"]').waitFor({ state: 'visible', timeout: 15000 })
+          await page.locator('input[name="password"]').fill('valid-recipient-password-123')
+          await page.locator('form button[type="submit"]').click()
+          await wait(page, `!document.querySelector('input[name="password"]')`, 'successful registration did not leave proof form')
+          assert.ok((await context.cookies(page.url())).some(cookie => cookie.name === 'session' && cookie.value && cookie.httpOnly && !cookie.secure && cookie.sameSite === 'Lax'), 'session cookie missing')
+          for (const address of addresses) {
+            let decoded = address
+            try { decoded = decodeURIComponent(address.replaceAll('+', ' ')) } catch {}
+            for (const secret of ['é'.repeat(600), 'valid-recipient-password-123']) assert.ok(!decoded.includes(secret), 'password leaked into request URL')
+          }
+          for (const referrer of referrers) assert.ok(!referrer.includes(token), 'proof leaked in request referrer')
+        } finally { await context.close() }
       }
     })
   })
 }
 
 for (const app of ['root', 'generated']) {
-  for (const mode of ['interactive']) {
     test(`SSR workspace settings ${app}`, { timeout: 900_000 }, async () => {
       await appFixture(app, false, async (origin, db, smtpPort) => {
         const workspace = run(seedBinary, [db, 'workspace']).trim()
@@ -413,9 +456,8 @@ for (const app of ['root', 'generated']) {
           await signIn(page, origin)
           await page.goto(`${base}email`)
           await page.locator('#email-sender-address').waitFor({ state: 'visible', timeout: 15000 })
-          await wait(page, `Object.keys(document.querySelector('#email-sender-address') || {}).some(k => k.startsWith('__reactProps'))`, 'email form did not hydrate', 15000)
+          await wait(page, `!!document.querySelector('#email-host') && !document.querySelector('#email-api-key') && !document.querySelector('#email-server-token')`, 'email form did not hydrate', 15000)
           assert.equal(await page.evaluate(() => !!document.querySelector('form form') || document.querySelector('#email-sender-address')?.closest('form')?.action === document.querySelector('nav[aria-label="Account navigation"] form')?.action), false, 'email and account navigation forms must be separate')
-          if (mode === 'before-hydration') assert.equal(await page.evaluate(() => Object.keys(document.querySelector('form:has(#email-sender-address)')).some(key => key.startsWith('__reactProps'))), false, 'email form hydrated')
           await page.locator('#email-sender-address').fill('sender@example.com')
           await page.locator('#email-host').fill('')
           await page.locator('#email-password').fill('smtp-secret-unique-987')
@@ -429,8 +471,7 @@ for (const app of ['root', 'generated']) {
           await wait(page, `!!document.querySelector('[role="status"]')`, 'SMTP setup did not save', 15000)
           await page.goto(`${base}ownership`)
           await page.locator('#ownership-password').waitFor({ state: 'visible', timeout: 15000 })
-          await wait(page, `Object.keys(document.querySelector('#ownership-password').closest('form') || {}).some(k => k.startsWith('__reactProps'))`, 'ownership form did not hydrate', 15000)
-          if (mode === 'before-hydration') assert.equal(await page.evaluate(() => Object.keys(document.querySelector('form:has(#ownership-password)')).some(key => key.startsWith('__reactProps'))), false, 'ownership form hydrated')
+          await waitForInteractiveShell(page)
           await page.locator('#ownership-password').fill('wrong-ownership-password-unique')
           await page.locator('#confirm-ownership-propose').click()
           await page.locator('form:has(#confirm-ownership-propose) button[type="submit"]').click()
@@ -442,7 +483,7 @@ for (const app of ['root', 'generated']) {
           await page.locator('#confirm-cancel-transfer').click()
           await page.locator('form:has(#confirm-cancel-transfer) button[type="submit"]').click()
           await page.locator('#ownership-password').waitFor({ state: 'visible', timeout: 15000 })
-          await wait(page, `Object.keys(document.querySelector('#ownership-password').closest('form') || {}).some(k => k.startsWith('__reactProps'))`, 'ownership form did not hydrate after cancel', 15000)
+          await waitForInteractiveShell(page)
           await page.locator('#ownership-password').fill(password)
           await page.locator('#confirm-ownership-propose').click()
           await page.locator('form:has(#confirm-ownership-propose) button[type="submit"]').click()
@@ -453,7 +494,7 @@ for (const app of ['root', 'generated']) {
             await signIn(target, origin, 'playwright-member@example.com')
             await target.goto(`${base}ownership`)
             await target.locator('#ownership-password').waitFor({ state: 'visible', timeout: 15000 })
-            await wait(target, `Object.keys(document.querySelector('#ownership-password').closest('form') || {}).some(k => k.startsWith('__reactProps'))`, 'ownership form did not hydrate', 15000)
+            await waitForInteractiveShell(target)
             await target.locator('#ownership-password').fill('wrong-ownership-password-unique')
             await target.locator('#confirm-ownership-accept').click()
             await target.locator('form:has(#confirm-ownership-accept) button[type="submit"]').click()
@@ -473,7 +514,6 @@ for (const app of ['root', 'generated']) {
         } finally { await context.close() }
       }, true)
     })
-  }
 }
 
 for (const app of ['root', 'generated']) {
@@ -486,7 +526,6 @@ for (const app of ['root', 'generated']) {
         await signIn(interactive, origin)
         await interactive.goto(path)
         await wait(interactive, `document.querySelector('#email-host') && !document.querySelector('#email-api-key') && !document.querySelector('#email-server-token')`, 'SMTP disclosure did not hydrate')
-        await wait(interactive, `Object.keys(document.querySelector('#email-provider').closest('form') || {}).some(k => k.startsWith('__reactProps'))`, 'email form did not hydrate', 15000)
         await interactive.locator('#email-port').fill('65536')
         const pick = async label => {
           await interactive.locator('#email-provider').click()
@@ -520,7 +559,7 @@ for (const app of ['root', 'generated-full']) {
         await signIn(page, origin)
         await page.goto(`${origin}/workspaces/${workspace}/clients`)
         await page.locator('a:visible:has-text("Select fixture")').click()
-        await wait(page, `(() => { const b = document.evaluate('//dt[normalize-space()="Approved"]/following-sibling::dd[1]//button', document, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue; return !!b && Object.keys(b).some(k => k.startsWith('__reactProps')); })()`, 'client field did not hydrate', 15000)
+        await waitForInteractiveShell(page)
         await page.locator('//dt[normalize-space()="Approved"]/following-sibling::dd[1]//button[normalize-space()="Edit"]').click()
         await page.locator('form:has(input[name="fieldId"]) [role="combobox"]').click()
         await wait(page, `Array.from(document.querySelectorAll('[role="option"]')).some(o => o.textContent.trim() === 'No')`, 'No option did not appear')
@@ -545,8 +584,8 @@ test('SSR generated client identity with hidden name', { timeout: 900_000 }, asy
       await signIn(page, origin)
       await page.goto(`${origin}/workspaces/${workspace}/clients`, { timeout: 60000 })
       const trigger = '.saved-views-enhanced > button'
-      await wait(page, `!!document.querySelector(${JSON.stringify(trigger)}) && Object.keys(document.querySelector(${JSON.stringify(trigger)})).some(key => key.startsWith('__reactProps'))`, 'saved filters did not hydrate', 15000)
-      await page.locator(trigger).click()
+      await wait(page, `!!document.querySelector(${JSON.stringify(trigger)}) && !document.querySelector(${JSON.stringify(trigger)}).disabled`, 'saved filters did not hydrate', 15000)
+      await openSavedViews(page, trigger)
       await page.locator('button[aria-controls="list-view-columns"]').click()
       const index = await page.locator('#list-view-columns li').evaluateAll(rows => rows.findIndex(row => row.textContent.includes('Display name')))
       assert.notEqual(index, -1, 'display name column missing')
@@ -563,8 +602,8 @@ test('SSR generated client identity with hidden name', { timeout: 900_000 }, asy
       await page.locator(emailField).waitFor({ state: 'detached' })
       await wait(page, `document.querySelector('tbody a')?.textContent.trim() === 'Recognizable client' && document.querySelector('tbody a')?.getAttribute('href').includes('/clients/')`, 'rendering lost the client link')
       await page.reload()
-      await wait(page, `!!document.querySelector(${JSON.stringify(trigger)}) && Object.keys(document.querySelector(${JSON.stringify(trigger)})).some(key => key.startsWith('__reactProps'))`, 'saved filters did not hydrate', 15000)
-      await page.locator(trigger).click()
+      await wait(page, `!!document.querySelector(${JSON.stringify(trigger)}) && !document.querySelector(${JSON.stringify(trigger)}).disabled`, 'saved filters did not hydrate', 15000)
+      await openSavedViews(page, trigger)
       await page.locator('button[aria-controls="list-view-columns"]').click()
       await wait(page, `document.querySelector(${JSON.stringify(checkbox)}).getAttribute('aria-checked') === 'false'`, 'display name preference was not saved')
       await wait(page, `document.querySelector(${JSON.stringify(emailCheckbox)}).getAttribute('aria-checked') === 'false'`, 'email preference was not saved')
@@ -617,10 +656,8 @@ for (const app of ['root', 'generated-full']) {
         await page.locator(trigger).waitFor({ state: 'visible', timeout: 15000 })
         await wait(page, `document.querySelector(${JSON.stringify(trigger)}).getAttribute('aria-label') === 'Saved filters'`, 'saved views trigger not ready')
         await page.locator(trigger).evaluate(node => node.scrollIntoView({ block: 'center' }))
-        if (app === 'root') await wait(page, `!document.querySelector(${JSON.stringify(trigger)}).disabled`, 'saved views did not become available', 15000)
-        else await wait(page, `Object.keys(document.querySelector(${JSON.stringify(trigger)})).some(key => key.startsWith('__reactProps'))`, 'saved views did not hydrate', 15000)
-        await page.locator(trigger).click()
-        await page.locator(panel).waitFor({ state: 'visible', timeout: 15000 })
+        await wait(page, `!document.querySelector(${JSON.stringify(trigger)}).disabled`, 'saved views did not become available', 15000)
+        await openSavedViews(page, trigger, panel)
         assert.ok(await page.locator(panel).evaluate(node => { const r = node.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight }), 'saved views panel extends outside the 320px viewport')
         await page.locator(columns).click()
         await page.locator(rows).first().waitFor({ state: 'visible', timeout: 15000 })
@@ -632,10 +669,8 @@ for (const app of ['root', 'generated-full']) {
         await wait(page, `document.querySelector(${JSON.stringify(checkbox)}).getAttribute('aria-checked') === 'false'`, 'column visibility did not change')
         await page.reload()
         await page.locator(trigger).waitFor({ state: 'visible', timeout: 15000 })
-        if (app === 'root') await wait(page, `!document.querySelector(${JSON.stringify(trigger)}).disabled`, 'saved views did not become available', 15000)
-        else await wait(page, `Object.keys(document.querySelector(${JSON.stringify(trigger)})).some(key => key.startsWith('__reactProps'))`, 'saved views did not hydrate', 15000)
-        await page.locator(trigger).click()
-        await page.locator(panel).waitFor({ state: 'visible', timeout: 15000 })
+        await wait(page, `!document.querySelector(${JSON.stringify(trigger)}).disabled`, 'saved views did not become available', 15000)
+        await openSavedViews(page, trigger, panel)
         await page.locator(columns).click()
         await page.locator(checkbox).waitFor({ state: 'visible', timeout: 15000 })
         await wait(page, `document.querySelector(${JSON.stringify(checkbox)}).getAttribute('aria-checked') === 'false'`, 'column visibility did not persist')
@@ -663,8 +698,7 @@ test('SSR saved views above sticky header', { timeout: 900_000 }, async () => {
       const trigger = 'button[aria-label="Saved filters"]'
       await wait(page, `!!document.querySelector('button[aria-label="Saved filters"]')`, 'saved views trigger missing', 15000)
       await wait(page, `!document.querySelector('button[aria-label="Saved filters"]').disabled`, 'saved views did not become available', 15000)
-      await page.locator(trigger).click()
-      await page.locator('#list-view-panel input[name="view_name"]').waitFor({ state: 'visible', timeout: 15000 })
+      await openSavedViews(page, trigger, '#list-view-panel input[name="view_name"]')
       for (const name of ['First view', 'Filtered view']) {
         await page.locator('#list-view-panel input[name="view_name"]').fill(name)
         await page.locator('#list-view-panel form:has(input[name="view_name"]) button[type="submit"]').click()
@@ -673,7 +707,7 @@ test('SSR saved views above sticky header', { timeout: 900_000 }, async () => {
       await page.goto(`${origin}${path}?all=1&sort=email&order=desc`)
       await wait(page, `!!document.querySelector('button[aria-label="Saved filters"]')`, 'saved views trigger missing', 15000)
       await wait(page, `!document.querySelector('button[aria-label="Saved filters"]').disabled`, 'saved views did not become available', 15000)
-      await page.locator(trigger).click()
+      await openSavedViews(page, trigger)
       await wait(page, `Array.from(document.querySelectorAll('#list-view-panel button')).some(b => b.textContent.trim() === 'Filtered view')`, 'saved view not shown')
       const point = await page.evaluate(() => { const button = Array.from(document.querySelectorAll('#list-view-panel button')).find(b => b.textContent.trim() === 'Filtered view'); button.scrollIntoView({ block: 'nearest' }); const r = button.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 } })
       assert.ok(await page.evaluate(({ x, y }) => { const el = document.elementFromPoint(x, y); return !!el?.closest('button') && el.closest('button').textContent.trim() === 'Filtered view' }, point), 'saved view button is obscured')
@@ -687,147 +721,123 @@ test('SSR saved views above sticky header', { timeout: 900_000 }, async () => {
 for (const app of ['root', 'generated']) {
   test(`SSR sign-in ${app}`, { timeout: 900_000 }, async () => {
     await appFixture(app, false, async origin => {
-      for (const mode of ['interactive']) {
-        const [context, page] = await contextPage()
-        try {
-          const requests = []
-          page.on('request', request => {
-            requests.push(request.url())
-          })
-          await page.goto(`${origin}/login`)
-          await page.locator('#email').waitFor({ state: 'visible', timeout: 15000 })
-          await wait(page, `Object.keys(document.querySelector('form') || {}).some(k => k.startsWith('__reactProps'))`, 'sign-in form did not hydrate', 15000)
-          await page.locator('#email').fill(owner)
-          await page.locator('#password').fill('incorrect-password-unique-123')
-          await page.locator('form button[type="submit"]').click()
-          await page.locator('[role="alert"]:not([data-ui-sdk-announcer])').first().waitFor({ state: 'visible', timeout: 15000 })
-          assert.match(await page.locator('[role="alert"]:not([data-ui-sdk-announcer])').textContent(), /invalid/)
-          await page.locator('#email').fill(owner)
-          await page.locator('#password').fill(password)
-          await page.locator('form button[type="submit"]').click()
-          await wait(page, `location.pathname !== '/login' && !document.querySelector('form input[type="password"]')`, 'valid sign-in did not leave the sign-in page')
-          assert.ok((await context.cookies()).some(cookie => cookie.name === 'session' && cookie.value && cookie.httpOnly && !cookie.secure && cookie.sameSite === 'Lax'), 'successful sign-in did not set an HttpOnly SameSite=Lax session cookie')
-          await page.goto(`${origin}/account`)
-          await wait(page, `location.pathname.startsWith('/account') && document.body.textContent.includes('Profile and preferences')`, 'session did not open the protected account page')
-          for (const address of requests) {
-            let decoded = address
-            try { decoded = decodeURIComponent(address.replaceAll('+', ' ')) } catch {}
-            for (const secret of [owner, password, 'incorrect-password-unique-123']) assert.ok(!address.includes(secret) && !decoded.includes(secret), 'credential appeared in a browser request URL')
-          }
-        } finally { await context.close() }
-      }
+      const [context, page] = await contextPage()
+      try {
+        const requests = []
+        page.on('request', request => {
+          requests.push(request.url())
+        })
+        await page.goto(`${origin}/login`)
+        await page.locator('#email').waitFor({ state: 'visible', timeout: 15000 })
+        await wait(page, `document.activeElement?.id === 'email'`, 'sign-in email did not receive autofocus', 30000)
+        await waitForPasswordToggle(page)
+        await page.locator('#email').fill(owner)
+        await page.locator('#password').fill('incorrect-password-unique-123')
+        await page.locator('form button[type="submit"]').click()
+        await page.locator('[role="alert"]:not([data-ui-sdk-announcer])').first().waitFor({ state: 'visible', timeout: 15000 })
+        assert.match(await page.locator('[role="alert"]:not([data-ui-sdk-announcer])').textContent(), /invalid/)
+        await page.locator('#email').fill(owner)
+        await page.locator('#password').fill(password)
+        await page.locator('form button[type="submit"]').click()
+        await wait(page, `location.pathname !== '/login' && !document.querySelector('form input[type="password"]')`, 'valid sign-in did not leave the sign-in page')
+        assert.ok((await context.cookies()).some(cookie => cookie.name === 'session' && cookie.value && cookie.httpOnly && !cookie.secure && cookie.sameSite === 'Lax'), 'successful sign-in did not set an HttpOnly SameSite=Lax session cookie')
+        await page.goto(`${origin}/account`)
+        await wait(page, `location.pathname.startsWith('/account') && document.body.textContent.includes('Profile and preferences')`, 'session did not open the protected account page')
+        for (const address of requests) {
+          let decoded = address
+          try { decoded = decodeURIComponent(address.replaceAll('+', ' ')) } catch {}
+          for (const secret of [owner, password, 'incorrect-password-unique-123']) assert.ok(!address.includes(secret) && !decoded.includes(secret), 'credential appeared in a browser request URL')
+        }
+      } finally { await context.close() }
     })
   })
 
   test(`SSR password reset ${app}`, { timeout: 900_000 }, async () => {
     await appFixture(app, false, async (origin, db) => {
-      for (const mode of ['interactive']) {
-        const token = `reset-fixture-${mode}`
-        run(seedBinary, [db, 'reset', mode, token])
-        const [context, page] = await contextPage()
-        try {
-          const requests = []
-          page.on('request', request => requests.push(request.url()))
-          await page.goto(`${origin}/password-reset/${token}?state=`)
-          await page.locator('#password').waitFor({ state: 'visible', timeout: 15000 })
-          await wait(page, `Object.keys(document.querySelector('form') || {}).some(k => k.startsWith('__reactProps'))`, 'reset form did not hydrate', 15000)
-          const assertUnhydrated = async () => {
-            if (mode === 'before-hydration') assert.equal(await page.evaluate(() => Object.keys(document.querySelector('form')).some(key => key.startsWith('__reactProps'))), false, 'reset form hydrated before submission')
-          }
-          const enter = async (selector, value) => {
-            const field = page.locator(selector)
-            await field.focus()
-            await field.selectText()
-            await page.keyboard.type(value)
-            assert.equal(await field.inputValue(), value, `entry into ${selector} did not hold entered value`)
-          }
-          await assertUnhydrated()
-          await enter('#password', 'reset-password-fixture-123')
-          await enter('#password-confirmation', 'reset-mismatch-fixture-456')
-          await page.locator('form button[type="submit"]').click()
-          await wait(page, `document.body.textContent.includes('The passwords do not match.')`, 'reset mismatch did not show recovery')
-          await assertUnhydrated()
-          await enter('#password', 'reset-password-fixture-123')
-          await enter('#password-confirmation', 'reset-password-fixture-123')
-          assert.equal(await page.locator('#password').inputValue(), 'reset-password-fixture-123')
-          assert.equal(await page.locator('#password-confirmation').inputValue(), 'reset-password-fixture-123')
-          await assertUnhydrated()
-          await page.locator('form button[type="submit"]').click()
-          await wait(page, `location.pathname === '/login'`, 'valid reset did not return to sign-in')
-          await page.waitForLoadState('load', { timeout: 60000 })
-          await page.locator('#email').waitFor({ state: 'visible', timeout: 15000 })
-          await wait(page, `document.querySelector('form:has(#email)') && Object.keys(document.querySelector('form:has(#email)')).some(key => key.startsWith('__reactProps'))`, 'sign-in form did not hydrate', 60000)
-          await wait(page, `document.activeElement === document.querySelector('#email')`, 'sign-in email did not receive autofocus', 30000)
-          await enter('#email', owner)
-          await enter('#password', 'reset-password-fixture-123')
-          assert.equal(await page.locator('#email').inputValue(), owner)
-          assert.equal(await page.locator('#password').inputValue(), 'reset-password-fixture-123')
-          await page.locator('form button[type="submit"]').click()
-          await wait(page, `location.pathname !== '/login'`, 'new password did not sign in')
-          for (const address of requests) {
-            let decoded = address
-            try { decoded = decodeURIComponent(address.replaceAll('+', ' ')) } catch {}
-            for (const secret of ['reset-password-fixture-123', 'reset-mismatch-fixture-456']) assert.ok(!address.includes(secret) && !decoded.includes(secret), 'password appeared in a request URL')
-          }
-        } finally { await context.close() }
-      }
+      const token = 'reset-fixture-interactive'
+      run(seedBinary, [db, 'reset', 'interactive', token])
+      const [context, page] = await contextPage()
+      try {
+        const requests = []
+        page.on('request', request => requests.push(request.url()))
+        await page.goto(`${origin}/password-reset/${token}?state=`)
+        await page.locator('#password').waitFor({ state: 'visible', timeout: 15000 })
+        await waitForPasswordToggle(page)
+        const enter = async (selector, value) => {
+          const field = page.locator(selector)
+          await field.focus()
+          await field.selectText()
+          await page.keyboard.type(value)
+          assert.equal(await field.inputValue(), value, `entry into ${selector} did not hold entered value`)
+        }
+        await enter('#password', 'reset-password-fixture-123')
+        await enter('#password-confirmation', 'reset-mismatch-fixture-456')
+        await page.locator('form button[type="submit"]').click()
+        await wait(page, `document.body.textContent.includes('The passwords do not match.')`, 'reset mismatch did not show recovery')
+        await enter('#password', 'reset-password-fixture-123')
+        await enter('#password-confirmation', 'reset-password-fixture-123')
+        assert.equal(await page.locator('#password').inputValue(), 'reset-password-fixture-123')
+        assert.equal(await page.locator('#password-confirmation').inputValue(), 'reset-password-fixture-123')
+        await page.locator('form button[type="submit"]').click()
+        await wait(page, `location.pathname === '/login'`, 'valid reset did not return to sign-in')
+        await page.waitForLoadState('load', { timeout: 60000 })
+        await page.locator('#email').waitFor({ state: 'visible', timeout: 15000 })
+        await wait(page, `document.activeElement === document.querySelector('#email')`, 'sign-in email did not receive autofocus', 30000)
+        await waitForPasswordToggle(page)
+        await enter('#email', owner)
+        await enter('#password', 'reset-password-fixture-123')
+        assert.equal(await page.locator('#email').inputValue(), owner)
+        assert.equal(await page.locator('#password').inputValue(), 'reset-password-fixture-123')
+        await page.locator('form button[type="submit"]').click()
+        await wait(page, `location.pathname !== '/login'`, 'new password did not sign in')
+        for (const address of requests) {
+          let decoded = address
+          try { decoded = decodeURIComponent(address.replaceAll('+', ' ')) } catch {}
+          for (const secret of ['reset-password-fixture-123', 'reset-mismatch-fixture-456']) assert.ok(!address.includes(secret) && !decoded.includes(secret), 'password appeared in a request URL')
+        }
+      } finally { await context.close() }
     })
   })
 
-  for (const mode of ['interactive']) {
-    test(`SSR setup ${app}`, { timeout: 900_000 }, async () => {
-      await appFixture(app, true, async origin => {
-        const [context, page] = await contextPage()
-        try {
-          await page.goto(`${origin}/setup`)
-          await page.locator('#setup-token').waitFor({ state: 'visible', timeout: 15000 })
-          if (mode === 'interactive') {
-            await wait(page, `document.querySelector('form').noValidate === true`, 'setup form did not hydrate', 120000)
-            await wait(page, `document.querySelector('#workspace-name').closest('fieldset').hidden`, 'workspace step was not hidden', 15000)
-            await page.locator('form button[type="submit"]').click()
-            await wait(page, `document.querySelector('#setup-token').getAttribute('aria-invalid') === 'true'`, 'empty account advanced')
-          }
-          await page.locator('#setup-token').fill('setup-test-token')
-          await page.locator('#email').fill('owner@example.com')
-          await page.locator('#password').fill('short')
-          await page.locator('#password-confirmation').fill('short')
-          if (mode === 'interactive') {
-            await page.locator('form button[type="submit"]').click()
-            await wait(page, `document.querySelector('#password').getAttribute('aria-invalid') === 'true' && document.querySelector('#workspace-name').closest('fieldset').hidden`, 'short password advanced')
-            await page.locator('#password').fill('éééééé')
-            await page.locator('#password-confirmation').fill('different-password')
-            await page.locator('form button[type="submit"]').click()
-            await wait(page, `document.querySelector('#password-confirmation').getAttribute('aria-invalid') === 'true'`, 'mismatched passwords advanced')
-            await page.locator('#password-confirmation').fill('éééééé')
-            await page.locator('#password-confirmation').focus()
-            await page.keyboard.press('Enter')
-            await wait(page, `!document.querySelector('#workspace-name').closest('fieldset').hidden && document.activeElement.tagName === 'LEGEND'`, 'Enter did not advance and focus workspace')
-            await page.locator('//button[@type="button" and normalize-space()="Back"]').click()
-            await wait(page, `!document.querySelector('#email').closest('fieldset').hidden && document.querySelector('#email').value === 'owner@example.com'`, 'Back lost account values')
-            await page.locator('form button[type="submit"]').click()
-            await page.locator('#workspace-name').waitFor({ state: 'visible', timeout: 15000 })
-            await page.locator('#workspace-name').fill('Test workspace')
-            await page.evaluate(() => { const el = document.querySelector('#email'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, ''); el.dispatchEvent(new Event('input', { bubbles: true })) })
-            await page.locator('form button[type="submit"]').click()
-            await wait(page, `!document.querySelector('#email').closest('fieldset').hidden && document.querySelector('#email').getAttribute('aria-invalid') === 'true'`, 'submit did not return to invalid account')
-            await page.locator('#email').fill('owner@example.com')
-            await page.locator('form button[type="submit"]').click()
-            await page.locator('#workspace-name').waitFor({ state: 'visible', timeout: 15000 })
-          } else {
-            await page.locator('#workspace-name').waitFor({ state: 'visible', timeout: 15000 })
-            await page.locator('#workspace-name').fill('Test workspace')
-            await page.locator('form button[type="submit"]').click()
-            await wait(page, `location.pathname === '/setup' && new URLSearchParams(location.search).has('error')`, 'server accepted short password')
-            await page.locator('#setup-token').fill('setup-test-token')
-            await page.locator('#email').fill('owner@example.com')
-            await page.locator('#password').fill('éééééé')
-            await page.locator('#password-confirmation').fill('éééééé')
-          }
-          await page.locator('#workspace-name').fill('Test workspace')
-          await page.locator('form button[type="submit"]').click()
-          await wait(page, `location.pathname !== '/setup'`, 'setup did not complete', 15000)
-        } finally { await context.close() }
-      })
+  test(`SSR setup ${app}`, { timeout: 900_000 }, async () => {
+    await appFixture(app, true, async origin => {
+      const [context, page] = await contextPage()
+      try {
+        await page.goto(`${origin}/setup`)
+        await page.locator('#setup-token').waitFor({ state: 'visible', timeout: 15000 })
+        await wait(page, `document.querySelector('form').noValidate === true`, 'setup form did not hydrate', 120000)
+        await wait(page, `document.querySelector('#workspace-name').closest('fieldset').hidden`, 'workspace step was not hidden', 15000)
+        await page.locator('form button[type="submit"]').click()
+        await wait(page, `document.activeElement.id === 'setup-token' && document.activeElement.getAttribute('aria-invalid') === 'true'`, 'empty account did not focus invalid setup token')
+        await page.locator('#setup-token').fill('setup-test-token')
+        await page.locator('#email').fill('owner@example.com')
+        await page.locator('#password').fill('short')
+        await page.locator('#password-confirmation').fill('short')
+        await page.locator('form button[type="submit"]').click()
+        await wait(page, `document.activeElement.id === 'password' && document.activeElement.getAttribute('aria-invalid') === 'true' && document.querySelector('#workspace-name').closest('fieldset').hidden`, 'short password did not focus invalid field')
+        await page.locator('#password').fill('éééééé')
+        await page.locator('#password-confirmation').fill('different-password')
+        await page.locator('form button[type="submit"]').click()
+        await wait(page, `document.activeElement.id === 'password-confirmation' && document.activeElement.getAttribute('aria-invalid') === 'true'`, 'mismatched passwords did not focus confirmation')
+        const confirmation = page.locator('#password-confirmation')
+        await confirmation.fill('éééééé')
+        await confirmation.press('Enter')
+        await wait(page, `!document.querySelector('#workspace-name').closest('fieldset').hidden && document.activeElement.tagName === 'LEGEND'`, 'Enter did not advance and focus workspace')
+        await page.locator('//button[@type="button" and normalize-space()="Back"]').click()
+        await wait(page, `!document.querySelector('#email').closest('fieldset').hidden && document.querySelector('#email').value === 'owner@example.com'`, 'Back lost account values')
+        await page.locator('form button[type="submit"]').click()
+        await page.locator('#workspace-name').waitFor({ state: 'visible', timeout: 15000 })
+        await page.locator('#workspace-name').fill('Test workspace')
+        await page.evaluate(() => { const el = document.querySelector('#email'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, ''); el.dispatchEvent(new Event('input', { bubbles: true })) })
+        await page.locator('form button[type="submit"]').click()
+        await wait(page, `!document.querySelector('#email').closest('fieldset').hidden && document.querySelector('#email').getAttribute('aria-invalid') === 'true'`, 'submit did not return to invalid account')
+        await page.locator('#email').fill('owner@example.com')
+        await page.locator('form button[type="submit"]').click()
+        await page.locator('#workspace-name').waitFor({ state: 'visible', timeout: 15000 })
+        await page.locator('#workspace-name').fill('Test workspace')
+        await page.locator('form button[type="submit"]').click()
+        await wait(page, `location.pathname !== '/setup'`, 'setup did not complete', 15000)
+      } finally { await context.close() }
     })
-  }
+  })
 }

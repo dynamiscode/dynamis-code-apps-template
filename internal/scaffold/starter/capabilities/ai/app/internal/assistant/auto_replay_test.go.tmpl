@@ -1,0 +1,258 @@
+package assistant
+
+import (
+	"context"
+	"crypto/rand"
+	"database/sql"
+	"encoding/json"
+	"net/url"
+	"os"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	aimigrations "{{.Module}}/internal/appmodules/ai/migrations"
+	coremigrations "{{.Module}}/internal/appmodules/core/migrations"
+	"{{.Module}}/internal/identity"
+	"{{.Module}}/internal/platform/config"
+	"{{.Module}}/internal/platform/database"
+	"{{.Module}}/internal/platform/secretbox"
+	"{{.Module}}/internal/workspaceai"
+	"{{.Module}}/internal/workspacetools"
+)
+
+type replayTestDispatcher struct{ request DispatchRequest }
+
+func (d *replayTestDispatcher) Dispatch(_ context.Context, req DispatchRequest) error {
+	d.request = req
+	return nil
+}
+
+func (*replayTestDispatcher) Cancel(context.Context, identity.WorkspaceID, int64) error {
+	return nil
+}
+
+func TestAutoConcurrentBeginReportsUnknownWhileDispatching(t *testing.T) {
+	t.Run("SQLite", func(t *testing.T) {
+		cfg := config.Database{Driver: config.SQLite, SQLitePath: ":memory:", MaxOpenConns: 1, MaxIdleConns: 1}
+		testAutoConcurrentBeginReportsUnknownWhileDispatching(t, cfg)
+	})
+	t.Run("PostgreSQL", func(t *testing.T) {
+		baseURL := os.Getenv("POSTGRES_TEST_URL")
+		if baseURL == "" {
+			t.Skip("POSTGRES_TEST_URL is not set")
+		}
+		parsed, err := url.Parse(baseURL)
+		if err != nil {
+			t.Fatal("invalid POSTGRES_TEST_URL")
+		}
+		cfg := config.Database{Driver: config.Postgres, URL: baseURL, MaxOpenConns: 4, MaxIdleConns: 2}
+		admin := openReplayTestDB(t, cfg)
+		name := "test_" + strings.ToLower(rand.Text())
+		if _, err := admin.ExecContext(t.Context(), "CREATE DATABASE "+name); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			if _, err := admin.ExecContext(context.Background(), "DROP DATABASE "+name+" WITH (FORCE)"); err != nil {
+				t.Error(err)
+			}
+		})
+		parsed.Path = "/" + name
+		cfg.URL = parsed.String()
+		testAutoConcurrentBeginReportsUnknownWhileDispatching(t, cfg)
+	})
+}
+
+func openReplayTestDB(t *testing.T, cfg config.Database) *sql.DB {
+	t.Helper()
+	db, err := database.Open(t.Context(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	return db
+}
+
+func testAutoConcurrentBeginReportsUnknownWhileDispatching(t *testing.T, cfg config.Database) {
+	t.Helper()
+	db := openReplayTestDB(t, cfg)
+	if err := database.MigrateFrom(t.Context(), db, cfg.Driver, coremigrations.Migrations(), aimigrations.Migrations()); err != nil {
+		t.Fatal(err)
+	}
+	auth, err := identity.NewService(db, cfg.Driver)
+	if err != nil {
+		t.Fatal(err)
+	}
+	audit := identity.AuditContext{}
+	boot, err := auth.BootstrapFirstOwner(t.Context(), identity.BootstrapInput{
+		Email: "owner@example.com", Password: "long-enough-password", WorkspaceName: "Replay test",
+	}, audit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner, err := auth.Authorize(t.Context(), boot.UserID, boot.WorkspaceID, identity.WorkspaceRead)
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, err := auth.CreateSession(t.Context(), boot.UserID, "local", "", time.Hour, audit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keys := secretbox.New(map[int][]byte{config.GeneralKeyVersion: make([]byte, 32)}, config.GeneralKeyVersion)
+	settings := workspaceai.NewService(db, cfg.Driver, auth, keys, true)
+	saved, err := settings.Save(t.Context(), owner, boot.WorkspaceID, workspaceai.SaveInput{
+		Provider: workspaceai.ProviderOpenAI, Model: "gpt-approved",
+		Models: []workspaceai.ModelInput{
+			{
+				Model: "gpt-approved", MaxInputTokens: 1_000_000,
+				InputPriceMicrosPerMillion: 1000, OutputPriceMicrosPerMillion: 1000,
+			},
+		},
+		WorkspaceMonthlyBudgetCents: 5000, UserMonthlyBudgetCents: 1000, APIKey: "test-provider-key",
+		AutoMemberGrants: []int64{int64(boot.UserID)}, ConfirmAutoChange: true,
+	}, audit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := settings.Enable(t.Context(), owner, boot.WorkspaceID, saved.Revision, audit); err != nil {
+		t.Fatal(err)
+	}
+	dispatcher := &replayTestDispatcher{}
+	svc := NewService(db, cfg.Driver, auth, settings, WithDispatcher(dispatcher))
+
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	var workers sync.WaitGroup
+	defer func() {
+		cancel()
+		workers.Wait()
+	}()
+	type gate struct{ entered, release chan struct{} }
+	newGate := func() gate { return gate{make(chan struct{}), make(chan struct{})} }
+	first, duplicate, running := newGate(), newGate(), newGate()
+	wait := func(g gate, phase string) {
+		t.Helper()
+		select {
+		case <-g.entered:
+		case <-ctx.Done():
+			t.Fatalf("waiting for %s: %v", phase, ctx.Err())
+		}
+	}
+	pause := func(g gate) error {
+		close(g.entered)
+		select {
+		case <-g.release:
+			return nil
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+
+	var proposals, executions atomic.Int32
+	tool := workspacetools.Tool{
+		Name: "records_update_v1", Title: "Update record", Description: "Update one record.",
+		Permission: identity.WorkspaceRead, Risk: workspacetools.RiskWrite, Classification: workspacetools.OrdinaryAction(),
+		Schema: workspacetools.ObjectSchema(map[string]any{"value": map[string]any{"type": "string"}}, "value"),
+		Propose: func(context.Context, identity.Principal, identity.WorkspaceID, json.RawMessage) (workspacetools.Proposal, error) {
+			// Each begin proposes once before recording intent and again before claiming execution.
+			var err error
+			switch proposals.Add(1) {
+			case 2:
+				err = pause(first)
+			case 4:
+				err = pause(duplicate)
+			}
+			return workspacetools.Proposal{
+				TargetType: "record", TargetKey: 7, TargetSummary: "Record r1", Consequences: "Update record r1.",
+				PreconditionHash: "version:1", PreconditionSummary: "Record version 1.",
+			}, err
+		},
+		Execute: func(_ context.Context, _ identity.Principal, _ identity.WorkspaceID, args json.RawMessage) (workspacetools.Result, error) {
+			if executions.Add(1) == 1 {
+				if err := pause(running); err != nil {
+					return workspacetools.Result{}, err
+				}
+			}
+			var input map[string]string
+			if err := json.Unmarshal(args, &input); err != nil {
+				return workspacetools.Result{}, err
+			}
+			return workspacetools.Result{
+				Output: map[string]any{"recordId": "r1", "value": input["value"]}, Summary: "Updated record r1.",
+				TargetType: "record", TargetKey: 7,
+			}, nil
+		},
+	}
+	svc.RegisterTools(tool)
+	if _, err := svc.SendMessage(ctx, owner, session.Session, boot.WorkspaceID, 0, SendInput{
+		Content: "Update", ClientRequestID: "auto-dispatch-race", Mode: ModeAuto,
+	}, audit); err != nil {
+		t.Fatal(err)
+	}
+	dispatched := dispatcher.request
+	req := DelegationRequest{
+		Secret: dispatched.DelegationSecret, WorkspaceID: dispatched.WorkspaceID,
+		ConversationID: dispatched.ConversationID, RunID: dispatched.RunID, Operation: OperationRunTool,
+	}
+	begin := func() (ToolCallResult, error) {
+		return svc.WorkerBeginTool(ctx, req, "call-1", tool.Name, json.RawMessage(`{"value":"new"}`))
+	}
+	type reply struct {
+		result ToolCallResult
+		err    error
+	}
+	start := func() <-chan reply {
+		done := make(chan reply, 1)
+		workers.Go(func() {
+			result, err := begin()
+			done <- reply{result, err}
+		})
+		return done
+	}
+	receive := func(done <-chan reply) reply {
+		t.Helper()
+		select {
+		case response := <-done:
+			return response
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+			return reply{}
+		}
+	}
+
+	winner := start()
+	wait(first, "first dispatch recheck")
+	loser := start()
+	wait(duplicate, "duplicate dispatch recheck")
+	close(first.release)
+	wait(running, "tool execution")
+	close(duplicate.release)
+
+	checkInFlight := func(label string, result ToolCallResult, err error) {
+		t.Helper()
+		if err != nil || result.CallID != "call-1" || result.ToolName != tool.Name ||
+			result.Status != ToolStatusUnknown || result.ErrorCode != "outcome_unknown" {
+			t.Errorf("%s = %+v, %v; want unknown (outcome_unknown)", label, result, err)
+		}
+	}
+	response := receive(loser)
+	checkInFlight("duplicate that already started dispatch", response.result, response.err)
+	result, err := begin()
+	checkInFlight("duplicate arriving during execution", result, err)
+	close(running.release)
+
+	response = receive(winner)
+	if response.err != nil || response.result.Status != ToolStatusCompleted {
+		t.Fatalf("winning begin = %+v, %v", response.result, response.err)
+	}
+	replayed, err := begin()
+	var output map[string]string
+	if err != nil || replayed.Status != ToolStatusCompleted || json.Unmarshal(replayed.Output, &output) != nil ||
+		output["recordId"] != "r1" || output["value"] != "new" {
+		t.Fatalf("replay after dispatch = %+v, %v", replayed, err)
+	}
+	if got := executions.Load(); got != 1 {
+		t.Fatalf("automatic write executed %d times; want once", got)
+	}
+}

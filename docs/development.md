@@ -90,18 +90,34 @@ in-process S3-compatible endpoint. Set `S3_CONFORMANCE_ENDPOINT` and
 
 Browser tests should wait for application-managed focus before sending keyboard input. Treat fixture rendering canceled by a client navigation as a canceled request, not a rendering failure.
 
-Browser regression checks use the frontend's Playwright installation and require
-Bun for the assistant notes integration test. Install Chromium with
-`cd frontend && npx playwright install chromium`. On a fresh Linux host, add
-`--with-deps` to install browser system packages.
+For fast frontend unit tests, run `make frontend-test` from the repository root
+or `npm test` from `frontend/`. The [frontend package script](../frontend/package.json)
+searches only `frontend/src/` for files matching `*.test.*`, `*.spec.*`,
+`*_test.*`, or `*_spec.*` and runs each with Bun. `make test-unit` includes
+`make frontend-test`. The SSR regression files and the assistant-notes
+integration test are outside that search.
 
-`make browser-regression` runs the JavaScript Playwright harness in
-`frontend/ssr-regression-harness.mjs` across `ssr-regression.test.mjs`,
-`ssr-regression-clients.test.mjs`, `ssr-regression-finance.test.mjs`, and
-`ssr-regression-platform.test.mjs`, then runs the Bun assistant-notes
- integration test. Keep browser journey coverage in these JavaScript tests.
- CI runs each SSR regression file and the assistant-notes test as a separate
- `browser-regression` shard.
+Browser regression checks use the frontend's Playwright installation. Install
+Chromium with `cd frontend && npx playwright install chromium`. On a fresh
+Linux host, add `--with-deps` to install browser system packages.
+
+From the repository root, use these [Makefile targets](../Makefile):
+
+- Run one SSR browser file with `make browser-regression-file FILE=ssr-regression.test.mjs`.
+  Pass a filename relative to `frontend/`. These files use Node's test runner
+  and the Playwright harness in `frontend/ssr-regression-harness.mjs`:
+  `ssr-regression.test.mjs`, `ssr-regression-clients.test.mjs`,
+  `ssr-regression-finance.test.mjs`, `ssr-regression-platform.test.mjs`,
+  `ssr-reconciliation-safety.test.mjs`, and `ssr-stripe-exceptions.test.mjs`.
+- Run the assistant-notes browser integration test on its own with
+  `make browser-regression-assistant`. This runs
+  `bun test ./assistant-notes.integration.test.mjs` from `frontend/`.
+- Run `make browser-regression` for all six SSR files, followed by the Bun
+  integration test. CI splits large SSR files by test-name pattern and runs the
+  remaining SSR files and assistant-notes integration test as separate
+  `browser-regression` shards.
+
+Keep browser journey coverage in these JavaScript tests.
 
 For manual table verification, run `node scripts/table-browser-fixture.mjs`
 once and reuse its printed origin for all checks. One owner starts and stops the
@@ -389,6 +405,40 @@ current required checks. A browser is not needed merely to identify a CI
 failure; meaningful browser journeys and visual changes still require
 [rendered UX review](ux-review.md).
 
+### Measure CI runner wait
+
+Use GitHub CLI with read access to Actions. Pass the repository, the numeric run
+ID from the Actions URL, and the attempt number shown on the run page:
+
+```sh
+node scripts/ci-runner-wait.mjs OWNER/REPO RUN_ID ATTEMPT
+```
+
+The JSON report lists `changes` and the observed `browser-regression` jobs for
+that attempt. Redirect it to a file to keep a snapshot. The command reads
+Actions metadata only. It does not add a workflow job.
+
+- `runToJobCreationSeconds` measures from the attempt's `created_at` to the
+  job's `created_at`. For a dependent job, this can include the dependency's
+  own wait and execution.
+- `dependencyCompletedAt` gives the recorded completion of `changes`. For a
+  browser job that reaches eligibility, `eligibleAt` is the later of its
+  creation and the successful completion of `changes`. The `changes` job
+  itself is eligible at creation.
+- `runnerWaitSeconds` measures from eligibility to the recorded runner start.
+  This includes any dispatch delays. GitHub does not expose a separate
+  runner-capacity wait timestamp.
+- `executionSeconds` measures from runner start to job completion, including
+  setup and cleanup.
+
+Pending and skipped jobs, and jobs cancelled before runner assignment, show
+`null` for runner wait and execution. An in-progress job shows its observed
+runner wait but no execution duration yet. An attempt that ended before jobs
+were created has no job rows. The command exits with status 2 and prints no
+report if required data is missing or inconsistent. This includes reruns
+where GitHub copies timestamps from an earlier execution that predate the
+new job's creation.
+
 ## Checks
 
 For a failed GitHub Actions job, inspect its job log for the first actionable
@@ -417,7 +467,8 @@ the generated app's independent service smoke. During active iteration, run
 package-focused tests, such as `go test ./internal/scaffold ./cmd/scaffold` or
 `go test ./internal/uiapi`. Run `make scaffold-smoke` when changing the
 generator or starter. Run full `go test ./...` and `make verify` before merge.
-Run frontend tests when modifying browser behavior. Run
+For browser behavior changes, run the frontend unit tests and the relevant
+browser regression checks in [Change workflow](#change-workflow). Run
 `make secret-check`, `make vuln-check`, and `make fuzz-smoke` for source
 security gates. Run the full suite with `POSTGRES_TEST_URL` for data or release
 changes. CI also runs CodeQL for Go and JavaScript/TypeScript.

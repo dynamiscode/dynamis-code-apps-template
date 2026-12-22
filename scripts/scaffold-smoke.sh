@@ -40,10 +40,11 @@ frontend_port=$9
 shift 9
 ssr_port=$1
 
+go build -o "$work/scaffold" ./cmd/scaffold
 common="-name Ledger -module example.com/acme/ledger -repository https://github.com/acme/ledger -security-url https://github.com/acme/ledger/security/advisories/new -maintainer @acme/platform -source https://github.com/dynamiscode/dynamis-code-apps-template -version 0.1.0 -commit 0123456789abcdef0123456789abcdef01234567"
 generate() {
   # shellcheck disable=SC2086
-  go run "$root/cmd/scaffold" -output "$1" $common -capabilities "$2"
+  "$work/scaffold" -output "$1" $common -capabilities "$2"
 }
 
 generate "$work/minimal" Core,Identity
@@ -86,12 +87,13 @@ do
   test ! -e "$work/minimal/$path"
 done
 
+# Strip variant directory paths so Go can reuse unchanged builds and tests.
 for app in minimal files-only catalog-only agent-only agent-clients clients-catalog transactions full; do
   (
     cd "$work/$app"
-    go build ./cmd/...
-    go test ./internal/...
-    go build -o "$work/$app-server" ./cmd/server
+    go build -trimpath ./cmd/...
+    go test -trimpath ./internal/...
+    go build -trimpath -o "$work/$app-server" ./cmd/server
   )
 done
 

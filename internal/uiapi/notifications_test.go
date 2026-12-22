@@ -15,7 +15,7 @@ func seedNotifications(t *testing.T, f accountFixture, count int) []identity.Not
 	created := make([]identity.Notification, 0, count)
 	for i := 1; i <= count; i++ {
 		n, err := f.service.CreateNotification(ctx, identity.Principal{AuthMethod: "system"}, identity.NotificationInput{
-			RecipientUserID:  f.owner.UserID,
+			RecipientUserID:  f.session.UserID,
 			NotificationType: "system",
 			Title:            fmt.Sprintf("Notice %d", i),
 			Body:             fmt.Sprintf("Body %d", i),
@@ -32,7 +32,7 @@ func TestNotificationsListFiltersPaginatesAndMarksRead(t *testing.T) {
 	f := newAccountFixture(t)
 	ctx := context.Background()
 	seeded := seedNotifications(t, f, 3)
-	if err := f.service.MarkNotificationRead(ctx, f.owner.UserID, seeded[0].ID.String(), identity.AuditContext{}); err != nil {
+	if err := f.service.MarkNotificationRead(ctx, f.session.UserID, seeded[0].ID.String(), identity.AuditContext{}); err != nil {
 		t.Fatal(err)
 	}
 

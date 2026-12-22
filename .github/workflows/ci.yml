@@ -117,6 +117,7 @@ jobs:
       - run: sh scripts/test-check-migration-history.sh
       - run: sh scripts/test-check-postgres-test-results.sh
       - run: sh scripts/test-shard-postgres-packages.sh
+      - run: bash scripts/test-ci-paths.sh
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
@@ -156,18 +157,7 @@ jobs:
           fetch-depth: 2
       - id: filter
         shell: bash
-        run: |
-          set -euo pipefail
-          if [ '${{ github.event_name }}' != pull_request ]; then
-            echo run=true >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          # On pull_request HEAD is the merge commit; HEAD^1 is the base.
-          if git diff --name-only HEAD^1 HEAD | grep -Eq '^(api/|cmd/|internal/|frontend/|scripts/|go\.mod$|go\.sum$|package(-lock)?\.json$|Makefile$|AGENTS\.md$|docs/README\.md$|docs/development\.md$|\.github/workflows/ci\.yml$)'; then
-            echo run=true >> "$GITHUB_OUTPUT"
-          else
-            echo run=false >> "$GITHUB_OUTPUT"
-          fi
+        run: bash scripts/ci-paths.sh "$GITHUB_EVENT_NAME" >> "$GITHUB_OUTPUT"
 
   scaffold-smoke:
     needs: scaffold-changes
@@ -431,23 +421,7 @@ jobs:
           persist-credentials: false
       - id: paths
         shell: bash
-        env:
-          BASE_REF: ${{ github.base_ref }}
-        run: |
-          set -euo pipefail
-          web=true
-          if [ '${{ github.event_name }}' = pull_request ]; then
-            web=false
-            if git diff --name-only "origin/$BASE_REF...HEAD" | grep -E '^(api/|internal/|frontend/|cmd/(server|bootstrap-admin|webmcpfixture)/|scripts/(accessibility-smoke|webmcp-smoke|starter-webmcp-smoke)\.sh$|scripts/(table-browser-fixture\.(mjs|go)|browser-lock\.mjs)$|Makefile$|go\.(mod|sum)$|\.github/workflows/ci\.yml$)' >/dev/null; then
-              web=true
-            fi
-          fi
-          echo "web=$web" >> "$GITHUB_OUTPUT"
-          ux=false
-          if [ '${{ github.event_name }}' = pull_request ] && git diff --name-only "origin/$BASE_REF...HEAD" | grep -E '^(internal/|frontend/|cmd/(server|bootstrap-admin|webmcpfixture|scaffold)/)' >/dev/null; then
-            ux=true
-          fi
-          echo "ux=$ux" >> "$GITHUB_OUTPUT"
+        run: bash scripts/ci-paths.sh "$GITHUB_EVENT_NAME" >> "$GITHUB_OUTPUT"
 
   accessibility:
     needs: [changes, browser-smoke, browser-regression]
@@ -521,6 +495,7 @@ jobs:
           restore-keys: |
             gobuild-${{ runner.os }}-accessibility-
       - name: Build browser smoke binaries
+        if: matrix.target != 'starter-webmcp-smoke'
         run: |
           mkdir -p "$RUNNER_TEMP/browser-smoke-bin"
           go build -o "$RUNNER_TEMP/browser-smoke-bin/" ./cmd/server ./cmd/bootstrap-admin ./cmd/webmcpfixture
@@ -544,14 +519,39 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: root
+          - name: root-forms
             target: ssr-regression.test.mjs
-          - name: clients
+            pattern: '^SSR (remaining migrated interactions|settings identity|invitation|workspace settings|email provider validation)'
+          - name: root-journeys
+            target: ssr-regression.test.mjs
+            pattern: '^SSR (?!remaining migrated interactions|settings identity|invitation|workspace settings|email provider validation)'
+          - name: clients-inventory
             target: ssr-regression-clients.test.mjs
-          - name: finance
+            pattern: '^(SSR (inventory|public offering|public ingress)|JavaScript session)'
+          - name: clients-other
+            target: ssr-regression-clients.test.mjs
+            pattern: '^(SSR client (context journey|email dispatch history, access and preference draft retention (root|generated-full)|outbound message compose review cancel confirm and history)|staff reservation review .*|SSR group courtesy journey|SSR onboarding (scoped access|journey)|SSR reply sources native journey|SSR review cases? .*|generated action recovery .*|action queue .*|due action .*|SSR promotional withdrawal capability links (root|generated-full))$'
+          - name: finance-a
             target: ssr-regression-finance.test.mjs
+            pattern: '^(SSR (provider refund journey|collection history pagination and provider reviews|cards journey and authorization|position recognizable sources|settlement recovery and detail|receivable journey|receivable receipt journey) )'
+          - name: finance-b
+            target: ssr-regression-finance.test.mjs
+            pattern: '^(SSR (debt|receipt without expense category access|finance movement journey|finance transfer journey) )'
+          - name: finance-c
+            target: ssr-regression-finance.test.mjs
+            pattern: '^(SSR (expected expense journey|card payment and statement|card payable purchase|payables journey|supplier credits journey) )'
+          - name: finance-d1
+            target: ssr-regression-finance.test.mjs
+            pattern: '^SSR (starter theme generated-identity|obligations cutoff report drill-through and states generated-finance|finance and inventory reports CSV parity root|overdue receivable reminder settings, status and read-only states root)$'
+          - name: finance-d2
+            target: ssr-regression-finance.test.mjs
+            pattern: '^(SSR (supplier read only and denied generated-finance|obligations cutoff report drill-through and states root|finance and inventory reports CSV parity generated-(finance|inventory)|comparison recognized results, cash flow and return states (root|generated-finance)|overdue receivable reminder settings, status and read-only states generated-finance)|cash closing preserves account and period (root|generated-finance))$'
           - name: platform
             target: ssr-regression-platform.test.mjs
+          - name: reconciliation
+            target: ssr-reconciliation-safety.test.mjs
+          - name: stripe-exceptions
+            target: ssr-stripe-exceptions.test.mjs
           - name: assistant
             target: assistant-notes.integration.test.mjs
     steps:
@@ -575,8 +575,13 @@ jobs:
         run: npm ci --prefix frontend
       - name: Install Playwright Chromium
         run: cd frontend && npx playwright install --with-deps chromium
+      - name: Run pattern browser regression shard
+        if: matrix.pattern != ''
+        env:
+          TEST_PATTERN: ${{ matrix.pattern }}
+        run: cd frontend && node --test --test-concurrency=1 --test-name-pattern="$TEST_PATTERN" "${{ matrix.target }}"
       - name: Run browser regression shard
-        if: matrix.name != 'assistant'
+        if: matrix.name != 'assistant' && matrix.pattern == ''
         run: make browser-regression-file FILE="${{ matrix.target }}"
       - name: Run assistant notes browser regression
         if: matrix.name == 'assistant'
