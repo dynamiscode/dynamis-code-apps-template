@@ -6,13 +6,25 @@ import { appFixture, assertNoOverflow, go, member, openPage, owner, setupHarness
 before(setupHarness)
 after(teardownHarness)
 
-async function hydrated(page) {
-  await page.waitForLoadState('load')
-  await page.waitForFunction(() => {
-    const elements = [...document.querySelectorAll('main, form, button, input, select')]
-    if (elements.length === 0) return true
-    return elements.every((element) => Object.keys(element).some((key) => key.startsWith('__reactFiber') || key.startsWith('__reactProps')))
-  }, null, { timeout: 30000 })
+async function waitForEnhancement(probe, ready, timeout = 15000) {
+  const deadline = performance.now() + timeout
+  do {
+    await probe()
+    try {
+      await ready.waitFor({ state: 'visible', timeout: 250 })
+      return
+    } catch (error) {
+      if (error.name !== 'TimeoutError' || performance.now() >= deadline) throw error
+    }
+  } while (true)
+}
+
+async function waitForInteractiveShell(page) {
+  const shortcuts = page.getByRole('dialog', { name: 'Keyboard shortcuts' })
+  await page.evaluate(() => { if (document.activeElement instanceof HTMLElement) document.activeElement.blur() })
+  await waitForEnhancement(() => page.keyboard.press('?'), shortcuts, 60000)
+  await page.keyboard.press('Escape')
+  await shortcuts.waitFor({ state: 'hidden' })
 }
 
 for (const app of ['root', 'generated-finance']) test(`mobile exception defer and confirmed match ${app}`, { timeout: 900_000 }, async () => {
@@ -59,6 +71,7 @@ for (const app of ['root', 'generated-finance']) test(`mobile exception defer an
         await restrictedContext.close()
       }
       await go(page, queue)
+      await waitForInteractiveShell(page)
       await assertNoOverflow(page, 'exception queue overflows mobile')
       const body = await page.locator('body').innerText()
       assert.match(body, /Some provider records could not be resolved\./)
@@ -91,6 +104,7 @@ for (const app of ['root', 'generated-finance']) test(`mobile exception defer an
       await page.getByRole('button', { name: 'Confirm evidence' }).click()
       await page.getByText('Evidence recorded. This does not record a financial settlement.').waitFor()
       await go(page, queue)
+      await waitForInteractiveShell(page)
       assert.equal(await page.getByText('Some provider records could not be resolved.').count(), 0)
       const missing = page.locator('li').filter({ hasText: 'pi_missing' })
       await missing.getByText('The received amount is unavailable; this record cannot be matched.').waitFor()
@@ -106,7 +120,7 @@ for (const app of ['root', 'generated-finance']) test(`mobile exception defer an
       await page.getByRole('link', { name: 'Defer and return to the queue' }).click()
       assert.equal(db.prepare(`SELECT COUNT(*) AS n FROM finance_provider_collections WHERE workspace_id=? AND provider_reference='pi_pending'`).get(workspace).n, 0)
       await page.locator('li').filter({ hasText: 'pi_pending' }).getByRole('link', { name: 'Match to a receivable' }).click()
-      await hydrated(page)
+      await wait(page, `!!document.querySelector('#match-receivable option[value="${receivable}"]')`, 'receivable match form did not load', 30000)
       await page.locator('#match-receivable').selectOption(String(receivable))
       await wait(page, `document.querySelector('#match-receivable')?.value === ${JSON.stringify('52')} || document.querySelector('#match-receivable')?.value === ${JSON.stringify(String(receivable))}`, 'receivable selection did not register')
       assert.equal(await page.locator('#match-receivable').inputValue(), String(receivable), 'receivable selection not retained before pagination')

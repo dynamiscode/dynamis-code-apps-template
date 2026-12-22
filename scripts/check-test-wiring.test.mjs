@@ -108,3 +108,11 @@ test("rejects a browser regression file missing from the CI shard matrix", (t) =
   assert.equal(errors.length, 1);
   assert.match(errors[0], /not listed in \.github\/workflows\/ci\.yml browser-regression shards/);
 });
+
+test("rejects a non-regression SSR browser file missing from the CI shard matrix", (t) => {
+  const f = fixture(t, { makefile: "browser-regression:\n\tnode --test ssr-reconciliation-safety.test.mjs\n" });
+  f.put("frontend/ssr-reconciliation-safety.test.mjs");
+  assert.deepEqual(findUnwiredTests(f.root), [
+    "frontend/ssr-reconciliation-safety.test.mjs: not listed in .github/workflows/ci.yml browser-regression shards",
+  ]);
+});

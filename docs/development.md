@@ -103,17 +103,19 @@ Linux host, add `--with-deps` to install browser system packages.
 
 From the repository root, use these [Makefile targets](../Makefile):
 
-- Run one SSR browser shard with `make browser-regression-file FILE=ssr-regression.test.mjs`.
-  Pass a filename relative to `frontend/`. The four shards use Node's test
-  runner and the Playwright harness in `frontend/ssr-regression-harness.mjs`:
+- Run one SSR browser file with `make browser-regression-file FILE=ssr-regression.test.mjs`.
+  Pass a filename relative to `frontend/`. These files use Node's test runner
+  and the Playwright harness in `frontend/ssr-regression-harness.mjs`:
   `ssr-regression.test.mjs`, `ssr-regression-clients.test.mjs`,
-  `ssr-regression-finance.test.mjs`, and `ssr-regression-platform.test.mjs`.
+  `ssr-regression-finance.test.mjs`, `ssr-regression-platform.test.mjs`,
+  `ssr-reconciliation-safety.test.mjs`, and `ssr-stripe-exceptions.test.mjs`.
 - Run the assistant-notes browser integration test on its own with
   `make browser-regression-assistant`. This runs
   `bun test ./assistant-notes.integration.test.mjs` from `frontend/`.
-- Run `make browser-regression` for all four SSR shards, followed by the Bun
-  integration test. CI runs each SSR file and the assistant-notes integration
-  test as separate `browser-regression` shards.
+- Run `make browser-regression` for all six SSR files, followed by the Bun
+  integration test. CI runs `ssr-regression.test.mjs` as two pattern-selected
+  shards, each other SSR file as its own shard, and the assistant-notes
+  integration test as a separate `browser-regression` shard.
 
 Keep browser journey coverage in these JavaScript tests.
 

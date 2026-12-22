@@ -536,16 +536,20 @@ jobs:
         include:
           - name: root-forms
             target: ssr-regression.test.mjs
-            pattern: '^SSR (remaining native forms|settings identity native|invitation|workspace settings|email provider validation)'
+            pattern: '^SSR (remaining migrated interactions|settings identity|invitation|workspace settings|email provider validation)'
           - name: root-journeys
             target: ssr-regression.test.mjs
-            pattern: '^SSR (?!remaining native forms|settings identity native|invitation|workspace settings|email provider validation)'
+            pattern: '^SSR (?!remaining migrated interactions|settings identity|invitation|workspace settings|email provider validation)'
           - name: clients
             target: ssr-regression-clients.test.mjs
           - name: finance
             target: ssr-regression-finance.test.mjs
           - name: platform
             target: ssr-regression-platform.test.mjs
+          - name: reconciliation
+            target: ssr-reconciliation-safety.test.mjs
+          - name: stripe-exceptions
+            target: ssr-stripe-exceptions.test.mjs
           - name: assistant
             target: assistant-notes.integration.test.mjs
     steps:

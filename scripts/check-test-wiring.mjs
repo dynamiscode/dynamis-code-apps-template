@@ -71,7 +71,7 @@ export function findUnwiredTests(root) {
     if (!makefile.includes(basename)) {
       errors.push(`${file}: not referenced by Makefile; wire it into a check target`);
     }
-    if (/^frontend\/ssr-regression.*\.test\.[^/]+$/.test(file) && !ciTargets.has(basename)) {
+    if (/^frontend\/ssr-.*\.test\.[^/]+$/.test(file) && !ciTargets.has(basename)) {
       errors.push(`${file}: not listed in ${ciPath} browser-regression shards`);
     }
   }
