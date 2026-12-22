@@ -90,6 +90,7 @@ func positionAdd(a, b int64) (int64, error) {
 // Report returns no partial report when any necessary source is inaccessible or ambiguous.
 // Debt amounts are positive for money owed to the workspace and negative for money it owes.
 func (s *Service) Report(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, asOf string) (PositionReport, error) {
+	ctx = withReadFeatureAccess(ctx)
 	var report PositionReport
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil {

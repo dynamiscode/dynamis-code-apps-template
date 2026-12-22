@@ -82,6 +82,7 @@ func (s *Service) cardPaymentRelatedAccess(ctx context.Context, tx *sql.Tx, acto
 }
 
 func (s *Service) ListCardPayments(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, cardID int64) ([]CardPayment, error) {
+	ctx = withReadFeatureAccess(ctx)
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil {
 		return nil, err
@@ -120,6 +121,7 @@ func (s *Service) ListCardPayments(ctx context.Context, actor identity.Principal
 }
 
 func (s *Service) PreviewCardPayment(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, cardID int64, input CardPaymentInput) (CardPaymentPreview, error) {
+	ctx = withReadFeatureAccess(ctx)
 	return s.cardPayment(ctx, actor, workspace, cardID, input, false)
 }
 

@@ -152,6 +152,7 @@ func (s *Service) receivableCorrectionAccess(ctx context.Context, tx *sql.Tx, ac
 	return nil
 }
 func (s *Service) CanCorrectReceivable(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID) (bool, error) {
+	ctx = withReadFeatureAccess(ctx)
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil {
 		return false, err
@@ -459,9 +460,11 @@ func (s *Service) createReceivable(ctx context.Context, actor identity.Principal
 	return r, nil
 }
 func (s *Service) ListReceivables(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, asOf string, page int) ([]Receivable, error) {
+	ctx = withReadFeatureAccess(ctx)
 	return s.ListReceivablesFiltered(ctx, actor, workspace, asOf, page, 0, 0, "")
 }
 func (s *Service) ListReceivablesFiltered(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, asOf string, page int, clientID, engagementID int64, status string) ([]Receivable, error) {
+	ctx = withReadFeatureAccess(ctx)
 	if page < 1 || page > 10000 || clientID < 0 || engagementID < 0 || (status != "" && status != "open" && status != "due" && status != "overdue" && status != "canceled" && status != "partial" && status != "paid" && status != "unknown") {
 		return nil, ErrInvalidInput
 	}
@@ -588,6 +591,7 @@ func (s *Service) ListReceivablesFiltered(ctx context.Context, actor identity.Pr
 	return result, nil
 }
 func (s *Service) GetReceivable(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, id ReceivableID, asOf string) (Receivable, []ReceivableRevision, error) {
+	ctx = withReadFeatureAccess(ctx)
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil {
 		return Receivable{}, nil, err

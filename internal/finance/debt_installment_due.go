@@ -16,6 +16,7 @@ type DebtInstallmentDue struct {
 // ListDebtInstallmentsDue returns authorized installments in an inclusive due-date window.
 // Paid and outstanding principal are calculated at the supplied workspace-local cutoff.
 func (s *Service) ListDebtInstallmentsDue(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, from, through, cutoff string) ([]DebtInstallmentDue, error) {
+	ctx = withReadFeatureAccess(ctx)
 	if !validReceivableDate(from) || !validReceivableDate(through) || !validReceivableDate(cutoff) || from > through {
 		return nil, ErrInvalidInput
 	}
