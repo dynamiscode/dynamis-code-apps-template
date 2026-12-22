@@ -95,12 +95,8 @@ func loadStorage(lookup LookupEnv) (Storage, error) {
 	}
 	storage.S3AccessKeyID = strings.TrimSpace(valueOrDefault(lookup, "STORAGE_S3_ACCESS_KEY_ID", ""))
 	storage.S3SecretAccessKey = strings.TrimSpace(valueOrDefault(lookup, "STORAGE_S3_SECRET_ACCESS_KEY", ""))
-	if (storage.S3AccessKeyID == "") != (storage.S3SecretAccessKey == "") {
-		missing := "STORAGE_S3_SECRET_ACCESS_KEY"
-		if storage.S3AccessKeyID == "" {
-			missing = "STORAGE_S3_ACCESS_KEY_ID"
-		}
-		return Storage{}, fmt.Errorf("%s is required when the other S3 credential is set", missing)
+	if err := ValidateS3Credentials(storage.S3AccessKeyID, storage.S3SecretAccessKey); err != nil {
+		return Storage{}, err
 	}
 	storage.S3AllowInsecureHTTP, err = boolValue(lookup, "STORAGE_S3_ALLOW_INSECURE_HTTP", false)
 	if err != nil {
@@ -141,6 +137,20 @@ func loadStorage(lookup LookupEnv) (Storage, error) {
 	}
 	return storage, nil
 }
+
+// ValidateS3Credentials rejects a partial provider-neutral S3 credential pair,
+// naming the missing variable without echoing either value.
+func ValidateS3Credentials(accessKeyID, secretAccessKey string) error {
+	if (accessKeyID == "") == (secretAccessKey == "") {
+		return nil
+	}
+	missing := "STORAGE_S3_SECRET_ACCESS_KEY"
+	if accessKeyID == "" {
+		missing = "STORAGE_S3_ACCESS_KEY_ID"
+	}
+	return fmt.Errorf("%s is required when the other S3 credential is set", missing)
+}
+
 func LoadFilesFrom(lookup LookupEnv) (FilesConfig, error) {
 	storage, err := loadStorage(lookup)
 	if err != nil {

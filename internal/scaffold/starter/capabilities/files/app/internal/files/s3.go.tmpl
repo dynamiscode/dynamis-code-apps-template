@@ -30,12 +30,8 @@ type s3Store struct {
 }
 
 func newS3Store(ctx context.Context, cfg config.Storage) (*s3Store, error) {
-	if (cfg.S3AccessKeyID == "") != (cfg.S3SecretAccessKey == "") {
-		missing := "STORAGE_S3_SECRET_ACCESS_KEY"
-		if cfg.S3AccessKeyID == "" {
-			missing = "STORAGE_S3_ACCESS_KEY_ID"
-		}
-		return nil, fmt.Errorf("%s is required when the other S3 credential is set", missing)
+	if err := config.ValidateS3Credentials(cfg.S3AccessKeyID, cfg.S3SecretAccessKey); err != nil {
+		return nil, err
 	}
 	loadOptions := []func(*awsconfig.LoadOptions) error{awsconfig.WithRegion(cfg.S3Region)}
 	if cfg.S3AccessKeyID != "" {

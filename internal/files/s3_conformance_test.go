@@ -41,23 +41,20 @@ func TestS3ConformanceInProcess(t *testing.T) {
 
 // TestS3ConformanceConfiguredEndpoint runs the same contract against a real
 // S3-compatible endpoint such as R2, MinIO, or AWS S3. It is skipped unless
-// S3_CONFORMANCE_ENDPOINT and S3_CONFORMANCE_BUCKET are set with either the
-// provider-neutral credential pair or AWS_ACCESS_KEY_ID. Without the pair the
-// AWS SDK standard chain is used. Credential values are never printed.
+// S3_CONFORMANCE_ENDPOINT and S3_CONFORMANCE_BUCKET are set. Credentials are
+// the provider-neutral STORAGE_S3_ACCESS_KEY_ID/STORAGE_S3_SECRET_ACCESS_KEY
+// pair when set; otherwise the AWS SDK standard chain is used. Credential
+// values are never printed.
 func TestS3ConformanceConfiguredEndpoint(t *testing.T) {
 	endpoint := os.Getenv("S3_CONFORMANCE_ENDPOINT")
 	bucket := os.Getenv("S3_CONFORMANCE_BUCKET")
+	if endpoint == "" || bucket == "" {
+		t.Skip("S3_CONFORMANCE_ENDPOINT and S3_CONFORMANCE_BUCKET are required")
+	}
 	accessKey := strings.TrimSpace(os.Getenv("STORAGE_S3_ACCESS_KEY_ID"))
 	secretKey := strings.TrimSpace(os.Getenv("STORAGE_S3_SECRET_ACCESS_KEY"))
-	if (accessKey == "") != (secretKey == "") {
-		missing := "STORAGE_S3_SECRET_ACCESS_KEY"
-		if accessKey == "" {
-			missing = "STORAGE_S3_ACCESS_KEY_ID"
-		}
-		t.Fatalf("%s is required when the other S3 credential is set", missing)
-	}
-	if endpoint == "" || bucket == "" || (accessKey == "" && os.Getenv("AWS_ACCESS_KEY_ID") == "") {
-		t.Skip("S3_CONFORMANCE_ENDPOINT, S3_CONFORMANCE_BUCKET, and STORAGE_S3_ACCESS_KEY_ID/STORAGE_S3_SECRET_ACCESS_KEY or AWS_ACCESS_KEY_ID are required")
+	if err := config.ValidateS3Credentials(accessKey, secretKey); err != nil {
+		t.Fatal(err)
 	}
 	region := os.Getenv("S3_CONFORMANCE_REGION")
 	if region == "" {
@@ -169,7 +166,6 @@ func runS3Conformance(t *testing.T, store *s3Store, prefix string, advance func(
 	largeKey := prefix + "/large-object.bin"
 	t.Cleanup(func() {
 		for _, key := range []string{objectKey, largeKey} {
-			key := key
 			_, _ = store.client.DeleteObject(context.Background(), &s3.DeleteObjectInput{Bucket: &store.bucket, Key: &key})
 		}
 	})

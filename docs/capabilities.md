@@ -1617,7 +1617,9 @@ Verified 2026-11-11 with Go 1.27.4 on the in-process conformance suite:
   requires a run against a real endpoint
 - `TestS3ConformanceConfiguredEndpoint` runs the same suite when
   `S3_CONFORMANCE_ENDPOINT` and `S3_CONFORMANCE_BUCKET` are set, and skips
-  otherwise. Credentials come from the AWS SDK standard chain and are not logged
+  otherwise. Credentials come from
+  `STORAGE_S3_ACCESS_KEY_ID`/`STORAGE_S3_SECRET_ACCESS_KEY` when both are set,
+  otherwise the AWS SDK standard chain; values are not logged.
 - no new storage driver; the change adds tests and documentation only
 - passed: `make test`, `make lint`, `make doc-links`, `make generate-check`,
   `make secret-check`, and `go test -race ./internal/files/...`
@@ -1637,8 +1639,9 @@ new dated section here: date, endpoint kind (no account ID), Go version, and
 in-process large-object coverage does not replace it.
 
 Not verified against R2 until that run passes: SigV4 signature validity for
-presigned GET URLs, the SDK's default request checksum behavior, and conditional
-PUT with `If-None-Match`. Browser CORS preflight: **not applicable**. Uploads stream
+presigned GET URLs, the configured when-required request/response checksum
+behavior against a real provider, and conditional PUT with `If-None-Match`.
+Browser CORS preflight: **not applicable**. Uploads stream
 through the application, so the browser sends no request to the bucket
 ([ADR 0010](decisions/0010-streamed-s3-uploads.md)). The presigned PUT path that
 required bucket CORS was removed in #272.

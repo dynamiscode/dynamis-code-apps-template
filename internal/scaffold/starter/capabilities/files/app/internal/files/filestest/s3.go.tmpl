@@ -194,12 +194,9 @@ func fakeS3PresignExpired(r *http.Request, now time.Time) bool {
 
 // maxFakeS3ChunkSize bounds the size a request may declare for one aws-chunked
 // chunk, so a hostile size header cannot force a huge allocation. It matches
-// the default per-object limit.
+// the default per-object limit and the 16 MiB threshold above which this
+// endpoint models MinIO-style rejection of unsolicited checksum uploads.
 const maxFakeS3ChunkSize = 16 << 20
-
-// maxFakeS3UnsolicitedChecksumSize models MinIO-style endpoints that reject
-// unsolicited aws-chunked or checksum uploads above 16 MiB.
-const maxFakeS3UnsolicitedChecksumSize = 16 << 20
 
 // fakeS3RejectsUnsolicitedChecksum reports whether an upload larger than
 // 16 MiB carries flexible checksum headers or aws-chunked trailers that the
@@ -227,7 +224,7 @@ func fakeS3RejectsUnsolicitedChecksum(r *http.Request) bool {
 		}
 		size = parsed
 	}
-	return size > maxFakeS3UnsolicitedChecksumSize
+	return size > maxFakeS3ChunkSize
 }
 
 // readFakeS3ChunkedBody decodes an aws-chunked payload and ignores trailers.
