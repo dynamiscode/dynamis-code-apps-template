@@ -58,7 +58,7 @@ test("rejects playwright install in fast workflow but allows it in a full workfl
   );
   let result = run(fastRoot);
   assert.notEqual(result.status, 0);
-  for (const expected of [".github/workflows/ci.yml", "browser-fast", "playwright", "full-ci", "full workflow"]) {
+  for (const expected of [".github/workflows/ci.yml", "browser-fast", "playwright", "path tier", "full workflow"]) {
     assert.ok(result.stderr.includes(expected), `missing ${expected} in:\n${result.stderr}`);
   }
 
@@ -79,7 +79,7 @@ test("rejects playwright install in fast workflow but allows it in a full workfl
 
   const fullRoot = fixture(t);
   writeFileSync(
-    join(fullRoot, ".github/workflows/full-ci.yml"),
+    join(fullRoot, ".github/workflows/full-tier.yml"),
     `name: Full CI
 on:
   workflow_dispatch:
@@ -112,7 +112,7 @@ test("rejects heavy jobs whose gate also allows ordinary pull requests", (t) => 
   );
   const result = run(root);
   assert.notEqual(result.status, 0);
-  for (const expected of [".github/workflows/ci.yml", "browser-pr-or", "playwright", "full-ci", "full workflow"]) {
+  for (const expected of [".github/workflows/ci.yml", "browser-pr-or", "playwright", "path tier", "full workflow"]) {
     assert.ok(result.stderr.includes(expected), `missing ${expected} in:\n${result.stderr}`);
   }
 });
@@ -127,7 +127,7 @@ test("rejects heavy commands and matrices in fast jobs", (t) => {
   );
   let result = run(commandRoot);
   assert.notEqual(result.status, 0);
-  for (const expected of ["ci.yml", "job 'fast'", "playwright", "full-ci", "full workflow"]) {
+  for (const expected of ["ci.yml", "job 'fast'", "playwright", "path tier", "full workflow"]) {
     assert.ok(result.stderr.includes(expected), `missing ${expected} in:\n${result.stderr}`);
   }
 
@@ -146,7 +146,7 @@ test("rejects heavy commands and matrices in fast jobs", (t) => {
   );
   result = run(matrixRoot);
   assert.notEqual(result.status, 0);
-  for (const expected of ["ci.yml", "matrix-fast", "matrix", "full-ci", "full workflow"]) {
+  for (const expected of ["ci.yml", "matrix-fast", "matrix", "path tier", "full workflow"]) {
     assert.ok(result.stderr.includes(expected), `missing ${expected} in:\n${result.stderr}`);
   }
 });
@@ -167,7 +167,7 @@ jobs:
   );
   let result = run(autoRoot);
   assert.notEqual(result.status, 0);
-  for (const expected of [".github/workflows/auto-pr.yml", "check", "non-allowlisted", "full-ci"]) {
+  for (const expected of [".github/workflows/auto-pr.yml", "check", "non-allowlisted", "path tier"]) {
     assert.ok(result.stderr.includes(expected), `missing ${expected} in:\n${result.stderr}`);
   }
 
@@ -186,7 +186,7 @@ jobs:
   );
   result = run(heavyRoot);
   assert.notEqual(result.status, 0);
-  for (const expected of [".github/workflows/heavy.yml", "install", "playwright", "full-ci", "full workflow"]) {
+  for (const expected of [".github/workflows/heavy.yml", "install", "playwright", "path tier", "full workflow"]) {
     assert.ok(result.stderr.includes(expected), `missing ${expected} in:\n${result.stderr}`);
   }
 });
@@ -201,7 +201,7 @@ test("rejects heavy targets wired into fast-check, lint, and pre-pr", (t) => {
   );
   let result = run(fastRoot);
   assert.notEqual(result.status, 0);
-  for (const expected of ["Makefile", "fast-check", "race", "full-ci", "full workflow"]) {
+  for (const expected of ["Makefile", "fast-check", "race", "path tier", "full workflow"]) {
     assert.ok(result.stderr.includes(expected), `missing ${expected} in:\n${result.stderr}`);
   }
 
@@ -214,7 +214,7 @@ test("rejects heavy targets wired into fast-check, lint, and pre-pr", (t) => {
   );
   result = run(lintRoot);
   assert.notEqual(result.status, 0);
-  for (const expected of ["Makefile", "lint", "workflow-check", "full-ci", "full workflow"]) {
+  for (const expected of ["Makefile", "lint", "workflow-check", "path tier", "full workflow"]) {
     assert.ok(result.stderr.includes(expected), `missing ${expected} in:\n${result.stderr}`);
   }
 
@@ -227,7 +227,7 @@ test("rejects heavy targets wired into fast-check, lint, and pre-pr", (t) => {
   );
   result = run(prePrRoot);
   assert.notEqual(result.status, 0);
-  for (const expected of ["scripts/pre-pr-check.sh", "pre-pr", "browser-smoke", "full-ci", "full workflow"]) {
+  for (const expected of ["scripts/pre-pr-check.sh", "pre-pr", "browser-smoke", "path tier", "full workflow"]) {
     assert.ok(result.stderr.includes(expected), `missing ${expected} in:\n${result.stderr}`);
   }
 });

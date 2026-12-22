@@ -7,14 +7,15 @@ gate for that deep review, not an automated CI guarantee. An independent
 reviewer is useful when available and authorized, but no particular AI tool or
 model is required.
 The `ux-review` workflow validates a structured review record or reasoned
-non-visual exemption for pull requests labeled `full-ci` that touch `internal/`,
-`frontend/`, or browser-related commands (`cmd/server`, `cmd/bootstrap-admin`,
-`cmd/webmcpfixture`, `cmd/scaffold`). Manual `workflow_dispatch` runs and
-published releases start the `ux-review` workflow, but they have no pull request
-body to validate and do not enforce a structured record automatically; apply
-this review process to them manually. Ordinary unlabelled PRs run the fast CI
-lane and never block on UX evidence, and do not require a record after every
-push or `full-check`. A reviewed record must name the reviewed commit SHA or an
+non-visual exemption for pull requests that touch UX paths: `frontend/`,
+`internal/uiapi/`, `internal/httpapi/`, browser-related commands (`cmd/server`,
+`cmd/bootstrap-admin`, `cmd/webmcpfixture`), starter frontend templates, and
+browser helpers. Manual `workflow_dispatch` runs and published releases start
+the `ux-review` workflow, but they have no pull request body to validate and do
+not enforce a structured record automatically; apply this review process to
+them manually. PRs that do not touch UX paths run the fast CI lane and never
+block on UX evidence, and do not require a record after every push or
+`full-check`. A reviewed record must name the reviewed commit SHA or an
 unambiguous prefix of at least seven hex digits. For meaningful visual or
 user-journey changes, repeat the affected drive and update the review and
 evidence for the current PR head before the deep gate.
@@ -59,11 +60,11 @@ durable, accessible, or genuine; nor does it validate reasons, completeness of
 the journey inventory or path filter, or usability. Reviewers must judge those.
 
 The `ux-review` workflow listens for pull request creation, updates, reopening,
-body edits, and labeling, plus manual dispatch and releases. Its `ux-review` job
-runs only when a pull request has the `full-ci` label, on `workflow_dispatch`,
-or on a published release; ordinary fast PRs skip it. On a `full-ci` pull
-request, the evidence step validates the PR body only when changed paths match
-the UX scope; manual dispatch and release runs do not validate a record. If the
+and body edits, plus manual dispatch and releases. Its `ux-review` job runs only
+when a pull request changes UX paths, on `workflow_dispatch`, or on a published
+release; other PRs skip it. On a UX-path pull request, the evidence step
+validates the PR body; manual dispatch and release runs do not validate a
+record. If the
 full CI `accessibility` job failed because the record was incomplete, rerun that
 job after correcting the record; the lightweight check does not replace it. The
 accessibility job fetches the current PR record and fails if its head changed
@@ -71,7 +72,7 @@ since the workflow run began.
 
 ## Validate and update the PR record
 
-When a `full-ci` or release UX record applies, save the proposed complete PR
+When a UX-path or release UX record applies, save the proposed complete PR
 body to a local file before pushing. For an existing PR, start from its latest
 body and coordinate with other editors so you do not overwrite their changes.
 Validate the proposed record against the local HEAD:
@@ -104,7 +105,7 @@ record or a record for the wrong head, regardless of the order chosen. Do not
 request review or merge during the transition. If the head or body changes,
 reconcile the record with the latest head and repeat validation.
 
-For a `full-ci` or release UX record, check the live record after updating the
+For a UX-path or release UX record, check the live record after updating the
 PR head or body and before requesting review or merge:
 
 ```sh

@@ -274,7 +274,7 @@ function conditionScalar(node) {
   if (node.type === "string") return { known: true, value: node.value };
   if (node.type === "path") {
     if (node.path === "github.event_name") return { known: true, value: "pull_request" };
-    if (node.path === "needs.changes.outputs.full") return { known: true, value: "false" };
+    if (node.path.startsWith("needs.changes.outputs.")) return { known: true, value: "false" };
   }
   return { known: false };
 }
@@ -307,18 +307,6 @@ function evaluateCondition(node) {
     }
     case "call": {
       if (node.name === "always" && node.args.length === 0) return true;
-      if (node.name === "contains" && node.args.length === 2) {
-        const haystack = node.args[0];
-        const needle = conditionScalar(node.args[1]);
-        if (
-          haystack.type === "path" &&
-          /^github\.event\.pull_request\.labels\./.test(haystack.path) &&
-          needle.known &&
-          needle.value === "full-ci"
-        ) {
-          return false;
-        }
-      }
       return null;
     }
     default:
@@ -441,25 +429,26 @@ function checkWorkflowFile(file, text, errors) {
       if (job.fullGated) continue;
       if (job.reason) {
         errors.push(
-          `.github/workflows/${file}: job '${job.id}' uses heavy ${job.reason} in a fast job; move it to a full workflow or gate the job on full-ci.`,
+          `.github/workflows/${file}: job '${job.id}' uses heavy ${job.reason} in a fast job; move it to a full workflow or gate the job on an automatic path tier.`,
         );
       }
     }
   } else if (hasPr) {
     if (!jobInfos.length) {
       errors.push(
-        `.github/workflows/${file}: non-allowlisted automatic PR workflow has no jobs; move it to a full workflow or gate on full-ci.`,
+        `.github/workflows/${file}: non-allowlisted automatic PR workflow has no jobs; move it to a full workflow or gate the job on an automatic path tier.`,
       );
     }
     for (const job of jobInfos) {
       if (job.fullGated) continue;
+      if (job.id === "changes" && /scripts\/ci-paths\.sh/.test(job.text)) continue;
       if (job.reason) {
         errors.push(
-          `.github/workflows/${file}: job '${job.id}' uses heavy ${job.reason} on ordinary pull requests; move it to a full workflow or gate the job on full-ci.`,
+          `.github/workflows/${file}: job '${job.id}' uses heavy ${job.reason} on ordinary pull requests; move it to a full workflow or gate the job on an automatic path tier.`,
         );
       } else {
         errors.push(
-          `.github/workflows/${file}: job '${job.id}' is in a non-allowlisted automatic PR workflow; move it to a full workflow or gate the job on full-ci.`,
+          `.github/workflows/${file}: job '${job.id}' is in a non-allowlisted automatic PR workflow; move it to a full workflow or gate the job on an automatic path tier.`,
         );
       }
     }
@@ -473,7 +462,7 @@ function checkWorkflowFile(file, text, errors) {
     if (!restricted) {
       const first = jobInfos.find((job) => job.reason);
       errors.push(
-        `.github/workflows/${file}: job '${first.id}' is a heavy workflow without a label/schedule/dispatch restriction; move it to a full workflow or gate the job on full-ci and add workflow_dispatch/schedule.`,
+        `.github/workflows/${file}: job '${first.id}' is a heavy workflow without a schedule/dispatch restriction; move it to a full workflow or gate the job on an automatic path tier and add workflow_dispatch/schedule.`,
       );
     }
   }
@@ -483,7 +472,7 @@ function checkRepo(root) {
   const errors = [];
   const workflowDir = join(root, ".github/workflows");
   if (!existsSync(workflowDir)) {
-    errors.push(".github/workflows: directory is missing; restore workflows and gate heavy jobs on full-ci.");
+    errors.push(".github/workflows: directory is missing; restore workflows and gate heavy jobs on an automatic path tier.");
   } else {
     const workflowFiles = readdirSync(workflowDir, { withFileTypes: true })
       .filter((entry) => entry.isFile() && /\.ya?ml$/.test(entry.name))
@@ -522,14 +511,14 @@ function checkRepo(root) {
     for (const name of names) {
       if (HEAVY_TARGETS.has(name)) {
         errors.push(
-          `Makefile: target '${rootTarget}' wires heavy target '${name}'; move it to full-check/full workflow or gate on full-ci.`,
+          `Makefile: target '${rootTarget}' wires heavy target '${name}'; move it to full-check/full workflow or gate on an automatic path tier.`,
         );
       }
       for (const recipe of targets.get(name).recipes) {
         const label = commandLabel(recipe);
         if (label) {
           errors.push(
-            `Makefile: target '${rootTarget}' runs heavy command '${label}' through '${name}'; move it to full-check/full workflow or gate on full-ci.`,
+            `Makefile: target '${rootTarget}' runs heavy command '${label}' through '${name}'; move it to full-check/full workflow or gate on an automatic path tier.`,
           );
         }
       }
@@ -549,13 +538,13 @@ function checkRepo(root) {
   const prePrTargets = prePrFastTargets(root);
   if (prePrTargets === null) {
     errors.push(
-      "scripts/pre-pr-check.sh: missing fast target list for pre-pr; keep pre-pr on fast targets and gate heavy checks on full-ci.",
+      "scripts/pre-pr-check.sh: missing fast target list for pre-pr; keep pre-pr on fast targets and gate heavy checks on an automatic path tier.",
     );
   } else {
     for (const name of prePrTargets) {
       if (HEAVY_TARGETS.has(name)) {
         errors.push(
-          `scripts/pre-pr-check.sh: target 'pre-pr' wires heavy target '${name}'; move it to full-check/full workflow or gate on full-ci.`,
+          `scripts/pre-pr-check.sh: target 'pre-pr' wires heavy target '${name}'; move it to full-check/full workflow or gate on an automatic path tier.`,
         );
       }
       const node = targets.get(name);
@@ -564,7 +553,7 @@ function checkRepo(root) {
         const label = commandLabel(recipe);
         if (label) {
           errors.push(
-            `scripts/pre-pr-check.sh: target 'pre-pr' runs heavy command '${label}' through '${name}'; move it to full-check/full workflow or gate on full-ci.`,
+            `scripts/pre-pr-check.sh: target 'pre-pr' runs heavy command '${label}' through '${name}'; move it to full-check/full workflow or gate on an automatic path tier.`,
           );
         }
       }

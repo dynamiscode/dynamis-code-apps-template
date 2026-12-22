@@ -2,7 +2,7 @@ name: Source security
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, labeled, unlabeled]
+    types: [opened, synchronize, reopened]
   push:
     branches: [main]
   schedule:
@@ -19,9 +19,24 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  changes:
+    runs-on: ubuntu-24.04
+    outputs:
+      go: ${{ steps.paths.outputs.go }}
+      js: ${{ steps.paths.outputs.js }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: paths
+        shell: bash
+        run: bash scripts/ci-paths.sh "$GITHUB_EVENT_NAME" >> "$GITHUB_OUTPUT"
+
   codeql-go:
     name: CodeQL (Go)
-    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci')
+    needs: changes
+    if: github.event_name != 'pull_request' || needs.changes.outputs.go == 'true'
     runs-on: ubuntu-24.04
     permissions:
       actions: read
@@ -43,7 +58,8 @@ jobs:
 
   codeql-javascript:
     name: CodeQL (JavaScript)
-    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci')
+    needs: changes
+    if: github.event_name != 'pull_request' || needs.changes.outputs.js == 'true'
     runs-on: ubuntu-24.04
     permissions:
       actions: read
@@ -59,7 +75,8 @@ jobs:
 
   fuzz-smoke:
     name: Fuzz smoke
-    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci')
+    needs: changes
+    if: github.event_name != 'pull_request' || needs.changes.outputs.go == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

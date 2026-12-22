@@ -20,13 +20,13 @@ frontend build, and local secret scanning. `make verify` is the verification
 gate used by `scripts/verify-commit.sh` and runs the same local checks except
 `secret-check`. Neither local target runs PostgreSQL, container builds, browser
 smoke/regression, hosted vulnerability/fuzz/CodeQL scans, or the rendered UX
-review. Apply the `full-ci` PR label, or push to `main` for release checks, to
-run the full hosted tier: PostgreSQL, container/SBOM, source vulnerability and
-CodeQL/fuzz scans, secrets/workflow checks, and browser smoke/regression when
-affected paths change (browser jobs also run on `main` pushes). The `full-ci`
-label also enables rendered UX review for PRs that touch UX paths; release
-publication and manual dispatch run the UX review workflow, while `main` pushes
-do not enforce rendered UX review. Run `make accessibility-smoke`,
+review. Hosted CI selects automatic path tiers from changed files: Go changes
+run Go/race/PostgreSQL/vulnerability/CodeQL/fuzz checks; scaffold changes run
+scaffold/storybook smoke; browser/UX changes run browser smoke/regression,
+accessibility, and rendered UX review; container inputs run container/SBOM;
+workflow/script changes run secrets/workflow checks. No labels are required.
+Release publication and manual dispatch run the UX review workflow, while
+`main` pushes do not enforce rendered UX review. Run `make accessibility-smoke`,
 `make test-postgres`, `make docker-smoke`, `make vuln-check`, and
 `make fuzz-smoke` locally when the change touches those paths. Update generated
 contracts, migrations, behavior docs, capability

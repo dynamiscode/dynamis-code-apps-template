@@ -40,8 +40,8 @@ maintainable, and evidenced.
 
 ## Change obligations
 
-- Use `make fast-check` by default; use `make full-check` or apply the `full-ci`
-  PR label for release-level checks.
+- Use `make fast-check` by default; use `make full-check` for release-level checks.
+  Hosted CI selects automatic path tiers from changed files; no labels are required.
 - For test design, test removal, or CI changes, follow
   [test and CI practices](docs/development.md#test-and-ci-practices).
 - Before opening a PR, run `make pre-pr` on a clean committed tree; it defaults to
@@ -51,8 +51,9 @@ maintainable, and evidenced.
   its reported action ([diagnose CI failures](docs/development.md#diagnose-ci-failures)).
 - Start a PR body from `.github/pull_request_template.md`. Validate a browser UX
   record with `node scripts/check-current-pr-ux-review.mjs --local --json` when the
-  PR has a browser UX record or applies the `full-ci`/release UX gate; ordinary
-  fast PRs do not require UX evidence after every push.
+  PR has a browser UX record or changes UX paths; the automatic UX tier and release
+  gate require it. PRs without UX-path changes do not require UX evidence after
+  every push.
 - Changes to `frontend/src/server` with a starter counterpart must sync `internal/scaffold/starter/base/frontend/` in the same commit (grep the twin for changed literals).
 - After editing `internal/scaffold/**/*.tmpl`, run `make scaffold-smoke`; its generated
   frontend build catches template syntax errors. `make lint` also runs the fast
@@ -60,7 +61,7 @@ maintainable, and evidenced.
 
 - For new browser journeys or meaningful interaction or visual changes, follow
   [UX review](docs/ux-review.md) and the `ux-workflow` skill. Deep rendered-browser
-  evidence gates `full-ci` PRs and releases; missing evidence blocks that gate,
+  evidence gates UX-path PRs and releases; missing evidence blocks that gate,
   and automated checks alone do not establish usability.
 - For browser work, exercise the TanStack frontend against the Go service using
   `node scripts/table-browser-fixture.mjs` and its printed origin. Keep synthetic
