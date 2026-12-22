@@ -27,7 +27,16 @@ jobs:
           ref: refs/heads/main
           fetch-depth: 0
           token: ${{ github.token }}
+      - name: Skip auto-merged dependency updates
+        id: dependencies
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_SHA: ${{ github.sha }}
+        run: python3 .release/dependency_update.py
       - name: Refresh the release proposal
+        if: steps.dependencies.outputs.skip != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 .release/proposal.py

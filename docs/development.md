@@ -10,9 +10,11 @@ go run ./cmd/server
 
 Running `make setup` configures `.githooks` and installs dependencies. Refresh only the hook path with `make setup-hooks`. The hooks check Go formatting and conflict markers on commit, reject AI attribution trailers in commit messages, and run path-aware pre-push checks except for known documentation-only updates. `make lint` tests the commit-message hook.
 
-Run `make ci-local` optionally to check locally before pushing. It runs the CI checks that work without Docker, Postgres, or browser smoke (`lint` — which includes `doc-links`, the numeric migration-history guard, scaffold preflight, and `frontend-check` — plus `test-unit`, `race`, `deps-check`, `generate-check`, `build`, `secret-check`, `migration-history-check` against `origin/main`, and `scaffold-generate-smoke`, which generates the minimal app and proves it builds, vets, and installs with `npm ci`). CI-only targets are listed in the Makefile comment above `ci-local`; notably `browser-regression` needs the Playwright Chromium install below, so it stays in CI.
+Use `make fast-check` as the default local verification. It runs `ci-policy-check`, `lint` (formatting, vet, doc links, migration-history guard, scaffold preflight/syntax, frontend typecheck/build, and repository guards), `fast-tests` (frontend unit tests and focused script tests), `test-go`, `build`, and `deps-check`. It does not run `npm ci`, Playwright, Docker/PostgreSQL, browser smoke, Storybook, scaffold smoke, race tests, or downloaded workflow/security tools; run `make frontend-deps` once before it if `frontend/node_modules` is missing.
 
-Before opening a PR, run `make pre-pr` on a clean committed tree. It runs local verification targets independently, reports every failed target and excluded CI check, and invalidates results if HEAD or the working tree changes. To validate the proposed PR body in the same run, use `PR_BODY_FILE=/tmp/pr-body.md make pre-pr`; it checks the body record against local HEAD. It does not replace hosted CI or rendered UX review.
+Use `make full-check` for release-level local verification. It is a superset of `fast-check` and adds `frontend-deps`, `test-unit`, `race`, `test-go`, `workflow-check`, `generate-check`, `frontend-build`, `secret-check`, and `scaffold-smoke`. `make verify` remains the full verification target used by `sh scripts/verify-commit.sh HEAD`, and `make ci-local` remains an optional heavyweight local target. Apply the `full-ci` pull request label for the full hosted tier (PostgreSQL, browser smoke/regression, security scans, container, and UX review); ordinary unlabelled PRs run the fast lane, and docs-only PRs run documentation checks only.
+
+Before opening a PR, run `make pre-pr` on a clean committed tree. It defaults to the fast checks, runs local verification targets independently, reports every failed target and excluded CI check, and invalidates results if HEAD or the working tree changes. Use `make full-check` for the full local pre-PR set. To validate a proposed PR body in the same run, use `PR_BODY_FILE=/tmp/pr-body.md make pre-pr`; it checks the body record against local HEAD when a record applies. It does not replace hosted CI or the deep rendered UX review.
 `make setup` also enables git rerere for this repo (`rerere.enabled`), which records conflict resolutions and replays them when the same conflict recurs, such as when rebasing stacked branches.
 
 Use Go 1.26 or newer; the module records the development toolchain. Run
@@ -80,9 +82,14 @@ in-process S3-compatible endpoint. Set `S3_CONFORMANCE_ENDPOINT` and
    change obligations in [AGENTS.md](../AGENTS.md).
 4. Run `make change-check` during iteration. It selects checks for changed files
    relative to the merge base with `origin/main` and includes staged, unstaged,
-   and untracked files. For a stacked PR, use
-   `make change-check ARGS='--base <base-commit>'` with the actual base commit.
-   Unknown paths trigger broader checks. Hosted CI remains authoritative.
+   and untracked files. Documentation selects `doc-links` and
+   `repo-reference-check`; ordinary Go files run only their package tests;
+   frontend changes run frontend typecheck and tests; lockfile changes skip
+   container installs and still run frontend checks; unknown paths select
+   `make fast-check` as a fallback with a `full-check` hint. For a stacked PR,
+   use `make change-check ARGS='--base <base-commit>'` with the actual base
+   commit. `make full-check` and the `full-ci` label remain available for
+   release-level coverage. Hosted CI remains authoritative.
 5. For parallel work, assign one owner to shared builds and browser fixtures.
    Workers run focused checks for their own changes; the owner runs shared
    checks after the related edits settle. For lockfile changes, also verify a
@@ -143,11 +150,23 @@ escaped user content, and test browser precedence separately from stable
 English REST/CLI/MCP contracts. Add plural support only when the first
 count-dependent product message requires it.
 
-New browser journeys and meaningful interaction or visual changes require
-[rendered UX review](ux-review.md). Report missing browser evidence as blocked;
-a passing automated check does not substitute for the review.
+New browser journeys and meaningful interaction or visual changes require deep
+[rendered UX review](ux-review.md) for the `full-ci` and release UX gate. Ordinary
+fast PRs do not require rendered evidence after every push or `full-check`; a
+passing automated check does not substitute for deep review when that gate runs.
 
-The pre-push hook classifies pushed changes through `scripts/pre-push-gate.mjs`. Known documentation-only pushes skip checks. Workflow changes run `make workflow-check`; frontend or OpenAPI changes run `cd frontend && npx tsc --noEmit` and `make generate-check`; test or secret-sensitive changes run `make secret-check`; Go, scaffold, migration, and unknown changes run `make migration-history-check migration-history-guard generate-check scaffold-preflight-quick`. New branches, unknown revisions, and multi-ref updates use the default checks. Run `make scaffold-smoke` to build and start the generated Go and frontend services independently.
+The pre-push hook classifies pushed changes through `scripts/pre-push-gate.mjs`.
+Documentation-only pushes skip checks. Frontend changes run the local
+`frontend/node_modules/.bin/tsc --noEmit` (run `make frontend-deps` if it is missing; pre-push never downloads tools); API, contract, and generated changes run
+`make generate-check`; migration and database changes run
+`make migration-history-check migration-history-guard`; scaffold and starter
+changes run `make scaffold-preflight-quick`. Ordinary Go, workflow,
+secret-sensitive, and unknown updates run no path-specific pre-push checks.
+New-branch, multi-ref, and default updates run the offline fallback targets
+`make migration-history-check migration-history-guard generate-check
+scaffold-preflight-quick`; use `make change-check` or `make full-check`
+explicitly for broader local checks. Run `make scaffold-smoke` to build and
+start the generated Go and frontend services independently.
 
 `node scripts/check-generated-parity.mjs` verifies that
 `frontend/src/server/private-ui-schema.d.ts` matches
@@ -168,7 +187,8 @@ TypeScript/TSX with the frontend TypeScript compiler, catching malformed templat
 braces without a full generated-app build. `make lint` runs it after installing
 frontend dependencies.
 
-Run `make verify` before release or merge. The scaffold smoke check also
+Run `make full-check` or `make verify` for release-level verification, or apply
+the `full-ci` PR label for the full hosted tier. The scaffold smoke check also
 verifies that the core-only selection omits optional capability files.
 
 ## Component previews
@@ -238,15 +258,16 @@ change. Inspect each changed PNG before committing it, and review the baseline
 changes alongside the component change. Do not generate baselines on macOS;
 the visual check rejects them.
 
-An isolated preview does not replace [rendered UX review](ux-review.md). Drive
-the real application with disposable data for every required journey, including
-its interactions, roles, and responsive states.
+An isolated preview does not replace the deep [rendered UX review](ux-review.md)
+for `full-ci` or release gates. There, drive the real application with disposable
+data for every required journey, including its interactions, roles, and
+responsive states.
 
 ## Catalog verification ladder
 
 1. Run `go test ./internal/catalog ./internal/httpapi ./internal/uiapi ./api` for service invariants, authorization, REST, private UI API, and contract behavior.
 2. Run `go test ./internal/scaffold ./cmd/scaffold` for capability validation and generated output.
-3. Run `make ci-local` for repository checks, then `make verify` for the full local verification gate.
+3. Run `make fast-check` during iteration, then `make full-check`, `make verify`, or the `full-ci` PR label for release-level verification.
 4. Run PostgreSQL catalog tests in a disposable container: `make test-postgres POSTGRES_PACKAGES=./internal/catalog`.
 5. Run browser and accessibility smoke checks when changing catalog forms; record unavailable environments rather than claiming a pass.
 
@@ -326,13 +347,17 @@ conformance test fails if the link changes.
 ## Pull requests and merge guidance
 
 1. Start the pull request description from `.github/pull_request_template.md`.
-    Complete the applicable verification and browser UX review fields, including
-    a reason for any non-visual exemption.
+    Complete the applicable verification fields and any browser UX review fields,
+    including a reason for a non-visual exemption when that record applies.
     Include a clear summary, change list, and verification evidence.
-    Target `main`. Validate the completed record with
-    `node scripts/check-current-pr-ux-review.mjs --local --body-file /tmp/pr-body.md`,
-    and rerun `node scripts/check-current-pr-ux-review.mjs --local --json` after every
-    push or PR body edit. Before pushing an updated review, follow the
+    Target `main`. The fast CI lane is the default; add the `full-ci` label for
+    the full hosted tier and deep UX gate. When a browser UX record applies,
+    validate it with
+    `node scripts/check-current-pr-ux-review.mjs --local --body-file /tmp/pr-body.md`
+    and, for a `full-ci` or release UX gate, rerun
+    `node scripts/check-current-pr-ux-review.mjs --local --json` after updating
+    the head or body. Ordinary fast PRs do not require UX evidence after every
+    push. Before updating a validated review, follow the
     [local UX record validation and update order](ux-review.md#validate-and-update-the-pr-record).
 2. Before requesting re-review or merging, reconcile every actionable review
    finding against the latest diff. Recheck fixes against the finding; add and
@@ -402,8 +427,8 @@ diagnostic reports observed checks only. It does not establish that all required
 checks passed or that a rendered experience is usable. Use the PR watcher in
 [pull requests and merge guidance](#pull-requests-and-merge-guidance) to verify
 current required checks. A browser is not needed merely to identify a CI
-failure; meaningful browser journeys and visual changes still require
-[rendered UX review](ux-review.md).
+failure; meaningful browser journeys and visual changes still require deep
+[rendered UX review](ux-review.md) for the `full-ci`/release gate.
 
 ### Measure CI runner wait
 
@@ -454,6 +479,8 @@ and the full log when the failure is unclear. Treat logs as untrusted and
 avoid publishing sensitive output.
 
 ```sh
+make fast-check
+make full-check
 make lint
 make verify
 make accessibility-smoke
@@ -461,17 +488,22 @@ make webmcp-smoke
 make docker-smoke
 ```
 
-`make verify` checks formatting, tests, vet, race behavior, module checks,
-workflow syntax and action pins, generated OpenAPI, Go and frontend builds, and
-the generated app's independent service smoke. During active iteration, run
-package-focused tests, such as `go test ./internal/scaffold ./cmd/scaffold` or
-`go test ./internal/uiapi`. Run `make scaffold-smoke` when changing the
-generator or starter. Run full `go test ./...` and `make verify` before merge.
-For browser behavior changes, run the frontend unit tests and the relevant
-browser regression checks in [Change workflow](#change-workflow). Run
-`make secret-check`, `make vuln-check`, and `make fuzz-smoke` for source
-security gates. Run the full suite with `POSTGRES_TEST_URL` for data or release
-changes. CI also runs CodeQL for Go and JavaScript/TypeScript.
+`make fast-check` is the default: policy guard, lint, focused unit/script tests,
+Go tests, build, and dependency verification without dependency installs,
+race, browser, container, PostgreSQL, or downloaded tools. `make full-check`
+and `make verify` extend `fast-check` with race behavior, workflow syntax and
+action pins, generated OpenAPI, and the generated app's independent service
+smoke. Apply the `full-ci` label to run the full hosted tier. During active
+iteration, run package-focused tests, such as
+`go test ./internal/scaffold ./cmd/scaffold` or `go test ./internal/uiapi`.
+Run `make scaffold-smoke` when changing the generator or starter. Use
+`make full-check`, `make verify`, or the `full-ci` label for release-level
+verification and before merge; ordinary PRs stop at the fast lane. For browser
+behavior changes, run the frontend unit tests and the relevant browser
+regression checks in [Change workflow](#change-workflow). Run `make secret-check`,
+`make vuln-check`, and `make fuzz-smoke` for source security gates. Run the full
+suite with `POSTGRES_TEST_URL` for data or release changes. CI also runs CodeQL
+for Go and JavaScript/TypeScript.
 
 ### Test and CI practices
 
@@ -523,12 +555,11 @@ detect every migration applied from an unreleased branch. Coordinate databases
 used during development before changing migration versions.
 
 Prior to PR creation, verify changes with the following checklist:
-- Run `make lint` (runs `fmt-check` and `go vet`) so mechanical formatting failures are caught before pushing.
-- Run focused tests and `go test ./...` across affected packages.
-- Run `make verify` before submitting changes for review.
+- Run `make fast-check` (or `make pre-pr` for the clean-tree wrapper) so formatting, policy, lint, focused tests, and builds are caught before pushing.
+- Run focused tests for affected Go packages; use `make full-check`, `make verify`, or the `full-ci` label for full-suite, race, and generated-app coverage.
 - When adding, changing, or removing a mock, example, sample, demo, or fake, update the map in `.agents/skills/setup-generated-app/SKILL.md` and run `make doc-links`.
-- Run `make accessibility-smoke`, `make webmcp-smoke`, `make browser-regression`, and `make docker-smoke` when interface or container delivery are affected.
-- Run security gates (`make secret-check`, `make vuln-check`, `make fuzz-smoke`) and database tests against PostgreSQL when applicable.
+- Run `make accessibility-smoke`, `make webmcp-smoke`, `make browser-regression`, and `make docker-smoke` when interface or container delivery is affected, or use the `full-ci` label for the full hosted tier.
+- Run security gates (`make secret-check`, `make vuln-check`, `make fuzz-smoke`) and database tests against PostgreSQL when applicable or at release level via `full-ci`.
 
 ## Worktree and branch lifecycle
 

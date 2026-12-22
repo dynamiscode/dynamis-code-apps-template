@@ -1,11 +1,13 @@
 ---
 name: ux-workflow
-description: Design, change, or evaluate browser user journeys, navigation, layout, components, forms, interaction states, or visual hierarchy. Use for new pages and meaningful UX/UI changes; inspect the rendered journey and justify consequential pattern choices.
+description: Design, change, or evaluate browser user journeys, navigation, layout, components, forms, interaction states, or visual hierarchy. Use for new pages and meaningful UX/UI changes; quick iteration uses fast-check, while deep rendered evidence applies to full-ci, release, or requested UX review.
 ---
 
 # UX workflow
 
 Follow [UX standard](../../../docs/ux.md), [decision guide](../../../docs/ux-decisions.md), and [browser review](../../../docs/ux-review.md). Existing code is evidence, not proof of usability. Work within the repository's architecture, accessibility, authorization, and progressive-enhancement contracts.
+
+Use `make fast-check` and the `verify` skill's quick path during ordinary iteration and for fast PRs. Reserve the deep rendered-browser evidence below for `full-ci` pull requests, releases, and requested UX reviews; ordinary PRs do not require rendered evidence after every push or `make full-check`.
 
 ## Before implementation
 
@@ -17,11 +19,13 @@ Follow [UX standard](../../../docs/ux.md), [decision guide](../../../docs/ux-dec
 
 ## Related repository skills
 
-Use `verify` to drive the TanStack app and its Go backend. Check the affected
-journey directly; automated mechanism checks complement, not replace, review.
+Use `verify` for quick focused checks during iteration and its deep browser path
+to drive the TanStack app and its Go backend for a `full-ci` or release UX
+review. Check the affected journey directly; automated mechanism checks
+complement, not replace, review.
 
 ## Review and completion
 
 1. Apply [evaluation](references/evaluation.md) from three perspectives: journey, interaction and visual hierarchy, and accessibility and implementation. Use the [worked review](references/review-example.md) to distinguish source findings from browser proof. When authorized, independent reviewers can own separate perspectives; otherwise record three distinct passes and state they are not independent.
-2. Drive each affected journey in the real application. Review desktop and narrow screens and risk-relevant roles and states. Preserve SSR with hydrated JavaScript, accessible controls, keyboard/focus behavior, validation and error recovery; no-JavaScript operation is not required (ADR 0036). Use keyboard and applicable accessibility checks. Fix findings and repeat affected journeys.
-3. Record revision, viewport, role, actions, outcomes, evidence, and unresolved findings as required by [browser review](../../../docs/ux-review.md). If rendered review is unavailable, report blocked; source inspection, screenshots alone, and automated tests do not establish usability.
+2. For the deep/release path, drive each affected journey in the real application. Review desktop and narrow screens and risk-relevant roles and states. Preserve SSR with hydrated JavaScript, accessible controls, keyboard/focus behavior, validation and error recovery; no-JavaScript operation is not required (ADR 0036). Use keyboard and applicable accessibility checks. Fix findings and repeat affected journeys.
+3. For the deep/release path, record revision, viewport, role, actions, outcomes, evidence, and unresolved findings as required by [browser review](../../../docs/ux-review.md). If rendered review is unavailable for that gate, report blocked; source inspection, screenshots alone, and automated tests do not establish usability. Ordinary fast PRs do not need a rendered record after every push.

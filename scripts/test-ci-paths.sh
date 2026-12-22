@@ -20,9 +20,9 @@ git commit -qm base
 base=$(git rev-parse HEAD)
 
 expect() {
-  local actual expected
-  actual=$(bash "$script" "$1")
-  expected=$(printf 'web=%s\nux=%s\nrun=%s\n' "$2" "$3" "$4")
+  local event_name=$1 event_path=$2 web=$3 ux=$4 scaffold=$5 docs=$6 full=$7 actual expected
+  actual=$(GITHUB_EVENT_PATH="$event_path" bash "$script" "$event_name")
+  expected=$(printf 'web=%s\nux=%s\nrun=%s\ndocs=%s\nfull=%s\n' "$web" "$ux" "$scaffold" "$docs" "$full")
   if [[ "$actual" != "$expected" ]]; then
     printf '%s: expected\n%s\nactual\n%s\n' "$case_name" "$expected" "$actual" >&2
     exit 1
@@ -38,25 +38,25 @@ merge_pr() {
   git checkout -q --detach "$merge"
 }
 
-while IFS='|' read -r case_name path web ux scaffold; do
+while IFS='|' read -r case_name path web ux scaffold docs full; do
   git checkout -q --detach "$base"
   path=${path//FIXTURE_FRONTEND/$fixture_dir}
   mkdir -p "$(dirname "$path")"
   printf 'change\n' > "$path"
   merge_pr
-  expect pull_request "$web" "$ux" "$scaffold"
+  expect pull_request '' "$web" "$ux" "$scaffold" "$docs" "$full"
 done <<'CASES'
-root docs|README.md|false|false|false
-docs only|docs/operations.md|false|false|false
-scaffold guidance|docs/development.md|false|false|true
-browser helper|scripts/browser-lock.mjs|true|false|true
-frontend code|FIXTURE_FRONTEND/src/example.tsx|true|true|true
-generated starter|internal/scaffold/starter/base/frontend/index.tsx.tmpl|true|true|true
-scaffold command|cmd/scaffold/main.go|true|true|true
-shared module input|go.mod|true|false|true
-shared API input|api/openapi.json|true|false|true
-workflow|.github/workflows/ci.yml|true|false|true
-unknown input|tooling/new-browser-config.toml|true|false|true
+root docs|README.md|false|false|false|true|false
+docs only|docs/operations.md|false|false|false|true|false
+scaffold guidance|docs/development.md|false|false|true|true|false
+browser helper|scripts/browser-lock.mjs|true|false|true|false|false
+frontend code|FIXTURE_FRONTEND/src/example.tsx|true|true|true|false|false
+generated starter|internal/scaffold/starter/base/frontend/index.tsx.tmpl|true|true|true|false|false
+scaffold command|cmd/scaffold/main.go|true|true|true|false|false
+shared module input|go.mod|true|false|true|false|false
+shared API input|api/openapi.json|true|false|true|false|false
+workflow|.github/workflows/ci.yml|true|false|true|false|false
+unknown input|tooling/new-browser-config.toml|true|false|true|false|false
 CASES
 
 case_name='rename from frontend to docs'
@@ -64,21 +64,47 @@ git checkout -q --detach "$base"
 mkdir -p docs
 git mv "$fixture_path" docs/fixture.md
 merge_pr
-expect pull_request true true true
+expect pull_request '' true true true false false
 
 case_name='frontend filename with a newline'
 git checkout -q --detach "$base"
 printf 'change\n' > "$fixture_dir/"$'new\nfixture.mjs'
 merge_pr
-expect pull_request true true true
+expect pull_request '' true true true false false
 
 case_name='empty PR'
 git checkout -q --detach "$base"
 merge_pr
-expect pull_request false false false
+expect pull_request '' false false false false false
 
+full_label="$work/full-label.json"
+printf '%s\n' '{"pull_request":{"labels":[{"name":"full-ci"}]}}' > "$full_label"
+case_name='label-selected frontend'
+git checkout -q --detach "$base"
+printf 'change\n' > "$fixture_dir/label.mjs"
+merge_pr
+expect pull_request "$full_label" true true true false true
+
+case_name='label-selected docs'
+git checkout -q --detach "$base"
+mkdir -p docs
+printf 'change\n' > docs/operations.md
+merge_pr
+expect pull_request "$full_label" false false false true true
+
+case_name='other label with full-ci text in body'
+other_label="$work/other-label.json"
+printf '%s\n' '{"pull_request":{"body":"\"name\": \"full-ci\"","labels":[{"name":"other"}]}}' > "$other_label"
+git checkout -q --detach "$base"
+printf 'change\n' > "$fixture_dir/other.mjs"
+merge_pr
+expect pull_request "$other_label" true true true false false
+
+git checkout -q --detach "$base"
+case_name='empty PR for shallow clone'
+merge_pr
 git clone -q --no-local --depth=2 "$repo" "$work/depth-2"
-(cd "$work/depth-2" && expect pull_request false false false)
+(cd "$work/depth-2" && case_name='depth-2 PR' expect pull_request '' false false false false false)
 
 git clone -q --no-local --depth=1 "$repo" "$work/depth-1"
 cd "$work/depth-1"
@@ -88,8 +114,8 @@ if bash "$script" pull_request > "$work/outputs" 2> "$work/error"; then
 fi
 test ! -s "$work/outputs"
 
-for case_name in merge_group push schedule; do
-  expect "$case_name" true false true
+for case_name in merge_group push schedule workflow_dispatch; do
+  expect "$case_name" '' true false true false true
 done
 
 echo 'CI path filters passed'

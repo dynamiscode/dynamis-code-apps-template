@@ -41,13 +41,15 @@ application use case and whose adapters contain transport concerns only.
   `change-go-agent-surfaces`.
 
 For new browser journeys or meaningful interaction or visual changes, follow
-[ux-workflow](../ux-workflow/SKILL.md), define journey acceptance criteria,
-and complete [UX review](../../../docs/ux-review.md). A passing service or
-browser test alone is not a UX review.
+[ux-workflow](../ux-workflow/SKILL.md), define journey acceptance criteria, and
+follow [UX review](../../../docs/ux-review.md) for the `full-ci` or release deep
+gate. Ordinary fast PRs use `make fast-check` and quick verification; a passing
+service or browser test alone is not a UX review.
 
 ## Verify and stop
 
-Run focused tests, then applicable checks in [development](../../../docs/development.md#checks).
-Stop on a contract conflict, missing workspace boundary, unclear destructive
-behavior, or missing canonical contract. Report blockers instead of inventing
-policy.
+Run focused tests and `make fast-check`, then applicable checks in [development](../../../docs/development.md#checks).
+Use `make full-check`, `make verify`, or the `full-ci` PR label for release-level
+verification. Stop on a contract conflict, missing workspace boundary, unclear
+destructive behavior, or missing canonical contract. Report blockers instead of
+inventing policy.
