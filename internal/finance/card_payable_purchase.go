@@ -292,6 +292,7 @@ func validateCardPurchaseTimeline(ctx context.Context, tx *sql.Tx, workspace ide
 }
 
 func (s *Service) ListCardPayablePurchases(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, cardID int64) ([]CardPayablePurchase, error) {
+	ctx = withReadFeatureAccess(ctx)
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil {
 		return nil, err
@@ -467,6 +468,7 @@ func (s *Service) cardPurchaseRelatedAccess(ctx context.Context, tx *sql.Tx, act
 }
 
 func (s *Service) ListPayableCardPurchases(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, payableID int64) ([]CardPayablePurchase, error) {
+	ctx = withReadFeatureAccess(ctx)
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil {
 		return nil, err

@@ -295,6 +295,7 @@ func (s *Service) createPayable(ctx context.Context, actor identity.Principal, w
 	return p, tx.Commit()
 }
 func (s *Service) ListPayables(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID) ([]Payable, error) {
+	ctx = withReadFeatureAccess(ctx)
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil {
 		return nil, err
@@ -879,6 +880,7 @@ func (s *Service) ResolvePayableCorrectionDate(ctx context.Context, actor identi
 }
 
 func (s *Service) PayableHistory(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, id int64) ([]PayableRevision, error) {
+	ctx = withReadFeatureAccess(ctx)
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil {
 		return nil, err
@@ -911,6 +913,7 @@ func (s *Service) PayableHistory(ctx context.Context, actor identity.Principal, 
 	return result, tx.Commit()
 }
 func (s *Service) GetPayable(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, id int64) (Payable, []PayablePayment, error) {
+	ctx = withReadFeatureAccess(ctx)
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil {
 		return Payable{}, nil, err

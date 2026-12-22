@@ -37,6 +37,7 @@ type PayableCredit struct {
 }
 
 func (s *Service) PayableCredits(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, id int64) ([]PayableCredit, error) {
+	ctx = withReadFeatureAccess(ctx)
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil {
 		return nil, err

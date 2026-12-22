@@ -143,6 +143,7 @@ func comparisonMigrationInstalled(ctx context.Context, tx *sql.Tx, id string) (b
 // account cash movement for identical inclusive workspace-local dates and currency.
 // It is not a certified income statement, tax filing or audited financial statement.
 func (s *Service) Comparison(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, period, start, end, currencyFilter string) (ComparisonReport, error) {
+	ctx = withReadFeatureAccess(ctx)
 	report := ComparisonReport{Period: period, Start: start, End: end, Currencies: []ComparisonCurrency{}}
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil {

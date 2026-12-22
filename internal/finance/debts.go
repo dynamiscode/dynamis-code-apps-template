@@ -362,6 +362,7 @@ func (s *Service) checkDebtMovement(ctx context.Context, tx *sql.Tx, actor ident
 }
 
 func (s *Service) ListDebts(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID) ([]Debt, error) {
+	ctx = withReadFeatureAccess(ctx)
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil {
 		return nil, err
@@ -454,6 +455,7 @@ func (s *Service) requireDebtMovements(ctx context.Context, tx *sql.Tx, actor id
 	return nil
 }
 func (s *Service) GetDebt(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, id int64) (Debt, []DebtRepayment, error) {
+	ctx = withReadFeatureAccess(ctx)
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil {
 		return Debt{}, nil, err

@@ -372,6 +372,7 @@ func cardCreditCapacity(ctx context.Context, tx *sql.Tx, workspace identity.Work
 }
 
 func (s *Service) CardPurchaseCredits(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, payableID int64) ([]CardPurchaseCredit, error) {
+	ctx = withReadFeatureAccess(ctx)
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil {
 		return nil, err
@@ -415,6 +416,7 @@ func (s *Service) CardPurchaseCredits(ctx context.Context, actor identity.Princi
 }
 
 func (s *Service) ListCardPurchaseCredits(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, cardID int64) ([]CardPurchaseCredit, error) {
+	ctx = withReadFeatureAccess(ctx)
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil {
 		return nil, err

@@ -102,6 +102,7 @@ type ObligationsReport struct {
 // Obligations returns authorized obligations at an inclusive workspace-local cutoff and
 // the amounts due from that cutoff through seven calendar days later.
 func (s *Service) Obligations(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, cutoff string) (ObligationsReport, error) {
+	ctx = withReadFeatureAccess(ctx)
 	report := ObligationsReport{
 		SupplierBills: []ObligationBillGroup{},
 		CardDebt:      []ObligationCardGroup{},

@@ -93,6 +93,7 @@ func cardCorrectionCalculation(ctx context.Context, tx *sql.Tx, workspace identi
 }
 
 func (s *Service) PreviewCardCorrection(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, id int64, input CardCorrectionInput) (CardCorrectionPreview, error) {
+	ctx = withReadFeatureAccess(ctx)
 	if err := validateCardCorrection(id, &input); err != nil {
 		return CardCorrectionPreview{}, err
 	}
@@ -243,6 +244,7 @@ func (s *Service) cardReadPlan(ctx context.Context, tx *sql.Tx, actor identity.P
 }
 
 func (s *Service) ListCards(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID) ([]Card, error) {
+	ctx = withReadFeatureAccess(ctx)
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil {
 		return nil, err
@@ -298,6 +300,7 @@ func (s *Service) ListCards(ctx context.Context, actor identity.Principal, works
 }
 
 func (s *Service) GetCard(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, id int64) (Card, []CardCorrection, error) {
+	ctx = withReadFeatureAccess(ctx)
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil {
 		return Card{}, nil, err

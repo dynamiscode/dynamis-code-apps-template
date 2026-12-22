@@ -62,6 +62,7 @@ func (s *Service) expectedExpenseRelatedAccess(ctx context.Context, tx *sql.Tx, 
 }
 
 func (s *Service) ListExpectedExpenses(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID) ([]ExpectedExpense, error) {
+	ctx = withReadFeatureAccess(ctx)
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil {
 		return nil, err
@@ -105,6 +106,7 @@ func (s *Service) ListExpectedExpenses(ctx context.Context, actor identity.Princ
 }
 
 func (s *Service) GetExpectedExpense(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, id int64) (ExpectedExpense, error) {
+	ctx = withReadFeatureAccess(ctx)
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil {
 		return ExpectedExpense{}, err

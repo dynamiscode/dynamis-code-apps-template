@@ -58,6 +58,7 @@ func evidenceFileDetails(ctx context.Context, tx *sql.Tx, workspace identity.Wor
 // ListCollectionAttestations returns evidence reviews for one authorized collection.
 // Metadata for an inaccessible, insufficiently scoped, non-ready or foreign file is omitted.
 func (s *Service) ListCollectionAttestations(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, collectionID int64) ([]CollectionAttestation, error) {
+	ctx = withReadFeatureAccess(ctx)
 	if collectionID <= 0 {
 		return nil, ErrInvalidInput
 	}

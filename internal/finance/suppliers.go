@@ -58,6 +58,7 @@ func scanSupplier(row interface{ Scan(...any) error }) (Supplier, error) {
 const supplierFields = `id, name, email, phone, notes, archived, revision`
 
 func (s *Service) ListSuppliers(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, archived bool) ([]Supplier, error) {
+	ctx = withReadFeatureAccess(ctx)
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil {
 		return nil, err
@@ -119,6 +120,7 @@ func (s *Service) supplierLinks(ctx context.Context, tx *sql.Tx, actor identity.
 	return result, rows.Err()
 }
 func (s *Service) GetSupplier(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, supplier SupplierID) (Supplier, []SupplierClientLink, error) {
+	ctx = withReadFeatureAccess(ctx)
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil {
 		return Supplier{}, nil, err
