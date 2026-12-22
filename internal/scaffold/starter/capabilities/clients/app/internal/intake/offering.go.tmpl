@@ -132,7 +132,7 @@ func (s *Service) OfferingChoices(ctx context.Context, actor identity.Principal,
 			return nil, identity.ErrForbidden
 		}
 	}
-	available, err := s.auth.FeatureAvailableInTx(ctx, tx, workspace, "catalog")
+	available, err := s.auth.FeatureAvailableReadTx(ctx, tx, workspace, "catalog")
 	if err != nil {
 		return nil, err
 	}
@@ -184,7 +184,7 @@ func (s *Service) GetOfferingRequest(ctx context.Context, actor identity.Princip
 		return OfferingRequest{}, err
 	}
 	defer tx.Rollback()
-	available, err := s.auth.FeatureAvailableInTx(ctx, tx, workspace, "catalog")
+	available, err := s.auth.FeatureAvailableReadTx(ctx, tx, workspace, "catalog")
 	if err != nil {
 		return OfferingRequest{}, err
 	}
