@@ -4,6 +4,7 @@ import { submitExpectedExpense, loadExpectedExpenses, type ExpectedExpenseReview
 import { loadSupplierList } from '../../../../../server/finance-suppliers'
 import { loadFinanceList } from '../../../../../server/finance-accounts'
 import { throwSignedOut, goToLogin } from '../../../../../lib/auth-redirects'
+import { normalizeDeferredRedirect } from '../../../../../lib/deferred-redirect'
 import { DeferredSection } from '../../../../../components/DeferredSection'
 import { Button } from '../../../../../components/ui/button'
 import { Input } from '../../../../../components/ui/input'
@@ -31,7 +32,7 @@ export const Route = createFileRoute('/workspaces/$workspaceId/finance/expected-
   const result = await loadExpectedExpenses({ data: { workspaceId } })
   if (result.status === 'signed-out') throwSignedOut({ returnTo })
   if (result.status !== 'ok') return result
-  return { ...result, options: defer(loadExpectedExpenseOptions(workspaceId, returnTo)) }
+  return { ...result, options: defer(normalizeDeferredRedirect(loadExpectedExpenseOptions(workspaceId, returnTo))) }
  },
  component: Page,
 })

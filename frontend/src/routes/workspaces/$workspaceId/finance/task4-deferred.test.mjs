@@ -1,5 +1,10 @@
 import { beforeEach, expect, mock, test } from 'bun:test'
+import { PassThrough } from 'node:stream'
+import { createElement } from 'react'
+import { renderToPipeableStream } from 'react-dom/server'
 import { isRedirect } from '@tanstack/react-router'
+import { DeferredSection } from '../../../../components/DeferredSection'
+import { isDeferredRedirectMarker } from '../../../../lib/deferred-redirect'
 
 function gate() {
   let resolve
@@ -109,6 +114,22 @@ beforeEach(() => {
   reportGate = gate()
 })
 
+function renderComponent(element) {
+  const out = new PassThrough()
+  let html = ''
+  out.on('data', (chunk) => { html += chunk.toString() })
+  const done = new Promise((resolve, reject) => {
+    out.on('end', () => resolve(html))
+    out.on('error', reject)
+  })
+  const stream = renderToPipeableStream(element, {
+    onAllReady() { stream.pipe(out) },
+    onShellError(error) { reject(error) },
+    onError() {},
+  })
+  return done
+}
+
 async function settled(promise) {
   const marker = Symbol('pending')
   return (await Promise.race([
@@ -188,13 +209,43 @@ test('payable detail does not start deferred data when signed out', async () => 
   expect(calls).toEqual(['payable'])
 })
 
-test('payable detail defers a signed-out secondary request as a redirect rejection', async () => {
+test('payable detail defers a signed-out secondary request as a redirect marker', async () => {
   const loading = payableDetail.Route.options.loader({ params: { workspaceId: '7', payableId: 'p1' } })
   payableGate.resolve({ status: 'ok', data: { payable: { supplierId: 's1' }, payments: [], cardPurchases: [], cardCredits: [], credits: [], revisions: [], canPay: false, canCardPurchase: false, canCredit: false, canCorrect: false }, csrf: 'c', operationKey: 'k' })
   const loaded = await loading
   supplierDetailGate.resolve({ status: 'signed-out' })
-  const error = await loaded.supplier.then(() => null, (reason) => reason)
-  expect(isRedirect(error)).toBe(true)
+  const value = await loaded.supplier.then((value) => value, (reason) => reason)
+  expect(isRedirect(value)).toBe(false)
+  expect(value).toEqual({ __deferredRedirect: true, href: '/login?return_to=%2Fworkspaces%2F7%2Ffinance%2Fpayables%2Fp1' })
+})
+
+test('payable payment composite propagates a signed-out accounts marker and renders it without an error fallback', async () => {
+  const loading = payableDetail.Route.options.loader({ params: { workspaceId: '7', payableId: 'p1' } })
+  payableGate.resolve({ status: 'ok', data: { payable: { supplierId: 's1' }, payments: [], cardPurchases: [], cardCredits: [], credits: [], revisions: [], canPay: true, canCardPurchase: false, canCredit: false, canCorrect: false }, csrf: 'c', operationKey: 'k' })
+  const loaded = await loading
+  accountsGate.resolve({ status: 'signed-out' })
+  optionsGate.resolve(okOptions)
+  const [accounts, options] = await Promise.all([loaded.accounts, loaded.options])
+  const marker = { __deferredRedirect: true, href: '/login?return_to=%2Fworkspaces%2F7%2Ffinance%2Fpayables%2Fp1' }
+  expect(accounts).toEqual(marker)
+  expect(options).toEqual(okOptions)
+  expect(payableDetail.combinePayment([accounts, options])).toEqual(marker)
+  expect(payableDetail.combinePayment([okAccounts.data.accounts, options])).toEqual({ accounts: okAccounts.data.accounts, options })
+  const optionMarker = { __deferredRedirect: true, href: '/login?return_to=%2Fother' }
+  expect(payableDetail.combinePayment([okAccounts.data.accounts, optionMarker])).toEqual(optionMarker)
+  const paymentPromise = Promise.all([loaded.accounts, loaded.options]).then(payableDetail.combinePayment)
+  const payment = await paymentPromise
+  expect(isDeferredRedirectMarker(payment)).toBe(true)
+  const html = await renderComponent(createElement(DeferredSection, {
+    promise: paymentPromise,
+    loadingLabel: 'Loading payment accounts and methods',
+    errorMessage: 'Payment options could not be loaded.',
+    retryLabel: 'Try again',
+    retry: () => Promise.all([loaded.accounts, loaded.options]).then(payableDetail.combinePayment),
+  }, (data) => createElement('p', null, `Payment ready: ${data.accounts.length}`)))
+  expect(html).not.toContain('Payment options could not be loaded.')
+  expect(html).not.toContain('role="alert"')
+  expect(html).not.toContain('Payment ready')
 })
 
 test('payables new awaits permission and defers supplier, currency and category options', async () => {
@@ -252,7 +303,7 @@ test('reports does not start closing when the report is signed out', async () =>
   expect(calls).toEqual(['report'])
 })
 
-test('reports deferred closing signed-out rejects with the login redirect', async () => {
+test('reports deferred closing signed-out resolves to a login redirect marker', async () => {
   const loading = reports.Route.options.loader({
     params: { workspaceId: '7' },
     deps: { report: 'payments', query: '', returnQuery: '' },
@@ -260,6 +311,7 @@ test('reports deferred closing signed-out rejects with the login redirect', asyn
   reportGate.resolve({ status: 'ok', data: { locale: 'en', report: 'payments', rows: [], columns: [], totalRows: 0 }, locale: 'en' })
   const loaded = await loading
   closingGate.resolve({ accounts: { status: 'signed-out' }, report: null })
-  const error = await loaded.accounts.then(() => null, (reason) => reason)
-  expect(isRedirect(error)).toBe(true)
+  const value = await loaded.accounts.then((value) => value, (reason) => reason)
+  expect(isRedirect(value)).toBe(false)
+  expect(value).toEqual({ __deferredRedirect: true, href: '/login?return_to=%2Fworkspaces%2F7%2Ffinance%2Freports%3Freport%3Dpayments' })
 })

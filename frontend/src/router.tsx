@@ -28,6 +28,7 @@ function recordCacheError(owner: { options: { meta?: Record<string, unknown> } }
 export function getRouter(opts?: { history?: RouterHistory }) {
   // Per-request (never module-scope): Start calls getRouter() per SSR request,
   // so a fresh client here cannot leak cached data across requests/users.
+  const ssrHydratedQueries = new WeakSet<object>()
   const queryClient = new QueryClient({
     queryCache: new QueryCache({
       onError: (error, query) => recordCacheError(query, error),
@@ -40,17 +41,27 @@ export function getRouter(opts?: { history?: RouterHistory }) {
         staleTime: 60_000,
         gcTime: 5 * 60_000,
         retry: 2,
-        // Suspense reads observe data their route loader already awaited through
-        // queryClient.query (including SSR hydration). Mounting the observer must
-        // not refetch staleTime 0 data immediately: loaders still revalidate on
-        // every navigation, and focus/invalidation/SSE refetches stay unchanged.
-        refetchOnMount: (query) => !query.observers.some((observer) => observer.options.suspense === true),
+        // Queries restored by hydrate from SSR state skip refetchOnMount so
+        // hydrated staleTime 0 data is not immediately fetched again. Client-
+        // created queries (including suspense) keep refetchOnMount; loader
+        // navigation, invalidation, focus and SSE refetches stay unchanged.
+        refetchOnMount: (query) => !ssrHydratedQueries.has(query),
       },
       mutations: {
         retry: 0,
       },
     },
   })
+  // hydrate() builds each restored cache entry through queryCache.build with a
+  // state snapshot; client-created queries call build without state. Track only
+  // the hydrated entries for the refetchOnMount predicate above.
+  const queryCache = queryClient.getQueryCache()
+  const buildQuery = queryCache.build.bind(queryCache)
+  queryCache.build = (client, options, state) => {
+    const query = buildQuery(client, options, state)
+    if (state !== undefined) ssrHydratedQueries.add(query)
+    return query
+  }
   const router = createRouter({
     routeTree,
     // Injectable for memory-history test/preview harnesses only. Must stay

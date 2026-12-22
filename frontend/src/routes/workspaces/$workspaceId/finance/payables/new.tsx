@@ -4,6 +4,7 @@ import { submitPayable, loadPayables, loadPayableOptions, type PayableDetailRow 
 import { loadSupplierList } from '../../../../../server/finance-suppliers'
 import { loadFinanceList } from '../../../../../server/finance-accounts'
 import { throwSignedOut, goToLogin } from '../../../../../lib/auth-redirects'
+import { normalizeDeferredRedirect } from '../../../../../lib/deferred-redirect'
 import { DeferredSection } from '../../../../../components/DeferredSection'
 import { Button } from '../../../../../components/ui/button'
 import { Input } from '../../../../../components/ui/input'
@@ -33,7 +34,7 @@ export const Route = createFileRoute('/workspaces/$workspaceId/finance/payables/
     const result = await loadPayables({ data: { workspaceId } })
     if (result.status === 'signed-out') throwSignedOut({ returnTo })
     if (result.status !== 'ok') return result
-    return { ...result, options: defer(loadPayableFormOptions(workspaceId, returnTo)) }
+    return { ...result, options: defer(normalizeDeferredRedirect(loadPayableFormOptions(workspaceId, returnTo))) }
   },
   component: Page,
 })

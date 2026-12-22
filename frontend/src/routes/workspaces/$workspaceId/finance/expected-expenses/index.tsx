@@ -2,6 +2,7 @@ import { createFileRoute, defer } from '@tanstack/react-router'
 import { loadExpectedExpenses } from '../../../../../server/finance-expected-expenses'
 import { loadSupplierList, type Supplier } from '../../../../../server/finance-suppliers'
 import { throwSignedOut } from '../../../../../lib/auth-redirects'
+import { normalizeDeferredRedirect } from '../../../../../lib/deferred-redirect'
 import { DeferredSection } from '../../../../../components/DeferredSection'
 import { InternalLink as Link } from '../-internal-link'
 
@@ -21,7 +22,7 @@ export const Route = createFileRoute('/workspaces/$workspaceId/finance/expected-
   const result = await loadExpectedExpenses({ data: { workspaceId } })
   if (result.status === 'signed-out') throwSignedOut({ returnTo })
   if (result.status !== 'ok') return result
-  return { ...result, suppliers: defer(loadSupplierOptions(workspaceId, returnTo)) }
+  return { ...result, suppliers: defer(normalizeDeferredRedirect(loadSupplierOptions(workspaceId, returnTo))) }
  },
  component: Page,
 })

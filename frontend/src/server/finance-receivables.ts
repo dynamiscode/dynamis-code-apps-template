@@ -37,9 +37,14 @@ export const loadReceivables = createServerFn({ method: 'GET' }).middleware([ses
  const result = await loadAuthedGet<List>(context, { path: `${base(data.workspaceId)}?${query}`, deniedStatuses: [403], errorMessage: 'Unable to load receivables' }, { onUnauthorized: () => clearSessionCookies() })
  return result.status === 'ok' ? { status: 'ok' as const, data: result.data, csrf: context.csrfCookie, operationKey: crypto.randomUUID() } : result
 })
-export const loadReceivable = createServerFn({ method: 'GET' }).middleware([sessionMiddleware]).validator((input: { workspaceId: number; id: string; asOf: string; receiptMode: string; providerMode: string; accountPage: number; accountId: string; collectionAfter: string; reviewId: string; saved?: string }) => input).handler(async ({ data, context }) => {
+type ReceivableLoadInput = { workspaceId: number; id: string; asOf: string; receiptMode: string; providerMode: string; accountPage: number; accountId: string; collectionAfter: string; reviewId: string; saved?: string }
+
+async function fetchReceivableDetail(context: AuthedContext, data: ReceivableLoadInput) {
  const result = await loadAuthedGet<Detail>(context, { path: `${base(data.workspaceId)}/${encodeURIComponent(data.id)}?${new URLSearchParams({asOf: data.asOf})}`, deniedStatuses: [403,404], errorMessage: 'Unable to load receivable' }, { onUnauthorized: () => clearSessionCookies() })
- if (result.status !== 'ok') return result
+ return result.status === 'ok' ? { status: 'ok' as const, data: result.data, csrf: context.csrfCookie, operationKey: crypto.randomUUID() } : result
+}
+
+async function fetchReceivableSecondary(context: AuthedContext, data: ReceivableLoadInput) {
  const receipts = await loadAuthedGet<ReceiptContext>(context, { path: `${receiptPath(data.workspaceId, data.id)}?${new URLSearchParams({asOf:data.receiptMode ? '' : data.asOf,accountId:data.accountId})}`, deniedStatuses: [403,404], errorMessage: 'Unable to load receipts' }, { onUnauthorized: () => clearSessionCookies() }).catch(() => null)
  const collection = await loadAuthedGet<CollectionSchedule>(context, { path: collectionPath(data.workspaceId, data.id), deniedStatuses: [403,404], errorMessage: 'Unable to load collection schedule' }, { onUnauthorized: () => clearSessionCookies() }).catch(() => null)
  const providerHistory = await loadAuthedGet<ProviderCollections>(context, { path: `${providerPath(data.workspaceId, data.id)}?${new URLSearchParams({after:data.collectionAfter})}`, deniedStatuses: [403,404], errorMessage: 'Unable to load provider collections' }, { onUnauthorized: () => clearSessionCookies() }).catch(() => null)
@@ -52,7 +57,18 @@ export const loadReceivable = createServerFn({ method: 'GET' }).middleware([sess
  if (receipts?.status === 'signed-out') return receipts
  const accounts = data.receiptMode === 'select' || data.providerMode === 'accounts' ? await loadAuthedGet<{accounts:{id:string;name:string;currency:string}[];hasNext:boolean}>(context, {path:`/_internal/ui/v1/workspaces/${data.workspaceId}/finance/accounts?page=${data.accountPage}`,deniedStatuses:[403],errorMessage:'Unable to load accounts'}, {onUnauthorized:()=>clearSessionCookies()}).catch(() => null) : null
  const methods = data.receiptMode === 'record' ? await loadAuthedGet<{methods:{id:string;name:string;enabled:boolean}[]}>(context, {path:`/_internal/ui/v1/workspaces/${data.workspaceId}/settings/transactions/payment-methods`,deniedStatuses:[403],errorMessage:'Unable to load payment methods'}, {onUnauthorized:()=>clearSessionCookies()}).catch(() => null) : null
- return { status: 'ok' as const, data: result.data, collection: collection?.status === 'ok' ? collection.data : null, providerHistory: providerHistory?.status === 'ok' ? providerHistory.data : null, providerPending: providerPending?.status === 'ok' ? providerPending.data : null, providerCategories: providerCategories?.status === 'ok' ? providerCategories.data.categories : null, canReadStripe:stripe?.status === 'ok' && stripe.data.canManage, providerReview:providerReview?.status === 'ok' ? providerReview.data : null, receipts: receipts?.status === 'ok' ? receipts.data : null, accounts:accounts?.status === 'ok' ? accounts.data : null, methods:methods?.status === 'ok' ? methods.data.methods : null, csrf: context.csrfCookie, operationKey: crypto.randomUUID() }
+ return { status: 'ok' as const, collection: collection?.status === 'ok' ? collection.data : null, providerHistory: providerHistory?.status === 'ok' ? providerHistory.data : null, providerPending: providerPending?.status === 'ok' ? providerPending.data : null, providerCategories: providerCategories?.status === 'ok' ? providerCategories.data.categories : null, canReadStripe:stripe?.status === 'ok' && stripe.data.canManage, providerReview:providerReview?.status === 'ok' ? providerReview.data : null, receipts: receipts?.status === 'ok' ? receipts.data : null, accounts:accounts?.status === 'ok' ? accounts.data : null, methods:methods?.status === 'ok' ? methods.data.methods : null }
+}
+
+export const loadReceivableDetail = createServerFn({ method: 'GET' }).middleware([sessionMiddleware]).validator((input: ReceivableLoadInput) => input).handler(async ({ data, context }) => fetchReceivableDetail(context, data))
+export const loadReceivableSecondary = createServerFn({ method: 'GET' }).middleware([sessionMiddleware]).validator((input: ReceivableLoadInput) => input).handler(async ({ data, context }) => fetchReceivableSecondary(context, data))
+
+export const loadReceivable = createServerFn({ method: 'GET' }).middleware([sessionMiddleware]).validator((input: ReceivableLoadInput) => input).handler(async ({ data, context }) => {
+ const detail = await fetchReceivableDetail(context, data)
+ if (detail.status !== 'ok') return detail
+ const secondary = await fetchReceivableSecondary(context, data)
+ if (secondary.status === 'signed-out') return secondary
+ return { ...secondary, data: detail.data, csrf: detail.csrf, operationKey: detail.operationKey }
 })
 
 export type ReceivableDraft = {

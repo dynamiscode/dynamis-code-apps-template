@@ -45,6 +45,33 @@ test('hydrated staleTime 0 suspense query does not refetch on mount; navigation 
   }
 })
 
+test('client-only suspense query still refetches staleTime 0 data on mount', async () => {
+  const router = getRouter({ history: createMemoryHistory({ initialEntries: ['/'] }) })
+  const client = router.options.context.queryClient
+
+  let fetches = 0
+  const options = {
+    queryKey: ['hydration-refetch-client-suspense'],
+    queryFn: async () => {
+      fetches += 1
+      return fetches
+    },
+    staleTime: 0,
+    suspense: true,
+  }
+  await client.query(options)
+  assert.equal(fetches, 1)
+
+  const observer = new QueryObserver(client, options)
+  const unsubscribe = observer.subscribe(() => {})
+  try {
+    await pause()
+    assert.equal(fetches, 2, 'client-created suspense query must still refetch on mount')
+  } finally {
+    unsubscribe()
+  }
+})
+
 test('non-suspense query keeps refetchOnMount behavior and focus default', async () => {
   const router = getRouter({ history: createMemoryHistory({ initialEntries: ['/'] }) })
   const client = router.options.context.queryClient

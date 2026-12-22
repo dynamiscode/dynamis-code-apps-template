@@ -7,6 +7,7 @@ import { startCardPurchase, previewCardPurchase, saveCardPurchase, type CardPurc
 import { startCardCredit, previewCardCredit, saveCardCredit, type CardCreditDraft, type CardCreditReview, type CardCreditStartOutcome } from '../../../../../server/finance-card-credit'
 import { loadSupplierDetail } from '../../../../../server/finance-suppliers'
 import { throwSignedOut, goToLogin } from '../../../../../lib/auth-redirects'
+import { isDeferredRedirectMarker, normalizeDeferredRedirect } from '../../../../../lib/deferred-redirect'
 import { Button } from '../../../../../components/ui/button'
 import { Input } from '../../../../../components/ui/input'
 import { closingSearch, ClosingReturn } from '../../../../../components/finance-closing-return'
@@ -29,9 +30,9 @@ export const Route = createFileRoute('/workspaces/$workspaceId/finance/payables/
     if (result.status !== 'ok') return result
     return {
       ...result,
-      accounts: defer(loadPayableAccounts(workspaceId, returnTo)),
-      supplier: defer(loadPayableSupplier(workspaceId, result.data.payable.supplierId, returnTo)),
-      options: defer(loadPayableOptions({ data: { workspaceId } })),
+      accounts: defer(normalizeDeferredRedirect(loadPayableAccounts(workspaceId, returnTo))),
+      supplier: defer(normalizeDeferredRedirect(loadPayableSupplier(workspaceId, result.data.payable.supplierId, returnTo))),
+      options: defer(normalizeDeferredRedirect(loadPayableOptions({ data: { workspaceId } }))),
     }
   },
   component: Page,
@@ -39,7 +40,9 @@ export const Route = createFileRoute('/workspaces/$workspaceId/finance/payables/
 type AccountOption = { id: string; name: string; balance: string; currency: string }
 type CategoryOption = { id: string; name: string }
 type MethodOption = { id: string; name: string }
-type LoaderOk = { status: 'ok'; data: PayableDetail; csrf: string | null; operationKey: string; accounts: Promise<AccountOption[]>; supplier: Promise<string>; options: Promise<{ categories: CategoryOption[]; methods: MethodOption[] }> }
+type PaymentOptions = { categories: CategoryOption[]; methods: MethodOption[] }
+type PaymentData = { accounts: AccountOption[]; options: PaymentOptions }
+type LoaderOk = { status: 'ok'; data: PayableDetail; csrf: string | null; operationKey: string; accounts: Promise<AccountOption[]>; supplier: Promise<string>; options: Promise<PaymentOptions> }
 type SearchState = { saved?: string; positionAsOf?: string; obligationsCutoff?: string }
 type SavedSearch = { positionAsOf?: string; obligationsCutoff?: string }
 
@@ -55,6 +58,12 @@ function loadPayableAccounts(workspaceId: number, returnTo: string): Promise<Acc
     if (accounts.status === 'signed-out') throwSignedOut({ returnTo })
     return accounts.status === 'ok' ? accounts.data.accounts : []
   })
+}
+
+export function combinePayment([accounts, options]: [AccountOption[], PaymentOptions]): PaymentData {
+  if (isDeferredRedirectMarker(accounts)) return accounts as unknown as PaymentData
+  if (isDeferredRedirectMarker(options)) return options as unknown as PaymentData
+  return { accounts, options }
 }
 
 function Page() {
@@ -79,7 +88,7 @@ function PayableContent({ result, workspaceId, payableId, search, pageLocale, ba
   const savedSearch: SavedSearch = { positionAsOf: search.positionAsOf, obligationsCutoff: search.obligationsCutoff }
   const csrf = result.csrf ?? ''
   const returnTo = `${back}/${encodeURIComponent(payableId)}`
-  const paymentPromise = useMemo(() => Promise.all([result.accounts, result.options]).then(([accounts, options]) => ({ accounts, options })), [result.accounts, result.options])
+  const paymentPromise = useMemo(() => Promise.all([result.accounts, result.options]).then(combinePayment), [result.accounts, result.options])
   return <div className="max-w-2xl space-y-6"><Link href={back}>{t('Back to payables','Volver a cuentas por pagar')}</Link>{closingBack}<ObligationsReturn workspaceId={workspaceId} search={search} locale={pageLocale}/>{search.positionAsOf && <p><Link href={`/workspaces/${encodeURIComponent(workspaceId)}/finance/position?asOf=${encodeURIComponent(search.positionAsOf)}`}>{t('Back to financial position','Volver a la posición financiera')}</Link></p>}<h1 className="text-2xl font-bold">{t('Supplier bill','Factura del proveedor')}</h1>{search.saved === '1' && <p role="status">{t('Saved.','Guardado.')}</p>}<dl><dt>{t('Supplier','Proveedor')}</dt><dd><DeferredSection promise={result.supplier} retry={() => loadPayableSupplier(Number(workspaceId), payable.supplierId, returnTo)} loadingLabel={t('Loading supplier…','Cargando proveedor…')} errorMessage={t('Supplier name could not be loaded.','No se pudo cargar el proveedor.')} retryLabel={t('Try again','Volver a intentar')} fallback={<span role="status" aria-busy="true">{t('Loading supplier…','Cargando proveedor…')}</span>}>{(supplier) => supplier}</DeferredSection></dd>{payable.documentNumber && <><dt>{t('Document number','Número de documento')}</dt><dd>{payable.documentNumber}</dd></>}<dt>{t('Effective date','Fecha efectiva')}</dt><dd>{payable.effectiveOn}</dd><dt>{t('Due date','Vencimiento')}</dt><dd>{payable.dueOn}</dd><dt>{t('Amount','Importe')}</dt><dd>{payable.amount} {payable.currency}</dd><dt>{t('Amount due','Importe pendiente')}</dt><dd>{payable.outstanding} {payable.currency}</dd><dt>{t('Status','Estado')}</dt><dd>{status[payable.status] ?? payable.status}</dd></dl><FinanceEvidence workspaceId={workspaceId} locale={locale} reference={payable.documentNumber} referenceLabel={t('Bill reference (text only)','Referencia de la factura (solo texto)')} />
     {originalBill && <section className="space-y-3"><h2 className="text-xl font-semibold">{t('Original bill','Factura original')}</h2><p>{t('For a supplier expense, this bill is the expense record. Inventory purchases are recognized separately.','Para un gasto de proveedor, esta factura es el registro del gasto. Las compras de inventario se reconocen por separado.')}</p><dl><dt>{t('Original amount','Importe original')}</dt><dd>{originalBill.amount}</dd><dt>{t('Original effective date','Fecha efectiva original')}</dt><dd>{originalBill.effectiveOn}</dd></dl></section>}
     <section className="space-y-3"><h2 className="text-xl font-semibold">{t('Supplier credit history','Historial de créditos del proveedor')}</h2>{result.data.credits.length === 0 ? <p>{t('No supplier credits recorded.','No hay créditos del proveedor registrados.')}</p> : <ul className="space-y-4 break-words">{result.data.credits.map(credit => <li key={credit.id}><p>{credit.reference} · {credit.amount} {credit.currency} · {credit.effectiveOn} · {credit.status === 'pending_review' ? t('Pending review','Pendiente de revisión') : t('Applied','Aplicado')} {credit.corrected && `· ${t('Corrected','Corregido')}`}</p><p>{t('Recorded','Registrado')}: {credit.createdAt}</p>{credit.corrected && <p>{t('Correction date','Fecha de corrección')}: {credit.correctionOn} · {t('Reason','Motivo')}: {credit.correctionReason}</p>}{result.data.canCorrect && !credit.corrected && csrf && <CreditCorrectionForm workspaceId={workspaceId} payableId={payableId} creditId={credit.id} payable={payable} csrf={csrf} locale={locale === 'es' ? 'es' : 'en'} operationKey={result.operationKey} savedSearch={savedSearch} />}</li>)}</ul>}</section>
@@ -92,7 +101,7 @@ function PayableContent({ result, workspaceId, payableId, search, pageLocale, ba
     {result.data.canCardPurchase && payable.status !== 'paid' && payable.status !== 'canceled' && csrf && <NewCardPurchaseSection workspaceId={workspaceId} payableId={payableId} payable={payable} csrf={csrf} locale={locale === 'es' ? 'es' : 'en'} positionAsOf={search.positionAsOf} />}
     <section className="space-y-3"><h2 className="text-xl font-semibold">{t('Payment history','Historial de pagos')}</h2>{payments.length === 0 ? <p>{t('No payments recorded.','No hay pagos registrados.')}</p> : <ul className="space-y-4 break-words">{payments.map(payment => <li key={payment.id}>{payment.effectiveOn}: {payment.amount} {payable.currency} · {t('Account','Cuenta')}: <Link className="underline underline-offset-2" href={accountHref(payment.accountId, payment.movementId)}>{payment.accountId}</Link>{payment.transactionId && <> · <Link className="underline underline-offset-2" href={`/workspaces/${encodeURIComponent(workspaceId)}/transactions?details=${encodeURIComponent(payment.transactionId)}`}>{t('View transaction','Ver transacción')}</Link></>} {payment.corrected && `— ${t('Corrected','Corregido')}: ${payment.reason}`}{result.data.canCorrect && !payment.corrected && csrf && <PaymentCorrectionForm workspaceId={workspaceId} payableId={payableId} paymentId={payment.id} payable={payable} csrf={csrf} locale={locale === 'es' ? 'es' : 'en'} operationKey={result.operationKey} savedSearch={savedSearch} />}</li>)}</ul>}</section>
     <section className="space-y-3"><h2 className="text-xl font-semibold">{t('Bill history','Historial de la factura')}</h2><ul className="space-y-4 break-words">{result.data.revisions.map(revision => <li key={revision.revision}>{revision.createdAt}: {t('Bill effective date','Fecha efectiva de la factura')} {revision.effectiveOn} {revision.reason} {revision.canceled && t('Canceled','Cancelada')}{revision.revision > 1 && <><p>{t('Correction effective date','Fecha efectiva de la corrección')}: {revision.correctionOn ?? t('Unknown — historical totals unavailable','Desconocida — totales históricos no disponibles')}</p>{revision.correctionOn === null && result.data.canCorrect && csrf && <ResolveCorrectionForm workspaceId={workspaceId} payableId={payableId} revisionNumber={revision.revision} payable={payable} csrf={csrf} locale={locale === 'es' ? 'es' : 'en'} operationKey={result.operationKey} savedSearch={savedSearch} />}</>}</li>)}</ul></section>
-    {result.data.canPay && payable.status !== 'paid' && payable.status !== 'canceled' && csrf && <DeferredSection promise={paymentPromise} retry={() => Promise.all([loadPayableAccounts(Number(workspaceId), returnTo), loadPayableOptions({ data: { workspaceId: Number(workspaceId) } })]).then(([accounts, options]) => ({ accounts, options }))} loadingLabel={t('Loading payment accounts and methods…','Cargando cuentas y métodos de pago…')} errorMessage={t('Payment options could not be loaded.','No se pudieron cargar las cuentas y métodos de pago.')} retryLabel={t('Try again','Volver a intentar')}>{({ accounts, options }) => <PaymentSection workspaceId={workspaceId} payableId={payableId} payable={payable} accounts={accounts} methods={options.methods} csrf={csrf} locale={locale === 'es' ? 'es' : 'en'} operationKey={result.operationKey} savedSearch={savedSearch} />}</DeferredSection>}
+    {result.data.canPay && payable.status !== 'paid' && payable.status !== 'canceled' && csrf && <DeferredSection promise={paymentPromise} retry={() => Promise.all([loadPayableAccounts(Number(workspaceId), returnTo), loadPayableOptions({ data: { workspaceId: Number(workspaceId) } })]).then(combinePayment)} loadingLabel={t('Loading payment accounts and methods…','Cargando cuentas y métodos de pago…')} errorMessage={t('Payment options could not be loaded.','No se pudieron cargar las cuentas y métodos de pago.')} retryLabel={t('Try again','Volver a intentar')}>{({ accounts, options }) => <PaymentSection workspaceId={workspaceId} payableId={payableId} payable={payable} accounts={accounts} methods={options.methods} csrf={csrf} locale={locale === 'es' ? 'es' : 'en'} operationKey={result.operationKey} savedSearch={savedSearch} />}</DeferredSection>}
     {result.data.canCorrect && payable.status !== 'canceled' && csrf && <DeferredSection promise={result.options} retry={() => loadPayableOptions({ data: { workspaceId: Number(workspaceId) } })} loadingLabel={t('Loading bill correction options…','Cargando opciones de corrección…')} errorMessage={t('Bill correction options could not be loaded.','No se pudieron cargar las opciones de corrección.')} retryLabel={t('Try again','Volver a intentar')}>{(options) => <BillCorrectionSection workspaceId={workspaceId} payableId={payableId} payable={payable} categories={options.categories} csrf={csrf} locale={locale === 'es' ? 'es' : 'en'} operationKey={result.operationKey} savedSearch={savedSearch} />}</DeferredSection>}
   </div>
 }

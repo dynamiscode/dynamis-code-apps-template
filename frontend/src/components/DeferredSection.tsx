@@ -1,8 +1,9 @@
-import { Await } from '@tanstack/react-router'
-import { Component, Suspense, useState, type ReactNode } from 'react'
+import { Await, isRedirect, useRouter, type AnyRedirect, type AnyRouter } from '@tanstack/react-router'
+import { Component, Suspense, useEffect, useState, type ReactNode } from 'react'
 import { Alert } from './ui/alert'
 import { Button } from './ui/button'
 import { cn } from '../lib/utils'
+import { isDeferredRedirectMarker, normalizeDeferredRedirect } from '../lib/deferred-redirect'
 
 export type DeferredSectionProps<T> = {
   promise: Promise<T>
@@ -36,24 +37,48 @@ type BoundaryProps = {
   retryLabel: string
   errorFallback?: ReactNode
   onRetry?: () => void
+  onRedirect: (redirect: AnyRedirect) => void
   children: ReactNode
 }
 
-class DeferredErrorBoundary extends Component<BoundaryProps, { failed: boolean }> {
-  state = { failed: false }
+function navigateToHref(router: AnyRouter | undefined, href: string) {
+  if (typeof window === 'undefined') return
+  if (router) {
+    void router.navigate({ href, replace: true, ignoreBlocker: true })
+    return
+  }
+  window.location.assign(href)
+}
 
-  static getDerivedStateFromError() {
-    return { failed: true }
+function DeferredRedirect({ router, href }: { router: AnyRouter | undefined; href: string }) {
+  useEffect(() => {
+    navigateToHref(router, href)
+  }, [router, href])
+  return null
+}
+
+class DeferredErrorBoundary extends Component<BoundaryProps, { error: unknown }> {
+  state: { error: unknown } = { error: null }
+
+  static getDerivedStateFromError(error: unknown) {
+    return { error }
   }
 
   componentDidUpdate(previous: BoundaryProps) {
-    if (this.state.failed && previous.promise !== this.props.promise) {
-      this.setState({ failed: false })
+    if (this.state.error && previous.promise !== this.props.promise) {
+      this.setState({ error: null })
     }
   }
 
+  componentDidCatch(error: unknown) {
+    if (isRedirect(error)) this.props.onRedirect(error)
+  }
+
   render() {
-    if (!this.state.failed) return this.props.children
+    if (!this.state.error) return this.props.children
+    // A redirect is navigation, not a section failure; navigate without
+    // flashing the local alert.
+    if (isRedirect(this.state.error)) return null
     if (this.props.errorFallback !== undefined) return this.props.errorFallback
     return (
       <Alert role="alert" variant="destructive" className="flex flex-wrap items-center justify-between gap-3">
@@ -79,8 +104,21 @@ export function DeferredSection<T>({
   className,
   children,
 }: DeferredSectionProps<T>) {
+  const router: AnyRouter | undefined = useRouter({ warn: false })
   const [replacement, setReplacement] = useState<{ source: Promise<T>; promise: Promise<T>; key: number } | null>(null)
   const current = replacement && replacement.source === promise ? replacement : { promise, key: 0 }
+
+  const redirectNow = (redirect: AnyRedirect) => {
+    if (typeof window === 'undefined') return
+    const options = redirect.options
+    const href = redirect.headers.get('Location') ?? options.href
+    if (!href && !options.to) return
+    if (router) {
+      void router.navigate({ ...options, ...(href ? { href } : {}), replace: true, ignoreBlocker: true })
+      return
+    }
+    if (href) window.location.assign(href)
+  }
 
   const retryNow = retry
     ? () => {
@@ -90,6 +128,7 @@ export function DeferredSection<T>({
         } catch (error) {
           next = Promise.reject(error)
         }
+        next = normalizeDeferredRedirect(next)
         setReplacement((previous) => ({
           source: promise,
           promise: next,
@@ -107,9 +146,15 @@ export function DeferredSection<T>({
       retryLabel={retryLabel}
       errorFallback={errorFallback}
       onRetry={retryNow}
+      onRedirect={redirectNow}
     >
       <Suspense key={current.key} fallback={pending}>
-        <Await promise={current.promise}>{children}</Await>
+        <Await promise={current.promise}>
+          {(data) =>
+            isDeferredRedirectMarker(data)
+              ? <DeferredRedirect router={router} href={data.href} />
+              : children(data as T)}
+        </Await>
       </Suspense>
     </DeferredErrorBoundary>
   )

@@ -34,6 +34,7 @@ import { applyWorkspaceTerms } from '../../../../lib/workspace-terms'
 import { RoutePending } from '../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../lib/status-screen'
 import { throwSignedOut } from '../../../../lib/auth-redirects'
+import { normalizeDeferredRedirect } from '../../../../lib/deferred-redirect'
 import { headingPageClass, headingSectionClass } from '../../../../lib/table-classes'
 import { UndoToast } from '../../../../components/UndoToast'
 import { AskAIButton } from '../../../../components/AskAIButton'
@@ -180,15 +181,15 @@ export const Route = createFileRoute('/workspaces/$workspaceId/clients/$clientId
     if (result.status === 'ok') {
       const workspaceId = Number(params.workspaceId)
       const clientId = result.context.client.id
-      const bookings = defer(loadClientBookings({ data: {
+      const bookings = defer(normalizeDeferredRedirect(loadClientBookings({ data: {
         workspaceId, clientId,
         period: deps.bookings ? deps.period : 'upcoming', page: deps.bookings ? deps.bookingPage : 1,
         limit: deps.bookings ? 20 : 5,
       } }).then((bookings) => {
         if (bookings.status === 'signed-out') throwSignedOut({ returnTo })
         return bookings
-      }))
-      const reviewCases = defer(context.queryClient.fetchQuery(reviewQueueOptions({ workspaceId, status: 'open', assigneeId: '', clientId, page: 1 })))
+      })))
+      const reviewCases = defer(normalizeDeferredRedirect(context.queryClient.fetchQuery(reviewQueueOptions({ workspaceId, status: 'open', assigneeId: '', clientId, page: 1 }))))
       return { ...result, bookings, reviewCases, headTitle: result.context.client.displayName }
     }
     return result

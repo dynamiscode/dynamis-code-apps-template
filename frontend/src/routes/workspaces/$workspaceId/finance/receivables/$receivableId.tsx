@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { createFileRoute, useNavigate, useRouter } from '@tanstack/react-router'
+import { createFileRoute, defer, useNavigate, useRouter } from '@tanstack/react-router'
 import { z } from 'zod'
 import {
- loadReceivable,
+ loadReceivableDetail,
+ loadReceivableSecondary,
  previewReceivableCorrection,
  resolveReceivableCorrectionDate,
  submitReceivableCorrection,
@@ -18,10 +19,12 @@ import {
  type ReceiptDraft,
  type ReceiptPreviewOutcome,
 } from '../../../../../server/finance-receipts'
+import { DeferredSection } from '../../../../../components/DeferredSection'
 import { ProviderCollectionsSection } from '../../../../../components/finance-provider-collections'
 import { FinanceEvidence } from '../../../../../components/FinanceEvidence'
 import { ReceivableReminderSection } from '../../../../../components/finance-receivable-reminder'
 import { throwSignedOut } from '../../../../../lib/auth-redirects'
+import { normalizeDeferredRedirect } from '../../../../../lib/deferred-redirect'
 import { useLocale } from '../../../../../lib/locale'
 import { buttonVariants } from '../../../../../components/ui/button'
 import { Input } from '../../../../../components/ui/input'
@@ -31,7 +34,23 @@ import { InternalLink as Link } from '../-internal-link'
 const numericQuery = z.union([z.string(), z.number().int().nonnegative().safe()]).transform(String)
 const queryId = numericQuery.optional().catch(undefined)
 const schema=z.object({...closingSearch,positionAsOf:z.string().optional().catch(undefined),asOf:z.string().optional().catch(undefined),clientId:queryId,engagementId:queryId,status:z.string().optional().catch(undefined),page:z.coerce.number().int().min(1).max(10000).optional().catch(undefined),saved:queryId,receipt:z.enum(['select','record']).optional().catch(undefined),provider:z.enum(['identify','accounts','settle']).optional().catch(undefined),accountPage:z.coerce.number().int().min(1).max(10000).optional().catch(undefined),accountId:z.string().optional().catch(undefined),collectionAfter:numericQuery.pipe(z.string().regex(/^\d+$/)).optional().catch(undefined),reviewId:numericQuery.pipe(z.string().regex(/^[1-9]\d*$/)).optional().catch(undefined)})
-export const Route=createFileRoute('/workspaces/$workspaceId/finance/receivables/$receivableId')({validateSearch:schema,loaderDeps:({search})=>({asOf:search.asOf??'',receiptMode:search.receipt??'',providerMode:search.provider??'',accountPage:search.accountPage??1,accountId:search.accountId??'',collectionAfter:search.collectionAfter??'',reviewId:search.reviewId??'',saved:search.saved??''}),loader:async({params,deps})=>{const workspaceId=Number(params.workspaceId);if(!Number.isSafeInteger(workspaceId)||workspaceId<1)return {status:'denied' as const};const result=await loadReceivable({data:{workspaceId,id:params.receivableId,...deps}});if(result.status==='signed-out')throwSignedOut({returnTo:`/workspaces/${encodeURIComponent(params.workspaceId)}/finance/receivables/${encodeURIComponent(params.receivableId)}`});return result},component:Page})
+export const Route=createFileRoute('/workspaces/$workspaceId/finance/receivables/$receivableId')({
+ validateSearch:schema,
+ loaderDeps:({search})=>({asOf:search.asOf??'',receiptMode:search.receipt??'',providerMode:search.provider??'',accountPage:search.accountPage??1,accountId:search.accountId??'',collectionAfter:search.collectionAfter??'',reviewId:search.reviewId??'',saved:search.saved??''}),
+ loader:async({params,deps})=>{
+  const workspaceId=Number(params.workspaceId)
+  if(!Number.isSafeInteger(workspaceId)||workspaceId<1)return {status:'denied' as const}
+  const returnTo=`/workspaces/${encodeURIComponent(params.workspaceId)}/finance/receivables/${encodeURIComponent(params.receivableId)}`
+  const result=await loadReceivableDetail({data:{workspaceId,id:params.receivableId,...deps}})
+  if(result.status==='signed-out')throwSignedOut({returnTo})
+  if(result.status!=='ok')return result
+  return { ...result, secondary: defer(normalizeDeferredRedirect(loadReceivableSecondary({data:{workspaceId,id:params.receivableId,...deps}}).then(secondary=>{
+   if(secondary.status==='signed-out')throwSignedOut({returnTo})
+   return secondary
+  }))) }
+ },
+ component:Page,
+})
 
 function appendSaved(href: string, saved: string): string {
  const url = new URL(href, 'http://local.invalid')
@@ -415,42 +434,66 @@ function ReceivableCorrectionSection({ workspaceId, receivable, csrf, operationK
 function Page(){
  const result=Route.useLoaderData();const {workspaceId,receivableId}=Route.useParams();const search=Route.useSearch();const locale=useLocale();const t=(en:string,es:string)=>locale==='es'?es:en
  const base=`/workspaces/${encodeURIComponent(workspaceId)}`;const params=new URLSearchParams();for(const key of ['asOf','clientId','engagementId','status','page'] as const){const value=search[key];if(value)params.set(key,String(value))};const back=`${base}/finance/receivables${params.toString()?`?${params}`:''}`
+ const returnTo=`${base}/finance/receivables/${encodeURIComponent(receivableId)}`
  const detailPath=`${base}/finance/receivables/${encodeURIComponent(receivableId)}`;const detailParams=new URLSearchParams(params);if(search.positionAsOf)detailParams.set('positionAsOf',search.positionAsOf);if(search.collectionAfter)detailParams.set('collectionAfter',JSON.stringify(search.collectionAfter));const detail=`${detailPath}${detailParams.size?`?${detailParams}`:''}`
  const receiptLink=(mode:string,accountId='',accountPage=1)=>{const q=new URLSearchParams(detailParams);q.set('receipt',mode);if(accountId)q.set('accountId',accountId);if(accountPage>1)q.set('accountPage',String(accountPage));return `${detailPath}?${q}`}
  const providerLink=(mode:string,accountId='',accountPage=1)=>{const q=new URLSearchParams(detailParams);q.set('provider',mode);if(accountId)q.set('accountId',accountId);if(accountPage>1)q.set('accountPage',String(accountPage));return `${detailPath}?${q}`}
  if(result.status!=='ok')return <div><h1>{t('Receivable unavailable','Cuenta por cobrar no disponible')}</h1><p>{t('You cannot view this receivable, or it does not exist.','No puedes ver esta cuenta por cobrar o no existe.')}</p><Link href={back}>{t('Back to receivables','Volver a cuentas por cobrar')}</Link><ClosingReturn workspaceId={workspaceId} search={search} locale={locale}/></div>
  const {receivable:v,history,canUpdate}=result.data
+ const retrySecondary=()=>loadReceivableSecondary({data:{workspaceId:Number(workspaceId),id:receivableId,asOf:search.asOf??'',receiptMode:search.receipt??'',providerMode:search.provider??'',accountPage:search.accountPage??1,accountId:search.accountId??'',collectionAfter:search.collectionAfter??'',reviewId:search.reviewId??'',saved:search.saved??''}}).then(secondary=>{if(secondary.status==='signed-out')throwSignedOut({returnTo});return secondary})
+ const loadingSecondary=t('Loading receipts, collections and schedule…','Cargando recibos, cobros y calendario…')
+ const secondaryError=t('Receipts, collections and schedule could not be loaded.','No se pudieron cargar los recibos, los cobros y el calendario.')
+ const retryLabel=t('Try again','Volver a intentar')
  if(search.provider==='accounts'){
-  const accounts=result.accounts?.accounts.filter(a=>a.currency===v.currency)??[]
-  return <div className="space-y-4"><Link href={detail}>{t('Cancel','Cancelar')}</Link><h1>{t('Select a bank account','Selecciona una cuenta bancaria')}</h1><p>{t('Choose an account in','Elige una cuenta en')} {v.currency}.</p>{!result.accounts?<p role="alert">{t('Accounts are unavailable.','Las cuentas no están disponibles.')}</p>:accounts.length===0?<p>{t('No eligible accounts on this page.','No hay cuentas elegibles en esta página.')}</p>:<ul>{accounts.map(a=><li key={a.id}><Link href={providerLink('settle',a.id)}>{a.name} ({a.currency})</Link></li>)}</ul>}<nav aria-label={t('Account pages','Páginas de cuentas')}>{(search.accountPage??1)>1&&<Link href={providerLink('accounts','',(search.accountPage??1)-1)}>{t('Previous','Anterior')}</Link>} {result.accounts?.hasNext&&<Link href={providerLink('accounts','',(search.accountPage??1)+1)}>{t('Next','Siguiente')}</Link>}</nav></div>
+  return <div className="space-y-4"><Link href={detail}>{t('Cancel','Cancelar')}</Link><h1>{t('Select a bank account','Selecciona una cuenta bancaria')}</h1><p>{t('Choose an account in','Elige una cuenta en')} {v.currency}.</p>
+   <DeferredSection promise={result.secondary} retry={retrySecondary} loadingLabel={t('Loading accounts…','Cargando cuentas…')} errorMessage={t('Accounts could not be loaded.','No se pudieron cargar las cuentas.')} retryLabel={retryLabel}>
+    {(secondary)=>{const accounts=secondary.accounts?.accounts.filter(a=>a.currency===v.currency)??[];return <>{!secondary.accounts?<p role="alert">{t('Accounts are unavailable.','Las cuentas no están disponibles.')}</p>:accounts.length===0?<p>{t('No eligible accounts on this page.','No hay cuentas elegibles en esta página.')}</p>:<ul>{accounts.map(a=><li key={a.id}><Link href={providerLink('settle',a.id)}>{a.name} ({a.currency})</Link></li>)}</ul>}<nav aria-label={t('Account pages','Páginas de cuentas')}>{(search.accountPage??1)>1&&<Link href={providerLink('accounts','',(search.accountPage??1)-1)}>{t('Previous','Anterior')}</Link>} {secondary.accounts?.hasNext&&<Link href={providerLink('accounts','',(search.accountPage??1)+1)}>{t('Next','Siguiente')}</Link>}</nav></>}}
+   </DeferredSection></div>
  }
- if(search.provider==='identify'||search.provider==='settle')return <div className="space-y-4"><h1>{search.provider==='identify'?t('Identify collection','Identificar cobro'):t('Settle collections','Liquidar cobros')}</h1><ProviderCollectionsSection history={result.providerHistory} pending={result.providerPending} categories={result.providerCategories} canReadStripe={result.canReadStripe} csrf={result.csrf} operationKey={result.operationKey} locale={locale} currency={v.currency} workspaceId={workspaceId} receivableId={receivableId} saved={search.saved} mode={search.provider} account={result.receipts?.account} identifyHref={providerLink('identify')} settleHref={providerLink('accounts')} returnHref={detail} positionAsOf={search.positionAsOf}/></div>
- if(search.receipt&&result.receipts?.reconciliationRequired)return <div><h1>{t('Receipt unavailable','Recibo no disponible')}</h1><p role="status">{t('Reconciliation is required before receipts can be recorded or corrected.','Se requiere conciliación antes de registrar o corregir recibos.')}</p><Link href={detail}>{t('Return to receivable','Volver a la cuenta por cobrar')}</Link></div>
- if(search.receipt==='select'){
-  const accounts=result.accounts?.accounts.filter(a=>a.currency===v.currency)??[]
-  return <div className="space-y-4"><Link href={detail}>{t('Cancel','Cancelar')}</Link><h1>{t('Select a cash account','Selecciona una cuenta de efectivo')}</h1><p>{t('Choose an account in','Elige una cuenta en')} {v.currency}.</p>{!result.accounts?<p role="alert">{t('Accounts are unavailable.','Las cuentas no están disponibles.')}</p>:accounts.length===0?<p>{t('No eligible accounts on this page.','No hay cuentas elegibles en esta página.')}</p>:<ul>{accounts.map(a=><li key={a.id}><Link href={receiptLink('record',a.id)}>{a.name} ({a.currency})</Link></li>)}</ul>}<nav aria-label={t('Account pages','Páginas de cuentas')}>{(search.accountPage??1)>1&&<Link href={receiptLink('select','',(search.accountPage??1)-1)}>{t('Previous','Anterior')}</Link>} {result.accounts?.hasNext&&<Link href={receiptLink('select','',(search.accountPage??1)+1)}>{t('Next','Siguiente')}</Link>}</nav></div>
+ if(search.provider==='identify'||search.provider==='settle'){
+  const mode=search.provider
+  return <div className="space-y-4"><h1>{mode==='identify'?t('Identify collection','Identificar cobro'):t('Settle collections','Liquidar cobros')}</h1>
+   <DeferredSection promise={result.secondary} retry={retrySecondary} loadingLabel={loadingSecondary} errorMessage={secondaryError} retryLabel={retryLabel}>
+    {(secondary)=><ProviderCollectionsSection history={secondary.providerHistory} pending={secondary.providerPending} categories={secondary.providerCategories} canReadStripe={secondary.canReadStripe} csrf={result.csrf} operationKey={result.operationKey} locale={locale} currency={v.currency} workspaceId={workspaceId} receivableId={receivableId} saved={search.saved} mode={mode} account={secondary.receipts?.account} identifyHref={providerLink('identify')} settleHref={providerLink('accounts')} returnHref={detail} positionAsOf={search.positionAsOf}/>}
+   </DeferredSection></div>
  }
- if(search.receipt==='record'){
-  const receipt=result.receipts;const account=receipt?.account
-  if(!receipt?.canRecord||!account||account.archived||account.currency!==v.currency||!result.csrf||!result.methods)return <div><h1>{t('Receipt unavailable','Recibo no disponible')}</h1><p>{t('The account or payment methods are unavailable.','La cuenta o los métodos de pago no están disponibles.')}</p><Link href={detail}>{t('Return to receivable','Volver a la cuenta por cobrar')}</Link></div>
-  return <div className="space-y-4"><Link href={detail}>{t('Cancel','Cancelar')}</Link><h1>{t('Record receipt','Registrar recibo')}</h1><p>{t('Client','Cliente')}: {v.clientId}</p><p>{t('Outstanding','Pendiente')}: {receipt.outstanding}</p><p>{t('Account','Cuenta')}: {account.name} ({account.currency})</p><ReceiptRecordForm workspaceId={Number(workspaceId)} receivableId={receivableId} csrf={result.csrf} operationKey={result.operationKey} locale={locale} draftAccountId={account.id} account={{id:account.id,name:account.name,currency:account.currency}} methods={result.methods} detail={detail}/></div>
+ if(search.receipt){
+  const loadingReceipt=t('Loading receipt details…','Cargando datos del recibo…')
+  const receiptError=t('Receipt details could not be loaded.','No se pudieron cargar los datos del recibo.')
+  return <DeferredSection promise={result.secondary} retry={retrySecondary} loadingLabel={loadingReceipt} errorMessage={receiptError} retryLabel={retryLabel}>{(secondary)=>{
+   if(secondary.receipts?.reconciliationRequired)return <div><h1>{t('Receipt unavailable','Recibo no disponible')}</h1><p role="status">{t('Reconciliation is required before receipts can be recorded or corrected.','Se requiere conciliación antes de registrar o corregir recibos.')}</p><Link href={detail}>{t('Return to receivable','Volver a la cuenta por cobrar')}</Link></div>
+   if(search.receipt==='select'){
+    const accounts=secondary.accounts?.accounts.filter(a=>a.currency===v.currency)??[]
+    return <div className="space-y-4"><Link href={detail}>{t('Cancel','Cancelar')}</Link><h1>{t('Select a cash account','Selecciona una cuenta de efectivo')}</h1><p>{t('Choose an account in','Elige una cuenta en')} {v.currency}.</p>{!secondary.accounts?<p role="alert">{t('Accounts are unavailable.','Las cuentas no están disponibles.')}</p>:accounts.length===0?<p>{t('No eligible accounts on this page.','No hay cuentas elegibles en esta página.')}</p>:<ul>{accounts.map(a=><li key={a.id}><Link href={receiptLink('record',a.id)}>{a.name} ({a.currency})</Link></li>)}</ul>}<nav aria-label={t('Account pages','Páginas de cuentas')}>{(search.accountPage??1)>1&&<Link href={receiptLink('select','',(search.accountPage??1)-1)}>{t('Previous','Anterior')}</Link>} {secondary.accounts?.hasNext&&<Link href={receiptLink('select','',(search.accountPage??1)+1)}>{t('Next','Siguiente')}</Link>}</nav></div>
+   }
+   if(search.receipt==='record'){
+    const receipt=secondary.receipts;const account=receipt?.account
+    if(!receipt?.canRecord||!account||account.archived||account.currency!==v.currency||!result.csrf||!secondary.methods)return <div><h1>{t('Receipt unavailable','Recibo no disponible')}</h1><p>{t('The account or payment methods are unavailable.','La cuenta o los métodos de pago no están disponibles.')}</p><Link href={detail}>{t('Return to receivable','Volver a la cuenta por cobrar')}</Link></div>
+    return <div className="space-y-4"><Link href={detail}>{t('Cancel','Cancelar')}</Link><h1>{t('Record receipt','Registrar recibo')}</h1><p>{t('Client','Cliente')}: {v.clientId}</p><p>{t('Outstanding','Pendiente')}: {receipt.outstanding}</p><p>{t('Account','Cuenta')}: {account.name} ({account.currency})</p><ReceiptRecordForm workspaceId={Number(workspaceId)} receivableId={receivableId} csrf={result.csrf} operationKey={result.operationKey} locale={locale} draftAccountId={account.id} account={{id:account.id,name:account.name,currency:account.currency}} methods={secondary.methods} detail={detail}/></div>
+   }
+   return null
+  }}</DeferredSection>
  }
  const status:Record<string,string>={open:t('Open','Abierta'),due:t('Due','Vence hoy'),overdue:t('Overdue','Vencida'),partial:t('Partially paid','Pago parcial'),paid:t('Paid','Pagada'),canceled:t('Canceled','Cancelada'),unknown:t('Unknown — reconciliation required','Desconocido — requiere conciliación')}
  return <div className="space-y-6"><Link href={back}>{t('Back to receivables','Volver a cuentas por cobrar')}</Link><ClosingReturn workspaceId={workspaceId} search={search} locale={locale}/>{search.positionAsOf&&<Link href={`${base}/finance/position?${new URLSearchParams({asOf:search.positionAsOf})}`}>{t('Back to financial position','Volver a la situación financiera')}</Link>}<h1 className="text-2xl font-bold">{t('Receivable','Cuenta por cobrar')}</h1>{search.saved==='1'&&<p role="status">{t('Receivable saved.','Cuenta por cobrar guardada.')}</p>}{search.saved==='receipt'&&<p role="status">{t('Receipt recorded.','Recibo registrado.')}</p>}{search.saved==='receipt-corrected'&&<p role="status">{t('Receipt corrected.','Recibo corregido.')}</p>}
  <dl><dt>{t('Client','Cliente')}</dt><dd><Link href={`${base}/clients/${v.clientId}`}>{v.clientId}</Link></dd>{v.engagementId&&<><dt>{t('Engagement','Gestión')}</dt><dd><Link href={`${base}/engagements/${v.engagementId}`}>{v.engagementId}</Link></dd></>}<dt>{t('Amount','Importe')}</dt><dd>{v.amount}</dd><dt>{t('Issue date','Fecha de emisión')}</dt><dd>{v.issueOn}</dd><dt>{t('Due date','Vencimiento')}</dt><dd>{v.dueOn||t('No due date','Sin vencimiento')}</dd><dt>{t('Status','Estado')}</dt><dd>{status[v.status]??v.status}</dd><dt>{t('As of','A fecha de')}</dt><dd>{v.asOf}</dd></dl>
  <FinanceEvidence workspaceId={workspaceId} locale={locale}/>
- <ReceivableReminderSection workspaceId={workspaceId} receivableId={receivableId} reminder={result.data.reminder} csrf={result.csrf} locale={locale}/>
+ <ReceivableReminderSection workspaceId={workspaceId} receivableId={receivableId} reminder={result.data.reminder} csrf={result.csrf ?? undefined} locale={locale}/>
  <section><h2>{t('History','Historial')}</h2>{history.length===0?<p>{t('No changes.','Sin cambios.')}</p>:<ul>{history.map(h=><li key={h.revision}>{t('Revision','Revisión')} {h.revision}: {h.canceled?t('Canceled','Cancelada'):`${h.amountMinor} ${t('minor units','unidades menores')} ${h.currency}`}; {h.issueOn}; {h.dueOn||t('No due date','Sin vencimiento')}; {h.reason}; {h.createdAt}{h.revision>1&&<>; {t('Correction effective date','Fecha efectiva de corrección')}: {h.correctionOn??t('Unknown — resolution required','Desconocida — requiere resolución')}{!h.correctionOn&&canUpdate&&result.csrf&&<ResolveDateForm workspaceId={Number(workspaceId)} receivableId={receivableId} revision={h.revision} csrf={result.csrf} locale={locale} detail={detail}/>}</>}</li>)}</ul>}</section>
- <section className="space-y-4"><h2>{t('Expected collection','Cobro previsto')}</h2><p>{t('This date is informational only. It does not record a receipt, settle the receivable, initiate a charge, change balances or reschedule reminders.','Esta fecha es solo informativa. No registra un recibo, liquida la cuenta, realiza un cargo, cambia los saldos ni modifica los recordatorios.')}</p>
- {!result.collection?<p role="alert">{t('Collection schedule is unavailable.','El calendario de cobro no está disponible.')}</p>:<><p>{t('Expected collection date','Fecha prevista de cobro')}: {result.collection.expectedOn||t('Not set','Sin fecha')}</p>
- {search.saved==='collection'&&<p role="status">{t('Expected collection date saved.','Fecha prevista de cobro guardada.')}</p>}
- <h3>{t('Schedule history','Historial del calendario')}</h3>{result.collection.history.length===0?<p>{t('No schedule changes.','Sin cambios en el calendario.')}</p>:<ul>{result.collection.history.map(entry=><li key={entry.revision}>{t('Revision','Revisión')} {entry.revision}: {entry.expectedOn} · {entry.createdAt}</li>)}</ul>}
- {result.collection.canUpdate&&result.csrf&&<CollectionScheduleForm collection={result.collection} workspaceId={Number(workspaceId)} receivableId={receivableId} csrf={result.csrf} operationKey={result.operationKey} locale={locale} detail={detail}/>}</>}</section>
- <ReceiptSection data={result.receipts} csrf={result.csrf} operationKey={result.operationKey} locale={locale} recordHref={receiptLink('select')} workspaceId={workspaceId} receivableId={receivableId} detail={detail} positionAsOf={search.positionAsOf}/>
- <ProviderCollectionsSection history={result.providerHistory} pending={result.providerPending} categories={result.providerCategories} canReadStripe={result.canReadStripe} csrf={result.csrf} operationKey={result.operationKey} locale={locale} currency={v.currency} workspaceId={workspaceId} receivableId={receivableId} saved={search.saved} identifyHref={providerLink('identify')} settleHref={providerLink('accounts')} returnHref={detail} positionAsOf={search.positionAsOf}/>
- {result.providerHistory?.nextCursor&&<Link href={`${detailPath}?${new URLSearchParams({...Object.fromEntries(detailParams),collectionAfter:JSON.stringify(result.providerHistory.nextCursor)})}`}>{t('More collection history','Más historial de cobros')}</Link>}
- {search.collectionAfter&&<Link href={`${detailPath}?${new URLSearchParams([...detailParams].filter(([key])=>key!=='collectionAfter'))}`}>{t('First collection history page','Primera página del historial de cobros')}</Link>}
- {result.providerHistory?.collections.filter(c=>c.provider==='stripe').map(c=><p key={c.id}><Link href={`${detailPath}?${new URLSearchParams({...Object.fromEntries(detailParams),...(search.collectionAfter?{collectionAfter:JSON.stringify(search.collectionAfter)}:{}),reviewId:JSON.stringify(c.id)})}`}>{t('View provider review','Ver revisión del proveedor')} · {c.providerReference}</Link></p>)}
- {search.reviewId&&<section><h3>{t('Provider review','Revisión del proveedor')}</h3>{!result.providerReview?<p role="alert">{t('Review unavailable or not authorized.','Revisión no disponible o no autorizada.')}</p>:result.providerReview.status==='matched'?<p>{t('Provider status','Estado del proveedor')}: {result.providerReview.providerStatus}; {t('Review status','Estado de revisión')}: {result.providerReview.reconciliationStatus}</p>:result.providerReview.status==='unmatched'?<p>{t('No matching provider review.','No hay una revisión coincidente del proveedor.')}</p>:<p>{t('No provider review applies.','No corresponde una revisión de proveedor.')}</p>}</section>}
+ <DeferredSection promise={result.secondary} retry={retrySecondary} loadingLabel={loadingSecondary} errorMessage={secondaryError} retryLabel={retryLabel}>
+  {(secondary)=><>
+   <section className="space-y-4"><h2>{t('Expected collection','Cobro previsto')}</h2><p>{t('This date is informational only. It does not record a receipt, settle the receivable, initiate a charge, change balances or reschedule reminders.','Esta fecha es solo informativa. No registra un recibo, liquida la cuenta, realiza un cargo, cambia los saldos ni modifica los recordatorios.')}</p>
+   {!secondary.collection?<p role="alert">{t('Collection schedule is unavailable.','El calendario de cobro no está disponible.')}</p>:<><p>{t('Expected collection date','Fecha prevista de cobro')}: {secondary.collection.expectedOn||t('Not set','Sin fecha')}</p>
+   {search.saved==='collection'&&<p role="status">{t('Expected collection date saved.','Fecha prevista de cobro guardada.')}</p>}
+   <h3>{t('Schedule history','Historial del calendario')}</h3>{secondary.collection.history.length===0?<p>{t('No schedule changes.','Sin cambios en el calendario.')}</p>:<ul>{secondary.collection.history.map(entry=><li key={entry.revision}>{t('Revision','Revisión')} {entry.revision}: {entry.expectedOn} · {entry.createdAt}</li>)}</ul>}
+   {secondary.collection.canUpdate&&result.csrf&&<CollectionScheduleForm collection={secondary.collection} workspaceId={Number(workspaceId)} receivableId={receivableId} csrf={result.csrf} operationKey={result.operationKey} locale={locale} detail={detail}/>}</>}</section>
+   <ReceiptSection data={secondary.receipts} csrf={result.csrf} operationKey={result.operationKey} locale={locale} recordHref={receiptLink('select')} workspaceId={workspaceId} receivableId={receivableId} detail={detail} positionAsOf={search.positionAsOf}/>
+   <ProviderCollectionsSection history={secondary.providerHistory} pending={secondary.providerPending} categories={secondary.providerCategories} canReadStripe={secondary.canReadStripe} csrf={result.csrf} operationKey={result.operationKey} locale={locale} currency={v.currency} workspaceId={workspaceId} receivableId={receivableId} saved={search.saved} identifyHref={providerLink('identify')} settleHref={providerLink('accounts')} returnHref={detail} positionAsOf={search.positionAsOf}/>
+   {secondary.providerHistory?.nextCursor&&<Link href={`${detailPath}?${new URLSearchParams({...Object.fromEntries(detailParams),collectionAfter:JSON.stringify(secondary.providerHistory.nextCursor)})}`}>{t('More collection history','Más historial de cobros')}</Link>}
+   {search.collectionAfter&&<Link href={`${detailPath}?${new URLSearchParams([...detailParams].filter(([key])=>key!=='collectionAfter'))}`}>{t('First collection history page','Primera página del historial de cobros')}</Link>}
+   {secondary.providerHistory?.collections.filter(c=>c.provider==='stripe').map(c=><p key={c.id}><Link href={`${detailPath}?${new URLSearchParams({...Object.fromEntries(detailParams),...(search.collectionAfter?{collectionAfter:JSON.stringify(search.collectionAfter)}:{}),reviewId:JSON.stringify(c.id)})}`}>{t('View provider review','Ver revisión del proveedor')} · {c.providerReference}</Link></p>)}
+   {search.reviewId&&<section><h3>{t('Provider review','Revisión del proveedor')}</h3>{!secondary.providerReview?<p role="alert">{t('Review unavailable or not authorized.','Revisión no disponible o no autorizada.')}</p>:secondary.providerReview.status==='matched'?<p>{t('Provider status','Estado del proveedor')}: {secondary.providerReview.providerStatus}; {t('Review status','Estado de revisión')}: {secondary.providerReview.reconciliationStatus}</p>:secondary.providerReview.status==='unmatched'?<p>{t('No matching provider review.','No hay una revisión coincidente del proveedor.')}</p>:<p>{t('No provider review applies.','No corresponde una revisión de proveedor.')}</p>}</section>}
+  </>}
+ </DeferredSection>
  {canUpdate&&result.csrf&&v.status!=='canceled'&&<ReceivableCorrectionSection workspaceId={Number(workspaceId)} receivable={v} csrf={result.csrf} operationKey={result.operationKey} locale={locale} detail={detail}/>}</div>
 }

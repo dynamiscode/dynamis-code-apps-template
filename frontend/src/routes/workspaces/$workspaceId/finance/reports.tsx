@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { loadClosing } from '../../../../server/finance-closing'
 import { loadFinanceReport } from '../../../../server/finance-reports'
 import { throwSignedOut } from '../../../../lib/auth-redirects'
+import { normalizeDeferredRedirect } from '../../../../lib/deferred-redirect'
 import { useLocale } from '../../../../lib/locale'
 import { buttonVariants } from '../../../../components/ui/button'
 import { DeferredSection } from '../../../../components/DeferredSection'
@@ -74,16 +75,17 @@ export const Route = createFileRoute('/workspaces/$workspaceId/finance/reports')
     return { report, query: reportQuery(search, report), returnQuery: reportQuery(search, report, true) }
   },
   staleTime: 0,
-  loader: async ({ params, deps }) => {
+  loader: async ({ params, deps, context }) => {
     const workspaceId = Number(params.workspaceId)
-    if (!Number.isSafeInteger(workspaceId) || workspaceId < 1) return { status: 'denied' as const, accounts: defer(Promise.resolve([] as ReportAccount[])), locale: 'en' as const }
+    const fallbackLocale = context?.locale === 'es' ? 'es' : 'en'
+    if (!Number.isSafeInteger(workspaceId) || workspaceId < 1) return { status: 'denied' as const, accounts: defer(normalizeDeferredRedirect(Promise.resolve([] as ReportAccount[]))), locale: fallbackLocale }
     const returnTo = `/workspaces/${encodeURIComponent(params.workspaceId)}/finance/reports?${new URLSearchParams({ report: deps.report, ...(deps.returnQuery ? Object.fromEntries(new URLSearchParams(deps.returnQuery)) : {}) })}`
     const result = await loadFinanceReport({ data: { workspaceId, report: deps.report, query: deps.query } })
     if (result.status === 'signed-out') throwSignedOut({ returnTo })
     const accounts = ['payments', 'ledger-movements', 'cash-closing'].includes(deps.report)
-      ? defer(loadReportAccounts(workspaceId, returnTo))
-      : defer(Promise.resolve([] as ReportAccount[]))
-    const locale = result.status === 'ok' ? result.data.locale : 'en'
+      ? defer(normalizeDeferredRedirect(loadReportAccounts(workspaceId, returnTo)))
+      : defer(normalizeDeferredRedirect(Promise.resolve([] as ReportAccount[])))
+    const locale = result.status === 'ok' ? result.data.locale : fallbackLocale
     return { ...result, accounts, locale }
   },
   component: ReportsPage,
@@ -204,7 +206,7 @@ function ReportsPage() {
     <h1 className="text-2xl font-bold">{t('Finance reports', 'Informes financieros')}</h1>
     <p>{t('Reports use inclusive workspace-local dates where applicable. Exports include all authorized rows matching the active filters and ordering, not only the visible page.', 'Los informes usan fechas locales inclusivas del espacio cuando corresponde. Las exportaciones incluyen todas las filas autorizadas que coinciden con los filtros y el orden activos, no solo la página visible.')}</p>
     <nav aria-label={t('Report types', 'Tipos de informe')} className="flex flex-wrap gap-2">
-      {tabs.map(tab => <Link key={tab.key} href={tabHref(tab)} aria-current={activeKey === tab.key ? 'page' : undefined} className={activeKey === tab.key ? buttonVariants({ variant: 'secondary' }) : 'underline underline-offset-4'}>{tab.label}</Link>)}
+      {tabs.map(tab => <Link key={tab.key} href={tabHref(tab)} activeOptions={{ exact: true }} aria-current={activeKey === tab.key ? 'page' : undefined} className={activeKey === tab.key ? buttonVariants({ variant: 'secondary' }) : 'underline underline-offset-4'}>{tab.label}</Link>)}
     </nav>
     {exportMessage && <p role="alert" className="rounded-md border border-destructive px-3 py-2">{exportMessage}</p>}
     <form method="get" action={`/workspaces/${encodeURIComponent(workspaceId)}/finance/reports`} className="space-y-3">

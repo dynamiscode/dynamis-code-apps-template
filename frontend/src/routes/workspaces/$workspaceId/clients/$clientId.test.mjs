@@ -1,5 +1,6 @@
 import { beforeEach, expect, mock, test } from 'bun:test'
 import { isNotFound, isRedirect } from '@tanstack/react-router'
+import { deserialize, serialize } from 'seroval'
 
 let detailGate
 let bookingGate
@@ -121,11 +122,14 @@ test('critical detail failure propagates without starting deferred work', async 
   expect(calls).toEqual(['detail'])
 })
 
-test('deferred bookings signed-out result rejects with the login redirect', async () => {
+test('deferred bookings signed-out result resolves to a serializable login redirect marker', async () => {
   const resultPromise = loader(loaderArgs())
   detailGate.resolve(okDetail())
   const loaded = await resultPromise
   const booking = loaded.bookings.then((value) => value, (error) => error)
   bookingGate.resolve({ status: 'signed-out' })
-  expect(isRedirect(await booking)).toBe(true)
+  const value = await booking
+  expect(isRedirect(value)).toBe(false)
+  expect(value).toEqual({ __deferredRedirect: true, href: '/login?return_to=%2Fworkspaces%2F7%2Fclients%2Fclient-1' })
+  expect(deserialize(serialize(value))).toEqual(value)
 })
