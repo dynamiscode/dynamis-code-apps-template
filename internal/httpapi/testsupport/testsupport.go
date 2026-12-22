@@ -55,36 +55,25 @@ func NewCatalogOnly(t *testing.T, bodyLimit string, storage func(*config.Storage
 	return newFixture(t, bodyLimit, storage, false)
 }
 
-func newFixture(t *testing.T, bodyLimit string, storage func(*config.Storage), includeClients bool) Fixture {
-	t.Helper()
-	ctx := context.Background()
-	cfg, err := config.LoadFrom(func(key string) (string, bool) {
-		if key == "HTTP_MAX_BODY_BYTES" {
-			return bodyLimit, true
-		}
-		return "", false
-	})
+var (
+	preparedFixtureToken     identity.NewAPIToken
+	preparedFixtureWorkspace identity.WorkspaceID
+)
+
+func prepareFixture(ctx context.Context, db *sql.DB) error {
+	auth, err := identity.NewService(db, config.SQLite)
 	if err != nil {
-		t.Fatal(err)
-	}
-	cfg.Storage.LocalPath = t.TempDir()
-	if storage != nil {
-		storage(&cfg.Storage)
-	}
-	db := testdb.SQLite(t)
-	auth, err := identity.NewService(db, cfg.Database.Driver)
-	if err != nil {
-		t.Fatal(err)
+		return err
 	}
 	owner, err := auth.BootstrapFirstOwner(ctx, identity.BootstrapInput{
 		Email: "owner@example.com", Password: "long-enough-password", WorkspaceName: "Example",
 	}, identity.AuditContext{})
 	if err != nil {
-		t.Fatal(err)
+		return err
 	}
 	principal, err := auth.Authorize(ctx, owner.UserID, owner.WorkspaceID, identity.ResourcesWrite)
 	if err != nil {
-		t.Fatal(err)
+		return err
 	}
 	permissions := []identity.Permission{
 		identity.WorkspaceRead, identity.WorkspaceUpdate, identity.WorkspaceExport, "exports:create",
@@ -109,13 +98,39 @@ func newFixture(t *testing.T, bodyLimit string, storage func(*config.Storage), i
 	// longer be minted; seed them directly so REST fixtures keep full coverage.
 	token, err := auth.CreateAPIToken(ctx, principal, "test", []identity.Permission{identity.WorkspaceRead}, nil, identity.AuditContext{})
 	if err != nil {
-		t.Fatal(err)
+		return err
 	}
 	scopeValues := make([]string, len(permissions))
 	for i, p := range permissions {
 		scopeValues[i] = string(p)
 	}
 	if _, err := db.Exec(`UPDATE api_tokens SET scopes = ? WHERE id = ?`, strings.Join(scopeValues, " "), token.ID); err != nil {
+		return err
+	}
+	preparedFixtureToken = token
+	preparedFixtureWorkspace = owner.WorkspaceID
+	return nil
+}
+
+func newFixture(t *testing.T, bodyLimit string, storage func(*config.Storage), includeClients bool) Fixture {
+	t.Helper()
+	ctx := context.Background()
+	cfg, err := config.LoadFrom(func(key string) (string, bool) {
+		if key == "HTTP_MAX_BODY_BYTES" {
+			return bodyLimit, true
+		}
+		return "", false
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.Storage.LocalPath = t.TempDir()
+	if storage != nil {
+		storage(&cfg.Storage)
+	}
+	db := testdb.SQLitePrepared(t, "httpapi.fixture", prepareFixture)
+	auth, err := identity.NewService(db, cfg.Database.Driver)
+	if err != nil {
 		t.Fatal(err)
 	}
 	oidc, err := identity.NewOIDCRegistry(ctx, cfg.OIDC)
@@ -238,5 +253,5 @@ func newFixture(t *testing.T, bodyLimit string, storage func(*config.Storage), i
 	if err := httpapi.MountUseCaseAPIRoutes(router, useCaseRegistry, useCaseKernel, usecases.Exposure{}); err != nil {
 		t.Fatal(err)
 	}
-	return Fixture{Handler: router.Handler(), DB: db, Workspace: owner.WorkspaceID, Token: token.Secret}
+	return Fixture{Handler: router.Handler(), DB: db, Workspace: preparedFixtureWorkspace, Token: preparedFixtureToken.Secret}
 }

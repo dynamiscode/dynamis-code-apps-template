@@ -7,20 +7,11 @@ import (
 
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
-	"example.com/dynamis-code/apps-template/internal/platform/database"
 	"example.com/dynamis-code/apps-template/internal/platform/testdb"
 )
 
 func TestStripeIntendedAmountDoesNotAuthorizeCollectionSQLite(t *testing.T) {
-	ctx := context.Background()
-	db, err := database.Open(ctx, config.Database{Driver: config.SQLite, SQLitePath: ":memory:", MaxOpenConns: 1, MaxIdleConns: 1})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	if err = database.Migrate(ctx, db, config.SQLite); err != nil {
-		t.Fatal(err)
-	}
+	db := testdb.SQLite(t)
 	testStripeIntendedAmountDoesNotAuthorizeCollection(t, newReceiptFixture(t, db, config.SQLite))
 }
 
@@ -29,15 +20,7 @@ func TestStripeIntendedAmountDoesNotAuthorizeCollectionPostgres(t *testing.T) {
 }
 
 func TestLegacyStripeCollectionCannotSettleSQLite(t *testing.T) {
-	ctx := context.Background()
-	db, err := database.Open(ctx, config.Database{Driver: config.SQLite, SQLitePath: ":memory:", MaxOpenConns: 1, MaxIdleConns: 1})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	if err = database.Migrate(ctx, db, config.SQLite); err != nil {
-		t.Fatal(err)
-	}
+	db := testdb.SQLite(t)
 	testLegacyStripeCollectionCannotSettle(t, newReceiptFixture(t, db, config.SQLite))
 }
 
@@ -46,15 +29,7 @@ func TestLegacyStripeCollectionCannotSettlePostgres(t *testing.T) {
 }
 
 func TestLegacyStripeCollectionBlocksReceiptSQLite(t *testing.T) {
-	ctx := context.Background()
-	db, err := database.Open(ctx, config.Database{Driver: config.SQLite, SQLitePath: ":memory:", MaxOpenConns: 1, MaxIdleConns: 1})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	if err = database.Migrate(ctx, db, config.SQLite); err != nil {
-		t.Fatal(err)
-	}
+	db := testdb.SQLite(t)
 	testLegacyStripeCollectionBlocksReceipt(t, newReceiptFixture(t, db, config.SQLite))
 }
 
@@ -63,15 +38,7 @@ func TestLegacyStripeCollectionBlocksReceiptPostgres(t *testing.T) {
 }
 
 func TestLegacyStripeReconciliationSQLite(t *testing.T) {
-	ctx := context.Background()
-	db, err := database.Open(ctx, config.Database{Driver: config.SQLite, SQLitePath: ":memory:", MaxOpenConns: 1, MaxIdleConns: 1})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	if err = database.Migrate(ctx, db, config.SQLite); err != nil {
-		t.Fatal(err)
-	}
+	db := testdb.SQLite(t)
 	testLegacyStripeReconciliation(t, newReceiptFixture(t, db, config.SQLite))
 }
 

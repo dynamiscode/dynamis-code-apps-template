@@ -12,22 +12,13 @@ import (
 
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
-	"example.com/dynamis-code/apps-template/internal/platform/database"
 	"example.com/dynamis-code/apps-template/internal/platform/testdb"
 	"example.com/dynamis-code/apps-template/internal/reporting"
 	"example.com/dynamis-code/apps-template/internal/transactions"
 )
 
 func TestFinanceReportsSQLite(t *testing.T) {
-	ctx := context.Background()
-	db, err := database.Open(ctx, config.Database{Driver: config.SQLite, SQLitePath: ":memory:", MaxOpenConns: 1, MaxIdleConns: 1})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	if err = database.Migrate(ctx, db, config.SQLite); err != nil {
-		t.Fatal(err)
-	}
+	db := testdb.SQLite(t)
 	testFinanceReports(t, db, config.SQLite)
 }
 
@@ -255,15 +246,7 @@ func testFinanceReports(t *testing.T, db *sql.DB, driver config.DatabaseDriver) 
 }
 
 func TestFinanceReportLimitAfterEligibilitySQLite(t *testing.T) {
-	ctx := context.Background()
-	db, err := database.Open(ctx, config.Database{Driver: config.SQLite, SQLitePath: ":memory:", MaxOpenConns: 1, MaxIdleConns: 1})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	if err = database.Migrate(ctx, db, config.SQLite); err != nil {
-		t.Fatal(err)
-	}
+	db := testdb.SQLite(t)
 	testFinanceReportLimitAfterEligibility(t, db, config.SQLite)
 }
 
@@ -319,15 +302,7 @@ func strconvFormat(value int64) string {
 }
 
 func TestFinanceReportAuthorizationSQLite(t *testing.T) {
-	ctx := context.Background()
-	db, err := database.Open(ctx, config.Database{Driver: config.SQLite, SQLitePath: ":memory:", MaxOpenConns: 1, MaxIdleConns: 1})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	if err = database.Migrate(ctx, db, config.SQLite); err != nil {
-		t.Fatal(err)
-	}
+	db := testdb.SQLite(t)
 	testFinanceReportAuthorization(t, db, config.SQLite)
 }
 

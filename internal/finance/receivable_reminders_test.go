@@ -16,7 +16,6 @@ import (
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/jobs"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
-	"example.com/dynamis-code/apps-template/internal/platform/database"
 	appmail "example.com/dynamis-code/apps-template/internal/platform/mail"
 	"example.com/dynamis-code/apps-template/internal/platform/secretbox"
 	"example.com/dynamis-code/apps-template/internal/platform/testdb"
@@ -111,15 +110,7 @@ func newReminderFixture(t *testing.T, driver config.DatabaseDriver) *reminderFix
 	if driver == config.Postgres {
 		db = testdb.Postgres(t)
 	} else {
-		var err error
-		db, err = database.Open(ctx, config.Database{Driver: config.SQLite, SQLitePath: ":memory:", MaxOpenConns: 1, MaxIdleConns: 1})
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { db.Close() })
-		if err := database.Migrate(ctx, db, config.SQLite); err != nil {
-			t.Fatal(err)
-		}
+		db = testdb.SQLite(t)
 	}
 	auth, err := identity.NewService(db, driver)
 	if err != nil {

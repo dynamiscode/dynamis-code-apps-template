@@ -6,20 +6,11 @@ import (
 	"testing"
 
 	"example.com/dynamis-code/apps-template/internal/platform/config"
-	"example.com/dynamis-code/apps-template/internal/platform/database"
 	"example.com/dynamis-code/apps-template/internal/platform/testdb"
 )
 
 func TestProviderRefundSQLite(t *testing.T) {
-	ctx := context.Background()
-	db, err := database.Open(ctx, config.Database{Driver: config.SQLite, SQLitePath: ":memory:", MaxOpenConns: 1, MaxIdleConns: 1})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	if err = database.Migrate(ctx, db, config.SQLite); err != nil {
-		t.Fatal(err)
-	}
+	db := testdb.SQLite(t)
 	testProviderRefund(t, newReceiptFixture(t, db, config.SQLite))
 }
 
@@ -28,15 +19,7 @@ func TestProviderRefundPostgres(t *testing.T) {
 }
 
 func TestLegacySettlementGrossAfterRefundSQLite(t *testing.T) {
-	ctx := context.Background()
-	db, err := database.Open(ctx, config.Database{Driver: config.SQLite, SQLitePath: ":memory:", MaxOpenConns: 1, MaxIdleConns: 1})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	if err = database.Migrate(ctx, db, config.SQLite); err != nil {
-		t.Fatal(err)
-	}
+	db := testdb.SQLite(t)
 	testLegacySettlementGrossAfterRefund(t, newReceiptFixture(t, db, config.SQLite))
 }
 
@@ -77,15 +60,7 @@ func testLegacySettlementGrossAfterRefund(t *testing.T, f receiptFixture) {
 }
 
 func TestReceiptCorrectionAfterReceivableReductionSQLite(t *testing.T) {
-	ctx := context.Background()
-	db, err := database.Open(ctx, config.Database{Driver: config.SQLite, SQLitePath: ":memory:", MaxOpenConns: 1, MaxIdleConns: 1})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	if err = database.Migrate(ctx, db, config.SQLite); err != nil {
-		t.Fatal(err)
-	}
+	db := testdb.SQLite(t)
 	testReceiptCorrectionAfterReceivableReduction(t, newReceiptFixture(t, db, config.SQLite))
 }
 
@@ -268,15 +243,7 @@ func testProviderRefund(t *testing.T, f receiptFixture) {
 }
 
 func TestRefundTransitiveHoldSQLite(t *testing.T) {
-	ctx := context.Background()
-	db, err := database.Open(ctx, config.Database{Driver: config.SQLite, SQLitePath: ":memory:", MaxOpenConns: 1, MaxIdleConns: 1})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	if err = database.Migrate(ctx, db, config.SQLite); err != nil {
-		t.Fatal(err)
-	}
+	db := testdb.SQLite(t)
 	testRefundTransitiveHold(t, newReceiptFixture(t, db, config.SQLite))
 }
 
@@ -285,15 +252,7 @@ func TestRefundTransitiveHoldPostgres(t *testing.T) {
 }
 
 func TestTransitRefundHistoryHeldSettlementSQLite(t *testing.T) {
-	ctx := context.Background()
-	db, err := database.Open(ctx, config.Database{Driver: config.SQLite, SQLitePath: ":memory:", MaxOpenConns: 1, MaxIdleConns: 1})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	if err = database.Migrate(ctx, db, config.SQLite); err != nil {
-		t.Fatal(err)
-	}
+	db := testdb.SQLite(t)
 	testTransitRefundHistoryHeldSettlement(t, newReceiptFixture(t, db, config.SQLite))
 }
 

@@ -1,6 +1,7 @@
 package testdb_test
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"os"
@@ -11,6 +12,26 @@ import (
 	"modernc.org/sqlite"
 	sqlite3 "modernc.org/sqlite/lib"
 )
+
+func TestSQLitePreparedRunsOnceAndPreservesIsolation(t *testing.T) {
+	prepare := func(ctx context.Context, db *sql.DB) error {
+		t.Helper()
+		_, err := db.ExecContext(ctx, `INSERT INTO workspaces (id, name, created_at) VALUES (1, 'Seed', '2026-01-01T00:00:00Z')`)
+		return err
+	}
+	first := testdb.SQLitePrepared(t, "prepared-fixture-test", prepare)
+	second := testdb.SQLitePrepared(t, "prepared-fixture-test", prepare)
+	if _, err := first.ExecContext(t.Context(), `UPDATE workspaces SET name = 'First' WHERE id = 1`); err != nil {
+		t.Fatal(err)
+	}
+	var firstName, secondName string
+	if err := first.QueryRowContext(t.Context(), `SELECT name FROM workspaces WHERE id = 1`).Scan(&firstName); err != nil || firstName != "First" {
+		t.Fatalf("first clone name = %q, %v; want First", firstName, err)
+	}
+	if err := second.QueryRowContext(t.Context(), `SELECT name FROM workspaces WHERE id = 1`).Scan(&secondName); err != nil || secondName != "Seed" {
+		t.Fatalf("second clone name = %q, %v; want Seed", secondName, err)
+	}
+}
 
 func TestSQLiteCloneIsolationAndCleanup(t *testing.T) {
 	var clones [2]struct {

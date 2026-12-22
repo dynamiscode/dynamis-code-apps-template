@@ -11,7 +11,6 @@ import (
 
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
-	"example.com/dynamis-code/apps-template/internal/platform/database"
 	"example.com/dynamis-code/apps-template/internal/platform/secretbox"
 	"example.com/dynamis-code/apps-template/internal/platform/testdb"
 )
@@ -43,15 +42,7 @@ func (r *racingRefundReader) Refund(ctx context.Context, _, _ string) (stripeRes
 
 func TestStripeConcurrentRefundUpdatesDoNotRegress(t *testing.T) {
 	t.Run("sqlite", func(t *testing.T) {
-		ctx := context.Background()
-		db, err := database.Open(ctx, config.Database{Driver: config.SQLite, SQLitePath: ":memory:", MaxOpenConns: 1, MaxIdleConns: 1})
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer db.Close()
-		if err := database.Migrate(ctx, db, config.SQLite); err != nil {
-			t.Fatal(err)
-		}
+		db := testdb.SQLite(t)
 		testStripeConcurrentRefundUpdatesDoNotRegress(t, db, config.SQLite)
 	})
 	t.Run("postgres", func(t *testing.T) {
@@ -140,15 +131,7 @@ func testStripeConcurrentRefundUpdatesDoNotRegress(t *testing.T, db *sql.DB, dri
 }
 
 func TestStripeIntakeVersusRefundSQLite(t *testing.T) {
-	ctx := context.Background()
-	db, err := database.Open(ctx, config.Database{Driver: config.SQLite, SQLitePath: ":memory:", MaxOpenConns: 1, MaxIdleConns: 1})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	if err = database.Migrate(ctx, db, config.SQLite); err != nil {
-		t.Fatal(err)
-	}
+	db := testdb.SQLite(t)
 	testStripeIntakeVersusRefund(t, newReceiptFixture(t, db, config.SQLite))
 }
 
