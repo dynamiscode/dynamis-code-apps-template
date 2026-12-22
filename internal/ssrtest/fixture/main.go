@@ -22,7 +22,8 @@ func main() {
 		fmt.Fprintln(os.Stderr, "usage: fixture DATABASE OPERATION [ARGS...]")
 		os.Exit(2)
 	}
-	db, err := database.Open(context.Background(), config.Database{Driver: config.SQLite, SQLitePath: os.Args[1], MaxOpenConns: 1, MaxIdleConns: 1})
+	// The fixture may seed while the app connection is active. Acquire write locks up front so busy_timeout waits instead of failing a read-to-write upgrade.
+	db, err := database.Open(context.Background(), config.Database{Driver: config.SQLite, SQLitePath: os.Args[1] + "?_txlock=immediate", MaxOpenConns: 1, MaxIdleConns: 1})
 	if err != nil {
 		fail(err)
 	}
