@@ -68,8 +68,15 @@ Never point tests at a database containing data to keep.
 
 The object-storage conformance suite in `internal/files` always runs against an
 in-process S3-compatible endpoint. Set `S3_CONFORMANCE_ENDPOINT` and
-`S3_CONFORMANCE_BUCKET` to run the same suite against a real endpoint; see
-[deployment](deployment.md#cloudflare-r2-object-storage).
+`S3_CONFORMANCE_BUCKET` to run the same suite against a real endpoint. Provide
+credentials with `STORAGE_S3_ACCESS_KEY_ID` and `STORAGE_S3_SECRET_ACCESS_KEY`;
+leaving both unset uses the AWS SDK default chain (`AWS_ACCESS_KEY_ID`,
+`AWS_SECRET_ACCESS_KEY`, shared config, or role metadata). Never echo or commit
+credentials. Prefer HTTPS endpoints; loopback HTTP is allowed for local
+development, while other HTTP endpoints need
+`STORAGE_S3_ALLOW_INSECURE_HTTP=true` and expose credentials and presigned URLs.
+Presigned GET URLs point at the configured endpoint, so a browser must be able
+to reach it. See [deployment](deployment.md#cloudflare-r2-object-storage).
 
 ## Change workflow
 

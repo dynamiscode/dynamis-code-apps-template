@@ -23,6 +23,9 @@ type Storage struct {
 	S3Region                string
 	S3Bucket                string
 	S3Prefix                string
+	S3AccessKeyID           string
+	S3SecretAccessKey       string
+	S3AllowInsecureHTTP     bool
 	S3ForcePathStyle        bool
 	S3ConfirmedPutSemantics bool
 	S3VersionedSnapshots    bool
@@ -90,6 +93,19 @@ func loadStorage(lookup LookupEnv) (Storage, error) {
 	if storage.S3Region == "" {
 		return Storage{}, fmt.Errorf("STORAGE_S3_REGION must not be empty")
 	}
+	storage.S3AccessKeyID = strings.TrimSpace(valueOrDefault(lookup, "STORAGE_S3_ACCESS_KEY_ID", ""))
+	storage.S3SecretAccessKey = strings.TrimSpace(valueOrDefault(lookup, "STORAGE_S3_SECRET_ACCESS_KEY", ""))
+	if (storage.S3AccessKeyID == "") != (storage.S3SecretAccessKey == "") {
+		missing := "STORAGE_S3_SECRET_ACCESS_KEY"
+		if storage.S3AccessKeyID == "" {
+			missing = "STORAGE_S3_ACCESS_KEY_ID"
+		}
+		return Storage{}, fmt.Errorf("%s is required when the other S3 credential is set", missing)
+	}
+	storage.S3AllowInsecureHTTP, err = boolValue(lookup, "STORAGE_S3_ALLOW_INSECURE_HTTP", false)
+	if err != nil {
+		return Storage{}, err
+	}
 	storage.S3ForcePathStyle, err = boolValue(lookup, "STORAGE_S3_FORCE_PATH_STYLE", false)
 	if err != nil {
 		return Storage{}, err
@@ -107,8 +123,13 @@ func loadStorage(lookup LookupEnv) (Storage, error) {
 	}
 	if storage.S3Endpoint != "" {
 		endpoint, parseErr := url.Parse(storage.S3Endpoint)
-		if parseErr != nil || endpoint.Host == "" || endpoint.User != nil || endpoint.RawQuery != "" || endpoint.Fragment != "" ||
-			(endpoint.Scheme != "https" && !(endpoint.Scheme == "http" && isLoopbackHost(endpoint.Hostname()))) {
+		if parseErr != nil || endpoint.Host == "" || endpoint.User != nil || endpoint.RawQuery != "" || endpoint.Fragment != "" {
+			return Storage{}, fmt.Errorf("STORAGE_S3_ENDPOINT must be a URL without userinfo, query, or fragment")
+		}
+		if endpoint.Scheme != "https" && !(endpoint.Scheme == "http" && (isLoopbackHost(endpoint.Hostname()) || storage.S3AllowInsecureHTTP)) {
+			if endpoint.Scheme == "http" {
+				return Storage{}, fmt.Errorf("STORAGE_S3_ENDPOINT must use HTTPS unless STORAGE_S3_ALLOW_INSECURE_HTTP=true")
+			}
 			return Storage{}, fmt.Errorf("STORAGE_S3_ENDPOINT must use HTTPS or loopback HTTP")
 		}
 	}

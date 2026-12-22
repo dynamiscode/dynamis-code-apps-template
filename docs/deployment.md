@@ -176,27 +176,39 @@ object bytes go to one private bucket. Variables are described in
    STORAGE_S3_ENDPOINT=https://<ACCOUNT_ID>.r2.cloudflarestorage.com
    STORAGE_S3_REGION=auto
    STORAGE_S3_BUCKET=<bucket-name>
-   AWS_ACCESS_KEY_ID=<token-access-key-id>
-   AWS_SECRET_ACCESS_KEY=<token-secret-access-key>
+   STORAGE_S3_ACCESS_KEY_ID=<token-access-key-id>
+   STORAGE_S3_SECRET_ACCESS_KEY=<token-secret-access-key>
    ```
+
+   Leaving both `STORAGE_S3_ACCESS_KEY_ID` and
+   `STORAGE_S3_SECRET_ACCESS_KEY` unset falls back to the AWS SDK default
+   credential chain (`AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY`, shared config,
+   or role metadata). Set only one and startup fails naming the missing variable.
 
 4. Verify the endpoint from a source checkout with a dedicated test bucket. The
    suite writes and deletes objects under a random `conformance-` prefix. Enter
    the secret without putting it in shell history:
 
    ```sh
-   read -s AWS_SECRET_ACCESS_KEY; export AWS_SECRET_ACCESS_KEY
-   export AWS_ACCESS_KEY_ID=<token-access-key-id>
+   read -s STORAGE_S3_SECRET_ACCESS_KEY; export STORAGE_S3_SECRET_ACCESS_KEY
+   export STORAGE_S3_ACCESS_KEY_ID=<token-access-key-id>
    S3_CONFORMANCE_ENDPOINT=https://<ACCOUNT_ID>.r2.cloudflarestorage.com \
    S3_CONFORMANCE_BUCKET=<test-bucket-name> S3_CONFORMANCE_REGION=auto \
      go test ./internal/files/ -run TestS3ConformanceConfiguredEndpoint -count=1 -v
-   unset AWS_SECRET_ACCESS_KEY
+   unset STORAGE_S3_SECRET_ACCESS_KEY
    ```
 
+   The conformance test also accepts the AWS SDK fallback
+   (`AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY` and the standard chain).
    `S3_CONFORMANCE_FORCE_PATH_STYLE=true` selects path-style addressing for
    endpoints that need it. The test is skipped unless the endpoint, bucket, and
-   `AWS_ACCESS_KEY_ID` are all set. Record the result as a dated section in the
-   object-storage conformance evidence in [capabilities](capabilities.md).
+   the neutral credential pair or `AWS_ACCESS_KEY_ID` are set. For a private or
+   non-loopback HTTP endpoint, note that presigned GET URLs point at the
+   configured endpoint and must be reachable from the browser; plain HTTP
+   exposes credentials and presigned URLs, so prefer HTTPS and use
+   `STORAGE_S3_ALLOW_INSECURE_HTTP=true` only on trusted networks. Record the
+   result as a dated section in the object-storage conformance evidence in
+   [capabilities](capabilities.md).
 
 ## Optional AI Compose profile
 

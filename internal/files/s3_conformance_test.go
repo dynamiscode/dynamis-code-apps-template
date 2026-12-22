@@ -39,13 +39,23 @@ func TestS3ConformanceInProcess(t *testing.T) {
 
 // TestS3ConformanceConfiguredEndpoint runs the same contract against a real
 // S3-compatible endpoint such as R2, MinIO, or AWS S3. It is skipped unless
-// S3_CONFORMANCE_ENDPOINT, S3_CONFORMANCE_BUCKET, and AWS_ACCESS_KEY_ID are set.
-// Credentials come from the AWS SDK standard chain and are never printed.
+// S3_CONFORMANCE_ENDPOINT and S3_CONFORMANCE_BUCKET are set with either the
+// provider-neutral credential pair or AWS_ACCESS_KEY_ID. Without the pair the
+// AWS SDK standard chain is used. Credential values are never printed.
 func TestS3ConformanceConfiguredEndpoint(t *testing.T) {
 	endpoint := os.Getenv("S3_CONFORMANCE_ENDPOINT")
 	bucket := os.Getenv("S3_CONFORMANCE_BUCKET")
-	if endpoint == "" || bucket == "" || os.Getenv("AWS_ACCESS_KEY_ID") == "" {
-		t.Skip("S3_CONFORMANCE_ENDPOINT, S3_CONFORMANCE_BUCKET, and AWS_ACCESS_KEY_ID are required")
+	accessKey := strings.TrimSpace(os.Getenv("STORAGE_S3_ACCESS_KEY_ID"))
+	secretKey := strings.TrimSpace(os.Getenv("STORAGE_S3_SECRET_ACCESS_KEY"))
+	if (accessKey == "") != (secretKey == "") {
+		missing := "STORAGE_S3_SECRET_ACCESS_KEY"
+		if accessKey == "" {
+			missing = "STORAGE_S3_ACCESS_KEY_ID"
+		}
+		t.Fatalf("%s is required when the other S3 credential is set", missing)
+	}
+	if endpoint == "" || bucket == "" || (accessKey == "" && os.Getenv("AWS_ACCESS_KEY_ID") == "") {
+		t.Skip("S3_CONFORMANCE_ENDPOINT, S3_CONFORMANCE_BUCKET, and STORAGE_S3_ACCESS_KEY_ID/STORAGE_S3_SECRET_ACCESS_KEY or AWS_ACCESS_KEY_ID are required")
 	}
 	region := os.Getenv("S3_CONFORMANCE_REGION")
 	if region == "" {
@@ -53,12 +63,90 @@ func TestS3ConformanceConfiguredEndpoint(t *testing.T) {
 	}
 	store, err := newS3Store(context.Background(), config.Storage{
 		Driver: config.StorageS3, S3Endpoint: endpoint, S3Region: region, S3Bucket: bucket,
+		S3AccessKeyID: accessKey, S3SecretAccessKey: secretKey,
 		S3ForcePathStyle: os.Getenv("S3_CONFORMANCE_FORCE_PATH_STYLE") == "true",
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	runS3Conformance(t, store, "conformance-"+randomS3Suffix(t), nil)
+}
+
+func TestS3ProviderNeutralCredentials(t *testing.T) {
+	ctx := context.Background()
+	endpoint := filestest.S3Endpoint(t)
+
+	t.Run("neutral pair overrides AWS environment", func(t *testing.T) {
+		cfg, err := config.LoadFilesFrom(func(key string) (string, bool) {
+			values := map[string]string{
+				"STORAGE_DRIVER": "s3", "STORAGE_S3_BUCKET": "files", "STORAGE_S3_ENDPOINT": endpoint,
+				"STORAGE_S3_ACCESS_KEY_ID": "neutral-access", "STORAGE_S3_SECRET_ACCESS_KEY": "neutral-secret",
+			}
+			value, ok := values[key]
+			return value, ok
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		store, err := newS3Store(ctx, cfg.Storage)
+		if err != nil {
+			t.Fatal(err)
+		}
+		credentials, err := store.client.Options().Credentials.Retrieve(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if credentials.AccessKeyID != "neutral-access" || credentials.SecretAccessKey != "neutral-secret" {
+			t.Fatalf("credentials = %q/%q, want neutral pair", credentials.AccessKeyID, credentials.SecretAccessKey)
+		}
+	})
+
+	t.Run("unset pair falls back to AWS SDK chain", func(t *testing.T) {
+		cfg, err := config.LoadFilesFrom(func(key string) (string, bool) {
+			values := map[string]string{
+				"STORAGE_DRIVER": "s3", "STORAGE_S3_BUCKET": "files", "STORAGE_S3_ENDPOINT": endpoint,
+			}
+			value, ok := values[key]
+			return value, ok
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		store, err := newS3Store(ctx, cfg.Storage)
+		if err != nil {
+			t.Fatal(err)
+		}
+		credentials, err := store.client.Options().Credentials.Retrieve(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if credentials.AccessKeyID != "conformance-access" || credentials.SecretAccessKey != "conformance-secret" {
+			t.Fatalf("fallback credentials = %q/%q, want AWS SDK chain", credentials.AccessKeyID, credentials.SecretAccessKey)
+		}
+	})
+
+	t.Run("partial pair fails without leaking secret", func(t *testing.T) {
+		const secret = "do-not-leak-this-secret"
+		for name, cfg := range map[string]config.Storage{
+			"missing secret": {Driver: config.StorageS3, S3Region: "us-east-1", S3Endpoint: endpoint, S3Bucket: "files", S3AccessKeyID: "neutral-access"},
+			"missing id":     {Driver: config.StorageS3, S3Region: "us-east-1", S3Endpoint: endpoint, S3Bucket: "files", S3SecretAccessKey: secret},
+		} {
+			_, err := newS3Store(ctx, cfg)
+			if err == nil {
+				t.Fatalf("%s: partial credentials accepted", name)
+			}
+			want := "STORAGE_S3_SECRET_ACCESS_KEY"
+			if name == "missing id" {
+				want = "STORAGE_S3_ACCESS_KEY_ID"
+			}
+			if !strings.Contains(err.Error(), want) {
+				t.Fatalf("%s: error = %q, want %s named", name, err, want)
+			}
+			if strings.Contains(err.Error(), secret) {
+				t.Fatalf("%s: error leaked the secret: %q", name, err)
+			}
+		}
+	})
 }
 
 // runS3Conformance asserts the object behavior the file service relies on:
