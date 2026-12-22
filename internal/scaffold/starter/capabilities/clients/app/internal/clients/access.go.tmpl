@@ -113,7 +113,7 @@ func (s *Service) authorizedClient(ctx context.Context, tx *sql.Tx, actor identi
 			// record concealment: surface it as forbidden (as mutations and
 			// non-owner kernel denials already do) instead of masking the
 			// client as missing. Other plan failures stay blind.
-			if available, featureErr := s.auth.FeatureAvailableInTx(ctx, tx, workspaceID, "clients"); featureErr == nil && !available {
+			if available, featureErr := s.auth.FeatureAvailableReadTx(ctx, tx, workspaceID, "clients"); featureErr == nil && !available {
 				return Client{}, identity.ErrForbidden
 			}
 			return Client{}, ErrNotFound
