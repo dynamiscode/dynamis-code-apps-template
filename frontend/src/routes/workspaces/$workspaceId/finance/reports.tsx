@@ -1,12 +1,15 @@
-import { createFileRoute, getRouteApi } from '@tanstack/react-router'
+import { createFileRoute, defer, getRouteApi } from '@tanstack/react-router'
 import { z } from 'zod'
 import { loadClosing } from '../../../../server/finance-closing'
 import { loadFinanceReport } from '../../../../server/finance-reports'
 import { throwSignedOut } from '../../../../lib/auth-redirects'
+import { normalizeDeferredRedirect } from '../../../../lib/deferred-redirect'
 import { useLocale } from '../../../../lib/locale'
 import { buttonVariants } from '../../../../components/ui/button'
+import { DeferredSection } from '../../../../components/DeferredSection'
 import { FIELD_CLASS } from '../../../../lib/app-form'
 import { formLabelClass } from '../../../../lib/table-classes'
+import { InternalLink as Link } from './-internal-link'
 
 const textParam = z.string().optional().catch(undefined)
 const searchSchema = z.object({
@@ -31,6 +34,14 @@ const REPORT_KEYS: Record<string, ReportKey> = {
 }
 const PAGE_SIZE = 50
 const rootApi = getRouteApi('__root__')
+type ReportAccount = { id: string; name: string; currency: string; archived: boolean }
+
+function loadReportAccounts(workspaceId: number, returnTo: string): Promise<ReportAccount[]> {
+  return loadClosing({ data: { workspaceId, accountId: '', period: 'day', start: '', end: '' } }).then(closing => {
+    if (closing.accounts.status === 'signed-out') throwSignedOut({ returnTo })
+    return closing.accounts.status === 'ok' ? closing.accounts.data.accounts.map(account => ({ id: account.id, name: account.name, currency: account.currency, archived: account.archived })) : []
+  })
+}
 
 function reportQuery(search: Search, report: string, includePage = false): string {
   const params = new URLSearchParams()
@@ -64,18 +75,17 @@ export const Route = createFileRoute('/workspaces/$workspaceId/finance/reports')
     return { report, query: reportQuery(search, report), returnQuery: reportQuery(search, report, true) }
   },
   staleTime: 0,
-  loader: async ({ params, deps }) => {
+  loader: async ({ params, deps, context }) => {
     const workspaceId = Number(params.workspaceId)
-    if (!Number.isSafeInteger(workspaceId) || workspaceId < 1) return { status: 'denied' as const, accounts: [] as { id: string; name: string; currency: string; archived: boolean }[], locale: 'en' }
-    const [result, closing] = await Promise.all([
-      loadFinanceReport({ data: { workspaceId, report: deps.report, query: deps.query } }),
-      ['payments', 'ledger-movements', 'cash-closing'].includes(deps.report)
-        ? loadClosing({ data: { workspaceId, accountId: '', period: 'day', start: '', end: '' } })
-        : Promise.resolve(null),
-    ])
-    if (result.status === 'signed-out') throwSignedOut({ returnTo: `/workspaces/${encodeURIComponent(params.workspaceId)}/finance/reports?${new URLSearchParams({ report: deps.report, ...(deps.returnQuery ? Object.fromEntries(new URLSearchParams(deps.returnQuery)) : {}) })}` })
-    const accounts = closing?.accounts.status === 'ok' ? closing.accounts.data.accounts.map(account => ({ id: account.id, name: account.name, currency: account.currency, archived: account.archived })) : []
-    const locale = result.status === 'ok' ? result.data.locale : closing?.accounts.status === 'ok' ? closing.accounts.data.locale : 'en'
+    const fallbackLocale = context?.locale === 'es' ? 'es' : 'en'
+    if (!Number.isSafeInteger(workspaceId) || workspaceId < 1) return { status: 'denied' as const, accounts: defer(normalizeDeferredRedirect(Promise.resolve([] as ReportAccount[]))), locale: fallbackLocale }
+    const returnTo = `/workspaces/${encodeURIComponent(params.workspaceId)}/finance/reports?${new URLSearchParams({ report: deps.report, ...(deps.returnQuery ? Object.fromEntries(new URLSearchParams(deps.returnQuery)) : {}) })}`
+    const result = await loadFinanceReport({ data: { workspaceId, report: deps.report, query: deps.query } })
+    if (result.status === 'signed-out') throwSignedOut({ returnTo })
+    const accounts = ['payments', 'ledger-movements', 'cash-closing'].includes(deps.report)
+      ? defer(normalizeDeferredRedirect(loadReportAccounts(workspaceId, returnTo)))
+      : defer(normalizeDeferredRedirect(Promise.resolve([] as ReportAccount[])))
+    const locale = result.status === 'ok' ? result.data.locale : fallbackLocale
     return { ...result, accounts, locale }
   },
   component: ReportsPage,
@@ -134,7 +144,7 @@ function ReportsPage() {
     : exportError === 'unresolved' ? t('The CSV export is unavailable until the report sources are resolved safely. No file was downloaded and no complete export is claimed.', 'La descarga CSV no está disponible hasta resolver los orígenes del informe de forma segura. No se descargó ningún archivo ni se afirma una exportación completa.')
     : exportError === 'conflict' ? t('The CSV export is unavailable because the report conflicts with its source records. No file was downloaded and no complete export is claimed.', 'La descarga CSV no está disponible porque el informe entra en conflicto con sus registros de origen. No se descargó ningún archivo ni se afirma una exportación completa.')
     : exportError ? t('The CSV export failed. No file was downloaded and no complete export is claimed.', 'La descarga CSV falló. No se descargó ningún archivo ni se afirma una exportación completa.') : ''
-  const accounts = 'accounts' in result ? result.accounts : []
+  const accounts = result.accounts
   const failureMessage = result.status === 'denied' ? t('Access limited. This report is unavailable because current access to its source records cannot be confirmed.', 'Acceso limitado. Este informe no está disponible porque no se puede confirmar el acceso actual a sus registros de origen.')
     : result.status === 'conflict' ? t('The report is unavailable until its sources are resolved safely, or the filters exceed the 10,000-row limit. Narrow the filters and try again.', 'El informe no está disponible hasta resolver sus orígenes de forma segura, o los filtros superan el límite de 10.000 filas. Acota los filtros e inténtalo de nuevo.')
     : result.status === 'invalid' ? t('Check the dates, account and ordering filters.', 'Revisa las fechas, la cuenta y los filtros de orden.')
@@ -196,7 +206,7 @@ function ReportsPage() {
     <h1 className="text-2xl font-bold">{t('Finance reports', 'Informes financieros')}</h1>
     <p>{t('Reports use inclusive workspace-local dates where applicable. Exports include all authorized rows matching the active filters and ordering, not only the visible page.', 'Los informes usan fechas locales inclusivas del espacio cuando corresponde. Las exportaciones incluyen todas las filas autorizadas que coinciden con los filtros y el orden activos, no solo la página visible.')}</p>
     <nav aria-label={t('Report types', 'Tipos de informe')} className="flex flex-wrap gap-2">
-      {tabs.map(tab => <a key={tab.key} href={tabHref(tab)} aria-current={activeKey === tab.key ? 'page' : undefined} className={activeKey === tab.key ? buttonVariants({ variant: 'secondary' }) : 'underline underline-offset-4'}>{tab.label}</a>)}
+      {tabs.map(tab => <Link key={tab.key} href={tabHref(tab)} activeOptions={{ exact: true }} aria-current={activeKey === tab.key ? 'page' : undefined} className={activeKey === tab.key ? buttonVariants({ variant: 'secondary' }) : 'underline underline-offset-4'}>{tab.label}</Link>)}
     </nav>
     {exportMessage && <p role="alert" className="rounded-md border border-destructive px-3 py-2">{exportMessage}</p>}
     <form method="get" action={`/workspaces/${encodeURIComponent(workspaceId)}/finance/reports`} className="space-y-3">
@@ -207,7 +217,7 @@ function ReportsPage() {
           <label className={formLabelClass}>{t('To date (inclusive)', 'Fecha final (inclusiva)')}<input className={field} type="date" name="to" defaultValue={search.to ?? ''} /></label>
         </>}
         {report === 'upcoming-obligations' && <label className={formLabelClass}>{t('Cutoff date', 'Fecha de corte')}<input className={field} type="date" name="cutoff" defaultValue={search.cutoff ?? ''} /></label>}
-        {['payments', 'ledger-movements', 'cash-closing'].includes(report) && <label className={formLabelClass}>{t('Account', 'Cuenta')}<select className={field} name="accountId" defaultValue={search.accountId ?? ''} required={report === 'cash-closing'}><option value="">{report === 'cash-closing' ? t('Select an account', 'Selecciona una cuenta') : t('All accounts', 'Todas las cuentas')}</option>{accounts.map(account => <option key={account.id} value={account.id}>{account.name} ({account.currency}){account.archived ? ` — ${t('Archived', 'Archivada')}` : ''}</option>)}</select></label>}
+        {['payments', 'ledger-movements', 'cash-closing'].includes(report) && <label className={formLabelClass}>{t('Account', 'Cuenta')}<DeferredSection promise={accounts} retry={() => loadReportAccounts(Number(workspaceId), returnPath)} loadingLabel={t('Loading accounts…', 'Cargando cuentas…')} errorMessage={t('Accounts could not be loaded.', 'No se pudieron cargar las cuentas.')} retryLabel={t('Try again', 'Volver a intentar')} fallback={<span role="status" aria-busy="true">{t('Loading accounts…', 'Cargando cuentas…')}</span>}>{(loadedAccounts) => <select className={field} name="accountId" defaultValue={search.accountId ?? ''} required={report === 'cash-closing'}><option value="">{report === 'cash-closing' ? t('Select an account', 'Selecciona una cuenta') : t('All accounts', 'Todas las cuentas')}</option>{loadedAccounts.map(account => <option key={account.id} value={account.id}>{account.name} ({account.currency}){account.archived ? ` — ${t('Archived', 'Archivada')}` : ''}</option>)}</select>}</DeferredSection></label>}
         {report === 'cash-closing' && <>
           <label className={formLabelClass}>{t('Period', 'Período')}<select className={field} name="period" defaultValue={search.period ?? 'day'}><option value="day">{t('Day', 'Día')}</option><option value="seven">{t('Trailing seven days', 'Últimos siete días')}</option><option value="fifteen">{t('Trailing fifteen days', 'Últimos quince días')}</option><option value="month">{t('Month to date', 'Mes hasta la fecha')}</option><option value="custom">{t('Custom range', 'Intervalo personalizado')}</option></select></label>
           <label className={formLabelClass}>{t('Start date (custom range only)', 'Fecha inicial (solo intervalo personalizado)')}<input className={field} type="date" name="start" defaultValue={search.start ?? ''} /></label>
@@ -234,14 +244,14 @@ function ReportsPage() {
             <thead><tr>{data.columns.map(column => <th scope="col" key={column.key}>{column.key}</th>)}</tr></thead>
             <tbody>{pageRows.map((row, rowIndex) => <tr key={`${start + rowIndex}-${row[0]}`}>{row.map((value, columnIndex) => {
               const href = sourceLink(row, columnIndex)
-              return <td key={columnIndex}>{href ? <a className="underline underline-offset-2" href={href}>{value}</a> : value}</td>
+              return <td key={columnIndex}>{href ? <Link className="underline underline-offset-2" href={href}>{value}</Link> : value}</td>
             })}</tr>)}</tbody>
           </table>
         </div>
         {data.totalRows > PAGE_SIZE && <nav aria-label={t('Report pages', 'Páginas del informe')} className="flex flex-wrap items-center gap-4">
-          {page > 1 && <a href={pageHref(page - 1)}>{t('Previous page', 'Página anterior')}</a>}
+          {page > 1 && <Link href={pageHref(page - 1)}>{t('Previous page', 'Página anterior')}</Link>}
           <span>{t('Page', 'Página')} {page} {t('of', 'de')} {pageCount}</span>
-          {page < pageCount && <a href={pageHref(page + 1)}>{t('Next page', 'Página siguiente')}</a>}
+          {page < pageCount && <Link href={pageHref(page + 1)}>{t('Next page', 'Página siguiente')}</Link>}
           <span>{t('The CSV export includes every page matching these filters.', 'La exportación CSV incluye todas las páginas que coinciden con estos filtros.')}</span>
         </nav>}
       </section>}

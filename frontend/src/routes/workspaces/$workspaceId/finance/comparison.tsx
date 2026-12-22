@@ -6,6 +6,7 @@ import { useLocale } from '../../../../lib/locale'
 import { buttonVariants } from '../../../../components/ui/button'
 import { comparisonSearch } from '../../../../components/finance-comparison-return'
 import { closingSearch } from '../../../../components/finance-closing-return'
+import { InternalLink as Link } from './-internal-link'
 
 const searchSchema = z.object({
   period: z.string().optional().catch(undefined),
@@ -130,7 +131,7 @@ function ComparisonPage() {
       const href = sourceHref(source)
       const label = source.name ? `${sourceKindLabel(source.kind, t)} · ${source.name}` : sourceKindLabel(source.kind, t)
       return <li key={`${source.kind}-${source.id}-${source.currency ?? ''}-${index}`}>
-        {href ? <a href={href}>{label}</a> : label} · <time dateTime={source.effectiveOn}>{source.effectiveOn}</time> · {exactAmount(source.amountMinor, decimals, locale)} {source.currency ?? currencyCode}
+        {href ? <Link href={href}>{label}</Link> : label} · <time dateTime={source.effectiveOn}>{source.effectiveOn}</time> · {exactAmount(source.amountMinor, decimals, locale)} {source.currency ?? currencyCode}
         {source.classification ? ` · ${source.classification === 'fixed' ? t('Fixed', 'Fijo') : t('Variable', 'Variable')}` : ''}
         {source.corrected ? ` · ${t('Corrected or reversal', 'Corregido o reversión')}` : ''}
         {source.reference ? ` · ${source.reference}` : ''}
@@ -142,7 +143,7 @@ function ComparisonPage() {
     <h1 className="text-2xl font-bold">{t('Recognized results and cash flow', 'Resultados reconocidos y flujo de efectivo')}</h1>
     <p>{t('Management-recognized results use effective dates for sales, supplier bills, inventory cost and fees. Actual cash flow uses account receipts and payments on their effective dates and excludes opening balances and internal transfers. Each currency is shown separately and never combined or converted. This comparison is not a certified income statement, tax report or audited financial statement.', 'Los resultados de gestión reconocidos usan fechas efectivas para ventas, facturas de proveedores, costo de inventario y comisiones. El flujo de efectivo real usa cobros y pagos de cuentas en sus fechas efectivas y excluye saldos iniciales y transferencias internas. Cada moneda se muestra por separado y nunca se combina ni convierte. Esta comparación no es un estado de resultados certificado, una declaración fiscal ni un estado financiero auditado.')}</p>
     <p>{t('Later entries or corrections can restate this view; refresh after changes. Cash movement does not by itself verify bank settlement.', 'Los registros o correcciones posteriores pueden modificar esta vista; actualiza tras cambios. El movimiento de efectivo no verifica por sí mismo la liquidación bancaria.')}</p>
-    {closingContext ? <p><a href={`${base}/closing?${closingContext}`}>{t('Back to cash closing', 'Volver al cierre de caja')}</a></p> : <p><a href={`${base}/closing?${new URLSearchParams({ period, start, end: data?.end ?? end })}`}>{t('Cash closing', 'Cierre de caja')}</a></p>}
+    {closingContext ? <p><Link href={`${base}/closing?${closingContext}`}>{t('Back to cash closing', 'Volver al cierre de caja')}</Link></p> : <p><Link href={`${base}/closing?${new URLSearchParams({ period, start, end: data?.end ?? end })}`}>{t('Cash closing', 'Cierre de caja')}</Link></p>}
     <form method="get" className="flex flex-wrap items-end gap-3">
       {closingContext && <><input type="hidden" name="closingAccount" value={search.closingAccount ?? ''} /><input type="hidden" name="closingPeriod" value={search.closingPeriod ?? 'day'} /><input type="hidden" name="closingStart" value={search.closingStart ?? ''} /><input type="hidden" name="closingEnd" value={search.closingEnd ?? ''} /></>}
       <label>{t('Period', 'Período')} <select name="period" defaultValue={period}><option value="day">{t('Day', 'Día')}</option><option value="seven">{t('Trailing seven days', 'Últimos siete días')}</option><option value="fifteen">{t('Trailing fifteen days', 'Últimos quince días')}</option><option value="month">{t('Month to date', 'Mes hasta la fecha')}</option><option value="custom">{t('Custom range', 'Intervalo personalizado')}</option></select></label>

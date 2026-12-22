@@ -5,6 +5,7 @@ import { saveFinanceAccount, loadFinanceList } from '../../../../../server/finan
 import { throwSignedOut, goToLogin } from '../../../../../lib/auth-redirects'
 import { Button } from '../../../../../components/ui/button'
 import { Input } from '../../../../../components/ui/input'
+import { InternalLink as Link } from '../-internal-link'
 
 export const Route = createFileRoute('/workspaces/$workspaceId/finance/accounts/new')({
   validateSearch: z.object({ archived: z.union([z.string(), z.number()]).transform(String).optional().catch(undefined), page: z.coerce.number().int().min(1).max(10000).optional().catch(undefined) }),
@@ -34,7 +35,7 @@ function NewAccountPage() {
   const [busy, setBusy] = useState(false)
   const alertRef = useRef<HTMLDivElement>(null)
   useEffect(() => { if (failure) alertRef.current?.focus() }, [failure])
-  if (result.status !== 'ok' || !result.data.canCreate || !result.csrf) return <div><h1>Create account</h1><p>You do not have permission to create an account.</p><a href={back}>Back to accounts</a></div>
+  if (result.status !== 'ok' || !result.data.canCreate || !result.csrf) return <div><h1>Create account</h1><p>You do not have permission to create an account.</p><Link href={back}>Back to accounts</Link></div>
   const es = result.data.locale === 'es'
   const submit = async (event: FormEvent) => {
     event.preventDefault()
@@ -63,7 +64,7 @@ function NewAccountPage() {
       setBusy(false)
     }
   }
-  return <div className="space-y-6 max-w-xl"><a href={back}>{es ? 'Volver a cuentas' : 'Back to accounts'}</a><h1 className="text-2xl font-bold">{es ? 'Crear cuenta' : 'Create account'}</h1>
+  return <div className="space-y-6 max-w-xl"><Link href={back}>{es ? 'Volver a cuentas' : 'Back to accounts'}</Link><h1 className="text-2xl font-bold">{es ? 'Crear cuenta' : 'Create account'}</h1>
     {failure && <div ref={alertRef} tabIndex={-1} role="alert" id="finance-error" className="rounded-md border border-destructive bg-destructive/10 px-4 py-3 outline-none">{failure}</div>}
     <form className="space-y-4" onSubmit={event => { void submit(event) }}>
       <div><label htmlFor="account-name">{es ? 'Nombre' : 'Name'}</label><Input id="account-name" name="name" maxLength={200} required aria-describedby={failure ? 'finance-error' : undefined} value={values.name} onChange={event => setValues(previous => ({ ...previous, name: event.target.value }))} /></div>

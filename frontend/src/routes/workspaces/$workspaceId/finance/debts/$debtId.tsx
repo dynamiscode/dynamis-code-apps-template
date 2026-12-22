@@ -22,6 +22,7 @@ import { buttonVariants } from '../../../../../components/ui/button'
 import { Input } from '../../../../../components/ui/input'
 import { FinanceEvidence } from '../../../../../components/FinanceEvidence'
 import { obligationsSearch, ObligationsReturn } from '../../../../../components/finance-obligations-return'
+import { InternalLink as Link } from '../-internal-link'
 
 export const Route = createFileRoute('/workspaces/$workspaceId/finance/debts/$debtId')({
  validateSearch: z.object({ ...obligationsSearch, positionAsOf: z.string().optional().catch(undefined), saved: z.union([z.string(),z.number()]).transform(String).optional().catch(undefined) }),
@@ -35,7 +36,7 @@ export const Route = createFileRoute('/workspaces/$workspaceId/finance/debts/$de
 })
 function DebtPage() {
  const loaderData=Route.useLoaderData(); const {workspaceId,debtId}=Route.useParams(); const workspaceIdNum=Number(workspaceId); const back=`/workspaces/${encodeURIComponent(workspaceId)}/finance/debts`
- if (!Number.isSafeInteger(workspaceIdNum)||workspaceIdNum<1) return <div><h1>Debt unavailable</h1><p>You cannot view this debt or its related records, or it does not exist.</p><a href={back}>Back to debts</a></div>
+ if (!Number.isSafeInteger(workspaceIdNum)||workspaceIdNum<1) return <div><h1>Debt unavailable</h1><p>You cannot view this debt or its related records, or it does not exist.</p><Link href={back}>Back to debts</Link></div>
  return <DebtDetailContent workspaceId={workspaceIdNum} workspaceParam={workspaceId} debtId={debtId} loaderData={loaderData}/>
 }
 function DebtDetailContent({ workspaceId, workspaceParam, debtId, loaderData }: { workspaceId: number; workspaceParam: string; debtId: string; loaderData: DebtLoadResult }) {
@@ -47,7 +48,7 @@ function DebtDetailContent({ workspaceId, workspaceParam, debtId, loaderData }: 
  const debtRevision = result.status === 'ok' ? result.data.debt.revision : 0
  const [revision,setRevision]=useState(debtRevision)
  useEffect(()=>{ setRevision(debtRevision) },[debtRevision])
- if (result.status !== 'ok') return <div><h1>Debt unavailable</h1><p>You cannot view this debt or its related records, or it does not exist.</p><a href={back}>Back to debts</a></div>
+ if (result.status !== 'ok') return <div><h1>Debt unavailable</h1><p>You cannot view this debt or its related records, or it does not exist.</p><Link href={back}>Back to debts</Link></div>
  const {debt,history,movements,canRepay,locale}=result.data; const es=locale==='es'; const csrf=result.csrf ?? ''; const operationKey=result.operationKey
  const eligible=movements.filter(m=>m.currency===debt.currency && m.effectiveOn>=debt.startOn && m.direction===(debt.direction==='owe'?'out':'in'))
  const loginPath=`/workspaces/${encodeURIComponent(workspaceParam)}/finance/debts/${encodeURIComponent(debtId)}`
@@ -62,7 +63,7 @@ function DebtDetailContent({ workspaceId, workspaceParam, debtId, loaderData }: 
   await queryClient.invalidateQueries({ queryKey: ['finance-debt', { workspaceId, id: debtId }] })
   if (saved) await navigate({ href: savedHref() })
  }
- return <div className="max-w-2xl space-y-6"><a href={back}>{es?'Volver a deudas':'Back to debts'}</a><ObligationsReturn workspaceId={workspaceParam} search={search} locale={locale}/>{search.positionAsOf && <p><a href={`/workspaces/${encodeURIComponent(workspaceParam)}/finance/position?${new URLSearchParams({ asOf: search.positionAsOf })}`}>{es ? 'Volver a situación financiera' : 'Back to financial position'}</a></p>}<h1 className="text-2xl font-bold">{debt.counterparty}</h1>{search.saved==='1' && <p role="status">{es?'Deuda guardada.':'Debt saved.'}</p>}
+ return <div className="max-w-2xl space-y-6"><Link href={back}>{es?'Volver a deudas':'Back to debts'}</Link><ObligationsReturn workspaceId={workspaceParam} search={search} locale={locale}/>{search.positionAsOf && <p><Link href={`/workspaces/${encodeURIComponent(workspaceParam)}/finance/position?${new URLSearchParams({ asOf: search.positionAsOf })}`}>{es ? 'Volver a situación financiera' : 'Back to financial position'}</Link></p>}<h1 className="text-2xl font-bold">{debt.counterparty}</h1>{search.saved==='1' && <p role="status">{es?'Deuda guardada.':'Debt saved.'}</p>}
   <dl className="space-y-2"><dt>{es?'Dirección':'Direction'}</dt><dd>{debt.direction==='owe'?(es?'Debemos':'We owe'):(es?'Nos deben':'Owed to us')}</dd><dt>{es?'Estado':'Status'}</dt><dd>{debt.outstandingMinor==='0'?(es?'Saldada':'Settled'):(es?'Activa':'Active')}</dd><dt>{es?'Principal original':'Original principal'}</dt><dd>{debt.principal}</dd><dt>{es?'Principal pendiente':'Principal outstanding'}</dt><dd>{debt.outstanding}</dd><dt>{es?'Fecha de inicio':'Start date'}</dt><dd>{debt.startOn}</dd>{debt.movementId && <><dt>{es?'Movimiento del préstamo':'Loan movement'}</dt><dd>{debt.movementId}</dd></>}</dl>
   <FinanceEvidence workspaceId={String(workspaceId)} locale={locale}/>
   <p>{es?'El principal no es ingreso ni gasto. Los intereses y cargos se registran por separado.':'Principal is not income or expense. Interest and fees are recorded separately.'}</p>
@@ -72,7 +73,7 @@ function DebtDetailContent({ workspaceId, workspaceParam, debtId, loaderData }: 
   </section>
   <section className="space-y-3"><h2 className="text-xl font-semibold">{es?'Historial de pagos del principal':'Principal repayment history'}</h2>{history.length===0?<p>{es?'No hay pagos registrados.':'No repayments recorded.'}</p>:<ul className="space-y-4">{history.map(payment=><li key={payment.id}><p>{payment.effectiveOn} · {payment.amount} · {es?'Movimiento':'Movement'} {payment.movementId}{payment.reversed && (es?' · Revertido':' · Reversed')}</p>{canRepay && !payment.reversed && csrf && result.data.installments.length>0 && <details><summary>{es?'Corregir asignaciones':'Correct allocations'}</summary><AllocationForm key={`allocation-${payment.id}-${operationKey}`} workspaceId={workspaceId} debtId={debtId} csrf={csrf} operationKey={operationKey} revision={revision} repaymentId={payment.id} installments={result.data.installments} locale={locale} loginPath={loginPath} onSaved={()=>refresh(true)}/></details>}</li>)}</ul>}</section>
   <section className="space-y-3"><h2 className="text-xl font-semibold">{es?'Historial de asignaciones':'Allocation history'}</h2>{history.every(payment=>payment.allocationHistory.length===0)?<p>{es?'No hay asignaciones registradas.':'No allocations recorded.'}</p>:<ul className="space-y-3">{history.flatMap(payment=>payment.allocationHistory.map(entry=><li key={`${payment.id}-${entry.id}`}><p>{es?'Pago':'Repayment'} {payment.id} · {entry.createdAt}{entry.reason && ` · ${entry.reason}`}</p>{entry.allocations.length===0?<p>{es?'Asignaciones eliminadas':'Allocations cleared'}</p>:<ul>{entry.allocations.map(allocation=><li key={allocation.installmentId}>{es?'Cuota':'Installment'} {allocation.installmentId}: {allocation.amount}</li>)}</ul>}</li>))}</ul>}</section>
-  {canRepay && debt.outstandingMinor!=='0' && csrf && <section id="record-principal-repayment" className="space-y-3"><h2 className="text-xl font-semibold">{es?'Registrar pago del principal':'Record principal repayment'}</h2><p><a href={`${back}/movement?returnTo=${debt.id}`}>{es?'Registrar primero un movimiento de principal':'Record a principal movement first'}</a></p>{eligible.length===0?<p>{es?'No hay movimientos de principal elegibles disponibles.':'No eligible principal movements are available.'}</p>:<RepaymentForm key={`repayment-${operationKey}`} workspaceId={workspaceId} debtId={debtId} csrf={csrf} operationKey={operationKey} revision={revision} eligible={eligible} installments={result.data.installments} locale={locale} loginPath={loginPath} onCurrent={(current)=>{ setRevision(current.revision) }} onSaved={()=>refresh(true)}/>}</section>}
+  {canRepay && debt.outstandingMinor!=='0' && csrf && <section id="record-principal-repayment" className="space-y-3"><h2 className="text-xl font-semibold">{es?'Registrar pago del principal':'Record principal repayment'}</h2><p><Link href={`${back}/movement?returnTo=${debt.id}`}>{es?'Registrar primero un movimiento de principal':'Record a principal movement first'}</Link></p>{eligible.length===0?<p>{es?'No hay movimientos de principal elegibles disponibles.':'No eligible principal movements are available.'}</p>:<RepaymentForm key={`repayment-${operationKey}`} workspaceId={workspaceId} debtId={debtId} csrf={csrf} operationKey={operationKey} revision={revision} eligible={eligible} installments={result.data.installments} locale={locale} loginPath={loginPath} onCurrent={(current)=>{ setRevision(current.revision) }} onSaved={()=>refresh(true)}/>}</section>}
  </div>
 }
 

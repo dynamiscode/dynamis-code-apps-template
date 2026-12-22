@@ -4,6 +4,7 @@ import { createDebt, loadDebts } from '../../../../../server/finance-debts'
 import { throwSignedOut, goToLogin } from '../../../../../lib/auth-redirects'
 import { buttonVariants } from '../../../../../components/ui/button'
 import { Input } from '../../../../../components/ui/input'
+import { InternalLink as Link } from '../-internal-link'
 
 export const Route = createFileRoute('/workspaces/$workspaceId/finance/debts/new')({
  staleTime: 0,
@@ -21,7 +22,7 @@ function NewDebt() {
  const [draft,setDraft]=useState({counterparty:'',clientId:'',supplierId:'',direction:'owe',principal:'',currency:'',startOn:'',reason:'',movementId:''})
  const [busy,setBusy]=useState(false); const [error,setError]=useState<string|null>(null); const errorRef=useRef<HTMLParagraphElement>(null)
  useEffect(()=>{if(error)errorRef.current?.focus()},[error])
- if (result.status !== 'ok' || !result.data.canCreate || !result.csrf) return <div><h1>Record debt</h1><p>Debt creation is unavailable or you do not have permission.</p><a href={back}>Back to debts</a></div>
+ if (result.status !== 'ok' || !result.data.canCreate || !result.csrf) return <div><h1>Record debt</h1><p>Debt creation is unavailable or you do not have permission.</p><Link href={back}>Back to debts</Link></div>
  const csrf=result.csrf; const operationKey=result.operationKey; const movements=result.data.movements; const workspaceIdNum=Number(workspaceId)
  const field=(key:keyof typeof draft)=>({value:draft[key],disabled:busy,'aria-describedby':error?'debt-error':undefined,onChange:(event:{target:{value:string}})=>setDraft(current=>({...current,[key]:event.target.value}))})
  async function submit(event: FormEvent<HTMLFormElement>) {
@@ -43,8 +44,8 @@ function NewDebt() {
    setError(es?'Se desconoce el resultado. Reintenta con la misma operación o revisa el registro primero.':'The result is unknown. Retry with the same operation or check the record first.')
   } finally { setBusy(false) }
  }
- return <div className="max-w-xl space-y-6"><a href={back}>{es?'Volver a deudas':'Back to debts'}</a><h1 className="text-2xl font-bold">{es?'Registrar deuda':'Record debt'}</h1><p>{es?'Una deuda inicial no crea un movimiento de dinero. Para un préstamo nuevo, selecciona el movimiento real.':'An opening debt creates no money movement. For a new loan, select the actual movement.'}</p>
-  <p><a href={`${back}/movement?returnTo=new`}>{es?'Registrar primero un movimiento de principal':'Record a principal movement first'}</a></p>
+ return <div className="max-w-xl space-y-6"><Link href={back}>{es?'Volver a deudas':'Back to debts'}</Link><h1 className="text-2xl font-bold">{es?'Registrar deuda':'Record debt'}</h1><p>{es?'Una deuda inicial no crea un movimiento de dinero. Para un préstamo nuevo, selecciona el movimiento real.':'An opening debt creates no money movement. For a new loan, select the actual movement.'}</p>
+  <p><Link href={`${back}/movement?returnTo=new`}>{es?'Registrar primero un movimiento de principal':'Record a principal movement first'}</Link></p>
   {error&&<p id="debt-error" role="alert" tabIndex={-1} ref={errorRef} className="outline-none">{error}</p>}
   <form onSubmit={(event)=>void submit(event)} aria-busy={busy} className="space-y-4">
    <p>{es?'Indica un nombre o vincula un cliente o proveedor autorizado. Elige solo uno.':'Enter a name or link an authorized client or supplier. Choose exactly one.'}</p>

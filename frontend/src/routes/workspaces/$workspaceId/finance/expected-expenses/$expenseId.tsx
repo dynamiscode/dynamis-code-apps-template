@@ -8,6 +8,7 @@ import { throwSignedOut, goToLogin } from '../../../../../lib/auth-redirects'
 import { Button } from '../../../../../components/ui/button'
 import { Input } from '../../../../../components/ui/input'
 import { controlClass, focusRingClass } from '../../../../../components/ui/class-names'
+import { InternalLink as Link } from '../-internal-link'
 
 export const Route = createFileRoute('/workspaces/$workspaceId/finance/expected-expenses/$expenseId')({
  validateSearch: z.object({ saved: z.union([z.string(), z.number()]).transform(String).optional().catch(undefined) }),
@@ -36,7 +37,7 @@ function Page() {
  const [busy, setBusy] = useState(false)
  const alertRef = useRef<HTMLDivElement>(null)
  useEffect(() => { if (error) { if (error.focus === 'dueOn') document.getElementById('dueOn')?.focus(); else alertRef.current?.focus() } else if (unknown) alertRef.current?.focus() }, [error, unknown])
- if (result.status !== 'ok' || !expense) return <div><h1>Expected expense unavailable</h1><p>You cannot view this forecast, or it does not exist.</p><a href={back}>Back to expected expenses</a></div>
+ if (result.status !== 'ok' || !expense) return <div><h1>Expected expense unavailable</h1><p>You cannot view this forecast, or it does not exist.</p><Link href={back}>Back to expected expenses</Link></div>
  const { locale } = result.data
  const isSpanish = locale === 'es'
  const csrf = result.csrf ?? ''
@@ -67,12 +68,12 @@ function Page() {
  }
  const setValue = (key: string, value: string) => setValues(previous => ({ ...previous, [key]: value }))
  const canConvert = result.data.canConvert && !expense.payableId && Boolean(result.csrf)
- return <div className="max-w-2xl space-y-6"><a href={back}>{t('Back to expected expenses', 'Volver a gastos previstos')}</a><h1>{expense.concept}</h1>{search.saved === '1' && <p role="status">{t('Forecast saved.', 'Previsión guardada.')}</p>}<dl><dt>{t('Supplier', 'Proveedor')}</dt><dd>{result.supplier}</dd><dt>{t('Expected amount', 'Importe previsto')}</dt><dd>{expense.amount} {expense.currency}</dd><dt>{t('Expected due date', 'Vencimiento previsto')}</dt><dd>{expense.dueOn}</dd><dt>{t('Status', 'Estado')}</dt><dd>{expense.status === 'converted' ? t('Converted', 'Convertido') : t('Expected', 'Previsto')}</dd><dt>{t('Created', 'Creado')}</dt><dd>{expense.createdAt}</dd></dl>
-  {expense.payableId ? <p><a href={`/workspaces/${encodeURIComponent(workspaceId)}/finance/payables/${encodeURIComponent(expense.payableId)}`}>{t('View supplier bill', 'Ver factura del proveedor')}</a></p> : <p>{t('This forecast has not recognized an expense or created a payable.', 'Esta previsión no ha reconocido un gasto ni creado una cuenta por pagar.')}</p>}
+ return <div className="max-w-2xl space-y-6"><Link href={back}>{t('Back to expected expenses', 'Volver a gastos previstos')}</Link><h1>{expense.concept}</h1>{search.saved === '1' && <p role="status">{t('Forecast saved.', 'Previsión guardada.')}</p>}<dl><dt>{t('Supplier', 'Proveedor')}</dt><dd>{result.supplier}</dd><dt>{t('Expected amount', 'Importe previsto')}</dt><dd>{expense.amount} {expense.currency}</dd><dt>{t('Expected due date', 'Vencimiento previsto')}</dt><dd>{expense.dueOn}</dd><dt>{t('Status', 'Estado')}</dt><dd>{expense.status === 'converted' ? t('Converted', 'Convertido') : t('Expected', 'Previsto')}</dd><dt>{t('Created', 'Creado')}</dt><dd>{expense.createdAt}</dd></dl>
+  {expense.payableId ? <p><Link href={`/workspaces/${encodeURIComponent(workspaceId)}/finance/payables/${encodeURIComponent(expense.payableId)}`}>{t('View supplier bill', 'Ver factura del proveedor')}</Link></p> : <p>{t('This forecast has not recognized an expense or created a payable.', 'Esta previsión no ha reconocido un gasto ni creado una cuenta por pagar.')}</p>}
   {canConvert && unknown && <section className="space-y-4"><h2>{t('Convert to supplier bill', 'Convertir en factura de proveedor')}</h2><h3>{t('Result unknown', 'Resultado desconocido')}</h3>
    <div ref={alertRef} tabIndex={-1} role="alert" className="rounded-md border border-destructive bg-destructive/10 px-4 py-3 outline-none">{unknown.message}</div>
    {unknown.details.length > 0 && <dl className="grid gap-3 break-words">{unknown.details.map(row => <div key={row.label}><dt className="font-medium">{row.label}</dt><dd>{row.value}</dd></div>)}</dl>}
-   <div className="flex flex-wrap gap-3"><Button className="min-h-11" type="button" disabled={busy} onClick={() => { void submit('confirm') }}>{t('Retry the same request', 'Reintentar la misma solicitud')}</Button><a className="min-h-11 py-2 underline underline-offset-4" href={returnTo}>{t('Return', 'Volver')}</a></div>
+   <div className="flex flex-wrap gap-3"><Button className="min-h-11" type="button" disabled={busy} onClick={() => { void submit('confirm') }}>{t('Retry the same request', 'Reintentar la misma solicitud')}</Button><Link className="min-h-11 py-2 underline underline-offset-4" href={returnTo}>{t('Return', 'Volver')}</Link></div>
   </section>}
   {canConvert && !unknown && phase === 'review' && review && <section className="space-y-4"><h2>{t('Review before confirming', 'Revisa antes de confirmar')}</h2>
    <p>{review.explanation}</p>

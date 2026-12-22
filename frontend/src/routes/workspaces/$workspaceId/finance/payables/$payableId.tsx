@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react'
-import { createFileRoute } from '@tanstack/react-router'
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react'
+import { createFileRoute, defer } from '@tanstack/react-router'
 import { z } from 'zod'
 import { submitPayable, loadPayable, loadPayableOptions, type CardPurchase, type CardPurchaseCredit, type Payable, type PayableAction, type PayableDetail, type PayableDetailRow, type PayableReview } from '../../../../../server/finance-payables'
 import { loadFinanceList } from '../../../../../server/finance-accounts'
@@ -7,6 +7,7 @@ import { startCardPurchase, previewCardPurchase, saveCardPurchase, type CardPurc
 import { startCardCredit, previewCardCredit, saveCardCredit, type CardCreditDraft, type CardCreditReview, type CardCreditStartOutcome } from '../../../../../server/finance-card-credit'
 import { loadSupplierDetail } from '../../../../../server/finance-suppliers'
 import { throwSignedOut, goToLogin } from '../../../../../lib/auth-redirects'
+import { isDeferredRedirectMarker, normalizeDeferredRedirect } from '../../../../../lib/deferred-redirect'
 import { Button } from '../../../../../components/ui/button'
 import { Input } from '../../../../../components/ui/input'
 import { closingSearch, ClosingReturn } from '../../../../../components/finance-closing-return'
@@ -14,27 +15,56 @@ import { comparisonSearch, ComparisonReturn } from '../../../../../components/fi
 import { FinanceEvidence } from '../../../../../components/FinanceEvidence'
 import { obligationsSearch, ObligationsReturn } from '../../../../../components/finance-obligations-return'
 import { useLocale } from '../../../../../lib/locale'
+import { DeferredSection } from '../../../../../components/DeferredSection'
 import { controlClass, focusRingClass } from '../../../../../components/ui/class-names'
+import { InternalLink as Link } from '../-internal-link'
 
 export const Route = createFileRoute('/workspaces/$workspaceId/finance/payables/$payableId')({
   validateSearch: z.object({ ...closingSearch, ...comparisonSearch, ...obligationsSearch, saved: z.union([z.string(), z.number()]).transform(String).optional().catch(undefined), positionAsOf: z.string().optional().catch(undefined) }),
   loader: async ({ params }) => {
     const workspaceId = Number(params.workspaceId)
     if (!Number.isSafeInteger(workspaceId) || workspaceId < 1) return { status: 'denied' as const }
+    const returnTo = `/workspaces/${encodeURIComponent(params.workspaceId)}/finance/payables/${encodeURIComponent(params.payableId)}`
     const result = await loadPayable({ data: { workspaceId, id: params.payableId } })
-    if (result.status === 'signed-out') throwSignedOut({ returnTo: `/workspaces/${encodeURIComponent(params.workspaceId)}/finance/payables/${encodeURIComponent(params.payableId)}` })
+    if (result.status === 'signed-out') throwSignedOut({ returnTo })
     if (result.status !== 'ok') return result
-    const [accounts, supplier, options] = await Promise.all([loadFinanceList({ data: { workspaceId, archived: false } }), loadSupplierDetail({ data: { workspaceId, supplierId: result.data.payable.supplierId } }), loadPayableOptions({ data: { workspaceId } })])
-    return { ...result, accounts: accounts.status === 'ok' ? accounts.data.accounts : [], supplier: supplier.status === 'ok' ? supplier.data.supplier.name : '', options }
+    return {
+      ...result,
+      accounts: defer(normalizeDeferredRedirect(loadPayableAccounts(workspaceId, returnTo))),
+      supplier: defer(normalizeDeferredRedirect(loadPayableSupplier(workspaceId, result.data.payable.supplierId, returnTo))),
+      options: defer(normalizeDeferredRedirect(loadPayableOptions({ data: { workspaceId } }))),
+    }
   },
   component: Page,
 })
 type AccountOption = { id: string; name: string; balance: string; currency: string }
 type CategoryOption = { id: string; name: string }
 type MethodOption = { id: string; name: string }
-type LoaderOk = { status: 'ok'; data: PayableDetail; csrf: string | null; operationKey: string; accounts: AccountOption[]; supplier: string; options: { categories: CategoryOption[]; methods: MethodOption[] } }
+type PaymentOptions = { categories: CategoryOption[]; methods: MethodOption[] }
+type PaymentData = { accounts: AccountOption[]; options: PaymentOptions }
+type LoaderOk = { status: 'ok'; data: PayableDetail; csrf: string | null; operationKey: string; accounts: Promise<AccountOption[]>; supplier: Promise<string>; options: Promise<PaymentOptions> }
 type SearchState = { saved?: string; positionAsOf?: string; obligationsCutoff?: string }
 type SavedSearch = { positionAsOf?: string; obligationsCutoff?: string }
+
+function loadPayableSupplier(workspaceId: number, supplierId: string, returnTo: string): Promise<string> {
+  return loadSupplierDetail({ data: { workspaceId, supplierId } }).then(supplier => {
+    if (supplier.status === 'signed-out') throwSignedOut({ returnTo })
+    return supplier.status === 'ok' ? supplier.data.supplier.name : ''
+  })
+}
+
+function loadPayableAccounts(workspaceId: number, returnTo: string): Promise<AccountOption[]> {
+  return loadFinanceList({ data: { workspaceId, archived: false } }).then(accounts => {
+    if (accounts.status === 'signed-out') throwSignedOut({ returnTo })
+    return accounts.status === 'ok' ? accounts.data.accounts : []
+  })
+}
+
+export function combinePayment([accounts, options]: [AccountOption[], PaymentOptions]): PaymentData {
+  if (isDeferredRedirectMarker(accounts)) return accounts as unknown as PaymentData
+  if (isDeferredRedirectMarker(options)) return options as unknown as PaymentData
+  return { accounts, options }
+}
 
 function Page() {
   const result = Route.useLoaderData()
@@ -43,7 +73,7 @@ function Page() {
   const pageLocale = useLocale()
   const back = `/workspaces/${encodeURIComponent(workspaceId)}/finance/payables`
   const closingBack = <><ClosingReturn workspaceId={workspaceId} search={search} locale={pageLocale}/><ComparisonReturn workspaceId={workspaceId} search={search} locale={pageLocale}/></>
-  if (result.status !== 'ok') return <div><h1>{pageLocale === 'es' ? 'Factura no disponible' : 'Bill unavailable'}</h1><p>{pageLocale === 'es' ? 'No puedes ver esta factura o no existe.' : 'You cannot view this bill, or it does not exist.'}</p><a href={back}>{pageLocale === 'es' ? 'Volver a cuentas por pagar' : 'Back to payables'}</a>{closingBack}<ObligationsReturn workspaceId={workspaceId} search={search} locale={pageLocale}/></div>
+  if (result.status !== 'ok') return <div><h1>{pageLocale === 'es' ? 'Factura no disponible' : 'Bill unavailable'}</h1><p>{pageLocale === 'es' ? 'No puedes ver esta factura o no existe.' : 'You cannot view this bill, or it does not exist.'}</p><Link href={back}>{pageLocale === 'es' ? 'Volver a cuentas por pagar' : 'Back to payables'}</Link>{closingBack}<ObligationsReturn workspaceId={workspaceId} search={search} locale={pageLocale}/></div>
   return <PayableContent result={result} workspaceId={workspaceId} payableId={payableId} search={search} pageLocale={pageLocale} back={back} closingBack={closingBack} />
 }
 
@@ -57,7 +87,9 @@ function PayableContent({ result, workspaceId, payableId, search, pageLocale, ba
   const accountHref = (accountId: string, movementId?: string) => `/workspaces/${encodeURIComponent(workspaceId)}/finance/accounts/${encodeURIComponent(accountId)}${positionQuery}${movementId ? `#movement-${encodeURIComponent(movementId)}` : ''}`
   const savedSearch: SavedSearch = { positionAsOf: search.positionAsOf, obligationsCutoff: search.obligationsCutoff }
   const csrf = result.csrf ?? ''
-  return <div className="max-w-2xl space-y-6"><a href={back}>{t('Back to payables','Volver a cuentas por pagar')}</a>{closingBack}<ObligationsReturn workspaceId={workspaceId} search={search} locale={pageLocale}/>{search.positionAsOf && <p><a href={`/workspaces/${encodeURIComponent(workspaceId)}/finance/position?asOf=${encodeURIComponent(search.positionAsOf)}`}>{t('Back to financial position','Volver a la posición financiera')}</a></p>}<h1 className="text-2xl font-bold">{t('Supplier bill','Factura del proveedor')}</h1>{search.saved === '1' && <p role="status">{t('Saved.','Guardado.')}</p>}<dl><dt>{t('Supplier','Proveedor')}</dt><dd>{result.supplier}</dd>{payable.documentNumber && <><dt>{t('Document number','Número de documento')}</dt><dd>{payable.documentNumber}</dd></>}<dt>{t('Effective date','Fecha efectiva')}</dt><dd>{payable.effectiveOn}</dd><dt>{t('Due date','Vencimiento')}</dt><dd>{payable.dueOn}</dd><dt>{t('Amount','Importe')}</dt><dd>{payable.amount} {payable.currency}</dd><dt>{t('Amount due','Importe pendiente')}</dt><dd>{payable.outstanding} {payable.currency}</dd><dt>{t('Status','Estado')}</dt><dd>{status[payable.status] ?? payable.status}</dd></dl><FinanceEvidence workspaceId={workspaceId} locale={locale} reference={payable.documentNumber} referenceLabel={t('Bill reference (text only)','Referencia de la factura (solo texto)')} />
+  const returnTo = `${back}/${encodeURIComponent(payableId)}`
+  const paymentPromise = useMemo(() => Promise.all([result.accounts, result.options]).then(combinePayment), [result.accounts, result.options])
+  return <div className="max-w-2xl space-y-6"><Link href={back}>{t('Back to payables','Volver a cuentas por pagar')}</Link>{closingBack}<ObligationsReturn workspaceId={workspaceId} search={search} locale={pageLocale}/>{search.positionAsOf && <p><Link href={`/workspaces/${encodeURIComponent(workspaceId)}/finance/position?asOf=${encodeURIComponent(search.positionAsOf)}`}>{t('Back to financial position','Volver a la posición financiera')}</Link></p>}<h1 className="text-2xl font-bold">{t('Supplier bill','Factura del proveedor')}</h1>{search.saved === '1' && <p role="status">{t('Saved.','Guardado.')}</p>}<dl><dt>{t('Supplier','Proveedor')}</dt><dd><DeferredSection promise={result.supplier} retry={() => loadPayableSupplier(Number(workspaceId), payable.supplierId, returnTo)} loadingLabel={t('Loading supplier…','Cargando proveedor…')} errorMessage={t('Supplier name could not be loaded.','No se pudo cargar el proveedor.')} retryLabel={t('Try again','Volver a intentar')} fallback={<span role="status" aria-busy="true">{t('Loading supplier…','Cargando proveedor…')}</span>}>{(supplier) => supplier}</DeferredSection></dd>{payable.documentNumber && <><dt>{t('Document number','Número de documento')}</dt><dd>{payable.documentNumber}</dd></>}<dt>{t('Effective date','Fecha efectiva')}</dt><dd>{payable.effectiveOn}</dd><dt>{t('Due date','Vencimiento')}</dt><dd>{payable.dueOn}</dd><dt>{t('Amount','Importe')}</dt><dd>{payable.amount} {payable.currency}</dd><dt>{t('Amount due','Importe pendiente')}</dt><dd>{payable.outstanding} {payable.currency}</dd><dt>{t('Status','Estado')}</dt><dd>{status[payable.status] ?? payable.status}</dd></dl><FinanceEvidence workspaceId={workspaceId} locale={locale} reference={payable.documentNumber} referenceLabel={t('Bill reference (text only)','Referencia de la factura (solo texto)')} />
     {originalBill && <section className="space-y-3"><h2 className="text-xl font-semibold">{t('Original bill','Factura original')}</h2><p>{t('For a supplier expense, this bill is the expense record. Inventory purchases are recognized separately.','Para un gasto de proveedor, esta factura es el registro del gasto. Las compras de inventario se reconocen por separado.')}</p><dl><dt>{t('Original amount','Importe original')}</dt><dd>{originalBill.amount}</dd><dt>{t('Original effective date','Fecha efectiva original')}</dt><dd>{originalBill.effectiveOn}</dd></dl></section>}
     <section className="space-y-3"><h2 className="text-xl font-semibold">{t('Supplier credit history','Historial de créditos del proveedor')}</h2>{result.data.credits.length === 0 ? <p>{t('No supplier credits recorded.','No hay créditos del proveedor registrados.')}</p> : <ul className="space-y-4 break-words">{result.data.credits.map(credit => <li key={credit.id}><p>{credit.reference} · {credit.amount} {credit.currency} · {credit.effectiveOn} · {credit.status === 'pending_review' ? t('Pending review','Pendiente de revisión') : t('Applied','Aplicado')} {credit.corrected && `· ${t('Corrected','Corregido')}`}</p><p>{t('Recorded','Registrado')}: {credit.createdAt}</p>{credit.corrected && <p>{t('Correction date','Fecha de corrección')}: {credit.correctionOn} · {t('Reason','Motivo')}: {credit.correctionReason}</p>}{result.data.canCorrect && !credit.corrected && csrf && <CreditCorrectionForm workspaceId={workspaceId} payableId={payableId} creditId={credit.id} payable={payable} csrf={csrf} locale={locale === 'es' ? 'es' : 'en'} operationKey={result.operationKey} savedSearch={savedSearch} />}</li>)}</ul>}</section>
     {result.data.canCredit && csrf && <section className="space-y-3"><h2 className="text-xl font-semibold">{t('Supplier credit','Crédito del proveedor')}</h2><SupplierCreditFlow workspaceId={workspaceId} payableId={payableId} payable={payable} csrf={csrf} locale={locale === 'es' ? 'es' : 'en'} operationKey={result.operationKey} savedSearch={savedSearch}/></section>}
@@ -67,10 +99,10 @@ function PayableContent({ result, workspaceId, payableId, search, pageLocale, ba
       {result.data.cardPurchases.length === 0 ? <p>{t('No card purchases recorded.','No hay compras con tarjeta registradas.')}</p> : <ul className="space-y-4 break-words">{result.data.cardPurchases.map(purchase => <CardPurchaseItem key={purchase.id} workspaceId={workspaceId} payableId={payableId} payable={payable} purchase={purchase} credits={(result.data.cardCredits ?? []).filter(credit => credit.purchaseId === purchase.id)} csrf={csrf} locale={locale === 'es' ? 'es' : 'en'} positionAsOf={search.positionAsOf} canCorrect={result.data.canCorrect} canCredit={result.data.canCredit} />)}</ul>}
     </section>
     {result.data.canCardPurchase && payable.status !== 'paid' && payable.status !== 'canceled' && csrf && <NewCardPurchaseSection workspaceId={workspaceId} payableId={payableId} payable={payable} csrf={csrf} locale={locale === 'es' ? 'es' : 'en'} positionAsOf={search.positionAsOf} />}
-    <section className="space-y-3"><h2 className="text-xl font-semibold">{t('Payment history','Historial de pagos')}</h2>{payments.length === 0 ? <p>{t('No payments recorded.','No hay pagos registrados.')}</p> : <ul className="space-y-4 break-words">{payments.map(payment => <li key={payment.id}>{payment.effectiveOn}: {payment.amount} {payable.currency} · {t('Account','Cuenta')}: <a className="underline underline-offset-2" href={accountHref(payment.accountId, payment.movementId)}>{payment.accountId}</a>{payment.transactionId && <> · <a className="underline underline-offset-2" href={`/workspaces/${encodeURIComponent(workspaceId)}/transactions?details=${encodeURIComponent(payment.transactionId)}`}>{t('View transaction','Ver transacción')}</a></>} {payment.corrected && `— ${t('Corrected','Corregido')}: ${payment.reason}`}{result.data.canCorrect && !payment.corrected && csrf && <PaymentCorrectionForm workspaceId={workspaceId} payableId={payableId} paymentId={payment.id} payable={payable} csrf={csrf} locale={locale === 'es' ? 'es' : 'en'} operationKey={result.operationKey} savedSearch={savedSearch} />}</li>)}</ul>}</section>
+    <section className="space-y-3"><h2 className="text-xl font-semibold">{t('Payment history','Historial de pagos')}</h2>{payments.length === 0 ? <p>{t('No payments recorded.','No hay pagos registrados.')}</p> : <ul className="space-y-4 break-words">{payments.map(payment => <li key={payment.id}>{payment.effectiveOn}: {payment.amount} {payable.currency} · {t('Account','Cuenta')}: <Link className="underline underline-offset-2" href={accountHref(payment.accountId, payment.movementId)}>{payment.accountId}</Link>{payment.transactionId && <> · <Link className="underline underline-offset-2" href={`/workspaces/${encodeURIComponent(workspaceId)}/transactions?details=${encodeURIComponent(payment.transactionId)}`}>{t('View transaction','Ver transacción')}</Link></>} {payment.corrected && `— ${t('Corrected','Corregido')}: ${payment.reason}`}{result.data.canCorrect && !payment.corrected && csrf && <PaymentCorrectionForm workspaceId={workspaceId} payableId={payableId} paymentId={payment.id} payable={payable} csrf={csrf} locale={locale === 'es' ? 'es' : 'en'} operationKey={result.operationKey} savedSearch={savedSearch} />}</li>)}</ul>}</section>
     <section className="space-y-3"><h2 className="text-xl font-semibold">{t('Bill history','Historial de la factura')}</h2><ul className="space-y-4 break-words">{result.data.revisions.map(revision => <li key={revision.revision}>{revision.createdAt}: {t('Bill effective date','Fecha efectiva de la factura')} {revision.effectiveOn} {revision.reason} {revision.canceled && t('Canceled','Cancelada')}{revision.revision > 1 && <><p>{t('Correction effective date','Fecha efectiva de la corrección')}: {revision.correctionOn ?? t('Unknown — historical totals unavailable','Desconocida — totales históricos no disponibles')}</p>{revision.correctionOn === null && result.data.canCorrect && csrf && <ResolveCorrectionForm workspaceId={workspaceId} payableId={payableId} revisionNumber={revision.revision} payable={payable} csrf={csrf} locale={locale === 'es' ? 'es' : 'en'} operationKey={result.operationKey} savedSearch={savedSearch} />}</>}</li>)}</ul></section>
-    {result.data.canPay && payable.status !== 'paid' && payable.status !== 'canceled' && csrf && <PaymentSection workspaceId={workspaceId} payableId={payableId} payable={payable} accounts={result.accounts} methods={result.options.methods} csrf={csrf} locale={locale === 'es' ? 'es' : 'en'} operationKey={result.operationKey} savedSearch={savedSearch} />}
-    {result.data.canCorrect && payable.status !== 'canceled' && csrf && <BillCorrectionSection workspaceId={workspaceId} payableId={payableId} payable={payable} categories={result.options.categories} csrf={csrf} locale={locale === 'es' ? 'es' : 'en'} operationKey={result.operationKey} savedSearch={savedSearch} />}
+    {result.data.canPay && payable.status !== 'paid' && payable.status !== 'canceled' && csrf && <DeferredSection promise={paymentPromise} retry={() => Promise.all([loadPayableAccounts(Number(workspaceId), returnTo), loadPayableOptions({ data: { workspaceId: Number(workspaceId) } })]).then(combinePayment)} loadingLabel={t('Loading payment accounts and methods…','Cargando cuentas y métodos de pago…')} errorMessage={t('Payment options could not be loaded.','No se pudieron cargar las cuentas y métodos de pago.')} retryLabel={t('Try again','Volver a intentar')}>{({ accounts, options }) => <PaymentSection workspaceId={workspaceId} payableId={payableId} payable={payable} accounts={accounts} methods={options.methods} csrf={csrf} locale={locale === 'es' ? 'es' : 'en'} operationKey={result.operationKey} savedSearch={savedSearch} />}</DeferredSection>}
+    {result.data.canCorrect && payable.status !== 'canceled' && csrf && <DeferredSection promise={result.options} retry={() => loadPayableOptions({ data: { workspaceId: Number(workspaceId) } })} loadingLabel={t('Loading bill correction options…','Cargando opciones de corrección…')} errorMessage={t('Bill correction options could not be loaded.','No se pudieron cargar las opciones de corrección.')} retryLabel={t('Try again','Volver a intentar')}>{(options) => <BillCorrectionSection workspaceId={workspaceId} payableId={payableId} payable={payable} categories={options.categories} csrf={csrf} locale={locale === 'es' ? 'es' : 'en'} operationKey={result.operationKey} savedSearch={savedSearch} />}</DeferredSection>}
   </div>
 }
 
@@ -376,7 +408,7 @@ function NewCardPurchaseSection({ workspaceId, payableId, payable, csrf, locale,
       <h3 className="text-lg font-semibold">{t('Record card purchase','Registrar compra con tarjeta')}</h3>
       {!error && <p>{t('Current amount due','Importe pendiente actual')}: {startData.outstanding} {startData.currency}</p>}
       {error && <div ref={alertRef} tabIndex={-1} role="alert" id="card-purchase-error" className="rounded-md border border-destructive bg-destructive/10 px-4 py-3 outline-none">{error}</div>}
-      <p><a className="underline underline-offset-4" href={returnTo}>{t('Cancel and return to bill','Cancelar y volver a la factura')}</a></p>
+      <p><Link className="underline underline-offset-4" href={returnTo}>{t('Cancel and return to bill','Cancelar y volver a la factura')}</Link></p>
       <form className="space-y-3" onSubmit={event => { void preview(event) }}>
         <input type="hidden" name="kind" value="cardPurchase" />
         <div><label className={FIELD_LABEL_CLASS} htmlFor="card-purchase-cardId">{t('Card','Tarjeta')}</label><select id="card-purchase-cardId" name="cardId" required aria-describedby={error ? 'card-purchase-error' : undefined} className={`min-h-10 w-full pointer-coarse:min-h-11 ${controlClass} ${focusRingClass}`} value={values.cardId} onChange={event => setValues(previous => ({ ...previous, cardId: event.target.value }))}><option value="">{t('Select card','Selecciona tarjeta')}</option>{startData.cards.map(card => <option key={card.id} value={card.id}>{card.name} · {card.currency}</option>)}</select></div>
@@ -392,7 +424,7 @@ function NewCardPurchaseSection({ workspaceId, payableId, payable, csrf, locale,
       {error && <div ref={alertRef} tabIndex={-1} role="alert" className="rounded-md border border-destructive bg-destructive/10 px-4 py-3 outline-none">{error}</div>}
       <dl className="grid gap-3 break-words">{review.rows.map(([label, value]) => row(label, value))}</dl>
       <p>{review.explanation}</p>
-      <p><a className="underline underline-offset-4" href={returnTo}>{t('Cancel and return to bill','Cancelar y volver a la factura')}</a></p>
+      <p><Link className="underline underline-offset-4" href={returnTo}>{t('Cancel and return to bill','Cancelar y volver a la factura')}</Link></p>
       <div className="flex flex-wrap gap-3"><Button className="min-h-11" type="button" name="step" value="confirm" disabled={busy} onClick={() => { void save() }}>{t('Confirm','Confirmar')}</Button><Button className="min-h-11" type="button" name="step" value="edit" variant="outline" disabled={busy} onClick={() => { setPhase('form'); setReview(null); setError(null); setSavedDraft(null) }}>{t('Edit draft','Editar borrador')}</Button></div>
     </>}
     {phase === 'unknown' && unknownMsg && <>
@@ -408,7 +440,7 @@ function CardPurchaseItem({ workspaceId, payableId, payable, purchase, credits, 
   const es = locale === 'es'; const t = (en: string, spanish: string) => es ? spanish : en
   const positionQuery = positionAsOf ? `?${new URLSearchParams({ positionAsOf })}` : ''
   return <li id={`purchase-${purchase.id}`} className="space-y-3">
-    <p><a href={`/workspaces/${encodeURIComponent(workspaceId)}/finance/cards/${encodeURIComponent(purchase.cardId)}${positionQuery}`}>{t('Card','Tarjeta')}</a> · {purchase.reference} · {purchase.amount} {purchase.currency} · {purchase.effectiveOn}{purchase.corrected && ` · ${t('Corrected','Corregida')}`}</p>
+    <p><Link href={`/workspaces/${encodeURIComponent(workspaceId)}/finance/cards/${encodeURIComponent(purchase.cardId)}${positionQuery}`}>{t('Card','Tarjeta')}</Link> · {purchase.reference} · {purchase.amount} {purchase.currency} · {purchase.effectiveOn}{purchase.corrected && ` · ${t('Corrected','Corregida')}`}</p>
     <p>{purchase.reason}</p>
     <p>{t('Remaining creditable amount','Importe restante a acreditar')}: {purchase.creditable} {purchase.currency}{purchase.creditableMinor === '0' && ` · ${t('Fully credited','Totalmente acreditada')}`}</p>
     {credits.length > 0 && <ul className="space-y-2">{credits.map(credit => <li key={credit.id}><p>{credit.reference} · {credit.amount} {credit.currency} · {credit.effectiveOn} · {credit.status === 'pending_review' ? t('Pending review','Pendiente de revisión') : t('Applied','Aplicado')}</p><p>{t('Recorded','Registrado')}: {credit.createdAt}</p></li>)}</ul>}

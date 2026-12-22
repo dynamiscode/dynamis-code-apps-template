@@ -4,6 +4,7 @@ import { loadObligations } from '../../../../server/finance-obligations'
 import { throwSignedOut } from '../../../../lib/auth-redirects'
 import { useLocale } from '../../../../lib/locale'
 import { buttonVariants } from '../../../../components/ui/button'
+import { InternalLink as Link } from './-internal-link'
 
 const searchSchema = z.object({ cutoff: z.string().optional().catch(undefined) })
 
@@ -90,7 +91,7 @@ function ObligationsPage() {
           <div className="overflow-x-auto"><table className="w-full text-left">
             <thead><tr><th scope="col">{t('Source record', 'Registro de origen')}</th><th scope="col">{t('Effective date', 'Fecha efectiva')}</th><th scope="col">{t('Due date', 'Vencimiento')}</th><th scope="col">{t('Amount', 'Importe')}</th><th scope="col">{t('Status', 'Estado')}</th></tr></thead>
             <tbody>{group.items.map(item => <tr key={item.id}>
-              <td><a href={sourceLink('payables', item.id, 'record-payment')}>{item.supplierName}{item.documentNumber ? ` · ${item.documentNumber}` : ''}</a></td>
+              <td><Link href={sourceLink('payables', item.id, 'record-payment')}>{item.supplierName}{item.documentNumber ? ` · ${item.documentNumber}` : ''}</Link></td>
               <td>{item.effectiveOn}</td><td>{item.dueOn}</td>
               <td>{formatExactMinor(item.amountMinor, group.decimals, locale)} {group.currency}</td>
               <td><p>{item.settledAfterCutoff ? `${t('Settled after cutoff', 'Saldada después de la fecha de corte')}${item.settledOn ? ` · ${item.settledOn}` : ''}` : item.status === 'overdue' ? t('Overdue', 'Vencida') : t('Outstanding', 'Pendiente')}</p>{laterPayments(group, item.laterPayments)}</td>
@@ -106,7 +107,7 @@ function ObligationsPage() {
           <div className="overflow-x-auto"><table className="w-full text-left">
             <thead><tr><th scope="col">{t('Source record', 'Registro de origen')}</th><th scope="col">{t('Effective date', 'Fecha efectiva')}</th><th scope="col">{t('Amount', 'Importe')}</th><th scope="col">{t('Status', 'Estado')}</th></tr></thead>
             <tbody>{group.items.map(item => <tr key={item.id}>
-              <td><a href={sourceLink('cards', item.id, 'record-card-payment')}>{item.name}</a></td>
+              <td><Link href={sourceLink('cards', item.id, 'record-card-payment')}>{item.name}</Link></td>
               <td>{item.effectiveOn}</td>
               <td>{formatExactMinor(item.amountMinor, group.decimals, locale)} {group.currency}</td>
               <td><p>{t('Outstanding', 'Pendiente')}</p>{laterPayments(group, item.laterPayments)}</td>
@@ -122,7 +123,7 @@ function ObligationsPage() {
           <div className="overflow-x-auto"><table className="w-full text-left">
             <thead><tr><th scope="col">{t('Source record', 'Registro de origen')}</th><th scope="col">{t('Effective date', 'Fecha efectiva')}</th><th scope="col">{t('Principal outstanding', 'Principal pendiente')}</th><th scope="col">{t('Status', 'Estado')}</th></tr></thead>
             <tbody>{group.items.map(item => <tr key={item.id}>
-              <td><a href={sourceLink('debts', item.id, 'record-principal-repayment')}>{item.counterparty}</a></td>
+              <td><Link href={sourceLink('debts', item.id, 'record-principal-repayment')}>{item.counterparty}</Link></td>
               <td>{item.effectiveOn}</td>
               <td>{formatExactMinor(item.amountMinor, group.decimals, locale)} {group.currency}</td>
               <td><p>{t('Outstanding', 'Pendiente')}</p>{laterPayments(group, item.laterPayments)}</td>
@@ -142,7 +143,7 @@ function ObligationsPage() {
               const anchor = section === 'payables' ? 'record-payment' : section === 'cards' ? 'record-card-payment' : 'record-principal-repayment'
               return <tr key={`${item.kind}-${item.sourceId}-${item.installmentId ?? ''}-${item.dueOn}`}>
                 <td>{item.dueOn}</td>
-                <td><a href={sourceLink(section, item.sourceId, anchor)}>{item.name}{item.documentNumber ? ` · ${item.documentNumber}` : ''}{item.reference ? ` · ${item.reference}` : ''}{item.installmentId ? ` · ${t('Installment', 'Cuota')} ${item.installmentId}` : ''}</a></td>
+                <td><Link href={sourceLink(section, item.sourceId, anchor)}>{item.name}{item.documentNumber ? ` · ${item.documentNumber}` : ''}{item.reference ? ` · ${item.reference}` : ''}{item.installmentId ? ` · ${t('Installment', 'Cuota')} ${item.installmentId}` : ''}</Link></td>
                 <td>{upcomingKind(item.kind)}</td>
                 <td>{formatExactMinor(item.scheduledMinor, group.decimals, locale)} {group.currency}</td>
                 <td>{formatExactMinor(item.principalMinor, group.decimals, locale)} {group.currency}</td>
