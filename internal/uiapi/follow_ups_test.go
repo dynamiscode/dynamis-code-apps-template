@@ -83,7 +83,8 @@ func (f *followUpRESTFixture) attendance(t *testing.T, keyPrefix string) int64 {
 	t.Helper()
 	ctx := context.Background()
 	f.eventSequence++
-	start := time.Now().UTC().Add(72*time.Hour + time.Duration(f.eventSequence)*3*time.Hour)
+	day := time.Now().UTC().Add(72 * time.Hour)
+	start := time.Date(day.Year(), day.Month(), day.Day(), 12, 0, 0, 0, time.UTC).Add(time.Duration(f.eventSequence) * 3 * time.Hour)
 	session, err := f.bookings.CreateGroupSession(ctx, f.ownerActor, f.owner.WorkspaceID, f.resource, f.entry, start, 5)
 	if err != nil {
 		t.Fatal(err)
@@ -363,7 +364,8 @@ func TestFollowUpsUISecondClientCancelAndDisabledSettings(t *testing.T) {
 	}, identity.AuditContext{}); err != nil {
 		t.Fatal(err)
 	}
-	start := time.Now().UTC().Add(96 * time.Hour)
+	day := time.Now().UTC().Add(96 * time.Hour)
+	start := time.Date(day.Year(), day.Month(), day.Day(), 12, 0, 0, 0, time.UTC)
 	session, err := f.bookings.CreateGroupSession(ctx, f.ownerActor, f.owner.WorkspaceID, f.resource, f.entry, start, 5)
 	if err != nil {
 		t.Fatal(err)

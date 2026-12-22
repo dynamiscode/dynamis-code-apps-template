@@ -146,7 +146,6 @@ jobs:
           remaining=$(make -n lint test-unit deps-check workflow-check generate-check build; make -n scaffold-smoke)
           diff -u <(printf '%s\n' "$verify" | sed '/^go test -race -timeout 30m \.\/\.\.\.$/d') <(printf '%s\n' "$remaining")
       - run: make deps-check workflow-check generate-check
-      - run: go test ./scripts/shard-go-web
 
   scaffold-changes:
     runs-on: ubuntu-24.04
@@ -276,28 +275,14 @@ jobs:
 
   go-web:
     runs-on: ubuntu-24.04
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [0, 1]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
           cache: true
-      - name: Run UI API race shard
-        shell: bash
-        env:
-          SHARD: ${{ matrix.shard }}
-        run: |
-          set -euo pipefail
-          filter=$(go test -race -timeout 60m -list '^Test' ./internal/uiapi | go run ./scripts/shard-go-web "$SHARD")
-          go test -race -timeout 60m -json -run "$filter" ./internal/uiapi
-      - run: go test -race -timeout 60m -json ./internal/realtime ./internal/oidcflow ./internal/transfer
-        if: matrix.shard == 0
+      - run: go test -race -timeout 60m ./internal/uiapi ./internal/realtime ./internal/oidcflow ./internal/transfer
       - run: go test -race -tags oidcfixture -run '^Test(ExtractedOIDC|OIDCBegin|OIDCCallback)' ./internal/uiapi
-        if: matrix.shard == 0
 
   go-scaffold:
     runs-on: ubuntu-24.04
@@ -540,10 +525,24 @@ jobs:
           - name: root-journeys
             target: ssr-regression.test.mjs
             pattern: '^SSR (?!remaining migrated interactions|settings identity|invitation|workspace settings|email provider validation)'
-          - name: clients
+          - name: clients-inventory
             target: ssr-regression-clients.test.mjs
-          - name: finance
+            pattern: '^(SSR (inventory|public offering|public ingress)|JavaScript session)'
+          - name: clients-other
+            target: ssr-regression-clients.test.mjs
+            pattern: '^(?!SSR (inventory|public offering|public ingress)|JavaScript session)'
+          - name: finance-a
             target: ssr-regression-finance.test.mjs
+            pattern: '^(SSR (provider refund journey|collection history pagination and provider reviews|cards journey and authorization|position recognizable sources|settlement recovery and detail|receivable journey|receivable receipt journey) )'
+          - name: finance-b
+            target: ssr-regression-finance.test.mjs
+            pattern: '^(SSR (debt|receipt without expense category access|finance movement journey|finance transfer journey) )'
+          - name: finance-c
+            target: ssr-regression-finance.test.mjs
+            pattern: '^(SSR (expected expense journey|card payment and statement|card payable purchase|payables journey|supplier credits journey) )'
+          - name: finance-d
+            target: ssr-regression-finance.test.mjs
+            pattern: '^(?!SSR (provider refund journey|collection history pagination and provider reviews|cards journey and authorization|position recognizable sources|settlement recovery and detail|receivable journey|receivable receipt journey|debt|receipt without expense category access|finance movement journey|finance transfer journey|expected expense journey|card payment and statement|card payable purchase|payables journey|supplier credits journey) )'
           - name: platform
             target: ssr-regression-platform.test.mjs
           - name: reconciliation
@@ -573,11 +572,11 @@ jobs:
         run: npm ci --prefix frontend
       - name: Install Playwright Chromium
         run: cd frontend && npx playwright install --with-deps chromium
-      - name: Run root browser regression shard
+      - name: Run pattern browser regression shard
         if: matrix.pattern != ''
         env:
           TEST_PATTERN: ${{ matrix.pattern }}
-        run: cd frontend && node --test --test-concurrency=1 --test-name-pattern="$TEST_PATTERN" ssr-regression.test.mjs
+        run: cd frontend && node --test --test-concurrency=1 --test-name-pattern="$TEST_PATTERN" "${{ matrix.target }}"
       - name: Run browser regression shard
         if: matrix.name != 'assistant' && matrix.pattern == ''
         run: make browser-regression-file FILE="${{ matrix.target }}"
