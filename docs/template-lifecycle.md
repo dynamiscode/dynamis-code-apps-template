@@ -118,7 +118,8 @@ lexicographically. Timestamps are ordering labels, not proof of causality.
 UUIDs must be unique across both streams. Migration files contain ordinary SQL,
 without identity or parent headers. Do not edit, delete, or rename a released
 migration. Do not put transaction-control statements in migration SQL. The
-runner owns the transaction.
+runner owns the transaction. CI rejects newly added migrations that sort before
+a migration already present on the target branch.
 
 The runner checks each applied stream against an exact prefix of its source:
 UUID, SHA-256 checksum of the exact file bytes, and position must match. Missing

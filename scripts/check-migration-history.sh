@@ -162,3 +162,23 @@ $added
 EOF
 done
 
+# A branch may develop migrations before the target branch advances. Check the
+# final tree against the target tip so a new migration cannot sort before a
+# migration already released there.
+for stream in template company; do
+	latest=$(git ls-tree -r --name-only "$1" -- "$path" |
+		sed 's#.*/##' |
+		grep -E "^${stream}_[0-9]{14}_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}_[a-z0-9_]+\.sql$" |
+		LC_ALL=C sort | tail -n 1 || :)
+	[ -n "$latest" ] || continue
+	for file in $(git ls-tree -r --name-only "$2" -- "$path"); do
+		name=${file##*/}
+		printf '%s\n' "$name" | grep -Eq "^${stream}_[0-9]{14}_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}_[a-z0-9_]+\.sql$" || continue
+		git cat-file -e "$1:$file" 2>/dev/null && continue
+		if [ "$(printf '%s\n%s\n' "$latest" "$name" | LC_ALL=C sort | head -n 1)" = "$name" ]; then
+			printf 'New %s migration sorts before existing migration %s: %s\n' "$stream" "$latest" "$name" >&2
+			exit 1
+		fi
+	done
+done
+

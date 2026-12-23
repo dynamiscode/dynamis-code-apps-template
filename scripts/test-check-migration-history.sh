@@ -93,6 +93,19 @@ for stream in template company; do
 		echo "expected deleted $stream migration to fail" >&2
 		exit 1
 	fi
+
+	for file in \
+		"${stream}_20251231235959_abcdefab-cdef-4abc-8def-abcdefabcdef_too_early.sql" \
+		"${stream}_20260101000000_00000000-0000-4000-8000-000000000000_earlier_uuid.sql"; do
+		git -C "$repo" checkout -q "$base" --detach
+		printf 'backfilled\n' > "$dir/$file"
+		git -C "$repo" add .
+		git -C "$repo" commit -qm "backfill $stream migration"
+		if (cd "$repo" && sh "$script" "$base" HEAD >/dev/null 2>&1); then
+			echo "expected backfilled $stream migration $file to fail" >&2
+			exit 1
+		fi
+	done
 done
 
 git -C "$repo" checkout -q "$base" --detach
