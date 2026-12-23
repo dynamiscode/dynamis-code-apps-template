@@ -1,8 +1,37 @@
 #!/bin/sh
 set -eu
 
+migration_regex='^(template|company)_[0-9]{14}_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}_[a-z0-9_]+\.sql$'
+
+if [ "$#" -eq 1 ] && [ "$1" = "--staged" ]; then
+	added=$(git diff --cached --no-renames --name-only --diff-filter=A -- internal/platform/database/migrations internal/appmodules || :)
+	[ -n "$added" ] || exit 0
+	for file in $added; do
+		case "$file" in
+			internal/platform/database/migrations/*.sql|internal/appmodules/*/migrations/migrations/*.sql) ;;
+			*) continue ;;
+		esac
+		name=${file##*/}
+		printf '%s\n' "$name" | grep -Eq "$migration_regex" || continue
+		stream=${name%%_*}
+		existing=$(git ls-tree -r --name-only HEAD -- internal/platform/database/migrations internal/appmodules |
+			sed 's#.*/##' |
+			grep -E "$migration_regex" || :)
+		if printf '%s\n' "$existing" | grep -Fxq "$name"; then
+			continue
+		fi
+		latest=$(printf '%s\n' "$existing" | grep -E "^${stream}_" | LC_ALL=C sort | tail -n 1 || :)
+		[ -n "$latest" ] || continue
+		if [ "$(printf '%s\n%s\n' "$latest" "$name" | LC_ALL=C sort | head -n 1)" = "$name" ]; then
+			printf 'Staged %s migration sorts before existing migration %s: %s\n' "$stream" "$latest" "$name" >&2
+			exit 1
+		fi
+	done
+	exit 0
+fi
+
 if [ "$#" -ne 2 ]; then
-	echo "usage: $0 BASE HEAD" >&2
+	echo "usage: $0 BASE HEAD | --staged" >&2
 	exit 2
 fi
 

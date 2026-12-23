@@ -129,6 +129,43 @@ for file in "$existing" "$company_existing"; do
 	fi
 done
 
+for stream in template company; do
+	git -C "$repo" reset -q --hard "$base"
+	git -C "$repo" clean -fdq
+	future="${stream}_20260101000001_abcdefab-cdef-4abc-8def-abcdefabcdef_future.sql"
+	printf 'future\n' > "$dir/$future"
+	git -C "$repo" add "$dir/$future"
+	(cd "$repo" && sh "$script" --staged)
+
+	for file in \
+		"${stream}_20251231235959_abcdefab-cdef-4abc-8def-abcdefabcdef_too_early.sql" \
+		"${stream}_20260101000000_00000000-0000-4000-8000-000000000000_earlier_uuid.sql"; do
+		git -C "$repo" reset -q --hard "$base"
+		git -C "$repo" clean -fdq
+		printf 'backfilled\n' > "$dir/$file"
+		git -C "$repo" add "$dir/$file"
+		if (cd "$repo" && sh "$script" --staged >/dev/null 2>&1); then
+			echo "expected staged $stream migration $file to fail" >&2
+			exit 1
+		fi
+	done
+done
+
+git -C "$repo" reset -q --hard "$base"
+git -C "$repo" clean -fdq
+module_dir="$repo/internal/appmodules/ai/migrations/migrations"
+mkdir -p "$module_dir"
+module_backfill="template_20251231235959_abcdefab-cdef-4abc-8def-abcdefabcdef_module_backfill.sql"
+printf 'backfilled\n' > "$module_dir/$module_backfill"
+git -C "$repo" add "$module_dir/$module_backfill"
+if (cd "$repo" && sh "$script" --staged >/dev/null 2>&1); then
+	echo 'expected staged appmodule migration backfill to fail' >&2
+	exit 1
+fi
+
+git -C "$repo" reset -q --hard "$base"
+git -C "$repo" clean -fdq
+
 git -C "$repo" checkout -q "$base" --detach
 printf 'new\n' > "$dir/$second"
 git -C "$repo" add .
