@@ -2,6 +2,31 @@
 
 ## Unreleased
 
+## 0.2.1 - 2026-12-23
+
+Supersedes unpublished v0.2.0.
+
+### Features
+
+- support provider-neutral S3 configuration (#780) (a85ffae)
+
+### Fixes
+
+- run CI path filter test with bash (#788) (c77055d)
+- classify VERSION as release metadata (#787) (04ff3d7)
+- persist retirement marker before deleting runs (#785) (2288034)
+- clear open security scan alerts (#784) (341e7c1)
+- auto-retire failed unpublished releases (#783) (53e65a1)
+- stabilize browser regression after client navigation (#781) (8c8912d)
+- use read-only feature checks for booking and client reads (#778) (f7363a6)
+- use read-only feature check for offering reads (#777) (24d282c)
+- unblock navigation loading and stream deferred SSR (#775) (4460e26)
+- pass public limit secret to smoke frontend (#772) (45ff602)
+- keep read paths off the feature admission lock (#774) (7e899ad)
+- generate app identity and release gate (#773) (0b3f5f8)
+- update PR trigger assertion for edited events (#771) (152643d)
+- avoid emulation in frontend image builds (#767) (45d7f5a)
+
 ## 0.2.0 - 2026-12-23
 
 Supersedes unpublished v0.1.2.
