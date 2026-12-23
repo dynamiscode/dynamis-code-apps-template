@@ -291,7 +291,7 @@ func managedGrantTargetName(ctx context.Context, identityService *identity.Servi
 
 func managedGrantsGetUseCase(identityService *identity.Service) (*usecases.Descriptor, error) {
 	return usecases.Define(
-		readMeta("managed_grants_get_v1", "Read managed workspace grants",
+		readMeta("managed_grants_get", "Read managed workspace grants",
 			"Read direct, effective, inherited, and pending management grants for an authorized workspace.",
 			identity.Permission("invitations:read"), usecases.SurfacePrivateUI, usecases.SurfaceAPI, usecases.SurfaceMCP),
 		func(ctx context.Context, ex usecases.Execution, input managedGrantInput) (usecases.Reply[any], error) {
@@ -338,7 +338,7 @@ func managedGrantsGetUseCase(identityService *identity.Service) (*usecases.Descr
 
 func managedGrantsUpdateUseCase(identityService *identity.Service) (*usecases.Descriptor, error) {
 	return usecases.Define(
-		writeMeta("managed_grants_update_v1", "Update managed workspace grants",
+		writeMeta("managed_grants_update", "Update managed workspace grants",
 			"Narrow direct grants immediately, or request owner approval of an expansion using the current revision.",
 			identity.WorkspaceUpdate, usecases.HighRiskAction(usecases.ActionCategoryAccessPolicy),
 			"managed_workspace.grants_update", "Update the grants again to the prior values using the latest revision.",
@@ -379,7 +379,7 @@ func managedGrantsUpdateUseCase(identityService *identity.Service) (*usecases.De
 
 func managedGrantsPreviewUseCase(identityService *identity.Service) (*usecases.Descriptor, error) {
 	return usecases.Define(
-		readMeta("managed_grants_preview_v1", "Preview managed workspace grants",
+		readMeta("managed_grants_preview", "Preview managed workspace grants",
 			"Preview downstream delegated authority affected by a proposed grant change without exposing descendant identities or data.",
 			identity.WorkspaceRead, usecases.SurfacePrivateUI),
 		func(ctx context.Context, ex usecases.Execution, input managedGrantRevisionInput) (usecases.Reply[managedGrantPreviewView], error) {
@@ -412,7 +412,7 @@ func managedGrantsPreviewUseCase(identityService *identity.Service) (*usecases.D
 
 func managedGrantsApplyUseCase(identityService *identity.Service) (*usecases.Descriptor, error) {
 	return usecases.Define(
-		writeMeta("managed_grants_apply_v1", "Apply reviewed managed workspace grants",
+		writeMeta("managed_grants_apply", "Apply reviewed managed workspace grants",
 			"Apply the exact reviewed grant change using the preview token; expansions wait for owner approval.",
 			identity.WorkspaceUpdate, usecases.HighRiskAction(usecases.ActionCategoryAccessPolicy),
 			"managed_workspace.grants_update", "Update the grants again to the prior values using the latest revision.",
@@ -453,7 +453,7 @@ func managedGrantsApplyUseCase(identityService *identity.Service) (*usecases.Des
 
 func managementGrantsGetUseCase(identityService *identity.Service) (*usecases.Descriptor, error) {
 	return usecases.Define(
-		readMeta("management_grants_get_v1", "Read own management grants",
+		readMeta("management_grants_get", "Read own management grants",
 			"Read the current workspace's management relationship, effective grants, and pending request.",
 			identity.WorkspaceRead, usecases.SurfaceAPI, usecases.SurfaceMCP),
 		func(ctx context.Context, ex usecases.Execution, _ struct{}) (usecases.Reply[managedGrantsView], error) {
@@ -478,7 +478,7 @@ func managementGrantsGetUseCase(identityService *identity.Service) (*usecases.De
 
 func managementGrantsResolveUseCase(identityService *identity.Service) (*usecases.Descriptor, error) {
 	return usecases.Define(
-		writeMeta("management_grants_resolve_v1", "Resolve management grant request",
+		writeMeta("management_grants_resolve", "Resolve management grant request",
 			"Approve or reject one exact pending management grant request as the current workspace owner.",
 			identity.WorkspaceUpdate, usecases.HighRiskAction(usecases.ActionCategoryAccessPolicy),
 			"management_grants_resolve", "Submit a new management grant request from the manager workspace.",
@@ -565,7 +565,7 @@ func managedLimitsContext(ctx context.Context, identityService *identity.Service
 
 func managedLimitsGetUseCase(identityService *identity.Service) (*usecases.Descriptor, error) {
 	return usecases.Define(
-		readMeta("managed_limits_get_v1", "Read managed workspace limits",
+		readMeta("managed_limits_get", "Read managed workspace limits",
 			"Read direct and inherited workspace and membership ceilings for an authorized target workspace.",
 			identity.Permission("invitations:read"), usecases.SurfacePrivateUI, usecases.SurfaceAPI, usecases.SurfaceMCP),
 		func(ctx context.Context, ex usecases.Execution, input managedGrantInput) (usecases.Reply[any], error) {
@@ -607,7 +607,7 @@ func managedLimitsGetUseCase(identityService *identity.Service) (*usecases.Descr
 
 func managedLimitsRevisionUseCase(identityService *identity.Service) (*usecases.Descriptor, error) {
 	return usecases.Define(
-		readMeta("managed_limits_revision_get_v1", "Read managed limits revision",
+		readMeta("managed_limits_revision_get", "Read managed limits revision",
 			"Read the revision needed to update an authorized managed workspace's limits.",
 			identity.Permission("invitations:create"), usecases.SurfaceAPI, usecases.SurfaceMCP),
 		func(ctx context.Context, ex usecases.Execution, input managedGrantInput) (usecases.Reply[managedLimitsRevisionView], error) {
@@ -637,7 +637,7 @@ func managedLimitsRevisionUseCase(identityService *identity.Service) (*usecases.
 
 func managementLimitsGetUseCase(identityService *identity.Service) (*usecases.Descriptor, error) {
 	return usecases.Define(
-		readMeta("management_limits_get_v1", "Read own managed limits",
+		readMeta("management_limits_get", "Read own managed limits",
 			"Read the current workspace's direct and inherited management limits.",
 			identity.WorkspaceRead, usecases.SurfaceAPI, usecases.SurfaceMCP),
 		func(ctx context.Context, ex usecases.Execution, _ struct{}) (usecases.Reply[managedLimitsView], error) {
@@ -948,7 +948,7 @@ func managedLimitsResolveError(err error) error {
 }
 
 func managedLimitsUpdateUseCase(identityService *identity.Service) (*usecases.Descriptor, error) {
-	meta := writeMeta("managed_limits_update_v1", "Update managed workspace limits",
+	meta := writeMeta("managed_limits_update", "Update managed workspace limits",
 		"Replace direct workspace and membership ceilings. Omitted clients or retainedBytes preserve their ceilings; null means unlimited.",
 		identity.WorkspaceUpdate, usecases.HighRiskAction(usecases.ActionCategoryAccessPolicy),
 		"managed_workspace.limits_updated", "Update the limits again using the latest revision.",
@@ -1023,7 +1023,7 @@ func managedLimitsUpdateUseCase(identityService *identity.Service) (*usecases.De
 }
 
 func managedLimitsPreviewUseCase(identityService *identity.Service, reviewer *managedLimitsReviewer) (*usecases.Descriptor, error) {
-	meta := readMeta("managed_limits_preview_v1", "Preview managed workspace limits",
+	meta := readMeta("managed_limits_preview", "Preview managed workspace limits",
 		"Validate and preview proposed ceilings for a directly managed workspace, returning a review token for apply.",
 		identity.WorkspaceRead, usecases.SurfacePrivateUI)
 	return usecases.DefineRaw(meta, json.RawMessage(managedLimitsInputSchema), json.RawMessage(`{"type":"object"}`),
@@ -1057,7 +1057,7 @@ func managedLimitsPreviewUseCase(identityService *identity.Service, reviewer *ma
 }
 
 func managedLimitsApplyUseCase(identityService *identity.Service, reviewer *managedLimitsReviewer) (*usecases.Descriptor, error) {
-	meta := writeMeta("managed_limits_apply_v1", "Apply reviewed managed workspace limits",
+	meta := writeMeta("managed_limits_apply", "Apply reviewed managed workspace limits",
 		"Apply the exact reviewed limits using the preview token and reviewed revision.",
 		identity.WorkspaceUpdate, usecases.HighRiskAction(usecases.ActionCategoryAccessPolicy),
 		"managed_workspace.limits_updated", "Update the limits again using the latest revision.",

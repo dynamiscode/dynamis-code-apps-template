@@ -58,25 +58,25 @@ func TestIdentityWorkspaceUseCasesRegisterAndValidate(t *testing.T) {
 	if err := registry.Validate(); err != nil {
 		t.Fatalf("validate identity use cases: %v", err)
 	}
-	if members, _ := registry.Get("workspace_members_list_v1"); members == nil || !members.Supports(usecases.SurfaceAssistant) {
-		t.Fatal("workspace_members_list_v1 must be assistant-visible")
+	if members, _ := registry.Get("workspace_members_list"); members == nil || !members.Supports(usecases.SurfaceAssistant) {
+		t.Fatal("workspace_members_list must be assistant-visible")
 	}
-	for _, id := range []string{"workspace_member_role_change_v1", "workspace_member_remove_v1", "workspace_token_create_v1", "ownership_transfer_propose_v1", "workspace_leave_v1"} {
+	for _, id := range []string{"workspace_member_role_change", "workspace_member_remove", "workspace_token_create", "ownership_transfer_propose", "workspace_leave"} {
 		if descriptor, _ := registry.Get(id); descriptor == nil || descriptor.Supports(usecases.SurfaceAssistant) {
 			t.Fatalf("sensitive identity action %s must stay user-only", id)
 		}
 	}
 	for _, id := range []string{
-		"workspace_members_list_v1", "workspace_member_role_change_v1", "workspace_member_remove_v1",
-		"workspace_roles_list_v1", "workspace_role_get_v1", "workspace_role_catalog_list_v1",
-		"workspace_role_preview_v1", "workspace_role_apply_v1",
-		"workspace_invitations_list_v1", "workspace_invitation_create_v1", "workspace_invitation_revoke_v1",
-		"workspace_member_tokens_list_v1", "workspace_member_token_create_v1",
-		"workspace_tokens_list_v1", "workspace_token_create_v1", "workspace_token_revoke_v1",
-		"workspace_provisioning_get_v1", "provisioning_credential_create_v1", "provisioning_default_role_set_v1",
-		"ownership_context_get_v1", "ownership_transfer_propose_v1", "ownership_transfer_accept_v1",
-		"ownership_transfer_cancel_v1", "workspace_leave_v1",
-		"workspace_allowances_list_v1", "workspace_allowance_set_v1", "workspace_creator_attest_v1",
+		"workspace_members_list", "workspace_member_role_change", "workspace_member_remove",
+		"workspace_roles_list", "workspace_role_get", "workspace_role_catalog_list",
+		"workspace_role_preview", "workspace_role_apply",
+		"workspace_invitations_list", "workspace_invitation_create", "workspace_invitation_revoke",
+		"workspace_member_tokens_list", "workspace_member_token_create",
+		"workspace_tokens_list", "workspace_token_create", "workspace_token_revoke",
+		"workspace_provisioning_get", "provisioning_credential_create", "provisioning_default_role_set",
+		"ownership_context_get", "ownership_transfer_propose", "ownership_transfer_accept",
+		"ownership_transfer_cancel", "workspace_leave",
+		"workspace_allowances_list", "workspace_allowance_set", "workspace_creator_attest",
 	} {
 		if _, ok := registry.Get(id); !ok {
 			t.Errorf("registered identity use cases omit %q", id)
@@ -98,9 +98,9 @@ func TestIdentityWorkspaceUseCasesRegisterAndValidate(t *testing.T) {
 		t.Fatalf("validate identity use cases: %v", err)
 	}
 	for _, id := range []string{
-		"invitation_proof_check_v1", "invitation_proof_complete_v1",
-		"invitation_landing_check_v1", "invitation_landing_register_v1",
-		"invitation_continue_begin_v1", "invitation_continue_check_v1", "invitation_continue_accept_v1",
+		"invitation_proof_check", "invitation_proof_complete",
+		"invitation_landing_check", "invitation_landing_register",
+		"invitation_continue_begin", "invitation_continue_check", "invitation_continue_accept",
 	} {
 		if _, ok := registry.Get(id); !ok {
 			t.Errorf("registered identity use cases omit %q", id)
@@ -143,11 +143,11 @@ func TestIdentityAccountUseCasesAreSelfScopedWithoutPermissions(t *testing.T) {
 		t.Fatalf("validate account use cases: %v", err)
 	}
 	for _, id := range []string{
-		"account_profile_get_v1", "account_profile_update_v1", "account_locale_set_v1",
-		"account_notification_preferences_update_v1", "account_security_get_v1",
-		"account_totp_start_v1", "account_totp_complete_v1", "account_totp_remove_v1",
-		"account_passkey_start_v1", "account_passkey_complete_v1", "account_passkey_remove_v1",
-		"account_sessions_list_v1", "account_session_revoke_v1",
+		"account_profile_get", "account_profile_update", "account_locale_set",
+		"account_notification_preferences_update", "account_security_get",
+		"account_totp_start", "account_totp_complete", "account_totp_remove",
+		"account_passkey_start", "account_passkey_complete", "account_passkey_remove",
+		"account_sessions_list", "account_session_revoke",
 	} {
 		if !seen[id] {
 			t.Errorf("account use cases omit %q", id)
@@ -181,12 +181,12 @@ func TestIdentityUseCaseExecutesThroughKernel(t *testing.T) {
 		t.Fatal(err)
 	}
 	response, err := kernel.Execute(ctx, usecases.Request{
-		UseCase: "workspace_members_list_v1", Surface: usecases.SurfacePrivateUI,
+		UseCase: "workspace_members_list", Surface: usecases.SurfacePrivateUI,
 		PrincipalKind: usecases.PrincipalUser, Actor: actor, WorkspaceID: bootstrap.WorkspaceID,
 		Input: json.RawMessage(`{}`), RequestID: "req-identity-usecases",
 	})
 	if err != nil {
-		t.Fatalf("execute workspace_members_list_v1: %v", err)
+		t.Fatalf("execute workspace_members_list: %v", err)
 	}
 	if response.Reference == nil || response.Reference.Type != "workspace_member" {
 		t.Fatalf("unexpected member list response: %#v", response)
@@ -200,29 +200,29 @@ func TestIdentityUseCaseExecutesThroughKernel(t *testing.T) {
 		t.Fatal(err)
 	}
 	accountResponse, err := kernel.Execute(ctx, usecases.Request{
-		UseCase: "account_profile_get_v1", Surface: usecases.SurfacePrivateUI,
+		UseCase: "account_profile_get", Surface: usecases.SurfacePrivateUI,
 		PrincipalKind: usecases.PrincipalUser, Actor: identity.Principal{UserID: accountActor.UserID},
 		Input: json.RawMessage(`{}`), RequestID: "req-identity-usecases",
 	})
 	if err != nil {
-		t.Fatalf("execute account_profile_get_v1: %v", err)
+		t.Fatalf("execute account_profile_get: %v", err)
 	}
 	if accountResponse.Summary != "Read account profile." {
 		t.Fatalf("unexpected account profile response: %#v", accountResponse)
 	}
 	tokenCtx := usecases.WithVerifiedToken(ctx, usecases.VerifiedToken{Kind: "invitation_proof", Subject: "invitation-1"})
 	if _, err := kernel.Execute(tokenCtx, usecases.Request{
-		UseCase: "invitation_proof_check_v1", Surface: usecases.SurfacePrivateUI,
+		UseCase: "invitation_proof_check", Surface: usecases.SurfacePrivateUI,
 		PrincipalKind: usecases.PrincipalCapabilityToken, Input: json.RawMessage(`{"token":"not-a-real-token"}`),
 		RequestID: "req-identity-usecases",
 	}); err != nil {
-		t.Fatalf("execute invitation_proof_check_v1: %v", err)
+		t.Fatalf("execute invitation_proof_check: %v", err)
 	}
 	if _, err := kernel.Execute(ctx, usecases.Request{
-		UseCase: "workspace_invitation_create_v1", Surface: usecases.SurfacePrivateUI,
+		UseCase: "workspace_invitation_create", Surface: usecases.SurfacePrivateUI,
 		PrincipalKind: usecases.PrincipalUser, Actor: inviter, WorkspaceID: bootstrap.WorkspaceID,
 		Input: json.RawMessage(`{"email":"invitee@example.com","role":"admin"}`), RequestID: "req-identity-usecases",
 	}); err != nil {
-		t.Fatalf("execute workspace_invitation_create_v1: %v", err)
+		t.Fatalf("execute workspace_invitation_create: %v", err)
 	}
 }

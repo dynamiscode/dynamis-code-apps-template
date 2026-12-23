@@ -35,13 +35,12 @@ type BatchActionSpec struct {
 }
 
 // BatchActionID derives the conventional batch identifier for a parent action:
-// clients_archive_v1 -> clients_bulk_archive_v1.
+// clients_archive -> clients_bulk_archive.
 func BatchActionID(parentID string) string {
-	base := strings.TrimSuffix(parentID, "_v1")
-	if index := strings.LastIndex(base, "_"); index > 0 {
-		return base[:index] + "_bulk_" + base[index+1:] + "_v1"
+	if index := strings.LastIndex(parentID, "_"); index > 0 {
+		return parentID[:index] + "_bulk_" + parentID[index+1:]
 	}
-	return base + "_bulk_v1"
+	return parentID + "_bulk"
 }
 
 // DefineBatchActionsForIDs creates batch wrappers for each parent ID present in
@@ -173,7 +172,7 @@ func DefineBatchAction(parent *Descriptor, spec BatchActionSpec) (*Descriptor, e
 		defaults = withoutAssistantWhenOtherSurface(defaults)
 	}
 	meta := Meta{
-		ID: id, Version: "v1", Title: title, Description: description,
+		ID: id, Version: parent.EffectiveVersion(), Title: title, Description: description,
 		Permissions:        append([]identity.Permission(nil), parent.Permissions...),
 		PrincipalKinds:     append([]PrincipalKind(nil), parent.PrincipalKinds...),
 		Risk:               parent.Risk,

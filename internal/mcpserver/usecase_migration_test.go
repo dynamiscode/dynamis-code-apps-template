@@ -16,60 +16,60 @@ import (
 )
 
 var migratedRegistryMCPTools = []string{
-	"managed_connection_apply_v1",
-	"managed_connection_remove_v1",
-	"managed_grants_get_v1",
-	"managed_grants_update_v1",
-	"management_grants_get_v1",
-	"management_grants_resolve_v1",
-	"managed_limits_get_v1",
-	"managed_limits_update_v1",
-	"management_limits_get_v1",
-	"management_presets_list_v1",
-	"management_preset_preview_v1",
-	"management_preset_apply_v1",
-	"workspace_deletion_preview_v1",
-	"workspace_deletion_schedule_v1",
-	"workspace_deletion_cancel_v1",
-	"workspace_delete_v1",
-	"recoverable_workspaces_list_v1",
-	"workspace_restore_v1",
-	"clients_timeline_list_v1",
-	"clients_timeline_add_v1",
-	"clients_list_v1",
-	"clients_get_v1",
-	"clients_create_v1",
-	"clients_update_v1",
-	"clients_archive_v1",
-	"clients_unarchive_v1",
-	"clients_delete_v1",
-	"clients_values_list_v1",
-	"clients_value_set_v1",
-	"clients_value_clear_v1",
-	"client_fields_list_v1",
-	"client_fields_define_v1",
-	"client_fields_archive_v1",
-	"client_fields_restore_v1",
-	"client_fields_delete_v1",
-	"client_field_options_list_v1",
-	"client_field_options_add_v1",
-	"client_field_options_delete_v1",
-	"transactions_list_v1",
-	"transactions_totals_v1",
-	"transactions_methods_v1",
-	"transactions_method_list_v1",
-	"transactions_method_create_v1",
-	"transactions_method_update_v1",
-	"transactions_create_v1",
-	"transactions_categories_v1",
-	"transactions_category_create_v1",
-	"transactions_category_rename_v1",
-	"transactions_category_archive_v1",
-	"transactions_void_v1",
-	"managed_connection_review_v1",
-	"managed_limits_revision_v1",
-	"management_presets_save_v1",
-	"management_presets_delete_v1",
+	"managed_connection_apply",
+	"managed_connection_remove",
+	"managed_grants_get",
+	"managed_grants_update",
+	"management_grants_get",
+	"management_grants_resolve",
+	"managed_limits_get",
+	"managed_limits_update",
+	"management_limits_get",
+	"management_presets_list",
+	"management_preset_preview",
+	"management_preset_apply",
+	"workspace_deletion_preview",
+	"workspace_deletion_schedule",
+	"workspace_deletion_cancel",
+	"workspace_delete",
+	"recoverable_workspaces_list",
+	"workspace_restore",
+	"clients_timeline_list",
+	"clients_timeline_add",
+	"clients_list",
+	"clients_get",
+	"clients_create",
+	"clients_update",
+	"clients_archive",
+	"clients_unarchive",
+	"clients_delete",
+	"clients_values_list",
+	"clients_value_set",
+	"clients_value_clear",
+	"client_fields_list",
+	"client_fields_define",
+	"client_fields_archive",
+	"client_fields_restore",
+	"client_fields_delete",
+	"client_field_options_list",
+	"client_field_options_add",
+	"client_field_options_delete",
+	"transactions_list",
+	"transactions_totals",
+	"transactions_methods",
+	"transactions_method_list",
+	"transactions_method_create",
+	"transactions_method_update",
+	"transactions_create",
+	"transactions_categories",
+	"transactions_category_create",
+	"transactions_category_rename",
+	"transactions_category_archive",
+	"transactions_void",
+	"managed_connection_review",
+	"managed_limits_revision",
+	"management_presets_save",
+	"management_presets_delete",
 }
 
 func TestMCPMigratedRegistryToolsListOnceWithDescriptorMetadata(t *testing.T) {
@@ -94,26 +94,26 @@ func TestMCPMigratedRegistryToolsListOnceWithDescriptorMetadata(t *testing.T) {
 			t.Fatalf("tool %s lacks descriptor metadata: %+v", name, tool)
 		}
 	}
-	if !tools["management_presets_list_v1"].Annotations.ReadOnlyHint {
+	if !tools["management_presets_list"].Annotations.ReadOnlyHint {
 		t.Fatal("reads preset list was not annotated read-only")
 	}
-	if tools["management_preset_apply_v1"].Annotations.ReadOnlyHint {
+	if tools["management_preset_apply"].Annotations.ReadOnlyHint {
 		t.Fatal("management preset apply was annotated read-only")
 	}
-	if !strings.Contains(fmt.Sprint(tools["management_preset_preview_v1"].InputSchema), "targetId") {
-		t.Fatalf("preview schema = %v", tools["management_preset_preview_v1"].InputSchema)
+	if !strings.Contains(fmt.Sprint(tools["management_preset_preview"].InputSchema), "targetId") {
+		t.Fatalf("preview schema = %v", tools["management_preset_preview"].InputSchema)
 	}
-	if !tools["clients_list_v1"].Annotations.ReadOnlyHint || tools["clients_list_v1"].Annotations.DestructiveHint == nil || *tools["clients_list_v1"].Annotations.DestructiveHint {
-		t.Fatalf("clients_list annotations = %+v", tools["clients_list_v1"].Annotations)
+	if !tools["clients_list"].Annotations.ReadOnlyHint || tools["clients_list"].Annotations.DestructiveHint == nil || *tools["clients_list"].Annotations.DestructiveHint {
+		t.Fatalf("clients_list annotations = %+v", tools["clients_list"].Annotations)
 	}
-	for _, destructive := range []string{"clients_delete_v1", "client_fields_delete_v1", "client_field_options_delete_v1", "transactions_void_v1", "management_presets_save_v1", "management_presets_delete_v1"} {
+	for _, destructive := range []string{"clients_delete", "client_fields_delete", "client_field_options_delete", "transactions_void", "management_presets_save", "management_presets_delete"} {
 		annotations := tools[destructive].Annotations
 		if annotations.ReadOnlyHint || annotations.DestructiveHint == nil || !*annotations.DestructiveHint || annotations.OpenWorldHint == nil || *annotations.OpenWorldHint {
 			t.Fatalf("%s annotations = %+v, want destructive non-open-world", destructive, annotations)
 		}
 	}
-	if strings.Contains(fmt.Sprint(tools["clients_get_v1"].InputSchema), `"workspaceId"`) {
-		t.Fatalf("clients_get schema still carries the legacy envelope field: %v", tools["clients_get_v1"].InputSchema)
+	if strings.Contains(fmt.Sprint(tools["clients_get"].InputSchema), `"workspaceId"`) {
+		t.Fatalf("clients_get schema still carries the legacy envelope field: %v", tools["clients_get"].InputSchema)
 	}
 
 	legacyOnly := newTestStateWith(t, config.MCP{}, true)
@@ -137,13 +137,13 @@ func TestMCPMigratedRegistryToolCallAuditAndScope(t *testing.T) {
 	state := newTestStateWith(t, config.MCP{}, true)
 	state.handler = managementRegistryHandler(t, state, config.MCP{}, WithManagement())
 	session := connectClient(t, state.handler, state.token.Secret, true)
-	result := callTool(t, session, "management_presets_list_v1", map[string]any{"workspaceId": state.workspaceID})
+	result := callTool(t, session, "management_presets_list", map[string]any{"workspaceId": state.workspaceID})
 	if result.IsError {
 		t.Fatalf("preset list failed: %s", contentText(result))
 	}
 	var action, outcome, workspaceID, metadata string
 	if err := state.db.QueryRow(`SELECT action, outcome, COALESCE(CAST(workspace_id AS TEXT), ''), metadata
-		FROM audit_events WHERE event_type = 'mcp.tool.called' AND action = 'management_presets_list_v1'
+		FROM audit_events WHERE event_type = 'mcp.tool.called' AND action = 'management_presets_list'
 		ORDER BY rowid DESC LIMIT 1`).Scan(&action, &outcome, &workspaceID, &metadata); err != nil {
 		t.Fatal(err)
 	}
@@ -168,9 +168,9 @@ func TestMCPMigratedRegistryToolCallAuditAndScope(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer deniedSession.Close()
-	transport.name = "managed_limits_update_v1"
+	transport.name = "managed_limits_update"
 	if _, err := deniedSession.CallTool(context.Background(), &mcp.CallToolParams{
-		Name: "managed_limits_update_v1", Arguments: map[string]any{"targetId": state.workspaceID},
+		Name: "managed_limits_update", Arguments: map[string]any{"targetId": state.workspaceID},
 	}); err == nil || !strings.Contains(err.Error(), "Forbidden") {
 		t.Fatalf("scope denial error = %v", err)
 	}
@@ -195,7 +195,7 @@ func TestMCPRegistryApprovalAuditAndReplayBinding(t *testing.T) {
 	autoSession := connectClient(t, state.handler, state.token.Secret, true)
 	getRevision := func() int64 {
 		t.Helper()
-		result := callTool(t, autoSession, "managed_limits_get_v1", map[string]any{
+		result := callTool(t, autoSession, "managed_limits_get", map[string]any{
 			"workspaceId": state.workspaceID, "targetId": child.String(),
 		})
 		if result.IsError {
@@ -214,7 +214,7 @@ func TestMCPRegistryApprovalAuditAndReplayBinding(t *testing.T) {
 		t.Helper()
 		var count int
 		if err := state.db.QueryRow(`SELECT COUNT(*) FROM audit_events
-			WHERE event_type = 'mcp.tool.called' AND action = 'managed_limits_update_v1'`).Scan(&count); err != nil {
+			WHERE event_type = 'mcp.tool.called' AND action = 'managed_limits_update'`).Scan(&count); err != nil {
 			t.Fatal(err)
 		}
 		return count
@@ -239,7 +239,7 @@ func TestMCPRegistryApprovalAuditAndReplayBinding(t *testing.T) {
 		"workspaceId": state.workspaceID, "targetId": child.String(),
 		"expectedRevision": revision, "descendants": 0,
 	}
-	prompt, err := manual.CallTool(ctx, &mcp.CallToolParams{Name: "managed_limits_update_v1", Arguments: args})
+	prompt, err := manual.CallTool(ctx, &mcp.CallToolParams{Name: "managed_limits_update", Arguments: args})
 	if err != nil || !prompt.NeedsInput() || prompt.RequestState == "" {
 		t.Fatalf("approval prompt = %+v, %v", prompt, err)
 	}
@@ -250,7 +250,7 @@ func TestMCPRegistryApprovalAuditAndReplayBinding(t *testing.T) {
 		t.Fatalf("prompt was audited: %d rows", got)
 	}
 	accepted, err := manual.CallTool(ctx, &mcp.CallToolParams{
-		Name: "managed_limits_update_v1", Arguments: args, RequestState: prompt.RequestState,
+		Name: "managed_limits_update", Arguments: args, RequestState: prompt.RequestState,
 		InputResponses: mcp.InputResponseMap{approvalInputID: &mcp.ElicitResult{Action: "accept", Content: map[string]any{"confirm": true}}},
 	})
 	if err != nil || accepted.IsError {
@@ -261,7 +261,7 @@ func TestMCPRegistryApprovalAuditAndReplayBinding(t *testing.T) {
 	}
 	var outcome, metadata string
 	if err := state.db.QueryRow(`SELECT outcome, metadata FROM audit_events
-		WHERE event_type = 'mcp.tool.called' AND action = 'managed_limits_update_v1'
+		WHERE event_type = 'mcp.tool.called' AND action = 'managed_limits_update'
 		ORDER BY rowid DESC LIMIT 1`).Scan(&outcome, &metadata); err != nil {
 		t.Fatal(err)
 	}
@@ -274,12 +274,12 @@ func TestMCPRegistryApprovalAuditAndReplayBinding(t *testing.T) {
 		"workspaceId": state.workspaceID, "targetId": child.String(),
 		"expectedRevision": nextRevision, "descendants": 1,
 	}
-	secondPrompt, err := manual.CallTool(ctx, &mcp.CallToolParams{Name: "managed_limits_update_v1", Arguments: nextArgs})
+	secondPrompt, err := manual.CallTool(ctx, &mcp.CallToolParams{Name: "managed_limits_update", Arguments: nextArgs})
 	if err != nil || !secondPrompt.NeedsInput() {
 		t.Fatalf("second approval prompt = %+v, %v", secondPrompt, err)
 	}
 	declined, err := manual.CallTool(ctx, &mcp.CallToolParams{
-		Name: "managed_limits_update_v1", Arguments: nextArgs, RequestState: secondPrompt.RequestState,
+		Name: "managed_limits_update", Arguments: nextArgs, RequestState: secondPrompt.RequestState,
 		InputResponses: mcp.InputResponseMap{approvalInputID: &mcp.ElicitResult{Action: "decline"}},
 	})
 	if err != nil || declined == nil || !declined.IsError || !strings.Contains(contentText(declined), "human approval was declined") {
@@ -289,7 +289,7 @@ func TestMCPRegistryApprovalAuditAndReplayBinding(t *testing.T) {
 		t.Fatalf("declined update audit rows = %d, want 2", got)
 	}
 	if err := state.db.QueryRow(`SELECT outcome, metadata FROM audit_events
-		WHERE event_type = 'mcp.tool.called' AND action = 'managed_limits_update_v1'
+		WHERE event_type = 'mcp.tool.called' AND action = 'managed_limits_update'
 		ORDER BY rowid DESC LIMIT 1`).Scan(&outcome, &metadata); err != nil {
 		t.Fatal(err)
 	}

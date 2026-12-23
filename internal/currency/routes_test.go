@@ -32,8 +32,8 @@ func TestCurrencySettingsRouteBindingsAndDecoders(t *testing.T) {
 		method string
 		status int
 	}{
-		"currency_settings_get_v1":  {http.MethodGet, 200},
-		"currency_settings_save_v1": {http.MethodPost, 200},
+		"currency_settings_get":  {http.MethodGet, 200},
+		"currency_settings_save": {http.MethodPost, 200},
 	}
 	for _, descriptor := range registry.All() {
 		want, ok := expected[descriptor.ID]
@@ -53,7 +53,7 @@ func TestCurrencySettingsRouteBindingsAndDecoders(t *testing.T) {
 			binding.SuccessStatus != want.status || binding.DecodeRequest == nil {
 			t.Fatalf("%s binding = %+v", descriptor.ID, binding)
 		}
-		if descriptor.ID == "currency_settings_save_v1" {
+		if descriptor.ID == "currency_settings_save" {
 			if descriptor.Propose() == nil || descriptor.Classification.Class != usecases.ActionClassOrdinary {
 				t.Fatalf("save proposal/classification = %v, %+v", descriptor.Propose(), descriptor.Classification)
 			}
@@ -84,7 +84,7 @@ func TestCurrencySettingsPrivateUIExecution(t *testing.T) {
 	_, actor, workspace, kernel := currencyUseCaseFixture(t)
 	ctx := context.Background()
 	get, err := kernel.Execute(ctx, usecases.Request{
-		UseCase: "currency_settings_get_v1", Surface: usecases.SurfacePrivateUI, PrincipalKind: usecases.PrincipalUser,
+		UseCase: "currency_settings_get", Surface: usecases.SurfacePrivateUI, PrincipalKind: usecases.PrincipalUser,
 		Actor: actor, WorkspaceID: workspace, Input: json.RawMessage(`{}`),
 	})
 	if err != nil {
@@ -110,7 +110,7 @@ func TestCurrencySettingsPrivateUIExecution(t *testing.T) {
 		t.Fatal(err)
 	}
 	saved, err := kernel.Execute(ctx, usecases.Request{
-		UseCase: "currency_settings_save_v1", Surface: usecases.SurfacePrivateUI, PrincipalKind: usecases.PrincipalUser,
+		UseCase: "currency_settings_save", Surface: usecases.SurfacePrivateUI, PrincipalKind: usecases.PrincipalUser,
 		Actor: actor, WorkspaceID: workspace, Input: raw,
 	})
 	if err != nil {
@@ -121,14 +121,14 @@ func TestCurrencySettingsPrivateUIExecution(t *testing.T) {
 		t.Fatalf("private UI currency save = %#v", saved.Data)
 	}
 	if _, err := kernel.Execute(ctx, usecases.Request{
-		UseCase: "currency_settings_save_v1", Surface: usecases.SurfacePrivateUI, PrincipalKind: usecases.PrincipalUser,
+		UseCase: "currency_settings_save", Surface: usecases.SurfacePrivateUI, PrincipalKind: usecases.PrincipalUser,
 		Actor: actor, WorkspaceID: workspace, Input: raw,
 	}); !errors.Is(err, workspacetools.ErrPreconditionFailed) {
 		t.Fatalf("stale private UI currency save err = %v", err)
 	}
 	// Cross-workspace denial stays intact through the private UI surface.
 	other, err := kernel.Execute(ctx, usecases.Request{
-		UseCase: "currency_settings_get_v1", Surface: usecases.SurfacePrivateUI, PrincipalKind: usecases.PrincipalUser,
+		UseCase: "currency_settings_get", Surface: usecases.SurfacePrivateUI, PrincipalKind: usecases.PrincipalUser,
 		Actor: identity.Principal{UserID: actor.UserID, AuthMethod: actor.AuthMethod}, WorkspaceID: workspace + 999,
 		Input: json.RawMessage(`{}`),
 	})

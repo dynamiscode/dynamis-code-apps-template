@@ -30,18 +30,18 @@ func TestCatalogBatchUseCasesRegister(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, id := range []string{
-		"catalog_bulk_create_v1", "catalog_bulk_update_v1", "catalog_bulk_archive_v1",
-		"catalog_bulk_unarchive_v1", "catalog_price_bulk_add_v1", "catalog_price_bulk_update_v1",
-		"catalog_price_bulk_delete_v1",
+		"catalog_bulk_create", "catalog_bulk_update", "catalog_bulk_archive",
+		"catalog_bulk_unarchive", "catalog_price_bulk_add", "catalog_price_bulk_update",
+		"catalog_price_bulk_delete",
 	} {
 		if _, ok := registry.Get(id); !ok {
 			t.Fatalf("missing batch %q", id)
 		}
 	}
-	if _, ok := registry.Get("catalog_bulk_delete_v1"); ok {
+	if _, ok := registry.Get("catalog_bulk_delete"); ok {
 		t.Fatal("approval-gated catalog delete must not have a batch")
 	}
-	batch, _ := registry.Get("catalog_bulk_update_v1")
+	batch, _ := registry.Get("catalog_bulk_update")
 	if batch.Propose() == nil || !batch.Supports(usecases.SurfaceAssistant) {
 		t.Fatal("catalog bulk update must carry the parent exact proposal to the assistant surface")
 	}

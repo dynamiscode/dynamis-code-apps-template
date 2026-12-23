@@ -52,7 +52,7 @@ func TestLinkedFinancialRecordsBlockClientDeletion(t *testing.T) {
 		t.Fatalf("conflict problem = %+v", problem)
 	}
 
-	mcp := serveMatrixMCP(f.app.Handler, f.actor, mcpCall("clients_delete_v1", map[string]any{
+	mcp := serveMatrixMCP(f.app.Handler, f.actor, mcpCall("clients_delete", map[string]any{
 		"workspaceId": f.a.id.String(), "clientId": f.a.client.String(),
 	}), http.StatusConflict)
 	if mcp.Code != http.StatusConflict {

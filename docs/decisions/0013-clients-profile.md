@@ -193,7 +193,7 @@ the decision recorded for spec [#294](https://github.com/dynamiscode/dynamis-cod
   every client the filters and archived selector match.
 - **Surfaces:** REST takes `sort` and repeated `filter` parameters. The web list
   has one sort and one filter in a GET form, and a next-page link keeps them.
-  MCP (`clients_list_v1`) and `appctl` (`clients list`) take the same sort,
+  MCP (`clients_list`) and `appctl` (`clients list`) take the same sort,
   filter, and archived selector as REST. WebMCP stays omitted, as recorded above.
 - **Number ordering (decided):** a number field orders and ranges through `CAST`
   to REAL on SQLite and `::numeric` on PostgreSQL, with no index. The product

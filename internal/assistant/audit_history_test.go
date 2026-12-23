@@ -15,7 +15,7 @@ func TestAssistantAuditRecordsRequiredMetadataWithoutSensitiveContent(t *testing
 	f := newFixture(t)
 	state := "1"
 	var executes int32
-	tool := testWriteTool("records_update_v1", identity.WorkspaceExport, &state, &executes)
+	tool := testWriteTool("records_update", identity.WorkspaceExport, &state, &executes)
 	f.service.RegisterTools(tool)
 	const (
 		promptBody     = "PROMPT-BODY-DCS497"
@@ -49,7 +49,7 @@ func TestAssistantAuditRecordsRequiredMetadataWithoutSensitiveContent(t *testing
 	// A second completed run uses a read tool and records a completion body;
 	// neither prompt nor completion bodies may appear in audit metadata.
 	readCalls := 0
-	readTool := testTool("clients_list_v1", identity.WorkspaceExport, workspacetools.RiskRead, &readCalls,
+	readTool := testTool("clients_list", identity.WorkspaceExport, workspacetools.RiskRead, &readCalls,
 		workspacetools.Result{Summary: "Found clients."}, nil)
 	f.service.RegisterTools(readTool)
 	if _, err := f.service.SendMessage(ctx, f.owner, f.session, f.boot.WorkspaceID, 0,

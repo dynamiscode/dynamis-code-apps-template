@@ -66,6 +66,9 @@ the source that owns the behavior; when they disagree, the source wins.
 | Encryption key | A deployment-owned secret that protects credentials stored in the database. | [Workspace email settings decision](docs/decisions/0009-workspace-email-settings.md) |
 | Realtime | One-way SSE delivery, such as recipient-scoped notification events. | [Web](docs/web.md#realtime-contract) |
 | MCP | Server-side Model Context Protocol tools. Never access SQL or run shell commands. | [MCP](docs/mcp.md) |
+| Use-case ID | Stable snake-case identifier for one action, without a version suffix. Shared across every surface. | [Architecture](docs/architecture.md#registering-a-use-case) |
+| Use-case version | Explicit `vN` contract version on a use case. Keys the registry together with the use-case ID. | [Identity and versioning decision](docs/decisions/0037-usecase-identity-and-versioning.md) |
+| Surface version placement | Public API and private UI routes carry the use-case version in their path; MCP and assistant expose unversioned names; private UI, MCP, and assistant serve the latest version only. Config keys use the stable use-case ID. | [Identity and versioning decision](docs/decisions/0037-usecase-identity-and-versioning.md) |
 | WebMCP | Optional browser-tab enhancement, separate from server MCP. Feature-detected; the ordinary form path always works. | [Web](docs/web.md#webmcp-progressive-enhancement) |
 | `appctl` | The REST-only remote CLI for the Client API. Has no database access. | [CLI](docs/cli.md) |
 | Capability | A standard or feature recorded in the conformance ledger with its status and evidence. | [Capabilities](docs/capabilities.md) |

@@ -26,7 +26,7 @@ func TestListViewsBatchUseCasesRegister(t *testing.T) {
 	if err := registry.Validate(); err != nil {
 		t.Fatal(err)
 	}
-	for _, id := range []string{"list_view_bulk_create_v1", "list_view_bulk_update_v1", "list_view_bulk_delete_v1"} {
+	for _, id := range []string{"list_view_bulk_create", "list_view_bulk_update", "list_view_bulk_delete"} {
 		if _, ok := registry.Get(id); !ok {
 			t.Fatalf("missing batch %q", id)
 		}

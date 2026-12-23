@@ -46,14 +46,14 @@ func testClientCapacityMCP(t *testing.T, state *testState) {
 	}
 	session := connectClient(t, state.handler, state.token.Secret, true)
 	input := map[string]any{"workspaceId": state.workspaceID, "displayName": "Blocked"}
-	result := callTool(t, session, "clients_create_v1", input)
+	result := callTool(t, session, "clients_create", input)
 	if text := contentText(result); !result.IsError || !strings.Contains(text, "client limit") || strings.Contains(text, "remaining") {
 		t.Fatalf("quota feedback: %s", text)
 	}
 	if _, err := state.db.Exec(`UPDATE managed_workspace_limits SET client_limit = NULL WHERE workspace_id = $1`, state.workspaceKey); err != nil {
 		t.Fatal(err)
 	}
-	result = callTool(t, session, "clients_create_v1", input)
+	result = callTool(t, session, "clients_create", input)
 	if result.IsError {
 		t.Fatalf("create after limit removal: %s", contentText(result))
 	}

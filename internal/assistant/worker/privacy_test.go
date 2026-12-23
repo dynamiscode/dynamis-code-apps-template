@@ -87,7 +87,7 @@ func TestWorkflowPrivacyGateBlocksSubsequentCallWithinRun(t *testing.T) {
 		config:     ProviderConfig{Provider: "openai", Model: "gpt-approved", APIKey: "key", MaxOutputTokens: 128},
 		reserveErr: &RemoteError{StatusCode: http.StatusConflict, Code: "ai-provider-privacy-review"},
 	}
-	fake := provider.NewFake(provider.ScriptedResponse{ToolCalls: []provider.ToolCall{{CallID: "call-1", Name: "clients_list_v1", Arguments: `{"query":"acme"}`}}})
+	fake := provider.NewFake(provider.ScriptedResponse{ToolCalls: []provider.ToolCall{{CallID: "call-1", Name: "clients_list", Arguments: `{"query":"acme"}`}}})
 	store := NewDelegationStore()
 	store.Set(32, "delegation")
 	activities := &Activities{Backend: backend, Provider: fake, Delegations: store}

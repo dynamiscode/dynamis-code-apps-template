@@ -23,24 +23,24 @@ func TestCatalogRouteBindings(t *testing.T) {
 		status     int
 	}
 	want := []expected{
-		{"catalog_list_v1", usecases.SurfaceAPI, http.MethodGet, "/api/v1/workspaces/{workspaceId}/catalog", http.StatusOK},
-		{"catalog_list_v1", usecases.SurfacePrivateUI, http.MethodGet, "/_internal/ui/v1/workspaces/{workspaceId}/catalog", http.StatusOK},
-		{"catalog_create_v1", usecases.SurfaceAPI, http.MethodPost, "/api/v1/workspaces/{workspaceId}/catalog", http.StatusCreated},
-		{"catalog_create_v1", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/catalog", http.StatusCreated},
-		{"catalog_update_v1", usecases.SurfaceAPI, http.MethodPut, "/api/v1/workspaces/{workspaceId}/catalog/{entryId}", http.StatusNoContent},
-		{"catalog_update_v1", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/catalog/{entryId}/edit", http.StatusOK},
-		{"catalog_archive_v1", usecases.SurfaceAPI, http.MethodPost, "/api/v1/workspaces/{workspaceId}/catalog/{entryId}/archive", http.StatusNoContent},
-		{"catalog_archive_v1", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/catalog/{entryId}/archive", http.StatusOK},
-		{"catalog_unarchive_v1", usecases.SurfaceAPI, http.MethodPost, "/api/v1/workspaces/{workspaceId}/catalog/{entryId}/unarchive", http.StatusNoContent},
-		{"catalog_unarchive_v1", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/catalog/{entryId}/unarchive", http.StatusOK},
-		{"catalog_delete_v1", usecases.SurfaceAPI, http.MethodDelete, "/api/v1/workspaces/{workspaceId}/catalog/{entryId}", http.StatusNoContent},
-		{"catalog_delete_v1", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/catalog/{entryId}/delete", http.StatusOK},
-		{"catalog_price_add_v1", usecases.SurfaceAPI, http.MethodPost, "/api/v1/workspaces/{workspaceId}/catalog/{entryId}/prices", http.StatusCreated},
-		{"catalog_price_add_v1", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/catalog/{entryId}/prices", http.StatusCreated},
-		{"catalog_price_update_v1", usecases.SurfaceAPI, http.MethodPut, "/api/v1/workspaces/{workspaceId}/catalog/{entryId}/prices/{priceId}", http.StatusNoContent},
-		{"catalog_price_update_v1", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/catalog/{entryId}/prices/{priceId}/edit", http.StatusOK},
-		{"catalog_price_delete_v1", usecases.SurfaceAPI, http.MethodDelete, "/api/v1/workspaces/{workspaceId}/catalog/{entryId}/prices/{priceId}", http.StatusNoContent},
-		{"catalog_price_delete_v1", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/catalog/{entryId}/prices/{priceId}/delete", http.StatusOK},
+		{"catalog_list", usecases.SurfaceAPI, http.MethodGet, "/api/v1/workspaces/{workspaceId}/catalog", http.StatusOK},
+		{"catalog_list", usecases.SurfacePrivateUI, http.MethodGet, "/_internal/ui/v1/workspaces/{workspaceId}/catalog", http.StatusOK},
+		{"catalog_create", usecases.SurfaceAPI, http.MethodPost, "/api/v1/workspaces/{workspaceId}/catalog", http.StatusCreated},
+		{"catalog_create", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/catalog", http.StatusCreated},
+		{"catalog_update", usecases.SurfaceAPI, http.MethodPut, "/api/v1/workspaces/{workspaceId}/catalog/{entryId}", http.StatusNoContent},
+		{"catalog_update", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/catalog/{entryId}/edit", http.StatusOK},
+		{"catalog_archive", usecases.SurfaceAPI, http.MethodPost, "/api/v1/workspaces/{workspaceId}/catalog/{entryId}/archive", http.StatusNoContent},
+		{"catalog_archive", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/catalog/{entryId}/archive", http.StatusOK},
+		{"catalog_unarchive", usecases.SurfaceAPI, http.MethodPost, "/api/v1/workspaces/{workspaceId}/catalog/{entryId}/unarchive", http.StatusNoContent},
+		{"catalog_unarchive", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/catalog/{entryId}/unarchive", http.StatusOK},
+		{"catalog_delete", usecases.SurfaceAPI, http.MethodDelete, "/api/v1/workspaces/{workspaceId}/catalog/{entryId}", http.StatusNoContent},
+		{"catalog_delete", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/catalog/{entryId}/delete", http.StatusOK},
+		{"catalog_price_add", usecases.SurfaceAPI, http.MethodPost, "/api/v1/workspaces/{workspaceId}/catalog/{entryId}/prices", http.StatusCreated},
+		{"catalog_price_add", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/catalog/{entryId}/prices", http.StatusCreated},
+		{"catalog_price_update", usecases.SurfaceAPI, http.MethodPut, "/api/v1/workspaces/{workspaceId}/catalog/{entryId}/prices/{priceId}", http.StatusNoContent},
+		{"catalog_price_update", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/catalog/{entryId}/prices/{priceId}/edit", http.StatusOK},
+		{"catalog_price_delete", usecases.SurfaceAPI, http.MethodDelete, "/api/v1/workspaces/{workspaceId}/catalog/{entryId}/prices/{priceId}", http.StatusNoContent},
+		{"catalog_price_delete", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/catalog/{entryId}/prices/{priceId}/delete", http.StatusOK},
 	}
 	byID := make(map[string]*usecases.Descriptor, len(descriptors))
 	for _, descriptor := range descriptors {
@@ -190,7 +190,7 @@ func TestCatalogRouteDecoders(t *testing.T) {
 	}
 	var uiDecoder func(*http.Request) (json.RawMessage, error)
 	for _, descriptor := range descriptors {
-		if descriptor.ID != "catalog_price_update_v1" {
+		if descriptor.ID != "catalog_price_update" {
 			continue
 		}
 		for _, binding := range descriptor.Routes() {
@@ -200,7 +200,7 @@ func TestCatalogRouteDecoders(t *testing.T) {
 		}
 	}
 	if uiDecoder == nil {
-		t.Fatal("catalog_price_update_v1 has no private UI decoder")
+		t.Fatal("catalog_price_update has no private UI decoder")
 	}
 	archiveUI := httptest.NewRequest(http.MethodPost, "/_internal/ui/v1/workspaces/1/catalog/e1/archive", strings.NewReader(`{"archived":true}`))
 	archiveUI.SetPathValue("entryId", "e1")

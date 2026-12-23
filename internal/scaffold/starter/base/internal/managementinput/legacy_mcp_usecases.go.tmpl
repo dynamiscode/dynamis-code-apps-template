@@ -16,7 +16,7 @@ import (
 
 func managedConnectionReviewLegacyUseCase(connections *workspaceemail.Service) (*usecases.Descriptor, error) {
 	return usecases.Define(
-		readMeta("managed_connection_review_v1", "Review managed email connection",
+		readMeta("managed_connection_review", "Review managed email connection",
 			"Review managed email connection changes without revealing credentials.",
 			identity.WorkspaceUpdate, usecases.SurfaceMCP),
 		func(ctx context.Context, ex usecases.Execution, input managedConnectionInput) (usecases.Reply[any], error) {
@@ -39,7 +39,7 @@ func managedConnectionReviewLegacyUseCase(connections *workspaceemail.Service) (
 
 func managedLimitsRevisionLegacyUseCase(identityService *identity.Service) (*usecases.Descriptor, error) {
 	return usecases.Define(
-		readMeta("managed_limits_revision_v1", "Read managed limits revision",
+		readMeta("managed_limits_revision", "Read managed limits revision",
 			"Read the revision needed to update an authorized managed workspace's limits.",
 			identity.Permission("invitations:create"), usecases.SurfaceMCP),
 		func(ctx context.Context, ex usecases.Execution, input managedGrantInput) (usecases.Reply[managedLimitsRevisionView], error) {
@@ -62,7 +62,7 @@ func managedLimitsRevisionLegacyUseCase(identityService *identity.Service) (*use
 
 func managementPresetsSaveLegacyUseCase(identityService *identity.Service) (*usecases.Descriptor, error) {
 	return usecases.Define(
-		writeMeta("management_presets_save_v1", "Save management preset",
+		writeMeta("management_presets_save", "Save management preset",
 			"Create or replace a saved preset. Changes affect future uses only.",
 			identity.Permission("invitations:create"), usecases.OrdinaryAction(),
 			"management_preset.saved", "Delete the saved preset; existing targets, proposals, and invitations do not change.",
@@ -97,7 +97,7 @@ func managementPresetsSaveLegacyUseCase(identityService *identity.Service) (*use
 
 func managementPresetsDeleteLegacyUseCase(identityService *identity.Service) (*usecases.Descriptor, error) {
 	return usecases.Define(
-		writeMeta("management_presets_delete_v1", "Delete management preset",
+		writeMeta("management_presets_delete", "Delete management preset",
 			"Delete a saved preset without changing existing targets, proposals or invitations.",
 			identity.Permission("invitations:create"), usecases.OrdinaryAction(),
 			"management_preset.deleted", "Recreate the preset controls if future uses still need them.",

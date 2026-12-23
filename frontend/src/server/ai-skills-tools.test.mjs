@@ -29,7 +29,7 @@ mock.module('./private-ui', () => ({
     return {
       status: 'ok',
       data: {
-        callId: 'call-1', toolName: 'clients_list_v1', title: 'List clients', status: 'completed',
+        callId: 'call-1', toolName: 'clients_list', title: 'List clients', status: 'completed',
         summary: 'Found 1 matching client.', arguments: { search: 'acme' }, detail: { clients: [] },
         createdAt: '2026-12-16T00:00:00Z', updatedAt: '2026-12-16T00:00:00Z',
       },

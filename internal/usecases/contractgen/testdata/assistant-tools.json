@@ -3,7 +3,7 @@
   "surface": "assistant",
   "tools": [
     {
-      "name": "assistant_note_v1",
+      "name": "assistant_note",
       "title": "Append client note",
       "description": "Append one note to an authorized workspace client.",
       "permissions": [
@@ -43,7 +43,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "clients_list_v1",
+      "name": "clients_list",
       "title": "List clients",
       "description": "List authorized workspace clients.",
       "permissions": [
@@ -88,7 +88,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "clients_update_v1",
+      "name": "clients_update",
       "title": "Update client",
       "description": "Update one authorized workspace client.",
       "permissions": [

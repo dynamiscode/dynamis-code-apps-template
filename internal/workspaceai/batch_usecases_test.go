@@ -31,10 +31,10 @@ func TestWorkspaceAIBatchUseCasesRegister(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, id := range []string{
-		"workspace_ai_provider_bulk_save_v1", "workspace_ai_provider_bulk_delete_v1",
-		"workspace_ai_model_default_bulk_set_v1", "workspace_ai_model_enabled_bulk_set_v1",
-		"workspace_ai_model_bulk_delete_v1", "workspace_ai_skills_bulk_update_v1",
-		"workspace_ai_exceptions_bulk_update_v1",
+		"workspace_ai_provider_bulk_save", "workspace_ai_provider_bulk_delete",
+		"workspace_ai_model_default_bulk_set", "workspace_ai_model_enabled_bulk_set",
+		"workspace_ai_model_bulk_delete", "workspace_ai_skills_bulk_update",
+		"workspace_ai_exceptions_bulk_update",
 	} {
 		if _, ok := registry.Get(id); !ok {
 			t.Fatalf("missing batch %q", id)

@@ -119,20 +119,20 @@ func TestManagedWorkspaceUseCasesRegisterAndDeclareMetadata(t *testing.T) {
 	registry, _ := registerAll(t, service, connections)
 
 	want := []string{
-		"workspace_deletion_preview_v1", "workspace_deletion_schedule_v1", "workspace_deletion_cancel_v1",
-		"workspace_delete_v1", "recoverable_workspaces_list_v1", "workspace_restore_v1",
-		"managed_workspaces_overview_get_v1", "managed_features_get_v1", "managed_feature_set_v1",
-		"managed_grants_get_v1", "managed_grants_update_v1", "managed_grants_preview_v1", "managed_grants_apply_v1",
-		"management_grants_get_v1", "management_grants_resolve_v1",
-		"managed_limits_get_v1", "managed_limits_revision_get_v1", "managed_limits_revision_v1", "managed_limits_update_v1",
-		"managed_limits_preview_v1", "managed_limits_apply_v1", "management_limits_get_v1",
-		"managed_connections_get_v1", "managed_connection_apply_v1", "managed_connection_remove_v1", "managed_connection_review_v1",
-		"management_presets_list_v1", "management_preset_create_v1", "management_preset_update_v1",
-		"management_presets_save_v1", "management_presets_delete_v1",
-		"management_preset_delete_v1", "management_preset_preview_v1", "management_preset_apply_v1",
-		"preset_invitation_context_get_v1", "preset_invitation_review_v1", "preset_invitation_send_v1",
-		"managed_invitation_start_v1", "managed_invitation_proof_check_v1", "managed_invitation_proof_complete_v1",
-		"managed_invitation_continue_check_v1", "managed_invitation_continue_accept_v1", "managed_invitation_continue_decline_v1",
+		"workspace_deletion_preview", "workspace_deletion_schedule", "workspace_deletion_cancel",
+		"workspace_delete", "recoverable_workspaces_list", "workspace_restore",
+		"managed_workspaces_overview_get", "managed_features_get", "managed_feature_set",
+		"managed_grants_get", "managed_grants_update", "managed_grants_preview", "managed_grants_apply",
+		"management_grants_get", "management_grants_resolve",
+		"managed_limits_get", "managed_limits_revision_get", "managed_limits_revision", "managed_limits_update",
+		"managed_limits_preview", "managed_limits_apply", "management_limits_get",
+		"managed_connections_get", "managed_connection_apply", "managed_connection_remove", "managed_connection_review",
+		"management_presets_list", "management_preset_create", "management_preset_update",
+		"management_presets_save", "management_presets_delete",
+		"management_preset_delete", "management_preset_preview", "management_preset_apply",
+		"preset_invitation_context_get", "preset_invitation_review", "preset_invitation_send",
+		"managed_invitation_start", "managed_invitation_proof_check", "managed_invitation_proof_complete",
+		"managed_invitation_continue_check", "managed_invitation_continue_accept", "managed_invitation_continue_decline",
 	}
 	for _, id := range want {
 		if _, ok := registry.Get(id); !ok {
@@ -144,7 +144,7 @@ func TestManagedWorkspaceUseCasesRegisterAndDeclareMetadata(t *testing.T) {
 	}
 	for _, descriptor := range registry.All() {
 		if len(descriptor.Permissions) == 0 &&
-			descriptor.ID != "recoverable_workspaces_list_v1" && descriptor.ID != "workspace_restore_v1" {
+			descriptor.ID != "recoverable_workspaces_list" && descriptor.ID != "workspace_restore" {
 			t.Errorf("%s has no permissions", descriptor.ID)
 		}
 		if len(descriptor.InputSchema()) == 0 || len(descriptor.OutputSchema()) == 0 {
@@ -164,18 +164,18 @@ func TestManagedWorkspaceUseCasesRegisterAndDeclareMetadata(t *testing.T) {
 		category   string
 		permission identity.Permission
 	}{
-		{"workspace_deletion_schedule_v1", usecases.ActionCategoryDestructive, identity.WorkspaceDelete},
-		{"workspace_delete_v1", usecases.ActionCategoryDestructive, identity.WorkspaceDelete},
-		{"managed_feature_set_v1", usecases.ActionCategoryAccessPolicy, identity.WorkspaceUpdate},
-		{"managed_grants_update_v1", usecases.ActionCategoryAccessPolicy, identity.WorkspaceUpdate},
-		{"managed_grants_apply_v1", usecases.ActionCategoryAccessPolicy, identity.WorkspaceUpdate},
-		{"management_grants_resolve_v1", usecases.ActionCategoryAccessPolicy, identity.WorkspaceUpdate},
-		{"managed_limits_update_v1", usecases.ActionCategoryAccessPolicy, identity.WorkspaceUpdate},
-		{"managed_limits_apply_v1", usecases.ActionCategoryAccessPolicy, identity.WorkspaceUpdate},
-		{"management_preset_apply_v1", usecases.ActionCategoryAccessPolicy, identity.WorkspaceUpdate},
-		{"managed_connection_apply_v1", usecases.ActionCategoryExternalDelivery, identity.WorkspaceUpdate},
-		{"managed_connection_remove_v1", usecases.ActionCategoryExternalDelivery, identity.WorkspaceUpdate},
-		{"preset_invitation_send_v1", usecases.ActionCategoryExternalDelivery, identity.WorkspaceUpdate},
+		{"workspace_deletion_schedule", usecases.ActionCategoryDestructive, identity.WorkspaceDelete},
+		{"workspace_delete", usecases.ActionCategoryDestructive, identity.WorkspaceDelete},
+		{"managed_feature_set", usecases.ActionCategoryAccessPolicy, identity.WorkspaceUpdate},
+		{"managed_grants_update", usecases.ActionCategoryAccessPolicy, identity.WorkspaceUpdate},
+		{"managed_grants_apply", usecases.ActionCategoryAccessPolicy, identity.WorkspaceUpdate},
+		{"management_grants_resolve", usecases.ActionCategoryAccessPolicy, identity.WorkspaceUpdate},
+		{"managed_limits_update", usecases.ActionCategoryAccessPolicy, identity.WorkspaceUpdate},
+		{"managed_limits_apply", usecases.ActionCategoryAccessPolicy, identity.WorkspaceUpdate},
+		{"management_preset_apply", usecases.ActionCategoryAccessPolicy, identity.WorkspaceUpdate},
+		{"managed_connection_apply", usecases.ActionCategoryExternalDelivery, identity.WorkspaceUpdate},
+		{"managed_connection_remove", usecases.ActionCategoryExternalDelivery, identity.WorkspaceUpdate},
+		{"preset_invitation_send", usecases.ActionCategoryExternalDelivery, identity.WorkspaceUpdate},
 	} {
 		descriptor, ok := registry.Get(check.id)
 		if !ok {
@@ -189,13 +189,13 @@ func TestManagedWorkspaceUseCasesRegisterAndDeclareMetadata(t *testing.T) {
 			t.Errorf("%s permissions = %v, want %s", check.id, descriptor.Permissions, check.permission)
 		}
 	}
-	for _, id := range []string{"recoverable_workspaces_list_v1", "workspace_restore_v1", "notifications_placeholder"} {
+	for _, id := range []string{"recoverable_workspaces_list", "workspace_restore", "notifications_placeholder"} {
 		if descriptor, ok := registry.Get(id); ok && descriptor.Scope != usecases.ScopeSelf {
 			t.Errorf("%s scope = %q, want self", id, descriptor.Scope)
 		}
 	}
-	if descriptor, _ := registry.Get("managed_invitation_start_v1"); descriptor.Scope != usecases.ScopePlatform {
-		t.Errorf("managed_invitation_start_v1 scope = %q, want platform", descriptor.Scope)
+	if descriptor, _ := registry.Get("managed_invitation_start"); descriptor.Scope != usecases.ScopePlatform {
+		t.Errorf("managed_invitation_start scope = %q, want platform", descriptor.Scope)
 	}
 	if err := contractgen.ValidateSurfaceMetadata(registry, usecases.Exposure{}); err != nil {
 		t.Fatal(err)
@@ -234,7 +234,7 @@ func TestWorkspaceDeletionRecoveryUseCasesThroughKernel(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	previewResponse, err := executeUseCase(t, kernel, "workspace_deletion_preview_v1", usecases.SurfacePrivateUI, actor, middle, struct{}{})
+	previewResponse, err := executeUseCase(t, kernel, "workspace_deletion_preview", usecases.SurfacePrivateUI, actor, middle, struct{}{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -246,7 +246,7 @@ func TestWorkspaceDeletionRecoveryUseCasesThroughKernel(t *testing.T) {
 		t.Fatalf("preview response = %+v reference=%+v", preview, previewResponse.Reference)
 	}
 	at := time.Now().UTC().Add(time.Hour)
-	scheduleResponse, err := executeUseCase(t, kernel, "workspace_deletion_schedule_v1", usecases.SurfacePrivateUI, actor, middle,
+	scheduleResponse, err := executeUseCase(t, kernel, "workspace_deletion_schedule", usecases.SurfacePrivateUI, actor, middle,
 		map[string]any{"confirm": true, "at": at.Format(time.RFC3339), "consequenceToken": preview.ConsequenceToken})
 	if err != nil {
 		t.Fatal(err)
@@ -254,15 +254,15 @@ func TestWorkspaceDeletionRecoveryUseCasesThroughKernel(t *testing.T) {
 	if scheduleResponse.Reference == nil || scheduleResponse.Reference.ID != middle.String() {
 		t.Fatalf("schedule reference = %+v", scheduleResponse.Reference)
 	}
-	if _, err := executeUseCase(t, kernel, "workspace_deletion_cancel_v1", usecases.SurfacePrivateUI, actor, middle, struct{}{}); err != nil {
+	if _, err := executeUseCase(t, kernel, "workspace_deletion_cancel", usecases.SurfacePrivateUI, actor, middle, struct{}{}); err != nil {
 		t.Fatal(err)
 	}
-	previewResponse, err = executeUseCase(t, kernel, "workspace_deletion_preview_v1", usecases.SurfacePrivateUI, actor, middle, struct{}{})
+	previewResponse, err = executeUseCase(t, kernel, "workspace_deletion_preview", usecases.SurfacePrivateUI, actor, middle, struct{}{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	preview = previewResponse.Data.(deletionPreviewUIView)
-	deleteResponse, err := executeUseCase(t, kernel, "workspace_delete_v1", usecases.SurfacePrivateUI, actor, middle,
+	deleteResponse, err := executeUseCase(t, kernel, "workspace_delete", usecases.SurfacePrivateUI, actor, middle,
 		map[string]any{"confirm": true, "consequenceToken": preview.ConsequenceToken})
 	if err != nil {
 		t.Fatal(err)
@@ -286,7 +286,7 @@ func TestWorkspaceDeletionRecoveryUseCasesThroughKernel(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	listResponse, err := executeUseCase(t, kernel, "recoverable_workspaces_list_v1", usecases.SurfaceAPI, tokenActor, 0, struct{}{})
+	listResponse, err := executeUseCase(t, kernel, "recoverable_workspaces_list", usecases.SurfaceAPI, tokenActor, 0, struct{}{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -294,7 +294,7 @@ func TestWorkspaceDeletionRecoveryUseCasesThroughKernel(t *testing.T) {
 	if !ok || len(listed.Workspaces) != 1 || listed.Workspaces[0].WorkspaceID != middle.String() {
 		t.Fatalf("recoverable list = %#v (%T)", listResponse.Data, listResponse.Data)
 	}
-	restoreResponse, err := executeUseCase(t, kernel, "workspace_restore_v1", usecases.SurfaceAPI, tokenActor, 0,
+	restoreResponse, err := executeUseCase(t, kernel, "workspace_restore", usecases.SurfaceAPI, tokenActor, 0,
 		map[string]any{"workspaceId": middle.String(), "confirm": true})
 	if err != nil {
 		t.Fatal(err)
@@ -317,7 +317,7 @@ func TestManagedWorkspaceGrantsLimitsAndPresetsThroughKernel(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	overview, err := executeUseCase(t, kernel, "managed_workspaces_overview_get_v1", usecases.SurfacePrivateUI, actor, bootstrap.WorkspaceID, struct{}{})
+	overview, err := executeUseCase(t, kernel, "managed_workspaces_overview_get", usecases.SurfacePrivateUI, actor, bootstrap.WorkspaceID, struct{}{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -326,7 +326,7 @@ func TestManagedWorkspaceGrantsLimitsAndPresetsThroughKernel(t *testing.T) {
 		t.Fatalf("overview = %#v", overview.Data)
 	}
 
-	grantsResponse, err := executeUseCase(t, kernel, "managed_grants_get_v1", usecases.SurfacePrivateUI, actor, bootstrap.WorkspaceID,
+	grantsResponse, err := executeUseCase(t, kernel, "managed_grants_get", usecases.SurfacePrivateUI, actor, bootstrap.WorkspaceID,
 		map[string]any{"targetId": child.String()})
 	if err != nil {
 		t.Fatal(err)
@@ -343,7 +343,7 @@ func TestManagedWorkspaceGrantsLimitsAndPresetsThroughKernel(t *testing.T) {
 		Features:    identity.ManagementRight{Exercise: true, Delegate: true},
 		Connections: identity.ManagementRight{Exercise: true, Delegate: true},
 	}
-	previewResponse, err := executeUseCase(t, kernel, "managed_grants_preview_v1", usecases.SurfacePrivateUI, actor, bootstrap.WorkspaceID,
+	previewResponse, err := executeUseCase(t, kernel, "managed_grants_preview", usecases.SurfacePrivateUI, actor, bootstrap.WorkspaceID,
 		map[string]any{"targetId": child.String(), "revision": grants.Revision, "grants": proposed})
 	if err != nil {
 		t.Fatal(err)
@@ -352,7 +352,7 @@ func TestManagedWorkspaceGrantsLimitsAndPresetsThroughKernel(t *testing.T) {
 	if !ok || preview.ReviewToken == "" {
 		t.Fatalf("grant preview = %#v", previewResponse.Data)
 	}
-	applyResponse, err := executeUseCase(t, kernel, "managed_grants_apply_v1", usecases.SurfacePrivateUI, actor, bootstrap.WorkspaceID,
+	applyResponse, err := executeUseCase(t, kernel, "managed_grants_apply", usecases.SurfacePrivateUI, actor, bootstrap.WorkspaceID,
 		map[string]any{"targetId": child.String(), "revision": grants.Revision, "grants": proposed, "reviewToken": preview.ReviewToken})
 	if err != nil {
 		t.Fatal(err)
@@ -360,19 +360,19 @@ func TestManagedWorkspaceGrantsLimitsAndPresetsThroughKernel(t *testing.T) {
 	if applyResponse.Reference == nil || applyResponse.Reference.ID != child.String() {
 		t.Fatalf("grant apply reference = %+v", applyResponse.Reference)
 	}
-	if _, err := executeUseCase(t, kernel, "managed_grants_apply_v1", usecases.SurfacePrivateUI, actor, bootstrap.WorkspaceID,
+	if _, err := executeUseCase(t, kernel, "managed_grants_apply", usecases.SurfacePrivateUI, actor, bootstrap.WorkspaceID,
 		map[string]any{"targetId": child.String(), "revision": grants.Revision, "grants": proposed, "reviewToken": "bogus"}); err == nil {
 		t.Fatal("grant apply accepted a mismatched review token")
 	}
 
-	limitsResponse, err := executeUseCase(t, kernel, "managed_limits_get_v1", usecases.SurfacePrivateUI, actor, bootstrap.WorkspaceID,
+	limitsResponse, err := executeUseCase(t, kernel, "managed_limits_get", usecases.SurfacePrivateUI, actor, bootstrap.WorkspaceID,
 		map[string]any{"targetId": child.String()})
 	if err != nil {
 		t.Fatal(err)
 	}
 	limits := limitsResponse.Data.(managedLimitsUIView)
 	limitsInput := map[string]any{"targetId": child.String(), "expectedRevision": limits.Revision, "descendants": 4, "memberships": 8}
-	limitsPreview, err := executeUseCase(t, kernel, "managed_limits_preview_v1", usecases.SurfacePrivateUI, actor, bootstrap.WorkspaceID, limitsInput)
+	limitsPreview, err := executeUseCase(t, kernel, "managed_limits_preview", usecases.SurfacePrivateUI, actor, bootstrap.WorkspaceID, limitsInput)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -384,7 +384,7 @@ func TestManagedWorkspaceGrantsLimitsAndPresetsThroughKernel(t *testing.T) {
 		"targetId": child.String(), "expectedRevision": limits.Revision,
 		"descendants": 4, "memberships": 8, "reviewToken": limitsPreviewView.ReviewToken,
 	}
-	limitsApply, err := executeUseCase(t, kernel, "managed_limits_apply_v1", usecases.SurfacePrivateUI, actor, bootstrap.WorkspaceID, limitsApplyInput)
+	limitsApply, err := executeUseCase(t, kernel, "managed_limits_apply", usecases.SurfacePrivateUI, actor, bootstrap.WorkspaceID, limitsApplyInput)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -395,11 +395,11 @@ func TestManagedWorkspaceGrantsLimitsAndPresetsThroughKernel(t *testing.T) {
 		"targetId": child.String(), "expectedRevision": limits.Revision,
 		"descendants": 5, "memberships": 8, "reviewToken": limitsPreviewView.ReviewToken,
 	}
-	if _, err := executeUseCase(t, kernel, "managed_limits_apply_v1", usecases.SurfacePrivateUI, actor, bootstrap.WorkspaceID, tampered); !errors.Is(err, identity.ErrManagedLimitsStale) {
+	if _, err := executeUseCase(t, kernel, "managed_limits_apply", usecases.SurfacePrivateUI, actor, bootstrap.WorkspaceID, tampered); !errors.Is(err, identity.ErrManagedLimitsStale) {
 		t.Fatalf("tampered limits apply error = %v, want stale", err)
 	}
 
-	presetResponse, err := executeUseCase(t, kernel, "management_preset_create_v1", usecases.SurfaceAPI, actor, bootstrap.WorkspaceID,
+	presetResponse, err := executeUseCase(t, kernel, "management_preset_create", usecases.SurfaceAPI, actor, bootstrap.WorkspaceID,
 		map[string]any{"name": "Narrow", "controls": map[string]any{"descendants": map[string]any{"action": "set", "value": 2}}})
 	if err != nil {
 		t.Fatal(err)
@@ -407,7 +407,7 @@ func TestManagedWorkspaceGrantsLimitsAndPresetsThroughKernel(t *testing.T) {
 	if presetResponse.Reference == nil || presetResponse.Reference.Type != "management_preset" {
 		t.Fatalf("preset reference = %+v", presetResponse.Reference)
 	}
-	presetPreview, err := executeUseCase(t, kernel, "management_preset_preview_v1", usecases.SurfaceAPI, actor, bootstrap.WorkspaceID,
+	presetPreview, err := executeUseCase(t, kernel, "management_preset_preview", usecases.SurfaceAPI, actor, bootstrap.WorkspaceID,
 		map[string]any{"targetId": child.String(), "controls": map[string]any{"descendants": map[string]any{"action": "set", "value": 3}}})
 	if err != nil {
 		t.Fatal(err)
@@ -416,7 +416,7 @@ func TestManagedWorkspaceGrantsLimitsAndPresetsThroughKernel(t *testing.T) {
 	if presetPreviewView.ReviewToken == "" {
 		t.Fatal("preset preview returned no review token")
 	}
-	presetApply, err := executeUseCase(t, kernel, "management_preset_apply_v1", usecases.SurfaceAPI, actor, bootstrap.WorkspaceID,
+	presetApply, err := executeUseCase(t, kernel, "management_preset_apply", usecases.SurfaceAPI, actor, bootstrap.WorkspaceID,
 		map[string]any{"targetId": child.String(), "controls": map[string]any{"descendants": map[string]any{"action": "set", "value": 3}}, "reviewToken": presetPreviewView.ReviewToken})
 	if err != nil {
 		t.Fatal(err)
@@ -436,7 +436,7 @@ func TestManagedConnectionViewRedactsCredentials(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	response, err := executeUseCase(t, kernel, "managed_connections_get_v1", usecases.SurfaceAPI, actor, bootstrap.WorkspaceID,
+	response, err := executeUseCase(t, kernel, "managed_connections_get", usecases.SurfaceAPI, actor, bootstrap.WorkspaceID,
 		map[string]any{"targetId": child.String()})
 	if err != nil {
 		t.Fatal(err)
@@ -466,7 +466,7 @@ func TestManagedLimitsOmittedCeilingsPreservedThroughKernel(t *testing.T) {
 	}
 	getLimits := func() managedLimitsUIView {
 		t.Helper()
-		response, err := executeUseCase(t, kernel, "managed_limits_get_v1", usecases.SurfacePrivateUI, actor, bootstrap.WorkspaceID,
+		response, err := executeUseCase(t, kernel, "managed_limits_get", usecases.SurfacePrivateUI, actor, bootstrap.WorkspaceID,
 			map[string]any{"targetId": child.String()})
 		if err != nil {
 			t.Fatal(err)
@@ -482,7 +482,7 @@ func TestManagedLimitsOmittedCeilingsPreservedThroughKernel(t *testing.T) {
 	}
 	update := func(input map[string]any) {
 		t.Helper()
-		if _, err := executeUseCase(t, kernel, "managed_limits_update_v1", usecases.SurfaceAPI, actor, bootstrap.WorkspaceID, input); err != nil {
+		if _, err := executeUseCase(t, kernel, "managed_limits_update", usecases.SurfaceAPI, actor, bootstrap.WorkspaceID, input); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -502,7 +502,7 @@ func TestManagedLimitsOmittedCeilingsPreservedThroughKernel(t *testing.T) {
 	}
 	// Preview/apply bind the preserved ceilings into the review token.
 	revision := getLimits().Revision
-	previewResponse, err := executeUseCase(t, kernel, "managed_limits_preview_v1", usecases.SurfacePrivateUI, actor, bootstrap.WorkspaceID,
+	previewResponse, err := executeUseCase(t, kernel, "managed_limits_preview", usecases.SurfacePrivateUI, actor, bootstrap.WorkspaceID,
 		map[string]any{"targetId": child.String(), "expectedRevision": revision, "descendants": 0, "memberships": 2})
 	if err != nil {
 		t.Fatal(err)
@@ -511,7 +511,7 @@ func TestManagedLimitsOmittedCeilingsPreservedThroughKernel(t *testing.T) {
 	if !ok || preview.Limits.Clients != nil || preview.Limits.RetainedBytes == nil || *preview.Limits.RetainedBytes != 10 {
 		t.Fatalf("preview = %#v", previewResponse.Data)
 	}
-	if _, err := executeUseCase(t, kernel, "managed_limits_apply_v1", usecases.SurfacePrivateUI, actor, bootstrap.WorkspaceID,
+	if _, err := executeUseCase(t, kernel, "managed_limits_apply", usecases.SurfacePrivateUI, actor, bootstrap.WorkspaceID,
 		map[string]any{"targetId": child.String(), "expectedRevision": revision, "descendants": 0, "memberships": 2, "reviewToken": preview.ReviewToken}); err != nil {
 		t.Fatal(err)
 	}

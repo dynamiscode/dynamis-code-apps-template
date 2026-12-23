@@ -444,7 +444,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 		return nil, errors.New("catalog use cases require the catalog service")
 	}
 	list, err := usecases.Define(catalogUseCaseMeta(
-		"catalog_list_v1", "List catalog entries",
+		"catalog_list", "List catalog entries",
 		"List workspace catalog entries and visible price options, excluding archived entries unless includeArchived is true.",
 		"", "", usecases.RiskRead, usecases.OrdinaryAction(),
 		"catalog_entries:read",
@@ -477,7 +477,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 		return nil, err
 	}
 	create, err := usecases.Define(catalogUseCaseMeta(
-		"catalog_create_v1", "Create catalog entry",
+		"catalog_create", "Create catalog entry",
 		"Create one workspace catalog entry with at least one price option.",
 		"catalog_entry.create", "Archive the created entry to hide it, or delete it when no booking uses it.",
 		usecases.RiskWrite, usecases.OrdinaryAction(),
@@ -525,7 +525,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 		return nil, err
 	}
 	update, err := usecases.Define(catalogUseCaseMeta(
-		"catalog_update_v1", "Update catalog entry",
+		"catalog_update", "Update catalog entry",
 		"Update one catalog entry's name and duration when its current revision matches.",
 		"catalog_entry.update", "Edit the entry again with its current revision to restore the prior values.",
 		usecases.RiskWrite, usecases.OrdinaryAction(),
@@ -580,7 +580,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 		return nil, err
 	}
 	archive, err := usecases.Define(catalogUseCaseMeta(
-		"catalog_archive_v1", "Archive catalog entry",
+		"catalog_archive", "Archive catalog entry",
 		"Archive one catalog entry so it is hidden from active catalog lists and booking choices.",
 		"catalog_entry.archive", "Restore the entry with the unarchive action.",
 		usecases.RiskWrite, usecases.OrdinaryAction(),
@@ -624,7 +624,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 		return nil, err
 	}
 	unarchive, err := usecases.Define(catalogUseCaseMeta(
-		"catalog_unarchive_v1", "Restore catalog entry",
+		"catalog_unarchive", "Restore catalog entry",
 		"Restore one archived catalog entry to active catalog lists and booking choices.",
 		"catalog_entry.restore", "Archive the entry again to reverse the change.",
 		usecases.RiskWrite, usecases.OrdinaryAction(),
@@ -668,7 +668,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 		return nil, err
 	}
 	deleteEntry, err := usecases.Define(catalogUseCaseMeta(
-		"catalog_delete_v1", "Permanently delete catalog entry",
+		"catalog_delete", "Permanently delete catalog entry",
 		"Permanently delete one unused catalog entry. Entries referenced by bookings cannot be deleted; archive them instead.",
 		"catalog_entry.delete", "Restoration requires an operator-encrypted backup; no in-app undo.",
 		usecases.RiskWrite, usecases.HighRiskAction(usecases.ActionCategoryDestructive),
@@ -713,7 +713,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 	}
 	deleteEntry.ExceptionCandidate = true
 	priceAdd, err := usecases.Define(catalogUseCaseMeta(
-		"catalog_price_add_v1", "Add catalog price",
+		"catalog_price_add", "Add catalog price",
 		"Add one price option to an active workspace catalog entry.",
 		"catalog_price.create", "Delete the new price option if it is no longer needed.",
 		usecases.RiskWrite, usecases.OrdinaryAction(),
@@ -781,7 +781,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 		return nil, err
 	}
 	priceUpdate, err := usecases.Define(catalogUseCaseMeta(
-		"catalog_price_update_v1", "Update catalog price",
+		"catalog_price_update", "Update catalog price",
 		"Update one catalog price option when its current revision matches.",
 		"catalog_price.update", "Edit the price again with its current revision to restore the prior values.",
 		usecases.RiskWrite, usecases.OrdinaryAction(),
@@ -849,7 +849,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 		return nil, err
 	}
 	priceDelete, err := usecases.Define(catalogUseCaseMeta(
-		"catalog_price_delete_v1", "Delete catalog price",
+		"catalog_price_delete", "Delete catalog price",
 		"Delete one price option from a catalog entry while leaving at least one price.",
 		"catalog_price.delete", "A deleted price option cannot be restored in-app; add it again if needed.",
 		usecases.RiskWrite, usecases.OrdinaryAction(),

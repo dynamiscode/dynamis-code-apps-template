@@ -193,7 +193,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 	}
 	get, err := usecases.Define(
 		workspaceEmailMeta(
-			"workspace_email_get_v1", "Read workspace email settings",
+			"workspace_email_get", "Read workspace email settings",
 			"Read the workspace invitation sender configuration with secrets masked as configured flags.",
 			"", "", usecases.RiskRead, usecases.OrdinaryAction(), "workspace_email:read",
 		),
@@ -220,7 +220,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 	}
 	update, err := usecases.Define(
 		workspaceEmailMeta(
-			"workspace_email_update_v1", "Update workspace email settings",
+			"workspace_email_update", "Update workspace email settings",
 			"Validate provider credentials, then save the workspace invitation sender settings. Passwords and API tokens are write-only and never returned.",
 			"workspace_email.update",
 			"Save the previous provider settings again, re-entering the stored password or API token if required.",
@@ -306,7 +306,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 	}
 	operationalApproval, err := usecases.Define(
 		workspaceEmailMeta(
-			"workspace_email_operational_approval_update_v1", "Update operational email lawful-basis approval",
+			"workspace_email_operational_approval_update", "Update operational email lawful-basis approval",
 			"Record or withdraw the owner/admin-approved lawful basis and policy version covering booking reminders, group reservation reminders and staff-reviewed operational client messages.",
 			"workspace_email.operational_approval.update",
 			"Approve the operational lawful basis again to resume operational email; withdrawal suppresses new and pending operational dispatch.",

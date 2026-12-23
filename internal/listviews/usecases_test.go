@@ -63,12 +63,12 @@ func TestListViewUseCasesCRUDColumnsDefaultAndApply(t *testing.T) {
 			t.Fatalf("write use case %q has no proposal", descriptor.ID)
 		}
 	}
-	createDescriptor, _ := registry.Get("list_view_create_v1")
+	createDescriptor, _ := registry.Get("list_view_create")
 	if createDescriptor.Risk != usecases.RiskWrite || createDescriptor.Permissions[0] != identity.WorkspaceUpdate {
 		t.Fatalf("create descriptor = %#v", createDescriptor)
 	}
 
-	created, err := listViewExecute(t, kernel, owner, workspace, "list_view_create_v1", map[string]any{
+	created, err := listViewExecute(t, kernel, owner, workspace, "list_view_create", map[string]any{
 		"listKey": ListMembers, "name": "Big deals", "query": "role=admin&q=ignored&sort=email",
 	})
 	if err != nil {
@@ -87,7 +87,7 @@ func TestListViewUseCasesCRUDColumnsDefaultAndApply(t *testing.T) {
 		t.Fatal("create reference id is empty")
 	}
 
-	listed, err := listViewExecute(t, kernel, owner, workspace, "list_views_list_v1", map[string]any{"listKey": ListMembers})
+	listed, err := listViewExecute(t, kernel, owner, workspace, "list_views_list", map[string]any{"listKey": ListMembers})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,7 +99,7 @@ func TestListViewUseCasesCRUDColumnsDefaultAndApply(t *testing.T) {
 		t.Fatalf("listed views = %+v", list)
 	}
 
-	applied, err := listViewExecute(t, kernel, owner, workspace, "list_view_apply_v1", map[string]any{"listKey": ListMembers, "viewId": viewID})
+	applied, err := listViewExecute(t, kernel, owner, workspace, "list_view_apply", map[string]any{"listKey": ListMembers, "viewId": viewID})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -109,7 +109,7 @@ func TestListViewUseCasesCRUDColumnsDefaultAndApply(t *testing.T) {
 		t.Fatalf("applied state = %+v err=%v", state, err)
 	}
 
-	updated, err := listViewExecute(t, kernel, owner, workspace, "list_view_update_v1", map[string]any{
+	updated, err := listViewExecute(t, kernel, owner, workspace, "list_view_update", map[string]any{
 		"listKey": ListMembers, "viewId": viewID, "name": "Renamed", "query": "role=viewer&page=2",
 	})
 	if err != nil {
@@ -120,7 +120,7 @@ func TestListViewUseCasesCRUDColumnsDefaultAndApply(t *testing.T) {
 		t.Fatalf("updated list = %+v err=%v", list, err)
 	}
 
-	columns, err := listViewExecute(t, kernel, owner, workspace, "list_view_columns_set_v1", map[string]any{
+	columns, err := listViewExecute(t, kernel, owner, workspace, "list_view_columns_set", map[string]any{
 		"listKey": ListMembers, "visible": map[string]bool{"email": false}, "order": []string{"role", "email", "id", "created_at"},
 	})
 	if err != nil {
@@ -131,13 +131,13 @@ func TestListViewUseCasesCRUDColumnsDefaultAndApply(t *testing.T) {
 	if err := json.Unmarshal(raw, &columnView); err != nil || columnView.Visible["email"] || !columnView.Visible["role"] || len(columnView.Order) != 4 || columnView.Order[0] != "role" {
 		t.Fatalf("column view = %+v err=%v", columnView, err)
 	}
-	if _, err := listViewExecute(t, kernel, owner, workspace, "list_view_columns_set_v1", map[string]any{
+	if _, err := listViewExecute(t, kernel, owner, workspace, "list_view_columns_set", map[string]any{
 		"listKey": ListMembers, "visible": map[string]bool{"unknown": true},
 	}); !errors.Is(err, usecases.ErrInvalidInput) {
 		t.Fatalf("unknown column error = %v", err)
 	}
 
-	defaulted, err := listViewExecute(t, kernel, owner, workspace, "list_view_default_set_v1", map[string]any{"listKey": ListMembers, "viewId": viewID})
+	defaulted, err := listViewExecute(t, kernel, owner, workspace, "list_view_default_set", map[string]any{"listKey": ListMembers, "viewId": viewID})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -145,7 +145,7 @@ func TestListViewUseCasesCRUDColumnsDefaultAndApply(t *testing.T) {
 	if err := json.Unmarshal(raw, &list); err != nil || list.DefaultViewID != viewID {
 		t.Fatalf("default list = %+v err=%v", list, err)
 	}
-	cleared, err := listViewExecute(t, kernel, owner, workspace, "list_view_default_set_v1", map[string]any{"listKey": ListMembers})
+	cleared, err := listViewExecute(t, kernel, owner, workspace, "list_view_default_set", map[string]any{"listKey": ListMembers})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -155,7 +155,7 @@ func TestListViewUseCasesCRUDColumnsDefaultAndApply(t *testing.T) {
 	}
 
 	proposal, err := kernel.Propose(ctx, usecases.Request{
-		UseCase: "list_view_default_set_v1", Surface: usecases.SurfacePrivateUI,
+		UseCase: "list_view_default_set", Surface: usecases.SurfacePrivateUI,
 		PrincipalKind: usecases.PrincipalUser, Actor: owner, WorkspaceID: workspace,
 		Input: json.RawMessage(`{"listKey":"members","viewId":` + jsonNumber(viewID) + `}`),
 	})
@@ -169,14 +169,14 @@ func TestListViewUseCasesCRUDColumnsDefaultAndApply(t *testing.T) {
 		}
 	}
 
-	deleted, err := listViewExecute(t, kernel, owner, workspace, "list_view_delete_v1", map[string]any{"listKey": ListMembers, "viewId": viewID})
+	deleted, err := listViewExecute(t, kernel, owner, workspace, "list_view_delete", map[string]any{"listKey": ListMembers, "viewId": viewID})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if deleted.Reference == nil || deleted.Reference.Type != "list_view" {
 		t.Fatalf("delete reference = %#v", deleted.Reference)
 	}
-	final, err := listViewExecute(t, kernel, owner, workspace, "list_views_list_v1", map[string]any{"listKey": ListMembers})
+	final, err := listViewExecute(t, kernel, owner, workspace, "list_views_list", map[string]any{"listKey": ListMembers})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -193,7 +193,7 @@ func TestListViewUseCasesCRUDColumnsDefaultAndApply(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := listViewExecute(t, kernel, readOnlyPrincipal, workspace, "list_view_create_v1", map[string]any{
+	if _, err := listViewExecute(t, kernel, readOnlyPrincipal, workspace, "list_view_create", map[string]any{
 		"listKey": ListMembers, "name": "Denied",
 	}); !errors.Is(err, usecases.ErrForbidden) {
 		t.Fatalf("read-only create error = %v", err)

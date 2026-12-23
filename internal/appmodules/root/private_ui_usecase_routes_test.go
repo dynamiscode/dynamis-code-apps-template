@@ -179,7 +179,7 @@ func TestPrivateUIScopeAuthorizationHandlesZeroPermissionSelfAndToken(t *testing
 	registry := usecases.NewRegistry()
 	privateUI := []usecases.Surface{usecases.SurfacePrivateUI}
 	self, err := usecases.Define(usecases.Meta{
-		ID: "private_ui_self_probe_v1", Title: "Self probe", Description: "Exercise zero-permission self scope on the private UI surface.",
+		ID: "private_ui_self_probe", Version: "v1", Title: "Self probe", Description: "Exercise zero-permission self scope on the private UI surface.",
 		Permissions: nil, PrincipalKinds: usecases.UserPrincipalKinds(),
 		Risk: usecases.RiskRead, Classification: usecases.OrdinaryAction(), Scope: usecases.ScopeSelf,
 		SupportedSurfaces: privateUI, DefaultSurfaces: privateUI,
@@ -193,7 +193,7 @@ func TestPrivateUIScopeAuthorizationHandlesZeroPermissionSelfAndToken(t *testing
 		t.Fatal(err)
 	}
 	tokenProbe, err := usecases.Define(usecases.Meta{
-		ID: "private_ui_token_probe_v1", Title: "Token probe", Description: "Exercise verified capability-token scope on the private UI surface.",
+		ID: "private_ui_token_probe", Version: "v1", Title: "Token probe", Description: "Exercise verified capability-token scope on the private UI surface.",
 		Permissions: nil, PrincipalKinds: []usecases.PrincipalKind{usecases.PrincipalCapabilityToken},
 		Risk: usecases.RiskRead, Classification: usecases.OrdinaryAction(), Scope: usecases.ScopeToken,
 		TokenKind: "invitation_link", SupportedSurfaces: privateUI, DefaultSurfaces: privateUI,
@@ -209,7 +209,7 @@ func TestPrivateUIScopeAuthorizationHandlesZeroPermissionSelfAndToken(t *testing
 		t.Fatal(err)
 	}
 	rawProbe, err := usecases.Define(usecases.Meta{
-		ID: "private_ui_raw_probe_v1", Title: "Raw probe", Description: "Exercise raw response shape and headers on the private UI surface.",
+		ID: "private_ui_raw_probe", Version: "v1", Title: "Raw probe", Description: "Exercise raw response shape and headers on the private UI surface.",
 		Permissions: []identity.Permission{identity.WorkspaceRead}, PrincipalKinds: usecases.UserPrincipalKinds(),
 		Risk: usecases.RiskRead, Classification: usecases.OrdinaryAction(), Scope: usecases.ScopeWorkspace,
 		SupportedSurfaces: privateUI, DefaultSurfaces: privateUI,
@@ -224,7 +224,7 @@ func TestPrivateUIScopeAuthorizationHandlesZeroPermissionSelfAndToken(t *testing
 		t.Fatal(err)
 	}
 	emptyProbe, err := usecases.Define(usecases.Meta{
-		ID: "private_ui_empty_probe_v1", Title: "Empty probe", Description: "Exercise 204 empty-body behavior on the private UI surface.",
+		ID: "private_ui_empty_probe", Version: "v1", Title: "Empty probe", Description: "Exercise 204 empty-body behavior on the private UI surface.",
 		Permissions: []identity.Permission{identity.WorkspaceRead}, PrincipalKinds: usecases.UserPrincipalKinds(),
 		Risk: usecases.RiskRead, Classification: usecases.OrdinaryAction(), Scope: usecases.ScopeWorkspace,
 		SupportedSurfaces: privateUI, DefaultSurfaces: privateUI,
@@ -239,7 +239,7 @@ func TestPrivateUIScopeAuthorizationHandlesZeroPermissionSelfAndToken(t *testing
 		t.Fatal(err)
 	}
 	problemProbe, err := usecases.Define(usecases.Meta{
-		ID: "private_ui_problem_probe_v1", Title: "Problem probe", Description: "Exercise problem-details error framing on the private UI surface.",
+		ID: "private_ui_problem_probe", Version: "v1", Title: "Problem probe", Description: "Exercise problem-details error framing on the private UI surface.",
 		Permissions: []identity.Permission{identity.WorkspaceRead}, PrincipalKinds: usecases.UserPrincipalKinds(),
 		Risk: usecases.RiskRead, Classification: usecases.OrdinaryAction(), Scope: usecases.ScopeWorkspace,
 		SupportedSurfaces: privateUI, DefaultSurfaces: privateUI,
@@ -399,13 +399,13 @@ func TestPrivateUIRouteAttachesSessionForAssistantUseCases(t *testing.T) {
 	}
 	var contextUseCase *usecases.Descriptor
 	for _, descriptor := range assistantUseCases {
-		if descriptor.ID == "assistant_context_get_v1" {
+		if descriptor.ID == "assistant_context_get" {
 			contextUseCase = descriptor
 			break
 		}
 	}
 	if contextUseCase == nil {
-		t.Fatal("assistant_context_get_v1 descriptor is missing")
+		t.Fatal("assistant_context_get descriptor is missing")
 	}
 	usecases.WithRoute(usecases.RouteBinding{
 		Surface: usecases.SurfacePrivateUI, Method: http.MethodGet,
@@ -879,7 +879,7 @@ func TestCatalogMissingStartupDescriptorsCannotFallThrough(t *testing.T) {
 }
 
 func TestCatalogPageAndIndependentArchiveExposure(t *testing.T) {
-	for _, disabled := range []string{"", "catalog_archive_v1", "catalog_unarchive_v1"} {
+	for _, disabled := range []string{"", "catalog_archive", "catalog_unarchive"} {
 		t.Run(disabled, func(t *testing.T) {
 			if disabled != "" {
 				t.Setenv("USECASE_EXPOSURE_JSON", fmt.Sprintf(`{"disabledUseCases":[%q]}`, disabled))
@@ -904,7 +904,7 @@ func TestCatalogPageAndIndependentArchiveExposure(t *testing.T) {
 			if page.Code != http.StatusOK || json.Unmarshal(page.Body.Bytes(), &context) != nil || len(context.Currencies) == 0 {
 				t.Fatalf("catalog context = %d %s", page.Code, page.Body.String())
 			}
-			if context.CanArchive != (disabled != "catalog_archive_v1") || context.CanRestore != (disabled != "catalog_unarchive_v1") {
+			if context.CanArchive != (disabled != "catalog_archive") || context.CanRestore != (disabled != "catalog_unarchive") {
 				t.Fatalf("archive facts = %+v", context)
 			}
 			created := request(http.MethodPost, base, fmt.Sprintf(`{"name":"Visit","price":{"currency":%q}}`, context.Currencies[0].Code))
@@ -926,7 +926,7 @@ func TestCatalogPageAndIndependentArchiveExposure(t *testing.T) {
 				}
 			}
 			archive := request(http.MethodPost, path+"/archive", `{"archived":true}`)
-			if disabled == "catalog_archive_v1" {
+			if disabled == "catalog_archive" {
 				if archive.Code != http.StatusNotFound {
 					t.Fatalf("disabled archive = %d %s", archive.Code, archive.Body.String())
 				}
@@ -937,7 +937,7 @@ func TestCatalogPageAndIndependentArchiveExposure(t *testing.T) {
 				t.Fatalf("archive = %d %s", archive.Code, archive.Body.String())
 			}
 			restore := request(http.MethodPost, path+"/unarchive", `{}`)
-			if disabled == "catalog_unarchive_v1" {
+			if disabled == "catalog_unarchive" {
 				if restore.Code != http.StatusNotFound {
 					t.Fatalf("disabled restore = %d %s", restore.Code, restore.Body.String())
 				}
@@ -962,8 +962,8 @@ func TestCatalogPageConcealsDisabledData(t *testing.T) {
 		wantEntries  int
 		wantCurrency bool
 	}{
-		{"catalog_list_v1", false, true, 0, true},
-		{"currency_settings_get_v1", true, false, 1, false},
+		{"catalog_list", false, true, 0, true},
+		{"currency_settings_get", true, false, 1, false},
 	} {
 		t.Run(tc.disabled, func(t *testing.T) {
 			t.Setenv("USECASE_EXPOSURE_JSON", fmt.Sprintf(`{"disabledUseCases":[%q]}`, tc.disabled))
@@ -1062,10 +1062,10 @@ func TestSchedulingPageIndependentActionExposure(t *testing.T) {
 		suffix   string
 		body     string
 	}{
-		{"scheduling_hours_set_v1", "canUpdateHours", "canUpdateTimeZone", "/{resource}/working-hours", `{"hours":[]}`},
-		{"scheduling_timezone_set_v1", "canUpdateTimeZone", "canUpdateHours", "/time-zone", `{"timeZone":"UTC"}`},
-		{"scheduling_booking_move_v1", "canMoveBooking", "canSetBookingStatus", "/{resource}/bookings/missing/move", `{"start":"2026-07-13T10:00"}`},
-		{"scheduling_booking_status_set_v1", "canSetBookingStatus", "canMoveBooking", "/{resource}/bookings/missing/status", `{"status":"cancelled"}`},
+		{"scheduling_hours_set", "canUpdateHours", "canUpdateTimeZone", "/{resource}/working-hours", `{"hours":[]}`},
+		{"scheduling_timezone_set", "canUpdateTimeZone", "canUpdateHours", "/time-zone", `{"timeZone":"UTC"}`},
+		{"scheduling_booking_move", "canMoveBooking", "canSetBookingStatus", "/{resource}/bookings/missing/move", `{"start":"2026-07-13T10:00"}`},
+		{"scheduling_booking_status_set", "canSetBookingStatus", "canMoveBooking", "/{resource}/bookings/missing/status", `{"status":"cancelled"}`},
 	} {
 		t.Run(tc.disabled, func(t *testing.T) {
 			t.Setenv("USECASE_EXPOSURE_JSON", fmt.Sprintf(`{"disabledUseCases":[%q]}`, tc.disabled))
@@ -1107,7 +1107,7 @@ func TestRestrictedCatalogOwnerRecoveryRespectsExposure(t *testing.T) {
 	for _, disabled := range []bool{false, true} {
 		t.Run(fmt.Sprintf("disabled=%t", disabled), func(t *testing.T) {
 			if disabled {
-				t.Setenv("USECASE_EXPOSURE_JSON", `{"disabledUseCases":["catalog_delete_v1"]}`)
+				t.Setenv("USECASE_EXPOSURE_JSON", `{"disabledUseCases":["catalog_delete"]}`)
 			}
 			f := newClientAuthorizationFixture(t, identity.Owner, false)
 			ctx := context.Background()

@@ -341,7 +341,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 	}
 	both := []usecases.Surface{usecases.SurfaceAPI, usecases.SurfacePrivateUI, usecases.SurfaceAssistant}
 	next, err := usecases.Define(bookingUseCaseMeta(
-		"scheduling_next_booking_get_v1", "Read next booking",
+		"scheduling_next_booking_get", "Read next booking",
 		"Read the earliest upcoming booked scheduling appointment with visible resource and engagement labels.",
 		"", "", usecases.RiskRead, []usecases.Surface{usecases.SurfacePrivateUI, usecases.SurfaceAssistant},
 		"bookings:read", "scheduling_resources:read",
@@ -373,7 +373,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 		return nil, err
 	}
 	list, err := usecases.Define(bookingUseCaseMeta(
-		"scheduling_bookings_list_v1", "List scheduling bookings",
+		"scheduling_bookings_list", "List scheduling bookings",
 		"List one resource's schedule in the workspace time zone, including visible engagement links.",
 		"", "", usecases.RiskRead, both,
 		"bookings:read", "scheduling_resources:read",
@@ -405,7 +405,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 		return nil, err
 	}
 	create, err := usecases.Define(bookingUseCaseMeta(
-		"scheduling_booking_create_v1", "Create scheduling booking",
+		"scheduling_booking_create", "Create scheduling booking",
 		"Book one catalog entry on a scheduling resource within working hours, optionally linked to an engagement.",
 		"scheduling_booking.create", "Change the booking status to cancelled or move it to another available time.",
 		usecases.RiskWrite, both,
@@ -472,7 +472,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 		return nil, err
 	}
 	history, err := usecases.Define(bookingUseCaseMeta(
-		"scheduling_booking_history_get_v1", "Read booking move history",
+		"scheduling_booking_history_get", "Read booking move history",
 		"Read the move history for one scheduling booking, newest moves in recorded order.",
 		"", "", usecases.RiskRead, both,
 		"bookings:read", "scheduling_resources:read",
@@ -515,7 +515,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 		return nil, err
 	}
 	move, err := usecases.Define(bookingUseCaseMeta(
-		"scheduling_booking_move_v1", "Move scheduling booking",
+		"scheduling_booking_move", "Move scheduling booking",
 		"Move one active booking to a new start time within working hours and free of overlaps.",
 		"scheduling_booking.move", "Move the booking back to its previous start time.",
 		usecases.RiskWrite, both,
@@ -569,7 +569,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 		return nil, err
 	}
 	status, err := usecases.Define(bookingUseCaseMeta(
-		"scheduling_booking_status_set_v1", "Set scheduling booking status",
+		"scheduling_booking_status_set", "Set scheduling booking status",
 		"Change a booked appointment to done, cancelled, or no-show. Terminal outcomes cannot change again.",
 		"scheduling_booking.status", "A terminal booking outcome cannot be reversed in-app.",
 		usecases.RiskWrite, both,
@@ -632,7 +632,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 		return nil, err
 	}
 	engagementSet, err := usecases.Define(bookingUseCaseMeta(
-		"scheduling_booking_engagement_set_v1", "Link booking engagement",
+		"scheduling_booking_engagement_set", "Link booking engagement",
 		"Link one scheduling booking to an authorized engagement, or clear the link with a null or empty engagementId.",
 		"scheduling_booking.engagement", "Set a different engagement or clear the link with a null engagementId.",
 		usecases.RiskWrite, both,

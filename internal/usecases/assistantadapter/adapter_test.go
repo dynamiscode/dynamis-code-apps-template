@@ -39,7 +39,7 @@ func TestAssistantAdapterExposesSafeDomainToolsOnceAndSkipsUnsupportedWrites(t *
 		}
 	}
 	unsupported, err := usecases.Define[struct{}, string](usecases.Meta{
-		ID: "records_bulk_update_v1", Title: "Update records in bulk", Description: "Unsupported batch write.",
+		ID: "records_bulk_update", Version: "v1", Title: "Update records in bulk", Description: "Unsupported batch write.",
 		Permissions: []identity.Permission{"clients:update"}, PrincipalKinds: []usecases.PrincipalKind{usecases.PrincipalAssistantDelegation},
 		Risk: usecases.RiskWrite, Classification: usecases.OrdinaryAction(),
 		SupportedSurfaces: []usecases.Surface{usecases.SurfaceAssistant},
@@ -77,28 +77,28 @@ func TestAssistantAdapterExposesSafeDomainToolsOnceAndSkipsUnsupportedWrites(t *
 		byName[tool.Name] = tool
 	}
 	for _, id := range []string{
-		"catalog_list_v1", "catalog_create_v1", "catalog_delete_v1",
-		"scheduling_resources_list_v1", "scheduling_resource_create_v1",
-		"webhooks_list_v1", "webhook_delete_v1", "webhook_deliveries_list_v1",
+		"catalog_list", "catalog_create", "catalog_delete",
+		"scheduling_resources_list", "scheduling_resource_create",
+		"webhooks_list", "webhook_delete", "webhook_deliveries_list",
 	} {
 		if !seen[id] {
 			t.Fatalf("missing assistant tool %q", id)
 		}
 	}
-	for _, id := range []string{"webhook_create_v1", "webhook_secret_rotate_v1", "records_bulk_update_v1"} {
+	for _, id := range []string{"webhook_create", "webhook_secret_rotate", "records_bulk_update"} {
 		if seen[id] {
 			t.Fatalf("unsafe or unsupported tool %q was exposed to the assistant", id)
 		}
 	}
-	if got := byName["catalog_delete_v1"].Classify(); got.Class != workspacetools.ActionClassHighRisk || got.Category != workspacetools.ActionCategoryDestructive {
-		t.Fatalf("catalog_delete_v1 classification = %+v", got)
+	if got := byName["catalog_delete"].Classify(); got.Class != workspacetools.ActionClassHighRisk || got.Category != workspacetools.ActionCategoryDestructive {
+		t.Fatalf("catalog_delete classification = %+v", got)
 	}
 }
 
 func TestAssistantAdapterToolCarriesAllDescriptorPermissions(t *testing.T) {
 	registry := usecases.NewRegistry()
 	descriptor, err := usecases.Define[struct{}, string](usecases.Meta{
-		ID: "multi_permission_read_v1", Title: "Multi permission read", Description: "Requires two permissions.",
+		ID: "multi_permission_read", Version: "v1", Title: "Multi permission read", Description: "Requires two permissions.",
 		Permissions: []identity.Permission{"clients:read", "clients:update"}, PrincipalKinds: []usecases.PrincipalKind{usecases.PrincipalAssistantDelegation},
 		Risk: usecases.RiskRead, Classification: usecases.OrdinaryAction(),
 		SupportedSurfaces: []usecases.Surface{usecases.SurfaceAssistant},
@@ -140,7 +140,7 @@ func TestAssistantAdapterConvertsDescriptorAndRoutesExecution(t *testing.T) {
 		Name string `json:"name"`
 	}
 	descriptor, err := usecases.Define[input, string](usecases.Meta{
-		ID: "records_update_v1", Title: "Update record", Description: "Update a record.",
+		ID: "records_update", Version: "v1", Title: "Update record", Description: "Update a record.",
 		Permissions: []identity.Permission{"clients:update"}, PrincipalKinds: []usecases.PrincipalKind{usecases.PrincipalAssistantDelegation},
 		Risk: usecases.RiskWrite, Classification: usecases.OrdinaryAction(),
 		AuditAction: "records.record.updated", Recovery: "restore prior field value",
@@ -185,7 +185,7 @@ func TestAssistantAdapterExposesBatchWithExactProposalOnce(t *testing.T) {
 		Name string `json:"name"`
 	}
 	meta := usecases.Meta{
-		ID: "records_update_v1", Title: "Update record", Description: "Update a record.",
+		ID: "records_update", Version: "v1", Title: "Update record", Description: "Update a record.",
 		Permissions: []identity.Permission{"clients:update"}, PrincipalKinds: []usecases.PrincipalKind{usecases.PrincipalAssistantDelegation},
 		Risk: usecases.RiskWrite, Classification: usecases.OrdinaryAction(),
 		SupportedSurfaces: []usecases.Surface{usecases.SurfaceAPI, usecases.SurfaceAssistant},
@@ -205,7 +205,7 @@ func TestAssistantAdapterExposesBatchWithExactProposalOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	unsupportedMeta := meta
-	unsupportedMeta.ID = "records_delete_v1"
+	unsupportedMeta.ID = "records_delete"
 	unsupported, err := usecases.Define(unsupportedMeta, func(_ context.Context, _ usecases.Execution, in input) (usecases.Reply[string], error) {
 		return usecases.Reply[string]{Data: in.Name}, nil
 	})

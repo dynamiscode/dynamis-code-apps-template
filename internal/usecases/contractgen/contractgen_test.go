@@ -51,7 +51,7 @@ func fixtureDescriptors(t *testing.T) []*usecases.Descriptor {
 	allSurfaces := usecases.AllSurfaces()
 
 	list, err := usecases.Define[clientsListInput, clientsListOutput](usecases.Meta{
-		ID: "clients_list_v1", Version: "v1", Title: "List clients", Description: "List authorized workspace clients.",
+		ID: "clients_list", Version: "v1", Title: "List clients", Description: "List authorized workspace clients.",
 		Permissions: []identity.Permission{"clients:read"}, PrincipalKinds: usecases.UserPrincipalKinds(),
 		Risk: usecases.RiskRead, Classification: usecases.OrdinaryAction(),
 		SupportedSurfaces: allSurfaces, DefaultSurfaces: allSurfaces,
@@ -66,7 +66,7 @@ func fixtureDescriptors(t *testing.T) []*usecases.Descriptor {
 	}
 
 	update, err := usecases.Define[clientsUpdateInput, clientsUpdateOutput](usecases.Meta{
-		ID: "clients_update_v1", Version: "v1", Title: "Update client", Description: "Update one authorized workspace client.",
+		ID: "clients_update", Version: "v1", Title: "Update client", Description: "Update one authorized workspace client.",
 		Permissions: []identity.Permission{"clients:update"}, PrincipalKinds: usecases.UserPrincipalKinds(),
 		Risk: usecases.RiskWrite, Classification: usecases.HighRiskAction(usecases.ActionCategoryFinancial),
 		AuditAction: "client.update", Recovery: "Restore the prior client fields.",
@@ -86,12 +86,12 @@ func fixtureDescriptors(t *testing.T) []*usecases.Descriptor {
 	}
 
 	bulk, err := usecases.DefineBatch[clientsUpdateInput, clientsUpdateOutput](usecases.Meta{
-		ID: "clients_bulk_archive_v1", Version: "v1", Title: "Archive clients in bulk",
+		ID: "clients_bulk_archive", Version: "v1", Title: "Archive clients in bulk",
 		Description: "Archive up to 100 authorized workspace clients in one bounded batch.",
 		Permissions: []identity.Permission{"clients:update"}, PrincipalKinds: usecases.UserPrincipalKinds(),
 		Risk: usecases.RiskWrite, Classification: usecases.OrdinaryAction(),
 		AuditAction: "client.bulk_archive", Idempotent: true,
-		Batch:             &usecases.BatchSpec{Action: "clients_update_v1", MaxItems: 100, Mode: usecases.BatchModePartial, Deduplicate: true},
+		Batch:             &usecases.BatchSpec{Action: "clients_update", MaxItems: 100, Mode: usecases.BatchModePartial, Deduplicate: true},
 		SupportedSurfaces: allSurfaces, DefaultSurfaces: allSurfaces,
 	}, func(_ context.Context, _ usecases.Execution, _ usecases.BatchInput[clientsUpdateInput]) (usecases.BatchReply[clientsUpdateOutput], error) {
 		return usecases.BatchReply[clientsUpdateOutput]{Mode: usecases.BatchModePartial}, nil
@@ -104,7 +104,7 @@ func fixtureDescriptors(t *testing.T) []*usecases.Descriptor {
 	}
 
 	lookup, err := usecases.Define[clientsLookupInput, clientsLookupOutput](usecases.Meta{
-		ID: "mcp_only_lookup_v1", Version: "v1", Title: "Look up clients", Description: "Look up client IDs through MCP.",
+		ID: "mcp_only_lookup", Version: "v1", Title: "Look up clients", Description: "Look up client IDs through MCP.",
 		Permissions: []identity.Permission{"clients:read"}, PrincipalKinds: usecases.UserPrincipalKinds(),
 		Risk: usecases.RiskRead, Classification: usecases.OrdinaryAction(),
 		SupportedSurfaces: []usecases.Surface{usecases.SurfaceMCP},
@@ -117,7 +117,7 @@ func fixtureDescriptors(t *testing.T) []*usecases.Descriptor {
 	}
 
 	note, err := usecases.DefineRaw(usecases.Meta{
-		ID: "assistant_note_v1", Version: "v1", Title: "Append client note",
+		ID: "assistant_note", Version: "v1", Title: "Append client note",
 		Description:    "Append one note to an authorized workspace client.",
 		Permissions:    []identity.Permission{"clients:update", "audit:read"},
 		PrincipalKinds: usecases.UserPrincipalKinds(),
@@ -144,7 +144,7 @@ func fixtureDescriptors(t *testing.T) []*usecases.Descriptor {
 	}
 
 	report, err := usecases.Define[reportInput, reportOutput](usecases.Meta{
-		ID: "api_only_report_v1", Version: "v1", Title: "Workspace report", Description: "Read workspace totals through the public API only by default.",
+		ID: "api_only_report", Version: "v1", Title: "Workspace report", Description: "Read workspace totals through the public API only by default.",
 		Permissions: []identity.Permission{"workspace:read"}, PrincipalKinds: usecases.UserPrincipalKinds(),
 		Risk: usecases.RiskRead, Classification: usecases.OrdinaryAction(),
 		SupportedSurfaces: allSurfaces,
@@ -233,39 +233,39 @@ func TestGenerationIsDeterministicAcrossRegistrationOrder(t *testing.T) {
 func TestGenerationFiltersByExposureAndSurfacePolicy(t *testing.T) {
 	registry := fixtureRegistry(t, false)
 	exposure := usecases.Exposure{
-		DisabledUseCases: []string{"clients_bulk_archive_v1"},
+		DisabledUseCases: []string{"clients_bulk_archive"},
 		UseCases: map[string]usecases.ExposureRule{
-			"clients_update_v1": {Deny: []usecases.Surface{usecases.SurfaceMCP, usecases.SurfaceAssistant}},
+			"clients_update": {Deny: []usecases.Surface{usecases.SurfaceMCP, usecases.SurfaceAssistant}},
 		},
 	}
 	contracts, err := contractgen.Generate(registry, exposure)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if hasRoute(contracts.PublicAPI.Routes, "clients_bulk_archive_v1") || !hasRoute(contracts.PublicAPI.Routes, "clients_update_v1") {
+	if hasRoute(contracts.PublicAPI.Routes, "clients_bulk_archive") || !hasRoute(contracts.PublicAPI.Routes, "clients_update") {
 		t.Fatalf("unexpected public API exposure: %#v", contracts.PublicAPI.Routes)
 	}
-	if hasRoute(contracts.PrivateUI.Routes, "clients_bulk_archive_v1") || !hasRoute(contracts.PrivateUI.Routes, "clients_update_v1") {
+	if hasRoute(contracts.PrivateUI.Routes, "clients_bulk_archive") || !hasRoute(contracts.PrivateUI.Routes, "clients_update") {
 		t.Fatalf("unexpected private UI exposure: %#v", contracts.PrivateUI.Routes)
 	}
-	if hasMCPTool(contracts.MCP.Tools, "clients_update_v1") || hasMCPTool(contracts.MCP.Tools, "clients_bulk_archive_v1") || !hasMCPTool(contracts.MCP.Tools, "clients_list_v1") {
+	if hasMCPTool(contracts.MCP.Tools, "clients_update") || hasMCPTool(contracts.MCP.Tools, "clients_bulk_archive") || !hasMCPTool(contracts.MCP.Tools, "clients_list") {
 		t.Fatalf("unexpected MCP exposure: %#v", contracts.MCP.Tools)
 	}
-	if hasAssistantTool(contracts.Assistant.Tools, "clients_update_v1") || hasAssistantTool(contracts.Assistant.Tools, "clients_bulk_archive_v1") || !hasAssistantTool(contracts.Assistant.Tools, "assistant_note_v1") {
+	if hasAssistantTool(contracts.Assistant.Tools, "clients_update") || hasAssistantTool(contracts.Assistant.Tools, "clients_bulk_archive") || !hasAssistantTool(contracts.Assistant.Tools, "assistant_note") {
 		t.Fatalf("unexpected assistant exposure: %#v", contracts.Assistant.Tools)
 	}
 
 	allowExposure := usecases.Exposure{UseCases: map[string]usecases.ExposureRule{
-		"api_only_report_v1": {Allow: []usecases.Surface{usecases.SurfaceMCP}},
+		"api_only_report": {Allow: []usecases.Surface{usecases.SurfaceMCP}},
 	}}
 	allowed, err := contractgen.Generate(registry, allowExposure)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !hasMCPTool(allowed.MCP.Tools, "api_only_report_v1") {
+	if !hasMCPTool(allowed.MCP.Tools, "api_only_report") {
 		t.Fatal("exposure allow should add supported MCP surface")
 	}
-	if hasRoute(allowed.PrivateUI.Routes, "api_only_report_v1") {
+	if hasRoute(allowed.PrivateUI.Routes, "api_only_report") {
 		t.Fatal("exposure allow for MCP must not expose private UI")
 	}
 }
@@ -279,7 +279,7 @@ func TestValidationAcceptsFixtureRegistry(t *testing.T) {
 func TestValidationRejectsSurfaceMetadataViolations(t *testing.T) {
 	baseMeta := func(id string, surfaces []usecases.Surface, kinds []usecases.PrincipalKind) usecases.Meta {
 		return usecases.Meta{
-			ID: id, Title: "Invalid contract", Description: "Exercises surface validation.",
+			ID: id, Version: "v1", Title: "Invalid contract", Description: "Exercises surface validation.",
 			Permissions: []identity.Permission{"clients:read"}, PrincipalKinds: kinds,
 			Risk: usecases.RiskRead, Classification: usecases.OrdinaryAction(),
 			SupportedSurfaces: surfaces, DefaultSurfaces: surfaces,
@@ -312,7 +312,7 @@ func TestValidationRejectsSurfaceMetadataViolations(t *testing.T) {
 		{
 			name: "route prefix must match surface",
 			run: func(t *testing.T) (*usecases.Registry, usecases.Exposure) {
-				descriptor := define(t, baseMeta("bad_prefix_v1", []usecases.Surface{usecases.SurfaceAPI}, usecases.UserPrincipalKinds()),
+				descriptor := define(t, baseMeta("bad_prefix", []usecases.Surface{usecases.SurfaceAPI}, usecases.UserPrincipalKinds()),
 					usecases.WithRoute(usecases.RouteBinding{Surface: usecases.SurfaceAPI, Method: "GET", Path: "/_internal/ui/v1/wrong"}))
 				return register(t, descriptor), usecases.Exposure{}
 			},
@@ -321,7 +321,7 @@ func TestValidationRejectsSurfaceMetadataViolations(t *testing.T) {
 		{
 			name: "route must target HTTP surface",
 			run: func(t *testing.T) (*usecases.Registry, usecases.Exposure) {
-				descriptor := define(t, baseMeta("bad_surface_route_v1", []usecases.Surface{usecases.SurfaceMCP}, usecases.UserPrincipalKinds()),
+				descriptor := define(t, baseMeta("bad_surface_route", []usecases.Surface{usecases.SurfaceMCP}, usecases.UserPrincipalKinds()),
 					usecases.WithRoute(usecases.RouteBinding{Surface: usecases.SurfaceMCP, Method: "GET", Path: "/mcp/wrong"}))
 				return register(t, descriptor), usecases.Exposure{}
 			},
@@ -330,7 +330,7 @@ func TestValidationRejectsSurfaceMetadataViolations(t *testing.T) {
 		{
 			name: "route needs a principal kind its surface authenticates",
 			run: func(t *testing.T) (*usecases.Registry, usecases.Exposure) {
-				descriptor := define(t, baseMeta("bad_api_principal_v1", []usecases.Surface{usecases.SurfaceAPI}, []usecases.PrincipalKind{usecases.PrincipalUser}),
+				descriptor := define(t, baseMeta("bad_api_principal", []usecases.Surface{usecases.SurfaceAPI}, []usecases.PrincipalKind{usecases.PrincipalUser}),
 					usecases.WithRoute(usecases.RouteBinding{Surface: usecases.SurfaceAPI, Method: "GET", Path: "/api/v1/bad"}))
 				return register(t, descriptor), usecases.Exposure{}
 			},
@@ -339,7 +339,7 @@ func TestValidationRejectsSurfaceMetadataViolations(t *testing.T) {
 		{
 			name: "exposed surface needs supported principal kind",
 			run: func(t *testing.T) (*usecases.Registry, usecases.Exposure) {
-				descriptor := define(t, baseMeta("bad_assistant_principal_v1", []usecases.Surface{usecases.SurfaceAssistant}, []usecases.PrincipalKind{usecases.PrincipalUser}))
+				descriptor := define(t, baseMeta("bad_assistant_principal", []usecases.Surface{usecases.SurfaceAssistant}, []usecases.PrincipalKind{usecases.PrincipalUser}))
 				return register(t, descriptor), usecases.Exposure{}
 			},
 			want: "does not allow a principal kind",
@@ -347,17 +347,17 @@ func TestValidationRejectsSurfaceMetadataViolations(t *testing.T) {
 		{
 			name: "exposure references unknown use case",
 			run: func(t *testing.T) (*usecases.Registry, usecases.Exposure) {
-				return fixtureRegistry(t, false), usecases.Exposure{DisabledUseCases: []string{"missing_v1"}}
+				return fixtureRegistry(t, false), usecases.Exposure{DisabledUseCases: []string{"missing"}}
 			},
 			want: "unknown use case",
 		},
 		{
 			name: "batch target must exist",
 			run: func(t *testing.T) (*usecases.Registry, usecases.Exposure) {
-				meta := baseMeta("bad_batch_v1", []usecases.Surface{usecases.SurfaceAssistant}, usecases.UserPrincipalKinds())
+				meta := baseMeta("bad_batch", []usecases.Surface{usecases.SurfaceAssistant}, usecases.UserPrincipalKinds())
 				meta.Risk = usecases.RiskWrite
 				meta.Classification = usecases.OrdinaryAction()
-				meta.Batch = &usecases.BatchSpec{Action: "missing_action_v1", MaxItems: 10, Mode: usecases.BatchModePartial}
+				meta.Batch = &usecases.BatchSpec{Action: "missing_action", MaxItems: 10, Mode: usecases.BatchModePartial}
 				descriptor, err := usecases.DefineBatch[struct{}, struct{}](meta, func(_ context.Context, _ usecases.Execution, _ usecases.BatchInput[struct{}]) (usecases.BatchReply[struct{}], error) {
 					return usecases.BatchReply[struct{}]{}, nil
 				})

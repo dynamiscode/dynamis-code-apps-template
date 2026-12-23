@@ -29,22 +29,22 @@ func catalogTestWrite(name string, classification ActionClassification, configur
 
 func TestUnrestrictedCatalogExcludesReadsControlsAndIncompleteMetadata(t *testing.T) {
 	tools := []Tool{
-		{Name: "clients_list_v1", Title: "List", Risk: RiskRead, Schema: json.RawMessage(`{"type":"object"}`)},
-		catalogTestWrite("clients_update_v1", OrdinaryAction(), nil),
-		catalogTestWrite("clients_delete_v1", HighRiskAction(ActionCategoryDestructive), func(tool *Tool) {
+		{Name: "clients_list", Title: "List", Risk: RiskRead, Schema: json.RawMessage(`{"type":"object"}`)},
+		catalogTestWrite("clients_update", OrdinaryAction(), nil),
+		catalogTestWrite("clients_delete", HighRiskAction(ActionCategoryDestructive), func(tool *Tool) {
 			tool.ExceptionCandidate = true
 		}),
-		catalogTestWrite("credentials_rotate_v1", HighRiskAction(ActionCategoryCredentials), nil),
-		catalogTestWrite("policy_change_v1", HighRiskAction(ActionCategoryAccessPolicy), func(tool *Tool) {
+		catalogTestWrite("credentials_rotate", HighRiskAction(ActionCategoryCredentials), nil),
+		catalogTestWrite("policy_change", HighRiskAction(ActionCategoryAccessPolicy), func(tool *Tool) {
 			tool.NonDelegable = true
 		}),
-		catalogTestWrite("missing_audit_v1", HighRiskAction(ActionCategoryDestructive), func(tool *Tool) {
+		catalogTestWrite("missing_audit", HighRiskAction(ActionCategoryDestructive), func(tool *Tool) {
 			tool.AuditAction = ""
 		}),
-		catalogTestWrite("missing_recovery_v1", HighRiskAction(ActionCategoryDestructive), func(tool *Tool) {
+		catalogTestWrite("missing_recovery", HighRiskAction(ActionCategoryDestructive), func(tool *Tool) {
 			tool.Recovery = " "
 		}),
-		catalogTestWrite("stale_class_v1", ActionClassification{Class: ActionClassOrdinary, Version: "old"}, nil),
+		catalogTestWrite("stale_class", ActionClassification{Class: ActionClassOrdinary, Version: "old"}, nil),
 	}
 	entries := BuildUnrestrictedCatalog(tools, false)
 	seen := map[string]bool{}
@@ -57,12 +57,12 @@ func TestUnrestrictedCatalogExcludesReadsControlsAndIncompleteMetadata(t *testin
 			t.Fatalf("entry metadata incomplete: %+v", entry)
 		}
 	}
-	for _, excluded := range []string{"clients_list_v1", "credentials_rotate_v1", "policy_change_v1", "missing_audit_v1", "missing_recovery_v1", "stale_class_v1"} {
+	for _, excluded := range []string{"clients_list", "credentials_rotate", "policy_change", "missing_audit", "missing_recovery", "stale_class"} {
 		if seen[excluded] {
 			t.Fatalf("catalog included excluded action %s", excluded)
 		}
 	}
-	for _, included := range []string{"clients_update_v1", "clients_delete_v1"} {
+	for _, included := range []string{"clients_update", "clients_delete"} {
 		if !seen[included] {
 			t.Fatalf("catalog missing eligible action %s", included)
 		}
@@ -70,7 +70,7 @@ func TestUnrestrictedCatalogExcludesReadsControlsAndIncompleteMetadata(t *testin
 }
 
 func TestUnrestrictedActivationRequiresCompleteServerAcceptance(t *testing.T) {
-	action := "clients_delete_v1"
+	action := "clients_delete"
 	original := serverUnrestrictedAcceptances
 	t.Cleanup(func() { serverUnrestrictedAcceptances = original })
 

@@ -56,9 +56,9 @@ func TestOAuthWorkspaceDeletionRequiresDeleteScope(t *testing.T) {
 	owner := issue("deletion credential", []identity.Permission{identity.WorkspaceDelete})
 	oldSession := connectClient(t, state.handler, old, true)
 	args := map[string]any{"workspaceId": child.String()}
-	for _, name := range []string{"workspace_deletion_preview_v1", "workspace_deletion_schedule_v1", "workspace_deletion_cancel_v1", "workspace_delete_v1"} {
+	for _, name := range []string{"workspace_deletion_preview", "workspace_deletion_schedule", "workspace_deletion_cancel", "workspace_delete"} {
 		input := map[string]any{"workspaceId": child.String()}
-		if name == "workspace_deletion_schedule_v1" {
+		if name == "workspace_deletion_schedule" {
 			input["at"] = time.Now().UTC().Add(time.Hour).Format(time.RFC3339)
 		}
 		result, err := oldSession.CallTool(ctx, &mcp.CallToolParams{Name: name, Arguments: input})
@@ -67,16 +67,16 @@ func TestOAuthWorkspaceDeletionRequiresDeleteScope(t *testing.T) {
 		}
 	}
 	allowed := connectClient(t, state.handler, owner, true)
-	if result := callTool(t, allowed, "workspace_deletion_preview_v1", args); result.IsError {
+	if result := callTool(t, allowed, "workspace_deletion_preview", args); result.IsError {
 		t.Fatalf("delete scope preview: %s", contentText(result))
 	}
-	if result := callTool(t, allowed, "workspace_deletion_schedule_v1", map[string]any{"workspaceId": child.String(), "at": time.Now().UTC().Add(time.Hour).Format(time.RFC3339)}); result.IsError {
+	if result := callTool(t, allowed, "workspace_deletion_schedule", map[string]any{"workspaceId": child.String(), "at": time.Now().UTC().Add(time.Hour).Format(time.RFC3339)}); result.IsError {
 		t.Fatalf("delete scope scheduling: %s", contentText(result))
 	}
-	if result := callTool(t, allowed, "workspace_deletion_cancel_v1", args); result.IsError {
+	if result := callTool(t, allowed, "workspace_deletion_cancel", args); result.IsError {
 		t.Fatalf("delete scope cancellation: %s", contentText(result))
 	}
-	if result := callTool(t, allowed, "workspace_delete_v1", args); result.IsError {
+	if result := callTool(t, allowed, "workspace_delete", args); result.IsError {
 		t.Fatalf("delete scope deletion: %s", contentText(result))
 	}
 	var deleted int

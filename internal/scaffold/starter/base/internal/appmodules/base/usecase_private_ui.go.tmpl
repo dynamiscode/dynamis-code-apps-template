@@ -121,7 +121,7 @@ func MountUseCasePrivateUIRoutes(shared *Services, registry *usecases.Registry, 
 	if err := adapter.Register(privateMux); err != nil {
 		return fmt.Errorf("register private UI use-case routes: %w", err)
 	}
-	for _, descriptor := range registry.ForSurface(usecases.SurfacePrivateUI) {
+	for _, descriptor := range registry.LatestForSurface(usecases.SurfacePrivateUI) {
 		for _, binding := range descriptor.Routes() {
 			if binding.Surface != usecases.SurfacePrivateUI {
 				continue
@@ -308,7 +308,7 @@ func authorizePrivateUIToken(shared *Services, writer http.ResponseWriter, reque
 	case "invitation_proof":
 		invitation, err := shared.Identity.InvitationForEmailVerification(request.Context(), fields.Token)
 		if err != nil {
-			if errors.Is(err, identity.ErrInvalidInvitation) && descriptor.ID == "invitation_proof_check_v1" {
+			if errors.Is(err, identity.ErrInvalidInvitation) && descriptor.ID == "invitation_proof_check" {
 				// Peek: the handler re-checks the token and reports valid:false,
 				// so an unavailable proof is a 200 result, not a 422.
 				subject = "unverified"
@@ -325,7 +325,7 @@ func authorizePrivateUIToken(shared *Services, writer http.ResponseWriter, reque
 	case "invitation_link":
 		invitation, err := shared.Identity.InvitationForSecret(request.Context(), fields.Token)
 		if err != nil {
-			if errors.Is(err, identity.ErrInvalidInvitation) && descriptor.ID == "invitation_landing_check_v1" {
+			if errors.Is(err, identity.ErrInvalidInvitation) && descriptor.ID == "invitation_landing_check" {
 				// Peek: the handler re-checks the token and reports valid:false,
 				// so an unavailable invitation is a 200 result, not a 422. The
 				// verify child route also passes its proof token through here.

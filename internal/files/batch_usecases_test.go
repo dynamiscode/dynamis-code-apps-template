@@ -25,9 +25,9 @@ func TestFileBatchUseCasesRegister(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, id := range []string{
-		"files_bulk_create_v1", "files_upload_bulk_initiate_v1", "files_upload_bulk_complete_v1",
-		"files_upload_bulk_cancel_v1", "files_upload_bulk_acknowledge_v1", "files_bulk_copy_v1",
-		"files_version_bulk_upload_v1",
+		"files_bulk_create", "files_upload_bulk_initiate", "files_upload_bulk_complete",
+		"files_upload_bulk_cancel", "files_upload_bulk_acknowledge", "files_bulk_copy",
+		"files_version_bulk_upload",
 	} {
 		if _, ok := registry.Get(id); !ok {
 			t.Fatalf("missing batch %q", id)

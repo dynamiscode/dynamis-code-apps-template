@@ -75,7 +75,7 @@ func FromWorkspaceTool(tool workspacetools.Tool) (*usecases.Descriptor, error) {
 }
 
 func (a *Adapter) Tools() []workspacetools.Tool {
-	descriptors := a.Registry.ForSurface(usecases.SurfaceAssistant)
+	descriptors := a.Registry.LatestForSurface(usecases.SurfaceAssistant)
 	tools := make([]workspacetools.Tool, 0, len(descriptors))
 	for _, descriptor := range descriptors {
 		if !a.Exposure.Allows(a.Registry, descriptor, usecases.SurfaceAssistant) {
@@ -112,7 +112,7 @@ func (a *Adapter) Tools() []workspacetools.Tool {
 		}
 		tool.Execute = func(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, raw json.RawMessage) (workspacetools.Result, error) {
 			response, err := a.Kernel.Execute(ctx, usecases.Request{
-				UseCase: descriptor.ID, Surface: usecases.SurfaceAssistant,
+				UseCase: descriptor.ID, UseCaseVersion: descriptor.Version, Surface: usecases.SurfaceAssistant,
 				PrincipalKind: usecases.PrincipalAssistantDelegation,
 				Actor:         actor, WorkspaceID: workspaceID, Input: raw,
 			})
@@ -131,7 +131,7 @@ func (a *Adapter) Tools() []workspacetools.Tool {
 		if descriptor.Writable() && descriptor.Propose() != nil {
 			tool.Propose = func(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, raw json.RawMessage) (workspacetools.Proposal, error) {
 				value, err := a.Kernel.Propose(ctx, usecases.Request{
-					UseCase: descriptor.ID, Surface: usecases.SurfaceAssistant,
+					UseCase: descriptor.ID, UseCaseVersion: descriptor.Version, Surface: usecases.SurfaceAssistant,
 					PrincipalKind: usecases.PrincipalAssistantDelegation,
 					Actor:         actor, WorkspaceID: workspaceID, Input: raw,
 				})

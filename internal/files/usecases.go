@@ -292,7 +292,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 	listSurfaces := []usecases.Surface{usecases.SurfacePrivateUI, usecases.SurfaceAPI, usecases.SurfaceAssistant}
 
 	list, err := usecases.Define(
-		fileMeta("files_list_v1", "List files", "List one bounded page of authorized workspace files using the same query parameters as the files screen (q, mime, min_size, max_size, sort, match, page, limit).", usecases.RiskRead, readPermissions, listSurfaces),
+		fileMeta("files_list", "List files", "List one bounded page of authorized workspace files using the same query parameters as the files screen (q, mime, min_size, max_size, sort, match, page, limit).", usecases.RiskRead, readPermissions, listSurfaces),
 		func(ctx context.Context, ex usecases.Execution, input fileListInput) (usecases.Reply[any], error) {
 			if ex.Surface == usecases.SurfaceAPI {
 				limit := input.Limit
@@ -381,13 +381,13 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 				Summary: fmt.Sprintf("Listed %d of %d file(s).", len(items), page.Total),
 			}, nil
 		},
-		fileAPIRoutes("files_list_v1")...,
+		fileAPIRoutes("files_list")...,
 	)
 	if err != nil {
 		return nil, err
 	}
 	get, err := usecases.Define(
-		fileMeta("files_get_v1", "Read file metadata", "Read metadata and the current ready version count for one authorized workspace file. Does not return file content.", usecases.RiskRead, readPermissions, allReadSurfaces),
+		fileMeta("files_get", "Read file metadata", "Read metadata and the current ready version count for one authorized workspace file. Does not return file content.", usecases.RiskRead, readPermissions, allReadSurfaces),
 		func(ctx context.Context, ex usecases.Execution, input fileGetInput) (usecases.Reply[any], error) {
 			fileID, err := parseUseCaseFileID(input.FileID)
 			if err != nil {
@@ -421,13 +421,13 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 				Reference: fileReference(file.ID),
 			}, nil
 		},
-		fileAPIRoutes("files_get_v1")...,
+		fileAPIRoutes("files_get")...,
 	)
 	if err != nil {
 		return nil, err
 	}
 	create, err := usecases.Define(
-		fileMeta("files_create_v1", "Create file", "Create an authorized workspace file from a declared JSON initiation or a streamed multipart upload.", usecases.RiskWrite, createPermissions, uiAPIAssistant),
+		fileMeta("files_create", "Create file", "Create an authorized workspace file from a declared JSON initiation or a streamed multipart upload.", usecases.RiskWrite, createPermissions, uiAPIAssistant),
 		func(ctx context.Context, ex usecases.Execution, input fileUploadInitiateInput) (usecases.Reply[any], error) {
 			route := fileRouteFromContext(ctx)
 			if route.Transfer != nil && route.Transfer.Multipart {
@@ -450,7 +450,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 				Summary:   "Created file " + file.OriginalName + ".",
 				Reference: fileReference(file.ID),
 			}, nil
-		}, fileUseCaseOptions("files_create_v1", usecases.WithPropose(func(_ context.Context, _ usecases.Execution, value any) (any, error) {
+		}, fileUseCaseOptions("files_create", usecases.WithPropose(func(_ context.Context, _ usecases.Execution, value any) (any, error) {
 			return fileCreateProposal(value.(fileUploadInitiateInput), "Create file upload", "Reserves one pending workspace file upload; no stored content changes until the upload completes.")
 		}))...,
 	)
@@ -458,7 +458,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 		return nil, err
 	}
 	initiate, err := usecases.Define(
-		fileMeta("files_upload_initiate_v1", "Initiate file upload", "Initiate an authorized workspace file upload with a declared name, size, and content type.", usecases.RiskWrite, createPermissions, apiAssistant),
+		fileMeta("files_upload_initiate", "Initiate file upload", "Initiate an authorized workspace file upload with a declared name, size, and content type.", usecases.RiskWrite, createPermissions, apiAssistant),
 		func(ctx context.Context, ex usecases.Execution, input fileUploadInitiateInput) (usecases.Reply[any], error) {
 			file, err := s.Initiate(ctx, ex.Actor, ex.WorkspaceID, InitiateInput{
 				OriginalName: input.OriginalName, Size: input.Size, ContentType: input.ContentType, OperationID: input.OperationID,
@@ -475,7 +475,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 				Summary:   "Initiated upload for " + file.OriginalName + ".",
 				Reference: fileReference(file.ID),
 			}, nil
-		}, fileUseCaseOptions("files_upload_initiate_v1", usecases.WithPropose(func(_ context.Context, _ usecases.Execution, value any) (any, error) {
+		}, fileUseCaseOptions("files_upload_initiate", usecases.WithPropose(func(_ context.Context, _ usecases.Execution, value any) (any, error) {
 			return fileCreateProposal(value.(fileUploadInitiateInput), "Initiate file upload", "Reserves one pending workspace file upload with the declared size and type.")
 		}))...,
 	)
@@ -483,7 +483,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 		return nil, err
 	}
 	complete, err := usecases.Define(
-		fileMeta("files_upload_complete_v1", "Complete file upload", "Verify the stored object and finalize a pending authorized file upload.", usecases.RiskWrite, createPermissions, apiAssistant),
+		fileMeta("files_upload_complete", "Complete file upload", "Verify the stored object and finalize a pending authorized file upload.", usecases.RiskWrite, createPermissions, apiAssistant),
 		func(ctx context.Context, ex usecases.Execution, input fileGetInput) (usecases.Reply[any], error) {
 			fileID, err := parseUseCaseFileID(input.FileID)
 			if err != nil {
@@ -506,7 +506,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 				Summary:   "Completed upload for " + file.OriginalName + ".",
 				Reference: fileReference(file.ID),
 			}, nil
-		}, fileUseCaseOptions("files_upload_complete_v1", usecases.WithPropose(func(ctx context.Context, ex usecases.Execution, value any) (any, error) {
+		}, fileUseCaseOptions("files_upload_complete", usecases.WithPropose(func(ctx context.Context, ex usecases.Execution, value any) (any, error) {
 			return s.uploadStatusProposal(ctx, ex, value.(fileGetInput), "Complete file upload", "Verifies the stored object and marks the pending upload ready.")
 		}))...,
 	)
@@ -514,7 +514,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 		return nil, err
 	}
 	status, err := usecases.Define(
-		fileMeta("files_upload_status_get_v1", "Read upload status", "Read the upload outcome and cleanup state for an authorized file operation created by the current member.", usecases.RiskRead, createPermissions, apiAssistant),
+		fileMeta("files_upload_status_get", "Read upload status", "Read the upload outcome and cleanup state for an authorized file operation created by the current member.", usecases.RiskRead, createPermissions, apiAssistant),
 		func(ctx context.Context, ex usecases.Execution, input fileGetInput) (usecases.Reply[UploadStatus], error) {
 			fileID, err := parseUseCaseFileID(input.FileID)
 			if err != nil {
@@ -530,13 +530,13 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 				Reference: fileReference(fileID),
 			}, nil
 		},
-		fileAPIRoutes("files_upload_status_get_v1")...,
+		fileAPIRoutes("files_upload_status_get")...,
 	)
 	if err != nil {
 		return nil, err
 	}
 	cancel, err := usecases.Define(
-		fileMeta("files_upload_cancel_v1", "Cancel file upload", "Cancel an unfinished authorized file upload; temporary content may still be awaiting cleanup.", usecases.RiskWrite, createPermissions, uiAPIAssistant),
+		fileMeta("files_upload_cancel", "Cancel file upload", "Cancel an unfinished authorized file upload; temporary content may still be awaiting cleanup.", usecases.RiskWrite, createPermissions, uiAPIAssistant),
 		func(ctx context.Context, ex usecases.Execution, input fileGetInput) (usecases.Reply[any], error) {
 			fileID, err := parseUseCaseFileID(input.FileID)
 			if err != nil {
@@ -557,7 +557,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 				Summary:   "Canceled the file upload.",
 				Reference: fileReference(fileID),
 			}, nil
-		}, fileUseCaseOptions("files_upload_cancel_v1", usecases.WithPropose(func(ctx context.Context, ex usecases.Execution, value any) (any, error) {
+		}, fileUseCaseOptions("files_upload_cancel", usecases.WithPropose(func(ctx context.Context, ex usecases.Execution, value any) (any, error) {
 			return s.uploadStatusProposal(ctx, ex, value.(fileGetInput), "Cancel file upload", "Marks the pending upload canceled and schedules temporary object cleanup.")
 		}))...,
 	)
@@ -565,7 +565,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 		return nil, err
 	}
 	acknowledge, err := usecases.Define(
-		fileMeta("files_upload_acknowledge_v1", "Acknowledge file upload", "Record that the creator saw the terminal outcome of an authorized browser upload operation.", usecases.RiskWrite, createPermissions, uiOnly),
+		fileMeta("files_upload_acknowledge", "Acknowledge file upload", "Record that the creator saw the terminal outcome of an authorized browser upload operation.", usecases.RiskWrite, createPermissions, uiOnly),
 		func(ctx context.Context, ex usecases.Execution, input fileGetInput) (usecases.Reply[map[string]bool], error) {
 			fileID, err := parseUseCaseFileID(input.FileID)
 			if err != nil {
@@ -580,13 +580,13 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 				Reference: fileReference(fileID),
 			}, nil
 		},
-		fileAPIRoutes("files_upload_acknowledge_v1")...,
+		fileAPIRoutes("files_upload_acknowledge")...,
 	)
 	if err != nil {
 		return nil, err
 	}
 	copyFile, err := usecases.Define(
-		fileMeta("files_copy_v1", "Copy file", "Copy one authorized file into a separate workspace file using a caller-generated operation identity.", usecases.RiskWrite, createPermissions, uiAPIAssistant),
+		fileMeta("files_copy", "Copy file", "Copy one authorized file into a separate workspace file using a caller-generated operation identity.", usecases.RiskWrite, createPermissions, uiAPIAssistant),
 		func(ctx context.Context, ex usecases.Execution, input fileCopyInput) (usecases.Reply[any], error) {
 			fileID, err := parseUseCaseFileID(input.FileID)
 			if err != nil {
@@ -615,7 +615,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 				Summary:   "Copied file " + file.OriginalName + ".",
 				Reference: fileReference(file.ID),
 			}, nil
-		}, fileUseCaseOptions("files_copy_v1", usecases.WithPropose(func(ctx context.Context, ex usecases.Execution, value any) (any, error) {
+		}, fileUseCaseOptions("files_copy", usecases.WithPropose(func(ctx context.Context, ex usecases.Execution, value any) (any, error) {
 			input := value.(fileCopyInput)
 			return s.sourceFileProposal(ctx, ex, input.FileID, input, "Copy file", "Creates a separate logical file from the current ready source content.")
 		}))...,
@@ -624,7 +624,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 		return nil, err
 	}
 	versions, err := usecases.Define(
-		fileMeta("files_versions_list_v1", "List file versions", "List the ready versions for one authorized workspace file, newest first. Does not return file content.", usecases.RiskRead, readPermissions, allReadSurfaces),
+		fileMeta("files_versions_list", "List file versions", "List the ready versions for one authorized workspace file, newest first. Does not return file content.", usecases.RiskRead, readPermissions, allReadSurfaces),
 		func(ctx context.Context, ex usecases.Execution, input fileVersionsInput) (usecases.Reply[any], error) {
 			fileID, err := parseUseCaseFileID(input.FileID)
 			if err != nil {
@@ -656,13 +656,13 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 				Reference: fileReference(fileID),
 			}, nil
 		},
-		fileAPIRoutes("files_versions_list_v1")...,
+		fileAPIRoutes("files_versions_list")...,
 	)
 	if err != nil {
 		return nil, err
 	}
 	versionUpload, err := usecases.Define(
-		fileMeta("files_version_upload_v1", "Upload file version", "Reserve a retained new version of an authorized file using a declared JSON initiation or a streamed browser upload.", usecases.RiskWrite, createPermissions, uiAPIAssistant),
+		fileMeta("files_version_upload", "Upload file version", "Reserve a retained new version of an authorized file using a declared JSON initiation or a streamed browser upload.", usecases.RiskWrite, createPermissions, uiAPIAssistant),
 		func(ctx context.Context, ex usecases.Execution, input fileVersionUploadInput) (usecases.Reply[any], error) {
 			fileID, err := parseUseCaseFileID(input.FileID)
 			if err != nil {
@@ -690,7 +690,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 				Summary:   "Initiated a new version of " + file.OriginalName + ".",
 				Reference: fileReference(file.ID),
 			}, nil
-		}, fileUseCaseOptions("files_version_upload_v1", usecases.WithPropose(func(ctx context.Context, ex usecases.Execution, value any) (any, error) {
+		}, fileUseCaseOptions("files_version_upload", usecases.WithPropose(func(ctx context.Context, ex usecases.Execution, value any) (any, error) {
 			input := value.(fileVersionUploadInput)
 			return s.sourceFileProposal(ctx, ex, input.FileID, input, "Upload new version of", "Reserves a retained new version of an existing file; source content is unchanged.")
 		}))...,
@@ -699,7 +699,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 		return nil, err
 	}
 	exportGet, err := usecases.Define(
-		fileMeta("files_export_get_v1", "List files for export", "List one bounded owner-export page of ready workspace files, including retained versions.", usecases.RiskRead, exportPermissions, uiOnly),
+		fileMeta("files_export_get", "List files for export", "List one bounded owner-export page of ready workspace files, including retained versions.", usecases.RiskRead, exportPermissions, uiOnly),
 		func(ctx context.Context, ex usecases.Execution, input fileExportInput) (usecases.Reply[fileExportView], error) {
 			page := input.Page
 			if page == 0 {
@@ -720,13 +720,13 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 				Summary: fmt.Sprintf("Listed %d of %d file(s) for export.", len(files), result.Total),
 			}, nil
 		},
-		fileAPIRoutes("files_export_get_v1")...,
+		fileAPIRoutes("files_export_get")...,
 	)
 	if err != nil {
 		return nil, err
 	}
 	uploadContent, err := usecases.Define(
-		fileMeta("files_upload_content_v1", "Upload file content", "Stream the declared bytes of a pending authorized workspace file upload.", usecases.RiskWrite, createPermissions, []usecases.Surface{usecases.SurfaceAPI}),
+		fileMeta("files_upload_content", "Upload file content", "Stream the declared bytes of a pending authorized workspace file upload.", usecases.RiskWrite, createPermissions, []usecases.Surface{usecases.SurfaceAPI}),
 		func(ctx context.Context, ex usecases.Execution, input fileGetInput) (usecases.Reply[any], error) {
 			fileID, err := parseUseCaseFileID(input.FileID)
 			if err != nil {
@@ -742,37 +742,37 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 			}
 			return s.uploadContentReply(ctx, ex, file), nil
 		},
-		fileAPIRoutes("files_upload_content_v1")...,
+		fileAPIRoutes("files_upload_content")...,
 	)
 	if err != nil {
 		return nil, err
 	}
 	contentDownload, err := usecases.Define(
-		fileMeta("files_content_download_v1", "Download file content", "Stream the retained content of one authorized workspace file.", usecases.RiskRead, readPermissions, []usecases.Surface{usecases.SurfaceAPI, usecases.SurfacePrivateUI}),
+		fileMeta("files_content_download", "Download file content", "Stream the retained content of one authorized workspace file.", usecases.RiskRead, readPermissions, []usecases.Surface{usecases.SurfaceAPI, usecases.SurfacePrivateUI}),
 		func(ctx context.Context, ex usecases.Execution, input fileContentDownloadInput) (usecases.Reply[any], error) {
 			return s.contentDownload(ctx, ex, input)
 		},
-		fileAPIRoutes("files_content_download_v1")...,
+		fileAPIRoutes("files_content_download")...,
 	)
 	if err != nil {
 		return nil, err
 	}
 	versionDownload, err := usecases.Define(
-		fileMeta("files_version_download_v1", "Download file version", "Stream one retained ready version belonging to an authorized workspace file.", usecases.RiskRead, readPermissions, uiOnly),
+		fileMeta("files_version_download", "Download file version", "Stream one retained ready version belonging to an authorized workspace file.", usecases.RiskRead, readPermissions, uiOnly),
 		func(ctx context.Context, ex usecases.Execution, input fileVersionDownloadInput) (usecases.Reply[any], error) {
 			return s.versionDownload(ctx, ex, input)
 		},
-		fileAPIRoutes("files_version_download_v1")...,
+		fileAPIRoutes("files_version_download")...,
 	)
 	if err != nil {
 		return nil, err
 	}
 	exportDownload, err := usecases.Define(
-		fileMeta("files_export_download_v1", "Download exported file", "Stream one retained file version for an authorized owner export.", usecases.RiskRead, exportPermissions, uiOnly),
+		fileMeta("files_export_download", "Download exported file", "Stream one retained file version for an authorized owner export.", usecases.RiskRead, exportPermissions, uiOnly),
 		func(ctx context.Context, ex usecases.Execution, input fileGetInput) (usecases.Reply[any], error) {
 			return s.exportDownload(ctx, ex, input)
 		},
-		fileAPIRoutes("files_export_download_v1")...,
+		fileAPIRoutes("files_export_download")...,
 	)
 	if err != nil {
 		return nil, err

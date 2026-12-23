@@ -139,7 +139,7 @@ func AccountUseCases(s *ident.Service) ([]*usecases.Descriptor, error) {
 	}
 
 	descriptor, err := usecases.Define(
-		accountUseCaseMeta("account_profile_get_v1", "Read account profile",
+		accountUseCaseMeta("account_profile_get", "Read account profile",
 			"Read the authenticated user's profile and stored user-scoped notification preferences.",
 			usecases.RiskRead, usecases.OrdinaryAction(), "account.profile.get", ""),
 		func(ctx context.Context, ex usecases.Execution, _ struct{}) (usecases.Reply[accountProfileUseCaseResult], error) {
@@ -172,7 +172,7 @@ func AccountUseCases(s *ident.Service) ([]*usecases.Descriptor, error) {
 	}
 
 	descriptor, err = usecases.Define(
-		accountUseCaseMeta("account_profile_update_v1", "Update account profile",
+		accountUseCaseMeta("account_profile_update", "Update account profile",
 			"Update the authenticated user's display name, locale, timezone, and theme.",
 			usecases.RiskWrite, usecases.OrdinaryAction(), "account.profile.update", "Restore the previous profile values."),
 		func(ctx context.Context, ex usecases.Execution, input accountProfileUseCaseInput) (usecases.Reply[accountProfileView], error) {
@@ -198,7 +198,7 @@ func AccountUseCases(s *ident.Service) ([]*usecases.Descriptor, error) {
 	}
 
 	descriptor, err = usecases.Define(
-		accountUseCaseMeta("account_locale_set_v1", "Set account locale",
+		accountUseCaseMeta("account_locale_set", "Set account locale",
 			"Set or clear the authenticated user's preferred locale.",
 			usecases.RiskWrite, usecases.OrdinaryAction(), "account.locale.set", "Restore the previous locale."),
 		func(ctx context.Context, ex usecases.Execution, input struct {
@@ -219,7 +219,7 @@ func AccountUseCases(s *ident.Service) ([]*usecases.Descriptor, error) {
 	}
 
 	descriptor, err = usecases.Define(
-		accountUseCaseMeta("account_notification_preferences_update_v1", "Update account notification preference",
+		accountUseCaseMeta("account_notification_preferences_update", "Update account notification preference",
 			"Enable or disable one user-scoped notification type for the authenticated user.",
 			usecases.RiskWrite, usecases.OrdinaryAction(), "account.notification_preference.update", "Restore the previous preference value."),
 		func(ctx context.Context, ex usecases.Execution, input accountNotificationUseCaseInput) (usecases.Reply[map[string]any], error) {
@@ -241,7 +241,7 @@ func AccountUseCases(s *ident.Service) ([]*usecases.Descriptor, error) {
 	}
 
 	descriptor, err = usecases.Define(
-		accountUseCaseMeta("account_security_get_v1", "Read account security",
+		accountUseCaseMeta("account_security_get", "Read account security",
 			"Read the authenticated user's MFA status and active passkeys.",
 			usecases.RiskRead, usecases.OrdinaryAction(), "account.security.get", ""),
 		func(ctx context.Context, ex usecases.Execution, _ struct{}) (usecases.Reply[accountSecurityUseCaseResult], error) {
@@ -275,7 +275,7 @@ func AccountUseCases(s *ident.Service) ([]*usecases.Descriptor, error) {
 		return accountUseCaseMeta(id, title, description, usecases.RiskWrite, usecases.HighRiskAction(usecases.ActionCategorySecurityControls), auditAction, recovery)
 	}
 	descriptor, err = usecases.Define(
-		mfaWrite("account_totp_start_v1", "Start TOTP enrollment",
+		mfaWrite("account_totp_start", "Start TOTP enrollment",
 			"Begin authenticator-app enrollment for the authenticated user after fresh password verification.",
 			"account.mfa.totp.start", "Cancel the enrollment challenge."),
 		func(ctx context.Context, ex usecases.Execution, input accountPasswordUseCaseInput) (usecases.Reply[ident.TOTPEnrollment], error) {
@@ -297,7 +297,7 @@ func AccountUseCases(s *ident.Service) ([]*usecases.Descriptor, error) {
 		return nil, err
 	}
 	descriptor, err = usecases.Define(
-		mfaWrite("account_totp_complete_v1", "Complete TOTP enrollment",
+		mfaWrite("account_totp_complete", "Complete TOTP enrollment",
 			"Verify one authenticator code to finish TOTP enrollment and return recovery codes once.",
 			"account.mfa.totp.complete", "Remove TOTP from the account."),
 		func(ctx context.Context, ex usecases.Execution, input accountTOTPCompleteUseCaseInput) (usecases.Reply[accountRecoveryCodesUseCaseResult], error) {
@@ -322,7 +322,7 @@ func AccountUseCases(s *ident.Service) ([]*usecases.Descriptor, error) {
 		return nil, err
 	}
 	descriptor, err = usecases.Define(
-		mfaWrite("account_totp_remove_v1", "Remove TOTP",
+		mfaWrite("account_totp_remove", "Remove TOTP",
 			"Remove the authenticator factor after fresh password verification. Revokes the user's sessions.",
 			"account.mfa.totp.remove", "Re-enroll an authenticator."),
 		func(ctx context.Context, ex usecases.Execution, input accountPasswordUseCaseInput) (usecases.Reply[map[string]any], error) {
@@ -343,7 +343,7 @@ func AccountUseCases(s *ident.Service) ([]*usecases.Descriptor, error) {
 		return nil, err
 	}
 	descriptor, err = usecases.Define(
-		mfaWrite("account_passkey_start_v1", "Start passkey enrollment",
+		mfaWrite("account_passkey_start", "Start passkey enrollment",
 			"Begin WebAuthn passkey enrollment for the authenticated user after fresh password verification.",
 			"account.mfa.passkey.start", "Cancel the enrollment challenge."),
 		func(ctx context.Context, ex usecases.Execution, input accountPasswordUseCaseInput) (usecases.Reply[ident.PasskeyEnrollment], error) {
@@ -365,7 +365,7 @@ func AccountUseCases(s *ident.Service) ([]*usecases.Descriptor, error) {
 		return nil, err
 	}
 	descriptor, err = usecases.Define(
-		mfaWrite("account_passkey_complete_v1", "Complete passkey enrollment",
+		mfaWrite("account_passkey_complete", "Complete passkey enrollment",
 			"Verify a WebAuthn registration attestation to finish passkey enrollment and return recovery codes once.",
 			"account.mfa.passkey.complete", "Remove the passkey from the account."),
 		func(ctx context.Context, ex usecases.Execution, input accountPasskeyCompleteUseCaseInput) (usecases.Reply[accountRecoveryCodesUseCaseResult], error) {
@@ -395,7 +395,7 @@ func AccountUseCases(s *ident.Service) ([]*usecases.Descriptor, error) {
 		return nil, err
 	}
 	descriptor, err = usecases.Define(
-		mfaWrite("account_passkey_remove_v1", "Remove passkey",
+		mfaWrite("account_passkey_remove", "Remove passkey",
 			"Remove one passkey after fresh password verification. Revokes the user's sessions.",
 			"account.mfa.passkey.remove", "Re-enroll a passkey."),
 		func(ctx context.Context, ex usecases.Execution, input accountPasskeyRemoveUseCaseInput) (usecases.Reply[map[string]any], error) {
@@ -417,7 +417,7 @@ func AccountUseCases(s *ident.Service) ([]*usecases.Descriptor, error) {
 	}
 
 	descriptor, err = usecases.Define(
-		accountUseCaseMeta("account_sessions_list_v1", "List account sessions",
+		accountUseCaseMeta("account_sessions_list", "List account sessions",
 			"List the authenticated user's non-revoked sessions, newest first, with the current session marked.",
 			usecases.RiskRead, usecases.OrdinaryAction(), "account.session.list", ""),
 		func(ctx context.Context, ex usecases.Execution, input accountSessionUseCaseInput) (usecases.Reply[accountSessionsUseCaseResult], error) {
@@ -451,7 +451,7 @@ func AccountUseCases(s *ident.Service) ([]*usecases.Descriptor, error) {
 		return nil, err
 	}
 	descriptor, err = usecases.Define(
-		mfaWrite("account_session_revoke_v1", "Revoke account session",
+		mfaWrite("account_session_revoke", "Revoke account session",
 			"Revoke one of the authenticated user's own sessions.",
 			"account.session.revoke", "Sign in again to create a new session."),
 		func(ctx context.Context, ex usecases.Execution, input accountSessionRevokeUseCaseInput) (usecases.Reply[accountSessionRevokeUseCaseResult], error) {

@@ -6,8 +6,8 @@ import "example.com/dynamis-code/apps-template/internal/usecases"
 // update, and delete.
 func BatchUseCases(parents []*usecases.Descriptor) ([]*usecases.Descriptor, error) {
 	return usecases.DefineBatchActionsForIDs(parents, []string{
-		"list_view_create_v1",
-		"list_view_update_v1",
-		"list_view_delete_v1",
+		"list_view_create",
+		"list_view_update",
+		"list_view_delete",
 	})
 }

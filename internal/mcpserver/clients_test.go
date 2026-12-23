@@ -19,12 +19,12 @@ import (
 
 // clientToolNames lists every client and custom-field tool, in name order.
 var clientToolNames = []string{
-	"client_field_options_add_v1", "client_field_options_delete_v1", "client_field_options_list_v1",
-	"client_fields_archive_v1", "client_fields_define_v1", "client_fields_delete_v1",
-	"client_fields_list_v1", "client_fields_restore_v1",
-	"clients_archive_v1", "clients_bulk_archive_v1", "clients_bulk_unarchive_v1", "clients_create_v1", "clients_delete_v1", "clients_get_v1", "clients_list_v1",
-	"clients_timeline_add_v1", "clients_timeline_list_v1", "clients_unarchive_v1", "clients_update_v1", "clients_value_clear_v1", "clients_value_set_v1",
-	"clients_values_list_v1",
+	"client_field_options_add", "client_field_options_delete", "client_field_options_list",
+	"client_fields_archive", "client_fields_define", "client_fields_delete",
+	"client_fields_list", "client_fields_restore",
+	"clients_archive", "clients_bulk_archive", "clients_bulk_unarchive", "clients_create", "clients_delete", "clients_get", "clients_list",
+	"clients_timeline_add", "clients_timeline_list", "clients_unarchive", "clients_update", "clients_value_clear", "clients_value_set",
+	"clients_values_list",
 }
 
 // tokenWithScopes issues a token for a new user with role in the test workspace.
@@ -84,23 +84,23 @@ func scopesText(scopes []identity.Permission) []string {
 
 func createClientTool(t *testing.T, session *mcp.ClientSession, workspaceID, name string) clientOutput {
 	t.Helper()
-	result := callTool(t, session, "clients_create_v1", map[string]any{
+	result := callTool(t, session, "clients_create", map[string]any{
 		"workspaceId": workspaceID, "displayName": name, "email": "ops@acme.example",
 		"phone": "+1 555 0100", "notes": "Renewal in Q3",
 	})
 	if result.IsError {
-		t.Fatalf("clients_create_v1 = %s", contentText(result))
+		t.Fatalf("clients_create = %s", contentText(result))
 	}
 	return decodeOutput[clientOutput](t, result)
 }
 
 func defineFieldTool(t *testing.T, session *mcp.ClientSession, workspaceID, label, fieldType string) fieldOutput {
 	t.Helper()
-	result := callTool(t, session, "client_fields_define_v1", map[string]any{
+	result := callTool(t, session, "client_fields_define", map[string]any{
 		"workspaceId": workspaceID, "label": label, "type": fieldType,
 	})
 	if result.IsError {
-		t.Fatalf("client_fields_define_v1 = %s", contentText(result))
+		t.Fatalf("client_fields_define = %s", contentText(result))
 	}
 	return decodeOutput[fieldOutput](t, result)
 }
@@ -112,7 +112,7 @@ func TestMCPClientCreateWithWriteOnlyScope(t *testing.T) {
 		t.Fatal(err)
 	}
 	session := connectClient(t, state.handler, token.Secret, true)
-	result := callTool(t, session, "clients_create_v1", map[string]any{"workspaceId": state.workspaceID, "displayName": "Write only"})
+	result := callTool(t, session, "clients_create", map[string]any{"workspaceId": state.workspaceID, "displayName": "Write only"})
 	if result.IsError {
 		t.Fatalf("create: %s", contentText(result))
 	}
@@ -137,13 +137,13 @@ func TestMCPWriteOnlyMutationsConcealTargetState(t *testing.T) {
 	}
 	session := connectClient(t, state.handler, token.Secret, true)
 	for _, id := range []string{string(client.ID), string(client.ID), clients.ClientID(999999).String()} {
-		result := callTool(t, session, "clients_update_v1", map[string]any{"workspaceId": state.workspaceID, "clientId": id, "version": 1, "phone": "123"})
+		result := callTool(t, session, "clients_update", map[string]any{"workspaceId": state.workspaceID, "clientId": id, "version": 1, "phone": "123"})
 		if result.IsError || !reflect.DeepEqual(decodeOutput[map[string]any](t, result), map[string]any{"processed": true}) {
 			t.Fatalf("hidden update = %+v", result)
 		}
 	}
 	for _, id := range []string{string(field.ID), clients.FieldID(999999).String()} {
-		result := callTool(t, session, "client_fields_archive_v1", map[string]any{"workspaceId": state.workspaceID, "fieldId": id})
+		result := callTool(t, session, "client_fields_archive", map[string]any{"workspaceId": state.workspaceID, "fieldId": id})
 		if result.IsError || !reflect.DeepEqual(decodeOutput[map[string]any](t, result), map[string]any{"processed": true}) {
 			t.Fatalf("hidden field archive = %+v", result)
 		}
@@ -154,7 +154,7 @@ func TestMCPWriteOnlyMutationsConcealTargetState(t *testing.T) {
 	}
 	deleteSession := connectClient(t, state.handler, deleteToken.Secret, true)
 	for _, id := range []string{string(field.ID), clients.FieldID(999999).String()} {
-		result := callTool(t, deleteSession, "client_fields_delete_v1", map[string]any{"workspaceId": state.workspaceID, "fieldId": id})
+		result := callTool(t, deleteSession, "client_fields_delete", map[string]any{"workspaceId": state.workspaceID, "fieldId": id})
 		if !result.IsError || contentText(result) != "access is denied" {
 			t.Fatalf("delete without client update = %+v", result)
 		}
@@ -166,9 +166,9 @@ func TestMCPWriteOnlyDeletesReportProcessed(t *testing.T) {
 	owner := connectClient(t, state.handler, state.token.Secret, true)
 	client := createClientTool(t, owner, state.workspaceID, "Hidden deletion")
 	field := defineFieldTool(t, owner, state.workspaceID, "Hidden choice", "single_choice")
-	added := callTool(t, owner, "client_field_options_add_v1", map[string]any{"workspaceId": state.workspaceID, "fieldId": string(field.ID), "label": "Choice"})
+	added := callTool(t, owner, "client_field_options_add", map[string]any{"workspaceId": state.workspaceID, "fieldId": string(field.ID), "label": "Choice"})
 	option := decodeOutput[optionOutput](t, added)
-	archived := callTool(t, owner, "client_fields_archive_v1", map[string]any{"workspaceId": state.workspaceID, "fieldId": string(field.ID)})
+	archived := callTool(t, owner, "client_fields_archive", map[string]any{"workspaceId": state.workspaceID, "fieldId": string(field.ID)})
 	if added.IsError || archived.IsError {
 		t.Fatal("setup failed")
 	}
@@ -181,12 +181,12 @@ func TestMCPWriteOnlyDeletesReportProcessed(t *testing.T) {
 		name string
 		args map[string]any
 	}{
-		{"clients_delete_v1", map[string]any{"workspaceId": state.workspaceID, "clientId": string(client.ID)}},
-		{"clients_delete_v1", map[string]any{"workspaceId": state.workspaceID, "clientId": clients.ClientID(999999).String()}},
-		{"client_field_options_delete_v1", map[string]any{"workspaceId": state.workspaceID, "fieldId": string(field.ID), "optionId": string(option.ID)}},
-		{"client_field_options_delete_v1", map[string]any{"workspaceId": state.workspaceID, "fieldId": string(field.ID), "optionId": clients.OptionID(999999).String()}},
-		{"client_fields_delete_v1", map[string]any{"workspaceId": state.workspaceID, "fieldId": string(field.ID)}},
-		{"client_fields_delete_v1", map[string]any{"workspaceId": state.workspaceID, "fieldId": clients.FieldID(999999).String()}},
+		{"clients_delete", map[string]any{"workspaceId": state.workspaceID, "clientId": string(client.ID)}},
+		{"clients_delete", map[string]any{"workspaceId": state.workspaceID, "clientId": clients.ClientID(999999).String()}},
+		{"client_field_options_delete", map[string]any{"workspaceId": state.workspaceID, "fieldId": string(field.ID), "optionId": string(option.ID)}},
+		{"client_field_options_delete", map[string]any{"workspaceId": state.workspaceID, "fieldId": string(field.ID), "optionId": clients.OptionID(999999).String()}},
+		{"client_fields_delete", map[string]any{"workspaceId": state.workspaceID, "fieldId": string(field.ID)}},
+		{"client_fields_delete", map[string]any{"workspaceId": state.workspaceID, "fieldId": clients.FieldID(999999).String()}},
 	}
 	for _, tc := range cases {
 		result := callTool(t, session, tc.name, tc.args)
@@ -235,17 +235,17 @@ func TestMCPOAuthClientDeleteRequiresExplicitCascadeScope(t *testing.T) {
 	}
 	args := map[string]any{"workspaceId": state.workspaceID, "clientId": string(created.ID)}
 	without := connectClient(t, state.handler, token([]identity.Permission{"clients:read", "clients:delete"}), true)
-	if result := callTool(t, without, "clients_delete_v1", args); !result.IsError {
+	if result := callTool(t, without, "clients_delete", args); !result.IsError {
 		t.Fatal("client deletion succeeded without the cascade scope")
 	}
-	if result := callTool(t, owner, "clients_get_v1", args); result.IsError {
+	if result := callTool(t, owner, "clients_get", args); result.IsError {
 		t.Fatal("denied client deletion removed the client")
 	}
 	with := connectClient(t, state.handler, token([]identity.Permission{"clients:read", "clients:delete", "engagements:delete"}), true)
-	if result := callTool(t, with, "clients_delete_v1", args); result.IsError || !decodeOutput[deletedOutput](t, result).Deleted {
+	if result := callTool(t, with, "clients_delete", args); result.IsError || !decodeOutput[deletedOutput](t, result).Deleted {
 		t.Fatalf("authorized client deletion: %+v", result)
 	}
-	if result := callTool(t, owner, "clients_get_v1", args); !result.IsError {
+	if result := callTool(t, owner, "clients_get", args); !result.IsError {
 		t.Fatal("authorized client deletion did not remove the client")
 	}
 }
@@ -277,17 +277,17 @@ func TestMCPConditionalClientScopeFiltersResults(t *testing.T) {
 	}
 	session := connectClient(t, state.handler, token.Secret, true)
 	own := createClientTool(t, session, state.workspaceID, "Own")
-	page := decodeOutput[clientPageOutput](t, callTool(t, session, "clients_list_v1", map[string]any{"workspaceId": state.workspaceID}))
+	page := decodeOutput[clientPageOutput](t, callTool(t, session, "clients_list", map[string]any{"workspaceId": state.workspaceID}))
 	if page.Total != 1 || len(page.Clients) != 1 || page.Clients[0].ID != own.ID {
 		t.Fatalf("conditional page = %+v", page)
 	}
-	hidden := callTool(t, session, "clients_get_v1", map[string]any{"workspaceId": state.workspaceID, "clientId": string(other.ID)})
-	missing := callTool(t, session, "clients_get_v1", map[string]any{"workspaceId": state.workspaceID, "clientId": clients.ClientID(999999).String()})
+	hidden := callTool(t, session, "clients_get", map[string]any{"workspaceId": state.workspaceID, "clientId": string(other.ID)})
+	missing := callTool(t, session, "clients_get", map[string]any{"workspaceId": state.workspaceID, "clientId": clients.ClientID(999999).String()})
 	if !hidden.IsError || !missing.IsError || contentText(hidden) != contentText(missing) {
 		t.Fatalf("hidden = %v, missing = %v", contentText(hidden), contentText(missing))
 	}
 	for _, id := range []string{string(other.ID), clients.ClientID(999999).String()} {
-		result := callTool(t, session, "clients_update_v1", map[string]any{"workspaceId": state.workspaceID, "clientId": id, "version": 1, "phone": "123"})
+		result := callTool(t, session, "clients_update", map[string]any{"workspaceId": state.workspaceID, "clientId": id, "version": 1, "phone": "123"})
 		if result.IsError || !reflect.DeepEqual(decodeOutput[map[string]any](t, result), map[string]any{"processed": true}) {
 			t.Fatalf("inaccessible update = %+v", result)
 		}
@@ -308,9 +308,9 @@ func TestMCPClientToolsAreRegisteredOnlyWhenClientsIsComposed(t *testing.T) {
 		}
 	}
 	if result, err := without.CallTool(context.Background(), &mcp.CallToolParams{
-		Name: "clients_list_v1", Arguments: map[string]any{"workspaceId": "x"},
+		Name: "clients_list", Arguments: map[string]any{"workspaceId": "x"},
 	}); err == nil && (result == nil || !result.IsError) {
-		t.Fatalf("clients_list_v1 without the Clients service = %+v", result)
+		t.Fatalf("clients_list without the Clients service = %+v", result)
 	}
 
 	state := newTestStateWith(t, config.MCP{}, true)
@@ -377,47 +377,47 @@ func TestMCPClientLifecycleUsesSharedService(t *testing.T) {
 		t.Fatalf("created = %+v", created)
 	}
 
-	got := decodeOutput[clientOutput](t, callTool(t, session, "clients_get_v1", map[string]any{
+	got := decodeOutput[clientOutput](t, callTool(t, session, "clients_get", map[string]any{
 		"workspaceId": state.workspaceID, "clientId": string(created.ID),
 	}))
 	if got.ID != created.ID || got.DisplayName != "Acme Ltd" {
 		t.Fatalf("get = %+v", got)
 	}
 
-	updated := decodeOutput[clientOutput](t, callTool(t, session, "clients_update_v1", map[string]any{
+	updated := decodeOutput[clientOutput](t, callTool(t, session, "clients_update", map[string]any{
 		"workspaceId": state.workspaceID, "clientId": string(created.ID), "version": 1,
 		"displayName": "Acme", "phone": "",
 	}))
 	if updated.DisplayName != "Acme" || updated.Phone != "" || updated.Version != 2 {
 		t.Fatalf("updated = %+v", updated)
 	}
-	stale := callTool(t, session, "clients_update_v1", map[string]any{
+	stale := callTool(t, session, "clients_update", map[string]any{
 		"workspaceId": state.workspaceID, "clientId": string(created.ID), "version": 1, "displayName": "Stale",
 	})
 	if !stale.IsError || contentText(stale) != "client version is stale" {
 		t.Fatalf("stale update = %+v", stale)
 	}
 
-	archived := decodeOutput[clientOutput](t, callTool(t, session, "clients_archive_v1", map[string]any{
+	archived := decodeOutput[clientOutput](t, callTool(t, session, "clients_archive", map[string]any{
 		"workspaceId": state.workspaceID, "clientId": string(created.ID),
 	}))
 	if archived.ArchivedAt == nil {
 		t.Fatalf("archived = %+v", archived)
 	}
-	active := decodeOutput[clientPageOutput](t, callTool(t, session, "clients_list_v1", map[string]any{
+	active := decodeOutput[clientPageOutput](t, callTool(t, session, "clients_list", map[string]any{
 		"workspaceId": state.workspaceID,
 	}))
 	if len(active.Clients) != 0 {
 		t.Fatalf("active list after archive = %+v", active.Clients)
 	}
-	onlyArchived := decodeOutput[clientPageOutput](t, callTool(t, session, "clients_list_v1", map[string]any{
+	onlyArchived := decodeOutput[clientPageOutput](t, callTool(t, session, "clients_list", map[string]any{
 		"workspaceId": state.workspaceID, "archived": "archived",
 	}))
 	if len(onlyArchived.Clients) != 1 || onlyArchived.Clients[0].ID != created.ID {
 		t.Fatalf("archived list = %+v", onlyArchived.Clients)
 	}
 
-	unarchived := decodeOutput[clientOutput](t, callTool(t, session, "clients_unarchive_v1", map[string]any{
+	unarchived := decodeOutput[clientOutput](t, callTool(t, session, "clients_unarchive", map[string]any{
 		"workspaceId": state.workspaceID, "clientId": string(created.ID),
 	}))
 	if unarchived.ArchivedAt != nil {
@@ -425,24 +425,24 @@ func TestMCPClientLifecycleUsesSharedService(t *testing.T) {
 	}
 
 	declined := connectClient(t, state.handler, state.token.Secret, false)
-	refused := callTool(t, declined, "clients_delete_v1", map[string]any{
+	refused := callTool(t, declined, "clients_delete", map[string]any{
 		"workspaceId": state.workspaceID, "clientId": string(created.ID),
 	})
 	if !refused.IsError || !strings.Contains(contentText(refused), "human approval") {
 		t.Fatalf("delete without approval = %+v", refused)
 	}
-	if result := callTool(t, session, "clients_get_v1", map[string]any{
+	if result := callTool(t, session, "clients_get", map[string]any{
 		"workspaceId": state.workspaceID, "clientId": string(created.ID),
 	}); result.IsError {
 		t.Fatalf("client missing after declined deletion: %s", contentText(result))
 	}
-	deleted := decodeOutput[deletedOutput](t, callTool(t, session, "clients_delete_v1", map[string]any{
+	deleted := decodeOutput[deletedOutput](t, callTool(t, session, "clients_delete", map[string]any{
 		"workspaceId": state.workspaceID, "clientId": string(created.ID),
 	}))
 	if !deleted.Deleted {
 		t.Fatalf("deleted = %+v", deleted)
 	}
-	missing := callTool(t, session, "clients_get_v1", map[string]any{
+	missing := callTool(t, session, "clients_get", map[string]any{
 		"workspaceId": state.workspaceID, "clientId": string(created.ID),
 	})
 	if !missing.IsError || contentText(missing) != "client not found" {
@@ -458,19 +458,19 @@ func TestMCPCustomFieldsAndValuesUseSharedService(t *testing.T) {
 	session := connectClient(t, state.handler, state.token.Secret, true)
 	tier := defineFieldTool(t, session, state.workspaceID, "Tier", "text")
 	segment := defineFieldTool(t, session, state.workspaceID, "Segment", "single_choice")
-	option := decodeOutput[optionOutput](t, callTool(t, session, "client_field_options_add_v1", map[string]any{
+	option := decodeOutput[optionOutput](t, callTool(t, session, "client_field_options_add", map[string]any{
 		"workspaceId": state.workspaceID, "fieldId": string(segment.ID), "label": "Enterprise",
 	}))
 	if option.FieldID != segment.ID || option.Label != "Enterprise" {
 		t.Fatalf("option = %+v", option)
 	}
-	fields := decodeOutput[fieldsOutput](t, callTool(t, session, "client_fields_list_v1", map[string]any{
+	fields := decodeOutput[fieldsOutput](t, callTool(t, session, "client_fields_list", map[string]any{
 		"workspaceId": state.workspaceID,
 	}))
 	if len(fields.Fields) != 2 || fields.Fields[0].ID != tier.ID {
 		t.Fatalf("fields = %+v", fields.Fields)
 	}
-	options := decodeOutput[optionsOutput](t, callTool(t, session, "client_field_options_list_v1", map[string]any{
+	options := decodeOutput[optionsOutput](t, callTool(t, session, "client_field_options_list", map[string]any{
 		"workspaceId": state.workspaceID, "fieldId": string(segment.ID),
 	}))
 	if len(options.Options) != 1 || options.Options[0].ID != option.ID {
@@ -478,21 +478,21 @@ func TestMCPCustomFieldsAndValuesUseSharedService(t *testing.T) {
 	}
 
 	client := createClientTool(t, session, state.workspaceID, "Globex")
-	setTier := decodeOutput[clientOutput](t, callTool(t, session, "clients_value_set_v1", map[string]any{
+	setTier := decodeOutput[clientOutput](t, callTool(t, session, "clients_value_set", map[string]any{
 		"workspaceId": state.workspaceID, "clientId": string(client.ID), "version": 1,
 		"fieldId": string(tier.ID), "value": "Gold",
 	}))
 	if setTier.Version != 2 {
 		t.Fatalf("set value = %+v", setTier)
 	}
-	setSegment := callTool(t, session, "clients_value_set_v1", map[string]any{
+	setSegment := callTool(t, session, "clients_value_set", map[string]any{
 		"workspaceId": state.workspaceID, "clientId": string(client.ID), "version": 2,
 		"fieldId": string(segment.ID), "value": string(option.ID),
 	})
 	if setSegment.IsError {
 		t.Fatalf("set choice value = %s", contentText(setSegment))
 	}
-	values := decodeOutput[valuesOutput](t, callTool(t, session, "clients_values_list_v1", map[string]any{
+	values := decodeOutput[valuesOutput](t, callTool(t, session, "clients_values_list", map[string]any{
 		"workspaceId": state.workspaceID, "clientId": string(client.ID),
 	}))
 	if len(values.Values) != 2 || values.Values[0].FieldID != tier.ID || values.Values[0].Value == nil || *values.Values[0].Value != "Gold" ||
@@ -500,13 +500,13 @@ func TestMCPCustomFieldsAndValuesUseSharedService(t *testing.T) {
 		t.Fatalf("values = %+v", values.Values)
 	}
 
-	cleared := decodeOutput[clientOutput](t, callTool(t, session, "clients_value_clear_v1", map[string]any{
+	cleared := decodeOutput[clientOutput](t, callTool(t, session, "clients_value_clear", map[string]any{
 		"workspaceId": state.workspaceID, "clientId": string(client.ID), "version": 3, "fieldId": string(tier.ID),
 	}))
 	if cleared.Version != 4 {
 		t.Fatalf("clear value = %+v", cleared)
 	}
-	values = decodeOutput[valuesOutput](t, callTool(t, session, "clients_values_list_v1", map[string]any{
+	values = decodeOutput[valuesOutput](t, callTool(t, session, "clients_values_list", map[string]any{
 		"workspaceId": state.workspaceID, "clientId": string(client.ID),
 	}))
 	if len(values.Values) != 2 || values.Values[0].FieldID != tier.ID || values.Values[0].Value != nil ||
@@ -514,33 +514,33 @@ func TestMCPCustomFieldsAndValuesUseSharedService(t *testing.T) {
 		t.Fatalf("values after clear = %+v", values.Values)
 	}
 
-	early := callTool(t, session, "client_fields_delete_v1", map[string]any{
+	early := callTool(t, session, "client_fields_delete", map[string]any{
 		"workspaceId": state.workspaceID, "fieldId": string(tier.ID),
 	})
 	if !early.IsError || contentText(early) != "custom field must be archived before it is deleted" {
 		t.Fatalf("delete active field = %+v", early)
 	}
-	archived := decodeOutput[fieldOutput](t, callTool(t, session, "client_fields_archive_v1", map[string]any{
+	archived := decodeOutput[fieldOutput](t, callTool(t, session, "client_fields_archive", map[string]any{
 		"workspaceId": state.workspaceID, "fieldId": string(tier.ID),
 	}))
 	if archived.ArchivedAt == nil {
 		t.Fatalf("archived field = %+v", archived)
 	}
-	restored := decodeOutput[fieldOutput](t, callTool(t, session, "client_fields_restore_v1", map[string]any{
+	restored := decodeOutput[fieldOutput](t, callTool(t, session, "client_fields_restore", map[string]any{
 		"workspaceId": state.workspaceID, "fieldId": string(tier.ID),
 	}))
 	if restored.ArchivedAt != nil {
 		t.Fatalf("restored field = %+v", restored)
 	}
-	decodeOutput[fieldOutput](t, callTool(t, session, "client_fields_archive_v1", map[string]any{
+	decodeOutput[fieldOutput](t, callTool(t, session, "client_fields_archive", map[string]any{
 		"workspaceId": state.workspaceID, "fieldId": string(tier.ID),
 	}))
-	if deleted := decodeOutput[deletedOutput](t, callTool(t, session, "client_fields_delete_v1", map[string]any{
+	if deleted := decodeOutput[deletedOutput](t, callTool(t, session, "client_fields_delete", map[string]any{
 		"workspaceId": state.workspaceID, "fieldId": string(tier.ID),
 	})); !deleted.Deleted {
 		t.Fatalf("field delete = %+v", deleted)
 	}
-	if deleted := decodeOutput[deletedOutput](t, callTool(t, session, "client_field_options_delete_v1", map[string]any{
+	if deleted := decodeOutput[deletedOutput](t, callTool(t, session, "client_field_options_delete", map[string]any{
 		"workspaceId": state.workspaceID, "fieldId": string(segment.ID), "optionId": string(option.ID),
 	})); !deleted.Deleted {
 		t.Fatalf("option delete = %+v", deleted)
@@ -555,21 +555,21 @@ func TestMCPClientListFiltersSortsAndPages(t *testing.T) {
 	for _, name := range []string{"Alpha Corp", "Beta Corp", "Gamma Ltd"} {
 		createClientTool(t, session, state.workspaceID, name)
 	}
-	page := decodeOutput[clientPageOutput](t, callTool(t, session, "clients_list_v1", map[string]any{
+	page := decodeOutput[clientPageOutput](t, callTool(t, session, "clients_list", map[string]any{
 		"workspaceId": state.workspaceID, "limit": 1, "sort": "displayName",
 		"filters": []map[string]any{{"field": "displayName", "op": "contains", "value": "corp"}},
 	}))
 	if len(page.Clients) != 1 || page.Clients[0].DisplayName != "Alpha Corp" || page.Total != 2 || page.Page != 1 {
 		t.Fatalf("first page = %+v", page)
 	}
-	next := decodeOutput[clientPageOutput](t, callTool(t, session, "clients_list_v1", map[string]any{
+	next := decodeOutput[clientPageOutput](t, callTool(t, session, "clients_list", map[string]any{
 		"workspaceId": state.workspaceID, "limit": 1, "sort": "displayName", "page": 2,
 		"filters": []map[string]any{{"field": "displayName", "op": "contains", "value": "corp"}},
 	}))
 	if len(next.Clients) != 1 || next.Clients[0].DisplayName != "Beta Corp" {
 		t.Fatalf("second page = %+v", next.Clients)
 	}
-	badSort := callTool(t, session, "clients_list_v1", map[string]any{
+	badSort := callTool(t, session, "clients_list", map[string]any{
 		"workspaceId": state.workspaceID, "sort": "nosuchfield",
 	})
 	if !badSort.IsError || contentText(badSort) != "parameters are invalid" {
@@ -591,13 +591,13 @@ func TestMCPClientToolsRefuseOutOfRoleCallsLikeREST(t *testing.T) {
 		tool string
 		args map[string]any
 	}{
-		{"member defines a field", "client_fields_define_v1", map[string]any{
+		{"member defines a field", "client_fields_define", map[string]any{
 			"workspaceId": state.workspaceID, "label": "Nope", "type": "text"}},
-		{"member archives a field", "client_fields_archive_v1", map[string]any{
+		{"member archives a field", "client_fields_archive", map[string]any{
 			"workspaceId": state.workspaceID, "fieldId": string(field.ID)}},
-		{"member adds a choice option", "client_field_options_add_v1", map[string]any{
+		{"member adds a choice option", "client_field_options_add", map[string]any{
 			"workspaceId": state.workspaceID, "fieldId": string(field.ID), "label": "Nope"}},
-		{"member permanently deletes a client", "clients_delete_v1", map[string]any{
+		{"member permanently deletes a client", "clients_delete", map[string]any{
 			"workspaceId": state.workspaceID, "clientId": string(client.ID)}},
 	}
 	for _, tc := range refusals {
@@ -609,7 +609,7 @@ func TestMCPClientToolsRefuseOutOfRoleCallsLikeREST(t *testing.T) {
 			}
 		})
 	}
-	fields := decodeOutput[fieldsOutput](t, callTool(t, owner, "client_fields_list_v1", map[string]any{"workspaceId": state.workspaceID}))
+	fields := decodeOutput[fieldsOutput](t, callTool(t, owner, "client_fields_list", map[string]any{"workspaceId": state.workspaceID}))
 	if len(fields.Fields) != 1 || fields.Fields[0].ID != field.ID || fields.Fields[0].ArchivedAt != nil {
 		t.Fatalf("fields after denied writes = %+v", fields.Fields)
 	}
@@ -617,7 +617,7 @@ func TestMCPClientToolsRefuseOutOfRoleCallsLikeREST(t *testing.T) {
 	if err := state.db.QueryRow("SELECT COUNT(*) FROM client_field_options WHERE workspace_id = ?", state.workspaceKey).Scan(&optionCount); err != nil || optionCount != 0 {
 		t.Fatalf("options after denied write = %d, %v", optionCount, err)
 	}
-	if result := callTool(t, owner, "clients_get_v1", map[string]any{"workspaceId": state.workspaceID, "clientId": string(client.ID)}); result.IsError {
+	if result := callTool(t, owner, "clients_get", map[string]any{"workspaceId": state.workspaceID, "clientId": string(client.ID)}); result.IsError {
 		t.Fatalf("client missing after denied delete: %s", contentText(result))
 	}
 	created := createClientTool(t, connectClient(t, state.handler, memberToken, true), state.workspaceID, "Member Made")
@@ -627,19 +627,19 @@ func TestMCPClientToolsRefuseOutOfRoleCallsLikeREST(t *testing.T) {
 
 	viewerRead := connectClient(t, state.handler, tokenWithScopes(t, state, identity.Viewer,
 		identity.ResourcesRead, "clients:read"), true)
-	if result := callTool(t, viewerRead, "clients_get_v1", map[string]any{
+	if result := callTool(t, viewerRead, "clients_get", map[string]any{
 		"workspaceId": state.workspaceID, "clientId": string(client.ID),
 	}); result.IsError {
 		t.Fatalf("viewer read = %s", contentText(result))
 	}
 	// The scope gate answers before the tool runs, so the SDK reports a transport error.
 	viewerWrite, err := viewerRead.CallTool(context.Background(), &mcp.CallToolParams{
-		Name: "clients_create_v1", Arguments: map[string]any{"workspaceId": state.workspaceID, "displayName": "Nope"},
+		Name: "clients_create", Arguments: map[string]any{"workspaceId": state.workspaceID, "displayName": "Nope"},
 	})
 	if err == nil && !viewerWrite.IsError {
 		t.Fatalf("viewer write with read-only token = %+v", viewerWrite)
 	}
-	page := decodeOutput[clientPageOutput](t, callTool(t, owner, "clients_list_v1", map[string]any{"workspaceId": state.workspaceID}))
+	page := decodeOutput[clientPageOutput](t, callTool(t, owner, "clients_list", map[string]any{"workspaceId": state.workspaceID}))
 	if len(page.Clients) != 2 || page.Total != 2 {
 		t.Fatalf("clients after denied create = %+v", page)
 	}
@@ -657,13 +657,13 @@ func TestMCPClientIDsAreShortIDsAndMalformedIDsAreRefused(t *testing.T) {
 		t.Fatalf("client id %q is not a short ID: %v", client.ID, err)
 	}
 
-	integer := callTool(t, session, "clients_get_v1", map[string]any{
+	integer := callTool(t, session, "clients_get", map[string]any{
 		"workspaceId": state.workspaceID, "clientId": 1,
 	})
 	if !integer.IsError || contentText(integer) != "parameters are invalid" {
 		t.Fatalf("integer id = %+v", integer)
 	}
-	foreign := callTool(t, session, "clients_get_v1", map[string]any{
+	foreign := callTool(t, session, "clients_get", map[string]any{
 		"workspaceId": state.workspaceID, "clientId": string(field.ID),
 	})
 	if !foreign.IsError || contentText(foreign) != "client not found" {
@@ -684,7 +684,7 @@ func TestMCPClientWritesAreAuditedWithIntegerTargets(t *testing.T) {
 	var targetType, metadata string
 	var targetKey int64
 	if err := state.db.QueryRow(`SELECT target_type, target_key, metadata FROM audit_events
-		WHERE event_type = 'mcp.tool.called' AND action = 'clients_create_v1'`).Scan(&targetType, &targetKey, &metadata); err != nil {
+		WHERE event_type = 'mcp.tool.called' AND action = 'clients_create'`).Scan(&targetType, &targetKey, &metadata); err != nil {
 		t.Fatal(err)
 	}
 	if targetType != "client" || targetKey != int64(key) || strings.Contains(metadata, "Hooli") {
@@ -697,13 +697,13 @@ func TestMCPClientWritesAreAuditedWithIntegerTargets(t *testing.T) {
 func TestMCPClientWriteToolsNeedResourcesWriteScope(t *testing.T) {
 	state := newTestStateWith(t, config.MCP{}, true)
 	readOnly := tokenWithScopes(t, state, identity.Member, identity.ResourcesRead)
-	body := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"clients_create_v1",` +
+	body := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"clients_create",` +
 		`"arguments":{"workspaceId":"` + state.workspaceID + `","displayName":"Nope"}}}`
 	request := httptest.NewRequest(http.MethodPost, "/mcp", strings.NewReader(body))
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("Accept", "application/json, text/event-stream")
 	request.Header.Set("Authorization", "Bearer "+readOnly)
-	request.Header.Set("Mcp-Name", "clients_create_v1")
+	request.Header.Set("Mcp-Name", "clients_create")
 	response := httptest.NewRecorder()
 	state.handler.ServeHTTP(response, request)
 	if response.Code != http.StatusForbidden {
@@ -720,33 +720,33 @@ func TestMCPClientTimeline(t *testing.T) {
 	owner := connectClient(t, state.handler, state.token.Secret, true)
 	client := createClientTool(t, owner, state.workspaceID, "Timeline")
 	args := map[string]any{"workspaceId": state.workspaceID, "clientId": string(client.ID), "type": "note", "text": "First"}
-	first := callTool(t, owner, "clients_timeline_add_v1", args)
+	first := callTool(t, owner, "clients_timeline_add", args)
 	if first.IsError {
 		t.Fatalf("add: %s", contentText(first))
 	}
 	entry := decodeOutput[map[string]any](t, first)
 	args["type"], args["channel"], args["text"], args["correctsId"] = "call", "phone", "Second", entry["id"]
-	if result := callTool(t, owner, "clients_timeline_add_v1", args); result.IsError {
+	if result := callTool(t, owner, "clients_timeline_add", args); result.IsError {
 		t.Fatalf("correction: %s", contentText(result))
 	}
 	viewer := connectClient(t, state.handler, tokenWithScopes(t, state, identity.Viewer, identity.ResourcesRead, "clients:read"), true)
 	page := decodeOutput[struct {
 		Entries []map[string]any `json:"entries"`
-	}](t, callTool(t, viewer, "clients_timeline_list_v1", map[string]any{"workspaceId": state.workspaceID, "clientId": string(client.ID), "limit": 1, "page": 2}))
+	}](t, callTool(t, viewer, "clients_timeline_list", map[string]any{"workspaceId": state.workspaceID, "clientId": string(client.ID), "limit": 1, "page": 2}))
 	if len(page.Entries) != 1 || page.Entries[0]["text"] != "Second" || page.Entries[0]["correctsId"] != entry["id"] {
 		t.Fatalf("page = %+v", page)
 	}
 	for _, bad := range []map[string]any{{"type": "bad", "text": "x"}, {"type": "note", "channel": "bad", "text": "x"}, {"type": "note", "text": strings.Repeat("é", 2001)}, {"type": "note", "text": " "}} {
 		bad["workspaceId"], bad["clientId"] = state.workspaceID, string(client.ID)
-		if result := callTool(t, owner, "clients_timeline_add_v1", bad); !result.IsError {
+		if result := callTool(t, owner, "clients_timeline_add", bad); !result.IsError {
 			t.Fatalf("accepted invalid input: %+v", bad)
 		}
 	}
-	missing := callTool(t, viewer, "clients_timeline_list_v1", map[string]any{"workspaceId": state.workspaceID, "clientId": "2222"})
+	missing := callTool(t, viewer, "clients_timeline_list", map[string]any{"workspaceId": state.workspaceID, "clientId": "2222"})
 	if !missing.IsError || contentText(missing) != "client not found" {
 		t.Fatalf("missing: %+v", missing)
 	}
-	result, err := viewer.CallTool(context.Background(), &mcp.CallToolParams{Name: "clients_timeline_add_v1", Arguments: args})
+	result, err := viewer.CallTool(context.Background(), &mcp.CallToolParams{Name: "clients_timeline_add", Arguments: args})
 	if err == nil && !result.IsError {
 		t.Fatal("viewer write accepted")
 	}

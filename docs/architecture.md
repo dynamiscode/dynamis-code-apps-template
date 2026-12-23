@@ -167,7 +167,8 @@ legacy handlers (see exclusions below).
   prefer `Define`). Schemas are derived from the typed input/output at
   composition time, so surfaces never hand-maintain schema copies.
 - `usecases.Meta` carries: `ID` (stable snake-case, e.g.
-  `clients_archive_v1`), `Version`, `Title`, `Description`, `Permissions`,
+  `clients_archive`, never a version suffix), `Version` (required `vN`,
+  e.g. `v1`), `Title`, `Description`, `Permissions`,
   `PrincipalKinds`, `Risk` (`read` or `write`), server-owned
   `Classification` (`OrdinaryAction()` or `HighRiskAction(category)`; stale or
   unknown metadata fails closed as unclassified), `AuditAction`, `Recovery`,
@@ -182,15 +183,20 @@ legacy handlers (see exclusions below).
   exposure or principal kind.
 - Compose once in `internal/appmodules/root`: domain packages return their
   descriptors, root registers them in one `usecases.Registry`, then builds
-  one kernel. `Registry.Register` rejects duplicate IDs and duplicate
-  surface routes; `Registry.Validate` (run by `NewKernel`) rejects unknown
-  permissions and batch metadata that does not inherit scope, risk, and
-  permissions from its parent action.
+  one kernel. `Registry.Register` keys descriptors by `(ID, Version)`,
+  rejects duplicate `(ID, Version)` pairs and duplicate surface routes, and
+  requires a valid `vN` version; `Registry.Validate` (run by `NewKernel`)
+  rejects unknown permissions and batch metadata that does not inherit
+  scope, risk, permissions, and version from its parent action.
 
 ### Surfaces
 
-Four surfaces exist: `api` (public `/api/v1`), `private_ui` (the TanStack
-frontend's private API), `mcp`, and `assistant`. `SupportedSurfaces` declares
+Four surfaces exist: `api` (public `/api/vN`), `private_ui` (the TanStack
+frontend's private API at `/_internal/ui/vN`), `mcp`, and `assistant`.
+`WithRoute` applies the descriptor's `Version` to its route path. `api`
+serves every registered version under its own version path;
+`private_ui`, `mcp`, and `assistant` serve only the latest version of each
+stable ID and expose unversioned names. `SupportedSurfaces` declares
 where a descriptor *may* run; `DefaultSurfaces` (falling back to supported)
 declares where it runs unless deployment exposure narrows it. Thin adapters
 translate each transport to the same kernel `Request` and never duplicate
@@ -207,7 +213,8 @@ handler, or enables an unsupported surface. Set at most one of
 unknown use-case IDs, unknown or duplicate surfaces, or an `allow` entry for
 an unsupported surface. Precedence: global disable, disabled surfaces,
 disabled use cases, descriptor defaults, then per-use-case `allow`/`deny`
-rules. Changes require restart.
+rules. Config keys are stable use-case IDs and apply to every registered
+version of that ID. Changes require restart.
 
 ### Kernel execution
 

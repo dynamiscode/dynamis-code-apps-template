@@ -22,96 +22,96 @@ type routeExpectation struct {
 func TestEngagementRouteInventory(t *testing.T) {
 	f := newEngagementUseCaseFixture(t)
 	expected := map[string][]routeExpectation{
-		"engagements_list_v1": {
+		"engagements_list": {
 			{usecases.SurfacePrivateUI, http.MethodGet, "/_internal/ui/v1/workspaces/{workspaceId}/engagements", http.StatusOK},
 		},
-		"engagements_get_v1": {
+		"engagements_get": {
 			{usecases.SurfaceAPI, http.MethodGet, "/api/v1/workspaces/{workspaceId}/engagements/{engagementId}", http.StatusOK},
 			{usecases.SurfacePrivateUI, http.MethodGet, "/_internal/ui/v1/workspaces/{workspaceId}/engagements/{engagementId}/detail", http.StatusOK},
 		},
-		"engagements_create_v1": {
+		"engagements_create": {
 			{usecases.SurfaceAPI, http.MethodPost, "/api/v1/workspaces/{workspaceId}/engagements", http.StatusCreated},
 			{usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/engagements/new", http.StatusCreated},
 		},
-		"engagements_rename_v1": {
+		"engagements_rename": {
 			{usecases.SurfaceAPI, http.MethodPut, "/api/v1/workspaces/{workspaceId}/engagements/{engagementId}/name", http.StatusNoContent},
 			{usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/engagements/{engagementId}/detail/name", http.StatusOK},
 		},
-		"engagements_notes_set_v1": {
+		"engagements_notes_set": {
 			{usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/engagements/{engagementId}/detail/notes", http.StatusOK},
 		},
-		"engagements_move_v1": {
+		"engagements_move": {
 			{usecases.SurfaceAPI, http.MethodPost, "/api/v1/workspaces/{workspaceId}/engagements/{engagementId}/stage", http.StatusNoContent},
 			{usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/engagements/{engagementId}/detail/stage", http.StatusOK},
 		},
-		"engagements_bulk_move_v1": {
+		"engagements_bulk_move": {
 			{usecases.SurfaceAPI, http.MethodPost, "/api/v1/workspaces/{workspaceId}/engagements/bulk-move", http.StatusOK},
 			{usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/engagements/bulk-move", http.StatusOK},
 		},
-		"engagements_set_assignee_v1": {
+		"engagements_set_assignee": {
 			{usecases.SurfaceAPI, http.MethodPut, "/api/v1/workspaces/{workspaceId}/engagements/{engagementId}/assignee", http.StatusNoContent},
 			{usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/engagements/{engagementId}/detail/assignee", http.StatusOK},
 		},
-		"engagements_set_next_action_v1": {
+		"engagements_set_next_action": {
 			{usecases.SurfaceAPI, http.MethodPut, "/api/v1/workspaces/{workspaceId}/engagements/{engagementId}/next-action", http.StatusNoContent},
 			{usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/engagements/{engagementId}/detail/next-action", http.StatusOK},
 		},
-		"engagements_set_quote_v1": {
+		"engagements_set_quote": {
 			{usecases.SurfaceAPI, http.MethodPut, "/api/v1/workspaces/{workspaceId}/engagements/{engagementId}/quote", http.StatusNoContent},
 			{usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/engagements/{engagementId}/detail/quote", http.StatusOK},
 		},
-		"engagements_set_agreement_v1": {
+		"engagements_set_agreement": {
 			{usecases.SurfaceAPI, http.MethodPut, "/api/v1/workspaces/{workspaceId}/engagements/{engagementId}/agreement", http.StatusNoContent},
 			{usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/engagements/{engagementId}/detail/agreement", http.StatusOK},
 		},
-		"engagements_due_list_v1": {
+		"engagements_due_list": {
 			{usecases.SurfaceAPI, http.MethodGet, "/api/v1/workspaces/{workspaceId}/engagements/due", http.StatusOK},
 			{usecases.SurfacePrivateUI, http.MethodGet, "/_internal/ui/v1/workspaces/{workspaceId}/engagements/actions", http.StatusOK},
 		},
-		"engagements_due_action_v1": {
+		"engagements_due_action": {
 			{usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/engagements/actions/{operation}", http.StatusOK},
 		},
-		"engagements_due_recovery_get_v1": {
+		"engagements_due_recovery_get": {
 			{usecases.SurfacePrivateUI, http.MethodGet, "/_internal/ui/v1/workspaces/{workspaceId}/engagements/actions/{engagementId}/recovery", http.StatusOK},
 		},
-		"engagements_stages_list_v1": {
+		"engagements_stages_list": {
 			{usecases.SurfaceAPI, http.MethodGet, "/api/v1/workspaces/{workspaceId}/engagement-stages", http.StatusOK},
 			{usecases.SurfacePrivateUI, http.MethodGet, "/_internal/ui/v1/workspaces/{workspaceId}/settings/engagement-stages", http.StatusOK},
 		},
-		"engagement_stages_create_v1": {
+		"engagement_stages_create": {
 			{usecases.SurfaceAPI, http.MethodPost, "/api/v1/workspaces/{workspaceId}/engagement-stages", http.StatusCreated},
 			{usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/settings/engagement-stages", http.StatusCreated},
 		},
-		"engagement_stages_batch_create_v1": {
+		"engagement_stages_batch_create": {
 			{usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/settings/engagement-stages/batch", http.StatusOK},
 		},
-		"engagement_stages_rename_v1": {
+		"engagement_stages_rename": {
 			{usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/settings/engagement-stages/{stageId}/rename", http.StatusOK},
 		},
-		"engagement_stages_reorder_v1": {
+		"engagement_stages_reorder": {
 			{usecases.SurfaceAPI, http.MethodPost, "/api/v1/workspaces/{workspaceId}/engagement-stages/reorder", http.StatusNoContent},
 			{usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/settings/engagement-stages/reorder", http.StatusOK},
 		},
-		"engagement_stages_label_set_v1": {
+		"engagement_stages_label_set": {
 			{usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/settings/engagement-stages/label", http.StatusOK},
 		},
-		"engagement_stages_archive_v1": {
+		"engagement_stages_archive": {
 			{usecases.SurfaceAPI, http.MethodPost, "/api/v1/workspaces/{workspaceId}/engagement-stages/{stageId}/archive", http.StatusNoContent},
 			{usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/settings/engagement-stages/{stageId}/archive", http.StatusOK},
 		},
-		"engagement_stages_count_get_v1": {
+		"engagement_stages_count_get": {
 			{usecases.SurfaceAPI, http.MethodGet, "/api/v1/workspaces/{workspaceId}/engagement-stages/{stageId}/engagement-count", http.StatusOK},
 		},
-		"engagement_label_get_v1": {
+		"engagement_label_get": {
 			{usecases.SurfaceAPI, http.MethodGet, "/api/v1/workspaces/{workspaceId}/engagement-label", http.StatusOK},
 		},
-		"engagement_label_set_v1": {
+		"engagement_label_set": {
 			{usecases.SurfaceAPI, http.MethodPut, "/api/v1/workspaces/{workspaceId}/engagement-label", http.StatusNoContent},
 		},
-		"engagement_board_get_v1": {
+		"engagement_board_get": {
 			{usecases.SurfacePrivateUI, http.MethodGet, "/_internal/ui/v1/workspaces/{workspaceId}/engagements/board", http.StatusOK},
 		},
-		"engagement_board_move_v1": {
+		"engagement_board_move": {
 			{usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/engagements/board/move", http.StatusOK},
 		},
 	}
@@ -200,7 +200,7 @@ func TestEngagementRouteDecoders(t *testing.T) {
 	userID := int64(f.owner.UserID)
 
 	// API create requires JSON content type, rejects unknown keys, and decodes the legacy body.
-	create := descriptor("engagements_create_v1")
+	create := descriptor("engagements_create")
 	request := httptest.NewRequest(http.MethodPost, "http://example.test/create", strings.NewReader(`{"name":"A","clientId":"`+f.client.ID.String()+`","stageId":"`+f.open.ID.String()+`"}`))
 	if _, err := create.Routes()[0].DecodeRequest(request); err == nil {
 		t.Fatal("API create decoder accepted a missing Content-Type")
@@ -219,7 +219,7 @@ func TestEngagementRouteDecoders(t *testing.T) {
 
 	// UI get accepts numeric engagement ids and page query keys.
 	decodedEngagement := f.createEngagement("Decode")
-	get := descriptor("engagements_get_v1")
+	get := descriptor("engagements_get")
 	raw, err = decodeRouteRequest(t, get, usecases.SurfacePrivateUI, map[string]string{"engagementId": strconv.FormatInt(int64(decodedEngagement.ID), 10)}, "activity_page=2&agreement_page=3", "", false)
 	if err != nil {
 		t.Fatal(err)
@@ -233,7 +233,7 @@ func TestEngagementRouteDecoders(t *testing.T) {
 	}
 
 	// List query is passed through raw and validated by the use case.
-	list := descriptor("engagements_list_v1")
+	list := descriptor("engagements_list")
 	raw, err = decodeRouteRequest(t, list, usecases.SurfacePrivateUI, nil, "q=alpha&stage="+f.open.ID.String()+"&page=2", "", false)
 	if err != nil {
 		t.Fatal(err)
@@ -244,7 +244,7 @@ func TestEngagementRouteDecoders(t *testing.T) {
 	}
 
 	// Next action API uses a short user id; UI uses an integer key and a required version field.
-	next := descriptor("engagements_set_next_action_v1")
+	next := descriptor("engagements_set_next_action")
 	raw, err = decodeRouteRequest(t, next, usecases.SurfaceAPI, map[string]string{"engagementId": decodedEngagement.ID.String()}, "", `{"text":"Call","dueDate":"2026-01-02","ownerId":"`+f.owner.UserID.String()+`"}`, true)
 	if err != nil {
 		t.Fatal(err)
@@ -265,7 +265,7 @@ func TestEngagementRouteDecoders(t *testing.T) {
 	}
 
 	// Move and assignee decoders translate path ids and UI integer assignees.
-	move := descriptor("engagements_move_v1")
+	move := descriptor("engagements_move")
 	raw, err = decodeRouteRequest(t, move, usecases.SurfacePrivateUI, map[string]string{"engagementId": decodedEngagement.ID.String()}, "", `{"stageId":"`+f.working.ID.String()+`","expectedStageId":"`+f.open.ID.String()+`"}`, false)
 	if err != nil {
 		t.Fatal(err)
@@ -274,7 +274,7 @@ func TestEngagementRouteDecoders(t *testing.T) {
 	if err := json.Unmarshal(raw, &moveInput); err != nil || moveInput.ExpectedStageID != f.open.ID.String() || moveInput.StageID != f.working.ID.String() {
 		t.Fatalf("move input = %+v, err = %v", moveInput, err)
 	}
-	assignee := descriptor("engagements_set_assignee_v1")
+	assignee := descriptor("engagements_set_assignee")
 	raw, err = decodeRouteRequest(t, assignee, usecases.SurfacePrivateUI, map[string]string{"engagementId": decodedEngagement.ID.String()}, "", `{"assigneeId":`+strconv.FormatInt(userID, 10)+`}`, false)
 	if err != nil {
 		t.Fatal(err)
@@ -285,7 +285,7 @@ func TestEngagementRouteDecoders(t *testing.T) {
 	}
 
 	// Bulk move UI decoder enforces confirmation, dedupes ids, and normalizes to the batch envelope.
-	bulk := descriptor("engagements_bulk_move_v1")
+	bulk := descriptor("engagements_bulk_move")
 	bulkBody := `{"engagementIds":["` + decodedEngagement.ID.String() + `","` + decodedEngagement.ID.String() + `"],"stageId":"` + f.working.ID.String() + `","confirm":true}`
 	raw, err = decodeRouteRequest(t, bulk, usecases.SurfacePrivateUI, nil, "", bulkBody, false)
 	if err != nil {
@@ -300,7 +300,7 @@ func TestEngagementRouteDecoders(t *testing.T) {
 	}
 
 	// Archive API ignores the request body; UI requires confirm.
-	archive := descriptor("engagement_stages_archive_v1")
+	archive := descriptor("engagement_stages_archive")
 	if _, err := decodeRouteRequest(t, archive, usecases.SurfaceAPI, map[string]string{"stageId": f.open.ID.String()}, "", `{broken`, false); err != nil {
 		t.Fatalf("API archive decoder should ignore body: %v", err)
 	}
@@ -309,7 +309,7 @@ func TestEngagementRouteDecoders(t *testing.T) {
 	}
 
 	// Due list query validation.
-	dueList := descriptor("engagements_due_list_v1")
+	dueList := descriptor("engagements_due_list")
 	raw, err = decodeRouteRequest(t, dueList, usecases.SurfacePrivateUI, nil, "filter=overdue&owner=unassigned&page=2", "", false)
 	if err != nil {
 		t.Fatal(err)
@@ -326,7 +326,7 @@ func TestEngagementRouteDecoders(t *testing.T) {
 	}
 
 	// Due action validation.
-	dueAction := descriptor("engagements_due_action_v1")
+	dueAction := descriptor("engagements_due_action")
 	raw, err = decodeRouteRequest(t, dueAction, usecases.SurfacePrivateUI, map[string]string{"operation": "reschedule"}, "", `{"engagementId":"`+decodedEngagement.ID.String()+`","version":1,"dueDate":"2026-02-02"}`, false)
 	if err != nil {
 		t.Fatal(err)
@@ -343,7 +343,7 @@ func TestEngagementRouteDecoders(t *testing.T) {
 	}
 
 	// Reorder decoders: API requires all fields; UI computes ordered ids from the snapshot string.
-	reorder := descriptor("engagement_stages_reorder_v1")
+	reorder := descriptor("engagement_stages_reorder")
 	snapshotList, err := f.service.ListStages(f.ctx, f.owner, f.workspace)
 	if err != nil {
 		t.Fatal(err)
@@ -372,7 +372,7 @@ func TestEngagementRouteDecoders(t *testing.T) {
 	}
 
 	// Label setter and board move validation.
-	labelSet := descriptor("engagement_label_set_v1")
+	labelSet := descriptor("engagement_label_set")
 	if _, err := decodeRouteRequest(t, labelSet, usecases.SurfaceAPI, nil, "", `{}`, true); err == nil {
 		t.Fatal("label setter decoder accepted a missing label")
 	}
@@ -384,7 +384,7 @@ func TestEngagementRouteDecoders(t *testing.T) {
 	if err := json.Unmarshal(raw, &labelInput); err != nil || labelInput.Label != "" {
 		t.Fatalf("label setter input = %+v, err = %v", labelInput, err)
 	}
-	boardMove := descriptor("engagement_board_move_v1")
+	boardMove := descriptor("engagement_board_move")
 	if _, err := decodeRouteRequest(t, boardMove, usecases.SurfacePrivateUI, nil, "", `{"engagementId":"missing","stageId":"`+f.open.ID.String()+`"}`, false); err == nil {
 		t.Fatal("board move decoder accepted an invalid engagement id")
 	}
@@ -398,7 +398,7 @@ func TestEngagementRouteDecoders(t *testing.T) {
 	}
 
 	// Stage create, rename, batch, label, and count decoders.
-	stageCreate := descriptor("engagement_stages_create_v1")
+	stageCreate := descriptor("engagement_stages_create")
 	raw, err = decodeRouteRequest(t, stageCreate, usecases.SurfaceAPI, nil, "", `{"name":"Won","kind":"won"}`, true)
 	if err != nil {
 		t.Fatal(err)
@@ -407,7 +407,7 @@ func TestEngagementRouteDecoders(t *testing.T) {
 	if err := json.Unmarshal(raw, &stageCreateInput); err != nil || stageCreateInput.Name != "Won" || stageCreateInput.Kind != "won" {
 		t.Fatalf("stage create input = %+v, err = %v", stageCreateInput, err)
 	}
-	raw, err = decodeRouteRequest(t, descriptor("engagement_stages_rename_v1"), usecases.SurfacePrivateUI, map[string]string{"stageId": f.open.ID.String()}, "", `{"name":"Renamed"}`, false)
+	raw, err = decodeRouteRequest(t, descriptor("engagement_stages_rename"), usecases.SurfacePrivateUI, map[string]string{"stageId": f.open.ID.String()}, "", `{"name":"Renamed"}`, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -415,7 +415,7 @@ func TestEngagementRouteDecoders(t *testing.T) {
 	if err := json.Unmarshal(raw, &renameInput); err != nil || renameInput.StageID != f.open.ID.String() || renameInput.Name != "Renamed" {
 		t.Fatalf("stage rename input = %+v, err = %v", renameInput, err)
 	}
-	raw, err = decodeRouteRequest(t, descriptor("engagement_stages_batch_create_v1"), usecases.SurfacePrivateUI, nil, "", `{"stages":[{"name":"Open","kind":"open"}]}`, false)
+	raw, err = decodeRouteRequest(t, descriptor("engagement_stages_batch_create"), usecases.SurfacePrivateUI, nil, "", `{"stages":[{"name":"Open","kind":"open"}]}`, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -423,7 +423,7 @@ func TestEngagementRouteDecoders(t *testing.T) {
 	if err := json.Unmarshal(raw, &batchStageInput); err != nil || len(batchStageInput.Stages) != 1 || batchStageInput.Stages[0].Name != "Open" {
 		t.Fatalf("stage batch input = %+v, err = %v", batchStageInput, err)
 	}
-	raw, err = decodeRouteRequest(t, descriptor("engagement_stages_label_set_v1"), usecases.SurfacePrivateUI, nil, "", `{"label":"Matter"}`, false)
+	raw, err = decodeRouteRequest(t, descriptor("engagement_stages_label_set"), usecases.SurfacePrivateUI, nil, "", `{"label":"Matter"}`, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -431,7 +431,7 @@ func TestEngagementRouteDecoders(t *testing.T) {
 	if err := json.Unmarshal(raw, &stageLabelInput); err != nil || stageLabelInput.Label != "Matter" {
 		t.Fatalf("stage label input = %+v, err = %v", stageLabelInput, err)
 	}
-	raw, err = decodeRouteRequest(t, descriptor("engagement_stages_count_get_v1"), usecases.SurfaceAPI, map[string]string{"stageId": f.open.ID.String()}, "", "", false)
+	raw, err = decodeRouteRequest(t, descriptor("engagement_stages_count_get"), usecases.SurfaceAPI, map[string]string{"stageId": f.open.ID.String()}, "", "", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -439,7 +439,7 @@ func TestEngagementRouteDecoders(t *testing.T) {
 	if err := json.Unmarshal(raw, &countInput); err != nil || countInput.StageID != f.open.ID.String() {
 		t.Fatalf("stage count input = %+v, err = %v", countInput, err)
 	}
-	raw, err = decodeRouteRequest(t, descriptor("engagement_board_get_v1"), usecases.SurfacePrivateUI, nil, "kind=won", "", false)
+	raw, err = decodeRouteRequest(t, descriptor("engagement_board_get"), usecases.SurfacePrivateUI, nil, "kind=won", "", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -524,11 +524,11 @@ func TestEngagementPublicAPIContractResponses(t *testing.T) {
 		return response
 	}
 
-	createRaw, err := decodeRouteRequest(t, descriptor("engagements_create_v1"), usecases.SurfaceAPI, nil, "", `{"name":"Contract","clientId":"`+f.client.ID.String()+`","stageId":"`+f.open.ID.String()+`","notes":"Initial"}`, true)
+	createRaw, err := decodeRouteRequest(t, descriptor("engagements_create"), usecases.SurfaceAPI, nil, "", `{"name":"Contract","clientId":"`+f.client.ID.String()+`","stageId":"`+f.open.ID.String()+`","notes":"Initial"}`, true)
 	if err != nil {
 		t.Fatal(err)
 	}
-	created := responseMap(t, runAPI("engagements_create_v1", createRaw))
+	created := responseMap(t, runAPI("engagements_create", createRaw))
 	for _, key := range []string{"id", "name", "clientId", "stageId", "notes", "nextAction", "quote", "assigneeId", "agreement", "history"} {
 		if _, ok := created[key]; !ok {
 			t.Fatalf("created engagement missing %q: %v", key, created)
@@ -539,8 +539,8 @@ func TestEngagementPublicAPIContractResponses(t *testing.T) {
 		t.Fatal("created engagement missing id")
 	}
 
-	getRaw, _ := decodeRouteRequest(t, descriptor("engagements_get_v1"), usecases.SurfaceAPI, testEngagementRoutePathValues(f, createdID, "", ""), "", "", false)
-	got := responseMap(t, runAPI("engagements_get_v1", getRaw))
+	getRaw, _ := decodeRouteRequest(t, descriptor("engagements_get"), usecases.SurfaceAPI, testEngagementRoutePathValues(f, createdID, "", ""), "", "", false)
+	got := responseMap(t, runAPI("engagements_get", getRaw))
 	if got["id"] != createdID || got["name"] != "Contract" {
 		t.Fatalf("get engagement = %v", got)
 	}
@@ -550,8 +550,8 @@ func TestEngagementPublicAPIContractResponses(t *testing.T) {
 		}
 	}
 
-	stagesRaw, _ := decodeRouteRequest(t, descriptor("engagements_stages_list_v1"), usecases.SurfaceAPI, nil, "", "", false)
-	stages := responseList(t, runAPI("engagements_stages_list_v1", stagesRaw))
+	stagesRaw, _ := decodeRouteRequest(t, descriptor("engagements_stages_list"), usecases.SurfaceAPI, nil, "", "", false)
+	stages := responseList(t, runAPI("engagements_stages_list", stagesRaw))
 	if len(stages) != 2 {
 		t.Fatalf("API stages = %v", stages)
 	}
@@ -559,43 +559,43 @@ func TestEngagementPublicAPIContractResponses(t *testing.T) {
 		t.Fatalf("API stage item = %v", stages[0])
 	}
 
-	renameRaw, _ := decodeRouteRequest(t, descriptor("engagements_rename_v1"), usecases.SurfaceAPI, testEngagementRoutePathValues(f, createdID, "", ""), "", `{"name":"Renamed"}`, true)
-	runAPI("engagements_rename_v1", renameRaw)
+	renameRaw, _ := decodeRouteRequest(t, descriptor("engagements_rename"), usecases.SurfaceAPI, testEngagementRoutePathValues(f, createdID, "", ""), "", `{"name":"Renamed"}`, true)
+	runAPI("engagements_rename", renameRaw)
 	if value, err := f.service.Get(f.ctx, f.owner, f.workspace, ParseID(createdID)); err != nil || value.Name != "Renamed" {
 		t.Fatalf("renamed engagement = %+v, err = %v", value, err)
 	}
 
-	assigneeRaw, _ := decodeRouteRequest(t, descriptor("engagements_set_assignee_v1"), usecases.SurfaceAPI, testEngagementRoutePathValues(f, createdID, "", ""), "", `{"assigneeId":"`+f.owner.UserID.String()+`"}`, true)
-	runAPI("engagements_set_assignee_v1", assigneeRaw)
+	assigneeRaw, _ := decodeRouteRequest(t, descriptor("engagements_set_assignee"), usecases.SurfaceAPI, testEngagementRoutePathValues(f, createdID, "", ""), "", `{"assigneeId":"`+f.owner.UserID.String()+`"}`, true)
+	runAPI("engagements_set_assignee", assigneeRaw)
 	if value, err := f.service.Get(f.ctx, f.owner, f.workspace, ParseID(createdID)); err != nil || value.AssigneeID != f.owner.UserID {
 		t.Fatalf("assigned engagement = %+v, err = %v", value, err)
 	}
-	unassignRaw, _ := decodeRouteRequest(t, descriptor("engagements_set_assignee_v1"), usecases.SurfaceAPI, testEngagementRoutePathValues(f, createdID, "", ""), "", `{}`, true)
-	runAPI("engagements_set_assignee_v1", unassignRaw)
+	unassignRaw, _ := decodeRouteRequest(t, descriptor("engagements_set_assignee"), usecases.SurfaceAPI, testEngagementRoutePathValues(f, createdID, "", ""), "", `{}`, true)
+	runAPI("engagements_set_assignee", unassignRaw)
 	if value, err := f.service.Get(f.ctx, f.owner, f.workspace, ParseID(createdID)); err != nil || value.AssigneeID != 0 {
 		t.Fatalf("unassigned engagement = %+v, err = %v", value, err)
 	}
 
-	quoteRaw, _ := decodeRouteRequest(t, descriptor("engagements_set_quote_v1"), usecases.SurfaceAPI, testEngagementRoutePathValues(f, createdID, "", ""), "", `{"status":"sent","amount":"120.50","dateSent":"2026-01-01"}`, true)
-	runAPI("engagements_set_quote_v1", quoteRaw)
+	quoteRaw, _ := decodeRouteRequest(t, descriptor("engagements_set_quote"), usecases.SurfaceAPI, testEngagementRoutePathValues(f, createdID, "", ""), "", `{"status":"sent","amount":"120.50","dateSent":"2026-01-01"}`, true)
+	runAPI("engagements_set_quote", quoteRaw)
 	if value, err := f.service.Get(f.ctx, f.owner, f.workspace, ParseID(createdID)); err != nil || value.Quote.Status != "sent" || value.Quote.Amount != "120.50" {
 		t.Fatalf("quote engagement = %+v, err = %v", value, err)
 	}
 
-	agreementRaw, _ := decodeRouteRequest(t, descriptor("engagements_set_agreement_v1"), usecases.SurfaceAPI, testEngagementRoutePathValues(f, createdID, "", ""), "", `{"recorded":true}`, true)
-	runAPI("engagements_set_agreement_v1", agreementRaw)
+	agreementRaw, _ := decodeRouteRequest(t, descriptor("engagements_set_agreement"), usecases.SurfaceAPI, testEngagementRoutePathValues(f, createdID, "", ""), "", `{"recorded":true}`, true)
+	runAPI("engagements_set_agreement", agreementRaw)
 	if value, err := f.service.Get(f.ctx, f.owner, f.workspace, ParseID(createdID)); err != nil || !value.Agreement.Recorded {
 		t.Fatalf("agreement engagement = %+v, err = %v", value, err)
 	}
 
-	actionRaw, _ := decodeRouteRequest(t, descriptor("engagements_set_next_action_v1"), usecases.SurfaceAPI, testEngagementRoutePathValues(f, createdID, "", ""), "", `{"text":"Call","dueDate":"2020-01-01","ownerId":"`+f.owner.UserID.String()+`"}`, true)
-	runAPI("engagements_set_next_action_v1", actionRaw)
+	actionRaw, _ := decodeRouteRequest(t, descriptor("engagements_set_next_action"), usecases.SurfaceAPI, testEngagementRoutePathValues(f, createdID, "", ""), "", `{"text":"Call","dueDate":"2020-01-01","ownerId":"`+f.owner.UserID.String()+`"}`, true)
+	runAPI("engagements_set_next_action", actionRaw)
 	actionEngagement, err := f.service.Get(f.ctx, f.owner, f.workspace, ParseID(createdID))
 	if err != nil || actionEngagement.NextAction.Text != "Call" || actionEngagement.NextAction.DueDate != "2020-01-01" {
 		t.Fatalf("action engagement = %+v, err = %v", actionEngagement, err)
 	}
-	dueRaw, _ := decodeRouteRequest(t, descriptor("engagements_due_list_v1"), usecases.SurfaceAPI, nil, "", "", false)
-	due := responseList(t, runAPI("engagements_due_list_v1", dueRaw))
+	dueRaw, _ := decodeRouteRequest(t, descriptor("engagements_due_list"), usecases.SurfaceAPI, nil, "", "", false)
+	due := responseList(t, runAPI("engagements_due_list", dueRaw))
 	foundDue := false
 	for _, item := range due {
 		if entry, ok := item.(map[string]any); ok && entry["id"] == createdID {
@@ -606,27 +606,27 @@ func TestEngagementPublicAPIContractResponses(t *testing.T) {
 		t.Fatalf("API due list missing %s: %v", createdID, due)
 	}
 
-	countRaw, _ := decodeRouteRequest(t, descriptor("engagement_stages_count_get_v1"), usecases.SurfaceAPI, testEngagementRoutePathValues(f, "", f.open.ID.String(), ""), "", "", false)
-	countResponse := responseMap(t, runAPI("engagement_stages_count_get_v1", countRaw))
+	countRaw, _ := decodeRouteRequest(t, descriptor("engagement_stages_count_get"), usecases.SurfaceAPI, testEngagementRoutePathValues(f, "", f.open.ID.String(), ""), "", "", false)
+	countResponse := responseMap(t, runAPI("engagement_stages_count_get", countRaw))
 	if _, ok := countResponse["count"]; !ok {
 		t.Fatalf("stage count response = %v", countResponse)
 	}
 
-	labelRaw, _ := decodeRouteRequest(t, descriptor("engagement_label_set_v1"), usecases.SurfaceAPI, nil, "", `{"label":"Matter"}`, true)
-	runAPI("engagement_label_set_v1", labelRaw)
-	labelGetRaw, _ := decodeRouteRequest(t, descriptor("engagement_label_get_v1"), usecases.SurfaceAPI, nil, "", "", false)
-	labelResponse := responseMap(t, runAPI("engagement_label_get_v1", labelGetRaw))
+	labelRaw, _ := decodeRouteRequest(t, descriptor("engagement_label_set"), usecases.SurfaceAPI, nil, "", `{"label":"Matter"}`, true)
+	runAPI("engagement_label_set", labelRaw)
+	labelGetRaw, _ := decodeRouteRequest(t, descriptor("engagement_label_get"), usecases.SurfaceAPI, nil, "", "", false)
+	labelResponse := responseMap(t, runAPI("engagement_label_get", labelGetRaw))
 	if labelResponse["label"] != "Matter" {
 		t.Fatalf("get label response = %v", labelResponse)
 	}
-	clearLabelRaw, _ := decodeRouteRequest(t, descriptor("engagement_label_set_v1"), usecases.SurfaceAPI, nil, "", `{"label":""}`, true)
-	runAPI("engagement_label_set_v1", clearLabelRaw)
+	clearLabelRaw, _ := decodeRouteRequest(t, descriptor("engagement_label_set"), usecases.SurfaceAPI, nil, "", `{"label":""}`, true)
+	runAPI("engagement_label_set", clearLabelRaw)
 	if label, err := f.service.Label(f.ctx, f.owner, f.workspace); err != nil || label != "" {
 		t.Fatalf("cleared label = %q, err = %v", label, err)
 	}
 
-	stageCreateRaw, _ := decodeRouteRequest(t, descriptor("engagement_stages_create_v1"), usecases.SurfaceAPI, nil, "", `{"name":"Won","kind":"won"}`, true)
-	stageCreated := responseMap(t, runAPI("engagement_stages_create_v1", stageCreateRaw))
+	stageCreateRaw, _ := decodeRouteRequest(t, descriptor("engagement_stages_create"), usecases.SurfaceAPI, nil, "", `{"name":"Won","kind":"won"}`, true)
+	stageCreated := responseMap(t, runAPI("engagement_stages_create", stageCreateRaw))
 	wonID, _ := stageCreated["id"].(string)
 	if wonID == "" || stageCreated["kind"] != "won" {
 		t.Fatalf("created stage = %v", stageCreated)
@@ -639,11 +639,11 @@ func TestEngagementPublicAPIContractResponses(t *testing.T) {
 	ids := []string{f.working.ID.String(), f.open.ID.String(), wonID}
 	snapshotJSON, _ := json.Marshal(snapshot)
 	reorderBody := `{"ids":["` + ids[0] + `","` + ids[1] + `","` + ids[2] + `"],"snapshot":` + string(snapshotJSON) + `,"movedId":"` + f.working.ID.String() + `","newKind":"open","expectedCount":0,"confirmed":false}`
-	reorderRaw, err := decodeRouteRequest(t, descriptor("engagement_stages_reorder_v1"), usecases.SurfaceAPI, nil, "", reorderBody, true)
+	reorderRaw, err := decodeRouteRequest(t, descriptor("engagement_stages_reorder"), usecases.SurfaceAPI, nil, "", reorderBody, true)
 	if err != nil {
 		t.Fatal(err)
 	}
-	runAPI("engagement_stages_reorder_v1", reorderRaw)
+	runAPI("engagement_stages_reorder", reorderRaw)
 	afterReorder, err := f.service.ListStages(f.ctx, f.owner, f.workspace)
 	if err != nil {
 		t.Fatal(err)
@@ -652,8 +652,8 @@ func TestEngagementPublicAPIContractResponses(t *testing.T) {
 		t.Fatalf("reordered stages = %+v", afterReorder)
 	}
 
-	archiveRaw, _ := decodeRouteRequest(t, descriptor("engagement_stages_archive_v1"), usecases.SurfaceAPI, testEngagementRoutePathValues(f, "", wonID, ""), "", `{broken`, false)
-	runAPI("engagement_stages_archive_v1", archiveRaw)
+	archiveRaw, _ := decodeRouteRequest(t, descriptor("engagement_stages_archive"), usecases.SurfaceAPI, testEngagementRoutePathValues(f, "", wonID, ""), "", `{broken`, false)
+	runAPI("engagement_stages_archive", archiveRaw)
 	afterArchive, err := f.service.ListStages(f.ctx, f.owner, f.workspace)
 	if err != nil {
 		t.Fatal(err)
@@ -691,11 +691,11 @@ func TestEngagementPrivateUIContractResponses(t *testing.T) {
 	}
 	userIDText := strconv.FormatInt(int64(f.owner.UserID), 10)
 
-	createRaw, err := decodeRouteRequest(t, descriptor("engagements_create_v1"), usecases.SurfacePrivateUI, nil, "", `{"name":"Ui contract","clientId":"`+f.client.ID.String()+`","stageId":"`+f.open.ID.String()+`","notes":"Initial"}`, false)
+	createRaw, err := decodeRouteRequest(t, descriptor("engagements_create"), usecases.SurfacePrivateUI, nil, "", `{"name":"Ui contract","clientId":"`+f.client.ID.String()+`","stageId":"`+f.open.ID.String()+`","notes":"Initial"}`, false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	created := responseMap(t, runUI("engagements_create_v1", createRaw))
+	created := responseMap(t, runUI("engagements_create", createRaw))
 	createdBody, ok := created["engagement"].(map[string]any)
 	if !ok {
 		t.Fatalf("UI create response = %v", created)
@@ -705,8 +705,8 @@ func TestEngagementPrivateUIContractResponses(t *testing.T) {
 		t.Fatalf("UI created engagement = %v", createdBody)
 	}
 
-	listRaw, _ := decodeRouteRequest(t, descriptor("engagements_list_v1"), usecases.SurfacePrivateUI, nil, "q=Ui&page=1", "", false)
-	list := responseMap(t, runUI("engagements_list_v1", listRaw))
+	listRaw, _ := decodeRouteRequest(t, descriptor("engagements_list"), usecases.SurfacePrivateUI, nil, "q=Ui&page=1", "", false)
+	list := responseMap(t, runUI("engagements_list", listRaw))
 	for _, key := range []string{"workspaceId", "locale", "engagements", "total", "totalAll", "page", "limit", "stages", "members", "facets", "canCreate", "canReadStages", "selectable"} {
 		if _, ok := list[key]; !ok {
 			t.Fatalf("UI list missing %q: %v", key, list)
@@ -720,8 +720,8 @@ func TestEngagementPrivateUIContractResponses(t *testing.T) {
 		t.Fatalf("UI list items = %v", items)
 	}
 
-	detailRaw, _ := decodeRouteRequest(t, descriptor("engagements_get_v1"), usecases.SurfacePrivateUI, testEngagementRoutePathValues(f, createdID, "", ""), "activity_page=1&agreement_page=1", "", false)
-	detail := responseMap(t, runUI("engagements_get_v1", detailRaw))
+	detailRaw, _ := decodeRouteRequest(t, descriptor("engagements_get"), usecases.SurfacePrivateUI, testEngagementRoutePathValues(f, createdID, "", ""), "activity_page=1&agreement_page=1", "", false)
+	detail := responseMap(t, runUI("engagements_get", detailRaw))
 	for _, key := range []string{"workspaceId", "locale", "engagement", "canUpdate", "canReadStages", "stages", "members", "activity", "activityPage", "activityHasMore", "agreementFiles", "agreementFilesAvailable", "agreementFilesPage", "agreementFilesTotal"} {
 		if _, ok := detail[key]; !ok {
 			t.Fatalf("UI detail missing %q: %v", key, detail)
@@ -738,8 +738,8 @@ func TestEngagementPrivateUIContractResponses(t *testing.T) {
 		t.Fatalf("UI detail members = %v", detail["members"])
 	}
 
-	stagesRaw, _ := decodeRouteRequest(t, descriptor("engagements_stages_list_v1"), usecases.SurfacePrivateUI, nil, "", "", false)
-	stagesContext := responseMap(t, runUI("engagements_stages_list_v1", stagesRaw))
+	stagesRaw, _ := decodeRouteRequest(t, descriptor("engagements_stages_list"), usecases.SurfacePrivateUI, nil, "", "", false)
+	stagesContext := responseMap(t, runUI("engagements_stages_list", stagesRaw))
 	if stagesContext["snapshot"] == "" || stagesContext["label"] == nil {
 		t.Fatalf("UI stages context = %v", stagesContext)
 	}
@@ -751,21 +751,21 @@ func TestEngagementPrivateUIContractResponses(t *testing.T) {
 		t.Fatalf("UI stage count missing: %v", contextStages[0])
 	}
 
-	renameRaw, _ := decodeRouteRequest(t, descriptor("engagements_rename_v1"), usecases.SurfacePrivateUI, testEngagementRoutePathValues(f, createdID, "", ""), "", `{"name":"Ui renamed"}`, false)
-	renamed := responseMap(t, runUI("engagements_rename_v1", renameRaw))
+	renameRaw, _ := decodeRouteRequest(t, descriptor("engagements_rename"), usecases.SurfacePrivateUI, testEngagementRoutePathValues(f, createdID, "", ""), "", `{"name":"Ui renamed"}`, false)
+	renamed := responseMap(t, runUI("engagements_rename", renameRaw))
 	if renamed["engagementId"] != createdID || renamed["saved"] != true {
 		t.Fatalf("UI rename response = %v", renamed)
 	}
 
-	assigneeRaw, _ := decodeRouteRequest(t, descriptor("engagements_set_assignee_v1"), usecases.SurfacePrivateUI, testEngagementRoutePathValues(f, createdID, "", ""), "", `{"assigneeId":`+userIDText+`}`, false)
-	assigned := responseMap(t, runUI("engagements_set_assignee_v1", assigneeRaw))
+	assigneeRaw, _ := decodeRouteRequest(t, descriptor("engagements_set_assignee"), usecases.SurfacePrivateUI, testEngagementRoutePathValues(f, createdID, "", ""), "", `{"assigneeId":`+userIDText+`}`, false)
+	assigned := responseMap(t, runUI("engagements_set_assignee", assigneeRaw))
 	if assigned["saved"] != true {
 		t.Fatalf("UI assignee response = %v", assigned)
 	}
 
-	notesWithoutRevision, _ := decodeRouteRequest(t, descriptor("engagements_notes_set_v1"), usecases.SurfacePrivateUI, testEngagementRoutePathValues(f, createdID, "", ""), "", `{"notes":"No revision"}`, false)
+	notesWithoutRevision, _ := decodeRouteRequest(t, descriptor("engagements_notes_set"), usecases.SurfacePrivateUI, testEngagementRoutePathValues(f, createdID, "", ""), "", `{"notes":"No revision"}`, false)
 	if _, err := f.kernel.Execute(f.ctx, usecases.Request{
-		UseCase: "engagements_notes_set_v1", Surface: usecases.SurfacePrivateUI, PrincipalKind: usecases.PrincipalUser,
+		UseCase: "engagements_notes_set", Surface: usecases.SurfacePrivateUI, PrincipalKind: usecases.PrincipalUser,
 		Actor: f.owner, WorkspaceID: f.workspace, Input: notesWithoutRevision, RequestID: "req-ui-contract",
 	}); err == nil {
 		t.Fatal("UI notes accepted a missing revision")
@@ -774,8 +774,8 @@ func TestEngagementPrivateUIContractResponses(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	notesRaw, _ := decodeRouteRequest(t, descriptor("engagements_notes_set_v1"), usecases.SurfacePrivateUI, testEngagementRoutePathValues(f, createdID, "", ""), "", `{"notes":"Revised","revision":"`+NotesRevision(value.Notes)+`"}`, false)
-	notesResponse := responseMap(t, runUI("engagements_notes_set_v1", notesRaw))
+	notesRaw, _ := decodeRouteRequest(t, descriptor("engagements_notes_set"), usecases.SurfacePrivateUI, testEngagementRoutePathValues(f, createdID, "", ""), "", `{"notes":"Revised","revision":"`+NotesRevision(value.Notes)+`"}`, false)
+	notesResponse := responseMap(t, runUI("engagements_notes_set", notesRaw))
 	if notesResponse["saved"] != true {
 		t.Fatalf("UI notes response = %v", notesResponse)
 	}
@@ -786,33 +786,33 @@ func TestEngagementPrivateUIContractResponses(t *testing.T) {
 	} else {
 		nextVersion = value.ActionVersion
 	}
-	nextRaw, _ := decodeRouteRequest(t, descriptor("engagements_set_next_action_v1"), usecases.SurfacePrivateUI, testEngagementRoutePathValues(f, createdID, "", ""), "", `{"text":"Ui call","dueDate":"2020-02-02","ownerId":`+userIDText+`,"version":`+strconv.FormatInt(nextVersion, 10)+`,"clear":false}`, false)
-	nextResponse := responseMap(t, runUI("engagements_set_next_action_v1", nextRaw))
+	nextRaw, _ := decodeRouteRequest(t, descriptor("engagements_set_next_action"), usecases.SurfacePrivateUI, testEngagementRoutePathValues(f, createdID, "", ""), "", `{"text":"Ui call","dueDate":"2020-02-02","ownerId":`+userIDText+`,"version":`+strconv.FormatInt(nextVersion, 10)+`,"clear":false}`, false)
+	nextResponse := responseMap(t, runUI("engagements_set_next_action", nextRaw))
 	if nextResponse["saved"] != true {
 		t.Fatalf("UI next action response = %v", nextResponse)
 	}
 
-	quoteRaw, _ := decodeRouteRequest(t, descriptor("engagements_set_quote_v1"), usecases.SurfacePrivateUI, testEngagementRoutePathValues(f, createdID, "", ""), "", `{"status":"pending","amount":"10.00","dateSent":""}`, false)
-	if responseMap(t, runUI("engagements_set_quote_v1", quoteRaw))["saved"] != true {
+	quoteRaw, _ := decodeRouteRequest(t, descriptor("engagements_set_quote"), usecases.SurfacePrivateUI, testEngagementRoutePathValues(f, createdID, "", ""), "", `{"status":"pending","amount":"10.00","dateSent":""}`, false)
+	if responseMap(t, runUI("engagements_set_quote", quoteRaw))["saved"] != true {
 		t.Fatal("UI quote not saved")
 	}
-	agreementRaw, _ := decodeRouteRequest(t, descriptor("engagements_set_agreement_v1"), usecases.SurfacePrivateUI, testEngagementRoutePathValues(f, createdID, "", ""), "", `{"recorded":true,"fileId":""}`, false)
-	if responseMap(t, runUI("engagements_set_agreement_v1", agreementRaw))["saved"] != true {
+	agreementRaw, _ := decodeRouteRequest(t, descriptor("engagements_set_agreement"), usecases.SurfacePrivateUI, testEngagementRoutePathValues(f, createdID, "", ""), "", `{"recorded":true,"fileId":""}`, false)
+	if responseMap(t, runUI("engagements_set_agreement", agreementRaw))["saved"] != true {
 		t.Fatal("UI agreement not saved")
 	}
 
-	moveRaw, _ := decodeRouteRequest(t, descriptor("engagements_move_v1"), usecases.SurfacePrivateUI, testEngagementRoutePathValues(f, createdID, "", ""), "", `{"stageId":"`+f.working.ID.String()+`","expectedStageId":"`+f.open.ID.String()+`"}`, false)
-	if responseMap(t, runUI("engagements_move_v1", moveRaw))["saved"] != true {
+	moveRaw, _ := decodeRouteRequest(t, descriptor("engagements_move"), usecases.SurfacePrivateUI, testEngagementRoutePathValues(f, createdID, "", ""), "", `{"stageId":"`+f.working.ID.String()+`","expectedStageId":"`+f.open.ID.String()+`"}`, false)
+	if responseMap(t, runUI("engagements_move", moveRaw))["saved"] != true {
 		t.Fatal("UI move not saved")
 	}
-	boardMoveRaw, _ := decodeRouteRequest(t, descriptor("engagement_board_move_v1"), usecases.SurfacePrivateUI, nil, "", `{"engagementId":"`+createdID+`","stageId":"`+f.open.ID.String()+`","expectedStageId":"`+f.working.ID.String()+`"}`, false)
-	boardMove := responseMap(t, runUI("engagement_board_move_v1", boardMoveRaw))
+	boardMoveRaw, _ := decodeRouteRequest(t, descriptor("engagement_board_move"), usecases.SurfacePrivateUI, nil, "", `{"engagementId":"`+createdID+`","stageId":"`+f.open.ID.String()+`","expectedStageId":"`+f.working.ID.String()+`"}`, false)
+	boardMove := responseMap(t, runUI("engagement_board_move", boardMoveRaw))
 	if boardMove["saved"] != true || boardMove["stageId"] != f.open.ID.String() {
 		t.Fatalf("UI board move response = %v", boardMove)
 	}
 
-	boardRaw, _ := decodeRouteRequest(t, descriptor("engagement_board_get_v1"), usecases.SurfacePrivateUI, nil, "kind=open", "", false)
-	board := responseMap(t, runUI("engagement_board_get_v1", boardRaw))
+	boardRaw, _ := decodeRouteRequest(t, descriptor("engagement_board_get"), usecases.SurfacePrivateUI, nil, "kind=open", "", false)
+	board := responseMap(t, runUI("engagement_board_get", boardRaw))
 	if board["kind"] != "open" {
 		t.Fatalf("UI board = %v", board)
 	}
@@ -830,14 +830,14 @@ func TestEngagementPrivateUIContractResponses(t *testing.T) {
 		t.Fatalf("UI board missing engagement %s: %v", createdID, board)
 	}
 
-	bulkRaw, _ := decodeRouteRequest(t, descriptor("engagements_bulk_move_v1"), usecases.SurfacePrivateUI, nil, "", `{"engagementIds":["`+createdID+`","`+createdID+`"],"stageId":"`+f.working.ID.String()+`","confirm":true}`, false)
-	bulk := responseMap(t, runUI("engagements_bulk_move_v1", bulkRaw))
+	bulkRaw, _ := decodeRouteRequest(t, descriptor("engagements_bulk_move"), usecases.SurfacePrivateUI, nil, "", `{"engagementIds":["`+createdID+`","`+createdID+`"],"stageId":"`+f.working.ID.String()+`","confirm":true}`, false)
+	bulk := responseMap(t, runUI("engagements_bulk_move", bulkRaw))
 	if bulk["moved"].(float64) != 1 || bulk["stageId"] != f.working.ID.String() {
 		t.Fatalf("UI bulk move response = %v", bulk)
 	}
 
-	dueRaw, _ := decodeRouteRequest(t, descriptor("engagements_due_list_v1"), usecases.SurfacePrivateUI, nil, "filter=overdue&page=1", "", false)
-	due := responseMap(t, runUI("engagements_due_list_v1", dueRaw))
+	dueRaw, _ := decodeRouteRequest(t, descriptor("engagements_due_list"), usecases.SurfacePrivateUI, nil, "filter=overdue&page=1", "", false)
+	due := responseMap(t, runUI("engagements_due_list", dueRaw))
 	for _, key := range []string{"workspaceId", "filter", "owner", "page", "hasMore", "entries", "members"} {
 		if _, ok := due[key]; !ok {
 			t.Fatalf("UI due actions missing %q: %v", key, due)
@@ -848,8 +848,8 @@ func TestEngagementPrivateUIContractResponses(t *testing.T) {
 		t.Fatalf("UI due entries = %v", entries)
 	}
 
-	recoveryRaw, _ := decodeRouteRequest(t, descriptor("engagements_due_recovery_get_v1"), usecases.SurfacePrivateUI, testEngagementRoutePathValues(f, createdID, "", ""), "", "", false)
-	recovery := responseMap(t, runUI("engagements_due_recovery_get_v1", recoveryRaw))
+	recoveryRaw, _ := decodeRouteRequest(t, descriptor("engagements_due_recovery_get"), usecases.SurfacePrivateUI, testEngagementRoutePathValues(f, createdID, "", ""), "", "", false)
+	recovery := responseMap(t, runUI("engagements_due_recovery_get", recoveryRaw))
 	if recovery["engagementId"] != createdID || recovery["actionText"] != "Ui call" {
 		t.Fatalf("UI recovery response = %v", recovery)
 	}
@@ -857,8 +857,8 @@ func TestEngagementPrivateUIContractResponses(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	completeRaw, _ := decodeRouteRequest(t, descriptor("engagements_due_action_v1"), usecases.SurfacePrivateUI, map[string]string{"operation": "complete"}, "", `{"engagementId":"`+createdID+`","version":`+strconv.FormatInt(current.NextAction.Version, 10)+`}`, false)
-	completed := responseMap(t, runUI("engagements_due_action_v1", completeRaw))
+	completeRaw, _ := decodeRouteRequest(t, descriptor("engagements_due_action"), usecases.SurfacePrivateUI, map[string]string{"operation": "complete"}, "", `{"engagementId":"`+createdID+`","version":`+strconv.FormatInt(current.NextAction.Version, 10)+`}`, false)
+	completed := responseMap(t, runUI("engagements_due_action", completeRaw))
 	if completed["operation"] != "complete" || completed["saved"] != true {
 		t.Fatalf("UI due complete response = %v", completed)
 	}
@@ -870,8 +870,8 @@ func TestEngagementPrivateUIContractResponses(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rescheduleRaw, _ := decodeRouteRequest(t, descriptor("engagements_due_action_v1"), usecases.SurfacePrivateUI, map[string]string{"operation": "reschedule"}, "", `{"engagementId":"`+createdID+`","version":`+strconv.FormatInt(current.NextAction.Version, 10)+`,"dueDate":"2020-03-03"}`, false)
-	rescheduled := responseMap(t, runUI("engagements_due_action_v1", rescheduleRaw))
+	rescheduleRaw, _ := decodeRouteRequest(t, descriptor("engagements_due_action"), usecases.SurfacePrivateUI, map[string]string{"operation": "reschedule"}, "", `{"engagementId":"`+createdID+`","version":`+strconv.FormatInt(current.NextAction.Version, 10)+`,"dueDate":"2020-03-03"}`, false)
+	rescheduled := responseMap(t, runUI("engagements_due_action", rescheduleRaw))
 	if rescheduled["operation"] != "reschedule" || rescheduled["saved"] != true {
 		t.Fatalf("UI due reschedule response = %v", rescheduled)
 	}
@@ -879,15 +879,15 @@ func TestEngagementPrivateUIContractResponses(t *testing.T) {
 	if err != nil || rescheduledEngagement.NextAction.DueDate != "2020-03-03" {
 		t.Fatalf("rescheduled action = %+v, err = %v", rescheduledEngagement, err)
 	}
-	completeAgainRaw, _ := decodeRouteRequest(t, descriptor("engagements_due_action_v1"), usecases.SurfacePrivateUI, map[string]string{"operation": "complete"}, "", `{"engagementId":"`+createdID+`","version":`+strconv.FormatInt(rescheduledEngagement.NextAction.Version, 10)+`}`, false)
-	runUI("engagements_due_action_v1", completeAgainRaw)
+	completeAgainRaw, _ := decodeRouteRequest(t, descriptor("engagements_due_action"), usecases.SurfacePrivateUI, map[string]string{"operation": "complete"}, "", `{"engagementId":"`+createdID+`","version":`+strconv.FormatInt(rescheduledEngagement.NextAction.Version, 10)+`}`, false)
+	runUI("engagements_due_action", completeAgainRaw)
 	completedPage, err := f.service.ListActionQueue(f.ctx, f.owner, f.workspace, ActionQueueOptions{Filter: ActionQueueCompleted, Page: 1, Limit: 20})
 	if err != nil || len(completedPage.Entries) == 0 {
 		t.Fatalf("completed action queue = %+v, err = %v", completedPage, err)
 	}
 	completedEntry := completedPage.Entries[0]
-	reopenRaw, _ := decodeRouteRequest(t, descriptor("engagements_due_action_v1"), usecases.SurfacePrivateUI, map[string]string{"operation": "reopen"}, "", `{"engagementId":"`+createdID+`","version":`+strconv.FormatInt(completedEntry.Action.Version, 10)+`,"historyId":`+strconv.FormatInt(completedEntry.HistoryID, 10)+`}`, false)
-	reopened := responseMap(t, runUI("engagements_due_action_v1", reopenRaw))
+	reopenRaw, _ := decodeRouteRequest(t, descriptor("engagements_due_action"), usecases.SurfacePrivateUI, map[string]string{"operation": "reopen"}, "", `{"engagementId":"`+createdID+`","version":`+strconv.FormatInt(completedEntry.Action.Version, 10)+`,"historyId":`+strconv.FormatInt(completedEntry.HistoryID, 10)+`}`, false)
+	reopened := responseMap(t, runUI("engagements_due_action", reopenRaw))
 	if reopened["operation"] != "reopen" || reopened["saved"] != true {
 		t.Fatalf("UI due reopen response = %v", reopened)
 	}
@@ -895,16 +895,16 @@ func TestEngagementPrivateUIContractResponses(t *testing.T) {
 		t.Fatalf("reopened action = %+v, err = %v", value, err)
 	}
 
-	stageCreateRaw, _ := decodeRouteRequest(t, descriptor("engagement_stages_create_v1"), usecases.SurfacePrivateUI, nil, "", `{"name":"Extra","kind":"open"}`, false)
-	stageCreated := responseMap(t, runUI("engagement_stages_create_v1", stageCreateRaw))
+	stageCreateRaw, _ := decodeRouteRequest(t, descriptor("engagement_stages_create"), usecases.SurfacePrivateUI, nil, "", `{"name":"Extra","kind":"open"}`, false)
+	stageCreated := responseMap(t, runUI("engagement_stages_create", stageCreateRaw))
 	createdStage, _ := stageCreated["stage"].(map[string]any)
 	if stageCreated["saved"] != true || createdStage == nil {
 		t.Fatalf("UI stage create response = %v", stageCreated)
 	}
 	extraID := createdStage["id"].(string)
 
-	renameStageRaw, _ := decodeRouteRequest(t, descriptor("engagement_stages_rename_v1"), usecases.SurfacePrivateUI, testEngagementRoutePathValues(f, "", extraID, ""), "", `{"name":"Extra renamed"}`, false)
-	renamedStage := responseMap(t, runUI("engagement_stages_rename_v1", renameStageRaw))
+	renameStageRaw, _ := decodeRouteRequest(t, descriptor("engagement_stages_rename"), usecases.SurfacePrivateUI, testEngagementRoutePathValues(f, "", extraID, ""), "", `{"name":"Extra renamed"}`, false)
+	renamedStage := responseMap(t, runUI("engagement_stages_rename", renameStageRaw))
 	if renamedStage["saved"] != true || renamedStage["stage"].(map[string]any)["name"] != "Extra renamed" {
 		t.Fatalf("UI stage rename response = %v", renamedStage)
 	}
@@ -920,8 +920,8 @@ func TestEngagementPrivateUIContractResponses(t *testing.T) {
 		}
 	}
 	batchStageBody, _ := json.Marshal(map[string]any{"stages": stageInputs})
-	batchStageRaw, _ := decodeRouteRequest(t, descriptor("engagement_stages_batch_create_v1"), usecases.SurfacePrivateUI, nil, "", string(batchStageBody), false)
-	batchStageResponse := responseMap(t, runUI("engagement_stages_batch_create_v1", batchStageRaw))
+	batchStageRaw, _ := decodeRouteRequest(t, descriptor("engagement_stages_batch_create"), usecases.SurfacePrivateUI, nil, "", string(batchStageBody), false)
+	batchStageResponse := responseMap(t, runUI("engagement_stages_batch_create", batchStageRaw))
 	if batchStageResponse["saved"] != true {
 		t.Fatalf("UI stage batch response = %v", batchStageResponse)
 	}
@@ -936,11 +936,11 @@ func TestEngagementPrivateUIContractResponses(t *testing.T) {
 	}
 	snapshotJSON, _ := json.Marshal(snapshotStages)
 	reorderUI := `{"stageId":"` + extraID + `","kind":"open","beforeId":"","snapshot":` + strconv.Quote(string(snapshotJSON)) + `,"confirmMove":false,"count":0}`
-	reorderRaw, err := decodeRouteRequest(t, descriptor("engagement_stages_reorder_v1"), usecases.SurfacePrivateUI, nil, "", reorderUI, false)
+	reorderRaw, err := decodeRouteRequest(t, descriptor("engagement_stages_reorder"), usecases.SurfacePrivateUI, nil, "", reorderUI, false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	reordered := responseMap(t, runUI("engagement_stages_reorder_v1", reorderRaw))
+	reordered := responseMap(t, runUI("engagement_stages_reorder", reorderRaw))
 	if reordered["saved"] != true || reordered["confirmationRequired"] != false {
 		t.Fatalf("UI reorder response = %v", reordered)
 	}
@@ -951,24 +951,24 @@ func TestEngagementPrivateUIContractResponses(t *testing.T) {
 	}
 	snapshotJSON, _ = json.Marshal(snapshotStages)
 	confirmUI := `{"stageId":"` + extraID + `","kind":"won","beforeId":"","snapshot":` + strconv.Quote(string(snapshotJSON)) + `,"confirmMove":false,"count":0}`
-	confirmRaw, err := decodeRouteRequest(t, descriptor("engagement_stages_reorder_v1"), usecases.SurfacePrivateUI, nil, "", confirmUI, false)
+	confirmRaw, err := decodeRouteRequest(t, descriptor("engagement_stages_reorder"), usecases.SurfacePrivateUI, nil, "", confirmUI, false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	confirmation := responseMap(t, runUI("engagement_stages_reorder_v1", confirmRaw))
+	confirmation := responseMap(t, runUI("engagement_stages_reorder", confirmRaw))
 	if confirmation["saved"] != false || confirmation["confirmationRequired"] != true {
 		t.Fatalf("UI reorder confirmation response = %v", confirmation)
 	}
 
-	stageLabelRaw, _ := decodeRouteRequest(t, descriptor("engagement_stages_label_set_v1"), usecases.SurfacePrivateUI, nil, "", `{"label":"Matter"}`, false)
-	stageLabel := responseMap(t, runUI("engagement_stages_label_set_v1", stageLabelRaw))
+	stageLabelRaw, _ := decodeRouteRequest(t, descriptor("engagement_stages_label_set"), usecases.SurfacePrivateUI, nil, "", `{"label":"Matter"}`, false)
+	stageLabel := responseMap(t, runUI("engagement_stages_label_set", stageLabelRaw))
 	if stageLabel["saved"] != true || stageLabel["label"] != "Matter" {
 		t.Fatalf("UI stage label response = %v", stageLabel)
 	}
 
 	archiveUI := `{"confirm":true}`
-	archiveRaw, _ := decodeRouteRequest(t, descriptor("engagement_stages_archive_v1"), usecases.SurfacePrivateUI, testEngagementRoutePathValues(f, "", extraID, ""), "", archiveUI, false)
-	archivedResponse := responseMap(t, runUI("engagement_stages_archive_v1", archiveRaw))
+	archiveRaw, _ := decodeRouteRequest(t, descriptor("engagement_stages_archive"), usecases.SurfacePrivateUI, testEngagementRoutePathValues(f, "", extraID, ""), "", archiveUI, false)
+	archivedResponse := responseMap(t, runUI("engagement_stages_archive", archiveRaw))
 	if archivedResponse["saved"] != true {
 		t.Fatalf("UI archive response = %v", archivedResponse)
 	}

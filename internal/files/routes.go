@@ -370,7 +370,7 @@ func fileAPIRouteHeaders() map[string]string {
 
 func fileAPIRoutes(descriptor string) []usecases.Option {
 	switch descriptor {
-	case "files_list_v1":
+	case "files_list":
 		return []usecases.Option{
 			usecases.WithRoute(usecases.RouteBinding{
 				Surface: usecases.SurfaceAPI, Method: http.MethodGet,
@@ -381,7 +381,7 @@ func fileAPIRoutes(descriptor string) []usecases.Option {
 				Path: fileUIPrefix, SuccessStatus: http.StatusOK, DecodeRequest: decodeUIListFiles,
 			}),
 		}
-	case "files_get_v1":
+	case "files_get":
 		return []usecases.Option{
 			usecases.WithRoute(usecases.RouteBinding{
 				Surface: usecases.SurfaceAPI, Method: http.MethodGet,
@@ -393,7 +393,7 @@ func fileAPIRoutes(descriptor string) []usecases.Option {
 				Path: fileUIPrefix + "/{fileId}", SuccessStatus: http.StatusOK, DecodeRequest: decodeUIReadFileID,
 			}),
 		}
-	case "files_create_v1":
+	case "files_create":
 		return []usecases.Option{
 			usecases.WithRoute(usecases.RouteBinding{
 				Surface: usecases.SurfaceAPI, Method: http.MethodPost,
@@ -406,7 +406,7 @@ func fileAPIRoutes(descriptor string) []usecases.Option {
 				StreamRequest: true, DecodeRequest: decodeUICreateFileRoute,
 			}),
 		}
-	case "files_upload_content_v1":
+	case "files_upload_content":
 		return []usecases.Option{
 			usecases.WithRoute(usecases.RouteBinding{
 				Surface: usecases.SurfaceAPI, Method: http.MethodPut,
@@ -414,7 +414,7 @@ func fileAPIRoutes(descriptor string) []usecases.Option {
 				StreamRequest: true, DecodeRequest: decodeAPIContentUpload,
 			}),
 		}
-	case "files_content_download_v1":
+	case "files_content_download":
 		return []usecases.Option{
 			usecases.WithRoute(usecases.RouteBinding{
 				Surface: usecases.SurfaceAPI, Method: http.MethodGet,
@@ -427,7 +427,7 @@ func fileAPIRoutes(descriptor string) []usecases.Option {
 				DecodeRequest: decodeUIContentDownload,
 			}),
 		}
-	case "files_version_download_v1":
+	case "files_version_download":
 		return []usecases.Option{
 			usecases.WithRoute(usecases.RouteBinding{
 				Surface: usecases.SurfacePrivateUI, Method: http.MethodGet,
@@ -435,7 +435,7 @@ func fileAPIRoutes(descriptor string) []usecases.Option {
 				DecodeRequest: decodeUIVersionDownload,
 			}),
 		}
-	case "files_export_download_v1":
+	case "files_export_download":
 		return []usecases.Option{
 			usecases.WithRoute(usecases.RouteBinding{
 				Surface: usecases.SurfacePrivateUI, Method: http.MethodGet,
@@ -443,7 +443,7 @@ func fileAPIRoutes(descriptor string) []usecases.Option {
 				SuccessStatus: http.StatusOK, DecodeRequest: decodeUIExportDownload,
 			}),
 		}
-	case "files_upload_initiate_v1":
+	case "files_upload_initiate":
 		return []usecases.Option{
 			usecases.WithRoute(usecases.RouteBinding{
 				Surface: usecases.SurfaceAPI, Method: http.MethodPost,
@@ -451,7 +451,7 @@ func fileAPIRoutes(descriptor string) []usecases.Option {
 				ResponseHeaders: fileAPIRouteHeaders(), DecodeRequest: decodeAPICreateFile,
 			}),
 		}
-	case "files_upload_complete_v1":
+	case "files_upload_complete":
 		return []usecases.Option{
 			usecases.WithRoute(usecases.RouteBinding{
 				Surface: usecases.SurfaceAPI, Method: http.MethodPost,
@@ -459,7 +459,7 @@ func fileAPIRoutes(descriptor string) []usecases.Option {
 				DecodeRequest: decodeAPINoQueryFileID,
 			}),
 		}
-	case "files_upload_status_get_v1":
+	case "files_upload_status_get":
 		return []usecases.Option{
 			usecases.WithRoute(usecases.RouteBinding{
 				Surface: usecases.SurfaceAPI, Method: http.MethodGet,
@@ -467,7 +467,7 @@ func fileAPIRoutes(descriptor string) []usecases.Option {
 				ResponseHeaders: fileAPIRouteHeaders(), DecodeRequest: decodeAPINoQueryFileID,
 			}),
 		}
-	case "files_upload_cancel_v1":
+	case "files_upload_cancel":
 		return []usecases.Option{
 			usecases.WithRoute(usecases.RouteBinding{
 				Surface: usecases.SurfaceAPI, Method: http.MethodDelete,
@@ -480,7 +480,7 @@ func fileAPIRoutes(descriptor string) []usecases.Option {
 				DecodeRequest: decodeUIEmptyActionFileID,
 			}),
 		}
-	case "files_upload_acknowledge_v1":
+	case "files_upload_acknowledge":
 		return []usecases.Option{
 			usecases.WithRoute(usecases.RouteBinding{
 				Surface: usecases.SurfacePrivateUI, Method: http.MethodPost,
@@ -488,7 +488,7 @@ func fileAPIRoutes(descriptor string) []usecases.Option {
 				DecodeRequest: decodeUIEmptyActionFileID,
 			}),
 		}
-	case "files_copy_v1":
+	case "files_copy":
 		return []usecases.Option{
 			usecases.WithRoute(usecases.RouteBinding{
 				Surface: usecases.SurfaceAPI, Method: http.MethodPost,
@@ -501,7 +501,7 @@ func fileAPIRoutes(descriptor string) []usecases.Option {
 				DecodeRequest: decodeUICopyFile,
 			}),
 		}
-	case "files_versions_list_v1":
+	case "files_versions_list":
 		return []usecases.Option{
 			usecases.WithRoute(usecases.RouteBinding{
 				Surface: usecases.SurfaceAPI, Method: http.MethodGet,
@@ -514,7 +514,7 @@ func fileAPIRoutes(descriptor string) []usecases.Option {
 				DecodeRequest: decodeUIReadFileID,
 			}),
 		}
-	case "files_version_upload_v1":
+	case "files_version_upload":
 		return []usecases.Option{
 			usecases.WithRoute(usecases.RouteBinding{
 				Surface: usecases.SurfaceAPI, Method: http.MethodPost,
@@ -527,7 +527,7 @@ func fileAPIRoutes(descriptor string) []usecases.Option {
 				StreamRequest: true, DecodeRequest: decodeUIVersionUploadRoute,
 			}),
 		}
-	case "files_export_get_v1":
+	case "files_export_get":
 		return []usecases.Option{
 			usecases.WithRoute(usecases.RouteBinding{
 				Surface: usecases.SurfacePrivateUI, Method: http.MethodGet,

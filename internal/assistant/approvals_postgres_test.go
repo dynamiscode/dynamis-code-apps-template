@@ -90,7 +90,7 @@ func TestPostgresApprovalLifecycle(t *testing.T) {
 	service := NewService(db, config.Postgres, auth, settings, WithDispatcher(dispatcher))
 	state := "1"
 	var executes int32
-	service.RegisterTools(testWriteTool("records_update_v1", identity.WorkspaceExport, &state, &executes))
+	service.RegisterTools(testWriteTool("records_update", identity.WorkspaceExport, &state, &executes))
 	view, err := service.SendMessage(ctx, owner, session.Session, workspaceID, 0, SendInput{Content: "Update the record", ClientRequestID: "pg-approval-" + suffix}, identity.AuditContext{})
 	if err != nil {
 		t.Fatal(err)
@@ -99,7 +99,7 @@ func TestPostgresApprovalLifecycle(t *testing.T) {
 	if req.ConversationID == 0 || req.RunID == 0 {
 		t.Fatalf("dispatch request = %+v", req)
 	}
-	begin, err := service.WorkerBeginTool(ctx, delegationRequest(req, OperationRunTool), "call-1", "records_update_v1",
+	begin, err := service.WorkerBeginTool(ctx, delegationRequest(req, OperationRunTool), "call-1", "records_update",
 		json.RawMessage(`{"recordId":"r1","version":1,"value":"new"}`))
 	if err != nil || begin.Status != ToolStatusAwaitingApproval {
 		t.Fatalf("begin = %+v, %v", begin, err)

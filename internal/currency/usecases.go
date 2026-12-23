@@ -64,7 +64,7 @@ func (s *Service) AssistantUseCases() ([]*usecases.Descriptor, error) {
 	}
 	currencySurfaces := []usecases.Surface{usecases.SurfacePrivateUI, usecases.SurfaceAssistant}
 	get, err := usecases.Define(usecases.Meta{
-		ID: "currency_settings_get_v1", Version: "v1", Title: "Read currency settings",
+		ID: "currency_settings_get", Version: "v1", Title: "Read currency settings",
 		Description: "Read the workspace currency configuration, revision, and available currencies for an authorized member.",
 		Permissions: []identity.Permission{permissionCurrenciesRead}, PrincipalKinds: usecases.UserPrincipalKinds(),
 		Risk: usecases.RiskRead, Classification: usecases.OrdinaryAction(),
@@ -81,7 +81,7 @@ func (s *Service) AssistantUseCases() ([]*usecases.Descriptor, error) {
 		return nil, err
 	}
 	save, err := usecases.Define(usecases.Meta{
-		ID: "currency_settings_save_v1", Version: "v1", Title: "Save currency settings",
+		ID: "currency_settings_save", Version: "v1", Title: "Save currency settings",
 		Description: "Replace or add workspace currencies and choose the single enabled default, requiring the current settings revision.",
 		Permissions: []identity.Permission{permissionCurrenciesUpdate}, PrincipalKinds: usecases.UserPrincipalKinds(),
 		Risk: usecases.RiskWrite, Classification: usecases.OrdinaryAction(),

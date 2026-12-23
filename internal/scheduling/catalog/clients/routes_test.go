@@ -29,17 +29,17 @@ func TestBookingRouteBindings(t *testing.T) {
 		status     int
 	}
 	want := []expected{
-		{"scheduling_next_booking_get_v1", usecases.SurfacePrivateUI, http.MethodGet, "/_internal/ui/v1/workspaces/{workspaceId}/scheduling/next-booking", http.StatusOK},
-		{"scheduling_bookings_list_v1", usecases.SurfaceAPI, http.MethodGet, "/api/v1/workspaces/{workspaceId}/scheduling/resources/{resourceId}/bookings", http.StatusOK},
-		{"scheduling_booking_create_v1", usecases.SurfaceAPI, http.MethodPost, "/api/v1/workspaces/{workspaceId}/scheduling/resources/{resourceId}/bookings", http.StatusCreated},
-		{"scheduling_booking_create_v1", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/scheduling/{resourceId}/bookings", http.StatusCreated},
-		{"scheduling_booking_history_get_v1", usecases.SurfaceAPI, http.MethodGet, "/api/v1/workspaces/{workspaceId}/scheduling/resources/{resourceId}/bookings/{bookingId}/history", http.StatusOK},
-		{"scheduling_booking_move_v1", usecases.SurfaceAPI, http.MethodPut, "/api/v1/workspaces/{workspaceId}/scheduling/resources/{resourceId}/bookings/{bookingId}/move", http.StatusNoContent},
-		{"scheduling_booking_move_v1", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/scheduling/{resourceId}/bookings/{bookingId}/move", http.StatusOK},
-		{"scheduling_booking_status_set_v1", usecases.SurfaceAPI, http.MethodPut, "/api/v1/workspaces/{workspaceId}/scheduling/resources/{resourceId}/bookings/{bookingId}/status", http.StatusNoContent},
-		{"scheduling_booking_status_set_v1", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/scheduling/{resourceId}/bookings/{bookingId}/status", http.StatusOK},
-		{"scheduling_booking_engagement_set_v1", usecases.SurfaceAPI, http.MethodPut, "/api/v1/workspaces/{workspaceId}/scheduling/bookings/{bookingId}/engagement", http.StatusNoContent},
-		{"scheduling_booking_engagement_set_v1", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/scheduling/bookings/{bookingId}/engagement", http.StatusOK},
+		{"scheduling_next_booking_get", usecases.SurfacePrivateUI, http.MethodGet, "/_internal/ui/v1/workspaces/{workspaceId}/scheduling/next-booking", http.StatusOK},
+		{"scheduling_bookings_list", usecases.SurfaceAPI, http.MethodGet, "/api/v1/workspaces/{workspaceId}/scheduling/resources/{resourceId}/bookings", http.StatusOK},
+		{"scheduling_booking_create", usecases.SurfaceAPI, http.MethodPost, "/api/v1/workspaces/{workspaceId}/scheduling/resources/{resourceId}/bookings", http.StatusCreated},
+		{"scheduling_booking_create", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/scheduling/{resourceId}/bookings", http.StatusCreated},
+		{"scheduling_booking_history_get", usecases.SurfaceAPI, http.MethodGet, "/api/v1/workspaces/{workspaceId}/scheduling/resources/{resourceId}/bookings/{bookingId}/history", http.StatusOK},
+		{"scheduling_booking_move", usecases.SurfaceAPI, http.MethodPut, "/api/v1/workspaces/{workspaceId}/scheduling/resources/{resourceId}/bookings/{bookingId}/move", http.StatusNoContent},
+		{"scheduling_booking_move", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/scheduling/{resourceId}/bookings/{bookingId}/move", http.StatusOK},
+		{"scheduling_booking_status_set", usecases.SurfaceAPI, http.MethodPut, "/api/v1/workspaces/{workspaceId}/scheduling/resources/{resourceId}/bookings/{bookingId}/status", http.StatusNoContent},
+		{"scheduling_booking_status_set", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/scheduling/{resourceId}/bookings/{bookingId}/status", http.StatusOK},
+		{"scheduling_booking_engagement_set", usecases.SurfaceAPI, http.MethodPut, "/api/v1/workspaces/{workspaceId}/scheduling/bookings/{bookingId}/engagement", http.StatusNoContent},
+		{"scheduling_booking_engagement_set", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/scheduling/bookings/{bookingId}/engagement", http.StatusOK},
 	}
 	byID := make(map[string]*usecases.Descriptor, len(descriptors))
 	for _, descriptor := range descriptors {
@@ -66,7 +66,7 @@ func TestBookingRouteBindings(t *testing.T) {
 			t.Fatalf("%s missing route %s %s %s", row.descriptor, row.surface, row.method, row.path)
 		}
 	}
-	next := byID["scheduling_next_booking_get_v1"]
+	next := byID["scheduling_next_booking_get"]
 	for _, binding := range next.Routes() {
 		if binding.Surface == usecases.SurfaceAPI {
 			t.Fatalf("next booking unexpectedly has API route: %s %s", binding.Method, binding.Path)

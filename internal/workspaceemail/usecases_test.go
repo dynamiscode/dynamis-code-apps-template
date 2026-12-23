@@ -52,20 +52,20 @@ func TestWorkspaceEmailUseCasesMaskSecretsAndPropose(t *testing.T) {
 	if len(registry.All()) != 3 {
 		t.Fatalf("registered use cases = %d, want 3", len(registry.All()))
 	}
-	get, ok := registry.Get("workspace_email_get_v1")
+	get, ok := registry.Get("workspace_email_get")
 	if !ok || get.Risk != usecases.RiskRead || len(get.Permissions) != 1 || get.Permissions[0] != "workspace_email:read" || !get.Supports(usecases.SurfaceAssistant) {
 		t.Fatalf("get descriptor = %#v", get)
 	}
-	update, ok := registry.Get("workspace_email_update_v1")
+	update, ok := registry.Get("workspace_email_update")
 	if !ok || update.Risk != usecases.RiskWrite || update.Propose() == nil || update.EffectiveClassification().Category != usecases.ActionCategoryExternalDelivery || !update.Supports(usecases.SurfaceAssistant) {
 		t.Fatalf("update descriptor = %#v", update)
 	}
-	approvalDescriptor, ok := registry.Get("workspace_email_operational_approval_update_v1")
+	approvalDescriptor, ok := registry.Get("workspace_email_operational_approval_update")
 	if !ok || approvalDescriptor.Risk != usecases.RiskWrite || approvalDescriptor.Propose() == nil || approvalDescriptor.EffectiveClassification().Category != usecases.ActionCategoryExternalDelivery || !approvalDescriptor.Supports(usecases.SurfaceAssistant) {
 		t.Fatalf("operational approval descriptor = %#v", approvalDescriptor)
 	}
 
-	initial, err := workspaceEmailExecute(t, kernel, owner, owner.WorkspaceID, "workspace_email_get_v1", map[string]any{})
+	initial, err := workspaceEmailExecute(t, kernel, owner, owner.WorkspaceID, "workspace_email_get", map[string]any{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,7 +81,7 @@ func TestWorkspaceEmailUseCasesMaskSecretsAndPropose(t *testing.T) {
 		view.OperationalApproval.Reason != OperationalBasisReasonMissing || !view.OperationalApproval.CanManage {
 		t.Fatalf("initial operational approval = %+v", view.OperationalApproval)
 	}
-	approved, err := workspaceEmailExecute(t, kernel, owner, owner.WorkspaceID, "workspace_email_operational_approval_update_v1", map[string]any{
+	approved, err := workspaceEmailExecute(t, kernel, owner, owner.WorkspaceID, "workspace_email_operational_approval_update", map[string]any{
 		"action": "approve", "lawfulBasis": "Owner approved operational lawful basis", "expectedRevision": 0,
 	})
 	if err != nil {
@@ -102,7 +102,7 @@ func TestWorkspaceEmailUseCasesMaskSecretsAndPropose(t *testing.T) {
 		t.Fatalf("approved operational approval = %+v", approvalEnvelope.Data.OperationalApproval)
 	}
 
-	saved, err := workspaceEmailExecute(t, kernel, owner, owner.WorkspaceID, "workspace_email_update_v1", map[string]any{
+	saved, err := workspaceEmailExecute(t, kernel, owner, owner.WorkspaceID, "workspace_email_update", map[string]any{
 		"provider": "smtp", "senderName": "Alpha", "senderAddress": "mailer@alpha.example",
 		"host": "smtp.alpha.example", "port": 587, "username": "alpha", "password": "top-secret-password",
 	})
@@ -127,7 +127,7 @@ func TestWorkspaceEmailUseCasesMaskSecretsAndPropose(t *testing.T) {
 	}
 
 	proposal, err := kernel.Propose(ctx, usecases.Request{
-		UseCase: "workspace_email_update_v1", Surface: usecases.SurfacePrivateUI,
+		UseCase: "workspace_email_update", Surface: usecases.SurfacePrivateUI,
 		PrincipalKind: usecases.PrincipalUser, Actor: owner, WorkspaceID: owner.WorkspaceID,
 		Input: json.RawMessage(`{"provider":"smtp","senderName":"New","senderAddress":"mailer@alpha.example","host":"smtp.alpha.example","port":587,"username":"alpha","password":"another-secret"}`),
 	})
@@ -159,7 +159,7 @@ func TestWorkspaceEmailUseCasesMaskSecretsAndPropose(t *testing.T) {
 
 	// A member without the email permissions is rejected by the kernel.
 	other := identity.Principal{UserID: 999, WorkspaceID: owner.WorkspaceID, Role: identity.Member}
-	if _, err := workspaceEmailExecute(t, kernel, other, owner.WorkspaceID, "workspace_email_get_v1", map[string]any{}); !errors.Is(err, usecases.ErrForbidden) {
+	if _, err := workspaceEmailExecute(t, kernel, other, owner.WorkspaceID, "workspace_email_get", map[string]any{}); !errors.Is(err, usecases.ErrForbidden) {
 		t.Fatalf("unauthorized get error = %v", err)
 	}
 }

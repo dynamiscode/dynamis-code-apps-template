@@ -30,7 +30,7 @@ func TestManagedConnectionExistingTokenLosesAuthorityAfterRoleDemotion(t *testin
 	if rest.Code != http.StatusOK || json.Unmarshal(rest.Body.Bytes(), &review) != nil || review.ReviewToken == "" {
 		t.Fatalf("initial REST review failed: %d %s", rest.Code, rest.Body.String())
 	}
-	request := mcpCall("managed_connection_review_v1", map[string]any{"workspaceId": f.b.id.String(), "targetId": target.String()})
+	request := mcpCall("managed_connection_review", map[string]any{"workspaceId": f.b.id.String(), "targetId": target.String()})
 	if response := serveMatrixMCP(f.app.Handler, f.bAdmin, request, http.StatusOK); response.Code != http.StatusOK {
 		t.Fatalf("initial MCP review failed: %d %s", response.Code, response.Body.String())
 	}
@@ -53,7 +53,7 @@ func TestManagedConnectionExistingTokenLosesAuthorityAfterRoleDemotion(t *testin
 		"REST review":   serveMatrixREST(f.app.Handler, f.bAdmin, matrixRequest{method: http.MethodGet, path: path}).Code,
 		"REST mutation": serveMatrixREST(f.app.Handler, f.bAdmin, matrixRequest{method: http.MethodPut, path: path, body: `{"reviewToken":"` + review.ReviewToken + `"}`}).Code,
 		"MCP review":    serveMatrixMCP(f.app.Handler, f.bAdmin, request, http.StatusOK).Code,
-		"MCP mutation":  serveMatrixMCP(f.app.Handler, f.bAdmin, mcpCall("managed_connection_apply_v1", map[string]any{"workspaceId": f.b.id.String(), "targetId": target.String(), "reviewToken": review.ReviewToken}), http.StatusOK).Code,
+		"MCP mutation":  serveMatrixMCP(f.app.Handler, f.bAdmin, mcpCall("managed_connection_apply", map[string]any{"workspaceId": f.b.id.String(), "targetId": target.String(), "reviewToken": review.ReviewToken}), http.StatusOK).Code,
 	} {
 		if response != http.StatusForbidden && response != http.StatusUnauthorized {
 			t.Errorf("%s retained authority: %d", name, response)

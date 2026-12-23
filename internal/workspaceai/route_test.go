@@ -62,27 +62,27 @@ func TestWorkspaceAIRouteBindingsExposePrivateUIExpectations(t *testing.T) {
 	}
 	prefix := "/_internal/ui/v1/workspaces/{workspaceId}/settings/ai"
 	assertWorkspaceAIRoutes(t, settings, []privateUIRouteExpectation{
-		{"workspace_ai_provider_privacy_list_v1", http.MethodGet, prefix + "/provider-privacy", http.StatusOK},
-		{"workspace_ai_provider_privacy_save_v1", http.MethodPost, prefix + "/provider-privacy", http.StatusOK},
-		{"workspace_ai_settings_get_v1", http.MethodGet, prefix, http.StatusOK},
-		{"workspace_ai_settings_update_v1", http.MethodPatch, prefix, http.StatusOK},
-		{"workspace_ai_enable_v1", http.MethodPost, prefix + "/enable", http.StatusOK},
-		{"workspace_ai_disable_v1", http.MethodPost, prefix + "/disable", http.StatusOK},
-		{"workspace_ai_skills_get_v1", http.MethodGet, prefix + "/skills", http.StatusOK},
-		{"workspace_ai_skills_update_v1", http.MethodPatch, prefix + "/skills", http.StatusOK},
-		{"workspace_ai_exceptions_get_v1", http.MethodGet, prefix + "/exceptions", http.StatusOK},
-		{"workspace_ai_exceptions_update_v1", http.MethodPatch, prefix + "/exceptions", http.StatusOK},
-		{"workspace_ai_models_list_v1", http.MethodGet, prefix + "/models", http.StatusOK},
-		{"workspace_ai_model_default_set_v1", http.MethodPost, prefix + "/models/default", http.StatusOK},
-		{"workspace_ai_model_enabled_set_v1", http.MethodPost, prefix + "/models/enabled", http.StatusOK},
-		{"workspace_ai_model_delete_v1", http.MethodPost, prefix + "/models/delete", http.StatusOK},
+		{"workspace_ai_provider_privacy_list", http.MethodGet, prefix + "/provider-privacy", http.StatusOK},
+		{"workspace_ai_provider_privacy_save", http.MethodPost, prefix + "/provider-privacy", http.StatusOK},
+		{"workspace_ai_settings_get", http.MethodGet, prefix, http.StatusOK},
+		{"workspace_ai_settings_update", http.MethodPatch, prefix, http.StatusOK},
+		{"workspace_ai_enable", http.MethodPost, prefix + "/enable", http.StatusOK},
+		{"workspace_ai_disable", http.MethodPost, prefix + "/disable", http.StatusOK},
+		{"workspace_ai_skills_get", http.MethodGet, prefix + "/skills", http.StatusOK},
+		{"workspace_ai_skills_update", http.MethodPatch, prefix + "/skills", http.StatusOK},
+		{"workspace_ai_exceptions_get", http.MethodGet, prefix + "/exceptions", http.StatusOK},
+		{"workspace_ai_exceptions_update", http.MethodPatch, prefix + "/exceptions", http.StatusOK},
+		{"workspace_ai_models_list", http.MethodGet, prefix + "/models", http.StatusOK},
+		{"workspace_ai_model_default_set", http.MethodPost, prefix + "/models/default", http.StatusOK},
+		{"workspace_ai_model_enabled_set", http.MethodPost, prefix + "/models/enabled", http.StatusOK},
+		{"workspace_ai_model_delete", http.MethodPost, prefix + "/models/delete", http.StatusOK},
 	})
 	assertWorkspaceAIRoutes(t, management, []privateUIRouteExpectation{
-		{"workspace_ai_providers_list_v1", http.MethodGet, prefix + "/providers", http.StatusOK},
-		{"workspace_ai_provider_save_v1", http.MethodPost, prefix + "/providers", http.StatusOK},
-		{"workspace_ai_provider_delete_v1", http.MethodPost, prefix + "/providers/{connectionId}/delete", http.StatusOK},
-		{"workspace_ai_catalog_get_v1", http.MethodGet, prefix + "/catalog", http.StatusOK},
-		{"operator_ai_catalog_action_v1", http.MethodPost, "/_internal/ui/v1/internal/ai/catalog/{action}", http.StatusOK},
+		{"workspace_ai_providers_list", http.MethodGet, prefix + "/providers", http.StatusOK},
+		{"workspace_ai_provider_save", http.MethodPost, prefix + "/providers", http.StatusOK},
+		{"workspace_ai_provider_delete", http.MethodPost, prefix + "/providers/{connectionId}/delete", http.StatusOK},
+		{"workspace_ai_catalog_get", http.MethodGet, prefix + "/catalog", http.StatusOK},
+		{"operator_ai_catalog_action", http.MethodPost, "/_internal/ui/v1/internal/ai/catalog/{action}", http.StatusOK},
 	})
 }
 

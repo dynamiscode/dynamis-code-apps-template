@@ -55,22 +55,22 @@ func TestAssistantUseCasesExecuteThroughKernel(t *testing.T) {
 		}
 	}
 	for _, id := range []string{
-		"assistant_context_get_v1", "assistant_preferences_get_v1", "assistant_preferences_save_v1",
-		"assistant_conversations_list_v1", "assistant_conversation_create_v1", "assistant_conversation_get_v1",
-		"assistant_conversation_rename_v1", "assistant_conversation_delete_v1", "assistant_message_send_v1",
-		"assistant_conversation_model_set_v1", "assistant_conversation_mode_set_v1", "assistant_run_stop_v1",
-		"assistant_run_resume_v1", "assistant_tool_detail_get_v1", "assistant_approvals_list_v1",
-		"assistant_approval_decide_v1", "assistant_references_resolve_v1", "assistant_budget_reconcile_v1",
+		"assistant_context_get", "assistant_preferences_get", "assistant_preferences_save",
+		"assistant_conversations_list", "assistant_conversation_create", "assistant_conversation_get",
+		"assistant_conversation_rename", "assistant_conversation_delete", "assistant_message_send",
+		"assistant_conversation_model_set", "assistant_conversation_mode_set", "assistant_run_stop",
+		"assistant_run_resume", "assistant_tool_detail_get", "assistant_approvals_list",
+		"assistant_approval_decide", "assistant_references_resolve", "assistant_budget_reconcile",
 	} {
 		if _, ok := registry.Get(id); !ok {
 			t.Fatalf("missing use case %s", id)
 		}
 	}
 
-	if _, err := executeAssistant(t, kernel, context.Background(), "assistant_context_get_v1", f.owner, f.boot.WorkspaceID, jsonInput(t, map[string]any{})); !errors.Is(err, identity.ErrForbidden) {
+	if _, err := executeAssistant(t, kernel, context.Background(), "assistant_context_get", f.owner, f.boot.WorkspaceID, jsonInput(t, map[string]any{})); !errors.Is(err, identity.ErrForbidden) {
 		t.Fatalf("missing session context error = %v, want forbidden", err)
 	}
-	contextResult, err := executeAssistant(t, kernel, ctx, "assistant_context_get_v1", f.owner, f.boot.WorkspaceID, jsonInput(t, map[string]any{}))
+	contextResult, err := executeAssistant(t, kernel, ctx, "assistant_context_get", f.owner, f.boot.WorkspaceID, jsonInput(t, map[string]any{}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,11 +78,11 @@ func TestAssistantUseCasesExecuteThroughKernel(t *testing.T) {
 		t.Fatalf("assistant context = %+v", view)
 	}
 
-	if _, err := executeAssistant(t, kernel, ctx, "assistant_preferences_save_v1", f.owner, f.boot.WorkspaceID,
+	if _, err := executeAssistant(t, kernel, ctx, "assistant_preferences_save", f.owner, f.boot.WorkspaceID,
 		jsonInput(t, map[string]any{"model": "gpt-approved", "reasoningLevel": ""})); err != nil {
 		t.Fatal(err)
 	}
-	preferences, err := executeAssistant(t, kernel, ctx, "assistant_preferences_get_v1", f.owner, f.boot.WorkspaceID, jsonInput(t, map[string]any{}))
+	preferences, err := executeAssistant(t, kernel, ctx, "assistant_preferences_get", f.owner, f.boot.WorkspaceID, jsonInput(t, map[string]any{}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,7 +90,7 @@ func TestAssistantUseCasesExecuteThroughKernel(t *testing.T) {
 		t.Fatalf("preferences = %+v", preferences.Data)
 	}
 
-	created, err := executeAssistant(t, kernel, ctx, "assistant_conversation_create_v1", f.owner, f.boot.WorkspaceID,
+	created, err := executeAssistant(t, kernel, ctx, "assistant_conversation_create", f.owner, f.boot.WorkspaceID,
 		jsonInput(t, map[string]any{"title": "Help", "model": "gpt-approved", "reasoningLevel": "", "mode": ModeRequireApproval}))
 	if err != nil {
 		t.Fatal(err)
@@ -100,7 +100,7 @@ func TestAssistantUseCasesExecuteThroughKernel(t *testing.T) {
 		t.Fatalf("created conversation = %+v", conversation)
 	}
 
-	listed, err := executeAssistant(t, kernel, ctx, "assistant_conversations_list_v1", f.owner, f.boot.WorkspaceID,
+	listed, err := executeAssistant(t, kernel, ctx, "assistant_conversations_list", f.owner, f.boot.WorkspaceID,
 		jsonInput(t, map[string]any{"search": "Help"}))
 	if err != nil {
 		t.Fatal(err)
@@ -109,11 +109,11 @@ func TestAssistantUseCasesExecuteThroughKernel(t *testing.T) {
 		t.Fatalf("conversation list = %+v", list)
 	}
 
-	if _, err := executeAssistant(t, kernel, ctx, "assistant_conversation_get_v1", f.owner, f.boot.WorkspaceID,
+	if _, err := executeAssistant(t, kernel, ctx, "assistant_conversation_get", f.owner, f.boot.WorkspaceID,
 		jsonInput(t, map[string]any{"conversationId": conversation.ID})); err != nil {
 		t.Fatal(err)
 	}
-	renamed, err := executeAssistant(t, kernel, ctx, "assistant_conversation_rename_v1", f.owner, f.boot.WorkspaceID,
+	renamed, err := executeAssistant(t, kernel, ctx, "assistant_conversation_rename", f.owner, f.boot.WorkspaceID,
 		jsonInput(t, map[string]any{"conversationId": conversation.ID, "title": "Renamed"}))
 	if err != nil {
 		t.Fatal(err)
@@ -121,16 +121,16 @@ func TestAssistantUseCasesExecuteThroughKernel(t *testing.T) {
 	if renamed.Data.(ConversationSummary).Title != "Renamed" {
 		t.Fatalf("renamed conversation = %+v", renamed.Data)
 	}
-	if _, err := executeAssistant(t, kernel, ctx, "assistant_conversation_model_set_v1", f.owner, f.boot.WorkspaceID,
+	if _, err := executeAssistant(t, kernel, ctx, "assistant_conversation_model_set", f.owner, f.boot.WorkspaceID,
 		jsonInput(t, map[string]any{"conversationId": conversation.ID, "model": "gpt-approved", "reasoningLevel": ""})); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := executeAssistant(t, kernel, ctx, "assistant_conversation_mode_set_v1", f.owner, f.boot.WorkspaceID,
+	if _, err := executeAssistant(t, kernel, ctx, "assistant_conversation_mode_set", f.owner, f.boot.WorkspaceID,
 		jsonInput(t, map[string]any{"conversationId": conversation.ID, "mode": ModeRequireApproval})); err != nil {
 		t.Fatal(err)
 	}
 
-	sent, err := executeAssistant(t, kernel, ctx, "assistant_message_send_v1", f.owner, f.boot.WorkspaceID,
+	sent, err := executeAssistant(t, kernel, ctx, "assistant_message_send", f.owner, f.boot.WorkspaceID,
 		jsonInput(t, map[string]any{"conversationId": conversation.ID, "content": "Hello", "clientRequestId": "req-1"}))
 	if err != nil {
 		t.Fatal(err)
@@ -140,7 +140,7 @@ func TestAssistantUseCasesExecuteThroughKernel(t *testing.T) {
 		t.Fatalf("send view = %+v", view)
 	}
 
-	approvals, err := executeAssistant(t, kernel, ctx, "assistant_approvals_list_v1", f.owner, f.boot.WorkspaceID,
+	approvals, err := executeAssistant(t, kernel, ctx, "assistant_approvals_list", f.owner, f.boot.WorkspaceID,
 		jsonInput(t, map[string]any{"conversationId": conversation.ID}))
 	if err != nil {
 		t.Fatal(err)
@@ -148,11 +148,11 @@ func TestAssistantUseCasesExecuteThroughKernel(t *testing.T) {
 	if len(approvals.Data.(assistantApprovalsResult).Approvals) != 0 {
 		t.Fatalf("approvals = %+v", approvals.Data)
 	}
-	if _, err := executeAssistant(t, kernel, ctx, "assistant_tool_detail_get_v1", f.owner, f.boot.WorkspaceID,
+	if _, err := executeAssistant(t, kernel, ctx, "assistant_tool_detail_get", f.owner, f.boot.WorkspaceID,
 		jsonInput(t, map[string]any{"conversationId": conversation.ID, "callId": "missing"})); !errors.Is(err, identity.ErrForbidden) {
 		t.Fatalf("missing tool detail error = %v, want forbidden", err)
 	}
-	references, err := executeAssistant(t, kernel, ctx, "assistant_references_resolve_v1", f.owner, f.boot.WorkspaceID,
+	references, err := executeAssistant(t, kernel, ctx, "assistant_references_resolve", f.owner, f.boot.WorkspaceID,
 		jsonInput(t, map[string]any{"references": []any{}}))
 	if err != nil {
 		t.Fatal(err)
@@ -161,7 +161,7 @@ func TestAssistantUseCasesExecuteThroughKernel(t *testing.T) {
 		t.Fatalf("references = %+v", references.Data)
 	}
 
-	stopped, err := executeAssistant(t, kernel, ctx, "assistant_run_stop_v1", f.owner, f.boot.WorkspaceID,
+	stopped, err := executeAssistant(t, kernel, ctx, "assistant_run_stop", f.owner, f.boot.WorkspaceID,
 		jsonInput(t, map[string]any{"conversationId": conversation.ID, "runId": view.Run.ID}))
 	if err != nil {
 		t.Fatal(err)
@@ -175,20 +175,20 @@ func TestAssistantUseCasesExecuteThroughKernel(t *testing.T) {
 		t.Fatal(err)
 	}
 	resumeCtx := WithSession(context.Background(), secondSession.Session)
-	if _, err := executeAssistant(t, kernel, resumeCtx, "assistant_run_resume_v1", f.owner, f.boot.WorkspaceID,
+	if _, err := executeAssistant(t, kernel, resumeCtx, "assistant_run_resume", f.owner, f.boot.WorkspaceID,
 		jsonInput(t, map[string]any{"conversationId": conversation.ID, "runId": view.Run.ID})); !errors.Is(err, usecases.ErrInvalidInput) {
 		t.Fatalf("resume stopped-by-user error = %v, want invalid input", err)
 	}
-	if _, err := executeAssistant(t, kernel, resumeCtx, "assistant_approval_decide_v1", f.owner, f.boot.WorkspaceID,
+	if _, err := executeAssistant(t, kernel, resumeCtx, "assistant_approval_decide", f.owner, f.boot.WorkspaceID,
 		jsonInput(t, map[string]any{"conversationId": conversation.ID, "approvalId": "1", "decision": "reject"})); !errors.Is(err, identity.ErrForbidden) {
 		t.Fatalf("missing approval error = %v, want forbidden", err)
 	}
-	if _, err := executeAssistant(t, kernel, resumeCtx, "assistant_budget_reconcile_v1", f.owner, f.boot.WorkspaceID,
+	if _, err := executeAssistant(t, kernel, resumeCtx, "assistant_budget_reconcile", f.owner, f.boot.WorkspaceID,
 		jsonInput(t, map[string]any{"reservationId": 999, "outcome": "correction", "reason": ""})); !errors.Is(err, usecases.ErrInvalidInput) {
 		t.Fatalf("invalid budget reconcile error = %v, want invalid input", err)
 	}
 
-	deleted, err := executeAssistant(t, kernel, resumeCtx, "assistant_conversation_delete_v1", f.owner, f.boot.WorkspaceID,
+	deleted, err := executeAssistant(t, kernel, resumeCtx, "assistant_conversation_delete", f.owner, f.boot.WorkspaceID,
 		jsonInput(t, map[string]any{"conversationId": conversation.ID}))
 	if err != nil {
 		t.Fatal(err)

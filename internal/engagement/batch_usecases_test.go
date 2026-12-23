@@ -30,9 +30,9 @@ func TestEngagementBatchUseCasesRegister(t *testing.T) {
 		t.Fatal(err)
 	}
 	expected := []string{
-		"engagements_bulk_create_v1", "engagements_bulk_rename_v1", "engagements_notes_bulk_set_v1",
-		"engagements_set_bulk_assignee_v1", "engagement_stages_bulk_create_v1",
-		"engagement_stages_bulk_rename_v1", "engagement_stages_bulk_archive_v1",
+		"engagements_bulk_create", "engagements_bulk_rename", "engagements_notes_bulk_set",
+		"engagements_set_bulk_assignee", "engagement_stages_bulk_create",
+		"engagement_stages_bulk_rename", "engagement_stages_bulk_archive",
 	}
 	for _, id := range expected {
 		descriptor, ok := registry.Get(id)
@@ -45,7 +45,7 @@ func TestEngagementBatchUseCasesRegister(t *testing.T) {
 			t.Fatalf("batch %q does not inherit parent metadata", id)
 		}
 	}
-	if _, ok := registry.Get("engagements_bulk_move_v1"); !ok {
+	if _, ok := registry.Get("engagements_bulk_move"); !ok {
 		t.Fatal("existing bulk move batch was removed")
 	}
 }

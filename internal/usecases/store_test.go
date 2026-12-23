@@ -44,7 +44,7 @@ func openUseCaseDB(t *testing.T, driver config.DatabaseDriver) *sql.DB {
 func registerIdempotentUseCase(t *testing.T, registry *usecases.Registry, id string, auditAction string, calls *int, handle func(string) error) {
 	t.Helper()
 	descriptor, err := usecases.Define[storeInput, string](usecases.Meta{
-		ID: id, Title: "Create record", Description: "Create a record.",
+		ID: id, Version: "v1", Title: "Create record", Description: "Create a record.",
 		Permissions: []identity.Permission{"clients:update"}, PrincipalKinds: usecases.UserPrincipalKinds(),
 		Risk: usecases.RiskWrite, Classification: usecases.OrdinaryAction(),
 		Idempotent: true, RequiresKey: true, AuditAction: auditAction,
@@ -91,14 +91,14 @@ func TestKernelSQLIdempotencyAndAudit(t *testing.T) {
 			registry := usecases.NewRegistry()
 			calls, otherCalls := 0, 0
 			failOnce := true
-			registerIdempotentUseCase(t, registry, "records_create_v1", "records.record.created", &calls, func(id string) error {
+			registerIdempotentUseCase(t, registry, "records_create", "records.record.created", &calls, func(id string) error {
 				if id == "fail-once" && failOnce {
 					failOnce = false
 					return errors.New("injected handler failure")
 				}
 				return nil
 			})
-			registerIdempotentUseCase(t, registry, "records_other_v1", "records.other.created", &otherCalls, nil)
+			registerIdempotentUseCase(t, registry, "records_other", "records.other.created", &otherCalls, nil)
 			kernel, err := usecases.NewKernel(registry, &fakeAuthorizer{allowed: map[identity.Permission]bool{"clients:update": true}},
 				usecases.WithIdempotencyStore(store, time.Hour), usecases.WithAuditSink(audit))
 			if err != nil {
@@ -106,7 +106,7 @@ func TestKernelSQLIdempotencyAndAudit(t *testing.T) {
 			}
 			actor := actorFixture()
 			request := usecases.Request{
-				UseCase: "records_create_v1", Surface: usecases.SurfaceAPI, PrincipalKind: actor.kind,
+				UseCase: "records_create", Surface: usecases.SurfaceAPI, PrincipalKind: actor.kind,
 				Actor: actor.principal, WorkspaceID: actor.workspace,
 				Input: json.RawMessage(`{"id":"r1"}`), RequestID: "req-1", IdempotencyKey: "same-key",
 			}
@@ -155,7 +155,7 @@ func TestKernelSQLIdempotencyAndAudit(t *testing.T) {
 				t.Fatalf("different workspace: calls=%d err=%v", calls, err)
 			}
 			otherUseCase := request
-			otherUseCase.UseCase = "records_other_v1"
+			otherUseCase.UseCase = "records_other"
 			if _, err := kernel.Execute(ctx, otherUseCase); err != nil || otherCalls != 1 {
 				t.Fatalf("different use case: calls=%d err=%v", otherCalls, err)
 			}
@@ -222,7 +222,7 @@ func verifyAuditRows(t *testing.T, db *sql.DB) {
 	var agentWorkspaceID int64
 	var targetKey sql.NullInt64
 	err := db.QueryRow(`SELECT actor_user_id, auth_method, workspace_id, target_type, target_key, action, outcome, request_id, metadata, created_at
-		FROM audit_events WHERE event_type = 'records_create_v1' AND outcome = 'success' AND request_id = 'req-1' LIMIT 1`).
+		FROM audit_events WHERE event_type = 'records_create' AND outcome = 'success' AND request_id = 'req-1' LIMIT 1`).
 		Scan(&actorUserID, &authMethod, &agentWorkspaceID, &targetType, &targetKey, &action, &outcome, &requestID, &metadata, &createdAt)
 	if err != nil {
 		t.Fatal(err)
@@ -253,7 +253,7 @@ func verifyAuditRows(t *testing.T, db *sql.DB) {
 	}
 
 	var failureMetadata string
-	if err := db.QueryRow(`SELECT metadata FROM audit_events WHERE event_type = 'records_create_v1' AND outcome = 'failure' AND request_id = 'req-fail' LIMIT 1`).Scan(&failureMetadata); err != nil {
+	if err := db.QueryRow(`SELECT metadata FROM audit_events WHERE event_type = 'records_create' AND outcome = 'failure' AND request_id = 'req-fail' LIMIT 1`).Scan(&failureMetadata); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(failureMetadata, "injected handler failure") {
@@ -267,7 +267,7 @@ func TestMemoryIdempotencyConflictAndExpiry(t *testing.T) {
 	store := usecases.NewMemoryIdempotencyStore(func() time.Time { return now })
 	registry := usecases.NewRegistry()
 	calls := 0
-	registerIdempotentUseCase(t, registry, "records_create_v1", "records.record.created", &calls, nil)
+	registerIdempotentUseCase(t, registry, "records_create", "records.record.created", &calls, nil)
 	kernel, err := usecases.NewKernel(registry, &fakeAuthorizer{allowed: map[identity.Permission]bool{"clients:update": true}},
 		usecases.WithIdempotencyStore(store, time.Hour))
 	if err != nil {
@@ -275,7 +275,7 @@ func TestMemoryIdempotencyConflictAndExpiry(t *testing.T) {
 	}
 	actor := actorFixture()
 	request := usecases.Request{
-		UseCase: "records_create_v1", Surface: usecases.SurfaceAPI, PrincipalKind: actor.kind,
+		UseCase: "records_create", Surface: usecases.SurfaceAPI, PrincipalKind: actor.kind,
 		Actor: actor.principal, WorkspaceID: actor.workspace,
 		Input: json.RawMessage(`{ "id" : "r1" }`), IdempotencyKey: "key",
 	}
@@ -323,7 +323,7 @@ func TestSQLStoresValidateConstructorsAndReportFailures(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := sink.RecordUseCase(ctx, usecases.AuditEvent{UseCaseID: "records_create_v1", ActorUserID: 1, WorkspaceID: 1, Success: true}); err == nil {
+	if err := sink.RecordUseCase(ctx, usecases.AuditEvent{UseCaseID: "records_create", ActorUserID: 1, WorkspaceID: 1, Success: true}); err == nil {
 		t.Fatal("expected audit insert error")
 	}
 
@@ -337,7 +337,7 @@ func TestSQLStoresValidateConstructorsAndReportFailures(t *testing.T) {
 	}
 	registry := usecases.NewRegistry()
 	calls := 0
-	registerIdempotentUseCase(t, registry, "records_create_v1", "records.record.created", &calls, nil)
+	registerIdempotentUseCase(t, registry, "records_create", "records.record.created", &calls, nil)
 	kernel, err := usecases.NewKernel(registry, &fakeAuthorizer{allowed: map[identity.Permission]bool{"clients:update": true}},
 		usecases.WithIdempotencyStore(store, time.Hour))
 	if err != nil {
@@ -345,7 +345,7 @@ func TestSQLStoresValidateConstructorsAndReportFailures(t *testing.T) {
 	}
 	actor := actorFixture()
 	if _, err := kernel.Execute(ctx, usecases.Request{
-		UseCase: "records_create_v1", Surface: usecases.SurfaceAPI, PrincipalKind: actor.kind,
+		UseCase: "records_create", Surface: usecases.SurfaceAPI, PrincipalKind: actor.kind,
 		Actor: actor.principal, WorkspaceID: actor.workspace,
 		Input: json.RawMessage(`{"id":"r1"}`), IdempotencyKey: "key",
 	}); err == nil || calls != 0 {
@@ -365,7 +365,7 @@ func TestSQLIdempotencyStoreFirstWinsAndExpiredReuse(t *testing.T) {
 			}
 			scope := usecases.IdempotencyScope{
 				PrincipalKind: "token", PrincipalKey: 11, WorkspaceID: 3,
-				Operation: "records_create_v1", Key: "key",
+				Operation: "records_create", Key: "key",
 			}
 			first := usecases.StoredResponse{
 				Response: json.RawMessage(`{"data":"first"}`), RequestHash: "hash-1",

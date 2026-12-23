@@ -219,7 +219,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 	}
 
 	contextGet, err := usecases.Define(
-		assistantReadMeta("assistant_context_get_v1", "Read assistant context",
+		assistantReadMeta("assistant_context_get", "Read assistant context",
 			"Read the member's assistant availability, models, modes, and budget context."),
 		func(ctx context.Context, ex usecases.Execution, _ assistantNoInput) (usecases.Reply[Context], error) {
 			session, err := sessionFromContext(ctx)
@@ -239,7 +239,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 	}
 
 	preferencesGet, err := usecases.Define(
-		assistantReadMeta("assistant_preferences_get_v1", "Read assistant preferences",
+		assistantReadMeta("assistant_preferences_get", "Read assistant preferences",
 			"Read the member's default assistant model and reasoning preference."),
 		func(ctx context.Context, ex usecases.Execution, _ assistantNoInput) (usecases.Reply[Preferences], error) {
 			view, err := s.GetPreferences(ctx, ex.Actor, ex.WorkspaceID)
@@ -255,7 +255,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 	}
 
 	preferencesSave, err := usecases.Define(
-		assistantWriteMeta("assistant_preferences_save_v1", "Save assistant preferences",
+		assistantWriteMeta("assistant_preferences_save", "Save assistant preferences",
 			"Save the member's explicit default assistant model and supported reasoning choice.", usecases.OrdinaryAction()),
 		func(ctx context.Context, ex usecases.Execution, input assistantPreferencesInput) (usecases.Reply[Preferences], error) {
 			session, err := sessionFromContext(ctx)
@@ -277,7 +277,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 	}
 
 	conversationsList, err := usecases.Define(
-		assistantReadMeta("assistant_conversations_list_v1", "List assistant conversations",
+		assistantReadMeta("assistant_conversations_list", "List assistant conversations",
 			"List the member's own assistant conversations with optional search and pagination."),
 		func(ctx context.Context, ex usecases.Execution, input assistantConversationsListInput) (usecases.Reply[ConversationList], error) {
 			list, err := s.ListConversations(ctx, ex.Actor, ex.WorkspaceID, ListConversationsInput{
@@ -295,7 +295,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 	}
 
 	conversationCreate, err := usecases.Define(
-		assistantWriteMeta("assistant_conversation_create_v1", "Create assistant conversation",
+		assistantWriteMeta("assistant_conversation_create", "Create assistant conversation",
 			"Create one private assistant conversation with an optional title, model, and mode.", usecases.OrdinaryAction()),
 		func(ctx context.Context, ex usecases.Execution, input assistantConversationCreateInput) (usecases.Reply[ConversationSummary], error) {
 			session, err := sessionFromContext(ctx)
@@ -320,7 +320,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 	}
 
 	conversationGet, err := usecases.Define(
-		assistantReadMeta("assistant_conversation_get_v1", "Read assistant conversation",
+		assistantReadMeta("assistant_conversation_get", "Read assistant conversation",
 			"Read one own assistant conversation with messages, tool calls, approvals, and active run state."),
 		func(ctx context.Context, ex usecases.Execution, input assistantConversationInput) (usecases.Reply[ConversationView], error) {
 			key, err := useCaseConversationID(input.ConversationID, false)
@@ -341,7 +341,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 	}
 
 	conversationRename, err := usecases.Define(
-		assistantWriteMeta("assistant_conversation_rename_v1", "Rename assistant conversation",
+		assistantWriteMeta("assistant_conversation_rename", "Rename assistant conversation",
 			"Rename one own assistant conversation.", usecases.OrdinaryAction()),
 		func(ctx context.Context, ex usecases.Execution, input assistantConversationRenameInput) (usecases.Reply[ConversationSummary], error) {
 			key, err := useCaseConversationID(input.ConversationID, false)
@@ -366,7 +366,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 	}
 
 	conversationDelete, err := usecases.Define(
-		assistantWriteMeta("assistant_conversation_delete_v1", "Delete assistant conversation",
+		assistantWriteMeta("assistant_conversation_delete", "Delete assistant conversation",
 			"Request deletion of one own assistant conversation, canceling active work first.", usecases.OrdinaryAction()),
 		func(ctx context.Context, ex usecases.Execution, input assistantConversationInput) (usecases.Reply[ConversationDeletion], error) {
 			key, err := useCaseConversationID(input.ConversationID, false)
@@ -390,7 +390,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 	}
 
 	messageSend, err := usecases.Define(
-		assistantWriteMeta("assistant_message_send_v1", "Send assistant message",
+		assistantWriteMeta("assistant_message_send", "Send assistant message",
 			"Send a message in a new or existing own conversation and start a durable run.", usecases.OrdinaryAction()),
 		func(ctx context.Context, ex usecases.Execution, input assistantSendUseCaseInput) (usecases.Reply[ConversationView], error) {
 			session, err := sessionFromContext(ctx)
@@ -420,7 +420,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 	}
 
 	modelSet, err := usecases.Define(
-		assistantWriteMeta("assistant_conversation_model_set_v1", "Set conversation model",
+		assistantWriteMeta("assistant_conversation_model_set", "Set conversation model",
 			"Set the approved model and reasoning level for one own conversation.", usecases.OrdinaryAction()),
 		func(ctx context.Context, ex usecases.Execution, input assistantConversationModelInput) (usecases.Reply[ConversationView], error) {
 			session, err := sessionFromContext(ctx)
@@ -447,7 +447,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 	}
 
 	modeSet, err := usecases.Define(
-		assistantWriteMeta("assistant_conversation_mode_set_v1", "Set conversation mode",
+		assistantWriteMeta("assistant_conversation_mode_set", "Set conversation mode",
 			"Set the action mode for one own conversation, requiring explicit confirmation for Unrestricted.", usecases.HighRiskAction(usecases.ActionCategorySecurityControls)),
 		func(ctx context.Context, ex usecases.Execution, input assistantConversationModeInput) (usecases.Reply[ConversationView], error) {
 			session, err := sessionFromContext(ctx)
@@ -474,7 +474,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 	}
 
 	runStop, err := usecases.Define(
-		assistantWriteMeta("assistant_run_stop_v1", "Stop assistant run",
+		assistantWriteMeta("assistant_run_stop", "Stop assistant run",
 			"Stop one active own run without undoing actions already recorded.", usecases.OrdinaryAction()),
 		func(ctx context.Context, ex usecases.Execution, input assistantRunActionInput) (usecases.Reply[ConversationView], error) {
 			conversationKey, err := useCaseConversationID(input.ConversationID, false)
@@ -499,7 +499,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 	}
 
 	runResume, err := usecases.Define(
-		assistantWriteMeta("assistant_run_resume_v1", "Resume assistant run",
+		assistantWriteMeta("assistant_run_resume", "Resume assistant run",
 			"Resume one own paused or interrupted run from a fresh authenticated session.", usecases.OrdinaryAction()),
 		func(ctx context.Context, ex usecases.Execution, input assistantRunActionInput) (usecases.Reply[ConversationView], error) {
 			session, err := sessionFromContext(ctx)
@@ -528,7 +528,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 	}
 
 	toolDetail, err := usecases.Define(
-		assistantReadMeta("assistant_tool_detail_get_v1", "Read assistant tool detail",
+		assistantReadMeta("assistant_tool_detail_get", "Read assistant tool detail",
 			"Read authorized, credential-redacted arguments and results for one tool call in an own conversation."),
 		func(ctx context.Context, ex usecases.Execution, input assistantToolDetailInput) (usecases.Reply[ToolCallDetail], error) {
 			key, err := useCaseConversationID(input.ConversationID, false)
@@ -551,7 +551,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 	}
 
 	approvalsList, err := usecases.Define(
-		assistantReadMeta("assistant_approvals_list_v1", "List assistant approvals",
+		assistantReadMeta("assistant_approvals_list", "List assistant approvals",
 			"List pending and decided approvals for one own assistant conversation."),
 		func(ctx context.Context, ex usecases.Execution, input assistantConversationInput) (usecases.Reply[assistantApprovalsResult], error) {
 			key, err := useCaseConversationID(input.ConversationID, false)
@@ -577,7 +577,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 	}
 
 	approvalDecide, err := usecases.Define(
-		assistantWriteMeta("assistant_approval_decide_v1", "Decide assistant approval",
+		assistantWriteMeta("assistant_approval_decide", "Decide assistant approval",
 			"Approve or reject one pending approval in an own conversation after rechecking authority.", usecases.OrdinaryAction()),
 		func(ctx context.Context, ex usecases.Execution, input assistantApprovalDecisionInput) (usecases.Reply[ConversationView], error) {
 			session, err := sessionFromContext(ctx)
@@ -609,7 +609,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 	}
 
 	referencesResolve, err := usecases.Define(
-		assistantReadMeta("assistant_references_resolve_v1", "Resolve assistant references",
+		assistantReadMeta("assistant_references_resolve", "Resolve assistant references",
 			"Resolve unsent composer references against current authorization without storing or sending them."),
 		func(ctx context.Context, ex usecases.Execution, input assistantReferencesResolveInput) (usecases.Reply[ReferenceResolveResponse], error) {
 			session, err := sessionFromContext(ctx)
@@ -634,7 +634,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 	}
 
 	budgetReconcile, err := usecases.Define(
-		assistantWriteMeta("assistant_budget_reconcile_v1", "Reconcile assistant budget",
+		assistantWriteMeta("assistant_budget_reconcile", "Reconcile assistant budget",
 			"Reconcile one held or unknown assistant budget reservation with a documented owner reason.", usecases.HighRiskAction(usecases.ActionCategoryFinancial)),
 		func(ctx context.Context, ex usecases.Execution, input assistantBudgetReconcileInput) (usecases.Reply[assistantBudgetReconcileResult], error) {
 			session, err := sessionFromContext(ctx)

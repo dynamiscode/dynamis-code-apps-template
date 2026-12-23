@@ -25,7 +25,7 @@ func TestOpenAIReasoningSummaryAndEncryptedStateRoundTrip(t *testing.T) {
 			w.Header().Set("Content-Type", "text/event-stream")
 			fmt.Fprint(w, "data: {\"type\":\"response.reasoning_summary_text.delta\",\"delta\":\"Plan\"}\n\n")
 			fmt.Fprint(w, "data: {\"type\":\"response.output_item.done\",\"item\":{\"type\":\"reasoning\",\"id\":\"rs_1\",\"encrypted_content\":\"opaque\",\"summary\":[{\"text\":\"Plan\"}]}}\n\n")
-			fmt.Fprint(w, "data: {\"type\":\"response.output_item.done\",\"item\":{\"type\":\"function_call\",\"name\":\"clients_list_v1\",\"call_id\":\"call_1\",\"arguments\":\"{\\\"limit\\\":1}\"}}\n\n")
+			fmt.Fprint(w, "data: {\"type\":\"response.output_item.done\",\"item\":{\"type\":\"function_call\",\"name\":\"clients_list\",\"call_id\":\"call_1\",\"arguments\":\"{\\\"limit\\\":1}\"}}\n\n")
 			fmt.Fprint(w, "data: {\"type\":\"response.completed\",\"response\":{\"status\":\"completed\",\"usage\":{\"input_tokens\":5,\"output_tokens\":7,\"output_tokens_details\":{\"reasoning_tokens\":3}}}}\n\n")
 			return
 		}
@@ -37,7 +37,7 @@ func TestOpenAIReasoningSummaryAndEncryptedStateRoundTrip(t *testing.T) {
 	defer server.Close()
 
 	adapter := &OpenAI{Client: server.Client(), BaseURL: server.URL + "/v1"}
-	tools := []ToolDef{{Name: "clients_list_v1", Schema: json.RawMessage(`{"type":"object","properties":{"limit":{"type":"integer"}},"additionalProperties":false}`)}}
+	tools := []ToolDef{{Name: "clients_list", Schema: json.RawMessage(`{"type":"object","properties":{"limit":{"type":"integer"}},"additionalProperties":false}`)}}
 	var thinking strings.Builder
 	var callsOut []ToolCall
 	result, err := adapter.Stream(context.Background(), Request{
@@ -74,7 +74,7 @@ func TestOpenAIReasoningSummaryAndEncryptedStateRoundTrip(t *testing.T) {
 		Messages: []Message{
 			{Role: "user", Content: "List clients"},
 			{Role: "assistant", ToolCalls: callsOut, Thinking: result.Thinking},
-			{Role: "tool", ToolCallID: "call_1", Name: "clients_list_v1", Content: "[]"},
+			{Role: "tool", ToolCallID: "call_1", Name: "clients_list", Content: "[]"},
 		},
 		Tools: tools,
 	}, func(Event) error { return nil })
@@ -175,7 +175,7 @@ func TestGeminiThoughtSummarySignatureAndConfig(t *testing.T) {
 
 func TestBedrockClaudeThinkingRequestAndResponse(t *testing.T) {
 	var body map[string]any
-	stream := `{"output":{"message":{"content":[{"reasoningContent":{"reasoningText":{"text":"Reasoning","signature":"sig-b"}}},{"text":"Answer"},{"toolUse":{"toolUseId":"call-1","name":"clients_list_v1","input":{"limit":1}}}]}},"stopReason":"tool_use","usage":{"inputTokens":3,"outputTokens":7}}`
+	stream := `{"output":{"message":{"content":[{"reasoningContent":{"reasoningText":{"text":"Reasoning","signature":"sig-b"}}},{"text":"Answer"},{"toolUse":{"toolUseId":"call-1","name":"clients_list","input":{"limit":1}}}]}},"stopReason":"tool_use","usage":{"inputTokens":3,"outputTokens":7}}`
 	adapter := &Bedrock{Client: &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		return &http.Response{StatusCode: 200, Body: ioNopCloser{strings.NewReader(stream)}, Header: make(http.Header)}, nil

@@ -29,10 +29,10 @@ func exceptionCatalogTestTools() []workspacetools.Tool {
 		}
 	}
 	return []workspacetools.Tool{
-		makeTool("clients_update_v1", workspacetools.OrdinaryAction(), false),
-		makeTool("clients_delete_v1", workspacetools.HighRiskAction(workspacetools.ActionCategoryDestructive), true),
+		makeTool("clients_update", workspacetools.OrdinaryAction(), false),
+		makeTool("clients_delete", workspacetools.HighRiskAction(workspacetools.ActionCategoryDestructive), true),
 		{
-			Name: "clients_list_v1", Title: "List clients", Risk: workspacetools.RiskRead,
+			Name: "clients_list", Title: "List clients", Risk: workspacetools.RiskRead,
 			Schema: json.RawMessage(`{"type":"object"}`),
 			Execute: func(context.Context, identity.Principal, identity.WorkspaceID, json.RawMessage) (workspacetools.Result, error) {
 				return workspacetools.Result{}, nil
@@ -110,7 +110,7 @@ func exerciseUnrestrictedExceptions(t *testing.T, f fixture, name string) {
 	}
 	if _, err := f.service.SaveExceptions(ctx, f.owner, f.boot.WorkspaceID, SaveExceptionsInput{
 		Revision: 1, CatalogVersion: workspacetools.UnrestrictedCatalogVersion,
-		EnabledActions: []string{"clients_delete_v1"}, Confirmed: true,
+		EnabledActions: []string{"clients_delete"}, Confirmed: true,
 	}, identity.AuditContext{}); !errors.Is(err, ErrExceptionNotApproved) {
 		t.Fatalf("%s owner enabling pending action error = %v, want not approved", name, err)
 	}
@@ -119,25 +119,25 @@ func exerciseUnrestrictedExceptions(t *testing.T, f fixture, name string) {
 	// Validation and authority checks.
 	if _, err := f.service.SaveExceptions(ctx, member, f.boot.WorkspaceID, SaveExceptionsInput{
 		Revision: 1, CatalogVersion: workspacetools.UnrestrictedCatalogVersion,
-		EnabledActions: []string{"clients_delete_v1"}, Confirmed: true,
+		EnabledActions: []string{"clients_delete"}, Confirmed: true,
 	}, identity.AuditContext{}); !errors.Is(err, identity.ErrForbidden) {
 		t.Fatalf("%s non-owner save error = %v, want forbidden", name, err)
 	}
 	if _, err := f.service.SaveExceptions(ctx, admin, f.boot.WorkspaceID, SaveExceptionsInput{
 		Revision: 1, CatalogVersion: workspacetools.UnrestrictedCatalogVersion,
-		EnabledActions: []string{"clients_delete_v1"}, Confirmed: true,
+		EnabledActions: []string{"clients_delete"}, Confirmed: true,
 	}, identity.AuditContext{}); !errors.Is(err, identity.ErrForbidden) {
 		t.Fatalf("%s admin save error = %v, want forbidden", name, err)
 	}
 	if _, err := f.service.SaveExceptions(ctx, f.owner, f.boot.WorkspaceID, SaveExceptionsInput{
 		Revision: 1, CatalogVersion: workspacetools.UnrestrictedCatalogVersion,
-		EnabledActions: []string{"clients_delete_v1"},
+		EnabledActions: []string{"clients_delete"},
 	}, identity.AuditContext{}); !errors.Is(err, ErrExceptionConfirmation) {
 		t.Fatalf("%s unconfirmed change error = %v", name, err)
 	}
 	if _, err := f.service.SaveExceptions(ctx, f.owner, f.boot.WorkspaceID, SaveExceptionsInput{
 		Revision: 1, CatalogVersion: "old-catalog",
-		EnabledActions: []string{"clients_delete_v1"}, Confirmed: true,
+		EnabledActions: []string{"clients_delete"}, Confirmed: true,
 	}, identity.AuditContext{}); !errors.Is(err, ErrExceptionCatalogStale) {
 		t.Fatalf("%s stale catalog error = %v", name, err)
 	}
@@ -150,23 +150,23 @@ func exerciseUnrestrictedExceptions(t *testing.T, f fixture, name string) {
 	}
 	if _, err := f.service.SaveExceptions(ctx, f.owner, f.boot.WorkspaceID, SaveExceptionsInput{
 		Revision: 1, CatalogVersion: workspacetools.UnrestrictedCatalogVersion,
-		EnabledActions: []string{"clients_delete_v1"},
-		Grants:         []ExceptionGrantInput{{UserID: int64(member.UserID), Action: "clients_update_v1"}},
+		EnabledActions: []string{"clients_delete"},
+		Grants:         []ExceptionGrantInput{{UserID: int64(member.UserID), Action: "clients_update"}},
 		Confirmed:      true,
 	}, identity.AuditContext{}); !errors.Is(err, ErrExceptionNotEnabled) {
 		t.Fatalf("%s grant for non-enabled action error = %v", name, err)
 	}
 	if _, err := f.service.SaveExceptions(ctx, f.owner, f.boot.WorkspaceID, SaveExceptionsInput{
 		Revision: 1, CatalogVersion: workspacetools.UnrestrictedCatalogVersion,
-		EnabledActions: []string{"clients_delete_v1"},
-		Grants:         []ExceptionGrantInput{{UserID: 999999, Action: "clients_delete_v1"}},
+		EnabledActions: []string{"clients_delete"},
+		Grants:         []ExceptionGrantInput{{UserID: 999999, Action: "clients_delete"}},
 		Confirmed:      true,
 	}, identity.AuditContext{}); !errors.As(err, &invalid) || invalid.Fields["grants"] == "" {
 		t.Fatalf("%s non-member grant error = %v, want InvalidError", name, err)
 	}
 	if _, err := f.service.SaveExceptions(ctx, f.owner, f.boot.WorkspaceID, SaveExceptionsInput{
 		Revision: 1, CatalogVersion: workspacetools.UnrestrictedCatalogVersion,
-		EnabledActions: []string{"clients_delete_v1"},
+		EnabledActions: []string{"clients_delete"},
 		Grants:         []ExceptionGrantInput{{UserID: int64(member.UserID), Action: "client*"}},
 		Confirmed:      true,
 	}, identity.AuditContext{}); !errors.As(err, &invalid) || invalid.Fields["grants"] == "" {
@@ -176,7 +176,7 @@ func exerciseUnrestrictedExceptions(t *testing.T, f fixture, name string) {
 	// Level one: workspace enablement without a member grant never authorizes use.
 	enabled, err := f.service.SaveExceptions(ctx, f.owner, f.boot.WorkspaceID, SaveExceptionsInput{
 		Revision: 1, CatalogVersion: workspacetools.UnrestrictedCatalogVersion,
-		EnabledActions: []string{"clients_delete_v1"}, Confirmed: true,
+		EnabledActions: []string{"clients_delete"}, Confirmed: true,
 	}, identity.AuditContext{RequestID: "exceptions-enable"})
 	if err != nil {
 		t.Fatalf("%s enable workspace action: %v", name, err)
@@ -186,22 +186,22 @@ func exerciseUnrestrictedExceptions(t *testing.T, f fixture, name string) {
 	}
 	enabledFound := false
 	for _, action := range enabled.Actions {
-		if action.Action == "clients_delete_v1" {
+		if action.Action == "clients_delete" {
 			enabledFound = action.Enabled && action.Activation == workspacetools.ActivationApproved
 		}
 	}
 	if !enabledFound {
 		t.Fatalf("%s enabled action not reported enabled: %+v", name, enabled.Actions)
 	}
-	if decision, err := f.service.ExceptionFor(ctx, f.boot.WorkspaceID, member.UserID, identity.Member, "clients_delete_v1"); err != nil || decision.Allowed || decision.Reason != "not_granted" {
+	if decision, err := f.service.ExceptionFor(ctx, f.boot.WorkspaceID, member.UserID, identity.Member, "clients_delete"); err != nil || decision.Allowed || decision.Reason != "not_granted" {
 		t.Fatalf("%s decision before grant = %+v, %v", name, decision, err)
 	}
 
 	// Level two: a named member grant enables only that member and action.
 	granted, err := f.service.SaveExceptions(ctx, f.owner, f.boot.WorkspaceID, SaveExceptionsInput{
 		Revision: 2, CatalogVersion: workspacetools.UnrestrictedCatalogVersion,
-		EnabledActions: []string{"clients_delete_v1"},
-		Grants:         []ExceptionGrantInput{{UserID: int64(member.UserID), Action: "clients_delete_v1"}},
+		EnabledActions: []string{"clients_delete"},
+		Grants:         []ExceptionGrantInput{{UserID: int64(member.UserID), Action: "clients_delete"}},
 		Confirmed:      true,
 	}, identity.AuditContext{RequestID: "exceptions-grant"})
 	if err != nil {
@@ -210,24 +210,24 @@ func exerciseUnrestrictedExceptions(t *testing.T, f fixture, name string) {
 	if granted.Revision != 3 || len(granted.Grants) != 1 || !granted.Grants[0].Active {
 		t.Fatalf("%s granted view = %+v", name, granted)
 	}
-	firstDecision, err := f.service.ExceptionFor(ctx, f.boot.WorkspaceID, member.UserID, identity.Member, "clients_delete_v1")
+	firstDecision, err := f.service.ExceptionFor(ctx, f.boot.WorkspaceID, member.UserID, identity.Member, "clients_delete")
 	if err != nil || !firstDecision.Allowed || firstDecision.GrantVersion == "" || firstDecision.CatalogVersion != workspacetools.UnrestrictedCatalogVersion {
 		t.Fatalf("%s granted decision = %+v, %v", name, firstDecision, err)
 	}
-	if decision, err := f.service.ExceptionFor(ctx, f.boot.WorkspaceID, otherMember.UserID, identity.Member, "clients_delete_v1"); err != nil || decision.Allowed || decision.Reason != "not_granted" {
+	if decision, err := f.service.ExceptionFor(ctx, f.boot.WorkspaceID, otherMember.UserID, identity.Member, "clients_delete"); err != nil || decision.Allowed || decision.Reason != "not_granted" {
 		t.Fatalf("%s ungranted member decision = %+v, %v", name, decision, err)
 	}
-	if decision, err := f.service.ExceptionFor(ctx, f.boot.WorkspaceID, member.UserID, identity.Member, "clients_update_v1"); err != nil || decision.Allowed || decision.Reason != "not_enabled" {
+	if decision, err := f.service.ExceptionFor(ctx, f.boot.WorkspaceID, member.UserID, identity.Member, "clients_update"); err != nil || decision.Allowed || decision.Reason != "not_enabled" {
 		t.Fatalf("%s non-enabled action decision = %+v, %v", name, decision, err)
 	}
-	if decision, err := f.service.ExceptionFor(ctx, f.boot.WorkspaceID, member.UserID, identity.Viewer, "clients_delete_v1"); err != nil || decision.Allowed || decision.Reason != "mode_not_allowed" {
+	if decision, err := f.service.ExceptionFor(ctx, f.boot.WorkspaceID, member.UserID, identity.Viewer, "clients_delete"); err != nil || decision.Allowed || decision.Reason != "mode_not_allowed" {
 		t.Fatalf("%s demoted role decision = %+v, %v", name, decision, err)
 	}
 	otherWorkspace, err := f.service.auth.CreateWorkspace(ctx, f.owner, identity.WorkspaceCreateInput{Name: "Beta"}, identity.AuditContext{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if decision, err := f.service.ExceptionFor(ctx, otherWorkspace, member.UserID, identity.Member, "clients_delete_v1"); err != nil || decision.Allowed || decision.Reason != "not_enabled" {
+	if decision, err := f.service.ExceptionFor(ctx, otherWorkspace, member.UserID, identity.Member, "clients_delete"); err != nil || decision.Allowed || decision.Reason != "not_enabled" {
 		t.Fatalf("%s cross-workspace decision = %+v, %v", name, decision, err)
 	}
 
@@ -240,7 +240,7 @@ func exerciseUnrestrictedExceptions(t *testing.T, f fixture, name string) {
 		t.Fatalf("%s catalog count changed", name)
 	}
 	for _, action := range view.Actions {
-		if action.Action == "clients_update_v1" && (action.Enabled || action.Activation != workspacetools.ActivationApproved) {
+		if action.Action == "clients_update" && (action.Enabled || action.Activation != workspacetools.ActivationApproved) {
 			t.Fatalf("%s ordinary action state = %+v", name, action)
 		}
 	}
@@ -267,7 +267,7 @@ func exerciseUnrestrictedExceptions(t *testing.T, f fixture, name string) {
 		}
 		_, err := f.service.SaveExceptions(ctx, f.owner, f.boot.WorkspaceID, SaveExceptionsInput{
 			Revision: 3, CatalogVersion: workspacetools.UnrestrictedCatalogVersion,
-			EnabledActions: []string{"clients_delete_v1"},
+			EnabledActions: []string{"clients_delete"},
 			Confirmed:      true,
 		}, identity.AuditContext{})
 		if err == nil {
@@ -289,33 +289,33 @@ func exerciseUnrestrictedExceptions(t *testing.T, f fixture, name string) {
 	// older queued proposal can never revive with matching identity.
 	revoked, err := f.service.SaveExceptions(ctx, f.owner, f.boot.WorkspaceID, SaveExceptionsInput{
 		Revision: 3, CatalogVersion: workspacetools.UnrestrictedCatalogVersion,
-		EnabledActions: []string{"clients_delete_v1"}, Confirmed: true,
+		EnabledActions: []string{"clients_delete"}, Confirmed: true,
 	}, identity.AuditContext{RequestID: "exceptions-revoke"})
 	if err != nil || revoked.Revision != 4 || len(revoked.Grants) != 0 {
 		t.Fatalf("%s revoke view = %+v, %v", name, revoked, err)
 	}
-	if decision, err := f.service.ExceptionFor(ctx, f.boot.WorkspaceID, member.UserID, identity.Member, "clients_delete_v1"); err != nil || decision.Allowed || decision.Reason != "not_granted" {
+	if decision, err := f.service.ExceptionFor(ctx, f.boot.WorkspaceID, member.UserID, identity.Member, "clients_delete"); err != nil || decision.Allowed || decision.Reason != "not_granted" {
 		t.Fatalf("%s revoked decision = %+v, %v", name, decision, err)
 	}
 	regranted, err := f.service.SaveExceptions(ctx, f.owner, f.boot.WorkspaceID, SaveExceptionsInput{
 		Revision: 4, CatalogVersion: workspacetools.UnrestrictedCatalogVersion,
-		EnabledActions: []string{"clients_delete_v1"},
-		Grants:         []ExceptionGrantInput{{UserID: int64(member.UserID), Action: "clients_delete_v1"}},
+		EnabledActions: []string{"clients_delete"},
+		Grants:         []ExceptionGrantInput{{UserID: int64(member.UserID), Action: "clients_delete"}},
 		Confirmed:      true,
 	}, identity.AuditContext{RequestID: "exceptions-regrant"})
 	if err != nil {
 		t.Fatalf("%s regrant: %v", name, err)
 	}
-	secondDecision, err := f.service.ExceptionFor(ctx, f.boot.WorkspaceID, member.UserID, identity.Member, "clients_delete_v1")
+	secondDecision, err := f.service.ExceptionFor(ctx, f.boot.WorkspaceID, member.UserID, identity.Member, "clients_delete")
 	if err != nil || !secondDecision.Allowed || secondDecision.GrantVersion == firstDecision.GrantVersion {
 		t.Fatalf("%s restored decision = %+v, first=%+v, %v", name, secondDecision, firstDecision, err)
 	}
 
 	// Stale stored catalog versions are denied until reloaded and saved.
-	if _, err := f.db.Exec(f.service.bind(`UPDATE ai_unrestricted_action_enablements SET catalog_version = 'old' WHERE workspace_id = ? AND action_name = ?`), f.boot.WorkspaceID, "clients_delete_v1"); err != nil {
+	if _, err := f.db.Exec(f.service.bind(`UPDATE ai_unrestricted_action_enablements SET catalog_version = 'old' WHERE workspace_id = ? AND action_name = ?`), f.boot.WorkspaceID, "clients_delete"); err != nil {
 		t.Fatal(err)
 	}
-	if decision, err := f.service.ExceptionFor(ctx, f.boot.WorkspaceID, member.UserID, identity.Member, "clients_delete_v1"); err != nil || decision.Allowed || decision.Reason != "catalog_stale" {
+	if decision, err := f.service.ExceptionFor(ctx, f.boot.WorkspaceID, member.UserID, identity.Member, "clients_delete"); err != nil || decision.Allowed || decision.Reason != "catalog_stale" {
 		t.Fatalf("%s stale enablement decision = %+v, %v", name, decision, err)
 	}
 	view, err = f.service.Exceptions(ctx, f.owner, f.boot.WorkspaceID)
@@ -323,27 +323,27 @@ func exerciseUnrestrictedExceptions(t *testing.T, f fixture, name string) {
 		t.Fatal(err)
 	}
 	for _, action := range view.Actions {
-		if action.Action == "clients_delete_v1" && (!action.Stale || action.Enabled) {
+		if action.Action == "clients_delete" && (!action.Stale || action.Enabled) {
 			t.Fatalf("%s stale action view = %+v", name, action)
 		}
 	}
 	// Saving again with the current catalog version clears stale rows.
 	if _, err := f.service.SaveExceptions(ctx, f.owner, f.boot.WorkspaceID, SaveExceptionsInput{
 		Revision: regranted.Revision, CatalogVersion: workspacetools.UnrestrictedCatalogVersion,
-		EnabledActions: []string{"clients_delete_v1"},
-		Grants:         []ExceptionGrantInput{{UserID: int64(member.UserID), Action: "clients_delete_v1"}},
+		EnabledActions: []string{"clients_delete"},
+		Grants:         []ExceptionGrantInput{{UserID: int64(member.UserID), Action: "clients_delete"}},
 		Confirmed:      true,
 	}, identity.AuditContext{}); err != nil {
 		t.Fatalf("%s refresh stale catalog: %v", name, err)
 	}
-	freshDecision, err := f.service.ExceptionFor(ctx, f.boot.WorkspaceID, member.UserID, identity.Member, "clients_delete_v1")
+	freshDecision, err := f.service.ExceptionFor(ctx, f.boot.WorkspaceID, member.UserID, identity.Member, "clients_delete")
 	if err != nil || !freshDecision.Allowed {
 		t.Fatalf("%s refreshed decision = %+v, %v", name, freshDecision, err)
 	}
 
 	// Closing activation in server code denies previously granted work.
 	f.service.SetUnrestrictedCatalogFixture(false)
-	if decision, err := f.service.ExceptionFor(ctx, f.boot.WorkspaceID, member.UserID, identity.Member, "clients_delete_v1"); err != nil || decision.Allowed || decision.Reason != "pending_security_review" {
+	if decision, err := f.service.ExceptionFor(ctx, f.boot.WorkspaceID, member.UserID, identity.Member, "clients_delete"); err != nil || decision.Allowed || decision.Reason != "pending_security_review" {
 		t.Fatalf("%s closed activation decision = %+v, %v", name, decision, err)
 	}
 	f.service.SetUnrestrictedCatalogFixture(true)
@@ -359,14 +359,14 @@ func exerciseUnrestrictedExceptions(t *testing.T, f fixture, name string) {
 	if len(disabled.Grants) != 0 {
 		t.Fatalf("%s disabled still has grants: %+v", name, disabled.Grants)
 	}
-	if decision, err := f.service.ExceptionFor(ctx, f.boot.WorkspaceID, member.UserID, identity.Member, "clients_delete_v1"); err != nil || decision.Allowed || decision.Reason != "not_enabled" {
+	if decision, err := f.service.ExceptionFor(ctx, f.boot.WorkspaceID, member.UserID, identity.Member, "clients_delete"); err != nil || decision.Allowed || decision.Reason != "not_enabled" {
 		t.Fatalf("%s disabled action decision = %+v, %v", name, decision, err)
 	}
 	var metadata string
 	if err := f.db.QueryRow(f.service.bind(`SELECT metadata FROM audit_events WHERE workspace_id = ? AND event_type = 'assistant.exception.revoked' ORDER BY id DESC LIMIT 1`), f.boot.WorkspaceID).Scan(&metadata); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(metadata, `"action":"clients_delete_v1"`) || !strings.Contains(metadata, `"grantVersion"`) {
+	if !strings.Contains(metadata, `"action":"clients_delete"`) || !strings.Contains(metadata, `"grantVersion"`) {
 		t.Fatalf("%s revocation audit = %s", name, metadata)
 	}
 }

@@ -3,7 +3,7 @@
   "surface": "mcp",
   "tools": [
     {
-      "name": "clients_bulk_archive_v1",
+      "name": "clients_bulk_archive",
       "description": "Archive clients in bulk: Archive up to 100 authorized workspace clients in one bounded batch.",
       "inputSchema": {
         "additionalProperties": false,
@@ -145,14 +145,14 @@
       "idempotent": true,
       "requiresIdempotencyKey": false,
       "batch": {
-        "action": "clients_update_v1",
+        "action": "clients_update",
         "maxItems": 100,
         "mode": "partial",
         "deduplicate": true
       }
     },
     {
-      "name": "clients_list_v1",
+      "name": "clients_list",
       "description": "List clients: List authorized workspace clients.",
       "inputSchema": {
         "additionalProperties": false,
@@ -198,7 +198,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "clients_update_v1",
+      "name": "clients_update",
       "description": "Update client: Update one authorized workspace client.",
       "inputSchema": {
         "additionalProperties": false,
@@ -246,7 +246,7 @@
       "requiresIdempotencyKey": true
     },
     {
-      "name": "mcp_only_lookup_v1",
+      "name": "mcp_only_lookup",
       "description": "Look up clients: Look up client IDs through MCP.",
       "inputSchema": {
         "additionalProperties": false,

@@ -100,7 +100,7 @@ func (f intakeUseCaseFixture) executePublicSubmit(t *testing.T, surface usecases
 		Kind: PublicIntakeTokenKind, Subject: f.workspace.String(),
 	})
 	return f.kernel.Execute(ctx, usecases.Request{
-		UseCase: "public_intake_submit_v1", Surface: surface, PrincipalKind: usecases.PrincipalCapabilityToken,
+		UseCase: "public_intake_submit", Surface: surface, PrincipalKind: usecases.PrincipalCapabilityToken,
 		Input: raw, RequestID: "req-public-intake",
 	})
 }
@@ -111,34 +111,34 @@ func TestIntakeUseCasesCoverSettingsAuthoritiesAndPublicFlow(t *testing.T) {
 	if len(f.registry.All()) != 12 {
 		t.Fatalf("registered use cases = %d, want 12", len(f.registry.All()))
 	}
-	if descriptor, ok := f.registry.Get("public_intake_check_v1"); !ok || descriptor.Scope != usecases.ScopePlatform || descriptor.Risk != usecases.RiskRead {
+	if descriptor, ok := f.registry.Get("public_intake_check"); !ok || descriptor.Scope != usecases.ScopePlatform || descriptor.Risk != usecases.RiskRead {
 		t.Fatalf("public check descriptor = %#v", descriptor)
 	}
-	discoverDescriptor, ok := f.registry.Get("public_intake_discover_v1")
+	discoverDescriptor, ok := f.registry.Get("public_intake_discover")
 	if !ok || discoverDescriptor.Scope != usecases.ScopeToken || discoverDescriptor.TokenKind != PublicIntakeTokenKind || discoverDescriptor.Risk != usecases.RiskRead {
 		t.Fatalf("public discovery descriptor = %#v", discoverDescriptor)
 	}
-	submitDescriptor, ok := f.registry.Get("public_intake_submit_v1")
+	submitDescriptor, ok := f.registry.Get("public_intake_submit")
 	if !ok || submitDescriptor.Scope != usecases.ScopeToken || submitDescriptor.TokenKind != PublicIntakeTokenKind ||
 		submitDescriptor.Propose() == nil || len(submitDescriptor.PrincipalKinds) != 1 ||
 		submitDescriptor.PrincipalKinds[0] != usecases.PrincipalCapabilityToken {
 		t.Fatalf("public submit descriptor = %#v", submitDescriptor)
 	}
-	if descriptors, _ := f.registry.Get("workspace_intake_link_create_v1"); descriptors.Propose() == nil {
+	if descriptors, _ := f.registry.Get("workspace_intake_link_create"); descriptors.Propose() == nil {
 		t.Fatal("intake link create has no proposal")
 	}
-	for _, id := range []string{"intake_email_authority_get_v1", "intake_email_authority_save_v1", "intake_email_authority_clear_v1", "intake_email_authority_retry_v1"} {
+	for _, id := range []string{"intake_email_authority_get", "intake_email_authority_save", "intake_email_authority_clear", "intake_email_authority_retry"} {
 		if descriptor, _ := f.registry.Get(id); descriptor == nil || !descriptor.Supports(usecases.SurfaceAssistant) {
 			t.Fatalf("%s must be assistant-visible", id)
 		}
 	}
-	for _, id := range []string{"workspace_intake_get_v1", "workspace_intake_link_create_v1", "workspace_intake_link_rotate_v1", "workspace_intake_consent_save_v1"} {
+	for _, id := range []string{"workspace_intake_get", "workspace_intake_link_create", "workspace_intake_link_rotate", "workspace_intake_consent_save"} {
 		if descriptor, _ := f.registry.Get(id); descriptor == nil || descriptor.Supports(usecases.SurfaceAssistant) {
 			t.Fatalf("%s can return the public link token and must stay user-only", id)
 		}
 	}
 
-	initial, err := f.execute(t, f.principal, f.workspace, "workspace_intake_get_v1", map[string]any{})
+	initial, err := f.execute(t, f.principal, f.workspace, "workspace_intake_get", map[string]any{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -151,7 +151,7 @@ func TestIntakeUseCasesCoverSettingsAuthoritiesAndPublicFlow(t *testing.T) {
 		t.Fatalf("initial intake settings = %+v", settings)
 	}
 
-	created, err := f.execute(t, f.principal, f.workspace, "workspace_intake_link_create_v1", map[string]any{"consentText": "Please agree."})
+	created, err := f.execute(t, f.principal, f.workspace, "workspace_intake_link_create", map[string]any{"consentText": "Please agree."})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -173,13 +173,13 @@ func TestIntakeUseCasesCoverSettingsAuthoritiesAndPublicFlow(t *testing.T) {
 		t.Fatalf("public link %q does not contain token", settings.PublicLink)
 	}
 
-	if _, err := f.execute(t, f.principal, f.workspace, "workspace_intake_link_rotate_v1", map[string]any{"consentText": "Updated", "confirmed": false}); !errors.Is(err, usecases.ErrInvalidInput) {
+	if _, err := f.execute(t, f.principal, f.workspace, "workspace_intake_link_rotate", map[string]any{"consentText": "Updated", "confirmed": false}); !errors.Is(err, usecases.ErrInvalidInput) {
 		t.Fatalf("unconfirmed rotate error = %v", err)
 	}
-	if _, err := f.execute(t, f.principal, f.workspace, "workspace_intake_consent_save_v1", map[string]any{"consentText": "Updated consent."}); err != nil {
+	if _, err := f.execute(t, f.principal, f.workspace, "workspace_intake_consent_save", map[string]any{"consentText": "Updated consent."}); err != nil {
 		t.Fatal(err)
 	}
-	rotated, err := f.execute(t, f.principal, f.workspace, "workspace_intake_link_rotate_v1", map[string]any{"consentText": "Rotated consent.", "confirmed": true})
+	rotated, err := f.execute(t, f.principal, f.workspace, "workspace_intake_link_rotate", map[string]any{"consentText": "Rotated consent.", "confirmed": true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -193,7 +193,7 @@ func TestIntakeUseCasesCoverSettingsAuthoritiesAndPublicFlow(t *testing.T) {
 	}
 
 	// Token-scoped public check follows the rotated link without workspace auth.
-	check, err := f.executePublic(t, "public_intake_check_v1", map[string]any{"token": newToken})
+	check, err := f.executePublic(t, "public_intake_check", map[string]any{"token": newToken})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -207,7 +207,7 @@ func TestIntakeUseCasesCoverSettingsAuthoritiesAndPublicFlow(t *testing.T) {
 	}
 	discoveryInput, _ := json.Marshal(map[string]any{"token": newToken})
 	discovery, err := f.kernel.Execute(usecases.WithVerifiedToken(ctx, usecases.VerifiedToken{Kind: PublicIntakeTokenKind, Subject: f.workspace.String()}), usecases.Request{
-		UseCase: "public_intake_discover_v1", Surface: usecases.SurfaceAPI, PrincipalKind: usecases.PrincipalCapabilityToken,
+		UseCase: "public_intake_discover", Surface: usecases.SurfaceAPI, PrincipalKind: usecases.PrincipalCapabilityToken,
 		Input: discoveryInput, RequestID: "req-public-intake",
 	})
 	if err != nil {
@@ -218,7 +218,7 @@ func TestIntakeUseCasesCoverSettingsAuthoritiesAndPublicFlow(t *testing.T) {
 	if err := json.Unmarshal(raw, &discovered); err != nil || discovered.ConsentText != "Rotated consent." || discovered.ConsentVersion != ConsentVersion("Rotated consent.") {
 		t.Fatalf("public discovery = %+v err=%v", discovered, err)
 	}
-	staleCheck, err := f.executePublic(t, "public_intake_check_v1", map[string]any{"token": token})
+	staleCheck, err := f.executePublic(t, "public_intake_check", map[string]any{"token": token})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -238,7 +238,7 @@ func TestIntakeUseCasesCoverSettingsAuthoritiesAndPublicFlow(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := f.kernel.Execute(context.Background(), usecases.Request{
-		UseCase: "public_intake_submit_v1", Surface: usecases.SurfaceAPI,
+		UseCase: "public_intake_submit", Surface: usecases.SurfaceAPI,
 		PrincipalKind: usecases.PrincipalCapabilityToken,
 		Input:         json.RawMessage(`{"token":"` + newToken + `","name":"Lead","phone":"555-0100","consent":true}`),
 	}); !errors.Is(err, usecases.ErrForbidden) {
@@ -269,7 +269,7 @@ func TestIntakeUseCasesCoverSettingsAuthoritiesAndPublicFlow(t *testing.T) {
 	}
 	proposalCtx := usecases.WithVerifiedToken(ctx, usecases.VerifiedToken{Kind: PublicIntakeTokenKind, Subject: f.workspace.String()})
 	submitProposal, err := f.kernel.Propose(proposalCtx, usecases.Request{
-		UseCase: "public_intake_submit_v1", Surface: usecases.SurfacePrivateUI,
+		UseCase: "public_intake_submit", Surface: usecases.SurfacePrivateUI,
 		PrincipalKind: usecases.PrincipalCapabilityToken,
 		Input:         json.RawMessage(`{"token":"` + newToken + `","name":"Lead","phone":"555-0100","consent":true}`),
 	})
@@ -285,10 +285,10 @@ func TestIntakeUseCasesCoverSettingsAuthoritiesAndPublicFlow(t *testing.T) {
 	}
 
 	// Disable invalidates the public link.
-	if _, err := f.execute(t, f.principal, f.workspace, "workspace_intake_link_disable_v1", map[string]any{"confirmed": false}); !errors.Is(err, usecases.ErrInvalidInput) {
+	if _, err := f.execute(t, f.principal, f.workspace, "workspace_intake_link_disable", map[string]any{"confirmed": false}); !errors.Is(err, usecases.ErrInvalidInput) {
 		t.Fatalf("unconfirmed disable error = %v", err)
 	}
-	if _, err := f.execute(t, f.principal, f.workspace, "workspace_intake_link_disable_v1", map[string]any{"confirmed": true}); err != nil {
+	if _, err := f.execute(t, f.principal, f.workspace, "workspace_intake_link_disable", map[string]any{"confirmed": true}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.executePublicSubmit(t, usecases.SurfaceAPI, map[string]any{
@@ -306,10 +306,10 @@ func TestIntakeUseCasesCoverSettingsAuthoritiesAndPublicFlow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.execute(t, f.principal, f.workspace, "intake_email_authority_save_v1", map[string]any{"tokenId": limited.ID.String()}); err == nil {
+	if _, err := f.execute(t, f.principal, f.workspace, "intake_email_authority_save", map[string]any{"tokenId": limited.ID.String()}); err == nil {
 		t.Fatal("limited token saved as intake email authority")
 	}
-	saved, err := f.execute(t, f.principal, f.workspace, "intake_email_authority_save_v1", map[string]any{"tokenId": tokenA.ID.String()})
+	saved, err := f.execute(t, f.principal, f.workspace, "intake_email_authority_save", map[string]any{"tokenId": tokenA.ID.String()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -325,10 +325,10 @@ func TestIntakeUseCasesCoverSettingsAuthoritiesAndPublicFlow(t *testing.T) {
 	if len(authority.Tokens) != 2 {
 		t.Fatalf("active token choices = %+v", authority.Tokens)
 	}
-	if _, err := f.execute(t, f.principal, f.workspace, "intake_email_authority_retry_v1", map[string]any{}); err != nil {
+	if _, err := f.execute(t, f.principal, f.workspace, "intake_email_authority_retry", map[string]any{}); err != nil {
 		t.Fatal(err)
 	}
-	cleared, err := f.execute(t, f.principal, f.workspace, "intake_email_authority_clear_v1", map[string]any{})
+	cleared, err := f.execute(t, f.principal, f.workspace, "intake_email_authority_clear", map[string]any{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -346,7 +346,7 @@ func TestIntakeUseCasesCoverSettingsAuthoritiesAndPublicFlow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.execute(t, readOnlyPrincipal, f.workspace, "workspace_intake_get_v1", map[string]any{}); !errors.Is(err, usecases.ErrForbidden) {
+	if _, err := f.execute(t, readOnlyPrincipal, f.workspace, "workspace_intake_get", map[string]any{}); !errors.Is(err, usecases.ErrForbidden) {
 		t.Fatalf("read-only intake settings error = %v", err)
 	}
 }

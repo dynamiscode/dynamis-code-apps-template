@@ -3,7 +3,7 @@
   "surface": "api",
   "routes": [
     {
-      "useCase": "public_intake_discover_v1",
+      "useCase": "public_intake_discover",
       "useCaseVersion": "v1",
       "title": "Discover public intake form",
       "description": "Return the current consent and published offerings for a valid public intake token.",
@@ -106,7 +106,7 @@
       }
     },
     {
-      "useCase": "public_intake_submit_v1",
+      "useCase": "public_intake_submit",
       "useCaseVersion": "v1",
       "title": "Submit public intake form",
       "description": "Submit a public intake form using its unguessable token. Token-scoped: no workspace session or permission applies; a filled honeypot website field succeeds without creating a record.",
@@ -185,7 +185,7 @@
       }
     },
     {
-      "useCase": "recoverable_workspaces_list_v1",
+      "useCase": "recoverable_workspaces_list",
       "useCaseVersion": "v1",
       "title": "List recoverable workspaces",
       "description": "List workspaces deleted by the authenticated former owner that remain inside their recovery window.",
@@ -212,7 +212,7 @@
       "outputSchema": true
     },
     {
-      "useCase": "workspace_restore_v1",
+      "useCase": "workspace_restore",
       "useCaseVersion": "v1",
       "title": "Restore workspace",
       "description": "Restore a recoverable workspace under its original manager. Promoted children remain in place.",
@@ -251,7 +251,7 @@
       "outputSchema": true
     },
     {
-      "useCase": "catalog_list_v1",
+      "useCase": "catalog_list",
       "useCaseVersion": "v1",
       "title": "List catalog entries",
       "description": "List workspace catalog entries and visible price options, excluding archived entries unless includeArchived is true.",
@@ -362,7 +362,7 @@
       }
     },
     {
-      "useCase": "catalog_create_v1",
+      "useCase": "catalog_create",
       "useCaseVersion": "v1",
       "title": "Create catalog entry",
       "description": "Create one workspace catalog entry with at least one price option.",
@@ -514,7 +514,7 @@
       }
     },
     {
-      "useCase": "catalog_delete_v1",
+      "useCase": "catalog_delete",
       "useCaseVersion": "v1",
       "title": "Permanently delete catalog entry",
       "description": "Permanently delete one unused catalog entry. Entries referenced by bookings cannot be deleted; archive them instead.",
@@ -558,7 +558,7 @@
       }
     },
     {
-      "useCase": "catalog_update_v1",
+      "useCase": "catalog_update",
       "useCaseVersion": "v1",
       "title": "Update catalog entry",
       "description": "Update one catalog entry's name and duration when its current revision matches.",
@@ -615,7 +615,7 @@
       }
     },
     {
-      "useCase": "catalog_archive_v1",
+      "useCase": "catalog_archive",
       "useCaseVersion": "v1",
       "title": "Archive catalog entry",
       "description": "Archive one catalog entry so it is hidden from active catalog lists and booking choices.",
@@ -658,7 +658,7 @@
       }
     },
     {
-      "useCase": "catalog_price_add_v1",
+      "useCase": "catalog_price_add",
       "useCaseVersion": "v1",
       "title": "Add catalog price",
       "description": "Add one price option to an active workspace catalog entry.",
@@ -751,7 +751,7 @@
       }
     },
     {
-      "useCase": "catalog_price_delete_v1",
+      "useCase": "catalog_price_delete",
       "useCaseVersion": "v1",
       "title": "Delete catalog price",
       "description": "Delete one price option from a catalog entry while leaving at least one price.",
@@ -804,7 +804,7 @@
       }
     },
     {
-      "useCase": "catalog_price_update_v1",
+      "useCase": "catalog_price_update",
       "useCaseVersion": "v1",
       "title": "Update catalog price",
       "description": "Update one catalog price option when its current revision matches.",
@@ -882,7 +882,7 @@
       }
     },
     {
-      "useCase": "catalog_unarchive_v1",
+      "useCase": "catalog_unarchive",
       "useCaseVersion": "v1",
       "title": "Restore catalog entry",
       "description": "Restore one archived catalog entry to active catalog lists and booking choices.",
@@ -925,7 +925,7 @@
       }
     },
     {
-      "useCase": "client_fields_list_v1",
+      "useCase": "client_fields_list",
       "useCaseVersion": "v1",
       "title": "List custom fields",
       "description": "List the workspace's custom field definitions, optionally including archived fields.",
@@ -954,7 +954,7 @@
       "outputSchema": true
     },
     {
-      "useCase": "client_fields_define_v1",
+      "useCase": "client_fields_define",
       "useCaseVersion": "v1",
       "title": "Define client custom field",
       "description": "Add one text, number, date, yes/no, or single-choice custom field to the workspace.",
@@ -990,7 +990,7 @@
       "outputSchema": true
     },
     {
-      "useCase": "client_fields_delete_v1",
+      "useCase": "client_fields_delete",
       "useCaseVersion": "v1",
       "title": "Delete an archived client custom field",
       "description": "Propose permanently deleting one archived client custom field. This clears its values from every client. The change does not run until a member approves this exact proposal unless a security-approved Unrestricted exception applies.",
@@ -1023,7 +1023,7 @@
       "outputSchema": true
     },
     {
-      "useCase": "client_fields_archive_v1",
+      "useCase": "client_fields_archive",
       "useCaseVersion": "v1",
       "title": "Archive client custom field",
       "description": "Archive one custom field so it stays hidden from forms while preserving stored client values.",
@@ -1055,7 +1055,7 @@
       "outputSchema": true
     },
     {
-      "useCase": "client_field_options_list_v1",
+      "useCase": "client_field_options_list",
       "useCaseVersion": "v1",
       "title": "List custom field options",
       "description": "List the choices of one authorized single-choice custom field.",
@@ -1125,7 +1125,7 @@
       }
     },
     {
-      "useCase": "client_field_options_add_v1",
+      "useCase": "client_field_options_add",
       "useCaseVersion": "v1",
       "title": "Add custom-field choice option",
       "description": "Add one choice option to an authorized single-choice client custom field.",
@@ -1161,7 +1161,7 @@
       "outputSchema": true
     },
     {
-      "useCase": "client_field_options_delete_v1",
+      "useCase": "client_field_options_delete",
       "useCaseVersion": "v1",
       "title": "Delete a custom-field choice option",
       "description": "Propose deleting one choice option from a client custom field. This clears that choice from every client holding it. The change does not run until a member approves this exact proposal unless a security-approved Unrestricted exception applies.",
@@ -1198,7 +1198,7 @@
       "outputSchema": true
     },
     {
-      "useCase": "client_fields_restore_v1",
+      "useCase": "client_fields_restore",
       "useCaseVersion": "v1",
       "title": "Restore client custom field",
       "description": "Restore one archived client custom field to active forms.",
@@ -1230,7 +1230,7 @@
       "outputSchema": true
     },
     {
-      "useCase": "clients_list_v1",
+      "useCase": "clients_list",
       "useCaseVersion": "v1",
       "title": "List clients",
       "description": "List one bounded page of authorized workspace clients, optionally filtered by search text and archived state.",
@@ -1300,7 +1300,7 @@
       "outputSchema": true
     },
     {
-      "useCase": "clients_create_v1",
+      "useCase": "clients_create",
       "useCaseVersion": "v1",
       "title": "Create client",
       "description": "Create one authorized workspace client with an optional email, phone, and notes.",
@@ -1341,7 +1341,7 @@
       "outputSchema": true
     },
     {
-      "useCase": "clients_bulk_archive_v1",
+      "useCase": "clients_bulk_archive",
       "useCaseVersion": "v1",
       "title": "Archive clients in bulk",
       "description": "Archive or restore up to 100 authorized workspace clients in one bounded batch. Each item reports archived, restored, skipped, or failed.",
@@ -1359,7 +1359,7 @@
       "idempotent": true,
       "requiresIdempotencyKey": false,
       "batch": {
-        "action": "clients_archive_v1",
+        "action": "clients_archive",
         "maxItems": 100,
         "mode": "partial",
         "deduplicate": true
@@ -1490,7 +1490,7 @@
       }
     },
     {
-      "useCase": "clients_bulk_unarchive_v1",
+      "useCase": "clients_bulk_unarchive",
       "useCaseVersion": "v1",
       "title": "Restore clients in bulk",
       "description": "Archive or restore up to 100 authorized workspace clients in one bounded batch. Each item reports archived, restored, skipped, or failed.",
@@ -1508,7 +1508,7 @@
       "idempotent": true,
       "requiresIdempotencyKey": false,
       "batch": {
-        "action": "clients_unarchive_v1",
+        "action": "clients_unarchive",
         "maxItems": 100,
         "mode": "partial",
         "deduplicate": true
@@ -1639,7 +1639,7 @@
       }
     },
     {
-      "useCase": "clients_delete_v1",
+      "useCase": "clients_delete",
       "useCaseVersion": "v1",
       "title": "Permanently delete a client",
       "description": "Propose permanently deleting one authorized client, its custom values and linked engagements. The change does not run until a member approves this exact proposal unless a security-approved Unrestricted exception applies.",
@@ -1675,7 +1675,7 @@
       "outputSchema": true
     },
     {
-      "useCase": "clients_get_v1",
+      "useCase": "clients_get",
       "useCaseVersion": "v1",
       "title": "Read client",
       "description": "Read one authorized client record by its short ID.",
@@ -1710,7 +1710,7 @@
       "outputSchema": true
     },
     {
-      "useCase": "clients_update_v1",
+      "useCase": "clients_update",
       "useCaseVersion": "v1",
       "title": "Update client",
       "description": "Propose an update to specific fields of one authorized client. The change does not run until a member approves this exact proposal.",
@@ -1776,7 +1776,7 @@
       "outputSchema": true
     },
     {
-      "useCase": "clients_archive_v1",
+      "useCase": "clients_archive",
       "useCaseVersion": "v1",
       "title": "Archive clients",
       "description": "Archive or restore one authorized workspace client.",
@@ -1811,7 +1811,7 @@
       "outputSchema": true
     },
     {
-      "useCase": "clients_timeline_list_v1",
+      "useCase": "clients_timeline_list",
       "useCaseVersion": "v1",
       "title": "List client timeline",
       "description": "List one bounded page of an authorized client's timeline entries.",
@@ -1849,7 +1849,7 @@
       "outputSchema": true
     },
     {
-      "useCase": "clients_timeline_add_v1",
+      "useCase": "clients_timeline_add",
       "useCaseVersion": "v1",
       "title": "Add client timeline entry",
       "description": "Append one timeline note to an authorized client.",
@@ -1904,7 +1904,7 @@
       "outputSchema": true
     },
     {
-      "useCase": "clients_unarchive_v1",
+      "useCase": "clients_unarchive",
       "useCaseVersion": "v1",
       "title": "Restore clients",
       "description": "Archive or restore one authorized workspace client.",
@@ -1939,7 +1939,7 @@
       "outputSchema": true
     },
     {
-      "useCase": "clients_values_list_v1",
+      "useCase": "clients_values_list",
       "useCaseVersion": "v1",
       "title": "List client custom values",
       "description": "List one authorized client's values for active custom fields.",
@@ -2012,7 +2012,7 @@
       }
     },
     {
-      "useCase": "clients_value_clear_v1",
+      "useCase": "clients_value_clear",
       "useCaseVersion": "v1",
       "title": "Clear client custom value",
       "description": "Clear one custom-field value on an authorized client when its current version matches.",
@@ -2055,7 +2055,7 @@
       "outputSchema": true
     },
     {
-      "useCase": "clients_value_set_v1",
+      "useCase": "clients_value_set",
       "useCaseVersion": "v1",
       "title": "Set client custom value",
       "description": "Set one custom-field value on an authorized client when its current version matches.",
@@ -2098,7 +2098,7 @@
       "outputSchema": true
     },
     {
-      "useCase": "workspace_deletion_cancel_v1",
+      "useCase": "workspace_deletion_cancel",
       "useCaseVersion": "v1",
       "title": "Cancel workspace deletion",
       "description": "Cancel a scheduled deletion for the current workspace owner.",
@@ -2122,7 +2122,7 @@
       "outputSchema": true
     },
     {
-      "useCase": "workspace_deletion_preview_v1",
+      "useCase": "workspace_deletion_preview",
       "useCaseVersion": "v1",
       "title": "Preview workspace deletion",
       "description": "Preview deletion consequences, direct-child promotion, and the confirmation token for the current workspace owner.",
@@ -2146,7 +2146,7 @@
       "outputSchema": true
     },
     {
-      "useCase": "workspace_delete_v1",
+      "useCase": "workspace_delete",
       "useCaseVersion": "v1",
       "title": "Delete workspace",
       "description": "Delete the current workspace and promote its direct children using the exact reviewed consequence token.",
@@ -2188,7 +2188,7 @@
       "outputSchema": true
     },
     {
-      "useCase": "workspace_deletion_schedule_v1",
+      "useCase": "workspace_deletion_schedule",
       "useCaseVersion": "v1",
       "title": "Schedule workspace deletion",
       "description": "Schedule workspace deletion at a future time using the exact reviewed consequence token.",
@@ -2230,7 +2230,7 @@
       "outputSchema": true
     },
     {
-      "useCase": "engagement_label_get_v1",
+      "useCase": "engagement_label_get",
       "useCaseVersion": "v1",
       "title": "Read engagement label",
       "description": "Read the workspace work-item label.",
@@ -2265,7 +2265,7 @@
       }
     },
     {
-      "useCase": "engagement_label_set_v1",
+      "useCase": "engagement_label_set",
       "useCaseVersion": "v1",
       "title": "Set engagement label",
       "description": "Set or reset the workspace work-item label.",
@@ -2297,7 +2297,7 @@
       "outputSchema": true
     },
     {
-      "useCase": "engagements_stages_list_v1",
+      "useCase": "engagements_stages_list",
       "useCaseVersion": "v1",
       "title": "List engagement stages",
       "description": "List the workspace's engagement stages in board order, including archived stages.",
@@ -2321,7 +2321,7 @@
       "outputSchema": true
     },
     {
-      "useCase": "engagement_stages_create_v1",
+      "useCase": "engagement_stages_create",
       "useCaseVersion": "v1",
       "title": "Create engagement stage",
       "description": "Create an engagement stage with a name and kind (open, won, or lost).",
@@ -2357,7 +2357,7 @@
       "outputSchema": true
     },
     {
-      "useCase": "engagement_stages_reorder_v1",
+      "useCase": "engagement_stages_reorder",
       "useCaseVersion": "v1",
       "title": "Reorder engagement stages",
       "description": "Move one active engagement stage using the complete ordered snapshot; kind changes require confirmation and the current engagement count.",
@@ -2443,7 +2443,7 @@
       "outputSchema": true
     },
     {
-      "useCase": "engagement_stages_archive_v1",
+      "useCase": "engagement_stages_archive",
       "useCaseVersion": "v1",
       "title": "Archive engagement stage",
       "description": "Archive one authorized engagement stage that has no active engagements.",
@@ -2475,7 +2475,7 @@
       "outputSchema": true
     },
     {
-      "useCase": "engagement_stages_count_get_v1",
+      "useCase": "engagement_stages_count_get",
       "useCaseVersion": "v1",
       "title": "Count stage engagements",
       "description": "Return the number of engagements currently in an active stage for kind-change confirmation.",
@@ -2518,7 +2518,7 @@
       }
     },
     {
-      "useCase": "engagements_create_v1",
+      "useCase": "engagements_create",
       "useCaseVersion": "v1",
       "title": "Create engagement",
       "description": "Create one engagement for an authorized client in an active open stage. When stageId is omitted, the first open stage is used.",
@@ -2562,7 +2562,7 @@
       "outputSchema": true
     },
     {
-      "useCase": "engagements_bulk_move_v1",
+      "useCase": "engagements_bulk_move",
       "useCaseVersion": "v1",
       "title": "Move engagements in bulk",
       "description": "Move up to 100 authorized engagements to selected open stages. Each item is validated and reported independently.",
@@ -2582,7 +2582,7 @@
       "idempotent": false,
       "requiresIdempotencyKey": false,
       "batch": {
-        "action": "engagements_move_v1",
+        "action": "engagements_move",
         "maxItems": 100,
         "mode": "partial",
         "deduplicate": true
@@ -2621,7 +2621,7 @@
       "outputSchema": true
     },
     {
-      "useCase": "engagements_due_list_v1",
+      "useCase": "engagements_due_list",
       "useCaseVersion": "v1",
       "title": "List due engagements",
       "description": "List authorized engagements whose next action is due on or before a date, defaulting to today.",
@@ -2659,7 +2659,7 @@
       "outputSchema": true
     },
     {
-      "useCase": "engagements_get_v1",
+      "useCase": "engagements_get",
       "useCaseVersion": "v1",
       "title": "Read engagement",
       "description": "Read one authorized engagement with its current stage, notes, and assignee.",
@@ -2697,7 +2697,7 @@
       "outputSchema": true
     },
     {
-      "useCase": "engagements_set_agreement_v1",
+      "useCase": "engagements_set_agreement",
       "useCaseVersion": "v1",
       "title": "Set engagement agreement",
       "description": "Record or clear the agreement flag and linked file on one authorized engagement.",
@@ -2735,7 +2735,7 @@
       "outputSchema": true
     },
     {
-      "useCase": "engagements_set_assignee_v1",
+      "useCase": "engagements_set_assignee",
       "useCaseVersion": "v1",
       "title": "Assign engagement",
       "description": "Assign one authorized engagement to a workspace member, or clear the assignee with an empty assigneeId.",
@@ -2772,7 +2772,7 @@
       "outputSchema": true
     },
     {
-      "useCase": "engagements_rename_v1",
+      "useCase": "engagements_rename",
       "useCaseVersion": "v1",
       "title": "Rename engagement",
       "description": "Rename one authorized engagement.",
@@ -2809,7 +2809,7 @@
       "outputSchema": true
     },
     {
-      "useCase": "engagements_set_next_action_v1",
+      "useCase": "engagements_set_next_action",
       "useCaseVersion": "v1",
       "title": "Set engagement next action",
       "description": "Replace or clear the next action on one authorized engagement.",
@@ -2859,7 +2859,7 @@
       "outputSchema": true
     },
     {
-      "useCase": "engagements_set_quote_v1",
+      "useCase": "engagements_set_quote",
       "useCaseVersion": "v1",
       "title": "Set engagement quote",
       "description": "Replace the quote status, amount, and sent date on one authorized engagement.",
@@ -2900,7 +2900,7 @@
       "outputSchema": true
     },
     {
-      "useCase": "engagements_move_v1",
+      "useCase": "engagements_move",
       "useCaseVersion": "v1",
       "title": "Move engagement",
       "description": "Move one authorized engagement to a different active stage.",
@@ -2941,7 +2941,7 @@
       "outputSchema": true
     },
     {
-      "useCase": "workspace_export_download_v1",
+      "useCase": "workspace_export_download",
       "useCaseVersion": "v1",
       "title": "Download workspace export",
       "description": "Build and return the workspace export document for an authorized exporter. Excluded credential and session data stays out of the document.",
@@ -4005,7 +4005,7 @@
       }
     },
     {
-      "useCase": "files_list_v1",
+      "useCase": "files_list",
       "useCaseVersion": "v1",
       "title": "List files",
       "description": "List one bounded page of authorized workspace files using the same query parameters as the files screen (q, mime, min_size, max_size, sort, match, page, limit).",
@@ -4043,7 +4043,7 @@
       "outputSchema": true
     },
     {
-      "useCase": "files_create_v1",
+      "useCase": "files_create",
       "useCaseVersion": "v1",
       "title": "Create file",
       "description": "Create an authorized workspace file from a declared JSON initiation or a streamed multipart upload.",
@@ -4085,7 +4085,7 @@
       "outputSchema": true
     },
     {
-      "useCase": "files_upload_initiate_v1",
+      "useCase": "files_upload_initiate",
       "useCaseVersion": "v1",
       "title": "Initiate file upload",
       "description": "Initiate an authorized workspace file upload with a declared name, size, and content type.",
@@ -4127,7 +4127,7 @@
       "outputSchema": true
     },
     {
-      "useCase": "files_get_v1",
+      "useCase": "files_get",
       "useCaseVersion": "v1",
       "title": "Read file metadata",
       "description": "Read metadata and the current ready version count for one authorized workspace file. Does not return file content.",
@@ -4159,7 +4159,7 @@
       "outputSchema": true
     },
     {
-      "useCase": "files_upload_complete_v1",
+      "useCase": "files_upload_complete",
       "useCaseVersion": "v1",
       "title": "Complete file upload",
       "description": "Verify the stored object and finalize a pending authorized file upload.",
@@ -4191,7 +4191,7 @@
       "outputSchema": true
     },
     {
-      "useCase": "files_content_download_v1",
+      "useCase": "files_content_download",
       "useCaseVersion": "v1",
       "title": "Download file content",
       "description": "Stream the retained content of one authorized workspace file.",
@@ -4229,7 +4229,7 @@
       "outputSchema": true
     },
     {
-      "useCase": "files_upload_content_v1",
+      "useCase": "files_upload_content",
       "useCaseVersion": "v1",
       "title": "Upload file content",
       "description": "Stream the declared bytes of a pending authorized workspace file upload.",
@@ -4261,7 +4261,7 @@
       "outputSchema": true
     },
     {
-      "useCase": "files_copy_v1",
+      "useCase": "files_copy",
       "useCaseVersion": "v1",
       "title": "Copy file",
       "description": "Copy one authorized file into a separate workspace file using a caller-generated operation identity.",
@@ -4297,7 +4297,7 @@
       "outputSchema": true
     },
     {
-      "useCase": "files_upload_cancel_v1",
+      "useCase": "files_upload_cancel",
       "useCaseVersion": "v1",
       "title": "Cancel file upload",
       "description": "Cancel an unfinished authorized file upload; temporary content may still be awaiting cleanup.",
@@ -4329,7 +4329,7 @@
       "outputSchema": true
     },
     {
-      "useCase": "files_upload_status_get_v1",
+      "useCase": "files_upload_status_get",
       "useCaseVersion": "v1",
       "title": "Read upload status",
       "description": "Read the upload outcome and cleanup state for an authorized file operation created by the current member.",
@@ -4376,7 +4376,7 @@
       }
     },
     {
-      "useCase": "files_versions_list_v1",
+      "useCase": "files_versions_list",
       "useCaseVersion": "v1",
       "title": "List file versions",
       "description": "List the ready versions for one authorized workspace file, newest first. Does not return file content.",
@@ -4408,7 +4408,7 @@
       "outputSchema": true
     },
     {
-      "useCase": "files_version_upload_v1",
+      "useCase": "files_version_upload",
       "useCaseVersion": "v1",
       "title": "Upload file version",
       "description": "Reserve a retained new version of an authorized file using a declared JSON initiation or a streamed browser upload.",
@@ -4455,7 +4455,7 @@
       "outputSchema": true
     },
     {
-      "useCase": "workspace_invitations_list_v1",
+      "useCase": "workspace_invitations_list",
       "useCaseVersion": "v1",
       "title": "List workspace invitations",
       "description": "List workspace invitations with their email, role, status, and expiry.",
@@ -4482,7 +4482,7 @@
       }
     },
     {
-      "useCase": "workspace_invitation_revoke_v1",
+      "useCase": "workspace_invitation_revoke",
       "useCaseVersion": "v1",
       "title": "Revoke workspace invitation",
       "description": "Revoke a pending workspace invitation so its link can no longer be accepted.",
@@ -4524,7 +4524,7 @@
       }
     },
     {
-      "useCase": "managed_connection_remove_v1",
+      "useCase": "managed_connection_remove",
       "useCaseVersion": "v1",
       "title": "Remove managed email connection",
       "description": "Remove the reviewed managed email connection snapshot using its review token.",
@@ -4572,7 +4572,7 @@
       }
     },
     {
-      "useCase": "managed_connections_get_v1",
+      "useCase": "managed_connections_get",
       "useCaseVersion": "v1",
       "title": "Review managed email connection",
       "description": "Review managed email connection sources, effective fallback, and reviewed changes without revealing credentials.",
@@ -4604,7 +4604,7 @@
       "outputSchema": true
     },
     {
-      "useCase": "managed_connection_apply_v1",
+      "useCase": "managed_connection_apply",
       "useCaseVersion": "v1",
       "title": "Apply managed email connection",
       "description": "Apply the reviewed managed email connection snapshot using its review token.",
@@ -4652,7 +4652,7 @@
       }
     },
     {
-      "useCase": "managed_grants_get_v1",
+      "useCase": "managed_grants_get",
       "useCaseVersion": "v1",
       "title": "Read managed workspace grants",
       "description": "Read direct, effective, inherited, and pending management grants for an authorized workspace.",
@@ -4684,7 +4684,7 @@
       "outputSchema": true
     },
     {
-      "useCase": "managed_grants_update_v1",
+      "useCase": "managed_grants_update",
       "useCaseVersion": "v1",
       "title": "Update managed workspace grants",
       "description": "Narrow direct grants immediately, or request owner approval of an expansion using the current revision.",
@@ -4795,7 +4795,7 @@
       }
     },
     {
-      "useCase": "managed_limits_get_v1",
+      "useCase": "managed_limits_get",
       "useCaseVersion": "v1",
       "title": "Read managed workspace limits",
       "description": "Read direct and inherited workspace and membership ceilings for an authorized target workspace.",
@@ -4827,7 +4827,7 @@
       "outputSchema": true
     },
     {
-      "useCase": "managed_limits_update_v1",
+      "useCase": "managed_limits_update",
       "useCaseVersion": "v1",
       "title": "Update managed workspace limits",
       "description": "Replace direct workspace and membership ceilings. Omitted clients or retainedBytes preserve their ceilings; null means unlimited.",
@@ -4902,7 +4902,7 @@
       }
     },
     {
-      "useCase": "managed_limits_revision_get_v1",
+      "useCase": "managed_limits_revision_get",
       "useCaseVersion": "v1",
       "title": "Read managed limits revision",
       "description": "Read the revision needed to update an authorized managed workspace's limits.",
@@ -4945,7 +4945,7 @@
       }
     },
     {
-      "useCase": "management_preset_apply_v1",
+      "useCase": "management_preset_apply",
       "useCaseVersion": "v1",
       "title": "Apply management preset",
       "description": "Apply the exact reviewed preset snapshot, or request owner approval for the entire update.",
@@ -5188,7 +5188,7 @@
       }
     },
     {
-      "useCase": "management_preset_preview_v1",
+      "useCase": "management_preset_preview",
       "useCaseVersion": "v1",
       "title": "Preview management preset",
       "description": "Validate and review one customized preset snapshot for a managed target.",
@@ -5412,7 +5412,7 @@
       "outputSchema": true
     },
     {
-      "useCase": "management_grants_get_v1",
+      "useCase": "management_grants_get",
       "useCaseVersion": "v1",
       "title": "Read own management grants",
       "description": "Read the current workspace's management relationship, effective grants, and pending request.",
@@ -5970,7 +5970,7 @@
       }
     },
     {
-      "useCase": "management_grants_resolve_v1",
+      "useCase": "management_grants_resolve",
       "useCaseVersion": "v1",
       "title": "Resolve management grant request",
       "description": "Approve or reject one exact pending management grant request as the current workspace owner.",
@@ -6021,7 +6021,7 @@
       }
     },
     {
-      "useCase": "management_limits_get_v1",
+      "useCase": "management_limits_get",
       "useCaseVersion": "v1",
       "title": "Read own managed limits",
       "description": "Read the current workspace's direct and inherited management limits.",
@@ -6173,7 +6173,7 @@
       }
     },
     {
-      "useCase": "management_presets_list_v1",
+      "useCase": "management_presets_list",
       "useCaseVersion": "v1",
       "title": "List management presets",
       "description": "List saved management presets for a managing owner or administrator without credentials.",
@@ -6202,7 +6202,7 @@
       "outputSchema": true
     },
     {
-      "useCase": "management_preset_create_v1",
+      "useCase": "management_preset_create",
       "useCaseVersion": "v1",
       "title": "Create management preset",
       "description": "Create or replace a saved management preset. Changes affect future uses only.",
@@ -6604,7 +6604,7 @@
       }
     },
     {
-      "useCase": "management_preset_delete_v1",
+      "useCase": "management_preset_delete",
       "useCaseVersion": "v1",
       "title": "Delete management preset",
       "description": "Delete a saved management preset without changing existing targets, proposals, or invitations.",
@@ -6650,7 +6650,7 @@
       }
     },
     {
-      "useCase": "management_preset_update_v1",
+      "useCase": "management_preset_update",
       "useCaseVersion": "v1",
       "title": "Update management preset",
       "description": "Replace a saved management preset. Changes affect future uses only.",
@@ -7052,7 +7052,7 @@
       }
     },
     {
-      "useCase": "workspace_members_list_v1",
+      "useCase": "workspace_members_list",
       "useCaseVersion": "v1",
       "title": "List workspace members",
       "description": "List the current members of the caller's workspace with their workspace role.",
@@ -7099,7 +7099,7 @@
       }
     },
     {
-      "useCase": "workspace_member_remove_v1",
+      "useCase": "workspace_member_remove",
       "useCaseVersion": "v1",
       "title": "Remove workspace member",
       "description": "Remove one member from the workspace. The final owner cannot be removed.",
@@ -7132,7 +7132,7 @@
       }
     },
     {
-      "useCase": "workspace_member_role_change_v1",
+      "useCase": "workspace_member_role_change",
       "useCaseVersion": "v1",
       "title": "Change member role",
       "description": "Change a workspace member's base role between member and admin.",
@@ -7168,7 +7168,7 @@
       }
     },
     {
-      "useCase": "workspace_member_roles_list_v1",
+      "useCase": "workspace_member_roles_list",
       "useCaseVersion": "v1",
       "title": "List member workspace roles",
       "description": "List the custom workspace roles assigned to one workspace member.",
@@ -7200,7 +7200,7 @@
       }
     },
     {
-      "useCase": "workspace_member_roles_set_v1",
+      "useCase": "workspace_member_roles_set",
       "useCaseVersion": "v1",
       "title": "Set member workspace roles",
       "description": "Replace the custom workspace roles assigned to one workspace member.",
@@ -7242,7 +7242,7 @@
       }
     },
     {
-      "useCase": "workspace_member_tokens_list_v1",
+      "useCase": "workspace_member_tokens_list",
       "useCaseVersion": "v1",
       "title": "List member API tokens",
       "description": "List another workspace member's API tokens with metadata only; secrets are never returned.",
@@ -7274,7 +7274,7 @@
       }
     },
     {
-      "useCase": "workspace_member_token_create_v1",
+      "useCase": "workspace_member_token_create",
       "useCaseVersion": "v1",
       "title": "Create member API token",
       "description": "Create a delegate-scoped API token for another workspace member. The secret is returned once.",
@@ -7327,7 +7327,7 @@
       }
     },
     {
-      "useCase": "workspace_member_token_revoke_v1",
+      "useCase": "workspace_member_token_revoke",
       "useCaseVersion": "v1",
       "title": "Revoke member API token",
       "description": "Revoke another workspace member's active API token.",
@@ -7367,7 +7367,7 @@
       }
     },
     {
-      "useCase": "workspace_member_token_update_v1",
+      "useCase": "workspace_member_token_update",
       "useCaseVersion": "v1",
       "title": "Update member API token scopes",
       "description": "Replace the permission scopes of another workspace member's active API token.",
@@ -7417,7 +7417,7 @@
       }
     },
     {
-      "useCase": "ownership_transfer_propose_v1",
+      "useCase": "ownership_transfer_propose",
       "useCaseVersion": "v1",
       "title": "Propose ownership transfer",
       "description": "Propose transferring workspace ownership to another member after fresh reauthentication.",
@@ -7465,7 +7465,7 @@
       }
     },
     {
-      "useCase": "workspace_role_apply_v1",
+      "useCase": "workspace_role_apply",
       "useCaseVersion": "v1",
       "title": "Apply workspace role change",
       "description": "Apply a previously previewed workspace role create, update, or delete using its preview token.",
@@ -7572,7 +7572,7 @@
       }
     },
     {
-      "useCase": "workspace_role_preview_v1",
+      "useCase": "workspace_role_preview",
       "useCaseVersion": "v1",
       "title": "Preview workspace role change",
       "description": "Preview a workspace role create, update, or delete and return its member and role impact plus a single-use preview token.",
@@ -7678,7 +7678,7 @@
       }
     },
     {
-      "useCase": "workspace_roles_list_v1",
+      "useCase": "workspace_roles_list",
       "useCaseVersion": "v1",
       "title": "List workspace roles",
       "description": "List the custom workspace roles defined in the caller's workspace.",
@@ -7705,7 +7705,7 @@
       }
     },
     {
-      "useCase": "workspace_role_catalog_list_v1",
+      "useCase": "workspace_role_catalog_list",
       "useCaseVersion": "v1",
       "title": "List workspace role catalog",
       "description": "List the permissions and supported conditions available for workspace role grants.",
@@ -7732,7 +7732,7 @@
       }
     },
     {
-      "useCase": "workspace_role_get_v1",
+      "useCase": "workspace_role_get",
       "useCaseVersion": "v1",
       "title": "Get workspace role",
       "description": "Read one custom workspace role, including its inheritance and grants.",
@@ -7764,7 +7764,7 @@
       }
     },
     {
-      "useCase": "scheduling_booking_engagement_set_v1",
+      "useCase": "scheduling_booking_engagement_set",
       "useCaseVersion": "v1",
       "title": "Link booking engagement",
       "description": "Link one scheduling booking to an authorized engagement, or clear the link with a null or empty engagementId.",
@@ -7815,7 +7815,7 @@
       }
     },
     {
-      "useCase": "scheduling_resources_list_v1",
+      "useCase": "scheduling_resources_list",
       "useCaseVersion": "v1",
       "title": "List scheduling resources",
       "description": "List workspace scheduling resources, their visible working hours, and the workspace time zone.",
@@ -7907,7 +7907,7 @@
       }
     },
     {
-      "useCase": "scheduling_resource_create_v1",
+      "useCase": "scheduling_resource_create",
       "useCaseVersion": "v1",
       "title": "Create scheduling resource",
       "description": "Create one workspace scheduling resource, optionally assigned to a workspace member.",
@@ -7994,7 +7994,7 @@
       }
     },
     {
-      "useCase": "scheduling_resource_update_v1",
+      "useCase": "scheduling_resource_update",
       "useCaseVersion": "v1",
       "title": "Update scheduling resource",
       "description": "Update one workspace scheduling resource name or member assignment.",
@@ -8048,7 +8048,7 @@
       }
     },
     {
-      "useCase": "scheduling_bookings_list_v1",
+      "useCase": "scheduling_bookings_list",
       "useCaseVersion": "v1",
       "title": "List scheduling bookings",
       "description": "List one resource's schedule in the workspace time zone, including visible engagement links.",
@@ -8140,7 +8140,7 @@
       }
     },
     {
-      "useCase": "scheduling_booking_create_v1",
+      "useCase": "scheduling_booking_create",
       "useCaseVersion": "v1",
       "title": "Create scheduling booking",
       "description": "Book one catalog entry on a scheduling resource within working hours, optionally linked to an engagement.",
@@ -8230,7 +8230,7 @@
       }
     },
     {
-      "useCase": "scheduling_booking_history_get_v1",
+      "useCase": "scheduling_booking_history_get",
       "useCaseVersion": "v1",
       "title": "Read booking move history",
       "description": "Read the move history for one scheduling booking, newest moves in recorded order.",
@@ -8303,7 +8303,7 @@
       }
     },
     {
-      "useCase": "scheduling_booking_move_v1",
+      "useCase": "scheduling_booking_move",
       "useCaseVersion": "v1",
       "title": "Move scheduling booking",
       "description": "Move one active booking to a new start time within working hours and free of overlaps.",
@@ -8357,7 +8357,7 @@
       }
     },
     {
-      "useCase": "scheduling_booking_status_set_v1",
+      "useCase": "scheduling_booking_status_set",
       "useCaseVersion": "v1",
       "title": "Set scheduling booking status",
       "description": "Change a booked appointment to done, cancelled, or no-show. Terminal outcomes cannot change again.",
@@ -8409,7 +8409,7 @@
       }
     },
     {
-      "useCase": "scheduling_hours_set_v1",
+      "useCase": "scheduling_hours_set",
       "useCaseVersion": "v1",
       "title": "Set scheduling working hours",
       "description": "Replace one scheduling resource's weekly working hours with non-overlapping weekday ranges.",
@@ -8480,7 +8480,7 @@
       }
     },
     {
-      "useCase": "scheduling_timezone_set_v1",
+      "useCase": "scheduling_timezone_set",
       "useCaseVersion": "v1",
       "title": "Set scheduling time zone",
       "description": "Set the workspace IANA time zone used to interpret working hours and booking times.",
@@ -8523,7 +8523,7 @@
       }
     },
     {
-      "useCase": "scim_token_revoke_v1",
+      "useCase": "scim_token_revoke",
       "useCaseVersion": "v1",
       "title": "Revoke SCIM token",
       "description": "Revoke the workspace's active SCIM token.",
@@ -8551,7 +8551,7 @@
       }
     },
     {
-      "useCase": "scim_token_create_v1",
+      "useCase": "scim_token_create",
       "useCaseVersion": "v1",
       "title": "Create SCIM token",
       "description": "Create a new SCIM token for the workspace, revoking the previous active token. The secret is returned once.",
@@ -8579,7 +8579,7 @@
       }
     },
     {
-      "useCase": "workspace_tokens_list_v1",
+      "useCase": "workspace_tokens_list",
       "useCaseVersion": "v1",
       "title": "List workspace API tokens",
       "description": "List the caller's own API tokens in the workspace plus the scopes their current permissions allow.",
@@ -8606,7 +8606,7 @@
       }
     },
     {
-      "useCase": "workspace_token_create_v1",
+      "useCase": "workspace_token_create",
       "useCaseVersion": "v1",
       "title": "Create workspace API token",
       "description": "Create a personal workspace API token limited to a subset of the caller's permissions. The secret is returned once.",
@@ -8655,7 +8655,7 @@
       }
     },
     {
-      "useCase": "workspace_token_revoke_v1",
+      "useCase": "workspace_token_revoke",
       "useCaseVersion": "v1",
       "title": "Revoke workspace API token",
       "description": "Revoke one of the caller's own workspace API tokens.",
@@ -8691,7 +8691,7 @@
       }
     },
     {
-      "useCase": "workspace_token_update_v1",
+      "useCase": "workspace_token_update",
       "useCaseVersion": "v1",
       "title": "Update workspace API token scopes",
       "description": "Replace the permission scopes of the caller's own workspace API token.",
@@ -8737,7 +8737,7 @@
       }
     },
     {
-      "useCase": "transactions_categories_v1",
+      "useCase": "transactions_categories",
       "useCaseVersion": "v1",
       "title": "List expense categories",
       "description": "List the workspace's authorized expense categories and their archived state.",
@@ -8766,7 +8766,7 @@
       "outputSchema": true
     },
     {
-      "useCase": "transactions_category_create_v1",
+      "useCase": "transactions_category_create",
       "useCaseVersion": "v1",
       "title": "Create expense category",
       "description": "Create a workspace expense category.",
@@ -8798,7 +8798,7 @@
       "outputSchema": true
     },
     {
-      "useCase": "transactions_category_archive_v1",
+      "useCase": "transactions_category_archive",
       "useCaseVersion": "v1",
       "title": "Archive expense category",
       "description": "Archive one workspace expense category while preserving its transaction history.",
@@ -8830,7 +8830,7 @@
       "outputSchema": true
     },
     {
-      "useCase": "transactions_category_rename_v1",
+      "useCase": "transactions_category_rename",
       "useCaseVersion": "v1",
       "title": "Rename expense category",
       "description": "Rename an existing workspace expense category.",
@@ -8862,7 +8862,7 @@
       "outputSchema": true
     },
     {
-      "useCase": "transactions_list_v1",
+      "useCase": "transactions_list",
       "useCaseVersion": "v1",
       "title": "List transactions",
       "description": "List one bounded page of authorized workspace transaction entries, optionally filtered by client, direction, dates, or payment method.",
@@ -8918,7 +8918,7 @@
       "outputSchema": true
     },
     {
-      "useCase": "transactions_create_v1",
+      "useCase": "transactions_create",
       "useCaseVersion": "v1",
       "title": "Create transaction",
       "description": "Create an immutable workspace transaction entry for an incoming or outgoing amount.",
@@ -8989,7 +8989,7 @@
       "outputSchema": true
     },
     {
-      "useCase": "transactions_void_v1",
+      "useCase": "transactions_void",
       "useCaseVersion": "v1",
       "title": "Void a transaction",
       "description": "Propose voiding one authorized transaction entry with a reason. Voiding preserves the original entry and records the correction. The change does not run until a member approves this exact proposal unless a security-approved Unrestricted exception applies.",
@@ -9029,7 +9029,7 @@
       "outputSchema": true
     },
     {
-      "useCase": "transactions_methods_v1",
+      "useCase": "transactions_methods",
       "useCaseVersion": "v1",
       "title": "List payment methods",
       "description": "List the workspace's authorized payment methods and their enabled state.",
@@ -9058,7 +9058,7 @@
       "outputSchema": true
     },
     {
-      "useCase": "transactions_method_create_v1",
+      "useCase": "transactions_method_create",
       "useCaseVersion": "v1",
       "title": "Create payment method",
       "description": "Create an enabled payment method in the workspace.",
@@ -9097,7 +9097,7 @@
       "outputSchema": true
     },
     {
-      "useCase": "transactions_method_update_v1",
+      "useCase": "transactions_method_update",
       "useCaseVersion": "v1",
       "title": "Update payment method",
       "description": "Rename or enable or disable an existing payment method.",
@@ -9136,7 +9136,7 @@
       "outputSchema": true
     },
     {
-      "useCase": "transactions_totals_v1",
+      "useCase": "transactions_totals",
       "useCaseVersion": "v1",
       "title": "Transaction totals",
       "description": "Calculate authorized workspace transaction totals for this month, last month, or a custom date range.",
@@ -9177,7 +9177,7 @@
       "outputSchema": true
     },
     {
-      "useCase": "webhooks_list_v1",
+      "useCase": "webhooks_list",
       "useCaseVersion": "v1",
       "title": "List workspace webhooks",
       "description": "List workspace webhook registrations with their delivery-authority status. Secrets are never returned.",
@@ -9201,7 +9201,7 @@
       "outputSchema": true
     },
     {
-      "useCase": "webhook_create_v1",
+      "useCase": "webhook_create",
       "useCaseVersion": "v1",
       "title": "Create workspace webhook",
       "description": "Register an event webhook for the workspace with a designated delivery token. The signing secret is returned once.",
@@ -9252,7 +9252,7 @@
       "outputSchema": true
     },
     {
-      "useCase": "webhook_delete_v1",
+      "useCase": "webhook_delete",
       "useCaseVersion": "v1",
       "title": "Delete workspace webhook",
       "description": "Delete one workspace webhook registration and its delivery history.",
@@ -9290,7 +9290,7 @@
       "outputSchema": true
     },
     {
-      "useCase": "webhook_deliveries_list_v1",
+      "useCase": "webhook_deliveries_list",
       "useCaseVersion": "v1",
       "title": "List webhook deliveries",
       "description": "List bounded delivery attempts for one workspace webhook. Payloads and secrets are never returned; unknown failure details are concealed.",
@@ -9322,7 +9322,7 @@
       "outputSchema": true
     },
     {
-      "useCase": "webhook_secret_rotate_v1",
+      "useCase": "webhook_secret_rotate",
       "useCaseVersion": "v1",
       "title": "Rotate webhook signing secret",
       "description": "Replace one workspace webhook's signing secret and return the new secret once.",

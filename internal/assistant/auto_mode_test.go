@@ -175,7 +175,7 @@ func TestAutoOrdinaryActionRunsAutomaticallyAuditsAndIsIdempotent(t *testing.T) 
 	member, memberSession := grantMemberAutoRole(t, f)
 	state := "1"
 	var executes int32
-	tool := ordinaryTestWriteTool("records_update_v1", identity.WorkspaceRead, &state, &executes)
+	tool := ordinaryTestWriteTool("records_update", identity.WorkspaceRead, &state, &executes)
 	f.service.RegisterTools(tool)
 	view, err := f.service.SendMessage(ctx, member, memberSession, f.boot.WorkspaceID, 0,
 		SendInput{Content: "Update the record", ClientRequestID: "auto-ordinary-1", Mode: ModeAuto}, identity.AuditContext{RequestID: "start-auto"})
@@ -243,7 +243,7 @@ func TestAutoRechecksRecordStateAndAutoGrantBeforeAutomaticExecution(t *testing.
 		state := "1"
 		var executes int32
 		proposeCalls := 0
-		tool := ordinaryTestWriteTool("records_update_v1", identity.WorkspaceRead, &state, &executes)
+		tool := ordinaryTestWriteTool("records_update", identity.WorkspaceRead, &state, &executes)
 		original := tool.Propose
 		tool.Propose = func(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, args json.RawMessage) (workspacetools.Proposal, error) {
 			proposeCalls++
@@ -279,7 +279,7 @@ func TestAutoRechecksRecordStateAndAutoGrantBeforeAutomaticExecution(t *testing.
 		state := "1"
 		var executes int32
 		proposeCalls := 0
-		tool := ordinaryTestWriteTool("records_update_v1", identity.WorkspaceRead, &state, &executes)
+		tool := ordinaryTestWriteTool("records_update", identity.WorkspaceRead, &state, &executes)
 		original := tool.Propose
 		tool.Propose = func(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, args json.RawMessage) (workspacetools.Proposal, error) {
 			proposeCalls++
@@ -335,7 +335,7 @@ func TestAutoHighRiskAndUnclassifiedRequireApprovalExactBinding(t *testing.T) {
 			member, memberSession := grantMemberAutoRole(t, f)
 			state := "1"
 			var executes int32
-			tool := testWriteTool("records_update_v1", identity.WorkspaceRead, &state, &executes, func(tool *workspacetools.Tool) {
+			tool := testWriteTool("records_update", identity.WorkspaceRead, &state, &executes, func(tool *workspacetools.Tool) {
 				tool.Classification = tc.class
 			})
 			f.service.RegisterTools(tool)
@@ -390,7 +390,7 @@ func TestAutoGrantRevocationAndDemotionReturnSafeModeWithoutRevival(t *testing.T
 		member, memberSession := grantMemberAutoRole(t, f)
 		state := "1"
 		var executes int32
-		tool := testWriteTool("records_update_v1", identity.WorkspaceRead, &state, &executes, func(tool *workspacetools.Tool) {
+		tool := testWriteTool("records_update", identity.WorkspaceRead, &state, &executes, func(tool *workspacetools.Tool) {
 			tool.Classification = workspacetools.HighRiskAction(workspacetools.ActionCategoryFinancial)
 		})
 		f.service.RegisterTools(tool)
@@ -458,7 +458,7 @@ func TestAutoGrantRevocationAndDemotionReturnSafeModeWithoutRevival(t *testing.T
 		}, nil)
 		state := "1"
 		var executes int32
-		tool := testWriteTool("records_update_v1", identity.WorkspaceRead, &state, &executes, func(tool *workspacetools.Tool) {
+		tool := testWriteTool("records_update", identity.WorkspaceRead, &state, &executes, func(tool *workspacetools.Tool) {
 			tool.Classification = workspacetools.HighRiskAction(workspacetools.ActionCategoryFinancial)
 		})
 		f.service.RegisterTools(tool)
@@ -511,7 +511,7 @@ func TestAutoUnknownOutcomeAuditFailureAndCrossWorkspace(t *testing.T) {
 		member, memberSession := grantMemberAutoRole(t, f)
 		state := "1"
 		var executes int32
-		tool := ordinaryTestWriteTool("records_update_v1", identity.WorkspaceRead, &state, &executes)
+		tool := ordinaryTestWriteTool("records_update", identity.WorkspaceRead, &state, &executes)
 		f.service.RegisterTools(tool)
 		if _, err := f.service.SendMessage(ctx, member, memberSession, f.boot.WorkspaceID, 0, SendInput{Content: "Update", ClientRequestID: "auto-audit-before", Mode: ModeAuto}, identity.AuditContext{}); err != nil {
 			t.Fatal(err)
@@ -536,7 +536,7 @@ func TestAutoUnknownOutcomeAuditFailureAndCrossWorkspace(t *testing.T) {
 		member, memberSession := grantMemberAutoRole(t, f)
 		state := "1"
 		var executes int32
-		tool := ordinaryTestWriteTool("records_update_v1", identity.WorkspaceRead, &state, &executes)
+		tool := ordinaryTestWriteTool("records_update", identity.WorkspaceRead, &state, &executes)
 		tool.Execute = func(context.Context, identity.Principal, identity.WorkspaceID, json.RawMessage) (workspacetools.Result, error) {
 			atomic.AddInt32(&executes, 1)
 			return workspacetools.Result{}, workspacetools.ErrOutcomeUnknown
@@ -567,7 +567,7 @@ func TestAutoUnknownOutcomeAuditFailureAndCrossWorkspace(t *testing.T) {
 		member, memberSession := grantMemberAutoRole(t, f)
 		state := "1"
 		var executes int32
-		tool := ordinaryTestWriteTool("records_update_v1", identity.WorkspaceRead, &state, &executes)
+		tool := ordinaryTestWriteTool("records_update", identity.WorkspaceRead, &state, &executes)
 		f.service.RegisterTools(tool)
 		if _, err := f.service.SendMessage(ctx, member, memberSession, f.boot.WorkspaceID, 0, SendInput{Content: "Update", ClientRequestID: "auto-audit-outcome", Mode: ModeAuto}, identity.AuditContext{}); err != nil {
 			t.Fatal(err)
@@ -596,7 +596,7 @@ func TestAutoUnknownOutcomeAuditFailureAndCrossWorkspace(t *testing.T) {
 		member, memberSession := grantMemberAutoRole(t, f)
 		state := "1"
 		var executes int32
-		tool := testWriteTool("records_update_v1", identity.WorkspaceRead, &state, &executes, func(tool *workspacetools.Tool) {
+		tool := testWriteTool("records_update", identity.WorkspaceRead, &state, &executes, func(tool *workspacetools.Tool) {
 			tool.Classification = workspacetools.HighRiskAction(workspacetools.ActionCategoryFinancial)
 		})
 		f.service.RegisterTools(tool)
@@ -636,7 +636,7 @@ func TestAutoConcurrentBeginExecutesAtMostOnce(t *testing.T) {
 	member, memberSession := grantMemberAutoRole(t, f)
 	state := "1"
 	var executes int32
-	tool := ordinaryTestWriteTool("records_update_v1", identity.WorkspaceRead, &state, &executes)
+	tool := ordinaryTestWriteTool("records_update", identity.WorkspaceRead, &state, &executes)
 	f.service.RegisterTools(tool)
 	if _, err := f.service.SendMessage(ctx, member, memberSession, f.boot.WorkspaceID, 0, SendInput{Content: "Update", ClientRequestID: "auto-concurrent", Mode: ModeAuto}, identity.AuditContext{}); err != nil {
 		t.Fatal(err)
@@ -690,7 +690,7 @@ func testAutoConcurrentBeginReportsUnknownWhileDispatching(t *testing.T, f *fixt
 
 	state := "1"
 	var executes int32
-	tool := ordinaryTestWriteTool("records_update_v1", identity.WorkspaceRead, &state, &executes)
+	tool := ordinaryTestWriteTool("records_update", identity.WorkspaceRead, &state, &executes)
 
 	type gate struct {
 		entered chan struct{}

@@ -24,7 +24,7 @@ func TestWebhookBatchUseCasesRegister(t *testing.T) {
 	if err := registry.Validate(); err != nil {
 		t.Fatal(err)
 	}
-	for _, id := range []string{"webhook_bulk_create_v1", "webhook_bulk_delete_v1"} {
+	for _, id := range []string{"webhook_bulk_create", "webhook_bulk_delete"} {
 		descriptor, ok := registry.Get(id)
 		if !ok {
 			t.Fatalf("missing batch %q", id)
@@ -34,7 +34,7 @@ func TestWebhookBatchUseCasesRegister(t *testing.T) {
 			t.Fatalf("batch %q does not inherit parent metadata", id)
 		}
 	}
-	if _, ok := registry.Get("webhook_secret_bulk_rotate_v1"); ok {
+	if _, ok := registry.Get("webhook_secret_bulk_rotate"); ok {
 		t.Fatal("credential rotation must not have a batch")
 	}
 }

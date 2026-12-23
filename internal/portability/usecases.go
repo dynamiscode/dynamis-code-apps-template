@@ -86,7 +86,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 		return nil, errors.New("portability use cases require the identity service")
 	}
 	get, err := usecases.Define(
-		exportMeta("workspace_export_get_v1", "Read workspace export status",
+		exportMeta("workspace_export_get", "Read workspace export status",
 			"Read the workspace export availability and workspace name for an authorized exporter.",
 			usecases.SurfacePrivateUI),
 		func(ctx context.Context, ex usecases.Execution, _ workspaceExportSettingsInput) (usecases.Reply[workspaceExportSettingsView], error) {
@@ -119,7 +119,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 		return nil, err
 	}
 	download, err := usecases.Define(
-		exportMeta("workspace_export_download_v1", "Download workspace export",
+		exportMeta("workspace_export_download", "Download workspace export",
 			"Build and return the workspace export document for an authorized exporter. Excluded credential and session data stays out of the document.",
 			usecases.SurfacePrivateUI, usecases.SurfaceAPI),
 		func(ctx context.Context, ex usecases.Execution, _ workspaceExportDownloadInput) (usecases.Reply[workspaceExportDocument], error) {

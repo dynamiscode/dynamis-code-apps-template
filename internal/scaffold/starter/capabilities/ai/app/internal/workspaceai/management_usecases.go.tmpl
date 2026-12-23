@@ -141,7 +141,7 @@ func (s *Service) ManagementUseCases(providers ProviderConnectionService, catalo
 	}
 	if providers != nil {
 		list, err := usecases.Define(
-			aiConfigureManagementMeta("workspace_ai_providers_list_v1", "List workspace AI providers",
+			aiConfigureManagementMeta("workspace_ai_providers_list", "List workspace AI providers",
 				"List available provider definitions and this workspace's masked provider connections.",
 				usecases.RiskRead, usecases.OrdinaryAction(), usecases.ScopeWorkspace, usecases.SurfaceAssistant),
 			func(ctx context.Context, ex usecases.Execution, _ struct{}) (usecases.Reply[providerListUseCaseResult], error) {
@@ -160,7 +160,7 @@ func (s *Service) ManagementUseCases(providers ProviderConnectionService, catalo
 			return nil, err
 		}
 		save, err := usecases.Define(
-			aiConfigureManagementMeta("workspace_ai_provider_save_v1", "Save workspace AI provider",
+			aiConfigureManagementMeta("workspace_ai_provider_save", "Save workspace AI provider",
 				"Create or update a provider connection with write-only credentials after validating connectivity.",
 				usecases.RiskWrite, usecases.HighRiskAction(usecases.ActionCategoryCredentials), usecases.ScopeWorkspace),
 			func(ctx context.Context, ex usecases.Execution, input saveProviderUseCaseInput) (usecases.Reply[providerSaveUseCaseResult], error) {
@@ -189,7 +189,7 @@ func (s *Service) ManagementUseCases(providers ProviderConnectionService, catalo
 			return nil, err
 		}
 		del, err := usecases.Define(
-			aiConfigureManagementMeta("workspace_ai_provider_delete_v1", "Delete workspace AI provider",
+			aiConfigureManagementMeta("workspace_ai_provider_delete", "Delete workspace AI provider",
 				"Delete a workspace provider connection; removing it disables its models and requires explicit confirmation.",
 				usecases.RiskWrite, usecases.HighRiskAction(usecases.ActionCategoryCredentials), usecases.ScopeWorkspace),
 			func(ctx context.Context, ex usecases.Execution, input deleteProviderUseCaseInput) (usecases.Reply[aiproviders.DeleteResult], error) {
@@ -210,7 +210,7 @@ func (s *Service) ManagementUseCases(providers ProviderConnectionService, catalo
 	}
 	if catalog != nil {
 		get, err := usecases.Define(
-			aiConfigureManagementMeta("workspace_ai_catalog_get_v1", "Read workspace AI model catalog",
+			aiConfigureManagementMeta("workspace_ai_catalog_get", "Read workspace AI model catalog",
 				"Query the shared model catalog filtered to the workspace's connected providers, with catalog status and snapshots.",
 				usecases.RiskRead, usecases.OrdinaryAction(), usecases.ScopeWorkspace, usecases.SurfaceAssistant),
 			func(ctx context.Context, ex usecases.Execution, input catalogQueryUseCaseInput) (usecases.Reply[catalogGetUseCaseResult], error) {
@@ -255,7 +255,7 @@ func (s *Service) ManagementUseCases(providers ProviderConnectionService, catalo
 			return nil, err
 		}
 		operator, err := usecases.DefineRaw(
-			aiConfigureManagementMeta("operator_ai_catalog_action_v1", "Operate shared AI model catalog",
+			aiConfigureManagementMeta("operator_ai_catalog_action", "Operate shared AI model catalog",
 				"Operator-only catalog sync and snapshot rollback controls for the shared model catalog.",
 				usecases.RiskWrite, usecases.OrdinaryAction(), usecases.ScopePlatform),
 			json.RawMessage(operatorCatalogActionInputSchema), json.RawMessage(`{"type":"object"}`),

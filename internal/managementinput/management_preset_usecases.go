@@ -257,7 +257,7 @@ func requireManagingOwner(ctx context.Context, identityService *identity.Service
 
 func managementPresetsListUseCase(identityService *identity.Service) (*usecases.Descriptor, error) {
 	return usecases.Define(
-		readMeta("management_presets_list_v1", "List management presets",
+		readMeta("management_presets_list", "List management presets",
 			"List saved management presets for a managing owner or administrator without credentials.",
 			identity.Permission("invitations:read"), usecases.SurfacePrivateUI, usecases.SurfaceAPI, usecases.SurfaceMCP),
 		func(ctx context.Context, ex usecases.Execution, input managementPresetsListInput) (usecases.Reply[any], error) {
@@ -336,7 +336,7 @@ func managementPresetsListUseCase(identityService *identity.Service) (*usecases.
 
 func managementPresetCreateUseCase(identityService *identity.Service) (*usecases.Descriptor, error) {
 	return usecases.Define(
-		writeMeta("management_preset_create_v1", "Create management preset",
+		writeMeta("management_preset_create", "Create management preset",
 			"Create or replace a saved management preset. Changes affect future uses only.",
 			identity.WorkspaceUpdate, usecases.OrdinaryAction(),
 			"management_preset.saved", "Delete the saved preset; existing targets, proposals, and invitations do not change.",
@@ -377,7 +377,7 @@ func managementPresetCreateUseCase(identityService *identity.Service) (*usecases
 
 func managementPresetUpdateUseCase(identityService *identity.Service) (*usecases.Descriptor, error) {
 	return usecases.Define(
-		writeMeta("management_preset_update_v1", "Update management preset",
+		writeMeta("management_preset_update", "Update management preset",
 			"Replace a saved management preset. Changes affect future uses only.",
 			identity.WorkspaceUpdate, usecases.OrdinaryAction(),
 			"management_preset.saved", "Restore the prior preset controls by saving them again.",
@@ -418,7 +418,7 @@ func managementPresetUpdateUseCase(identityService *identity.Service) (*usecases
 
 func managementPresetDeleteUseCase(identityService *identity.Service) (*usecases.Descriptor, error) {
 	return usecases.Define(
-		writeMeta("management_preset_delete_v1", "Delete management preset",
+		writeMeta("management_preset_delete", "Delete management preset",
 			"Delete a saved management preset without changing existing targets, proposals, or invitations.",
 			identity.WorkspaceUpdate, usecases.OrdinaryAction(),
 			"management_preset.deleted", "Recreate the preset controls if future uses still need them.",
@@ -450,7 +450,7 @@ func managementPresetDeleteUseCase(identityService *identity.Service) (*usecases
 
 func managementPresetPreviewUseCase(identityService *identity.Service) (*usecases.Descriptor, error) {
 	return usecases.Define(
-		readMeta("management_preset_preview_v1", "Preview management preset",
+		readMeta("management_preset_preview", "Preview management preset",
 			"Validate and review one customized preset snapshot for a managed target.",
 			identity.WorkspaceRead, usecases.SurfacePrivateUI, usecases.SurfaceAPI, usecases.SurfaceMCP),
 		func(ctx context.Context, ex usecases.Execution, input managementPresetPreviewInput) (usecases.Reply[any], error) {
@@ -505,7 +505,7 @@ func managementPresetPreviewUseCase(identityService *identity.Service) (*usecase
 
 func managementPresetApplyUseCase(identityService *identity.Service) (*usecases.Descriptor, error) {
 	return usecases.Define(
-		writeMeta("management_preset_apply_v1", "Apply management preset",
+		writeMeta("management_preset_apply", "Apply management preset",
 			"Apply the exact reviewed preset snapshot, or request owner approval for the entire update.",
 			identity.WorkspaceUpdate, usecases.HighRiskAction(usecases.ActionCategoryAccessPolicy),
 			"management_preset.applied", "Apply a reviewed snapshot restoring the prior grants and controls.",
@@ -560,7 +560,7 @@ func managementPresetApplyUseCase(identityService *identity.Service) (*usecases.
 
 func presetInvitationContextUseCase(identityService *identity.Service) (*usecases.Descriptor, error) {
 	return usecases.Define(
-		readMeta("preset_invitation_context_get_v1", "Read preset invitation context",
+		readMeta("preset_invitation_context_get", "Read preset invitation context",
 			"Read saved presets, installed features, and mode status for a managing owner or administrator.",
 			identity.WorkspaceRead, usecases.SurfacePrivateUI),
 		func(ctx context.Context, ex usecases.Execution, _ struct{}) (usecases.Reply[presetInvitationContextView], error) {
@@ -607,7 +607,7 @@ func presetInvitationContextUseCase(identityService *identity.Service) (*usecase
 
 func presetInvitationReviewUseCase(identityService *identity.Service) (*usecases.Descriptor, error) {
 	return usecases.Define(
-		readMeta("preset_invitation_review_v1", "Review preset invitation",
+		readMeta("preset_invitation_review", "Review preset invitation",
 			"Validate an invited email and customized preset controls, returning the review token and connection summary.",
 			identity.WorkspaceRead, usecases.SurfacePrivateUI),
 		func(ctx context.Context, ex usecases.Execution, input presetInvitationInput) (usecases.Reply[presetInvitationReviewView], error) {
@@ -645,7 +645,7 @@ func presetInvitationReviewUseCase(identityService *identity.Service) (*usecases
 
 func presetInvitationSendUseCase(identityService *identity.Service) (*usecases.Descriptor, error) {
 	return usecases.Define(
-		writeMeta("preset_invitation_send_v1", "Send preset invitation",
+		writeMeta("preset_invitation_send", "Send preset invitation",
 			"Create a managed workspace invitation from a reviewed preset snapshot. Delivery of the returned secret link belongs to the BFF transport.",
 			identity.WorkspaceUpdate, usecases.HighRiskAction(usecases.ActionCategoryExternalDelivery),
 			"managed_workspace_invitation.created", "Revoke the created invitation from the managed workspaces overview.",

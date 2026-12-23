@@ -36,88 +36,88 @@ func TestTransactionRouteBindingsMatchLegacyContracts(t *testing.T) {
 		t.Fatalf("registry validate: %v", err)
 	}
 	expected := map[string][]expectedRoute{
-		"transactions_list_v1": {
+		"transactions_list": {
 			{usecases.SurfaceAPI, http.MethodGet, "/api/v1/workspaces/{workspaceId}/transactions/entries", 200},
 			{usecases.SurfacePrivateUI, http.MethodGet, "/_internal/ui/v1/workspaces/{workspaceId}/transactions", 200},
 		},
-		"transactions_totals_v1": {
+		"transactions_totals": {
 			{usecases.SurfaceAPI, http.MethodGet, "/api/v1/workspaces/{workspaceId}/transactions/totals", 200},
 		},
-		"transactions_create_v1": {
+		"transactions_create": {
 			{usecases.SurfaceAPI, http.MethodPost, "/api/v1/workspaces/{workspaceId}/transactions/entries", 201},
 			{usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/transactions", 201},
 		},
-		"transactions_update_v1": {
+		"transactions_update": {
 			{usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/transactions/{entryId}/update-field", 200},
 		},
-		"transactions_void_v1": {
+		"transactions_void": {
 			{usecases.SurfaceAPI, http.MethodPost, "/api/v1/workspaces/{workspaceId}/transactions/entries/{entryId}/void", 200},
 			{usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/transactions/{entryId}/void", 200},
 		},
-		"transactions_methods_v1": {
+		"transactions_methods": {
 			{usecases.SurfaceAPI, http.MethodGet, "/api/v1/workspaces/{workspaceId}/transactions/methods", 200},
 			{usecases.SurfacePrivateUI, http.MethodGet, "/_internal/ui/v1/workspaces/{workspaceId}/settings/transactions/payment-methods", 200},
 		},
-		"transactions_method_create_v1": {
+		"transactions_method_create": {
 			{usecases.SurfaceAPI, http.MethodPost, "/api/v1/workspaces/{workspaceId}/transactions/methods", 201},
 			{usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/settings/transactions/payment-methods", 201},
 		},
-		"transactions_method_update_v1": {
+		"transactions_method_update": {
 			{usecases.SurfaceAPI, http.MethodPut, "/api/v1/workspaces/{workspaceId}/transactions/methods", 200},
 		},
-		"payment_methods_check_v1": {
+		"payment_methods_check": {
 			{usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/settings/transactions/payment-methods/check", 200},
 		},
-		"transactions_categories_v1": {
+		"transactions_categories": {
 			{usecases.SurfaceAPI, http.MethodGet, "/api/v1/workspaces/{workspaceId}/transactions/categories", 200},
 			{usecases.SurfacePrivateUI, http.MethodGet, "/_internal/ui/v1/workspaces/{workspaceId}/settings/transactions/categories", 200},
 		},
-		"transactions_category_create_v1": {
+		"transactions_category_create": {
 			{usecases.SurfaceAPI, http.MethodPost, "/api/v1/workspaces/{workspaceId}/transactions/categories", 201},
 			{usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/settings/transactions/categories", 201},
 		},
-		"transactions_category_rename_v1": {
+		"transactions_category_rename": {
 			{usecases.SurfaceAPI, http.MethodPatch, "/api/v1/workspaces/{workspaceId}/transactions/categories/{categoryId}", 200},
 			{usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/settings/transactions/categories/{categoryId}/rename", 200},
 		},
-		"transactions_category_archive_v1": {
+		"transactions_category_archive": {
 			{usecases.SurfaceAPI, http.MethodDelete, "/api/v1/workspaces/{workspaceId}/transactions/categories/{categoryId}", 200},
 			{usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/settings/transactions/categories/{categoryId}/archive", 200},
 		},
-		"expense_category_check_v1": {
+		"expense_category_check": {
 			{usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/settings/transactions/categories/check", 200},
 		},
-		"transaction_settings_get_v1": {
+		"transaction_settings_get": {
 			{usecases.SurfacePrivateUI, http.MethodGet, "/_internal/ui/v1/workspaces/{workspaceId}/settings/transactions", 200},
 		},
 		// MCP-only legacy alias; no HTTP route bindings.
-		"transactions_method_list_v1": {},
+		"transactions_method_list": {},
 	}
 	permissions := map[string]identity.Permission{
-		"transactions_list_v1":             "transactions:read",
-		"transactions_totals_v1":           "transaction_totals:read",
-		"transactions_create_v1":           "transactions:create",
-		"transactions_update_v1":           "transactions:update",
-		"transactions_void_v1":             "transactions:void",
-		"transactions_methods_v1":          "payment_methods:read",
-		"transactions_method_create_v1":    "payment_methods:create",
-		"transactions_method_update_v1":    "payment_methods:update",
-		"payment_methods_check_v1":         "payment_methods:read",
-		"transactions_categories_v1":       "expense_categories:read",
-		"transactions_category_create_v1":  "expense_categories:create",
-		"transactions_category_rename_v1":  "expense_categories:update",
-		"transactions_category_archive_v1": "expense_categories:archive",
-		"expense_category_check_v1":        "expense_categories:read",
-		"transaction_settings_get_v1":      "transactions:read",
-		"transactions_method_list_v1":      "payment_methods:read",
+		"transactions_list":             "transactions:read",
+		"transactions_totals":           "transaction_totals:read",
+		"transactions_create":           "transactions:create",
+		"transactions_update":           "transactions:update",
+		"transactions_void":             "transactions:void",
+		"transactions_methods":          "payment_methods:read",
+		"transactions_method_create":    "payment_methods:create",
+		"transactions_method_update":    "payment_methods:update",
+		"payment_methods_check":         "payment_methods:read",
+		"transactions_categories":       "expense_categories:read",
+		"transactions_category_create":  "expense_categories:create",
+		"transactions_category_rename":  "expense_categories:update",
+		"transactions_category_archive": "expense_categories:archive",
+		"expense_category_check":        "expense_categories:read",
+		"transaction_settings_get":      "transactions:read",
+		"transactions_method_list":      "payment_methods:read",
 	}
 	if len(registry.All()) != len(expected) {
 		t.Fatalf("descriptor count = %d, want %d", len(registry.All()), len(expected))
 	}
 	for _, descriptor := range registry.All() {
-		if descriptor.ID == "transactions_method_list_v1" {
+		if descriptor.ID == "transactions_method_list" {
 			if !descriptor.Supports(usecases.SurfaceMCP) || descriptor.Supports(usecases.SurfaceAssistant) || len(descriptor.Routes()) != 0 {
-				t.Fatalf("transactions_method_list_v1 must be MCP-only with no routes")
+				t.Fatalf("transactions_method_list must be MCP-only with no routes")
 			}
 			continue
 		}
@@ -158,7 +158,7 @@ func TestTransactionRouteBindingsMatchLegacyContracts(t *testing.T) {
 			}
 		}
 	}
-	for _, id := range []string{"transactions_create_v1", "transactions_update_v1", "transactions_void_v1"} {
+	for _, id := range []string{"transactions_create", "transactions_update", "transactions_void"} {
 		descriptor, _ := registry.Get(id)
 		classification := descriptor.EffectiveClassification()
 		if classification.Class != usecases.ActionClassHighRisk || classification.Category != usecases.ActionCategoryFinancial {
@@ -448,7 +448,7 @@ func TestTransactionSurfaceResponsesAndActions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	created := execute(usecases.SurfaceAPI, usecases.PrincipalAPIToken, "transactions_create_v1", createRaw)
+	created := execute(usecases.SurfaceAPI, usecases.PrincipalAPIToken, "transactions_create", createRaw)
 	entry, ok := created.Data.(Entry)
 	if !ok || entry.ID == 0 || entry.AmountMinor != 1000 {
 		t.Fatalf("API create data = %#v", created.Data)
@@ -461,17 +461,17 @@ func TestTransactionSurfaceResponsesAndActions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	listed := execute(usecases.SurfaceAPI, usecases.PrincipalAPIToken, "transactions_list_v1", listRaw)
+	listed := execute(usecases.SurfaceAPI, usecases.PrincipalAPIToken, "transactions_list", listRaw)
 	entries, ok := listed.Data.([]Entry)
 	if !ok || len(entries) != 1 || entries[0].ID != entry.ID {
 		t.Fatalf("API list data = %#v", listed.Data)
 	}
 	totalsRaw, _ := decodeAPITotals(httptest.NewRequest(http.MethodGet, "/?period=custom&start=2026-01-01&end=2026-01-31", nil))
-	totals := execute(usecases.SurfaceAPI, usecases.PrincipalAPIToken, "transactions_totals_v1", totalsRaw)
+	totals := execute(usecases.SurfaceAPI, usecases.PrincipalAPIToken, "transactions_totals", totalsRaw)
 	if _, ok := totals.Data.(Totals); !ok {
 		t.Fatalf("API totals data = %#v", totals.Data)
 	}
-	methods := execute(usecases.SurfaceAPI, usecases.PrincipalAPIToken, "transactions_methods_v1", json.RawMessage(`{}`))
+	methods := execute(usecases.SurfaceAPI, usecases.PrincipalAPIToken, "transactions_methods", json.RawMessage(`{}`))
 	if items, ok := methods.Data.([]Method); !ok || len(items) == 0 {
 		t.Fatalf("API methods data = %#v", methods.Data)
 	}
@@ -482,7 +482,7 @@ func TestTransactionSurfaceResponsesAndActions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	methodCreated := execute(usecases.SurfaceAPI, usecases.PrincipalAPIToken, "transactions_method_create_v1", methodRaw)
+	methodCreated := execute(usecases.SurfaceAPI, usecases.PrincipalAPIToken, "transactions_method_create", methodRaw)
 	wire, ok := methodCreated.Data.(Method)
 	if !ok || wire.ID == "" || wire.Name != "Wire" || !wire.Enabled {
 		t.Fatalf("API method create data = %#v", methodCreated.Data)
@@ -496,7 +496,7 @@ func TestTransactionSurfaceResponsesAndActions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	methodUpdated := execute(usecases.SurfaceAPI, usecases.PrincipalAPIToken, "transactions_method_update_v1", methodUpdateRaw)
+	methodUpdated := execute(usecases.SurfaceAPI, usecases.PrincipalAPIToken, "transactions_method_update", methodUpdateRaw)
 	if updated, ok := methodUpdated.Data.(Method); !ok || updated.Name != "Wire transfer" || updated.Enabled {
 		t.Fatalf("API method update data = %#v", methodUpdated.Data)
 	}
@@ -507,7 +507,7 @@ func TestTransactionSurfaceResponsesAndActions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	categoryCreated := execute(usecases.SurfaceAPI, usecases.PrincipalAPIToken, "transactions_category_create_v1", categoryRaw)
+	categoryCreated := execute(usecases.SurfaceAPI, usecases.PrincipalAPIToken, "transactions_category_create", categoryRaw)
 	category, ok := categoryCreated.Data.(Category)
 	if !ok || category.ID == 0 || category.Name != "Travel" {
 		t.Fatalf("API category create data = %#v", categoryCreated.Data)
@@ -515,7 +515,7 @@ func TestTransactionSurfaceResponsesAndActions(t *testing.T) {
 	if categoryCreated.Reference == nil || categoryCreated.Reference.Type != "expense_category" {
 		t.Fatalf("API category create reference = %+v", categoryCreated.Reference)
 	}
-	categories := execute(usecases.SurfaceAPI, usecases.PrincipalAPIToken, "transactions_categories_v1", json.RawMessage(`{}`))
+	categories := execute(usecases.SurfaceAPI, usecases.PrincipalAPIToken, "transactions_categories", json.RawMessage(`{}`))
 	if items, ok := categories.Data.([]Category); !ok || len(items) != 1 || items[0].ID != category.ID {
 		t.Fatalf("API categories data = %#v", categories.Data)
 	}
@@ -526,7 +526,7 @@ func TestTransactionSurfaceResponsesAndActions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	renamed := execute(usecases.SurfaceAPI, usecases.PrincipalAPIToken, "transactions_category_rename_v1", renameRaw)
+	renamed := execute(usecases.SurfaceAPI, usecases.PrincipalAPIToken, "transactions_category_rename", renameRaw)
 	if updated, ok := renamed.Data.(Category); !ok || updated.Name != "Office" {
 		t.Fatalf("API category rename data = %#v", renamed.Data)
 	}
@@ -536,7 +536,7 @@ func TestTransactionSurfaceResponsesAndActions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	archived := execute(usecases.SurfaceAPI, usecases.PrincipalAPIToken, "transactions_category_archive_v1", archiveRaw)
+	archived := execute(usecases.SurfaceAPI, usecases.PrincipalAPIToken, "transactions_category_archive", archiveRaw)
 	if updated, ok := archived.Data.(Category); !ok || !updated.Archived {
 		t.Fatalf("API category archive data = %#v", archived.Data)
 	}
@@ -548,7 +548,7 @@ func TestTransactionSurfaceResponsesAndActions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	voided := execute(usecases.SurfaceAPI, usecases.PrincipalAPIToken, "transactions_void_v1", voidRaw)
+	voided := execute(usecases.SurfaceAPI, usecases.PrincipalAPIToken, "transactions_void", voidRaw)
 	if updated, ok := voided.Data.(Entry); !ok || updated.VoidedAt == "" {
 		t.Fatalf("API void data = %#v", voided.Data)
 	}
@@ -559,7 +559,7 @@ func TestTransactionSurfaceResponsesAndActions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	uiCreated := execute(usecases.SurfacePrivateUI, usecases.PrincipalUser, "transactions_create_v1", uiCreateRaw)
+	uiCreated := execute(usecases.SurfacePrivateUI, usecases.PrincipalUser, "transactions_create", uiCreateRaw)
 	action, ok := uiCreated.Data.(uiTransactionActionResult)
 	if !ok || !action.OK || action.Entry == nil || action.Entry.AmountMinor != 325 || action.Entry.AmountFormatted != "USD 3.25" {
 		t.Fatalf("UI create data = %#v", uiCreated.Data)
@@ -575,12 +575,12 @@ func TestTransactionSurfaceResponsesAndActions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	uiUpdated := execute(usecases.SurfacePrivateUI, usecases.PrincipalUser, "transactions_update_v1", uiUpdateRaw)
+	uiUpdated := execute(usecases.SurfacePrivateUI, usecases.PrincipalUser, "transactions_update", uiUpdateRaw)
 	if result, ok := uiUpdated.Data.(uiTransactionActionResult); !ok || !result.OK || result.Entry == nil || result.Entry.Note != "restock" {
 		t.Fatalf("UI update data = %#v", uiUpdated.Data)
 	}
 	if _, err := kernel.Execute(context.Background(), usecases.Request{
-		UseCase: "transactions_update_v1", Surface: usecases.SurfacePrivateUI, PrincipalKind: usecases.PrincipalUser,
+		UseCase: "transactions_update", Surface: usecases.SurfacePrivateUI, PrincipalKind: usecases.PrincipalUser,
 		Actor: actor, WorkspaceID: workspace, Input: uiUpdateRaw,
 	}); !errors.Is(err, workspacetools.ErrPreconditionFailed) {
 		t.Fatalf("stale UI update err = %v", err)
@@ -592,12 +592,12 @@ func TestTransactionSurfaceResponsesAndActions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	uiVoided := execute(usecases.SurfacePrivateUI, usecases.PrincipalUser, "transactions_void_v1", uiVoidRaw)
+	uiVoided := execute(usecases.SurfacePrivateUI, usecases.PrincipalUser, "transactions_void", uiVoidRaw)
 	if result, ok := uiVoided.Data.(uiTransactionActionResult); !ok || !result.OK || result.Entry == nil || result.Entry.VoidedAt == "" || result.Entry.VoidReason != "mistake" {
 		t.Fatalf("UI void data = %#v", uiVoided.Data)
 	}
 
-	uiMethods := execute(usecases.SurfacePrivateUI, usecases.PrincipalUser, "transactions_methods_v1", json.RawMessage(`{}`))
+	uiMethods := execute(usecases.SurfacePrivateUI, usecases.PrincipalUser, "transactions_methods", json.RawMessage(`{}`))
 	methodContext, ok := uiMethods.Data.(uiMethodContext)
 	if !ok || methodContext.WorkspaceID != int64(workspace) || !methodContext.CanRead || !methodContext.CanCreate || !methodContext.CanUpdate || len(methodContext.Methods) == 0 {
 		t.Fatalf("UI methods data = %#v", uiMethods.Data)
@@ -607,7 +607,7 @@ func TestTransactionSurfaceResponsesAndActions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	uiSaved := execute(usecases.SurfacePrivateUI, usecases.PrincipalUser, "transactions_method_create_v1", uiSaveRaw)
+	uiSaved := execute(usecases.SurfacePrivateUI, usecases.PrincipalUser, "transactions_method_create", uiSaveRaw)
 	if result, ok := uiSaved.Data.(uiMethodSaveResult); !ok || result.Method == nil || result.Method.Name != "Cash Two" {
 		t.Fatalf("UI method save data = %#v", uiSaved.Data)
 	}
@@ -616,7 +616,7 @@ func TestTransactionSurfaceResponsesAndActions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	uiUpdatedMethod := execute(usecases.SurfacePrivateUI, usecases.PrincipalUser, "transactions_method_create_v1", uiUpdateMethodRaw)
+	uiUpdatedMethod := execute(usecases.SurfacePrivateUI, usecases.PrincipalUser, "transactions_method_create", uiUpdateMethodRaw)
 	if result, ok := uiUpdatedMethod.Data.(uiMethodSaveResult); !ok || result.Method == nil || result.Method.ID != "cash" || result.Method.Enabled {
 		t.Fatalf("UI method update data = %#v", uiUpdatedMethod.Data)
 	}
@@ -624,12 +624,12 @@ func TestTransactionSurfaceResponsesAndActions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	uiMethodCheck := execute(usecases.SurfacePrivateUI, usecases.PrincipalUser, "payment_methods_check_v1", uiMethodCheckRaw)
+	uiMethodCheck := execute(usecases.SurfacePrivateUI, usecases.PrincipalUser, "payment_methods_check", uiMethodCheckRaw)
 	if check, ok := uiMethodCheck.Data.(transactionNameCheckView); !ok || check.Name != "Fresh" || !check.Available {
 		t.Fatalf("UI method check data = %#v", uiMethodCheck.Data)
 	}
 
-	uiCategories := execute(usecases.SurfacePrivateUI, usecases.PrincipalUser, "transactions_categories_v1", json.RawMessage(`{}`))
+	uiCategories := execute(usecases.SurfacePrivateUI, usecases.PrincipalUser, "transactions_categories", json.RawMessage(`{}`))
 	categoryContext, ok := uiCategories.Data.(uiCategoryContext)
 	if !ok || categoryContext.WorkspaceID != int64(workspace) || !categoryContext.CanRead || !categoryContext.CanCreate || !categoryContext.CanUpdate || !categoryContext.CanArchive || len(categoryContext.Categories) != 1 {
 		t.Fatalf("UI categories data = %#v", uiCategories.Data)
@@ -638,7 +638,7 @@ func TestTransactionSurfaceResponsesAndActions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	uiCategoryCreated := execute(usecases.SurfacePrivateUI, usecases.PrincipalUser, "transactions_category_create_v1", uiCategoryCreateRaw)
+	uiCategoryCreated := execute(usecases.SurfacePrivateUI, usecases.PrincipalUser, "transactions_category_create", uiCategoryCreateRaw)
 	uiCategoryResult, ok := uiCategoryCreated.Data.(uiCategoryChangeResult)
 	if !ok || !uiCategoryResult.Saved || uiCategoryResult.Category == nil || uiCategoryResult.Category.Name != "Supplies" {
 		t.Fatalf("UI category create data = %#v", uiCategoryCreated.Data)
@@ -650,7 +650,7 @@ func TestTransactionSurfaceResponsesAndActions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	uiRenamed := execute(usecases.SurfacePrivateUI, usecases.PrincipalUser, "transactions_category_rename_v1", uiRenameRaw)
+	uiRenamed := execute(usecases.SurfacePrivateUI, usecases.PrincipalUser, "transactions_category_rename", uiRenameRaw)
 	if result, ok := uiRenamed.Data.(uiCategoryChangeResult); !ok || result.Category == nil || result.Category.Name != "Office" {
 		t.Fatalf("UI category rename data = %#v", uiRenamed.Data)
 	}
@@ -660,7 +660,7 @@ func TestTransactionSurfaceResponsesAndActions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	uiArchived := execute(usecases.SurfacePrivateUI, usecases.PrincipalUser, "transactions_category_archive_v1", uiArchiveRaw)
+	uiArchived := execute(usecases.SurfacePrivateUI, usecases.PrincipalUser, "transactions_category_archive", uiArchiveRaw)
 	if result, ok := uiArchived.Data.(uiCategoryChangeResult); !ok || result.Category == nil || !result.Category.Archived {
 		t.Fatalf("UI category archive data = %#v", uiArchived.Data)
 	}
@@ -668,7 +668,7 @@ func TestTransactionSurfaceResponsesAndActions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	uiCategoryCheck := execute(usecases.SurfacePrivateUI, usecases.PrincipalUser, "expense_category_check_v1", uiCategoryCheckRaw)
+	uiCategoryCheck := execute(usecases.SurfacePrivateUI, usecases.PrincipalUser, "expense_category_check", uiCategoryCheckRaw)
 	if check, ok := uiCategoryCheck.Data.(transactionNameCheckView); !ok || check.Name != "Unique" || !check.Available {
 		t.Fatalf("UI category check data = %#v", uiCategoryCheck.Data)
 	}
@@ -677,8 +677,8 @@ func TestTransactionSurfaceResponsesAndActions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_ = execute(usecases.SurfacePrivateUI, usecases.PrincipalUser, "transactions_list_v1", uiListRaw)
-	uiSettings := execute(usecases.SurfacePrivateUI, usecases.PrincipalUser, "transaction_settings_get_v1", json.RawMessage(`{}`))
+	_ = execute(usecases.SurfacePrivateUI, usecases.PrincipalUser, "transactions_list", uiListRaw)
+	uiSettings := execute(usecases.SurfacePrivateUI, usecases.PrincipalUser, "transaction_settings_get", json.RawMessage(`{}`))
 	if view, ok := uiSettings.Data.(TransactionSettingsView); !ok || !view.TransactionsEnabled || view.WorkspaceID != int64(workspace) {
 		t.Fatalf("UI settings data = %#v", uiSettings.Data)
 	}

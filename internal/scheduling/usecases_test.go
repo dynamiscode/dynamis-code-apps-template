@@ -19,8 +19,8 @@ func TestSchedulingUseCaseMetadata(t *testing.T) {
 		t.Fatal(err)
 	}
 	ids := []string{
-		"scheduling_resources_list_v1", "scheduling_resource_create_v1",
-		"scheduling_resource_update_v1", "scheduling_hours_set_v1", "scheduling_timezone_set_v1",
+		"scheduling_resources_list", "scheduling_resource_create",
+		"scheduling_resource_update", "scheduling_hours_set", "scheduling_timezone_set",
 	}
 	if len(descriptors) != len(ids) {
 		t.Fatalf("got %d descriptors, want %d", len(descriptors), len(ids))
@@ -97,7 +97,7 @@ func schedulingExecute(t *testing.T, kernel *usecases.Kernel, actor identity.Pri
 func TestSchedulingUseCasesThroughKernel(t *testing.T) {
 	kernel, actor, workspace, ownerID := schedulingKernelFixture(t)
 	ownerIDText := ownerID.String()
-	created, err := schedulingExecute(t, kernel, actor, "scheduling_resource_create_v1", workspace, schedulingResourceCreateInput{
+	created, err := schedulingExecute(t, kernel, actor, "scheduling_resource_create", workspace, schedulingResourceCreateInput{
 		Name: "Consultation Room", UserID: &ownerIDText,
 	})
 	if err != nil {
@@ -111,7 +111,7 @@ func TestSchedulingUseCasesThroughKernel(t *testing.T) {
 		t.Fatalf("create reference = %+v", created.Reference)
 	}
 
-	listed, err := schedulingExecute(t, kernel, actor, "scheduling_resources_list_v1", workspace, struct{}{})
+	listed, err := schedulingExecute(t, kernel, actor, "scheduling_resources_list", workspace, struct{}{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,7 +121,7 @@ func TestSchedulingUseCasesThroughKernel(t *testing.T) {
 	}
 
 	proposal, err := kernel.Propose(context.Background(), usecases.Request{
-		UseCase: "scheduling_resource_update_v1", Surface: usecases.SurfaceAPI, PrincipalKind: usecases.PrincipalAPIToken,
+		UseCase: "scheduling_resource_update", Surface: usecases.SurfaceAPI, PrincipalKind: usecases.PrincipalAPIToken,
 		Actor: actor, WorkspaceID: workspace,
 		Input: json.RawMessage(`{"resourceId":"` + resource.ID + `","name":"Team Room"}`),
 	})
@@ -131,31 +131,31 @@ func TestSchedulingUseCasesThroughKernel(t *testing.T) {
 	if p, ok := proposal.(workspacetools.Proposal); !ok || p.TargetType != "scheduling_resource" || p.PreconditionHash == "" {
 		t.Fatalf("update proposal = %#v", proposal)
 	}
-	if _, err := schedulingExecute(t, kernel, actor, "scheduling_resource_update_v1", workspace, schedulingResourceUpdateInput{
+	if _, err := schedulingExecute(t, kernel, actor, "scheduling_resource_update", workspace, schedulingResourceUpdateInput{
 		ResourceID: resource.ID, Name: "Team Room",
 	}); err != nil {
 		t.Fatalf("update resource: %v", err)
 	}
 
 	hours := []WorkingHours{{Weekday: 1, Start: "09:00", End: "17:00"}}
-	if _, err := schedulingExecute(t, kernel, actor, "scheduling_hours_set_v1", workspace, schedulingHoursInput{
+	if _, err := schedulingExecute(t, kernel, actor, "scheduling_hours_set", workspace, schedulingHoursInput{
 		ResourceID: resource.ID, Hours: hours,
 	}); err != nil {
 		t.Fatalf("set hours: %v", err)
 	}
-	if _, err := schedulingExecute(t, kernel, actor, "scheduling_hours_set_v1", workspace, schedulingHoursInput{
+	if _, err := schedulingExecute(t, kernel, actor, "scheduling_hours_set", workspace, schedulingHoursInput{
 		ResourceID: resource.ID, Hours: []WorkingHours{{Weekday: 1, Start: "09:00", End: "17:00"}, {Weekday: 1, Start: "16:00", End: "18:00"}},
 	}); !errors.Is(err, ErrInvalidInput) || !errors.Is(err, usecases.ErrInvalidInput) {
 		t.Fatalf("overlapping hours error = %v", err)
 	}
-	if _, err := schedulingExecute(t, kernel, actor, "scheduling_timezone_set_v1", workspace, schedulingTimeZoneInput{TimeZone: "America/New_York"}); err != nil {
+	if _, err := schedulingExecute(t, kernel, actor, "scheduling_timezone_set", workspace, schedulingTimeZoneInput{TimeZone: "America/New_York"}); err != nil {
 		t.Fatalf("set time zone: %v", err)
 	}
-	if _, err := schedulingExecute(t, kernel, actor, "scheduling_timezone_set_v1", workspace, schedulingTimeZoneInput{TimeZone: "Not/AZone"}); !errors.Is(err, ErrInvalidInput) {
+	if _, err := schedulingExecute(t, kernel, actor, "scheduling_timezone_set", workspace, schedulingTimeZoneInput{TimeZone: "Not/AZone"}); !errors.Is(err, ErrInvalidInput) {
 		t.Fatalf("invalid time zone error = %v", err)
 	}
 
-	listed, err = schedulingExecute(t, kernel, actor, "scheduling_resources_list_v1", workspace, struct{}{})
+	listed, err = schedulingExecute(t, kernel, actor, "scheduling_resources_list", workspace, struct{}{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -164,10 +164,10 @@ func TestSchedulingUseCasesThroughKernel(t *testing.T) {
 		t.Fatalf("updated resources = %#v", view)
 	}
 
-	if _, err := schedulingExecute(t, kernel, actor, "scheduling_resources_list_v1", workspace+1, struct{}{}); !errors.Is(err, identity.ErrForbidden) {
+	if _, err := schedulingExecute(t, kernel, actor, "scheduling_resources_list", workspace+1, struct{}{}); !errors.Is(err, identity.ErrForbidden) {
 		t.Fatalf("foreign workspace list error = %v", err)
 	}
-	if _, err := schedulingExecute(t, kernel, actor, "scheduling_resource_create_v1", workspace+1, schedulingResourceCreateInput{Name: "Foreign"}); !errors.Is(err, identity.ErrForbidden) {
+	if _, err := schedulingExecute(t, kernel, actor, "scheduling_resource_create", workspace+1, schedulingResourceCreateInput{Name: "Foreign"}); !errors.Is(err, identity.ErrForbidden) {
 		t.Fatalf("foreign workspace create error = %v", err)
 	}
 }

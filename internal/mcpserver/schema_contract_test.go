@@ -44,7 +44,7 @@ func TestMCPListAppliesPublishedDefaults(t *testing.T) {
 	for index := range 51 {
 		createClientTool(t, session, state.workspaceID, fmt.Sprintf("default-%d", index))
 	}
-	page := decodeOutput[clientPageOutput](t, callTool(t, session, "clients_list_v1", map[string]any{
+	page := decodeOutput[clientPageOutput](t, callTool(t, session, "clients_list", map[string]any{
 		"workspaceId": state.workspaceID,
 	}))
 	if len(page.Clients) != 50 || page.Total != 51 || page.Page != 1 {
@@ -64,9 +64,9 @@ func TestMCPRejectedArgumentsAreAuditedAsInvalidParameters(t *testing.T) {
 		tool string
 		args map[string]any
 	}{
-		{"limit above maximum", "clients_list_v1", map[string]any{"workspaceId": state.workspaceID, "limit": 101}},
-		{"limit below minimum", "clients_list_v1", map[string]any{"workspaceId": state.workspaceID, "limit": 0}},
-		{"unknown field", "clients_create_v1", map[string]any{
+		{"limit above maximum", "clients_list", map[string]any{"workspaceId": state.workspaceID, "limit": 101}},
+		{"limit below minimum", "clients_list", map[string]any{"workspaceId": state.workspaceID, "limit": 0}},
+		{"unknown field", "clients_create", map[string]any{
 			"workspaceId": state.workspaceID, "displayName": "x", "unknown": true,
 		}},
 	}

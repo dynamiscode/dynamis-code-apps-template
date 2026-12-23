@@ -50,10 +50,10 @@ func TestSettingsUseCasesMaskSecretsAndEnforceOwner(t *testing.T) {
 	}
 	registry, kernel := newWorkspaceAIKernel(t, descriptors, auth)
 	for _, id := range []string{
-		"workspace_ai_settings_get_v1", "workspace_ai_settings_update_v1", "workspace_ai_enable_v1", "workspace_ai_disable_v1",
-		"workspace_ai_skills_get_v1", "workspace_ai_skills_update_v1", "workspace_ai_exceptions_get_v1",
-		"workspace_ai_exceptions_update_v1", "workspace_ai_models_list_v1", "workspace_ai_model_default_set_v1",
-		"workspace_ai_model_enabled_set_v1", "workspace_ai_model_delete_v1",
+		"workspace_ai_settings_get", "workspace_ai_settings_update", "workspace_ai_enable", "workspace_ai_disable",
+		"workspace_ai_skills_get", "workspace_ai_skills_update", "workspace_ai_exceptions_get",
+		"workspace_ai_exceptions_update", "workspace_ai_models_list", "workspace_ai_model_default_set",
+		"workspace_ai_model_enabled_set", "workspace_ai_model_delete",
 	} {
 		descriptor, ok := registry.Get(id)
 		if !ok {
@@ -67,7 +67,7 @@ func TestSettingsUseCasesMaskSecretsAndEnforceOwner(t *testing.T) {
 		}
 	}
 
-	initial, err := executeWorkspaceAI(t, kernel, "workspace_ai_settings_get_v1", f.owner, f.boot.WorkspaceID, `{}`)
+	initial, err := executeWorkspaceAI(t, kernel, "workspace_ai_settings_get", f.owner, f.boot.WorkspaceID, `{}`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,7 +81,7 @@ func TestSettingsUseCasesMaskSecretsAndEnforceOwner(t *testing.T) {
 		"workspaceMonthlyBudgetCents": 5000, "userMonthlyBudgetCents": 1000,
 		"apiKey": "sk-secret-use-case-key"
 	}`
-	updated, err := executeWorkspaceAI(t, kernel, "workspace_ai_settings_update_v1", f.owner, f.boot.WorkspaceID, updateInput)
+	updated, err := executeWorkspaceAI(t, kernel, "workspace_ai_settings_update", f.owner, f.boot.WorkspaceID, updateInput)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,7 +94,7 @@ func TestSettingsUseCasesMaskSecretsAndEnforceOwner(t *testing.T) {
 		t.Fatalf("use-case response leaked API key: %s", encoded)
 	}
 
-	enabled, err := executeWorkspaceAI(t, kernel, "workspace_ai_enable_v1", f.owner, f.boot.WorkspaceID,
+	enabled, err := executeWorkspaceAI(t, kernel, "workspace_ai_enable", f.owner, f.boot.WorkspaceID,
 		`{"revision":`+itoa(settings.Revision)+`}`)
 	if err != nil {
 		t.Fatal(err)
@@ -104,24 +104,24 @@ func TestSettingsUseCasesMaskSecretsAndEnforceOwner(t *testing.T) {
 	}
 
 	admin := insertMemberPrincipal(t, f, "admin@example.com", identity.Admin)
-	if _, err := executeWorkspaceAI(t, kernel, "workspace_ai_settings_get_v1", admin, f.boot.WorkspaceID, `{}`); !errors.Is(err, identity.ErrForbidden) {
+	if _, err := executeWorkspaceAI(t, kernel, "workspace_ai_settings_get", admin, f.boot.WorkspaceID, `{}`); !errors.Is(err, identity.ErrForbidden) {
 		t.Fatalf("admin settings read error = %v, want forbidden", err)
 	}
-	if _, err := executeWorkspaceAI(t, kernel, "workspace_ai_settings_update_v1", admin, f.boot.WorkspaceID, updateInput); !errors.Is(err, identity.ErrForbidden) {
+	if _, err := executeWorkspaceAI(t, kernel, "workspace_ai_settings_update", admin, f.boot.WorkspaceID, updateInput); !errors.Is(err, identity.ErrForbidden) {
 		t.Fatalf("admin settings update error = %v, want forbidden", err)
 	}
-	if _, err := executeWorkspaceAI(t, kernel, "workspace_ai_settings_update_v1", f.owner, f.boot.WorkspaceID, updateInput); !errors.Is(err, usecases.ErrInvalidInput) {
+	if _, err := executeWorkspaceAI(t, kernel, "workspace_ai_settings_update", f.owner, f.boot.WorkspaceID, updateInput); !errors.Is(err, usecases.ErrInvalidInput) {
 		t.Fatalf("stale settings update error = %v, want invalid input", err)
 	}
 
-	models, err := executeWorkspaceAI(t, kernel, "workspace_ai_models_list_v1", f.owner, f.boot.WorkspaceID, `{}`)
+	models, err := executeWorkspaceAI(t, kernel, "workspace_ai_models_list", f.owner, f.boot.WorkspaceID, `{}`)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(models.Data.(workspaceModelsUseCaseResult).Models) != 1 {
 		t.Fatalf("models = %+v", models.Data)
 	}
-	defaults, err := executeWorkspaceAI(t, kernel, "workspace_ai_model_default_set_v1", f.owner, f.boot.WorkspaceID,
+	defaults, err := executeWorkspaceAI(t, kernel, "workspace_ai_model_default_set", f.owner, f.boot.WorkspaceID,
 		`{"provider":"openai","model":"gpt-one"}`)
 	if err != nil {
 		t.Fatal(err)
@@ -130,12 +130,12 @@ func TestSettingsUseCasesMaskSecretsAndEnforceOwner(t *testing.T) {
 		t.Fatalf("model defaults = %+v", defaults.Data)
 	}
 
-	skills, err := executeWorkspaceAI(t, kernel, "workspace_ai_skills_get_v1", f.owner, f.boot.WorkspaceID, `{}`)
+	skills, err := executeWorkspaceAI(t, kernel, "workspace_ai_skills_get", f.owner, f.boot.WorkspaceID, `{}`)
 	if err != nil {
 		t.Fatal(err)
 	}
 	view := skills.Data.(SkillsView)
-	updatedSkills, err := executeWorkspaceAI(t, kernel, "workspace_ai_skills_update_v1", f.owner, f.boot.WorkspaceID,
+	updatedSkills, err := executeWorkspaceAI(t, kernel, "workspace_ai_skills_update", f.owner, f.boot.WorkspaceID,
 		`{"revision":`+itoa(view.Revision)+`,"skills":[{"id":"clients_overview","enabled":false}]}`)
 	if err != nil {
 		t.Fatal(err)
@@ -146,21 +146,21 @@ func TestSettingsUseCasesMaskSecretsAndEnforceOwner(t *testing.T) {
 		}
 	}
 
-	exceptions, err := executeWorkspaceAI(t, kernel, "workspace_ai_exceptions_get_v1", f.owner, f.boot.WorkspaceID, `{}`)
+	exceptions, err := executeWorkspaceAI(t, kernel, "workspace_ai_exceptions_get", f.owner, f.boot.WorkspaceID, `{}`)
 	if err != nil {
 		t.Fatal(err)
 	}
 	exceptionsView := exceptions.Data.(ExceptionsView)
 	f.service.SetUnrestrictedCatalog(exceptionCatalogTestTools)
 	f.service.SetUnrestrictedCatalogFixture(true)
-	updatedExceptions, err := executeWorkspaceAI(t, kernel, "workspace_ai_exceptions_update_v1", f.owner, f.boot.WorkspaceID,
-		`{"revision":`+itoa(exceptionsView.Revision)+`,"catalogVersion":"`+exceptionsView.CatalogVersion+`","enabledActions":["clients_delete_v1"],"confirmed":true}`)
+	updatedExceptions, err := executeWorkspaceAI(t, kernel, "workspace_ai_exceptions_update", f.owner, f.boot.WorkspaceID,
+		`{"revision":`+itoa(exceptionsView.Revision)+`,"catalogVersion":"`+exceptionsView.CatalogVersion+`","enabledActions":["clients_delete"],"confirmed":true}`)
 	if err != nil {
 		t.Fatal(err)
 	}
 	enabledAction := false
 	for _, action := range updatedExceptions.Data.(ExceptionsView).Actions {
-		if action.Action == "clients_delete_v1" && action.Enabled {
+		if action.Action == "clients_delete" && action.Enabled {
 			enabledAction = true
 		}
 	}
@@ -243,27 +243,27 @@ func TestManagementUseCasesProvidersCatalogAndOperatorClassification(t *testing.
 	}
 	registry, kernel := newWorkspaceAIKernel(t, descriptors, auth)
 	for _, id := range []string{
-		"workspace_ai_providers_list_v1", "workspace_ai_provider_save_v1", "workspace_ai_provider_delete_v1",
-		"workspace_ai_catalog_get_v1", "operator_ai_catalog_action_v1",
+		"workspace_ai_providers_list", "workspace_ai_provider_save", "workspace_ai_provider_delete",
+		"workspace_ai_catalog_get", "operator_ai_catalog_action",
 	} {
 		descriptor, ok := registry.Get(id)
 		if !ok {
 			t.Fatalf("missing use case %s", id)
 		}
-		wantAssistant := id == "workspace_ai_providers_list_v1" || id == "workspace_ai_catalog_get_v1"
+		wantAssistant := id == "workspace_ai_providers_list" || id == "workspace_ai_catalog_get"
 		if descriptor.Supports(usecases.SurfaceAssistant) != wantAssistant {
 			t.Fatalf("%s assistant surface = %v, want %v", id, descriptor.Supports(usecases.SurfaceAssistant), wantAssistant)
 		}
 	}
 
-	list, err := executeWorkspaceAI(t, kernel, "workspace_ai_providers_list_v1", f.owner, f.boot.WorkspaceID, `{}`)
+	list, err := executeWorkspaceAI(t, kernel, "workspace_ai_providers_list", f.owner, f.boot.WorkspaceID, `{}`)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(list.Data.(providerListUseCaseResult).Connections) != 1 {
 		t.Fatalf("providers list = %+v", list.Data)
 	}
-	saved, err := executeWorkspaceAI(t, kernel, "workspace_ai_provider_save_v1", f.owner, f.boot.WorkspaceID,
+	saved, err := executeWorkspaceAI(t, kernel, "workspace_ai_provider_save", f.owner, f.boot.WorkspaceID,
 		`{"provider":"openai","name":"Primary","apiKey":"sk-provider-secret"}`)
 	if err != nil {
 		t.Fatal(err)
@@ -276,7 +276,7 @@ func TestManagementUseCasesProvidersCatalogAndOperatorClassification(t *testing.
 		t.Fatalf("provider save response leaked secret: %s", encoded)
 	}
 
-	query, err := executeWorkspaceAI(t, kernel, "workspace_ai_catalog_get_v1", f.owner, f.boot.WorkspaceID,
+	query, err := executeWorkspaceAI(t, kernel, "workspace_ai_catalog_get", f.owner, f.boot.WorkspaceID,
 		`{"provider":"openai","q":"gpt","limit":10}`)
 	if err != nil {
 		t.Fatal(err)
@@ -288,13 +288,13 @@ func TestManagementUseCasesProvidersCatalogAndOperatorClassification(t *testing.
 		t.Fatalf("catalog result = %+v", result)
 	}
 
-	operator, ok := registry.Get("operator_ai_catalog_action_v1")
+	operator, ok := registry.Get("operator_ai_catalog_action")
 	if !ok || operator.Scope != usecases.ScopePlatform || operator.Classification.Effective(true).Class != usecases.ActionClassOrdinary {
 		t.Fatalf("operator descriptor = %+v", operator)
 	}
 	operatorInput := json.RawMessage(`{"action":"sync"}`)
 	if _, err := kernel.Execute(context.Background(), usecases.Request{
-		UseCase: "operator_ai_catalog_action_v1", Surface: usecases.SurfacePrivateUI,
+		UseCase: "operator_ai_catalog_action", Surface: usecases.SurfacePrivateUI,
 		PrincipalKind: usecases.PrincipalPrivateUIService, Input: operatorInput,
 	}); err != nil {
 		t.Fatal(err)
@@ -303,7 +303,7 @@ func TestManagementUseCasesProvidersCatalogAndOperatorClassification(t *testing.
 		t.Fatal("operator sync did not call catalog sync")
 	}
 	if _, err := kernel.Execute(context.Background(), usecases.Request{
-		UseCase: "operator_ai_catalog_action_v1", Surface: usecases.SurfacePrivateUI,
+		UseCase: "operator_ai_catalog_action", Surface: usecases.SurfacePrivateUI,
 		PrincipalKind: usecases.PrincipalPrivateUIService, Input: json.RawMessage(`{"action":"rollback","snapshotId":3}`),
 	}); err != nil {
 		t.Fatal(err)
@@ -312,7 +312,7 @@ func TestManagementUseCasesProvidersCatalogAndOperatorClassification(t *testing.
 		t.Fatalf("pinned snapshot = %d", catalog.pinID)
 	}
 	if _, err := kernel.Execute(context.Background(), usecases.Request{
-		UseCase: "operator_ai_catalog_action_v1", Surface: usecases.SurfacePrivateUI,
+		UseCase: "operator_ai_catalog_action", Surface: usecases.SurfacePrivateUI,
 		PrincipalKind: usecases.PrincipalPrivateUIService, Input: json.RawMessage(`{"action":"bogus"}`),
 	}); !errors.Is(err, usecases.ErrInvalidInput) {
 		t.Fatalf("bogus operator action error = %v", err)
