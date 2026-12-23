@@ -173,8 +173,9 @@ Documentation-only pushes skip checks. Frontend changes run the local
 `frontend/node_modules/.bin/tsc --noEmit` (run `make frontend-deps` if it is missing; pre-push never downloads tools); API, contract, and generated changes run
 `make generate-check`; migration and database changes run
 `make migration-history-check migration-history-guard`; scaffold and starter
-changes run `make scaffold-preflight-quick`. Ordinary Go, workflow,
-secret-sensitive, and unknown updates run no path-specific pre-push checks.
+changes run `make scaffold-preflight-quick`; CI path-filter changes run
+`bash scripts/test-ci-paths.sh`. Ordinary Go, workflow, secret-sensitive, and
+unknown updates run no path-specific pre-push checks.
 New-branch, multi-ref, and default updates run the offline fallback targets
 `make migration-history-check migration-history-guard generate-check
 scaffold-preflight-quick`; use `make change-check` or `make full-check`

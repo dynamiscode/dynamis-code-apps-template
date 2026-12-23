@@ -33,6 +33,7 @@ const isGeneratedContract = (path) =>
   path === "internal/scaffold/starter/capabilities/agent/app/internal/mcpserver/testdata/clients-tools-v1.json";
 const isScaffold = (path) =>
   path.startsWith("internal/scaffold/") || path.startsWith("cmd/scaffold/");
+const isCiPaths = (path) => path === "scripts/ci-paths.sh" || path === "scripts/test-ci-paths.sh";
 
 const classes = new Set();
 for (const path of paths) {
@@ -41,6 +42,7 @@ for (const path of paths) {
   if (isGeneratedContract(path)) classes.add("generated");
   if (isMigrationOrDatabase(path)) classes.add("migration");
   if (isScaffold(path)) classes.add("scaffold");
+  if (isCiPaths(path)) classes.add("ci-paths");
 }
 
 if (!forceDefault && !paths.some((path) => !isDocs(path))) {
@@ -80,6 +82,13 @@ if (classes.has("scaffold")) {
     label: "make scaffold-preflight-quick",
     command: "make",
     args: ["scaffold-preflight-quick"],
+  });
+}
+if (classes.has("ci-paths")) {
+  commands.push({
+    label: "bash scripts/test-ci-paths.sh",
+    command: "bash",
+    args: ["scripts/test-ci-paths.sh"],
   });
 }
 if (!commands.length) {
