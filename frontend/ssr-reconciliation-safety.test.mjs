@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { after, before, test } from 'node:test'
 import { DatabaseSync } from 'node:sqlite'
-import { appFixture, assertNoOverflow, go, member, openPage, owner, setupHarness, signIn, teardownHarness, wait } from './ssr-regression-harness.mjs'
+import { appFixture, assertNoOverflow, go, member, openPage, owner, setupHarness, signIn, teardownHarness, wait, waitVisible } from './ssr-regression-harness.mjs'
 
 before(setupHarness)
 after(teardownHarness)
@@ -26,7 +26,9 @@ test('Stripe legacy evidence review', { timeout: 180_000 }, async () => {
       await page.locator('form:has(input[name="clientId"]) button[type="submit"]').click()
       await wait(page, `document.body.textContent.includes('Receivable saved.')`, 'receivable creation failed')
       const detail = page.url().split('?')[0]
-      assert.equal(await page.getByRole('link', { name: 'Record receipt', exact: true }).count(), 1)
+      const recordReceipt = page.getByRole('link', { name: 'Record receipt', exact: true })
+      await waitVisible(page, recordReceipt, 'receipt action unavailable')
+      assert.equal(await recordReceipt.count(), 1)
       const fixture = new DatabaseSync(dbPath)
       try {
         const receivable = fixture.prepare('SELECT id FROM finance_receivables WHERE workspace_id=? ORDER BY id DESC LIMIT 1').get(workspace).id

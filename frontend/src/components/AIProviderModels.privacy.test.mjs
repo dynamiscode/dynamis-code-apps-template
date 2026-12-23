@@ -86,6 +86,9 @@ test('owner distinguishes connection status from privacy review, saves a review,
   const server = await createServer({
     configFile: false,
     root: frontend,
+    optimizeDeps: {
+      include: ['react', 'react-dom/client', '@tanstack/react-form', '@tanstack/react-router', '@ui-sdk/react/checkbox', '@ui-sdk/react/collapsible', '@ui-sdk/react/dialog', '@ui-sdk/react/input', '@ui-sdk/react/select', '@ui-sdk/react/tabs', 'class-variance-authority', 'clsx', 'lucide-react', 'tailwind-merge', 'zod'],
+    },
     server: { host: '127.0.0.1', port: 0, fs: { allow: [fileURLToPath(new URL('../../../', import.meta.url))] } },
     plugins: [react({ fastRefresh: false }), {
       name: 'ai-provider-privacy-fixture',
