@@ -76,12 +76,14 @@ before attempting a new version.
 Use this only when the original run has stopped, a source fix is needed, and
 neither the version tag nor any GitHub release record (including a draft)
 exists. Once the source fix is on `main`, the proposal workflow verifies the
-absence of the tag and release record, deletes the completed failed
+absence of the tag and release record, records retirement on the
+`release-retired/vX.Y.Z` branch, deletes the completed failed
 `publish-release.yml` runs for the release merge commit, verifies that no run
 can publish that commit again, and proposes a higher version without modifying
-the old one. It waits while a publication run is active or successful. Approve
-the new bot revision and let the usual checks run before merging it. If a tag
-or draft already exists, recover the original release instead.
+the old one. The marker makes retirement idempotent across concurrent main
+pushes. It waits while a publication run is active or successful. Approve the
+new bot revision and let the usual checks run before merging it. If a tag or
+draft already exists, recover the original release instead.
 
 The proposal workflow also accepts an **active tag ruleset** named
 `Retire unpublished vX.Y.Z`, with the exact ref `refs/tags/vX.Y.Z`,

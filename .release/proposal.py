@@ -16,6 +16,7 @@ BRANCH = "release/next"
 REF = f"refs/heads/{BRANCH}"
 STAGING = "release/prepare"
 STAGING_REF = f"refs/heads/{STAGING}"
+RETIRED_PREFIX = "refs/heads/release-retired/"
 BOOTSTRAP = (0, 1, 0)
 SEMVER = r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)"
 OID = re.compile(r"[0-9a-f]{40}")
@@ -280,6 +281,26 @@ class GitHub:
             raise ValueError("unexpected workflow run listing")
         return [row for page in pages for row in page["workflow_runs"]]
 
+    def retirement_marker(self, tag):
+        ref = f"{RETIRED_PREFIX}{tag}"
+        rows = self.api(f"{self.endpoint}/git/matching-refs/heads/release-retired/{tag}")
+        return next((row["object"]["sha"] for row in rows if row["ref"] == ref), None)
+
+    def create_retirement_marker(self, tag, merge):
+        ref = f"{RETIRED_PREFIX}{tag}"
+        created = self.api(f"{self.endpoint}/git/refs", method="POST", payload={"ref": ref, "sha": merge})
+        if (not isinstance(created, dict) or created.get("ref") != ref
+                or (created.get("object") or {}).get("sha") != merge):
+            raise ValueError("release retirement marker was not created")
+
+    @staticmethod
+    def retirable_runs(runs):
+        return bool(runs) and all(
+            row.get("status") == "completed"
+            and row.get("conclusion") in {"failure", "cancelled", "timed_out", "startup_failure"}
+            for row in runs
+        )
+
     def retired_tag(self, tag, merge=None):
         name = f"Retire unpublished {tag}"
         ref = f"refs/tags/{tag}"
@@ -298,16 +319,22 @@ class GitHub:
             # Publication creates this ref before any durable release or stable image tags.
             return not any(row["ref"] == ref
                            for row in self.api(f"{self.endpoint}/git/matching-refs/tags/{tag}"))
-        if merge is None:
+        if merge is None or not OID.fullmatch(merge):
             return False
         # Publication creates this ref before any durable release or stable image tags.
         if any(row["ref"] == ref for row in self.api(f"{self.endpoint}/git/matching-refs/tags/{tag}")):
             return False
+        marker = self.retirement_marker(tag)
+        if marker is not None:
+            if marker != merge:
+                return False
+        else:
+            if not self.retirable_runs(self.publish_runs(merge)):
+                return False
+            # Persist retirement first so a concurrent main push cannot lose the deletion record.
+            self.create_retirement_marker(tag, merge)
         runs = self.publish_runs(merge)
-        if not runs or any(row.get("status") != "completed" for row in runs):
-            return False
-        if any(row.get("conclusion") not in {"failure", "cancelled", "timed_out", "startup_failure"}
-               for row in runs):
+        if runs and not self.retirable_runs(runs):
             return False
         for row in runs:
             self.api(f"{self.endpoint}/actions/runs/{row['id']}", method="DELETE")

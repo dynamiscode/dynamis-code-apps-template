@@ -334,21 +334,39 @@ class GitHubContractTests(unittest.TestCase):
         for conclusion in ("success", "neutral"):
             with self.subTest(conclusion=conclusion), patch.object(
                 remote, "api", side_effect=[[], []]
-            ), patch.object(remote, "publish_runs", return_value=[
-                {"id": 9, "status": "completed", "conclusion": conclusion}
-            ]):
+            ), patch.object(remote, "retirement_marker", return_value=None), patch.object(
+                remote, "publish_runs", return_value=[
+                    {"id": 9, "status": "completed", "conclusion": conclusion}
+                ]
+            ):
                 self.assertFalse(remote.retired_tag("v0.1.2", merge))
+        failed = [{"id": 9, "status": "completed", "conclusion": "failure"}]
         with patch.object(remote, "api", side_effect=[[], [], None]) as api, patch.object(
-            remote, "publish_runs", side_effect=[
-                [{"id": 9, "status": "completed", "conclusion": "failure"}], []
-            ]
+            remote, "retirement_marker", return_value=None
+        ), patch.object(remote, "create_retirement_marker") as marker, patch.object(
+            remote, "publish_runs", side_effect=[failed, failed, []]
         ):
             self.assertTrue(remote.retired_tag("v0.1.2", merge))
+            marker.assert_called_once_with("v0.1.2", merge)
             api.assert_any_call("repos/example/project/actions/runs/9", method="DELETE")
         with patch.object(remote, "api", side_effect=[[], []]), patch.object(
-            remote, "publish_runs", return_value=[{"id": 9, "status": "in_progress"}]
-        ):
+            remote, "retirement_marker", return_value=None
+        ), patch.object(remote, "publish_runs", return_value=[{"id": 9, "status": "in_progress"}]):
             self.assertFalse(remote.retired_tag("v0.1.2", merge))
+
+    def test_retirement_marker_makes_deletion_idempotent_after_race(self):
+        remote = GitHub("example/project")
+        merge = "c" * 40
+        with patch.object(remote, "api", side_effect=[[], []]) as api, patch.object(
+            remote, "retirement_marker", return_value=merge
+        ), patch.object(remote, "publish_runs", return_value=[]):
+            self.assertTrue(remote.retired_tag("v0.1.2", merge))
+            self.assertEqual(api.call_count, 2)
+        with patch.object(remote, "api", side_effect=[[], []]), patch.object(
+            remote, "retirement_marker", return_value="d" * 40
+        ), patch.object(remote, "publish_runs") as runs:
+            self.assertFalse(remote.retired_tag("v0.1.2", merge))
+            runs.assert_not_called()
 
     def test_publish_runs_flattens_workflow_run_pages(self):
         remote = GitHub("example/project")
