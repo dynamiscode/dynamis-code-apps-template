@@ -1,6 +1,6 @@
 # 0035: Self-hosted public ingress, rate limits, and capability links
 
-- Status: accepted
+- Status: accepted; limiter secret clause amended 2026-12-23
 - Date: 2026-12-20
 - Owners: product owner and template maintainers
 
@@ -20,7 +20,7 @@ Public plain HTTP is the default VPS exposure. The product owner explicitly acce
 
 ### Source-scoped limits
 
-The frontend enforces public limits using a dedicated required server secret. Limit keys use a keyed hash of the verified peer source plus the route and capability or target scope; raw IP addresses, tokens and query strings are not logged. Per-source, per-target and global ceilings apply, with generic throttling responses.
+The frontend enforces public limits using a dedicated server secret. Single-instance memory deployments generate a random per-process secret when `PUBLIC_LIMIT_HMAC_SECRET` is unset; database-backed shared limits require an explicit shared `PUBLIC_LIMIT_HMAC_SECRET`. Limit keys use a keyed hash of the verified peer source plus the route and capability or target scope; raw IP addresses, tokens and query strings are not logged. Per-source, per-target and global ceilings apply, with generic throttling responses.
 
 Single-instance deployments use a bounded in-memory limiter. PostgreSQL-backed shared limits are required for multi-instance frontends; SQLite remains single-instance. Limiter-storage failures fail closed on public operations. Internal authenticated forwarding may carry verified source context to Go; Go never trusts arbitrary client-supplied forwarding headers.
 

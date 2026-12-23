@@ -17,9 +17,11 @@ a "Deploy on Railway" button for each.
   Railway private networking (`PRIVATE_UI_API_URL` on the frontend,
   `PRIVATE_UI_SERVICE_CREDENTIAL` shared by both services). `APP_PUBLIC_URL`
   on the app and `PUBLIC_ORIGIN` on the frontend both resolve to the
-  frontend service's public domain. Set a unique `PUBLIC_LIMIT_HMAC_SECRET` on
-  the frontend service; use `PUBLIC_LIMIT_STORAGE=database` when running more
-  than one frontend instance against PostgreSQL. Do not set an HTTP healthcheck
+  frontend service's public domain. Single-instance memory limits generate a
+  per-process secret when `PUBLIC_LIMIT_HMAC_SECRET` is unset; set it for stable
+  shared limits. Use `PUBLIC_LIMIT_STORAGE=database` when running more than one
+  frontend instance against PostgreSQL, and set a unique
+  `PUBLIC_LIMIT_HMAC_SECRET` there. Do not set an HTTP healthcheck
   path on the frontend service: Railway's healthcheck Host does not match
   `PUBLIC_ORIGIN`, so the host guard rejects it with 403. Railway's
   port-based detection applies instead.
@@ -50,9 +52,10 @@ protocol headers, strips untrusted forwarding headers and browser cookies,
 and derives the limit source from the verified peer connection. Never publish
 or proxy `/_internal/ui/v1` from the public entry.
 
-Set a unique `PUBLIC_LIMIT_HMAC_SECRET` on every frontend deployment. Single
-instance deployments use the bounded memory limiter by default. Multiple
-frontend instances require PostgreSQL and `PUBLIC_LIMIT_STORAGE=database`; the
+Single instance deployments use the bounded memory limiter by default and
+generate a per-process secret when `PUBLIC_LIMIT_HMAC_SECRET` is unset. Multiple
+frontend instances require PostgreSQL, `PUBLIC_LIMIT_STORAGE=database`, and an
+explicit shared `PUBLIC_LIMIT_HMAC_SECRET`; the
 frontend uses the private Go limiter store over the service credential. The
 public boundary fails closed when limiter storage is unavailable and returns
 generic throttling responses without logging raw IP addresses, tokens, or
