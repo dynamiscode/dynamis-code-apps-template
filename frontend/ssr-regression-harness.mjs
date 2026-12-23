@@ -266,7 +266,8 @@ export async function action(page, message, run) {
 }
 
 export async function wait(page, expression, message, timeout = 5000) {
-  return action(page, message, () => page.waitForFunction(expression, null, { timeout }))
+  const [predicate, arg] = Array.isArray(expression) ? expression : [expression, null]
+  return action(page, message, () => page.waitForFunction(predicate, arg, { timeout }))
 }
 
 export async function waitVisible(page, target, message = 'element not visible', timeout = 15000) {

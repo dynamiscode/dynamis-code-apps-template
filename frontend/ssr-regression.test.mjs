@@ -77,7 +77,14 @@ for (const app of ['root', 'generated-full']) {
         await signIn(page, origin)
         const bodyHas = text => `document.body.innerText.includes(${JSON.stringify(text)})`
         const stageHas = name => `Array.from(document.querySelectorAll('input')).some(el => el.value === ${JSON.stringify(name)})`
-        const stageBefore = (first, second) => `(() => { const v = Array.from(document.querySelectorAll('input')).map(el => el.value); const a = v.indexOf(${JSON.stringify(first)}), b = v.indexOf(${JSON.stringify(second)}); return a >= 0 && b >= 0 && a < b })()`
+        const stageBefore = (first, second) => [
+          ([first, second]) => {
+            const v = Array.from(document.querySelectorAll('input')).map(el => el.value)
+            const a = v.indexOf(first), b = v.indexOf(second)
+            return a >= 0 && b >= 0 && a < b
+          },
+          [first, second],
+        ]
         const stages = `${origin}${ws}/settings/engagement-stages`
         const createStage = async (name, expected = true) => {
           await page.goto(stages)
@@ -330,9 +337,9 @@ for (const app of ['root', 'generated']) {
           await wait(page, `window.invitationDraftSettled === true`, message)
         }
         const draft = async value => {
-          await wait(page, `document.querySelector('#invite-email')?.value === ${JSON.stringify(value)}`, 'typed invitation email was not retained')
+          await wait(page, [(expected) => document.querySelector('#invite-email')?.value === expected, value], 'typed invitation email was not retained')
           await wait(page, `document.evaluate(${JSON.stringify(discard)}, document, null, 9, null).singleNodeValue !== null`, 'invitation form did not become dirty')
-          await wait(page, `Array.from({length: sessionStorage.length}, (_, i) => sessionStorage.getItem(sessionStorage.key(i))).some(v => v && v.includes(${JSON.stringify(value)}))`, 'draft was not saved')
+          await wait(page, [(expected) => Array.from({length: sessionStorage.length}, (_, i) => sessionStorage.getItem(sessionStorage.key(i))).some(v => v && v.includes(expected)), value], 'draft was not saved')
         }
         const first = `/workspaces/${workspace}/settings/invitations`
         const other = `/workspaces/${second}/settings/invitations`
