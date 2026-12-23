@@ -21,10 +21,19 @@ const baseConfig = {
 }
 
 describe('public limit configuration and keying', () => {
-  test('requires a dedicated keyed-hash secret', () => {
-    expect(() => readPublicLimitConfig({})).toThrow('PUBLIC_LIMIT_HMAC_SECRET is required')
-    expect(() => readPublicLimitConfig({ PUBLIC_LIMIT_HMAC_SECRET: '  ' })).toThrow('PUBLIC_LIMIT_HMAC_SECRET is required')
+  test('generates a stable process secret for memory storage and requires one for database storage', () => {
+    const first = readPublicLimitConfig({})
+    expect(first.secret).not.toBe('')
+    expect(readPublicLimitConfig({ PUBLIC_LIMIT_HMAC_SECRET: '  ' }).secret).toBe(first.secret)
+    expect(readPublicLimitConfig({}).secret).toBe(first.secret)
     expect(readPublicLimitConfig({ PUBLIC_LIMIT_HMAC_SECRET: 'secret', PUBLIC_LIMIT_STORAGE: 'memory' }).perSource).toBe(60)
+    expect(readPublicLimitConfig({ PUBLIC_LIMIT_HMAC_SECRET: 'secret', PUBLIC_LIMIT_STORAGE: 'memory' }).secret).toBe('secret')
+    expect(() => readPublicLimitConfig({
+      PUBLIC_LIMIT_STORAGE: 'database',
+      PRIVATE_UI_SERVICE_CREDENTIAL: 'service',
+      PUBLIC_ORIGIN: 'https://app.example',
+      PUBLIC_INGRESS_UPSTREAM_URL: 'https://private.example',
+    })).toThrow('PUBLIC_LIMIT_HMAC_SECRET is required when PUBLIC_LIMIT_STORAGE=database')
   })
 
   test('keys are keyed hashes that never contain raw source or target values', () => {

@@ -287,14 +287,17 @@ cookies, and webhook browser credentials, and derives the public source from
 the peer connection. Go must listen on loopback or private networking and
 `/_internal/ui/v1` must remain unreachable from the public entry.
 
-Public limits require a dedicated server secret and use a keyed hash of the
-verified source, route, and target scope. Per-source, per-target, and global
-ceilings return a generic throttling response. Limiter storage failure rejects
-the public operation. No raw source address, token, or query string is logged.
+Public limits use a dedicated server secret and a keyed hash of the verified
+source, route, and target scope. Single-instance memory deployments generate a
+per-process secret when `PUBLIC_LIMIT_HMAC_SECRET` is unset; database-backed
+shared limits require an explicit shared secret. Per-source, per-target, and
+global ceilings return a generic throttling response. Limiter storage failure
+rejects the public operation. No raw source address, token, or query string is
+logged.
 
 | Variable | Type | Default | Required | Secret |
 |---|---|---|---|---|
-| `PUBLIC_LIMIT_HMAC_SECRET` | non-empty string | none | Every frontend deployment | Yes |
+| `PUBLIC_LIMIT_HMAC_SECRET` | non-empty string | generated per process for memory; none for database | Database-backed shared limits | Yes |
 | `PUBLIC_LIMIT_STORAGE` | `memory` or `database` | `memory` | No | No |
 | `PUBLIC_LIMIT_PER_SOURCE_PER_MINUTE` | positive integer | `60` | No | No |
 | `PUBLIC_LIMIT_PER_TARGET_PER_MINUTE` | positive integer | `20` | No | No |

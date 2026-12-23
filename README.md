@@ -56,8 +56,9 @@ another terminal with `make frontend-dev` and the required dedicated
 service. It is not yet connected to the Go service by default.
 The frontend defaults to `http://127.0.0.1:5173` in development. If you change
 the host or port, set `PUBLIC_ORIGIN` to the matching origin. Production
-requires `PUBLIC_ORIGIN` to be the exact public origin and a unique
-`PUBLIC_LIMIT_HMAC_SECRET`. See
+requires `PUBLIC_ORIGIN` to be the exact public origin. Set a unique
+`PUBLIC_LIMIT_HMAC_SECRET` for database-backed shared limits; single-instance
+memory limits generate a per-process secret when unset. See
 [deployment](docs/deployment.md#vps-public-entry) for the public entry and
 optional direct HTTPS configuration.
 
