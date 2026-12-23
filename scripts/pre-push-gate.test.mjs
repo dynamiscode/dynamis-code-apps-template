@@ -42,6 +42,7 @@ function fixture(t) {
     chmodSync(join(bin, name), 0o755);
   };
   fake("make");
+  fake("bash");
   const run = (input = "", args = [], env = {}) => {
     writeFileSync(calls, "");
     return spawnSync(process.execPath, [script, ...args], {
@@ -130,6 +131,15 @@ test("scaffold and starter changes run only scaffold preflight", (t) => {
   }
 });
 
+test("CI path filter changes run its regression test", (t) => {
+  const { root, run, lines } = fixture(t);
+  for (const path of ["scripts/ci-paths.sh", "scripts/test-ci-paths.sh"]) {
+    const result = run(`${path}\n`);
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(lines(), [`bash cwd=${root} arg=scripts/test-ci-paths.sh`]);
+  }
+});
+
 test("unions applicable checks and runs each once", (t) => {
   const { root, run, lines } = fixture(t);
   const result = run([
@@ -138,6 +148,7 @@ test("unions applicable checks and runs each once", (t) => {
     "api/openapi.json",
     "internal/platform/database/migrations/000001_initial.sql",
     "internal/scaffold/generate.go",
+    "scripts/ci-paths.sh",
   ].join("\n") + "\n");
   assert.equal(result.status, 0, result.stderr);
   assert.deepEqual(lines(), [
@@ -145,6 +156,7 @@ test("unions applicable checks and runs each once", (t) => {
     `make cwd=${root} arg=generate-check`,
     `make cwd=${root} arg=migration-history-check arg=migration-history-guard`,
     `make cwd=${root} arg=scaffold-preflight-quick`,
+    `bash cwd=${root} arg=scripts/test-ci-paths.sh`,
   ]);
 });
 
