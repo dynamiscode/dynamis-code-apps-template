@@ -1,6 +1,9 @@
 #!/bin/sh
 set -eu
 
+hook_dir=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
+sh "$hook_dir/../scripts/check-migration-history.sh" --staged
+
 staged_files=$(git diff --cached --name-only --diff-filter=ACM | grep '\.go$' || true)
 
 if [ -n "$staged_files" ]; then

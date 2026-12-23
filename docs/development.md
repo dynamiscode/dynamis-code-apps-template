@@ -8,7 +8,7 @@ set -a; . ./.env; set +a
 go run ./cmd/server
 ```
 
-Running `make setup` configures `.githooks` and installs dependencies. Refresh only the hook path with `make setup-hooks`. The hooks check Go formatting and conflict markers on commit, reject AI attribution trailers in commit messages, and run path-aware pre-push checks except for known documentation-only updates. `make lint` tests the commit-message hook.
+Running `make setup` configures `.githooks` and installs dependencies. Refresh only the hook path with `make setup-hooks`. The hooks check Go formatting, conflict markers, and staged migration ordering on commit, reject AI attribution trailers in commit messages, and run path-aware pre-push checks except for known documentation-only updates. `make lint` tests the commit-message hook.
 
 Use `make fast-check` as the default local verification. It runs `ci-policy-check`, `lint` (formatting, vet, doc links, migration-history guard, scaffold preflight/syntax, frontend typecheck/build, and repository guards), `fast-tests` (frontend unit tests and focused script tests), `test-go`, `build`, and `deps-check`. It does not run `npm ci`, Playwright, Docker/PostgreSQL, browser smoke, Storybook, scaffold smoke, race tests, or downloaded workflow/security tools; run `make frontend-deps` once before it if `frontend/node_modules` is missing.
 

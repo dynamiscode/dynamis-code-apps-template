@@ -1,8 +1,37 @@
 #!/bin/sh
 set -eu
 
+migration_regex='^(template|company)_[0-9]{14}_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}_[a-z0-9_]+\.sql$'
+
+if [ "$#" -eq 1 ] && [ "$1" = "--staged" ]; then
+	added=$(git diff --cached --no-renames --name-only --diff-filter=A -- internal/platform/database/migrations internal/appmodules || :)
+	[ -n "$added" ] || exit 0
+	for file in $added; do
+		case "$file" in
+			internal/platform/database/migrations/*.sql|internal/appmodules/*/migrations/migrations/*.sql) ;;
+			*) continue ;;
+		esac
+		name=${file##*/}
+		printf '%s\n' "$name" | grep -Eq "$migration_regex" || continue
+		stream=${name%%_*}
+		existing=$(git ls-tree -r --name-only HEAD -- internal/platform/database/migrations internal/appmodules |
+			sed 's#.*/##' |
+			grep -E "$migration_regex" || :)
+		if printf '%s\n' "$existing" | grep -Fxq "$name"; then
+			continue
+		fi
+		latest=$(printf '%s\n' "$existing" | grep -E "^${stream}_" | LC_ALL=C sort | tail -n 1 || :)
+		[ -n "$latest" ] || continue
+		if [ "$(printf '%s\n%s\n' "$latest" "$name" | LC_ALL=C sort | head -n 1)" = "$name" ]; then
+			printf 'Staged %s migration sorts before existing migration %s: %s\n' "$stream" "$latest" "$name" >&2
+			exit 1
+		fi
+	done
+	exit 0
+fi
+
 if [ "$#" -ne 2 ]; then
-	echo "usage: $0 BASE HEAD" >&2
+	echo "usage: $0 BASE HEAD | --staged" >&2
 	exit 2
 fi
 
@@ -160,5 +189,25 @@ $path/template_20200101000159_c3f1a7d2-2b4e-4f6a-9d1b-8e5f6a7b8c9d_ai_run_provid
 	done <<EOF
 $added
 EOF
+done
+
+# A branch may develop migrations before the target branch advances. Check the
+# final tree against the target tip so a new migration cannot sort before a
+# migration already released there.
+for stream in template company; do
+	latest=$(git ls-tree -r --name-only "$1" -- "$path" |
+		sed 's#.*/##' |
+		grep -E "^${stream}_[0-9]{14}_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}_[a-z0-9_]+\.sql$" |
+		LC_ALL=C sort | tail -n 1 || :)
+	[ -n "$latest" ] || continue
+	for file in $(git ls-tree -r --name-only "$2" -- "$path"); do
+		name=${file##*/}
+		printf '%s\n' "$name" | grep -Eq "^${stream}_[0-9]{14}_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}_[a-z0-9_]+\.sql$" || continue
+		git cat-file -e "$1:$file" 2>/dev/null && continue
+		if [ "$(printf '%s\n%s\n' "$latest" "$name" | LC_ALL=C sort | head -n 1)" = "$name" ]; then
+			printf 'New %s migration sorts before existing migration %s: %s\n' "$stream" "$latest" "$name" >&2
+			exit 1
+		fi
+	done
 done
 
