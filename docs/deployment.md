@@ -176,27 +176,45 @@ object bytes go to one private bucket. Variables are described in
    STORAGE_S3_ENDPOINT=https://<ACCOUNT_ID>.r2.cloudflarestorage.com
    STORAGE_S3_REGION=auto
    STORAGE_S3_BUCKET=<bucket-name>
-   AWS_ACCESS_KEY_ID=<token-access-key-id>
-   AWS_SECRET_ACCESS_KEY=<token-secret-access-key>
+   STORAGE_S3_ACCESS_KEY_ID=<token-access-key-id>
+   STORAGE_S3_SECRET_ACCESS_KEY=<token-secret-access-key>
    ```
+
+   Set both `STORAGE_S3_ACCESS_KEY_ID` and
+   `STORAGE_S3_SECRET_ACCESS_KEY`. A partial pair fails startup naming the
+   missing variable. Leaving both unset uses the AWS SDK workload/role
+   credential chain (shared config or assigned role).
 
 4. Verify the endpoint from a source checkout with a dedicated test bucket. The
    suite writes and deletes objects under a random `conformance-` prefix. Enter
    the secret without putting it in shell history:
 
    ```sh
-   read -s AWS_SECRET_ACCESS_KEY; export AWS_SECRET_ACCESS_KEY
-   export AWS_ACCESS_KEY_ID=<token-access-key-id>
+   read -s STORAGE_S3_SECRET_ACCESS_KEY; export STORAGE_S3_SECRET_ACCESS_KEY
+   export STORAGE_S3_ACCESS_KEY_ID=<token-access-key-id>
    S3_CONFORMANCE_ENDPOINT=https://<ACCOUNT_ID>.r2.cloudflarestorage.com \
    S3_CONFORMANCE_BUCKET=<test-bucket-name> S3_CONFORMANCE_REGION=auto \
      go test ./internal/files/ -run TestS3ConformanceConfiguredEndpoint -count=1 -v
-   unset AWS_SECRET_ACCESS_KEY
+   unset STORAGE_S3_SECRET_ACCESS_KEY
    ```
 
+   The suite also writes, verifies, and deletes an object larger than 16 MiB so
+   endpoints that reject unsolicited flexible checksum uploads are exercised.
+   Real-provider verification (for example MinIO or Railway) remains required
+   before enabling `STORAGE_S3_CONFIRMED_PUT_SEMANTICS` or
+   `STORAGE_S3_VERSIONED_SNAPSHOTS`; in-process coverage does not replace it.
+   The conformance test uses the provider-neutral pair when both variables are
+   set and rejects a partial pair. When neither is set, it uses the AWS SDK
+   workload/role credential chain (shared config or assigned role).
    `S3_CONFORMANCE_FORCE_PATH_STYLE=true` selects path-style addressing for
-   endpoints that need it. The test is skipped unless the endpoint, bucket, and
-   `AWS_ACCESS_KEY_ID` are all set. Record the result as a dated section in the
-   object-storage conformance evidence in [capabilities](capabilities.md).
+   endpoints that need it. The test is skipped unless the endpoint and bucket
+   are set. For a private or
+   non-loopback HTTP endpoint, note that presigned GET URLs point at the
+   configured endpoint and must be reachable from the browser; plain HTTP
+   exposes credentials and presigned URLs, so prefer HTTPS and use
+   `STORAGE_S3_ALLOW_INSECURE_HTTP=true` only on trusted networks. Record the
+   result as a dated section in the object-storage conformance evidence in
+   [capabilities](capabilities.md).
 
 ## Optional AI Compose profile
 

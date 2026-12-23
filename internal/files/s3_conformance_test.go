@@ -1,8 +1,10 @@
 package files
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"io"
@@ -20,6 +22,11 @@ import (
 	"example.com/dynamis-code/apps-template/internal/platform/config"
 )
 
+const (
+	testS3AccessKeyID     = "conformance-access"
+	testS3SecretAccessKey = "conformance-secret"
+)
+
 // TestS3ConformanceInProcess runs the S3 object contract against an in-process
 // S3-compatible endpoint through the production constructor. The endpoint does
 // not verify SigV4 signatures. It refuses unsigned requests, enforces presigned
@@ -30,6 +37,7 @@ func TestS3ConformanceInProcess(t *testing.T) {
 	store, err := newS3Store(context.Background(), config.Storage{
 		Driver: config.StorageS3, S3Endpoint: filestest.S3EndpointWithClock(t, clock), S3Region: "us-east-1",
 		S3Bucket: "files", S3ForcePathStyle: true,
+		S3AccessKeyID: testS3AccessKeyID, S3SecretAccessKey: testS3SecretAccessKey,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -39,13 +47,20 @@ func TestS3ConformanceInProcess(t *testing.T) {
 
 // TestS3ConformanceConfiguredEndpoint runs the same contract against a real
 // S3-compatible endpoint such as R2, MinIO, or AWS S3. It is skipped unless
-// S3_CONFORMANCE_ENDPOINT, S3_CONFORMANCE_BUCKET, and AWS_ACCESS_KEY_ID are set.
-// Credentials come from the AWS SDK standard chain and are never printed.
+// S3_CONFORMANCE_ENDPOINT and S3_CONFORMANCE_BUCKET are set. Credentials are
+// the provider-neutral STORAGE_S3_ACCESS_KEY_ID/STORAGE_S3_SECRET_ACCESS_KEY
+// pair when set; otherwise the AWS SDK standard chain is used. Credential
+// values are never printed.
 func TestS3ConformanceConfiguredEndpoint(t *testing.T) {
 	endpoint := os.Getenv("S3_CONFORMANCE_ENDPOINT")
 	bucket := os.Getenv("S3_CONFORMANCE_BUCKET")
-	if endpoint == "" || bucket == "" || os.Getenv("AWS_ACCESS_KEY_ID") == "" {
-		t.Skip("S3_CONFORMANCE_ENDPOINT, S3_CONFORMANCE_BUCKET, and AWS_ACCESS_KEY_ID are required")
+	if endpoint == "" || bucket == "" {
+		t.Skip("S3_CONFORMANCE_ENDPOINT and S3_CONFORMANCE_BUCKET are required")
+	}
+	accessKey := strings.TrimSpace(os.Getenv("STORAGE_S3_ACCESS_KEY_ID"))
+	secretKey := strings.TrimSpace(os.Getenv("STORAGE_S3_SECRET_ACCESS_KEY"))
+	if err := config.ValidateS3Credentials(accessKey, secretKey); err != nil {
+		t.Fatal(err)
 	}
 	region := os.Getenv("S3_CONFORMANCE_REGION")
 	if region == "" {
@@ -53,6 +68,7 @@ func TestS3ConformanceConfiguredEndpoint(t *testing.T) {
 	}
 	store, err := newS3Store(context.Background(), config.Storage{
 		Driver: config.StorageS3, S3Endpoint: endpoint, S3Region: region, S3Bucket: bucket,
+		S3AccessKeyID: accessKey, S3SecretAccessKey: secretKey,
 		S3ForcePathStyle: os.Getenv("S3_CONFORMANCE_FORCE_PATH_STYLE") == "true",
 	})
 	if err != nil {
@@ -61,18 +77,79 @@ func TestS3ConformanceConfiguredEndpoint(t *testing.T) {
 	runS3Conformance(t, store, "conformance-"+randomS3Suffix(t), nil)
 }
 
+func TestS3ProviderNeutralCredentials(t *testing.T) {
+	ctx := context.Background()
+	endpoint := filestest.S3Endpoint(t)
+
+	t.Run("neutral pair supplies static credentials", func(t *testing.T) {
+		cfg, err := config.LoadFilesFrom(func(key string) (string, bool) {
+			values := map[string]string{
+				"STORAGE_DRIVER": "s3", "STORAGE_S3_BUCKET": "files", "STORAGE_S3_ENDPOINT": endpoint,
+				"STORAGE_S3_ACCESS_KEY_ID": "neutral-access", "STORAGE_S3_SECRET_ACCESS_KEY": "neutral-secret",
+			}
+			value, ok := values[key]
+			return value, ok
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		store, err := newS3Store(ctx, cfg.Storage)
+		if err != nil {
+			t.Fatal(err)
+		}
+		credentials, err := store.client.Options().Credentials.Retrieve(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if credentials.AccessKeyID != "neutral-access" || credentials.SecretAccessKey != "neutral-secret" {
+			t.Fatalf("credentials = %q/%q, want neutral pair", credentials.AccessKeyID, credentials.SecretAccessKey)
+		}
+	})
+
+	t.Run("partial pair fails without leaking secret", func(t *testing.T) {
+		const secret = "do-not-leak-this-secret"
+		for name, cfg := range map[string]config.Storage{
+			"missing secret": {Driver: config.StorageS3, S3Region: "us-east-1", S3Endpoint: endpoint, S3Bucket: "files", S3AccessKeyID: "neutral-access"},
+			"missing id":     {Driver: config.StorageS3, S3Region: "us-east-1", S3Endpoint: endpoint, S3Bucket: "files", S3SecretAccessKey: secret},
+		} {
+			_, err := newS3Store(ctx, cfg)
+			if err == nil {
+				t.Fatalf("%s: partial credentials accepted", name)
+			}
+			want := "STORAGE_S3_SECRET_ACCESS_KEY"
+			if name == "missing id" {
+				want = "STORAGE_S3_ACCESS_KEY_ID"
+			}
+			if !strings.Contains(err.Error(), want) {
+				t.Fatalf("%s: error = %q, want %s named", name, err, want)
+			}
+			if strings.Contains(err.Error(), secret) {
+				t.Fatalf("%s: error leaked the secret: %q", name, err)
+			}
+		}
+	})
+}
+
+const conformanceLargeObjectSize = 17 << 20
+
 // runS3Conformance asserts the object behavior the file service relies on:
 // private objects, round trips, conditional create, not-found normalization,
-// presigned GET with the requested expiry, and expired URL refusal.
+// presigned GET with the requested expiry, and expired URL refusal. It also
+// round-trips and deletes an object larger than 16 MiB to catch unsolicited
+// flexible checksum uploads that generic endpoints reject.
 // advance moves the endpoint clock when the endpoint supports it; a nil advance
 // waits for the requested one-second expiry on a real endpoint.
 // Every object it creates lives under prefix and is deleted at cleanup.
+
 func runS3Conformance(t *testing.T, store *s3Store, prefix string, advance func(time.Duration)) {
 	t.Helper()
 	ctx := context.Background()
 	objectKey := prefix + "/object.txt"
+	largeKey := prefix + "/large-object.bin"
 	t.Cleanup(func() {
-		_, _ = store.client.DeleteObject(context.Background(), &s3.DeleteObjectInput{Bucket: &store.bucket, Key: &objectKey})
+		for _, key := range []string{objectKey, largeKey} {
+			_, _ = store.client.DeleteObject(context.Background(), &s3.DeleteObjectInput{Bucket: &store.bucket, Key: &key})
+		}
 	})
 
 	if err := store.Put(ctx, objectKey, strings.NewReader("hello"), 5, "text/plain"); err != nil {
@@ -136,6 +213,38 @@ func runS3Conformance(t *testing.T, store *s3Store, prefix string, advance func(
 	}
 	if status, body := conformanceRequest(t, http.MethodGet, shortURL, nil, nil); status < 400 || body == "hello" {
 		t.Fatalf("expired presigned GET status = %d; expiry must be enforced", status)
+	}
+
+	payload := make([]byte, conformanceLargeObjectSize)
+	for i := range payload {
+		payload[i] = byte((i*31 + 7) % 251)
+	}
+	wantDigest := sha256.Sum256(payload)
+	if err := store.Put(ctx, largeKey, bytes.NewReader(payload), int64(len(payload)), "application/octet-stream"); err != nil {
+		t.Fatalf("large put (%d bytes): %v", len(payload), err)
+	}
+	largeInfo, err := store.Head(ctx, largeKey)
+	if err != nil || largeInfo.Size != int64(len(payload)) || largeInfo.ContentType != "application/octet-stream" {
+		t.Fatalf("large head = %+v, error = %v; want size %d", largeInfo, err, len(payload))
+	}
+	reader, err = store.Get(ctx, largeKey)
+	if err != nil {
+		t.Fatalf("large get: %v", err)
+	}
+	hasher := sha256.New()
+	written, copyErr := io.Copy(hasher, reader)
+	reader.Close()
+	if copyErr != nil || written != int64(len(payload)) {
+		t.Fatalf("large get read %d bytes, error = %v; want %d", written, copyErr, len(payload))
+	}
+	if got := hasher.Sum(nil); !bytes.Equal(got, wantDigest[:]) {
+		t.Fatalf("large get digest = %x, want %x", got, wantDigest)
+	}
+	if _, err := store.client.DeleteObject(ctx, &s3.DeleteObjectInput{Bucket: &store.bucket, Key: &largeKey}); err != nil {
+		t.Fatalf("large delete: %v", err)
+	}
+	if _, err := store.Head(ctx, largeKey); !errors.Is(err, ErrObjectNotFound) {
+		t.Fatalf("large head after delete error = %v, want ErrObjectNotFound", err)
 	}
 }
 

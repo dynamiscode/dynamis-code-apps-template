@@ -145,6 +145,109 @@ func TestLoadFromValidatesStorage(t *testing.T) {
 	}
 }
 
+func TestLoadFromS3ProviderNeutralCredentials(t *testing.T) {
+	t.Parallel()
+
+	cfg, err := LoadFrom(env(map[string]string{
+		"STORAGE_DRIVER": "s3", "STORAGE_S3_BUCKET": "files", "STORAGE_S3_ENDPOINT": "https://storage.example.test",
+		"STORAGE_S3_ACCESS_KEY_ID": " neutral-id ", "STORAGE_S3_SECRET_ACCESS_KEY": " neutral-secret ",
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Storage.S3AccessKeyID != "neutral-id" || cfg.Storage.S3SecretAccessKey != "neutral-secret" {
+		t.Fatalf("Storage credentials = %q/%q", cfg.Storage.S3AccessKeyID, cfg.Storage.S3SecretAccessKey)
+	}
+
+	fallback, err := LoadFrom(env(nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fallback.Storage.S3AccessKeyID != "" || fallback.Storage.S3SecretAccessKey != "" {
+		t.Fatalf("unset credentials must leave the SDK chain active: %+v", fallback.Storage)
+	}
+
+	const secret = "do-not-leak-this-secret"
+	for name, tc := range map[string]struct {
+		values  map[string]string
+		missing string
+	}{
+		"access key without secret": {
+			values:  map[string]string{"STORAGE_S3_ACCESS_KEY_ID": "neutral-id"},
+			missing: "STORAGE_S3_SECRET_ACCESS_KEY",
+		},
+		"secret without access key": {
+			values:  map[string]string{"STORAGE_S3_SECRET_ACCESS_KEY": secret},
+			missing: "STORAGE_S3_ACCESS_KEY_ID",
+		},
+	} {
+		_, err := LoadFrom(env(tc.values))
+		if err == nil {
+			t.Fatalf("%s: partial credentials accepted", name)
+		}
+		if !strings.Contains(err.Error(), tc.missing) {
+			t.Fatalf("%s: error = %q, want %s named", name, err, tc.missing)
+		}
+		if strings.Contains(err.Error(), secret) {
+			t.Fatalf("%s: error leaked the secret: %q", name, err)
+		}
+	}
+}
+
+func TestLoadFromS3EndpointPolicy(t *testing.T) {
+	t.Parallel()
+
+	const allowKey = "STORAGE_S3_ALLOW_INSECURE_HTTP"
+	for name, tc := range map[string]struct {
+		endpoint string
+		allow    string
+		wantErr  bool
+	}{
+		"https remote":                  {endpoint: "https://storage.example.test"},
+		"loopback localhost http":       {endpoint: "http://localhost:9000"},
+		"loopback ipv4 http":            {endpoint: "http://127.0.0.1:9000"},
+		"loopback ipv6 http":            {endpoint: "http://[::1]:9000"},
+		"non-loopback http rejected":    {endpoint: "http://storage.example.test", wantErr: true},
+		"private address http rejected": {endpoint: "http://192.168.1.10:9000", wantErr: true},
+		"non-loopback http opt-in":      {endpoint: "http://storage.example.test", allow: "true"},
+		"https accepted with opt-in":    {endpoint: "https://storage.example.test", allow: "true"},
+		"invalid opt-in boolean":        {endpoint: "https://storage.example.test", allow: "yes", wantErr: true},
+		"userinfo rejected":             {endpoint: "https://user:pass@storage.example.test", allow: "true", wantErr: true},
+		"query rejected":                {endpoint: "https://storage.example.test/?x=1", allow: "true", wantErr: true},
+		"fragment rejected":             {endpoint: "https://storage.example.test/#x", allow: "true", wantErr: true},
+		"empty host rejected":           {endpoint: "https:///bucket", allow: "true", wantErr: true},
+		"unsupported scheme rejected":   {endpoint: "ftp://storage.example.test", allow: "true", wantErr: true},
+	} {
+		values := map[string]string{
+			"STORAGE_DRIVER": "s3", "STORAGE_S3_BUCKET": "files", "STORAGE_S3_ENDPOINT": tc.endpoint,
+		}
+		if tc.allow != "" {
+			values[allowKey] = tc.allow
+		}
+		cfg, err := LoadFrom(env(values))
+		if tc.wantErr {
+			if err == nil {
+				t.Fatalf("%s: endpoint %q accepted", name, tc.endpoint)
+			}
+			continue
+		}
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if tc.allow == "true" && !cfg.Storage.S3AllowInsecureHTTP {
+			t.Fatalf("%s: S3AllowInsecureHTTP = false", name)
+		}
+	}
+
+	defaults, err := LoadFrom(env(nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if defaults.Storage.S3AllowInsecureHTTP {
+		t.Fatal("insecure HTTP must be opt-in by default")
+	}
+}
+
 func TestStorageBrowserOriginMatchesSDKAddressing(t *testing.T) {
 	t.Parallel()
 

@@ -69,10 +69,13 @@ begins. Changes require restart.
 | `AUDIT_RETENTION` | duration 30 days-10 years | `8760h` | No | No |
 | `STORAGE_DRIVER` | `local` or `s3` | `local` | No | No |
 | `STORAGE_LOCAL_PATH` | non-empty path | `data/files` | Local only | No |
-| `STORAGE_S3_ENDPOINT` | HTTPS or loopback HTTP URL | none | No | No |
+| `STORAGE_S3_ENDPOINT` | HTTPS, loopback HTTP, or HTTP with `STORAGE_S3_ALLOW_INSECURE_HTTP=true` URL | none | No | No |
 | `STORAGE_S3_REGION` | non-empty region | `us-east-1` | S3 only | No |
 | `STORAGE_S3_BUCKET` | bucket name | none | S3 only | No |
 | `STORAGE_S3_PREFIX` | safe object prefix | none | No | No |
+| `STORAGE_S3_ACCESS_KEY_ID` | non-empty access key ID; requires `STORAGE_S3_SECRET_ACCESS_KEY` | none | Both unset uses the SDK workload/role credential chain; partial pair rejected | Yes |
+| `STORAGE_S3_SECRET_ACCESS_KEY` | non-empty secret access key; requires `STORAGE_S3_ACCESS_KEY_ID` | none | Both unset uses the SDK workload/role credential chain; partial pair rejected | Yes |
+| `STORAGE_S3_ALLOW_INSECURE_HTTP` | boolean | `false` | Allows non-loopback HTTP endpoints; exposes credentials and presigned URLs | No |
 | `STORAGE_S3_FORCE_PATH_STYLE` | boolean | `false` | No | No |
 | `STORAGE_S3_CONFIRMED_PUT_SEMANTICS` | boolean | `false` | S3 writes require verified provider guarantees | No |
 | `STORAGE_S3_VERSIONED_SNAPSHOTS` | boolean | `false` | S3 writes and reconciliation require independently verified snapshot guarantees | No |
@@ -221,9 +224,22 @@ and local loopback HTTP for development, and rejects private resolved addresses.
 ## Files
 
 The optional Files profile stores metadata in SQLite or PostgreSQL and object
-bytes in the local filesystem by default. S3 mode uses the AWS SDK standard
-credential chain and one S3-compatible endpoint configuration for AWS S3, R2,
-MinIO, Wasabi, Backblaze, and similar services. Credentials are never logged.
+bytes in the local filesystem by default. S3 mode uses one S3-compatible
+endpoint configuration for AWS S3, R2, MinIO, Wasabi, Backblaze, and similar
+services. Set both `STORAGE_S3_ACCESS_KEY_ID` and
+`STORAGE_S3_SECRET_ACCESS_KEY` to authenticate with provider-neutral static
+credentials. A partial pair fails startup naming the missing variable. When
+neither is set, the AWS SDK workload/role credential chain (shared config or
+assigned role) is used. Credentials are never logged.
+
+Endpoints require HTTPS. Loopback HTTP endpoints (`localhost`, `127.0.0.1`,
+`::1`) are accepted for local development. Set
+`STORAGE_S3_ALLOW_INSECURE_HTTP=true` only when a non-loopback HTTP endpoint is
+unavoidable: plain HTTP exposes the access key ID, signed requests, and
+presigned URLs to interception. Endpoints with userinfo, query, or fragment are
+rejected. Presigned GET URLs use the configured endpoint, so the browser must be
+able to reach it; a private or loopback endpoint reachable only from the app
+server will not load in a remote browser.
 Objects remain private. Uploads stream through the application on both drivers,
 so S3 uploads need no bucket CORS rule. S3 downloads redirect to short-lived
 presigned GET URLs. The object and workspace limits default to 16 MiB and 1 GiB.

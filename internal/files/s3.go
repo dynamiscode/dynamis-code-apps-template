@@ -30,12 +30,30 @@ type s3Store struct {
 }
 
 func newS3Store(ctx context.Context, cfg config.Storage) (*s3Store, error) {
-	awsCfg, err := awsconfig.LoadDefaultConfig(ctx, awsconfig.WithRegion(cfg.S3Region))
-	if err != nil {
+	if err := config.ValidateS3Credentials(cfg.S3AccessKeyID, cfg.S3SecretAccessKey); err != nil {
 		return nil, err
+	}
+	var awsCfg aws.Config
+	if cfg.S3AccessKeyID != "" {
+		awsCfg = aws.Config{
+			Region: cfg.S3Region,
+			Credentials: aws.CredentialsProviderFunc(func(context.Context) (aws.Credentials, error) {
+				return aws.Credentials{AccessKeyID: cfg.S3AccessKeyID, SecretAccessKey: cfg.S3SecretAccessKey}, nil
+			}),
+		}
+	} else {
+		var err error
+		awsCfg, err = awsconfig.LoadDefaultConfig(ctx, awsconfig.WithRegion(cfg.S3Region))
+		if err != nil {
+			return nil, err
+		}
 	}
 	client := s3.NewFromConfig(awsCfg, func(options *s3.Options) {
 		options.UsePathStyle = cfg.S3ForcePathStyle
+		// Generic S3-compatible endpoints reject unsolicited flexible checksum
+		// trailers on large uploads; require explicit checksum inputs instead.
+		options.RequestChecksumCalculation = aws.RequestChecksumCalculationWhenRequired
+		options.ResponseChecksumValidation = aws.ResponseChecksumValidationWhenRequired
 		if cfg.S3Endpoint != "" {
 			options.BaseEndpoint = aws.String(cfg.S3Endpoint)
 		}

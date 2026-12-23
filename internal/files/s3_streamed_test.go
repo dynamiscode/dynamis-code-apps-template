@@ -499,7 +499,8 @@ func TestStreamedS3ContentWriteDeniesViewer(t *testing.T) {
 func s3TestStorage(endpoint string) config.Storage {
 	return config.Storage{
 		Driver: config.StorageS3, S3Endpoint: endpoint, S3Region: "us-east-1",
-		S3Bucket: "files", S3ForcePathStyle: true, S3ConfirmedPutSemantics: true, S3VersionedSnapshots: true,
+		S3Bucket: "files", S3AccessKeyID: testS3AccessKeyID, S3SecretAccessKey: testS3SecretAccessKey,
+		S3ForcePathStyle: true, S3ConfirmedPutSemantics: true, S3VersionedSnapshots: true,
 	}
 }
 
