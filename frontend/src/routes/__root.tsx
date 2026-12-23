@@ -100,6 +100,7 @@ function reusableShellData(match: unknown, requestedWorkspaceId: number | undefi
   if (!loaderData || typeof loaderData !== 'object') return null
   const data = loaderData as Partial<ReusableShellData>
   if (!('shell' in data) || !('csrf' in data) || !('locale' in data) || !('shellRequestedWorkspaceId' in data)) return null
+  if (!data.shell || !data.csrf) return null
   if (data.shellRequestedWorkspaceId !== (requestedWorkspaceId ?? null)) return null
   return data as ReusableShellData
 }
