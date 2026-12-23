@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/mail"
 	"net/url"
@@ -26,6 +27,7 @@ import (
 const prefix = "/_internal/ui/v1"
 
 type Handler struct {
+	logger                  *slog.Logger
 	exposure                func(string) bool
 	identity                *identity.Service
 	notificationEvents      http.HandlerFunc
@@ -104,6 +106,11 @@ type Handler struct {
 
 // Option configures optional Handler dependencies.
 type Option func(*Handler)
+
+// WithLogger injects the request logging sink; defaults to slog.Default.
+func WithLogger(logger *slog.Logger) Option {
+	return func(h *Handler) { h.logger = logger }
+}
 
 func WithUseCaseExposure(allows func(string) bool) Option {
 	return func(h *Handler) { h.exposure = allows }
@@ -261,6 +268,9 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 	for _, opt := range opts {
 		opt(h)
 	}
+	if h.logger == nil {
+		h.logger = slog.Default()
+	}
 	mux := http.NewServeMux()
 	if h.publicLimits != nil {
 		mux.HandleFunc("POST "+prefix+"/public/limits/consume", h.consumePublicLimit)
@@ -300,6 +310,7 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 	mux.HandleFunc("POST "+prefix+"/intake/submit", h.publicIntakeSubmit)
 	if eng != nil {
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/home", h.workspaceHome)
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/home/extras", h.workspaceHomeExtras)
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/engagements/{engagementId}/intake-offering", h.engagementIntakeOffering)
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/engagement-stages", h.engagementStagesContext)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/engagement-stages", h.createEngagementStage)
@@ -878,21 +889,37 @@ func (h *Handler) shellContext(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
+	started := time.Now()
+	var sessionElapsed, workspacesElapsed, featuresElapsed, allowanceElapsed time.Duration
+	defer func() {
+		h.logSlowRequestPhases(ctx, requestID(r), "shell-context", []requestPhase{
+			{"session", sessionElapsed},
+			{"workspaces", workspacesElapsed},
+			{"features", featuresElapsed},
+			{"allowance", allowanceElapsed},
+			{"total", time.Since(started)},
+		})
+	}()
+	sessionStarted := time.Now()
 	session, err := h.identity.AuthenticateSession(ctx, secret)
 	if err != nil {
 		writeProblem(w, http.StatusUnauthorized, "session-invalid", "A valid session is required.", requestID(r))
 		return
 	}
 	profile, err := h.identity.GetUserProfile(ctx, session.UserID)
+	sessionElapsed = time.Since(sessionStarted)
 	if err != nil {
 		writeProblem(w, http.StatusUnauthorized, "session-invalid", "A valid session is required.", requestID(r))
 		return
 	}
-	summaries, err := h.identity.ListWorkspaces(ctx, session.UserID)
+	workspacesStarted := time.Now()
+	summaries, defaultID, hasDefault, err := h.identity.ListWorkspacesWithDefault(ctx, session.UserID)
+	workspacesElapsed = time.Since(workspacesStarted)
 	if err != nil {
 		writeProblem(w, http.StatusInternalServerError, "shell-context-failed", "Unable to load shell context.", requestID(r))
 		return
 	}
+	featuresStarted := time.Now()
 	installed, err := h.identity.InstalledManagedFeatures(ctx)
 	if err != nil {
 		writeProblem(w, http.StatusInternalServerError, "shell-context-failed", "Unable to load shell context.", requestID(r))
@@ -915,18 +942,21 @@ func (h *Handler) shellContext(w http.ResponseWriter, r *http.Request) {
 		if h.ai != nil {
 			features = append(features, "ai")
 		}
-		for _, feature := range installed {
-			available, err := h.identity.FeatureAvailable(ctx, summary.ID, feature)
+		if len(installed) > 0 {
+			available, err := h.identity.FeaturesAvailable(ctx, summary.ID, installed)
 			if err != nil {
 				writeProblem(w, http.StatusInternalServerError, "shell-context-failed", "Unable to load shell context.", requestID(r))
 				return
 			}
-			if available {
-				features = append(features, feature)
+			for _, feature := range installed {
+				if available[feature] {
+					features = append(features, feature)
+				}
 			}
 		}
 		workspaces = append(workspaces, shellWorkspace{int64(summary.ID), summary.Name, summary.Role, summary.Locale, permissions, features})
 	}
+	featuresElapsed = time.Since(featuresStarted)
 	var currentID *int64
 	if raw := r.URL.Query().Get("workspaceId"); raw != "" {
 		requested, parseErr := strconv.ParseInt(raw, 10, 64)
@@ -946,7 +976,7 @@ func (h *Handler) shellContext(w http.ResponseWriter, r *http.Request) {
 			writeProblem(w, http.StatusForbidden, "workspace-forbidden", "The requested workspace is not available.", requestID(r))
 			return
 		}
-	} else if defaultID, ok, err := h.identity.DefaultWorkspaceID(ctx, session.UserID); err == nil && ok {
+	} else if hasDefault {
 		for _, workspace := range workspaces {
 			if workspace.ID == int64(defaultID) {
 				id := workspace.ID
@@ -958,7 +988,9 @@ func (h *Handler) shellContext(w http.ResponseWriter, r *http.Request) {
 		id := workspaces[0].ID
 		currentID = &id
 	}
+	allowanceStarted := time.Now()
 	canCreateWorkspace, err := h.identity.WorkspaceCreationAvailable(ctx, session.UserID, session.AuthLevel)
+	allowanceElapsed = time.Since(allowanceStarted)
 	if err != nil {
 		writeProblem(w, http.StatusInternalServerError, "shell-context-failed", "Unable to load shell context.", requestID(r))
 		return
@@ -1124,7 +1156,18 @@ func (h *Handler) workspaceHome(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
+	started := time.Now()
+	var sessionElapsed, homeElapsed time.Duration
+	defer func() {
+		h.logSlowRequestPhases(ctx, requestID(r), "workspace-home", []requestPhase{
+			{"session", sessionElapsed},
+			{"home", homeElapsed},
+			{"total", time.Since(started)},
+		})
+	}()
+	sessionStarted := time.Now()
 	session, err := h.identity.AuthenticateSession(ctx, secret)
+	sessionElapsed = time.Since(sessionStarted)
 	if err != nil {
 		writeProblem(w, http.StatusUnauthorized, "session-invalid", "A valid session is required.", requestID(r))
 		return
@@ -1135,31 +1178,20 @@ func (h *Handler) workspaceHome(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	workspaceID := identity.WorkspaceID(parsed)
-	principal, err := h.identity.Authorize(ctx, session.UserID, workspaceID, identity.WorkspaceRead)
+	actor := identity.Principal{UserID: session.UserID, WorkspaceID: workspaceID, AuthMethod: "session"}
+	homeStarted := time.Now()
+	home, err := h.home.WorkspaceHome(ctx, actor, workspaceID)
+	homeElapsed = time.Since(homeStarted)
 	if err != nil {
-		writeProblem(w, http.StatusForbidden, "workspace-forbidden", "The requested workspace is not available.", requestID(r))
+		if errors.Is(err, identity.ErrForbidden) {
+			writeProblem(w, http.StatusForbidden, "workspace-forbidden", "The requested workspace is not available.", requestID(r))
+		} else {
+			writeProblem(w, http.StatusInternalServerError, "workspace-home-failed", "Unable to load workspace home.", requestID(r))
+		}
 		return
 	}
-	home, err := h.home.WorkspaceHome(ctx, principal, workspaceID)
-	if err != nil {
-		writeProblem(w, http.StatusInternalServerError, "workspace-home-failed", "Unable to load workspace home.", requestID(r))
-		return
-	}
-	workspaceName := ""
-	if summaries, listErr := h.identity.ListWorkspaces(ctx, session.UserID); listErr == nil {
-		for _, summary := range summaries {
-			if summary.ID == workspaceID {
-				workspaceName = summary.Name
-			}
-		}
-	}
-	permissions := make([]string, 0, len(principal.Permissions))
-	for permission, allowed := range principal.Permissions {
-		if allowed {
-			permissions = append(permissions, string(permission))
-		}
-	}
-	slices.Sort(permissions)
+	workspaceName := home.WorkspaceName
+	permissions := home.Permissions
 	actions := make([]homeActionJSON, 0, len(home.DueActions))
 	for _, action := range home.DueActions {
 		actions = append(actions, homeActionJSON{action.ClientID.String(), action.ClientName, action.EngagementID.String(), action.EngagementName, action.Text, action.DueDate, action.Overdue})
@@ -1506,6 +1538,10 @@ type signInResult struct {
 // credential failure is the same generic problem, so the response cannot
 // enumerate accounts.
 func (h *Handler) signIn(w http.ResponseWriter, r *http.Request) {
+	const (
+		signInTimeout   = 10 * time.Second
+		signInSlowPhase = 500 * time.Millisecond
+	)
 	var input struct {
 		Email    string `json:"email"`
 		Password string `json:"password"`
@@ -1517,34 +1553,86 @@ func (h *Handler) signIn(w http.ResponseWriter, r *http.Request) {
 		writeProblem(w, http.StatusBadRequest, "invalid-request", "The request body is invalid.", requestID(r))
 		return
 	}
-	ctx := r.Context()
-	audit := identity.AuditContext{RequestID: requestID(r), SourceAddress: r.RemoteAddr}
+	started := time.Now()
+	var credentialElapsed, mfaElapsed, sessionElapsed time.Duration
+	ctx, cancel := context.WithTimeout(r.Context(), signInTimeout)
+	defer cancel()
+	requestID := requestID(r)
+	logSignIn := func(outcome string) {
+		total := time.Since(started)
+		h.logger.InfoContext(ctx, "sign-in phases",
+			"request_id", requestID,
+			"outcome", outcome,
+			"credential_ms", credentialElapsed.Milliseconds(),
+			"mfa_ms", mfaElapsed.Milliseconds(),
+			"session_ms", sessionElapsed.Milliseconds(),
+			"total_ms", total.Milliseconds(),
+		)
+		phases := []struct {
+			name    string
+			elapsed time.Duration
+		}{
+			{"credential", credentialElapsed},
+			{"mfa", mfaElapsed},
+			{"session", sessionElapsed},
+			{"total", total},
+		}
+		for _, phase := range phases {
+			if phase.elapsed >= signInSlowPhase {
+				h.logger.WarnContext(ctx, "slow sign-in phase",
+					"request_id", requestID,
+					"phase", phase.name,
+					"duration_ms", phase.elapsed.Milliseconds(),
+				)
+			}
+		}
+	}
+	audit := identity.AuditContext{RequestID: requestID, SourceAddress: r.RemoteAddr}
+	credentialStarted := time.Now()
 	userID, err := h.identity.AuthenticateLocal(ctx, input.Email, input.Password)
+	credentialElapsed = time.Since(credentialStarted)
 	if err != nil {
-		writeProblem(w, http.StatusUnauthorized, "invalid-credentials", "The email or password is invalid.", requestID(r))
+		if ctx.Err() != nil {
+			logSignIn("sign_in_failed")
+			writeProblem(w, http.StatusInternalServerError, "sign-in-failed", "Unable to sign in. Please try again.", requestID)
+			return
+		}
+		logSignIn("invalid_credentials")
+		writeProblem(w, http.StatusUnauthorized, "invalid-credentials", "The email or password is invalid.", requestID)
 		return
 	}
 	returnTo := safeReturnTo(input.ReturnTo)
-	enrolled, err := h.identity.MFAEnrolled(ctx, userID)
-	if err != nil {
-		writeProblem(w, http.StatusInternalServerError, "sign-in-failed", "Unable to sign in. Please try again.", requestID(r))
+	mfaStarted := time.Now()
+	enrolled, mfaErr := h.identity.MFAEnrolled(ctx, userID)
+	if mfaErr != nil {
+		mfaElapsed = time.Since(mfaStarted)
+		logSignIn("sign_in_failed")
+		writeProblem(w, http.StatusInternalServerError, "sign-in-failed", "Unable to sign in. Please try again.", requestID)
 		return
 	}
 	if enrolled {
-		challenge, err := h.identity.BeginMFALogin(ctx, userID, audit)
-		if err != nil {
-			writeProblem(w, http.StatusInternalServerError, "sign-in-failed", "Unable to sign in. Please try again.", requestID(r))
+		challenge, challengeErr := h.identity.BeginMFALogin(ctx, userID, audit)
+		mfaElapsed = time.Since(mfaStarted)
+		if challengeErr != nil {
+			logSignIn("sign_in_failed")
+			writeProblem(w, http.StatusInternalServerError, "sign-in-failed", "Unable to sign in. Please try again.", requestID)
 			return
 		}
+		logSignIn("mfa_required")
 		expires := challenge.ExpiresAt
 		writeJSON(w, http.StatusOK, signInResult{Outcome: "mfa_required", ChallengeToken: challenge.Token, ChallengeExpiresAt: &expires, ReturnTo: returnTo})
 		return
 	}
+	mfaElapsed = time.Since(mfaStarted)
+	sessionStarted := time.Now()
 	session, err := h.identity.CreateSession(ctx, userID, "local", "", 0, audit)
+	sessionElapsed = time.Since(sessionStarted)
 	if err != nil {
-		writeProblem(w, http.StatusInternalServerError, "sign-in-failed", "Unable to sign in. Please try again.", requestID(r))
+		logSignIn("sign_in_failed")
+		writeProblem(w, http.StatusInternalServerError, "sign-in-failed", "Unable to sign in. Please try again.", requestID)
 		return
 	}
+	logSignIn("signed_in")
 	expires := session.ExpiresAt
 	writeJSON(w, http.StatusOK, signInResult{Outcome: "signed_in", SessionSecret: session.Secret, CSRFSecret: session.CSRFSecret, ExpiresAt: &expires, ReturnTo: returnTo})
 }

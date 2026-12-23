@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"example.com/dynamis-code/apps-template/internal/clients"
-	"example.com/dynamis-code/apps-template/internal/currency"
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/transactions"
 )
@@ -32,11 +31,8 @@ type transactionService interface {
 	Facets(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, filter transactions.ListFilter) (map[string][]transactions.FacetCount, error)
 	EntriesByID(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, ids []transactions.EntryID) (map[transactions.EntryID]transactions.Entry, error)
 	RefundCounts(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, receipts []transactions.EntryID) (map[transactions.EntryID]int, error)
-	Currencies(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID) ([]currency.Currency, error)
-	ListMethods(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID) ([]transactions.Method, error)
-	ListFilterMethods(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID) ([]transactions.Method, error)
-	Categories(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID) ([]transactions.Category, error)
-	Today(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID) (string, error)
+	UserDisplayNames(ctx context.Context, ids []identity.UserID) (map[identity.UserID]string, error)
+	ListSetup(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, request transactions.ListSetupRequest) (transactions.ListSetup, error)
 	Create(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, input transactions.Input) (transactions.Entry, error)
 	Void(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, entryID transactions.EntryID, reason, kind string) (transactions.Entry, error)
 	Update(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, entryID transactions.EntryID, input transactions.UpdateInput) (transactions.Entry, error)
@@ -299,8 +295,23 @@ func (h *Handler) transactionsListContext(w http.ResponseWriter, r *http.Request
 		}
 		return
 	}
-	locale := txnLocale(h, r, session, workspaceID)
 	ctx := r.Context()
+	setup, err := h.transactions.ListSetup(ctx, principal, workspaceID, transactions.ListSetupRequest{
+		Currencies:    principal.Permissions["currencies:read"],
+		Methods:       principal.Permissions["payment_methods:read"],
+		FilterMethods: principal.Permissions["payment_methods:read"] && !createOnly,
+		Categories:    principal.Permissions["expense_categories:read"],
+		UpdatePlan:    !createOnly,
+		VoidPlan:      !createOnly,
+	})
+	if err != nil {
+		h.txnError(w, r, err)
+		return
+	}
+	locale := setup.Locale
+	if locale == "" {
+		locale = txnLocale(h, r, session, workspaceID)
+	}
 	result := transactionsContextJSON{
 		WorkspaceID: int64(workspaceID), Locale: locale,
 		Entries: []transactionEntryJSON{}, Summary: []transactionSummaryJSON{}, Facets: map[string][]facetCountJSON{}, Currencies: []transactionCurrencyJSON{},
@@ -314,56 +325,23 @@ func (h *Handler) transactionsListContext(w http.ResponseWriter, r *http.Request
 		result.Mode = "full"
 		result.CanRead = true
 	}
-	// Support facts, each gated on its own read permission like the legacy page.
-	if principal.Permissions["currencies:read"] {
-		items, err := h.transactions.Currencies(ctx, principal, workspaceID)
-		if err != nil {
-			h.txnError(w, r, err)
-			return
-		}
-		for _, item := range items {
-			result.Currencies = append(result.Currencies, transactionCurrencyJSON{item.Code, item.Decimals, item.Default, transactions.CurrencyAvailable(item)})
-			if item.Default {
-				result.DefaultCurrency = item.Code
-			}
+	// Support facts were loaded in one transaction by ListSetup.
+	for _, item := range setup.Currencies {
+		result.Currencies = append(result.Currencies, transactionCurrencyJSON{item.Code, item.Decimals, item.Default, transactions.CurrencyAvailable(item)})
+		if item.Default {
+			result.DefaultCurrency = item.Code
 		}
 	}
-	if principal.Permissions["payment_methods:read"] {
-		methods, err := h.transactions.ListMethods(ctx, principal, workspaceID)
-		if err != nil {
-			h.txnError(w, r, err)
-			return
-		}
-		for _, m := range methods {
-			result.Methods = append(result.Methods, transactionMethodJSON{m.ID, m.Name, m.Enabled})
-		}
-		if !createOnly {
-			filterMethods, err := h.transactions.ListFilterMethods(ctx, principal, workspaceID)
-			if err != nil {
-				h.txnError(w, r, err)
-				return
-			}
-			for _, m := range filterMethods {
-				result.FilterMethods = append(result.FilterMethods, transactionMethodJSON{m.ID, m.Name, m.Enabled})
-			}
-		}
+	for _, m := range setup.Methods {
+		result.Methods = append(result.Methods, transactionMethodJSON{m.ID, m.Name, m.Enabled})
 	}
-	if principal.Permissions["expense_categories:read"] {
-		cats, err := h.transactions.Categories(ctx, principal, workspaceID)
-		if err != nil {
-			h.txnError(w, r, err)
-			return
-		}
-		for _, c := range cats {
-			result.Categories = append(result.Categories, transactionCategoryJSON{c.ID.String(), c.Name, c.Archived})
-		}
+	for _, m := range setup.FilterMethods {
+		result.FilterMethods = append(result.FilterMethods, transactionMethodJSON{m.ID, m.Name, m.Enabled})
 	}
-	if today, err := h.transactions.Today(ctx, principal, workspaceID); err == nil {
-		result.Today = today
-	} else {
-		h.txnError(w, r, err)
-		return
+	for _, c := range setup.Categories {
+		result.Categories = append(result.Categories, transactionCategoryJSON{c.ID.String(), c.Name, c.Archived})
 	}
+	result.Today = setup.Today
 	q, ok := parseTxnListQuery(w, r)
 	if !ok {
 		return
@@ -502,23 +480,37 @@ func (h *Handler) transactionsListContext(w http.ResponseWriter, r *http.Request
 			}
 		}
 	}
-	resolved := map[identity.UserID]bool{}
-	nameOf := func(entry transactions.Entry) {
+	needNames := map[identity.UserID]bool{}
+	collectNames := func(entry transactions.Entry) {
 		for _, uid := range []identity.UserID{entry.CreatedBy, entry.VoidedBy} {
-			if uid == 0 || resolved[uid] || memberNames[uid] == "" {
-				continue
+			if uid != 0 && memberNames[uid] == "" {
+				needNames[uid] = true
 			}
-			if profile, err := h.identity.GetUserProfile(ctx, uid); err == nil && profile.DisplayName != "" {
-				memberNames[uid] = profile.DisplayName
-			}
-			resolved[uid] = true
 		}
 	}
 	for _, e := range entries {
-		nameOf(e)
+		collectNames(e)
 	}
 	for _, e := range sources {
-		nameOf(e)
+		collectNames(e)
+	}
+	if len(needNames) > 0 {
+		ids := make([]identity.UserID, 0, len(needNames))
+		for id := range needNames {
+			ids = append(ids, id)
+		}
+		for start := 0; start < len(ids); start += 100 {
+			end := min(start+100, len(ids))
+			names, err := h.transactions.UserDisplayNames(ctx, ids[start:end])
+			if err != nil {
+				continue
+			}
+			for id, name := range names {
+				if name != "" {
+					memberNames[id] = name
+				}
+			}
+		}
 	}
 	// Refund counts for receipts.
 	refundCounts := map[transactions.EntryID]int{}
@@ -541,17 +533,8 @@ func (h *Handler) transactionsListContext(w http.ResponseWriter, r *http.Request
 			}
 		}
 	}
-	updatePlan, updateErr := h.identity.PlanResourceAccess(ctx, principal, workspaceID, "transactions:update")
-	if updateErr != nil && !errors.Is(updateErr, identity.ErrForbidden) {
-		h.txnError(w, r, updateErr)
-		return
-	}
-	voidPlan, voidErr := h.identity.PlanResourceAccess(ctx, principal, workspaceID, "transactions:void")
-	if voidErr != nil && !errors.Is(voidErr, identity.ErrForbidden) {
-		h.txnError(w, r, voidErr)
-		return
-	}
-	hasUpdate, hasVoid := updateErr == nil, voidErr == nil
+	updatePlan, voidPlan := setup.UpdatePlan, setup.VoidPlan
+	hasUpdate, hasVoid := setup.HasUpdate, setup.HasVoid
 	for i, e := range entries {
 		result.Entries = append(result.Entries, h.txnEntryJSON(r, principal, workspaceID, e, locale, clientNames, memberNames, refundCounts, updatePlan, voidPlan, hasUpdate, hasVoid, i >= listCount))
 	}

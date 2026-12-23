@@ -2380,3 +2380,31 @@ legacy route templates and its parity test still use it.
   `npm run test:unit` (40 tests), and `git diff --check` passed. The requested
   `npm run typecheck` and `npm run test` scripts are absent. `SANDCASTLE_VERIFY`
   is unset, so wrapped full-suite checks are unavailable.
+
+## Workspace home deferred extras (2026-12-23)
+
+`GET /_internal/ui/v1/workspaces/{workspaceId}/home/extras` returns the deferred
+workspace dashboard extras `{clientCount, engagementCount, fileCount,
+moneyMonth, nextBooking}`. Each section is `null` when its read is denied or
+unavailable, never a fabricated zero. The endpoint uses the same session and
+`workspace:read` gate as workspace home (`400` invalid workspace, `401`
+signed-out or invalid session, `403` non-member or missing read permission).
+`moneyMonth` carries `{netMinor, currency, decimals}` for the current UTC month
+or `null`; `nextBooking` uses the existing `WorkspaceNextBooking` shape or
+`null`. The wire contract is declared in `api/private-ui-openapi.json` and
+generated into `frontend/src/server/private-ui-schema.d.ts` and its starter
+twin; the browser awaits core workspace home first, streams extras
+independently (skeleton then values), keeps extras failures local, and restores
+the hero client count from the deferred result. Evidence:
+[`home_extras.go`](../internal/uiapi/home_extras.go),
+[`home_extras_test.go`](../internal/uiapi/home_extras_test.go),
+[`workspace-home.ts`](../frontend/src/server/workspace-home.ts) and focused home
+route tests.
+
+## Request observability verification limits (2026-12-23)
+
+Slow request phases (at least 500 ms) log `slow request phase` without request
+data. Operator verification of PostgreSQL `pg_stat_statements` is blocked
+because the Railway-managed PostgreSQL verification instance does not currently
+expose the extension; statement-level timing remains unmeasured. See
+[operations](operations.md#health-telemetry-and-limits).

@@ -53,11 +53,29 @@ type FacetCount struct {
 	Count int    `json:"count"`
 }
 
-// List returns engagements in descending ID order by default, including archived stages.
-// Search matches literal substrings in engagement and client names, folding ASCII letters only.
-func (s *Service) List(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, input ListInput) (Page, error) {
+// ListView holds the engagement list page and the per-page facts the private
+// UI needs, read together under one transaction and one set of plans.
+type ListView struct {
+	Page           Page
+	TotalAll       int
+	Stages         []Stage
+	Labels         Labels
+	CanCreate      bool
+	CanReadStages  bool
+	CanManageLabel bool
+	Selectable     bool
+	CanUpdate      map[ID]bool
+}
+
+type listPlans struct {
+	engagements identity.ResourceAccessPlan
+	clients     identity.ResourceAccessPlan
+	readMembers bool
+}
+
+func listOrderFor(input ListInput) (string, error) {
 	if input.Page < 1 || input.Page > clients.MaxListPage || input.Limit < 1 || input.Limit > 100 || input.StageID < 0 || (input.AssigneeID != nil && *input.AssigneeID < 0) || !utf8.ValidString(input.Search) || utf8.RuneCountInString(input.Search) > 200 {
-		return Page{}, ErrInvalidInput
+		return "", ErrInvalidInput
 	}
 	var column string
 	order := "e.id DESC"
@@ -72,7 +90,7 @@ func (s *Service) List(ctx context.Context, actor identity.Principal, workspaceI
 		case "assignee":
 			column = "COALESCE(u.email, '')"
 		default:
-			return Page{}, ErrInvalidInput
+			return "", ErrInvalidInput
 		}
 		switch input.Direction {
 		case "asc":
@@ -80,41 +98,135 @@ func (s *Service) List(ctx context.Context, actor identity.Principal, workspaceI
 		case "desc":
 			order = column + " DESC, e.id DESC"
 		default:
-			return Page{}, ErrInvalidInput
+			return "", ErrInvalidInput
 		}
 	} else if input.Direction != "" {
-		return Page{}, ErrInvalidInput
+		return "", ErrInvalidInput
+	}
+	return order, nil
+}
+
+func (s *Service) listPlansInTx(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspaceID identity.WorkspaceID, input ListInput) (listPlans, error) {
+	plan, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, "engagements:read")
+	if err != nil {
+		return listPlans{}, identity.ErrForbidden
+	}
+	clientPlan, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, "clients:read")
+	if err != nil {
+		return listPlans{}, identity.ErrForbidden
+	}
+	if _, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, "engagement_stages:read"); err != nil {
+		return listPlans{}, identity.ErrForbidden
+	}
+	memberPlan, memberErr := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, "members:read")
+	readMembers := memberErr == nil && memberPlan.Allows(identity.ResourceAttributes{})
+	if !readMembers && (input.Sort == "assignee" || (input.AssigneeID != nil && *input.AssigneeID != actor.UserID)) {
+		return listPlans{}, identity.ErrForbidden
+	}
+	return listPlans{engagements: plan, clients: clientPlan, readMembers: readMembers}, nil
+}
+
+// List returns engagements in descending ID order by default, including archived stages.
+// Search matches literal substrings in engagement and client names, folding ASCII letters only.
+func (s *Service) List(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, input ListInput) (Page, error) {
+	order, err := listOrderFor(input)
+	if err != nil {
+		return Page{}, err
 	}
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable, ReadOnly: true})
 	if err != nil {
 		return Page{}, err
 	}
 	defer tx.Rollback()
-	plan, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, "engagements:read")
+	plans, err := s.listPlansInTx(ctx, tx, actor, workspaceID, input)
 	if err != nil {
-		return Page{}, identity.ErrForbidden
+		return Page{}, err
 	}
-	clientPlan, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, "clients:read")
+	page, _, err := s.queryListPage(ctx, tx, actor, workspaceID, input, order, plans, false)
 	if err != nil {
-		return Page{}, identity.ErrForbidden
+		return Page{}, err
 	}
-	if _, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, "engagement_stages:read"); err != nil {
-		return Page{}, identity.ErrForbidden
+	if err := tx.Commit(); err != nil {
+		return Page{}, err
 	}
-	memberPlan, memberErr := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, "members:read")
-	readMembers := memberErr == nil && memberPlan.Allows(identity.ResourceAttributes{})
-	if !readMembers && (input.Sort == "assignee" || (input.AssigneeID != nil && *input.AssigneeID != actor.UserID)) {
-		return Page{}, identity.ErrForbidden
+	return page, nil
+}
+
+// ListView reads the page, total across filters, stages, optional labels, and
+// per-item update facts in one read transaction. Update permission is planned
+// once for the whole page rather than once per item.
+func (s *Service) ListView(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, input ListInput, includeLabels bool) (ListView, error) {
+	order, err := listOrderFor(input)
+	if err != nil {
+		return ListView{}, err
 	}
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable, ReadOnly: true})
+	if err != nil {
+		return ListView{}, err
+	}
+	defer tx.Rollback()
+	plans, err := s.listPlansInTx(ctx, tx, actor, workspaceID, input)
+	if err != nil {
+		return ListView{}, err
+	}
+	page, totalAll, err := s.queryListPage(ctx, tx, actor, workspaceID, input, order, plans, true)
+	if err != nil {
+		return ListView{}, err
+	}
+	stages, err := s.listStagesInTx(ctx, tx, workspaceID)
+	if err != nil {
+		return ListView{}, err
+	}
+	result := ListView{
+		Page: page, TotalAll: totalAll, Stages: stages,
+		CanReadStages: true,
+	}
+	if includeLabels {
+		if _, planErr := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, identity.WorkspaceRead); planErr == nil {
+			labels, err := s.labelsInTx(ctx, tx, workspaceID)
+			if err != nil {
+				return ListView{}, err
+			}
+			result.Labels = labels
+		}
+	}
+	if plan, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, "engagements:create"); err == nil {
+		result.CanCreate = plan.Allows(identity.ResourceAttributes{})
+	}
+	if _, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, identity.WorkspaceUpdate); err == nil {
+		result.CanManageLabel = true
+	}
+	updatePlan, updateErr := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, "engagements:update")
+	if updateErr == nil {
+		for _, stage := range stages {
+			if !stage.Archived {
+				result.Selectable = true
+				break
+			}
+		}
+		result.CanUpdate, err = s.canUpdateInTx(ctx, tx, workspaceID, updatePlan, plans.clients, page.Engagements)
+		if err != nil {
+			return ListView{}, err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return ListView{}, err
+	}
+	return result, nil
+}
+
+func (s *Service) queryListPage(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspaceID identity.WorkspaceID, input ListInput, order string, plans listPlans, withTotalAll bool) (Page, int, error) {
 	baseWhere := ` FROM engagements e JOIN clients c ON c.workspace_id = e.workspace_id AND c.id = e.client_id JOIN engagement_stages s ON s.workspace_id = e.workspace_id AND s.id = e.stage_id LEFT JOIN users u ON u.id = e.assignee_id WHERE e.workspace_id = ?`
 	baseArgs := []any{workspaceID}
-	predicate, predicateArgs := engagementPredicate(plan, "e")
+	predicate, predicateArgs := engagementPredicate(plans.engagements, "e")
 	baseWhere += ` AND ` + predicate
 	baseArgs = append(baseArgs, predicateArgs...)
-	predicate, predicateArgs = clientPredicate(clientPlan, "c")
+	predicate, predicateArgs = clientPredicate(plans.clients, "c")
 	baseWhere += ` AND ` + predicate
 	baseArgs = append(baseArgs, predicateArgs...)
-	if search := strings.TrimSpace(input.Search); search != "" {
+	accessWhere, accessArgs := baseWhere, baseArgs
+	search := strings.TrimSpace(input.Search)
+	if search != "" {
 		needle := database.ASCIILowerExpr(s.driver, "?")
 		baseWhere += ` AND (` + database.ContainsExpr(s.driver, database.ASCIILowerExpr(s.driver, "e.name"), needle) + ` OR ` + database.ContainsExpr(s.driver, database.ASCIILowerExpr(s.driver, "c.display_name"), needle) + `)`
 		baseArgs = append(baseArgs, search, search)
@@ -141,40 +253,167 @@ func (s *Service) List(ctx context.Context, actor identity.Principal, workspaceI
 	var result Page
 	result.Page = input.Page
 	if err := tx.QueryRowContext(ctx, database.Rebind(s.driver, `SELECT COUNT(*)`+where), args...).Scan(&result.Total); err != nil {
-		return Page{}, err
+		return Page{}, 0, err
 	}
 	query := `SELECT e.id, e.name, e.client_id, c.display_name, e.stage_id, COALESCE(e.assignee_id, 0)` + where + ` ORDER BY ` + order + ` LIMIT ? OFFSET ?`
 	rows, err := tx.QueryContext(ctx, database.Rebind(s.driver, query), append(args, input.Limit, (input.Page-1)*input.Limit)...)
 	if err != nil {
-		return Page{}, err
+		return Page{}, 0, err
 	}
 	defer rows.Close()
 	result.Engagements = make([]ListItem, 0, input.Limit)
 	for rows.Next() {
 		var item ListItem
 		if err := rows.Scan(&item.ID, &item.Name, &item.ClientID, &item.ClientName, &item.StageID, &item.AssigneeID); err != nil {
-			return Page{}, err
+			return Page{}, 0, err
 		}
-		if !readMembers && item.AssigneeID != actor.UserID {
+		if !plans.readMembers && item.AssigneeID != actor.UserID {
 			item.AssigneeID = 0
 		}
 		result.Engagements = append(result.Engagements, item)
 	}
 	if err := rows.Err(); err != nil {
-		return Page{}, err
+		return Page{}, 0, err
 	}
 	if err := rows.Close(); err != nil {
-		return Page{}, err
+		return Page{}, 0, err
 	}
-	facets, err := s.listFacets(ctx, tx, withFilters, readMembers)
+	facets, err := s.listFacets(ctx, tx, withFilters, plans.readMembers)
 	if err != nil {
-		return Page{}, err
+		return Page{}, 0, err
 	}
 	result.Facets = facets
-	if err := tx.Commit(); err != nil {
-		return Page{}, err
+	totalAll := result.Total
+	filtered := search != "" || input.StageID != 0 || input.AssigneeID != nil
+	if withTotalAll && result.Total == 0 && filtered {
+		if err := tx.QueryRowContext(ctx, database.Rebind(s.driver, `SELECT COUNT(*)`+accessWhere), accessArgs...).Scan(&totalAll); err != nil {
+			return Page{}, 0, err
+		}
 	}
-	return result, nil
+	return result, totalAll, nil
+}
+
+// listStagesInTx lists stages after the caller has checked engagement_stages:read.
+func (s *Service) listStagesInTx(ctx context.Context, tx *sql.Tx, workspaceID identity.WorkspaceID) ([]Stage, error) {
+	rows, err := tx.QueryContext(ctx, database.Rebind(s.driver, `SELECT id, name, kind, archived_at IS NOT NULL FROM engagement_stages WHERE workspace_id = ? ORDER BY CASE kind WHEN 'open' THEN 0 WHEN 'won' THEN 1 ELSE 2 END, position`), workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	stages := []Stage{}
+	for rows.Next() {
+		var stage Stage
+		if err := rows.Scan(&stage.ID, &stage.Name, &stage.Kind, &stage.Archived); err != nil {
+			return nil, err
+		}
+		stages = append(stages, stage)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return stages, rows.Close()
+}
+
+func placeholders(n int) string {
+	return strings.TrimSuffix(strings.Repeat("?,", n), ",")
+}
+
+// canUpdateInTx mirrors AuthorizeClientEngagementUpdate for every page item
+// with one engagements query and one clients query after the two read plans
+// were planned once by the caller.
+func (s *Service) canUpdateInTx(ctx context.Context, tx *sql.Tx, workspaceID identity.WorkspaceID, updatePlan, clientPlan identity.ResourceAccessPlan, items []ListItem) (map[ID]bool, error) {
+	allowed := make(map[ID]bool, len(items))
+	if len(items) == 0 {
+		return allowed, nil
+	}
+	ids := make([]ID, 0, len(items))
+	seenID := make(map[ID]bool, len(items))
+	clientIDs := make([]clients.ClientID, 0, len(items))
+	seenClient := make(map[clients.ClientID]bool, len(items))
+	for _, item := range items {
+		if !seenID[item.ID] {
+			seenID[item.ID] = true
+			ids = append(ids, item.ID)
+		}
+		if !seenClient[item.ClientID] {
+			seenClient[item.ClientID] = true
+			clientIDs = append(clientIDs, item.ClientID)
+		}
+	}
+	type engagementAuth struct {
+		assignee identity.UserID
+		clientID clients.ClientID
+	}
+	engagements := make(map[ID]engagementAuth, len(ids))
+	args := make([]any, 0, len(ids)+1)
+	args = append(args, workspaceID)
+	for _, id := range ids {
+		args = append(args, id)
+	}
+	rows, err := tx.QueryContext(ctx, database.Rebind(s.driver, `SELECT id, COALESCE(assignee_id, 0), client_id FROM engagements WHERE workspace_id = ? AND id IN (`+placeholders(len(ids))+`)`), args...)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var id ID
+		var entry engagementAuth
+		if err := rows.Scan(&id, &entry.assignee, &entry.clientID); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		engagements[id] = entry
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return nil, err
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	clientsByID := make(map[clients.ClientID]identity.UserID, len(clientIDs))
+	args = args[:0]
+	args = append(args, workspaceID)
+	for _, id := range clientIDs {
+		args = append(args, id)
+	}
+	rows, err = tx.QueryContext(ctx, database.Rebind(s.driver, `SELECT id, created_by_user_id FROM clients WHERE workspace_id = ? AND id IN (`+placeholders(len(clientIDs))+`)`), args...)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var id clients.ClientID
+		var createdBy sql.NullInt64
+		if err := rows.Scan(&id, &createdBy); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		clientsByID[id] = identity.UserID(createdBy.Int64)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return nil, err
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	for _, item := range items {
+		entry, ok := engagements[item.ID]
+		if !ok || entry.clientID != item.ClientID {
+			continue
+		}
+		createdBy, ok := clientsByID[item.ClientID]
+		if !ok {
+			continue
+		}
+		if !updatePlan.Allows(identity.ResourceAttributes{AssignedTo: entry.assignee}) {
+			continue
+		}
+		if !clientPlan.Allows(identity.ResourceAttributes{CreatedBy: createdBy}) {
+			continue
+		}
+		allowed[item.ID] = true
+	}
+	return allowed, nil
 }
 
 // listFacets counts stage and assignee values over the caller's full filtered
