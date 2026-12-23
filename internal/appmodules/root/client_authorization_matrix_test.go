@@ -239,7 +239,7 @@ var clientAuthorizationMatrix = []clientAuthorizationRow{
 			return []string{"clients", "list", "--workspace", ws.id.String()}
 		},
 		mcp: func(ws matrixWorkspace) matrixRequest {
-			return mcpCall("clients_list_v1", map[string]any{"workspaceId": ws.id.String()})
+			return mcpCall("clients_list", map[string]any{"workspaceId": ws.id.String()})
 		},
 		rest: func(ws matrixWorkspace) matrixRequest {
 			return matrixRequest{method: http.MethodGet, path: restBase(ws) + "/clients"}
@@ -256,7 +256,7 @@ var clientAuthorizationMatrix = []clientAuthorizationRow{
 			return []string{"clients", "show", "--workspace", ws.id.String(), "--client", ws.client.String()}
 		},
 		mcp: func(ws matrixWorkspace) matrixRequest {
-			return mcpCall("clients_get_v1", map[string]any{"workspaceId": ws.id.String(), "clientId": ws.client.String()})
+			return mcpCall("clients_get", map[string]any{"workspaceId": ws.id.String(), "clientId": ws.client.String()})
 		},
 		rest: func(ws matrixWorkspace) matrixRequest {
 			return matrixRequest{method: http.MethodGet, path: restBase(ws) + "/clients/" + ws.client.String()}
@@ -273,7 +273,7 @@ var clientAuthorizationMatrix = []clientAuthorizationRow{
 			return []string{"clients", "create", "--workspace", ws.id.String(), "--display-name", "Matrix"}
 		},
 		mcp: func(ws matrixWorkspace) matrixRequest {
-			return mcpCall("clients_create_v1", map[string]any{"workspaceId": ws.id.String(), "displayName": "Matrix"})
+			return mcpCall("clients_create", map[string]any{"workspaceId": ws.id.String(), "displayName": "Matrix"})
 		},
 		rest: func(ws matrixWorkspace) matrixRequest {
 			return matrixRequest{method: http.MethodPost, path: restBase(ws) + "/clients", body: `{"displayName":"Matrix"}`}
@@ -291,7 +291,7 @@ var clientAuthorizationMatrix = []clientAuthorizationRow{
 				"--version", strconv.FormatInt(ws.version, 10), "--set-display-name", "Edited"}
 		},
 		mcp: func(ws matrixWorkspace) matrixRequest {
-			return mcpCall("clients_update_v1", map[string]any{
+			return mcpCall("clients_update", map[string]any{
 				"workspaceId": ws.id.String(), "clientId": ws.client.String(), "version": ws.version, "displayName": "Edited",
 			})
 		},
@@ -309,7 +309,7 @@ var clientAuthorizationMatrix = []clientAuthorizationRow{
 	{
 		action: "set value", allow: writerRoles,
 		mcp: func(ws matrixWorkspace) matrixRequest {
-			return mcpCall("clients_value_set_v1", map[string]any{
+			return mcpCall("clients_value_set", map[string]any{
 				"workspaceId": ws.id.String(), "clientId": ws.client.String(), "version": ws.version,
 				"fieldId": ws.textField.String(), "value": "Matrix",
 			})
@@ -328,7 +328,7 @@ var clientAuthorizationMatrix = []clientAuthorizationRow{
 	{
 		action: "clear value", allow: writerRoles,
 		mcp: func(ws matrixWorkspace) matrixRequest {
-			return mcpCall("clients_value_clear_v1", map[string]any{
+			return mcpCall("clients_value_clear", map[string]any{
 				"workspaceId": ws.id.String(), "clientId": ws.client.String(), "version": ws.version,
 				"fieldId": ws.textField.String(),
 			})
@@ -350,7 +350,7 @@ var clientAuthorizationMatrix = []clientAuthorizationRow{
 			return []string{"clients", "archive", "--workspace", ws.id.String(), "--client", ws.client.String()}
 		},
 		mcp: func(ws matrixWorkspace) matrixRequest {
-			return mcpCall("clients_archive_v1", map[string]any{"workspaceId": ws.id.String(), "clientId": ws.client.String()})
+			return mcpCall("clients_archive", map[string]any{"workspaceId": ws.id.String(), "clientId": ws.client.String()})
 		},
 		rest: func(ws matrixWorkspace) matrixRequest {
 			return matrixRequest{method: http.MethodPost, path: restBase(ws) + "/clients/" + ws.client.String() + "/archive"}
@@ -367,7 +367,7 @@ var clientAuthorizationMatrix = []clientAuthorizationRow{
 			return []string{"clients", "unarchive", "--workspace", ws.id.String(), "--client", ws.archivedClient.String()}
 		},
 		mcp: func(ws matrixWorkspace) matrixRequest {
-			return mcpCall("clients_unarchive_v1", map[string]any{"workspaceId": ws.id.String(), "clientId": ws.archivedClient.String()})
+			return mcpCall("clients_unarchive", map[string]any{"workspaceId": ws.id.String(), "clientId": ws.archivedClient.String()})
 		},
 		rest: func(ws matrixWorkspace) matrixRequest {
 			return matrixRequest{method: http.MethodPost, path: restBase(ws) + "/clients/" + ws.archivedClient.String() + "/unarchive"}
@@ -381,7 +381,7 @@ var clientAuthorizationMatrix = []clientAuthorizationRow{
 	{
 		action: "delete client", allow: managerRoles,
 		mcp: func(ws matrixWorkspace) matrixRequest {
-			return mcpCall("clients_delete_v1", map[string]any{"workspaceId": ws.id.String(), "clientId": ws.client.String()})
+			return mcpCall("clients_delete", map[string]any{"workspaceId": ws.id.String(), "clientId": ws.client.String()})
 		},
 		rest: func(ws matrixWorkspace) matrixRequest {
 			return matrixRequest{method: http.MethodDelete, path: restBase(ws) + "/clients/" + ws.client.String()}
@@ -395,7 +395,7 @@ var clientAuthorizationMatrix = []clientAuthorizationRow{
 			return []string{"fields", "define", "--workspace", ws.id.String(), "--label", "Tier", "--type", "text"}
 		},
 		mcp: func(ws matrixWorkspace) matrixRequest {
-			return mcpCall("client_fields_define_v1", map[string]any{"workspaceId": ws.id.String(), "label": "Tier", "type": "text"})
+			return mcpCall("client_fields_define", map[string]any{"workspaceId": ws.id.String(), "label": "Tier", "type": "text"})
 		},
 		rest: func(ws matrixWorkspace) matrixRequest {
 			return matrixRequest{method: http.MethodPost, path: restBase(ws) + "/client-fields", body: `{"label":"Tier","type":"text"}`}
@@ -412,7 +412,7 @@ var clientAuthorizationMatrix = []clientAuthorizationRow{
 			return []string{"fields", "archive", "--workspace", ws.id.String(), "--field", ws.archiveField.String()}
 		},
 		mcp: func(ws matrixWorkspace) matrixRequest {
-			return mcpCall("client_fields_archive_v1", map[string]any{"workspaceId": ws.id.String(), "fieldId": ws.archiveField.String()})
+			return mcpCall("client_fields_archive", map[string]any{"workspaceId": ws.id.String(), "fieldId": ws.archiveField.String()})
 		},
 		rest: func(ws matrixWorkspace) matrixRequest {
 			return matrixRequest{method: http.MethodPost, path: restBase(ws) + "/client-fields/" + ws.archiveField.String() + "/archive"}
@@ -426,7 +426,7 @@ var clientAuthorizationMatrix = []clientAuthorizationRow{
 	{
 		action: "restore field", allow: managerRoles,
 		mcp: func(ws matrixWorkspace) matrixRequest {
-			return mcpCall("client_fields_restore_v1", map[string]any{"workspaceId": ws.id.String(), "fieldId": ws.restoreField.String()})
+			return mcpCall("client_fields_restore", map[string]any{"workspaceId": ws.id.String(), "fieldId": ws.restoreField.String()})
 		},
 		rest: func(ws matrixWorkspace) matrixRequest {
 			return matrixRequest{method: http.MethodPost, path: restBase(ws) + "/client-fields/" + ws.restoreField.String() + "/restore"}
@@ -440,7 +440,7 @@ var clientAuthorizationMatrix = []clientAuthorizationRow{
 	{
 		action: "delete field", allow: managerRoles,
 		mcp: func(ws matrixWorkspace) matrixRequest {
-			return mcpCall("client_fields_delete_v1", map[string]any{"workspaceId": ws.id.String(), "fieldId": ws.deleteField.String()})
+			return mcpCall("client_fields_delete", map[string]any{"workspaceId": ws.id.String(), "fieldId": ws.deleteField.String()})
 		},
 		rest: func(ws matrixWorkspace) matrixRequest {
 			return matrixRequest{method: http.MethodDelete, path: restBase(ws) + "/client-fields/" + ws.deleteField.String()}
@@ -454,7 +454,7 @@ var clientAuthorizationMatrix = []clientAuthorizationRow{
 	{
 		action: "add option", allow: managerRoles,
 		mcp: func(ws matrixWorkspace) matrixRequest {
-			return mcpCall("client_field_options_add_v1", map[string]any{
+			return mcpCall("client_field_options_add", map[string]any{
 				"workspaceId": ws.id.String(), "fieldId": ws.choiceField.String(), "label": "Silver",
 			})
 		},
@@ -470,7 +470,7 @@ var clientAuthorizationMatrix = []clientAuthorizationRow{
 	{
 		action: "delete option", allow: managerRoles,
 		mcp: func(ws matrixWorkspace) matrixRequest {
-			return mcpCall("client_field_options_delete_v1", map[string]any{
+			return mcpCall("client_field_options_delete", map[string]any{
 				"workspaceId": ws.id.String(), "fieldId": ws.choiceField.String(), "optionId": ws.option.String(),
 			})
 		},
@@ -486,7 +486,7 @@ var clientAuthorizationMatrix = []clientAuthorizationRow{
 	{
 		action: "list fields", allow: allMatrixRoles,
 		mcp: func(ws matrixWorkspace) matrixRequest {
-			return mcpCall("client_fields_list_v1", map[string]any{"workspaceId": ws.id.String()})
+			return mcpCall("client_fields_list", map[string]any{"workspaceId": ws.id.String()})
 		},
 		rest: func(ws matrixWorkspace) matrixRequest {
 			return matrixRequest{method: http.MethodGet, path: restBase(ws) + "/client-fields"}

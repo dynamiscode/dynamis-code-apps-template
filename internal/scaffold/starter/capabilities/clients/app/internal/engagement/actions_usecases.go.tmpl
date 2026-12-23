@@ -70,7 +70,7 @@ func (s *Service) ActionUseCases() ([]*usecases.Descriptor, error) {
 	}
 	create, err := usecases.Define(
 		engagementActionMeta(
-			"engagements_create_v1", "Create engagement",
+			"engagements_create", "Create engagement",
 			"Create one engagement for an authorized client in an active open stage. When stageId is omitted, the first open stage is used.",
 			"engagement.create", "Delete the created engagement if deletion is available, or rename and move it to reflect the intended state.",
 			"engagements:create", "engagement_stages:read", "clients:read",
@@ -164,7 +164,7 @@ func (s *Service) ActionUseCases() ([]*usecases.Descriptor, error) {
 	}
 	notes, err := usecases.Define(
 		engagementActionMeta(
-			"engagements_notes_set_v1", "Update engagement notes",
+			"engagements_notes_set", "Update engagement notes",
 			"Replace the notes on one authorized engagement, optionally requiring the current notes revision.",
 			"engagement.notes.update", "Replace the notes with the previous text; prior notes are not retained in app history.",
 			"engagements:read", "engagements:update",
@@ -217,13 +217,13 @@ func (s *Service) ActionUseCases() ([]*usecases.Descriptor, error) {
 	bulk, err := usecases.Define(
 		func() usecases.Meta {
 			meta := engagementActionMeta(
-				"engagements_bulk_move_v1", "Move engagements in bulk",
+				"engagements_bulk_move", "Move engagements in bulk",
 				"Move up to 100 authorized engagements to selected open stages. Each item is validated and reported independently.",
 				"engagement.bulk_move", "Move each engagement back to the stage named in the item's recorded previous state.",
 				"engagements:read", "engagements:update", "engagement_stages:read",
 			)
 			meta.Idempotent = false
-			meta.Batch = &usecases.BatchSpec{Action: "engagements_move_v1", MaxItems: 100, Mode: usecases.BatchModePartial, Deduplicate: true}
+			meta.Batch = &usecases.BatchSpec{Action: "engagements_move", MaxItems: 100, Mode: usecases.BatchModePartial, Deduplicate: true}
 			meta.SupportedSurfaces = []usecases.Surface{usecases.SurfaceAPI, usecases.SurfacePrivateUI, usecases.SurfaceMCP}
 			meta.DefaultSurfaces = []usecases.Surface{usecases.SurfaceAPI, usecases.SurfacePrivateUI, usecases.SurfaceMCP}
 			return meta
@@ -300,7 +300,7 @@ func (s *Service) ActionUseCases() ([]*usecases.Descriptor, error) {
 	}
 	stageCreate, err := usecases.Define(
 		engagementActionMeta(
-			"engagement_stages_create_v1", "Create engagement stage",
+			"engagement_stages_create", "Create engagement stage",
 			"Create an engagement stage with a name and kind (open, won, or lost).",
 			"engagement_stage.create", "Archive the newly created stage if it has no engagements; otherwise move engagements first.",
 			"engagement_stages:create",
@@ -354,7 +354,7 @@ func (s *Service) ActionUseCases() ([]*usecases.Descriptor, error) {
 	}
 	stageRename, err := usecases.Define(
 		engagementActionMeta(
-			"engagement_stages_rename_v1", "Rename engagement stage",
+			"engagement_stages_rename", "Rename engagement stage",
 			"Rename one authorized engagement stage.",
 			"engagement_stage.rename", "Rename the stage again; the previous name is not retained in app history.",
 			"engagement_stages:update",
@@ -407,7 +407,7 @@ func (s *Service) ActionUseCases() ([]*usecases.Descriptor, error) {
 	}
 	stageArchive, err := usecases.Define(
 		engagementActionMeta(
-			"engagement_stages_archive_v1", "Archive engagement stage",
+			"engagement_stages_archive", "Archive engagement stage",
 			"Archive one authorized engagement stage that has no active engagements.",
 			"engagement_stage.archive", "Create or restore an equivalent stage; archived stages cannot be reopened from the app.",
 			"engagement_stages:archive",

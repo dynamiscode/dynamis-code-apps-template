@@ -10,7 +10,7 @@ import { launchBrowser, VIEWPORT } from '../../../../../../scripts/browser-utils
 
 const frontend = fileURLToPath(new URL('../../../../../', import.meta.url))
 const component = fileURLToPath(new URL('./ai.tsx', import.meta.url))
-const action = 'client_field_options_delete_v1'
+const action = 'client_field_options_delete'
 
 const serverMocks = `
 const read = () => window.__fixture

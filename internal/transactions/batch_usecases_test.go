@@ -25,15 +25,15 @@ func TestTransactionBatchUseCasesRegister(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, id := range []string{
-		"transactions_method_bulk_create_v1", "transactions_method_bulk_update_v1",
-		"transactions_category_bulk_create_v1", "transactions_category_bulk_rename_v1",
-		"transactions_category_bulk_archive_v1",
+		"transactions_method_bulk_create", "transactions_method_bulk_update",
+		"transactions_category_bulk_create", "transactions_category_bulk_rename",
+		"transactions_category_bulk_archive",
 	} {
 		if _, ok := registry.Get(id); !ok {
 			t.Fatalf("missing batch %q", id)
 		}
 	}
-	for _, id := range []string{"transactions_create_bulk_v1", "transactions_void_bulk_v1"} {
+	for _, id := range []string{"transactions_create_bulk", "transactions_void_bulk"} {
 		if _, ok := registry.Get(id); ok {
 			t.Fatalf("approval-gated action %q must not have a batch", id)
 		}

@@ -66,7 +66,7 @@ func TestActionUseCasesThroughKernel(t *testing.T) {
 			t.Fatal(err)
 		}
 		surface, kind := usecases.SurfaceAssistant, usecases.PrincipalAssistantDelegation
-		if id == "engagements_bulk_move_v1" {
+		if id == "engagements_bulk_move" {
 			surface, kind = usecases.SurfaceAPI, usecases.PrincipalAPIToken
 		}
 		return kernel.Execute(ctx, usecases.Request{
@@ -75,7 +75,7 @@ func TestActionUseCasesThroughKernel(t *testing.T) {
 			Input: raw,
 		})
 	}
-	created, err := execute("engagements_create_v1", map[string]any{
+	created, err := execute("engagements_create", map[string]any{
 		"name": "First engagement", "clientId": client.ID.String(),
 	})
 	if err != nil {
@@ -89,12 +89,12 @@ func TestActionUseCasesThroughKernel(t *testing.T) {
 	if ParseID(createdData.EngagementID) == 0 {
 		t.Fatalf("created engagement id = %q", createdData.EngagementID)
 	}
-	if _, err := execute("engagements_notes_set_v1", map[string]any{
+	if _, err := execute("engagements_notes_set", map[string]any{
 		"engagementId": createdData.EngagementID, "notes": "Updated notes",
 	}); err != nil {
 		t.Fatal(err)
 	}
-	moved, err := execute("engagements_bulk_move_v1", map[string]any{
+	moved, err := execute("engagements_bulk_move", map[string]any{
 		"items": []map[string]any{{
 			"engagementId": createdData.EngagementID, "stageId": second.ID.String(),
 		}},
@@ -117,7 +117,7 @@ func TestActionUseCasesThroughKernel(t *testing.T) {
 	if value.StageID != second.ID || value.Notes != "Updated notes" {
 		t.Fatalf("engagement = %#v", value)
 	}
-	if _, err := execute("engagement_stages_rename_v1", map[string]any{
+	if _, err := execute("engagement_stages_rename", map[string]any{
 		"stageId": first.ID.String(), "name": "Renamed",
 	}); err != nil {
 		t.Fatal(err)

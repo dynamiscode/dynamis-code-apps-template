@@ -40,7 +40,7 @@ func (s *Service) contractReadUseCases() ([]*usecases.Descriptor, error) {
 	desc := make([]*usecases.Descriptor, 0, 4)
 
 	recovery, err := usecases.Define(contractRouteMeta(
-		"engagements_due_recovery_get_v1", "Read due-action recovery",
+		"engagements_due_recovery_get", "Read due-action recovery",
 		"Read the active next action and version for one authorized engagement before completing, rescheduling, or reopening it.",
 		"", "", usecases.RiskRead, privateUI, "engagements:read",
 	), func(ctx context.Context, ex usecases.Execution, input engagementGetInput) (usecases.Reply[engagementDueRecoveryResult], error) {
@@ -70,7 +70,7 @@ func (s *Service) contractReadUseCases() ([]*usecases.Descriptor, error) {
 	desc = append(desc, recovery)
 
 	stageCount, err := usecases.Define(contractRouteMeta(
-		"engagement_stages_count_get_v1", "Count stage engagements",
+		"engagement_stages_count_get", "Count stage engagements",
 		"Return the number of engagements currently in an active stage for kind-change confirmation.",
 		"", "", usecases.RiskRead, api, "engagement_stages:read",
 	), func(ctx context.Context, ex usecases.Execution, input engagementStageCountInput) (usecases.Reply[engagementStageCountResult], error) {
@@ -92,7 +92,7 @@ func (s *Service) contractReadUseCases() ([]*usecases.Descriptor, error) {
 	desc = append(desc, stageCount)
 
 	labelGet, err := usecases.Define(contractRouteMeta(
-		"engagement_label_get_v1", "Read engagement label",
+		"engagement_label_get", "Read engagement label",
 		"Read the workspace work-item label.",
 		"", "", usecases.RiskRead, api, identity.WorkspaceRead,
 	), func(ctx context.Context, ex usecases.Execution, _ struct{}) (usecases.Reply[engagementLabelResult], error) {
@@ -108,7 +108,7 @@ func (s *Service) contractReadUseCases() ([]*usecases.Descriptor, error) {
 	desc = append(desc, labelGet)
 
 	board, err := usecases.Define(contractRouteMeta(
-		"engagement_board_get_v1", "Read engagement board",
+		"engagement_board_get", "Read engagement board",
 		"Read the workspace engagement board columns and move targets for one stage kind.",
 		"", "", usecases.RiskRead, privateUI, "engagements:read",
 	), func(ctx context.Context, ex usecases.Execution, input engagementBoardInput) (usecases.Reply[engagementBoardUIView], error) {
@@ -135,7 +135,7 @@ func (s *Service) contractActionUseCases() ([]*usecases.Descriptor, error) {
 	desc := make([]*usecases.Descriptor, 0, 9)
 
 	nextAction, err := usecases.Define(contractRouteMeta(
-		"engagements_set_next_action_v1", "Set engagement next action",
+		"engagements_set_next_action", "Set engagement next action",
 		"Replace or clear the next action on one authorized engagement.",
 		"engagement.next_action.update", "Set the previous action text, due date, and owner again.", usecases.RiskWrite, apiAndUI, "engagements:update",
 	), func(ctx context.Context, ex usecases.Execution, input engagementNextActionUseCaseInput) (usecases.Reply[any], error) {
@@ -188,7 +188,7 @@ func (s *Service) contractActionUseCases() ([]*usecases.Descriptor, error) {
 	desc = append(desc, nextAction)
 
 	quote, err := usecases.Define(contractRouteMeta(
-		"engagements_set_quote_v1", "Set engagement quote",
+		"engagements_set_quote", "Set engagement quote",
 		"Replace the quote status, amount, and sent date on one authorized engagement.",
 		"engagement.quote.update", "Set the previous quote status, amount, and date again.", usecases.RiskWrite, apiAndUI, "engagements:update",
 	), func(ctx context.Context, ex usecases.Execution, input engagementQuoteUseCaseInput) (usecases.Reply[any], error) {
@@ -225,7 +225,7 @@ func (s *Service) contractActionUseCases() ([]*usecases.Descriptor, error) {
 	desc = append(desc, quote)
 
 	agreement, err := usecases.Define(contractRouteMeta(
-		"engagements_set_agreement_v1", "Set engagement agreement",
+		"engagements_set_agreement", "Set engagement agreement",
 		"Record or clear the agreement flag and linked file on one authorized engagement.",
 		"engagement.agreement.update", "Set the previous agreement flag and file again.", usecases.RiskWrite, apiAndUI, "engagements:update",
 	), func(ctx context.Context, ex usecases.Execution, input engagementAgreementUseCaseInput) (usecases.Reply[any], error) {
@@ -262,7 +262,7 @@ func (s *Service) contractActionUseCases() ([]*usecases.Descriptor, error) {
 	desc = append(desc, agreement)
 
 	dueAction, err := usecases.Define(contractRouteMeta(
-		"engagements_due_action_v1", "Apply due action",
+		"engagements_due_action", "Apply due action",
 		"Complete, reschedule, or reopen the active next action on one authorized engagement.",
 		"engagement.next_action.update", "Complete, reschedule, or reopen the action again using its new version.", usecases.RiskWrite, privateUI, "engagements:update",
 	), func(ctx context.Context, ex usecases.Execution, input engagementDueActionInput) (usecases.Reply[engagementDueActionSavedResult], error) {
@@ -311,7 +311,7 @@ func (s *Service) contractActionUseCases() ([]*usecases.Descriptor, error) {
 	desc = append(desc, dueAction)
 
 	stageBatch, err := usecases.Define(contractRouteMeta(
-		"engagement_stages_batch_create_v1", "Create engagement stage configuration",
+		"engagement_stages_batch_create", "Create engagement stage configuration",
 		"Create the initial active engagement stage list atomically.",
 		"engagement_stage.create", "Archive the created stages if they have no engagements.", usecases.RiskWrite, privateUI, "engagement_stages:create",
 	), func(ctx context.Context, ex usecases.Execution, input engagementStageBatchCreateInput) (usecases.Reply[engagementStageBatchResult], error) {
@@ -338,7 +338,7 @@ func (s *Service) contractActionUseCases() ([]*usecases.Descriptor, error) {
 	desc = append(desc, stageBatch)
 
 	stageReorder, err := usecases.Define(contractRouteMeta(
-		"engagement_stages_reorder_v1", "Reorder engagement stages",
+		"engagement_stages_reorder", "Reorder engagement stages",
 		"Move one active engagement stage using the complete ordered snapshot; kind changes require confirmation and the current engagement count.",
 		"engagement_stage.reorder", "Move the stage back to its previous position and kind.", usecases.RiskWrite, apiAndUI, "engagement_stages:update",
 	), func(ctx context.Context, ex usecases.Execution, input engagementStageReorderInput) (usecases.Reply[any], error) {
@@ -430,7 +430,7 @@ func (s *Service) contractActionUseCases() ([]*usecases.Descriptor, error) {
 	desc = append(desc, stageReorder)
 
 	stageLabel, err := usecases.Define(contractRouteMeta(
-		"engagement_stages_label_set_v1", "Set work-item label",
+		"engagement_stages_label_set", "Set work-item label",
 		"Set or reset the workspace work-item singular label.",
 		"engagement_label.update", "Set the previous label again.", usecases.RiskWrite, privateUI, identity.WorkspaceUpdate,
 	), func(ctx context.Context, ex usecases.Execution, input engagementStageLabelSetInput) (usecases.Reply[engagementStageLabelResult], error) {
@@ -450,7 +450,7 @@ func (s *Service) contractActionUseCases() ([]*usecases.Descriptor, error) {
 	desc = append(desc, stageLabel)
 
 	labelSet, err := usecases.Define(contractRouteMeta(
-		"engagement_label_set_v1", "Set engagement label",
+		"engagement_label_set", "Set engagement label",
 		"Set or reset the workspace work-item label.",
 		"engagement_label.update", "Set the previous label again.", usecases.RiskWrite, api, identity.WorkspaceUpdate,
 	), func(ctx context.Context, ex usecases.Execution, input engagementLabelSetInput) (usecases.Reply[any], error) {
@@ -468,7 +468,7 @@ func (s *Service) contractActionUseCases() ([]*usecases.Descriptor, error) {
 	desc = append(desc, labelSet)
 
 	boardMove, err := usecases.Define(contractRouteMeta(
-		"engagement_board_move_v1", "Move engagement board item",
+		"engagement_board_move", "Move engagement board item",
 		"Move one authorized engagement to another active stage from the board.",
 		"engagement.move", "Move the engagement back to its previous stage; stage history records both moves.", usecases.RiskWrite, privateUI,
 		"engagements:read", "engagements:update", "engagement_stages:read",

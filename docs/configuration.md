@@ -346,11 +346,13 @@ for the complete runbook and status meanings.
 ## Use-case exposure
 
 Registered API-service use cases declare their supported and default surfaces
-(`api`, `private_ui`, `mcp`, `assistant`), required permissions, principal
-kinds, risk classification, batch semantics, and request/response schemas.
-Deployment config may narrow those defaults or enable a declared non-default
-surface, but it never grants permissions or replaces handlers. Unknown use-case
-IDs, unknown surfaces, or an allow entry for an unsupported surface stop startup.
+(`api`, `private_ui`, `mcp`, `assistant`), stable ID and explicit `Version`
+(`vN`), required permissions, principal kinds, risk classification, batch
+semantics, and request/response schemas. Deployment config may narrow those
+defaults or enable a declared non-default surface, but it never grants
+permissions or replaces handlers. Config keys use the stable ID and apply to
+every registered version. Unknown use-case IDs, unknown surfaces, or an allow
+entry for an unsupported surface stop startup.
 
 Set at most one of `USECASE_EXPOSURE_FILE` (path to a JSON file) or
 `USECASE_EXPOSURE_JSON` (inline JSON). Changes require restart. Roles, token
@@ -361,11 +363,11 @@ Example (inline JSON; unknown fields are rejected):
 
 ```json
 {
-  "disabledUseCases": ["clients_delete_v1"],
+  "disabledUseCases": ["clients_delete"],
   "disabledSurfaces": ["assistant"],
   "useCases": {
-    "engagements_move_v1": { "deny": ["mcp"] },
-    "files_list_v1": { "allow": ["mcp"] }
+    "engagements_move": { "deny": ["mcp"] },
+    "files_list": { "allow": ["mcp"] }
   }
 }
 ```

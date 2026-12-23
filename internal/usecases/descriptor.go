@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"strings"
 	"sync"
 
 	"example.com/dynamis-code/apps-template/internal/identity"
@@ -133,7 +134,7 @@ type BatchReply[T any] struct {
 // role permission catalogs, generated schemas, and surface adapters.
 type Meta struct {
 	ID                 string                `json:"id"`
-	Version            string                `json:"version,omitempty"`
+	Version            string                `json:"version"`
 	Title              string                `json:"title"`
 	Description        string                `json:"description"`
 	Permissions        []identity.Permission `json:"permissions"`
@@ -191,11 +192,25 @@ func (d *Descriptor) Supports(surface Surface) bool {
 func (d *Descriptor) DefaultsTo(surface Surface) bool {
 	return containsSurface(normalizedSurfaces(firstNonEmptySurfaces(d.DefaultSurfaces, d.SupportedSurfaces), AllSurfaces()), surface)
 }
-func (d *Descriptor) EffectiveVersion() string {
-	if d.Version == "" {
-		return "v1"
+func (d *Descriptor) EffectiveVersion() string { return d.Version }
+
+// VersionedPath applies the use-case version to a surface route path. Existing
+// route literals use v1; a descriptor with another version mounts under that
+// version prefix while leaving unrelated paths unchanged.
+func VersionedPath(version, path string) string {
+	if version == "" {
+		return path
 	}
-	return d.Version
+	for _, prefix := range []string{"/api/v1", "/_internal/ui/v1"} {
+		base := strings.TrimSuffix(prefix, "v1")
+		if path == prefix {
+			return base + version
+		}
+		if strings.HasPrefix(path, prefix+"/") {
+			return base + version + path[len(prefix):]
+		}
+	}
+	return path
 }
 func (d *Descriptor) Writable() bool { return d.Risk == RiskWrite }
 func (d *Descriptor) EffectiveClassification() ActionClassification {
@@ -214,6 +229,7 @@ func WithRoute(binding RouteBinding) Option {
 			binding.DecodeRequest = DefaultJSONRoute
 		}
 		binding.Method = normalizeMethod(binding.Method)
+		binding.Path = VersionedPath(d.Version, binding.Path)
 		d.routes = append(d.routes, binding)
 	}
 }

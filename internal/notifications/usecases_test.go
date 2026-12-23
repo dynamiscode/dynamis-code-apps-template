@@ -151,7 +151,7 @@ func TestNotificationUseCasesThroughKernel(t *testing.T) {
 	}
 	listInput, _ := json.Marshal(map[string]any{"filter": "unread", "page": 1, "pageSize": 10})
 	list, err := kernel.Execute(ctx, usecases.Request{
-		UseCase: "notifications_list_v1", Surface: usecases.SurfacePrivateUI,
+		UseCase: "notifications_list", Surface: usecases.SurfacePrivateUI,
 		PrincipalKind: usecases.PrincipalUser, Actor: actor, WorkspaceID: bootstrap.WorkspaceID, Input: listInput,
 	})
 	if err != nil {
@@ -163,7 +163,7 @@ func TestNotificationUseCasesThroughKernel(t *testing.T) {
 	}
 	markInput, _ := json.Marshal(map[string]any{"notificationId": created.ID.String()})
 	marked, err := kernel.Execute(ctx, usecases.Request{
-		UseCase: "notification_mark_read_v1", Surface: usecases.SurfacePrivateUI,
+		UseCase: "notification_mark_read", Surface: usecases.SurfacePrivateUI,
 		PrincipalKind: usecases.PrincipalUser, Actor: actor, WorkspaceID: bootstrap.WorkspaceID, Input: markInput,
 	})
 	if err != nil {
@@ -173,14 +173,14 @@ func TestNotificationUseCasesThroughKernel(t *testing.T) {
 		t.Fatalf("mark read reference = %+v", marked.Reference)
 	}
 	if _, err := kernel.Execute(ctx, usecases.Request{
-		UseCase: "notification_mark_read_v1", Surface: usecases.SurfacePrivateUI,
+		UseCase: "notification_mark_read", Surface: usecases.SurfacePrivateUI,
 		PrincipalKind: usecases.PrincipalUser, Actor: actor, WorkspaceID: bootstrap.WorkspaceID, Input: markInput,
 	}); err != nil {
 		t.Fatalf("repeat mark read is not idempotent: %v", err)
 	}
 	readInput, _ := json.Marshal(map[string]any{"filter": "read"})
 	readList, err := kernel.Execute(ctx, usecases.Request{
-		UseCase: "notifications_list_v1", Surface: usecases.SurfacePrivateUI,
+		UseCase: "notifications_list", Surface: usecases.SurfacePrivateUI,
 		PrincipalKind: usecases.PrincipalUser, Actor: actor, WorkspaceID: bootstrap.WorkspaceID, Input: readInput,
 	})
 	if err != nil {

@@ -66,12 +66,12 @@ func TestWorkflowUsageBackendReservesEachModelRoundAndSettlesUsage(t *testing.T)
 	inner := &toolTestBackend{
 		context:      ConversationContext{Model: "gpt-approved", Mode: "require_approval", Tools: toolTestTools(), Messages: []provider.Message{{Role: "user", Content: "List"}}},
 		config:       ProviderConfig{Provider: "openai", Model: "gpt-approved", APIKey: "key", MaxOutputTokens: 128},
-		executeState: ToolCallState{CallID: "call-1", ToolName: "clients_list_v1", Status: "completed", Summary: "ok", Output: []byte(`{"clients":[]}`)},
+		executeState: ToolCallState{CallID: "call-1", ToolName: "clients_list", Status: "completed", Summary: "ok", Output: []byte(`{"clients":[]}`)},
 	}
 	backend := &toolUsageBackend{toolTestBackend: inner}
 	backend.reserveConfig = ProviderConfig{Provider: "openai", Model: "gpt-approved", APIKey: "key", MaxOutputTokens: 128}
 	fake := provider.NewFake(
-		provider.ScriptedResponse{ToolCalls: []provider.ToolCall{{CallID: "call-1", Name: "clients_list_v1", Arguments: `{"query":"acme"}`}}, Usage: provider.Usage{InputTokens: 10, OutputTokens: 5}},
+		provider.ScriptedResponse{ToolCalls: []provider.ToolCall{{CallID: "call-1", Name: "clients_list", Arguments: `{"query":"acme"}`}}, Usage: provider.Usage{InputTokens: 10, OutputTokens: 5}},
 		provider.ScriptedResponse{Deltas: []string{"Done"}, Usage: provider.Usage{InputTokens: 20, OutputTokens: 7}},
 	)
 	store := NewDelegationStore()
@@ -188,11 +188,11 @@ func TestWorkflowNextRoundReservationFailureFailsHonestly(t *testing.T) {
 	inner := &toolTestBackend{
 		context:      ConversationContext{Model: "gpt-approved", Mode: "require_approval", Tools: toolTestTools(), Messages: []provider.Message{{Role: "user", Content: "List"}}},
 		config:       ProviderConfig{Provider: "openai", Model: "gpt-approved", APIKey: "key", MaxOutputTokens: 128},
-		executeState: ToolCallState{CallID: "call-1", ToolName: "clients_list_v1", Status: "completed", Summary: "ok", Output: []byte(`{"clients":[]}`)},
+		executeState: ToolCallState{CallID: "call-1", ToolName: "clients_list", Status: "completed", Summary: "ok", Output: []byte(`{"clients":[]}`)},
 	}
 	backend := &toolUsageBackend{toolTestBackend: inner}
 	backend.reserveErr = &RemoteError{StatusCode: 409, Code: "assistant-budget-user-exceeded"}
-	fake := provider.NewFake(provider.ScriptedResponse{ToolCalls: []provider.ToolCall{{CallID: "call-1", Name: "clients_list_v1", Arguments: `{"query":"acme"}`}}})
+	fake := provider.NewFake(provider.ScriptedResponse{ToolCalls: []provider.ToolCall{{CallID: "call-1", Name: "clients_list", Arguments: `{"query":"acme"}`}}})
 	store := NewDelegationStore()
 	store.Set(44, "delegation")
 	result, err := runWorkflowTest(t, &Activities{Backend: backend, Provider: fake, Delegations: store}, RunWorkflowInput{WorkspaceID: 1, ConversationID: 2, RunID: 44, StartIntentID: "i"})

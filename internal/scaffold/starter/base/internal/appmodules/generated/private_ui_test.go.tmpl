@@ -440,7 +440,7 @@ func TestPrivateUIComposition(t *testing.T) {
 {{end}}}
 
 {{if .Clients}}func TestPrivateUIDisabledClientDetailExposure(t *testing.T) {
-	t.Setenv("USECASE_EXPOSURE_JSON", `{"disabledUseCases":["clients_get_v1"]}`)
+	t.Setenv("USECASE_EXPOSURE_JSON", `{"disabledUseCases":["clients_get"]}`)
 	dir := t.TempDir()
 	environment := map[string]string{
 		"SQLITE_PATH": filepath.Join(dir, "app.db"),
@@ -478,7 +478,7 @@ func TestPrivateUIComposition(t *testing.T) {
 {{end}}
 
 {{if .Catalog}}func TestPrivateUIDisabledCatalogArchiveAndRestore(t *testing.T) {
-	for _, disabled := range []string{"catalog_archive_v1", "catalog_unarchive_v1"} {
+	for _, disabled := range []string{"catalog_archive", "catalog_unarchive"} {
 		t.Run(disabled, func(t *testing.T) {
 			t.Setenv("USECASE_EXPOSURE_JSON", fmt.Sprintf(`{"disabledUseCases":[%q]}`, disabled))
 			dir := t.TempDir()
@@ -503,7 +503,7 @@ func TestPrivateUIComposition(t *testing.T) {
 {{end}}			app, err := bootstrap.New(context.Background(), cfg, Plan({{if .Agent}}agentConfig{{end}}{{if .Files}}{{if .Agent}}, {{end}}filesConfig{{end}}{{if .Clients}}{{if or .Agent .Files}}, {{end}}clientsConfig{{end}}{{if .AI}}{{if or .Agent .Files .Clients}}, {{end}}aiConfig{{end}}))
 			if err != nil { t.Fatal(err) }
 			t.Cleanup(func() { if err := app.Close(context.Background()); err != nil { t.Error(err) } })
-			for _, action := range []struct { suffix, id string }{ {"/archive", "catalog_archive_v1"}, {"/unarchive", "catalog_unarchive_v1"} } {
+			for _, action := range []struct { suffix, id string }{ {"/archive", "catalog_archive"}, {"/unarchive", "catalog_unarchive"} } {
 				req := httptest.NewRequest(http.MethodPost, "http://localhost:8080/_internal/ui/v1/workspaces/1/catalog/abcd"+action.suffix, bytes.NewBufferString(`{"archived":true}`))
 				req.Header.Set("Authorization", "Bearer test-service-credential")
 				req.Header.Set("Origin", "http://localhost:8080")

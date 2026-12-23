@@ -17,9 +17,9 @@ func TestWorkspaceLifecycleMCPScope(t *testing.T) {
 		t.Fatal(err)
 	}
 	session := connectClient(t, state.handler, readOnly.Secret, true)
-	for _, name := range []string{"workspace_deletion_schedule_v1", "workspace_deletion_cancel_v1", "workspace_delete_v1", "workspace_restore_v1"} {
+	for _, name := range []string{"workspace_deletion_schedule", "workspace_deletion_cancel", "workspace_delete", "workspace_restore"} {
 		args := map[string]any{"workspaceId": state.workspaceID}
-		if name == "workspace_deletion_schedule_v1" {
+		if name == "workspace_deletion_schedule" {
 			args["at"] = "2030-01-02T03:04:05Z"
 		}
 		result, err := session.CallTool(context.Background(), &mcp.CallToolParams{Name: name, Arguments: args})

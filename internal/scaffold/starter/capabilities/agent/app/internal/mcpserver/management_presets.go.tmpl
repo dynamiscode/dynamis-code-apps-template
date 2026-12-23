@@ -43,8 +43,8 @@ func managementPresetToolOutput(p identity.ManagementPreset) managementPresetOut
 	return managementPresetOutput{ID: id.EncodeKey(id.TypeManagementPreset, p.ID), Name: p.Name, Description: p.Description, Controls: p.Controls}
 }
 
-// registerManagementPresetTools is intentionally empty: management_presets_save_v1
-// and management_presets_delete_v1 are owned by registry descriptors in
+// registerManagementPresetTools is intentionally empty: management_presets_save
+// and management_presets_delete are owned by registry descriptors in
 // managementinput and reach MCP only through a registry adapter.
 func registerManagementPresetTools(h *handler, server *mcp.Server) {
 }

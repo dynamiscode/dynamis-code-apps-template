@@ -173,7 +173,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 	}
 
 	listPrivacy, err := usecases.Define(
-		workspaceAIProviderPrivacyReadMeta("workspace_ai_provider_privacy_list_v1", "Read provider privacy reviews",
+		workspaceAIProviderPrivacyReadMeta("workspace_ai_provider_privacy_list", "Read provider privacy reviews",
 			"Read owner-reviewed provider privacy status and non-secret evidence references."),
 		func(ctx context.Context, ex usecases.Execution, _ struct{}) (usecases.Reply[providerPrivacyReviews], error) {
 			reviews, err := s.ListProviderPrivacy(ctx, ex.Actor, ex.WorkspaceID)
@@ -191,7 +191,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 		return nil, err
 	}
 	savePrivacy, err := usecases.Define(
-		workspaceAIWriteMeta("workspace_ai_provider_privacy_save_v1", "Review provider privacy",
+		workspaceAIWriteMeta("workspace_ai_provider_privacy_save", "Review provider privacy",
 			"Record an owner review of account-specific provider privacy controls and non-secret evidence.",
 			identity.WorkspaceUpdate, usecases.HighRiskAction(usecases.ActionCategoryCredentials)),
 		func(ctx context.Context, ex usecases.Execution, input ProviderPrivacyInput) (usecases.Reply[providerPrivacyReviews], error) {
@@ -214,7 +214,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 	}
 
 	getSettings, err := usecases.Define(
-		workspaceAIReadMeta("workspace_ai_settings_get_v1", "Read workspace AI settings",
+		workspaceAIReadMeta("workspace_ai_settings_get", "Read workspace AI settings",
 			"Read the owner-only workspace AI configuration summary with credentials masked.", identity.WorkspaceRead),
 		func(ctx context.Context, ex usecases.Execution, _ struct{}) (usecases.Reply[Settings], error) {
 			settings, err := s.Get(ctx, ex.Actor, ex.WorkspaceID)
@@ -230,7 +230,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 	}
 
 	updateSettings, err := usecases.Define(
-		workspaceAIWriteMeta("workspace_ai_settings_update_v1", "Update workspace AI settings",
+		workspaceAIWriteMeta("workspace_ai_settings_update", "Update workspace AI settings",
 			"Update owner-only workspace AI provider, model, budget, access grants, and write-only API credential settings.",
 			identity.WorkspaceUpdate, usecases.HighRiskAction(usecases.ActionCategoryCredentials)),
 		func(ctx context.Context, ex usecases.Execution, input updateSettingsUseCaseInput) (usecases.Reply[Settings], error) {
@@ -275,7 +275,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 	}
 
 	enable, err := usecases.Define(
-		workspaceAIWriteMeta("workspace_ai_enable_v1", "Enable workspace AI",
+		workspaceAIWriteMeta("workspace_ai_enable", "Enable workspace AI",
 			"Enable workspace AI at the current configuration revision.", identity.WorkspaceUpdate, usecases.OrdinaryAction()),
 		func(ctx context.Context, ex usecases.Execution, input preferenceUseCaseInput) (usecases.Reply[Settings], error) {
 			settings, err := s.Enable(ctx, ex.Actor, ex.WorkspaceID, input.Revision, identity.AuditContext{RequestID: ex.RequestID})
@@ -291,7 +291,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 	}
 
 	disable, err := usecases.Define(
-		workspaceAIWriteMeta("workspace_ai_disable_v1", "Disable workspace AI",
+		workspaceAIWriteMeta("workspace_ai_disable", "Disable workspace AI",
 			"Disable workspace AI at the current configuration revision; requires explicit confirmation.", identity.WorkspaceUpdate, usecases.OrdinaryAction()),
 		func(ctx context.Context, ex usecases.Execution, input preferenceUseCaseInput) (usecases.Reply[Settings], error) {
 			settings, err := s.Disable(ctx, ex.Actor, ex.WorkspaceID, input.Revision, input.Confirmed, identity.AuditContext{RequestID: ex.RequestID})
@@ -307,7 +307,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 	}
 
 	skillsGet, err := usecases.Define(
-		workspaceAIReadMeta("workspace_ai_skills_get_v1", "Read workspace AI skills",
+		workspaceAIReadMeta("workspace_ai_skills_get", "Read workspace AI skills",
 			"Read the platform-maintained AI skill catalog and owner enablement choices.", identity.WorkspaceRead),
 		func(ctx context.Context, ex usecases.Execution, _ struct{}) (usecases.Reply[SkillsView], error) {
 			view, err := s.Skills(ctx, ex.Actor, ex.WorkspaceID)
@@ -323,7 +323,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 	}
 
 	skillsUpdate, err := usecases.Define(
-		workspaceAIWriteMeta("workspace_ai_skills_update_v1", "Update workspace AI skills",
+		workspaceAIWriteMeta("workspace_ai_skills_update", "Update workspace AI skills",
 			"Save explicit owner enablement choices for platform-maintained AI skills.", identity.WorkspaceUpdate,
 			usecases.HighRiskAction(usecases.ActionCategoryAccessPolicy)),
 		func(ctx context.Context, ex usecases.Execution, input updateSkillsUseCaseInput) (usecases.Reply[SkillsView], error) {
@@ -344,7 +344,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 	}
 
 	exceptionsGet, err := usecases.Define(
-		workspaceAIReadMeta("workspace_ai_exceptions_get_v1", "Read workspace AI exceptions",
+		workspaceAIReadMeta("workspace_ai_exceptions_get", "Read workspace AI exceptions",
 			"Read the owner-only approval exception catalog, enablements, and member grants.", identity.WorkspaceRead),
 		func(ctx context.Context, ex usecases.Execution, _ struct{}) (usecases.Reply[ExceptionsView], error) {
 			view, err := s.Exceptions(ctx, ex.Actor, ex.WorkspaceID)
@@ -360,7 +360,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 	}
 
 	exceptionsUpdate, err := usecases.Define(
-		workspaceAIWriteMeta("workspace_ai_exceptions_update_v1", "Update workspace AI exceptions",
+		workspaceAIWriteMeta("workspace_ai_exceptions_update", "Update workspace AI exceptions",
 			"Save owner-confirmed approval exception enablements and named member grants.", identity.WorkspaceUpdate,
 			usecases.HighRiskAction(usecases.ActionCategorySecurityControls)),
 		func(ctx context.Context, ex usecases.Execution, input saveExceptionsUseCaseInput) (usecases.Reply[ExceptionsView], error) {
@@ -384,7 +384,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 	}
 
 	modelsList, err := usecases.Define(
-		workspaceAIReadMeta("workspace_ai_models_list_v1", "List workspace AI models",
+		workspaceAIReadMeta("workspace_ai_models_list", "List workspace AI models",
 			"List the workspace-model allowlist and defaults for an AI configurer.", identity.AIConfigure),
 		func(ctx context.Context, ex usecases.Execution, _ struct{}) (usecases.Reply[workspaceModelsUseCaseResult], error) {
 			result, err := s.workspaceModelsResult(ctx, ex.Actor, ex.WorkspaceID)
@@ -400,7 +400,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 	}
 
 	modelDefault, err := usecases.Define(
-		workspaceAIWriteMeta("workspace_ai_model_default_set_v1", "Set default workspace AI model",
+		workspaceAIWriteMeta("workspace_ai_model_default_set", "Set default workspace AI model",
 			"Make an enabled workspace model the default.", identity.AIConfigure, usecases.OrdinaryAction()),
 		func(ctx context.Context, ex usecases.Execution, input modelTargetUseCaseInput) (usecases.Reply[workspaceModelsUseCaseResult], error) {
 			if err := s.SetWorkspaceModelDefault(ctx, ex.Actor, ex.WorkspaceID, input.Provider, input.Model); err != nil {
@@ -419,7 +419,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 	}
 
 	modelEnabled, err := usecases.Define(
-		workspaceAIWriteMeta("workspace_ai_model_enabled_set_v1", "Enable or disable workspace AI model",
+		workspaceAIWriteMeta("workspace_ai_model_enabled_set", "Enable or disable workspace AI model",
 			"Enable or disable one model in the workspace allowlist.", identity.AIConfigure, usecases.OrdinaryAction()),
 		func(ctx context.Context, ex usecases.Execution, input modelTargetUseCaseInput) (usecases.Reply[workspaceModelsUseCaseResult], error) {
 			if err := s.SetWorkspaceModelEnabled(ctx, ex.Actor, ex.WorkspaceID, input.Provider, input.Model, input.Enabled); err != nil {
@@ -438,7 +438,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 	}
 
 	modelDelete, err := usecases.Define(
-		workspaceAIWriteMeta("workspace_ai_model_delete_v1", "Remove workspace AI model",
+		workspaceAIWriteMeta("workspace_ai_model_delete", "Remove workspace AI model",
 			"Remove one model from the workspace allowlist.", identity.AIConfigure, usecases.OrdinaryAction()),
 		func(ctx context.Context, ex usecases.Execution, input modelTargetUseCaseInput) (usecases.Reply[workspaceModelsUseCaseResult], error) {
 			if err := s.DeleteWorkspaceModel(ctx, ex.Actor, ex.WorkspaceID, input.Provider, input.Model); err != nil {

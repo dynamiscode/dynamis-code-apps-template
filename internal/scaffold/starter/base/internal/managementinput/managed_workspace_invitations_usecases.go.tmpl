@@ -116,7 +116,7 @@ func tokenMeta(id, title, description string, permission identity.Permission, ri
 
 func managedInvitationStartUseCase(identityService *identity.Service) (*usecases.Descriptor, error) {
 	return usecases.Define(
-		tokenMeta("managed_invitation_start_v1", "Start managed invitation",
+		tokenMeta("managed_invitation_start", "Start managed invitation",
 			"Check a managed invitation link and open a return handoff without consuming the invitation.",
 			identity.WorkspaceRead, usecases.RiskRead, "", ""),
 		func(ctx context.Context, ex usecases.Execution, input managedInvitationStartInput) (usecases.Reply[managedInvitationStartView], error) {
@@ -146,7 +146,7 @@ func managedInvitationStartUseCase(identityService *identity.Service) (*usecases
 
 func managedInvitationProofCheckUseCase(identityService *identity.Service) (*usecases.Descriptor, error) {
 	return usecases.Define(
-		tokenMeta("managed_invitation_proof_check_v1", "Check managed invitation proof",
+		tokenMeta("managed_invitation_proof_check", "Check managed invitation proof",
 			"Check whether a managed invitation email-proof link is usable and return the invited email.",
 			identity.WorkspaceRead, usecases.RiskRead, "", ""),
 		func(ctx context.Context, ex usecases.Execution, input managedInvitationProofCheckInput) (usecases.Reply[managedInvitationProofCheckView], error) {
@@ -174,7 +174,7 @@ func managedInvitationProofCheckUseCase(identityService *identity.Service) (*use
 
 func managedInvitationProofCompleteUseCase(identityService *identity.Service) (*usecases.Descriptor, error) {
 	return usecases.Define(
-		tokenMeta("managed_invitation_proof_complete_v1", "Complete managed invitation proof",
+		tokenMeta("managed_invitation_proof_complete", "Complete managed invitation proof",
 			"Create the invited account, return the continuation handoff, and open a session for the BFF.",
 			identity.WorkspaceUpdate, usecases.RiskWrite,
 			"managed_invitation.registered", "The created account and session cannot be undone through this action."),
@@ -220,7 +220,7 @@ func managedInvitationProofCompleteUseCase(identityService *identity.Service) (*
 
 func managedInvitationContinuationCheckUseCase(identityService *identity.Service) (*usecases.Descriptor, error) {
 	return usecases.Define(
-		tokenMeta("managed_invitation_continue_check_v1", "Check managed invitation continuation",
+		tokenMeta("managed_invitation_continue_check", "Check managed invitation continuation",
 			"Peek at the managed workspace invitation offer for a live continuation handoff without consuming it.",
 			identity.WorkspaceRead, usecases.RiskRead, "", ""),
 		func(ctx context.Context, ex usecases.Execution, input managedContinuationInput) (usecases.Reply[managedContinuationOfferView], error) {
@@ -257,7 +257,7 @@ func managedInvitationContinuationCheckUseCase(identityService *identity.Service
 
 func managedInvitationContinuationAcceptUseCase(identityService *identity.Service) (*usecases.Descriptor, error) {
 	return usecases.Define(
-		tokenMeta("managed_invitation_continue_accept_v1", "Accept managed invitation",
+		tokenMeta("managed_invitation_continue_accept", "Accept managed invitation",
 			"Create the invitee's workspace under the managing workspace exactly once using a live handoff.",
 			identity.WorkspaceUpdate, usecases.RiskWrite,
 			"workspace.created", "Delete the created workspace through the workspace lifecycle flow."),
@@ -295,7 +295,7 @@ func managedInvitationContinuationAcceptUseCase(identityService *identity.Servic
 
 func managedInvitationContinuationDeclineUseCase(identityService *identity.Service) (*usecases.Descriptor, error) {
 	return usecases.Define(
-		tokenMeta("managed_invitation_continue_decline_v1", "Decline managed invitation",
+		tokenMeta("managed_invitation_continue_decline", "Decline managed invitation",
 			"Decline a managed workspace invitation and delete its continuation handoffs.",
 			identity.WorkspaceUpdate, usecases.RiskWrite,
 			"managed_workspace_invitation.declined", "Ask the managing workspace for a new invitation."),

@@ -252,7 +252,7 @@ func (s *Service) UseCases(preferences *listprefs.Service, fields ClientFieldLis
 	}
 	list, err := usecases.Define(
 		listViewMeta(
-			"list_views_list_v1", "List saved views",
+			"list_views_list", "List saved views",
 			"List the personal and shared saved views visible to the caller for one list, with column preferences and the default view.",
 			"", "", usecases.RiskRead, identity.WorkspaceRead,
 		),
@@ -278,7 +278,7 @@ func (s *Service) UseCases(preferences *listprefs.Service, fields ClientFieldLis
 	}
 	create, err := usecases.Define(
 		listViewMeta(
-			"list_view_create_v1", "Create saved view",
+			"list_view_create", "Create saved view",
 			"Create one personal or shared saved view for a list with a name and stored filter query.",
 			"list_view.create", "Delete the created saved view.",
 			usecases.RiskWrite, identity.WorkspaceUpdate,
@@ -326,7 +326,7 @@ func (s *Service) UseCases(preferences *listprefs.Service, fields ClientFieldLis
 	}
 	update, err := usecases.Define(
 		listViewMeta(
-			"list_view_update_v1", "Update saved view",
+			"list_view_update", "Update saved view",
 			"Rename a saved view or replace its stored filter query for one list.",
 			"list_view.update", "Update the saved view with the previous name and query.",
 			usecases.RiskWrite, identity.WorkspaceUpdate,
@@ -392,7 +392,7 @@ func (s *Service) UseCases(preferences *listprefs.Service, fields ClientFieldLis
 	}
 	apply, err := usecases.Define(
 		listViewMeta(
-			"list_view_apply_v1", "Apply saved view",
+			"list_view_apply", "Apply saved view",
 			"Return the stored filter query of one saved view the caller can see so the list can apply it.",
 			"", "", usecases.RiskRead, identity.WorkspaceRead,
 		),
@@ -422,7 +422,7 @@ func (s *Service) UseCases(preferences *listprefs.Service, fields ClientFieldLis
 	}
 	columns, err := usecases.Define(
 		listViewMeta(
-			"list_view_columns_set_v1", "Set list columns",
+			"list_view_columns_set", "Set list columns",
 			"Save one list's column visibility overrides and optional column order for the caller.",
 			"list_view.columns.set", "Apply the previous column visibility and order for the list.",
 			usecases.RiskWrite, identity.WorkspaceUpdate,
@@ -478,7 +478,7 @@ func (s *Service) UseCases(preferences *listprefs.Service, fields ClientFieldLis
 	}
 	remove, err := usecases.Define(
 		listViewMeta(
-			"list_view_delete_v1", "Delete saved view",
+			"list_view_delete", "Delete saved view",
 			"Delete one saved view the caller may change and clear any member default that pointed at it.",
 			"list_view.delete", "Recreate the saved view with its previous name and query.",
 			usecases.RiskWrite, identity.WorkspaceUpdate,
@@ -526,7 +526,7 @@ func (s *Service) UseCases(preferences *listprefs.Service, fields ClientFieldLis
 	}
 	setDefault, err := usecases.Define(
 		listViewMeta(
-			"list_view_default_set_v1", "Set default saved view",
+			"list_view_default_set", "Set default saved view",
 			"Set or clear the caller's default saved view for one list; zero clears the default so the list opens in Active.",
 			"list_view.default.set", "Set the previous default view again or clear it with zero.",
 			usecases.RiskWrite, identity.WorkspaceUpdate,

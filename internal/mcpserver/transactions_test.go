@@ -26,12 +26,12 @@ func TestTransactionsTotalsTool(t *testing.T) {
 		{"workspaceId": state.workspaceID, "description": "Expense", "direction": "out", "amountMinor": 25, "currency": "USD", "paymentMethod": "cash", "occurredOn": "2026-01-03"},
 		{"workspaceId": state.workspaceID, "description": "Receipt", "direction": "in", "amountMinor": 50, "currency": "EUR", "paymentMethod": "cash", "occurredOn": "2026-02-01"},
 	} {
-		if result := callTool(t, owner, "transactions_create_v1", entry); result.IsError {
+		if result := callTool(t, owner, "transactions_create", entry); result.IsError {
 			t.Fatalf("create entry: %s", contentText(result))
 		}
 	}
 	args := map[string]any{"workspaceId": state.workspaceID, "period": "custom", "start": "2026-01-01", "end": "2026-01-31"}
-	result := callTool(t, owner, "transactions_totals_v1", args)
+	result := callTool(t, owner, "transactions_totals", args)
 	if result.IsError {
 		t.Fatalf("totals: %s", contentText(result))
 	}
@@ -49,7 +49,7 @@ func TestTransactionsTotalsTool(t *testing.T) {
 	args["limit"] = 1
 	var items []transactionsTotalsItem
 	for {
-		result = callTool(t, owner, "transactions_totals_v1", args)
+		result = callTool(t, owner, "transactions_totals", args)
 		if result.IsError {
 			t.Fatalf("totals page: %s", contentText(result))
 		}
@@ -74,12 +74,12 @@ func TestTransactionsTotalsTool(t *testing.T) {
 	delete(args, "cursor")
 	delete(args, "limit")
 	admin := connectClient(t, handler, tokenWithScopes(t, state, identity.Admin, "transaction_totals:read"), false)
-	if result := callTool(t, admin, "transactions_totals_v1", args); result.IsError {
+	if result := callTool(t, admin, "transactions_totals", args); result.IsError {
 		t.Fatalf("admin totals: %s", contentText(result))
 	}
 	for _, role := range []identity.Role{identity.Member, identity.Viewer} {
 		session := connectClient(t, handler, tokenWithScopes(t, state, role, identity.ResourcesRead), false)
-		if result, err := session.CallTool(context.Background(), &mcp.CallToolParams{Name: "transactions_totals_v1", Arguments: args}); err == nil && !result.IsError {
+		if result, err := session.CallTool(context.Background(), &mcp.CallToolParams{Name: "transactions_totals", Arguments: args}); err == nil && !result.IsError {
 			t.Fatalf("%s accessed totals", role)
 		}
 	}
@@ -87,11 +87,11 @@ func TestTransactionsTotalsTool(t *testing.T) {
 		{"workspaceId": state.workspaceID, "limit": 101},
 		{"workspaceId": state.workspaceID, "cursor": "not-a-cursor"},
 	} {
-		if result := callTool(t, owner, "transactions_totals_v1", args); !result.IsError {
+		if result := callTool(t, owner, "transactions_totals", args); !result.IsError {
 			t.Fatalf("invalid pagination accepted: %v", args)
 		}
 	}
-	if result := callTool(t, owner, "transactions_totals_v1", map[string]any{"workspaceId": state.workspaceID, "period": "invalid"}); !result.IsError {
+	if result := callTool(t, owner, "transactions_totals", map[string]any{"workspaceId": state.workspaceID, "period": "invalid"}); !result.IsError {
 		t.Fatal("invalid period accepted")
 	}
 }
@@ -121,7 +121,7 @@ func TestTransactionsTotalsPaginationBeyondCollectionLimit(t *testing.T) {
 		if pages > 4 {
 			t.Fatal("pagination did not terminate")
 		}
-		page := decodeOutput[transactionsTotalsOutput](t, callTool(t, owner, "transactions_totals_v1", args))
+		page := decodeOutput[transactionsTotalsOutput](t, callTool(t, owner, "transactions_totals", args))
 		if len(page.Items) == 0 || len(page.Items) > 100 {
 			t.Fatalf("invalid page size: %d", len(page.Items))
 		}
@@ -187,7 +187,7 @@ func TestTransactionsToolsCreateAndList(t *testing.T) {
 	state := newTestStateWith(t, config.MCP{}, true)
 	handler := managementRegistryHandler(t, state, config.MCP{}, WithTransactions(transactions.NewService(state.db, state.auth)))
 	session := connectClient(t, handler, state.token.Secret, false)
-	methods := callTool(t, session, "transactions_methods_v1", map[string]any{"workspaceId": state.workspaceID})
+	methods := callTool(t, session, "transactions_methods", map[string]any{"workspaceId": state.workspaceID})
 	if methods.IsError {
 		t.Fatalf("methods: %s", contentText(methods))
 	}
@@ -201,33 +201,33 @@ func TestTransactionsToolsCreateAndList(t *testing.T) {
 	if !foundCash {
 		t.Fatalf("methods = %v", methodList.Methods)
 	}
-	categoryResult := callTool(t, session, "transactions_category_create_v1", map[string]any{"workspaceId": state.workspaceID, "name": "Rent"})
+	categoryResult := callTool(t, session, "transactions_category_create", map[string]any{"workspaceId": state.workspaceID, "name": "Rent"})
 	if categoryResult.IsError {
 		t.Fatalf("category create: %s", contentText(categoryResult))
 	}
 	category := decodeOutput[transactionsCategoryOutput](t, categoryResult)
-	expense := callTool(t, session, "transactions_create_v1", map[string]any{"workspaceId": state.workspaceID, "description": "Expense", "direction": "out", "amountMinor": 1, "currency": "USD", "paymentMethod": "cash", "categoryId": category.ID})
+	expense := callTool(t, session, "transactions_create", map[string]any{"workspaceId": state.workspaceID, "description": "Expense", "direction": "out", "amountMinor": 1, "currency": "USD", "paymentMethod": "cash", "categoryId": category.ID})
 	if expense.IsError {
 		t.Fatalf("categorized expense: %s", contentText(expense))
 	}
-	rename := callTool(t, session, "transactions_category_rename_v1", map[string]any{"workspaceId": state.workspaceID, "categoryId": category.ID, "name": "Office rent"})
+	rename := callTool(t, session, "transactions_category_rename", map[string]any{"workspaceId": state.workspaceID, "categoryId": category.ID, "name": "Office rent"})
 	if rename.IsError {
 		t.Fatalf("rename: %s", contentText(rename))
 	}
-	archive := callTool(t, session, "transactions_category_archive_v1", map[string]any{"workspaceId": state.workspaceID, "categoryId": category.ID})
+	archive := callTool(t, session, "transactions_category_archive", map[string]any{"workspaceId": state.workspaceID, "categoryId": category.ID})
 	if archive.IsError {
 		t.Fatalf("archive: %s", contentText(archive))
 	}
-	refusedExpense := callTool(t, session, "transactions_create_v1", map[string]any{"workspaceId": state.workspaceID, "description": "Expense", "direction": "out", "amountMinor": 1, "currency": "USD", "paymentMethod": "cash", "categoryId": category.ID})
+	refusedExpense := callTool(t, session, "transactions_create", map[string]any{"workspaceId": state.workspaceID, "description": "Expense", "direction": "out", "amountMinor": 1, "currency": "USD", "paymentMethod": "cash", "categoryId": category.ID})
 	if !refusedExpense.IsError {
 		t.Fatal("archived category accepted")
 	}
-	categories := callTool(t, session, "transactions_categories_v1", map[string]any{"workspaceId": state.workspaceID})
+	categories := callTool(t, session, "transactions_categories", map[string]any{"workspaceId": state.workspaceID})
 	categoryPage := decodeOutput[transactionsCategoriesOutput](t, categories)
 	if categories.IsError || len(categoryPage.Categories) != 1 || !categoryPage.Categories[0].Archived || categoryPage.Categories[0].Name != "Office rent" {
 		t.Fatalf("categories: %+v", categoryPage)
 	}
-	created := callTool(t, session, "transactions_create_v1", map[string]any{
+	created := callTool(t, session, "transactions_create", map[string]any{
 		"workspaceId": state.workspaceID, "description": "  Sale  ", "direction": "in", "amountMinor": 125,
 		"currency": "USD", "paymentMethod": "cash", "occurredOn": "2026-01-02", "note": "sale",
 	})
@@ -251,8 +251,8 @@ func TestTransactionsToolsCreateAndList(t *testing.T) {
 		kind   string
 		key    int64
 	}{
-		{"transactions_category_create_v1", "transactions_category", int64(categoryKey)},
-		{"transactions_create_v1", "transactions_entry", int64(entryKey)},
+		{"transactions_category_create", "transactions_category", int64(categoryKey)},
+		{"transactions_create", "transactions_entry", int64(entryKey)},
 	} {
 		var count int
 		err := state.db.QueryRow(`SELECT COUNT(*) FROM audit_events WHERE event_type = 'mcp.tool.called' AND action = ? AND target_type = ? AND target_key = ?`, target.action, target.kind, target.key).Scan(&count)
@@ -260,7 +260,7 @@ func TestTransactionsToolsCreateAndList(t *testing.T) {
 			t.Fatalf("audit %s: count %d, error %v", target.action, count, err)
 		}
 	}
-	listed := callTool(t, session, "transactions_list_v1", map[string]any{"workspaceId": state.workspaceID})
+	listed := callTool(t, session, "transactions_list", map[string]any{"workspaceId": state.workspaceID})
 	if listed.IsError {
 		t.Fatalf("list: %s", contentText(listed))
 	}
@@ -268,41 +268,41 @@ func TestTransactionsToolsCreateAndList(t *testing.T) {
 	if len(page.Entries) != 2 || page.Entries[0].ID != entry.ID || page.Entries[0].Description != "Sale" || page.Entries[1].CategoryName != "Office rent" || page.Page != 1 {
 		t.Fatalf("page = %+v", page)
 	}
-	filtered := callTool(t, session, "transactions_list_v1", map[string]any{"workspaceId": state.workspaceID, "direction": "in", "paymentMethod": "cash", "from": "2026-01-02", "to": "2026-01-02"})
+	filtered := callTool(t, session, "transactions_list", map[string]any{"workspaceId": state.workspaceID, "direction": "in", "paymentMethod": "cash", "from": "2026-01-02", "to": "2026-01-02"})
 	if filtered.IsError {
 		t.Fatalf("filtered list: %s", contentText(filtered))
 	}
 	if got := decodeOutput[transactionsListOutput](t, filtered); len(got.Entries) != 1 || got.Entries[0].ID != entry.ID {
 		t.Fatalf("filtered page = %+v", got)
 	}
-	filteredCategory := callTool(t, session, "transactions_list_v1", map[string]any{"workspaceId": state.workspaceID, "categoryId": category.ID})
+	filteredCategory := callTool(t, session, "transactions_list", map[string]any{"workspaceId": state.workspaceID, "categoryId": category.ID})
 	if filteredCategory.IsError {
 		t.Fatalf("category filter: %s", contentText(filteredCategory))
 	}
 	if got := decodeOutput[transactionsListOutput](t, filteredCategory); len(got.Entries) != 1 || got.Entries[0].CategoryName != "Office rent" {
 		t.Fatalf("category page = %+v", got)
 	}
-	next := callTool(t, session, "transactions_list_v1", map[string]any{"workspaceId": state.workspaceID, "page": 2})
+	next := callTool(t, session, "transactions_list", map[string]any{"workspaceId": state.workspaceID, "page": 2})
 	if next.IsError {
 		t.Fatalf("next page: %s", contentText(next))
 	}
 	if page := decodeOutput[transactionsListOutput](t, next); page.Page != 2 || len(page.Entries) != 0 {
 		t.Fatalf("next page = %+v", page)
 	}
-	invalid := callTool(t, session, "transactions_create_v1", map[string]any{
+	invalid := callTool(t, session, "transactions_create", map[string]any{
 		"workspaceId": state.workspaceID, "description": "Entry", "direction": "in", "amountMinor": 0, "currency": "USD", "paymentMethod": "cash",
 	})
 	if !invalid.IsError {
 		t.Fatal("zero amount accepted")
 	}
-	missingDescription := callTool(t, session, "transactions_create_v1", map[string]any{
+	missingDescription := callTool(t, session, "transactions_create", map[string]any{
 		"workspaceId": state.workspaceID, "direction": "in", "amountMinor": 1, "currency": "USD", "paymentMethod": "cash",
 	})
 	if !missingDescription.IsError {
 		t.Fatal("missing description accepted")
 	}
 	for _, description := range []string{"", "   ", strings.Repeat("é", 201)} {
-		result := callTool(t, session, "transactions_create_v1", map[string]any{
+		result := callTool(t, session, "transactions_create", map[string]any{
 			"workspaceId": state.workspaceID, "description": description, "direction": "in", "amountMinor": 1, "currency": "USD", "paymentMethod": "cash",
 		})
 		if !result.IsError {
@@ -311,7 +311,7 @@ func TestTransactionsToolsCreateAndList(t *testing.T) {
 	}
 	viewer := tokenWithScopes(t, state, identity.Viewer, identity.ResourcesRead)
 	viewerSession := connectClient(t, handler, viewer, false)
-	refused, err := viewerSession.CallTool(context.Background(), &mcp.CallToolParams{Name: "transactions_list_v1", Arguments: map[string]any{"workspaceId": state.workspaceID}})
+	refused, err := viewerSession.CallTool(context.Background(), &mcp.CallToolParams{Name: "transactions_list", Arguments: map[string]any{"workspaceId": state.workspaceID}})
 	if err == nil && !refused.IsError {
 		t.Fatal("viewer read transactions")
 	}
@@ -320,7 +320,7 @@ func TestTransactionsToolsCreateAndList(t *testing.T) {
 		t.Fatal(err)
 	}
 	readSession := connectClient(t, handler, readToken.Secret, false)
-	_, err = readSession.CallTool(context.Background(), &mcp.CallToolParams{Name: "transactions_create_v1", Arguments: map[string]any{
+	_, err = readSession.CallTool(context.Background(), &mcp.CallToolParams{Name: "transactions_create", Arguments: map[string]any{
 		"workspaceId": state.workspaceID, "description": "Entry", "direction": "in", "amountMinor": 125, "currency": "USD", "paymentMethod": "cash",
 	}})
 	if err == nil {
@@ -336,7 +336,7 @@ func TestTransactionsMethodManagement(t *testing.T) {
 	state := newTestStateWith(t, config.MCP{}, true)
 	handler := managementRegistryHandler(t, state, config.MCP{}, WithTransactions(transactions.NewService(state.db, state.auth)))
 	owner := connectClient(t, handler, state.token.Secret, false)
-	created := callTool(t, owner, "transactions_method_create_v1", map[string]any{"workspaceId": state.workspaceID, "name": "Wire transfer"})
+	created := callTool(t, owner, "transactions_method_create", map[string]any{"workspaceId": state.workspaceID, "name": "Wire transfer"})
 	if created.IsError {
 		t.Fatalf("create method: %s", contentText(created))
 	}
@@ -344,7 +344,7 @@ func TestTransactionsMethodManagement(t *testing.T) {
 	if method.ID == "" || method.Name != "Wire transfer" || !method.Enabled {
 		t.Fatalf("created method = %+v", method)
 	}
-	updated := callTool(t, owner, "transactions_method_update_v1", map[string]any{"workspaceId": state.workspaceID, "id": method.ID, "name": "Bank transfer", "enabled": true})
+	updated := callTool(t, owner, "transactions_method_update", map[string]any{"workspaceId": state.workspaceID, "id": method.ID, "name": "Bank transfer", "enabled": true})
 	if updated.IsError {
 		t.Fatalf("update method: %s", contentText(updated))
 	}
@@ -352,15 +352,15 @@ func TestTransactionsMethodManagement(t *testing.T) {
 	if renamed.ID != method.ID || renamed.Name != "Bank transfer" || !renamed.Enabled {
 		t.Fatalf("renamed method = %+v", renamed)
 	}
-	entry := callTool(t, owner, "transactions_create_v1", map[string]any{"workspaceId": state.workspaceID, "description": "Entry", "direction": "in", "amountMinor": 125, "currency": "USD", "paymentMethod": method.ID})
+	entry := callTool(t, owner, "transactions_create", map[string]any{"workspaceId": state.workspaceID, "description": "Entry", "direction": "in", "amountMinor": 125, "currency": "USD", "paymentMethod": method.ID})
 	if entry.IsError || decodeOutput[transactionsEntryOutput](t, entry).PaymentMethod != transactionsOutputMethod(method.ID) {
 		t.Fatalf("entry using method: %s", contentText(entry))
 	}
-	disabled := callTool(t, owner, "transactions_method_update_v1", map[string]any{"workspaceId": state.workspaceID, "id": method.ID, "name": "Bank transfer", "enabled": false})
+	disabled := callTool(t, owner, "transactions_method_update", map[string]any{"workspaceId": state.workspaceID, "id": method.ID, "name": "Bank transfer", "enabled": false})
 	if disabled.IsError {
 		t.Fatalf("disable method: %s", contentText(disabled))
 	}
-	list := callTool(t, owner, "transactions_method_list_v1", map[string]any{"workspaceId": state.workspaceID})
+	list := callTool(t, owner, "transactions_method_list", map[string]any{"workspaceId": state.workspaceID})
 	if list.IsError {
 		t.Fatalf("list methods: %s", contentText(list))
 	}
@@ -374,7 +374,7 @@ func TestTransactionsMethodManagement(t *testing.T) {
 		t.Fatal("owner cannot see disabled method")
 	}
 	member := connectClient(t, handler, tokenWithScopes(t, state, identity.Member, identity.ResourcesRead, "payment_methods:read"), false)
-	memberList := callTool(t, member, "transactions_method_list_v1", map[string]any{"workspaceId": state.workspaceID})
+	memberList := callTool(t, member, "transactions_method_list", map[string]any{"workspaceId": state.workspaceID})
 	if memberList.IsError {
 		t.Fatalf("member list: %s", contentText(memberList))
 	}
@@ -387,7 +387,7 @@ func TestTransactionsMethodManagement(t *testing.T) {
 	if !found {
 		t.Fatal("member with payment_methods:read cannot see disabled method")
 	}
-	refused, err := member.CallTool(context.Background(), &mcp.CallToolParams{Name: "transactions_method_create_v1", Arguments: map[string]any{"workspaceId": state.workspaceID, "name": "Member method"}})
+	refused, err := member.CallTool(context.Background(), &mcp.CallToolParams{Name: "transactions_method_create", Arguments: map[string]any{"workspaceId": state.workspaceID, "name": "Member method"}})
 	if err == nil && !refused.IsError {
 		t.Fatal("member created method")
 	}
@@ -395,11 +395,11 @@ func TestTransactionsMethodManagement(t *testing.T) {
 	if err := state.db.QueryRow("SELECT COUNT(*) FROM transactions_payment_methods WHERE workspace_id = ? AND display_name = ?", state.workspaceKey, "Member method").Scan(&methodCount); err != nil || methodCount != 0 {
 		t.Fatalf("denied methods = %d, %v", methodCount, err)
 	}
-	refused = callTool(t, owner, "transactions_create_v1", map[string]any{"workspaceId": state.workspaceID, "description": "Entry", "direction": "in", "amountMinor": 125, "currency": "USD", "paymentMethod": method.ID})
+	refused = callTool(t, owner, "transactions_create", map[string]any{"workspaceId": state.workspaceID, "description": "Entry", "direction": "in", "amountMinor": 125, "currency": "USD", "paymentMethod": method.ID})
 	if !refused.IsError {
 		t.Fatal("disabled method accepted for entry")
 	}
-	refused = callTool(t, owner, "transactions_method_update_v1", map[string]any{"workspaceId": state.workspaceID, "id": method.ID, "name": "Bank transfer"})
+	refused = callTool(t, owner, "transactions_method_update", map[string]any{"workspaceId": state.workspaceID, "id": method.ID, "name": "Bank transfer"})
 	if !refused.IsError {
 		t.Fatal("missing enabled accepted")
 	}
@@ -411,7 +411,7 @@ func TestTransactionsMethodPaginationBeyondCollectionLimit(t *testing.T) {
 	owner := connectClient(t, handler, state.token.Secret, false)
 	member := connectClient(t, handler, tokenWithScopes(t, state, identity.Member, identity.ResourcesRead, "payment_methods:read"), false)
 	viewer := connectClient(t, handler, tokenWithScopes(t, state, identity.Viewer, identity.ResourcesRead), false)
-	initial := callTool(t, owner, "transactions_method_list_v1", map[string]any{"workspaceId": state.workspaceID})
+	initial := callTool(t, owner, "transactions_method_list", map[string]any{"workspaceId": state.workspaceID})
 	if initial.IsError {
 		t.Fatalf("seed methods: %s", contentText(initial))
 	}
@@ -429,10 +429,10 @@ func TestTransactionsMethodPaginationBeyondCollectionLimit(t *testing.T) {
 		want     int
 		disabled bool
 	}{
-		{"owner management", owner, "transactions_method_list_v1", seedCount + 103, true},
-		{"member management", member, "transactions_method_list_v1", seedCount + 103, true},
-		{"owner enabled IDs", owner, "transactions_methods_v1", seedCount + 102, false},
-		{"member enabled IDs", member, "transactions_methods_v1", seedCount + 102, false},
+		{"owner management", owner, "transactions_method_list", seedCount + 103, true},
+		{"member management", member, "transactions_method_list", seedCount + 103, true},
+		{"owner enabled IDs", owner, "transactions_methods", seedCount + 102, false},
+		{"member enabled IDs", member, "transactions_methods", seedCount + 102, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			args := map[string]any{"workspaceId": state.workspaceID}
@@ -449,7 +449,7 @@ func TestTransactionsMethodPaginationBeyondCollectionLimit(t *testing.T) {
 				}
 				var ids []transactionsMethod
 				var next transactionsMethod
-				if tc.tool == "transactions_method_list_v1" {
+				if tc.tool == "transactions_method_list" {
 					output := decodeOutput[transactionsMethodListOutput](t, result)
 					for _, method := range output.Methods {
 						ids = append(ids, method.ID)
@@ -484,7 +484,7 @@ func TestTransactionsMethodPaginationBeyondCollectionLimit(t *testing.T) {
 			}
 		})
 	}
-	for _, tool := range []string{"transactions_method_list_v1", "transactions_methods_v1"} {
+	for _, tool := range []string{"transactions_method_list", "transactions_methods"} {
 		if result, err := viewer.CallTool(context.Background(), &mcp.CallToolParams{Name: tool, Arguments: map[string]any{"workspaceId": state.workspaceID, "cursor": "historical-099"}}); err == nil && !result.IsError {
 			t.Fatalf("%s allowed viewer", tool)
 		}
@@ -498,7 +498,7 @@ func TestTransactionsMethodPaginationBeyondCollectionLimit(t *testing.T) {
 	}
 	found := 0
 	for _, tool := range listed.Tools {
-		if tool.Name != "transactions_method_list_v1" && tool.Name != "transactions_methods_v1" {
+		if tool.Name != "transactions_method_list" && tool.Name != "transactions_methods" {
 			continue
 		}
 		found++
@@ -515,7 +515,7 @@ func TestTransactionsMethodScopesAndLastEnabled(t *testing.T) {
 	state := newTestStateWith(t, config.MCP{}, true)
 	handler := managementRegistryHandler(t, state, config.MCP{}, WithTransactions(transactions.NewService(state.db, state.auth)))
 	owner := connectClient(t, handler, state.token.Secret, false)
-	list := callTool(t, owner, "transactions_method_list_v1", map[string]any{"workspaceId": state.workspaceID})
+	list := callTool(t, owner, "transactions_method_list", map[string]any{"workspaceId": state.workspaceID})
 	if list.IsError {
 		t.Fatalf("list methods: %s", contentText(list))
 	}
@@ -524,7 +524,7 @@ func TestTransactionsMethodScopesAndLastEnabled(t *testing.T) {
 		t.Fatal("no seeded methods")
 	}
 	for i, method := range methods {
-		result := callTool(t, owner, "transactions_method_update_v1", map[string]any{"workspaceId": state.workspaceID, "id": method.ID, "name": method.Name, "enabled": false})
+		result := callTool(t, owner, "transactions_method_update", map[string]any{"workspaceId": state.workspaceID, "id": method.ID, "name": method.Name, "enabled": false})
 		if i == len(methods)-1 {
 			if !result.IsError {
 				t.Fatal("disabled last enabled method")
@@ -538,7 +538,7 @@ func TestTransactionsMethodScopesAndLastEnabled(t *testing.T) {
 		t.Fatal(err)
 	}
 	readSession := connectClient(t, handler, readToken.Secret, false)
-	_, err = readSession.CallTool(context.Background(), &mcp.CallToolParams{Name: "transactions_method_create_v1", Arguments: map[string]any{"workspaceId": state.workspaceID, "name": "Forbidden"}})
+	_, err = readSession.CallTool(context.Background(), &mcp.CallToolParams{Name: "transactions_method_create", Arguments: map[string]any{"workspaceId": state.workspaceID, "name": "Forbidden"}})
 	if err == nil {
 		t.Fatal("read-only token created method")
 	}
@@ -557,7 +557,7 @@ func TestTransactionsCorrections(t *testing.T) {
 		if link != "" {
 			args[link] = entryID
 		}
-		return callTool(t, session, "transactions_create_v1", args)
+		return callTool(t, session, "transactions_create", args)
 	}
 	original := create("in", 125, "", "")
 	if original.IsError {
@@ -577,16 +577,16 @@ func TestTransactionsCorrections(t *testing.T) {
 	}
 	args := map[string]any{"workspaceId": state.workspaceID, "entryId": entry.ID, "reason": "correction", "kind": "non_refund"}
 	declined := connectClient(t, handler, state.token.Secret, false)
-	if result := callTool(t, declined, "transactions_void_v1", args); !result.IsError {
+	if result := callTool(t, declined, "transactions_void", args); !result.IsError {
 		t.Fatal("void without approval succeeded")
 	}
-	if result := callTool(t, session, "transactions_void_v1", args); !result.IsError {
+	if result := callTool(t, session, "transactions_void", args); !result.IsError {
 		t.Fatal("voided receipt with active refund")
 	}
-	if result := callTool(t, session, "transactions_void_v1", map[string]any{"workspaceId": state.workspaceID, "entryId": refundEntry.ID, "kind": "refund"}); result.IsError {
+	if result := callTool(t, session, "transactions_void", map[string]any{"workspaceId": state.workspaceID, "entryId": refundEntry.ID, "kind": "refund"}); result.IsError {
 		t.Fatalf("void refund: %s", contentText(result))
 	}
-	voided := callTool(t, session, "transactions_void_v1", args)
+	voided := callTool(t, session, "transactions_void", args)
 	if voided.IsError {
 		t.Fatalf("void: %s", contentText(voided))
 	}
@@ -595,7 +595,7 @@ func TestTransactionsCorrections(t *testing.T) {
 		t.Fatal(err)
 	}
 	var count int
-	err = state.db.QueryRow(`SELECT COUNT(*) FROM audit_events WHERE event_type = 'mcp.tool.called' AND action = 'transactions_void_v1' AND target_type = 'transactions_entry' AND target_key = ? AND outcome = 'success'`, int64(entryKey)).Scan(&count)
+	err = state.db.QueryRow(`SELECT COUNT(*) FROM audit_events WHERE event_type = 'mcp.tool.called' AND action = 'transactions_void' AND target_type = 'transactions_entry' AND target_key = ? AND outcome = 'success'`, int64(entryKey)).Scan(&count)
 	if err != nil || count < 1 {
 		t.Fatalf("void audit: count %d, error %v", count, err)
 	}
@@ -616,7 +616,7 @@ func TestTransactionsCorrections(t *testing.T) {
 		t.Fatal(err)
 	}
 	readSession := connectClient(t, handler, readToken.Secret, false)
-	if _, err := readSession.CallTool(context.Background(), &mcp.CallToolParams{Name: "transactions_void_v1", Arguments: map[string]any{"workspaceId": state.workspaceID, "entryId": replacementEntry.ID, "kind": "non_refund"}}); err == nil {
+	if _, err := readSession.CallTool(context.Background(), &mcp.CallToolParams{Name: "transactions_void", Arguments: map[string]any{"workspaceId": state.workspaceID, "entryId": replacementEntry.ID, "kind": "non_refund"}}); err == nil {
 		t.Fatal("read-only token invoked void")
 	}
 	replacementKey, err := transactions.ParseEntryID(string(replacementEntry.ID))
@@ -637,8 +637,8 @@ func TestTransactionsToolsWriteOnlySuccess(t *testing.T) {
 	for _, operation := range []struct {
 		write, read, name string
 	}{
-		{"transactions_category_create_v1", "transactions_categories_v1", "Private category"},
-		{"transactions_method_create_v1", "transactions_method_list_v1", "Private method"},
+		{"transactions_category_create", "transactions_categories", "Private category"},
+		{"transactions_method_create", "transactions_method_list", "Private method"},
 	} {
 		session := connectClient(t, handler, token, false)
 		result := callTool(t, session, operation.write, map[string]any{"workspaceId": state.workspaceID, "name": operation.name})
@@ -658,7 +658,7 @@ func TestTransactionsToolsWriteOnlySuccess(t *testing.T) {
 		t.Fatal(err)
 	}
 	limitedSession := connectClient(t, handler, limited.Secret, false)
-	result, err := limitedSession.CallTool(context.Background(), &mcp.CallToolParams{Name: "transactions_method_create_v1", Arguments: map[string]any{"workspaceId": state.workspaceID, "name": "Forbidden method"}})
+	result, err := limitedSession.CallTool(context.Background(), &mcp.CallToolParams{Name: "transactions_method_create", Arguments: map[string]any{"workspaceId": state.workspaceID, "name": "Forbidden method"}})
 	if err == nil && !result.IsError {
 		t.Fatal("category-only token created a payment method")
 	}
@@ -680,7 +680,7 @@ func TestTransactionsToolRedactedRelatedFields(t *testing.T) {
 	state := newTestStateWith(t, config.MCP{}, true)
 	handler := managementRegistryHandler(t, state, config.MCP{}, WithTransactions(transactions.NewService(state.db, state.auth)))
 	owner := connectClient(t, handler, state.token.Secret, false)
-	created := callTool(t, owner, "transactions_create_v1", map[string]any{
+	created := callTool(t, owner, "transactions_create", map[string]any{
 		"workspaceId": state.workspaceID, "description": "Visible", "direction": "in", "amountMinor": 1,
 		"currency": "USD", "paymentMethod": "cash",
 	})
@@ -692,7 +692,7 @@ func TestTransactionsToolRedactedRelatedFields(t *testing.T) {
 		t.Fatal(err)
 	}
 	session := connectClient(t, handler, token.Secret, false)
-	result := callTool(t, session, "transactions_list_v1", map[string]any{"workspaceId": state.workspaceID})
+	result := callTool(t, session, "transactions_list", map[string]any{"workspaceId": state.workspaceID})
 	if result.IsError {
 		t.Fatalf("list: %s", contentText(result))
 	}
@@ -706,12 +706,12 @@ func TestTransactionsToolBlindConfigurationOutcomes(t *testing.T) {
 	state := newTestStateWith(t, config.MCP{}, true)
 	handler := managementRegistryHandler(t, state, config.MCP{}, WithTransactions(transactions.NewService(state.db, state.auth)))
 	owner := connectClient(t, handler, state.token.Secret, false)
-	seed := callTool(t, owner, "transactions_category_create_v1", map[string]any{"workspaceId": state.workspaceID, "name": "Existing"})
+	seed := callTool(t, owner, "transactions_category_create", map[string]any{"workspaceId": state.workspaceID, "name": "Existing"})
 	if seed.IsError {
 		t.Fatalf("seed category: %s", contentText(seed))
 	}
 	category := decodeOutput[transactionsCategoryOutput](t, seed)
-	seed = callTool(t, owner, "transactions_method_create_v1", map[string]any{"workspaceId": state.workspaceID, "name": "Existing method"})
+	seed = callTool(t, owner, "transactions_method_create", map[string]any{"workspaceId": state.workspaceID, "name": "Existing method"})
 	if seed.IsError {
 		t.Fatalf("seed method: %s", contentText(seed))
 	}
@@ -727,14 +727,14 @@ func TestTransactionsToolBlindConfigurationOutcomes(t *testing.T) {
 		name string
 		args map[string]any
 	}{
-		{"transactions_category_create_v1", map[string]any{"name": "New category"}},
-		{"transactions_category_create_v1", map[string]any{"name": "Existing"}},
-		{"transactions_category_archive_v1", map[string]any{"categoryId": category.ID}},
-		{"transactions_category_archive_v1", map[string]any{"categoryId": transactions.CategoryID(999999).String()}},
-		{"transactions_method_update_v1", map[string]any{"id": "cash", "name": "Cash", "enabled": false}},
-		{"transactions_method_create_v1", map[string]any{"name": "New method"}},
-		{"transactions_method_create_v1", map[string]any{"name": "Existing method"}},
-		{"transactions_method_update_v1", map[string]any{"id": "missing", "name": "Missing", "enabled": true}},
+		{"transactions_category_create", map[string]any{"name": "New category"}},
+		{"transactions_category_create", map[string]any{"name": "Existing"}},
+		{"transactions_category_archive", map[string]any{"categoryId": category.ID}},
+		{"transactions_category_archive", map[string]any{"categoryId": transactions.CategoryID(999999).String()}},
+		{"transactions_method_update", map[string]any{"id": "cash", "name": "Cash", "enabled": false}},
+		{"transactions_method_create", map[string]any{"name": "New method"}},
+		{"transactions_method_create", map[string]any{"name": "Existing method"}},
+		{"transactions_method_update", map[string]any{"id": "missing", "name": "Missing", "enabled": true}},
 	} {
 		operation.args["workspaceId"] = state.workspaceID
 		result := callTool(t, session, operation.name, operation.args)
@@ -763,7 +763,7 @@ func TestTransactionsToolBlindVoidKinds(t *testing.T) {
 		if refundOf != nil {
 			args["refundOfEntryId"] = refundOf
 		}
-		result := callTool(t, owner, "transactions_create_v1", args)
+		result := callTool(t, owner, "transactions_create", args)
 		if result.IsError {
 			t.Fatalf("seed entry: %s", contentText(result))
 		}
@@ -780,7 +780,7 @@ func TestTransactionsToolBlindVoidKinds(t *testing.T) {
 	missing := transactionsEntryID(transactions.EntryID(999999).String())
 	var refundDenial string
 	for _, target := range []transactionsEntryID{refund, ordinary, missing} {
-		result := callTool(t, session, "transactions_void_v1", map[string]any{"workspaceId": state.workspaceID, "entryId": target, "kind": "refund"})
+		result := callTool(t, session, "transactions_void", map[string]any{"workspaceId": state.workspaceID, "entryId": target, "kind": "refund"})
 		if !result.IsError {
 			t.Errorf("refund declaration %s succeeded", target)
 		}
@@ -791,7 +791,7 @@ func TestTransactionsToolBlindVoidKinds(t *testing.T) {
 		}
 	}
 	for _, target := range []transactionsEntryID{refund, missing, ordinary} {
-		result := callTool(t, session, "transactions_void_v1", map[string]any{"workspaceId": state.workspaceID, "entryId": target, "kind": "non_refund"})
+		result := callTool(t, session, "transactions_void", map[string]any{"workspaceId": state.workspaceID, "entryId": target, "kind": "non_refund"})
 		if result.IsError {
 			t.Errorf("non-refund declaration %s: %s", target, contentText(result))
 			continue

@@ -55,7 +55,7 @@ func TestCurrencySettingsUseCases(t *testing.T) {
 			Actor: actor, WorkspaceID: workspace, Input: []byte(input),
 		})
 	}
-	get, err := execute("currency_settings_get_v1", `{}`)
+	get, err := execute("currency_settings_get", `{}`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,7 +69,7 @@ func TestCurrencySettingsUseCases(t *testing.T) {
 
 	firstSave := `{"revision":0,"current":[{"code":"USD","decimals":2,"default":true}],"defaultCode":"USD"}`
 	proposal, err := kernel.Propose(ctx, usecases.Request{
-		UseCase: "currency_settings_save_v1", Surface: usecases.SurfaceAssistant, PrincipalKind: usecases.PrincipalAssistantDelegation,
+		UseCase: "currency_settings_save", Surface: usecases.SurfaceAssistant, PrincipalKind: usecases.PrincipalAssistantDelegation,
 		Actor: actor, WorkspaceID: workspace, Input: []byte(firstSave),
 	})
 	if err != nil {
@@ -78,7 +78,7 @@ func TestCurrencySettingsUseCases(t *testing.T) {
 	if typed, ok := proposal.(workspacetools.Proposal); !ok || typed.PreconditionHash == "" || typed.TargetType != "currency_settings" {
 		t.Fatalf("currency save proposal = %#v", proposal)
 	}
-	saved, err := execute("currency_settings_save_v1", firstSave)
+	saved, err := execute("currency_settings_save", firstSave)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,7 +88,7 @@ func TestCurrencySettingsUseCases(t *testing.T) {
 	}
 
 	addEUR := `{"revision":` + strconv.FormatInt(view.Revision, 10) + `,"current":[{"code":"USD","decimals":2,"default":true}],"defaultCode":"__new","newCode":"EUR"}`
-	added, err := execute("currency_settings_save_v1", addEUR)
+	added, err := execute("currency_settings_save", addEUR)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,11 +104,11 @@ func TestCurrencySettingsUseCases(t *testing.T) {
 		t.Fatalf("currencies after add = %#v", view.Currencies)
 	}
 
-	if _, err := execute("currency_settings_save_v1", firstSave); !errors.Is(err, workspacetools.ErrPreconditionFailed) {
+	if _, err := execute("currency_settings_save", firstSave); !errors.Is(err, workspacetools.ErrPreconditionFailed) {
 		t.Fatalf("stale currency save err = %v", err)
 	}
 	invalid := `{"revision":` + strconv.FormatInt(view.Revision, 10) + `,"current":[{"code":"EUR","decimals":2,"default":true},{"code":"USD","decimals":2,"default":false}],"defaultCode":"ZZZ"}`
-	if _, err := execute("currency_settings_save_v1", invalid); !errors.Is(err, usecases.ErrInvalidInput) {
+	if _, err := execute("currency_settings_save", invalid); !errors.Is(err, usecases.ErrInvalidInput) {
 		t.Fatalf("invalid currency save err = %v", err)
 	}
 }

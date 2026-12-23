@@ -51,83 +51,83 @@ func TestClientUseCaseRoutesMatchLegacyContracts(t *testing.T) {
 		t.Fatal(err)
 	}
 	expected := map[string]map[routeKey]int{
-		"clients_list_v1": {
+		"clients_list": {
 			{usecases.SurfaceAPI, http.MethodGet, "/api/v1/workspaces/{workspaceId}/clients"}:                200,
 			{usecases.SurfacePrivateUI, http.MethodGet, "/_internal/ui/v1/workspaces/{workspaceId}/clients"}: 200,
 		},
-		"clients_get_v1": {
+		"clients_get": {
 			{usecases.SurfaceAPI, http.MethodGet, "/api/v1/workspaces/{workspaceId}/clients/{clientId}"}:                       200,
 			{usecases.SurfacePrivateUI, http.MethodGet, "/_internal/ui/v1/workspaces/{workspaceId}/clients/{clientId}/detail"}: 200,
 		},
-		"clients_create_v1": {
+		"clients_create": {
 			{usecases.SurfaceAPI, http.MethodPost, "/api/v1/workspaces/{workspaceId}/clients"}:                    201,
 			{usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/clients/new"}: 201,
 		},
-		"clients_update_v1": {
+		"clients_update": {
 			{usecases.SurfaceAPI, http.MethodPatch, "/api/v1/workspaces/{workspaceId}/clients/{clientId}"}:                            200,
 			{usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/clients/{clientId}/detail"}:       200,
 			{usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/clients/{clientId}/detail/field"}: 200,
 		},
-		"clients_archive_v1": {
+		"clients_archive": {
 			{usecases.SurfaceAPI, http.MethodPost, "/api/v1/workspaces/{workspaceId}/clients/{clientId}/archive"}:                       200,
 			{usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/clients/{clientId}/detail/archive"}: 200,
 		},
-		"clients_unarchive_v1": {
+		"clients_unarchive": {
 			{usecases.SurfaceAPI, http.MethodPost, "/api/v1/workspaces/{workspaceId}/clients/{clientId}/unarchive"}:                       200,
 			{usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/clients/{clientId}/detail/unarchive"}: 200,
 		},
-		"clients_delete_v1": {
+		"clients_delete": {
 			{usecases.SurfaceAPI, http.MethodDelete, "/api/v1/workspaces/{workspaceId}/clients/{clientId}"}: 204,
 		},
-		"clients_values_list_v1": {
+		"clients_values_list": {
 			{usecases.SurfaceAPI, http.MethodGet, "/api/v1/workspaces/{workspaceId}/clients/{clientId}/values"}: 200,
 		},
-		"clients_value_set_v1": {
+		"clients_value_set": {
 			{usecases.SurfaceAPI, http.MethodPut, "/api/v1/workspaces/{workspaceId}/clients/{clientId}/values/{fieldId}"}:                        200,
 			{usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/clients/{clientId}/detail/values/{fieldId}"}: 200,
 		},
-		"clients_value_clear_v1": {
+		"clients_value_clear": {
 			{usecases.SurfaceAPI, http.MethodDelete, "/api/v1/workspaces/{workspaceId}/clients/{clientId}/values/{fieldId}"}:                           200,
 			{usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/clients/{clientId}/detail/values/{fieldId}/clear"}: 200,
 		},
-		"clients_timeline_list_v1": {
+		"clients_timeline_list": {
 			{usecases.SurfaceAPI, http.MethodGet, "/api/v1/workspaces/{workspaceId}/clients/{clientId}/timeline"}: 200,
 		},
-		"clients_timeline_add_v1": {
+		"clients_timeline_add": {
 			{usecases.SurfaceAPI, http.MethodPost, "/api/v1/workspaces/{workspaceId}/clients/{clientId}/timeline"}:                       201,
 			{usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/clients/{clientId}/detail/timeline"}: 201,
 		},
-		"client_fields_list_v1": {
+		"client_fields_list": {
 			{usecases.SurfaceAPI, http.MethodGet, "/api/v1/workspaces/{workspaceId}/client-fields"}:                         200,
 			{usecases.SurfacePrivateUI, http.MethodGet, "/_internal/ui/v1/workspaces/{workspaceId}/settings/client-fields"}: 200,
 		},
-		"client_fields_define_v1": {
+		"client_fields_define": {
 			{usecases.SurfaceAPI, http.MethodPost, "/api/v1/workspaces/{workspaceId}/client-fields"}:                         201,
 			{usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/settings/client-fields"}: 201,
 		},
-		"client_fields_batch_create_v1": {
+		"client_fields_batch_create": {
 			{usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/settings/client-fields/batch"}: 201,
 		},
-		"client_fields_archive_v1": {
+		"client_fields_archive": {
 			{usecases.SurfaceAPI, http.MethodPost, "/api/v1/workspaces/{workspaceId}/client-fields/{fieldId}/archive"}:                         200,
 			{usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/settings/client-fields/{fieldId}/archive"}: 200,
 		},
-		"client_fields_restore_v1": {
+		"client_fields_restore": {
 			{usecases.SurfaceAPI, http.MethodPost, "/api/v1/workspaces/{workspaceId}/client-fields/{fieldId}/restore"}:                         200,
 			{usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/settings/client-fields/{fieldId}/restore"}: 200,
 		},
-		"client_fields_delete_v1": {
+		"client_fields_delete": {
 			{usecases.SurfaceAPI, http.MethodDelete, "/api/v1/workspaces/{workspaceId}/client-fields/{fieldId}"}:                              204,
 			{usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/settings/client-fields/{fieldId}/delete"}: 200,
 		},
-		"client_field_options_list_v1": {
+		"client_field_options_list": {
 			{usecases.SurfaceAPI, http.MethodGet, "/api/v1/workspaces/{workspaceId}/client-fields/{fieldId}/options"}: 200,
 		},
-		"client_field_options_add_v1": {
+		"client_field_options_add": {
 			{usecases.SurfaceAPI, http.MethodPost, "/api/v1/workspaces/{workspaceId}/client-fields/{fieldId}/options"}:                         201,
 			{usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/settings/client-fields/{fieldId}/options"}: 201,
 		},
-		"client_field_options_delete_v1": {
+		"client_field_options_delete": {
 			{usecases.SurfaceAPI, http.MethodDelete, "/api/v1/workspaces/{workspaceId}/client-fields/{fieldId}/options/{optionId}"}:                              204,
 			{usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/settings/client-fields/{fieldId}/options/{optionId}/delete"}: 200,
 		},

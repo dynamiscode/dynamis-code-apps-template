@@ -137,7 +137,7 @@ func managedFeaturesContext(ctx context.Context, identityService *identity.Servi
 
 func managedWorkspaceOverviewUseCase(identityService *identity.Service) (*usecases.Descriptor, error) {
 	return usecases.Define(
-		readMeta("managed_workspaces_overview_get_v1", "Read managed workspaces overview",
+		readMeta("managed_workspaces_overview_get", "Read managed workspaces overview",
 			"List direct managed workspaces, delegated descendants, and creation invitations for a managing owner or administrator.",
 			identity.WorkspaceRead, usecases.SurfacePrivateUI),
 		func(ctx context.Context, ex usecases.Execution, _ struct{}) (usecases.Reply[managedWorkspacesOverviewView], error) {
@@ -187,7 +187,7 @@ func managedWorkspaceOverviewUseCase(identityService *identity.Service) (*usecas
 
 func managedFeaturesGetUseCase(identityService *identity.Service) (*usecases.Descriptor, error) {
 	return usecases.Define(
-		readMeta("managed_features_get_v1", "Read managed feature restrictions",
+		readMeta("managed_features_get", "Read managed feature restrictions",
 			"Read installed feature controls and inherited or direct restrictions for one authorized target workspace.",
 			identity.WorkspaceRead, usecases.SurfacePrivateUI),
 		func(ctx context.Context, ex usecases.Execution, input managedFeatureInput) (usecases.Reply[managedFeaturesView], error) {
@@ -216,7 +216,7 @@ func managedFeaturesGetUseCase(identityService *identity.Service) (*usecases.Des
 
 func managedFeatureSetUseCase(identityService *identity.Service) (*usecases.Descriptor, error) {
 	return usecases.Define(
-		writeMeta("managed_feature_set_v1", "Set managed feature restriction",
+		writeMeta("managed_feature_set", "Set managed feature restriction",
 			"Restrict or restore one installed feature for a directly managed target using the reviewed revision.",
 			identity.WorkspaceUpdate, usecases.HighRiskAction(usecases.ActionCategoryAccessPolicy),
 			"managed_workspace.feature_restriction", "Set the feature to its prior restriction state using the current revision.",

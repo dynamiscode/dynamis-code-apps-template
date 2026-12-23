@@ -85,9 +85,9 @@ func newAuditHistoryFixture(t *testing.T) auditHistoryFixture {
 	}
 	if err := service.RecordAudit(ctx, identity.AuditEvent{
 		EventType: "assistant.approval.executed", ActorUserID: owner.UserID, AuthMethod: "local",
-		WorkspaceID: owner.WorkspaceID, TargetType: "ai_approval", TargetKey: 3, Action: "clients_update_v1",
+		WorkspaceID: owner.WorkspaceID, TargetType: "ai_approval", TargetKey: 3, Action: "clients_update",
 		Outcome: "success", CreatedAt: time.Date(2026, 1, 4, 9, 15, 0, 0, time.UTC),
-		Metadata: `{"operation":"clients_update_v1","targetSummary":"Client Synthetic (3)","mode":"auto","decision":"approve","exceptionUsed":false,"prompt":"PROMPT-BODY-SECRET","completion":"COMPLETION-BODY-SECRET","arguments":"ARGUMENT-SECRET"}`,
+		Metadata: `{"operation":"clients_update","targetSummary":"Client Synthetic (3)","mode":"auto","decision":"approve","exceptionUsed":false,"prompt":"PROMPT-BODY-SECRET","completion":"COMPLETION-BODY-SECRET","arguments":"ARGUMENT-SECRET"}`,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -179,7 +179,7 @@ func TestAuditHistoryRead(t *testing.T) {
 			t.Fatalf("audit history leaked %q: %s", forbidden, response.Body.String())
 		}
 	}
-	if !assistant.AIAction || assistant.Operation != "clients_update_v1" || assistant.TargetLabel != "Client Synthetic (3)" ||
+	if !assistant.AIAction || assistant.Operation != "clients_update" || assistant.TargetLabel != "Client Synthetic (3)" ||
 		assistant.ApprovalDecision != "approved" || assistant.ActionMode != "auto" || assistant.ExceptionUsed || assistant.Outcome != "success" {
 		t.Fatalf("assistant audit entry = %+v", *assistant)
 	}

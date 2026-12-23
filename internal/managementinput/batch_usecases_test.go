@@ -26,9 +26,9 @@ func TestManagementBatchUseCasesRegister(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, id := range []string{
-		"managed_grants_bulk_update_v1", "managed_limits_bulk_update_v1",
-		"management_preset_bulk_create_v1", "management_preset_bulk_update_v1",
-		"management_preset_bulk_delete_v1",
+		"managed_grants_bulk_update", "managed_limits_bulk_update",
+		"management_preset_bulk_create", "management_preset_bulk_update",
+		"management_preset_bulk_delete",
 	} {
 		if _, ok := registry.Get(id); !ok {
 			t.Fatalf("missing batch %q", id)

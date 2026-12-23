@@ -328,7 +328,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 
 	home, err := usecases.Define(
 		settingsMeta(
-			"workspace_home_get_v1", "Read workspace home",
+			"workspace_home_get", "Read workspace home",
 			"Read the workspace resume dashboard: due actions, stage counts, and recent activity the caller may see.",
 			"", "", usecases.RiskRead, identity.WorkspaceRead,
 		),
@@ -390,7 +390,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 
 	landing, err := usecases.Define(
 		settingsMeta(
-			"workspace_settings_landing_get_v1", "Read workspace settings landing",
+			"workspace_settings_landing_get", "Read workspace settings landing",
 			"Read workspace identity, current role and permissions, and available feature modules for the settings hub.",
 			"", "", usecases.RiskRead, identity.WorkspaceRead,
 		),
@@ -421,7 +421,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 
 	general, err := usecases.Define(
 		settingsMeta(
-			"workspace_general_get_v1", "Read workspace general settings",
+			"workspace_general_get", "Read workspace general settings",
 			"Read workspace name, locale fallback, catalog availability, terminology labels, and the caller's notification preferences.",
 			"", "", usecases.RiskRead, identity.WorkspaceRead,
 		),
@@ -447,7 +447,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 
 	generalUpdate, err := usecases.Define(
 		settingsMeta(
-			"workspace_general_update_v1", "Update workspace general settings",
+			"workspace_general_update", "Update workspace general settings",
 			"Save the workspace locale fallback used when members have no explicit locale.",
 			"workspace.locale.update", "Set the previous workspace locale fallback again.",
 			usecases.RiskWrite, identity.WorkspaceUpdate,
@@ -493,7 +493,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 
 	terminology, err := usecases.Define(
 		settingsMeta(
-			"workspace_terminology_update_v1", "Update workspace terminology",
+			"workspace_terminology_update", "Update workspace terminology",
 			"Save the workspace singular and plural work-item labels together, or clear both to reset the default terminology.",
 			"engagement_label.update", "Save the previous singular and plural work-item labels again.",
 			usecases.RiskWrite, identity.WorkspaceUpdate,
@@ -550,7 +550,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 
 	notification, err := usecases.Define(
 		settingsMeta(
-			"workspace_notification_preferences_update_v1", "Update workspace notification preference",
+			"workspace_notification_preferences_update", "Update workspace notification preference",
 			"Save one workspace notification preference (security, workspace, or system) for the caller.",
 			"notification.preference.update", "Set the previous enabled value for the notification type again.",
 			usecases.RiskWrite, identity.WorkspaceRead,
@@ -611,7 +611,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 
 	audit, err := usecases.Define(
 		settingsMeta(
-			"workspace_audit_list_v1", "List workspace audit history",
+			"workspace_audit_list", "List workspace audit history",
 			"Read the bounded workspace audit history, naming actors only when the caller can also read members.",
 			"", "", usecases.RiskRead, identity.AuditRead,
 		),
@@ -659,7 +659,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 
 	reminderGet, err := usecases.Define(
 		settingsMeta(
-			"reminder_authority_get_v1", "Read reminder delivery authority",
+			"reminder_authority_get", "Read reminder delivery authority",
 			"Read the workspace reminder delivery status and active member API tokens by id and name only.",
 			"", "", usecases.RiskRead, identity.WorkspaceUpdate,
 		),
@@ -685,7 +685,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 
 	reminderUpdate, err := usecases.Define(
 		settingsMetaHighRisk(
-			"reminder_authority_update_v1", "Update reminder delivery authority",
+			"reminder_authority_update", "Update reminder delivery authority",
 			"Save or clear the member API token used for workspace booking reminder delivery.",
 			"booking.reminder.authority.update", "Save the previous reminder delivery token or clear the designation.",
 			identity.WorkspaceUpdate, usecases.ActionCategoryExternalDelivery,

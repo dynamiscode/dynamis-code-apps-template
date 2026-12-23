@@ -213,6 +213,7 @@ func (k *Kernel) Registry() *Registry { return k.registry }
 // permission or scope asserted by the transport beyond the principal itself.
 type Request struct {
 	UseCase        string
+	UseCaseVersion string
 	Surface        Surface
 	PrincipalKind  PrincipalKind
 	Actor          identity.Principal
@@ -223,7 +224,13 @@ type Request struct {
 }
 
 func (k *Kernel) prepare(ctx context.Context, request Request) (*Descriptor, Execution, json.RawMessage, any, error) {
-	descriptor, ok := k.registry.Get(request.UseCase)
+	var descriptor *Descriptor
+	var ok bool
+	if request.UseCaseVersion != "" {
+		descriptor, ok = k.registry.GetVersion(request.UseCase, request.UseCaseVersion)
+	} else {
+		descriptor, ok = k.registry.Get(request.UseCase)
+	}
 	if !ok {
 		return nil, Execution{}, nil, nil, fmt.Errorf("%w: %q", ErrUnknownUseCase, request.UseCase)
 	}

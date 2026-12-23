@@ -149,7 +149,7 @@ func TestCatalogMissingUseCasesCannotFallThrough(t *testing.T) {
 	legacy := f.handler
 	f.handler = New(f.auth, "service-secret", "https://app.example",
 		WithCatalog(catalog.NewService(f.db, f.auth, nil), currency.NewService(f.db, f.auth)),
-		WithUseCaseExposure(func(id string) bool { return id != "catalog_archive_v1" && id != "catalog_unarchive_v1" }))
+		WithUseCaseExposure(func(id string) bool { return id != "catalog_archive" && id != "catalog_unarchive" }))
 
 	for _, test := range []struct{ path, body string }{
 		{"/" + entry.ID + "/archive", `{"archived":true}`},
@@ -169,7 +169,7 @@ func TestCatalogMissingUseCasesCannotFallThrough(t *testing.T) {
 	}
 	f.handler = New(f.auth, "service-secret", "https://app.example",
 		WithCatalog(catalog.NewService(f.db, f.auth, nil), currency.NewService(f.db, f.auth)),
-		WithUseCaseExposure(func(id string) bool { return id != "catalog_archive_v1" && id != "catalog_unarchive_v1" }))
+		WithUseCaseExposure(func(id string) bool { return id != "catalog_archive" && id != "catalog_unarchive" }))
 	if rec := f.request(http.MethodPost, f.path("/"+entry.ID+"/archive"), `{"archived":false}`, f.secret, f.csrf); rec.Code != http.StatusNotFound {
 		t.Errorf("missing restore use case via legacy archive = %d, want 404", rec.Code)
 	}

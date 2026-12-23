@@ -132,7 +132,7 @@ func TestPublicAPIUseCasePublicIntakeExposureIsFailClosed(t *testing.T) {
 		}
 	}
 	exposure := usecases.Exposure{UseCases: map[string]usecases.ExposureRule{
-		"public_intake_submit_v1": {Deny: []usecases.Surface{usecases.SurfaceAPI}},
+		"public_intake_submit": {Deny: []usecases.Surface{usecases.SurfaceAPI}},
 	}}
 	kernel, err := usecases.NewKernel(registry, service, usecases.WithExposure(exposure))
 	if err != nil {
@@ -164,7 +164,7 @@ func TestPublicAPIMountRejectsUnverifiableTokenRoutes(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			registry := usecases.NewRegistry()
 			descriptor, err := usecases.Define[struct{}, map[string]any](usecases.Meta{
-				ID: "token_route_probe_v1", Title: "Token route probe", Description: "Exercise token route mount validation.",
+				ID: "token_route_probe", Version: "v1", Title: "Token route probe", Description: "Exercise token route mount validation.",
 				Permissions: nil, PrincipalKinds: []usecases.PrincipalKind{usecases.PrincipalCapabilityToken},
 				Risk: usecases.RiskRead, Classification: usecases.OrdinaryAction(),
 				Scope: usecases.ScopeToken, TokenKind: tc.tokenKind,
@@ -215,7 +215,7 @@ func TestPublicAPIUseCaseExposureSkipsDisabledRoute(t *testing.T) {
 		}
 	}
 	exposure := usecases.Exposure{UseCases: map[string]usecases.ExposureRule{
-		"recoverable_workspaces_list_v1": {Deny: []usecases.Surface{usecases.SurfaceAPI}},
+		"recoverable_workspaces_list": {Deny: []usecases.Surface{usecases.SurfaceAPI}},
 	}}
 	kernel, err := usecases.NewKernel(registry, service, usecases.WithExposure(exposure))
 	if err != nil {

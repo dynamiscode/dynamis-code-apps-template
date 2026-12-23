@@ -14,7 +14,7 @@ import (
 
 func catalogTestMeta(id string, permission identity.Permission, risk usecases.Risk, scope usecases.ScopeKind) usecases.Meta {
 	return usecases.Meta{
-		ID: id, Title: "Catalog test " + id, Description: "Catalog test use case " + id,
+		ID: id, Version: "v1", Title: "Catalog test " + id, Description: "Catalog test use case " + id,
 		Permissions: []identity.Permission{permission}, PrincipalKinds: usecases.UserPrincipalKinds(),
 		Risk: risk, Classification: usecases.OrdinaryAction(), Scope: scope,
 	}
@@ -23,7 +23,7 @@ func catalogTestMeta(id string, permission identity.Permission, risk usecases.Ri
 func TestRegistryRejectsUnknownPermission(t *testing.T) {
 	registry := usecases.NewRegistry()
 	descriptor, err := usecases.Define[struct{}, string](
-		catalogTestMeta("records_unknown_v1", "records:read", usecases.RiskRead, usecases.ScopeWorkspace),
+		catalogTestMeta("records_unknown", "records:read", usecases.RiskRead, usecases.ScopeWorkspace),
 		func(_ context.Context, _ usecases.Execution, _ struct{}) (usecases.Reply[string], error) {
 			return usecases.Reply[string]{}, nil
 		},
@@ -35,7 +35,7 @@ func TestRegistryRejectsUnknownPermission(t *testing.T) {
 	if !errors.Is(err, usecases.ErrUnknownPermission) {
 		t.Fatalf("register unknown permission error = %v, want ErrUnknownPermission", err)
 	}
-	if !strings.Contains(err.Error(), `"records_unknown_v1"`) || !strings.Contains(err.Error(), `"records:read"`) {
+	if !strings.Contains(err.Error(), `"records_unknown"`) || !strings.Contains(err.Error(), `"records:read"`) {
 		t.Fatalf("register error = %v, want it to name use case and permission", err)
 	}
 	if len(registry.All()) != 0 {
@@ -55,7 +55,7 @@ func TestRegistryRejectsUnknownPermission(t *testing.T) {
 
 func TestRegistryValidateRejectsUndeclaredDescriptorPermission(t *testing.T) {
 	registry := usecases.NewRegistry()
-	descriptor := declareTestDescriptor(t, "clients_read_v1", "clients:read")
+	descriptor := declareTestDescriptor(t, "clients_read", "clients:read")
 	if err := registry.Register(descriptor); err != nil {
 		t.Fatal(err)
 	}
@@ -67,7 +67,7 @@ func TestRegistryValidateRejectsUndeclaredDescriptorPermission(t *testing.T) {
 	var permissionErr *usecases.PermissionError
 	if !errors.Is(err, usecases.ErrUnknownPermission) || !errors.As(err, &permissionErr) ||
 		permissionErr.Code != usecases.PermissionCodeUnknownPermission ||
-		!strings.Contains(err.Error(), `"clients_read_v1"`) || !strings.Contains(err.Error(), `"ghost:read"`) {
+		!strings.Contains(err.Error(), `"clients_read"`) || !strings.Contains(err.Error(), `"ghost:read"`) {
 		t.Fatalf("validate error = %v, want unknown permission naming use case and permission", err)
 	}
 	catalog := registry.Permissions()
@@ -89,7 +89,7 @@ func TestRegistryValidateRejectsUndeclaredDescriptorPermission(t *testing.T) {
 func TestRegistryPermissionCatalogIsCompleteDeterministicAndCarriesScopeMetadata(t *testing.T) {
 	registry := usecases.NewRegistry()
 	resolved, err := usecases.Define[struct{}, string](
-		catalogTestMeta("clients_read_v1", "clients:read", usecases.RiskRead, usecases.ScopeWorkspace),
+		catalogTestMeta("clients_read", "clients:read", usecases.RiskRead, usecases.ScopeWorkspace),
 		func(_ context.Context, _ usecases.Execution, _ struct{}) (usecases.Reply[string], error) {
 			return usecases.Reply[string]{}, nil
 		},
@@ -99,7 +99,7 @@ func TestRegistryPermissionCatalogIsCompleteDeterministicAndCarriesScopeMetadata
 		t.Fatal(err)
 	}
 	plain, err := usecases.Define[struct{}, string](
-		catalogTestMeta("clients_read_again_v1", "clients:read", usecases.RiskRead, usecases.ScopeWorkspace),
+		catalogTestMeta("clients_read_again", "clients:read", usecases.RiskRead, usecases.ScopeWorkspace),
 		func(_ context.Context, _ usecases.Execution, _ struct{}) (usecases.Reply[string], error) {
 			return usecases.Reply[string]{}, nil
 		},
@@ -108,7 +108,7 @@ func TestRegistryPermissionCatalogIsCompleteDeterministicAndCarriesScopeMetadata
 		t.Fatal(err)
 	}
 	write, err := usecases.Define[struct{}, string](
-		catalogTestMeta("clients_update_v1", "clients:update", usecases.RiskWrite, usecases.ScopeWorkspace),
+		catalogTestMeta("clients_update", "clients:update", usecases.RiskWrite, usecases.ScopeWorkspace),
 		func(_ context.Context, _ usecases.Execution, _ struct{}) (usecases.Reply[string], error) {
 			return usecases.Reply[string]{}, nil
 		},
@@ -151,14 +151,14 @@ func TestRegistryPermissionCatalogIsCompleteDeterministicAndCarriesScopeMetadata
 	if !reflect.DeepEqual(clientsRead.SupportedConditions, []identity.RoleCondition{identity.RoleConditionCreatedByCurrentMember}) {
 		t.Fatalf("clients:read conditions = %#v", clientsRead.SupportedConditions)
 	}
-	wantUseCases := []string{"clients_read_again_v1", "clients_read_v1"}
+	wantUseCases := []string{"clients_read", "clients_read_again"}
 	if !reflect.DeepEqual(clientsRead.UseCases, wantUseCases) {
 		t.Fatalf("clients:read use cases = %#v, want %#v", clientsRead.UseCases, wantUseCases)
 	}
 	if !reflect.DeepEqual(clientsRead.Scopes, []usecases.ScopeKind{usecases.ScopeWorkspace}) {
 		t.Fatalf("clients:read scopes = %#v", clientsRead.Scopes)
 	}
-	if !reflect.DeepEqual(clientsRead.ScopeResolvers, []string{"clients_read_v1"}) {
+	if !reflect.DeepEqual(clientsRead.ScopeResolvers, []string{"clients_read"}) {
 		t.Fatalf("clients:read scope resolvers = %#v", clientsRead.ScopeResolvers)
 	}
 	if clientsRead.Description == "" {
@@ -166,7 +166,7 @@ func TestRegistryPermissionCatalogIsCompleteDeterministicAndCarriesScopeMetadata
 	}
 
 	clientsUpdate := byPermission["clients:update"]
-	if !reflect.DeepEqual(clientsUpdate.UseCases, []string{"clients_update_v1"}) {
+	if !reflect.DeepEqual(clientsUpdate.UseCases, []string{"clients_update"}) {
 		t.Fatalf("clients:update use cases = %#v", clientsUpdate.UseCases)
 	}
 	if len(clientsUpdate.ScopeResolvers) != 0 {
@@ -195,7 +195,7 @@ func TestRegistryPermissionCatalogIsCompleteDeterministicAndCarriesScopeMetadata
 func TestRegistryAcceptsNonGrantableDeclaredPermission(t *testing.T) {
 	registry := usecases.NewRegistry()
 	descriptor, err := usecases.Define[struct{}, string](
-		catalogTestMeta("workspace_delete_v1", identity.WorkspaceDelete, usecases.RiskWrite, usecases.ScopeWorkspace),
+		catalogTestMeta("workspace_delete", identity.WorkspaceDelete, usecases.RiskWrite, usecases.ScopeWorkspace),
 		func(_ context.Context, _ usecases.Execution, _ struct{}) (usecases.Reply[string], error) {
 			return usecases.Reply[string]{}, nil
 		},
@@ -220,7 +220,7 @@ func TestRegistryAcceptsNonGrantableDeclaredPermission(t *testing.T) {
 	if definition.Grantable {
 		t.Fatal("workspace:delete must not be marked grantable")
 	}
-	if !reflect.DeepEqual(definition.UseCases, []string{"workspace_delete_v1"}) || definition.Description == "" {
+	if !reflect.DeepEqual(definition.UseCases, []string{"workspace_delete"}) || definition.Description == "" {
 		t.Fatalf("workspace:delete metadata = %#v", definition)
 	}
 	for _, entry := range registry.RoleCatalog() {
@@ -303,7 +303,7 @@ func TestDeclarePermissionDuplicateAndConflictErrors(t *testing.T) {
 
 func TestDeclarePermissionDedupesIdenticalIdentityDeclaration(t *testing.T) {
 	registry := usecases.NewRegistry()
-	if err := registry.Register(declareTestDescriptor(t, "clients_read_v1", "clients:read")); err != nil {
+	if err := registry.Register(declareTestDescriptor(t, "clients_read", "clients:read")); err != nil {
 		t.Fatal(err)
 	}
 	decl, _ := identity.LookupPermission("clients:read")
@@ -327,7 +327,7 @@ func TestDeclarePermissionDedupesIdenticalIdentityDeclaration(t *testing.T) {
 	if count != 1 {
 		t.Fatalf("clients:read entries = %d, want 1", count)
 	}
-	if !reflect.DeepEqual(found.UseCases, []string{"clients_read_v1"}) {
+	if !reflect.DeepEqual(found.UseCases, []string{"clients_read"}) {
 		t.Fatalf("clients:read use cases after declare-after-register = %#v", found.UseCases)
 	}
 	// Once explicitly declared, a second identical declaration is a duplicate.
@@ -340,7 +340,7 @@ func TestDeclarePermissionSyntheticGrantableOptInAndDescriptorUsage(t *testing.T
 	registry := usecases.NewRegistry()
 	// Ordering rule: a descriptor using an undeclared synthetic permission
 	// is rejected; declaring first makes it known.
-	if err := registry.Register(declareTestDescriptor(t, "widgets_read_v1", "widgets:read")); !errors.Is(err, usecases.ErrUnknownPermission) {
+	if err := registry.Register(declareTestDescriptor(t, "widgets_read", "widgets:read")); !errors.Is(err, usecases.ErrUnknownPermission) {
 		t.Fatalf("register before declare error = %v, want unknown permission", err)
 	}
 	if err := registry.DeclarePermission(identity.PermissionDeclaration{
@@ -355,7 +355,7 @@ func TestDeclarePermissionSyntheticGrantableOptInAndDescriptorUsage(t *testing.T
 		t.Fatal(err)
 	}
 	resolved, err := usecases.Define[struct{}, string](
-		catalogTestMeta("widgets_update_v1", "widgets:update", usecases.RiskWrite, usecases.ScopeWorkspace),
+		catalogTestMeta("widgets_update", "widgets:update", usecases.RiskWrite, usecases.ScopeWorkspace),
 		func(_ context.Context, _ usecases.Execution, _ struct{}) (usecases.Reply[string], error) {
 			return usecases.Reply[string]{}, nil
 		},
@@ -364,7 +364,7 @@ func TestDeclarePermissionSyntheticGrantableOptInAndDescriptorUsage(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := registry.Register(declareTestDescriptor(t, "widgets_read_v1", "widgets:read")); err != nil {
+	if err := registry.Register(declareTestDescriptor(t, "widgets_read", "widgets:read")); err != nil {
 		t.Fatal(err)
 	}
 	if err := registry.Register(resolved); err != nil {
@@ -392,14 +392,14 @@ func TestDeclarePermissionSyntheticGrantableOptInAndDescriptorUsage(t *testing.T
 	if readDef.Grantable {
 		t.Fatal("widgets:read must default to non-grantable")
 	}
-	if !reflect.DeepEqual(readDef.UseCases, []string{"widgets_read_v1"}) || !reflect.DeepEqual(readDef.Scopes, []usecases.ScopeKind{usecases.ScopeWorkspace}) {
+	if !reflect.DeepEqual(readDef.UseCases, []string{"widgets_read"}) || !reflect.DeepEqual(readDef.Scopes, []usecases.ScopeKind{usecases.ScopeWorkspace}) {
 		t.Fatalf("widgets:read usage = %#v", readDef)
 	}
 	updateDef := byPermission["widgets:update"]
 	if !updateDef.Grantable {
 		t.Fatal("widgets:update must be grantable when explicitly opted in")
 	}
-	if !reflect.DeepEqual(updateDef.UseCases, []string{"widgets_update_v1"}) || !reflect.DeepEqual(updateDef.ScopeResolvers, []string{"widgets_update_v1"}) {
+	if !reflect.DeepEqual(updateDef.UseCases, []string{"widgets_update"}) || !reflect.DeepEqual(updateDef.ScopeResolvers, []string{"widgets_update"}) {
 		t.Fatalf("widgets:update usage = %#v", updateDef)
 	}
 	if !reflect.DeepEqual(updateDef.SupportedConditions, []identity.RoleCondition{identity.RoleConditionCreatedByCurrentMember}) {

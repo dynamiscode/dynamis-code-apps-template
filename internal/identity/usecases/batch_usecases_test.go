@@ -26,13 +26,13 @@ func TestIdentityBatchUseCasesRegister(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, id := range []string{
-		"workspace_invitation_bulk_create_v1", "workspace_invitation_bulk_resend_v1",
-		"workspace_invitation_bulk_revoke_v1", "workspace_member_token_bulk_create_v1",
-		"workspace_member_token_bulk_update_v1", "workspace_member_token_bulk_revoke_v1",
-		"workspace_token_bulk_create_v1", "workspace_token_bulk_update_v1",
-		"workspace_token_bulk_revoke_v1", "provisioning_credential_bulk_create_v1",
-		"provisioning_credential_bulk_revoke_v1", "scim_token_bulk_create_v1",
-		"scim_token_bulk_revoke_v1",
+		"workspace_invitation_bulk_create", "workspace_invitation_bulk_resend",
+		"workspace_invitation_bulk_revoke", "workspace_member_token_bulk_create",
+		"workspace_member_token_bulk_update", "workspace_member_token_bulk_revoke",
+		"workspace_token_bulk_create", "workspace_token_bulk_update",
+		"workspace_token_bulk_revoke", "provisioning_credential_bulk_create",
+		"provisioning_credential_bulk_revoke", "scim_token_bulk_create",
+		"scim_token_bulk_revoke",
 	} {
 		descriptor, ok := registry.Get(id)
 		if !ok {

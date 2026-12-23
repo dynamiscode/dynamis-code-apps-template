@@ -3,7 +3,7 @@
   "surface": "mcp",
   "tools": [
     {
-      "name": "client_field_options_add_v1",
+      "name": "client_field_options_add",
       "description": "Add custom-field choice option: Add one choice option to an authorized single-choice client custom field.",
       "inputSchema": {
         "additionalProperties": false,
@@ -39,7 +39,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "client_field_options_delete_v1",
+      "name": "client_field_options_delete",
       "description": "Delete a custom-field choice option: Propose deleting one choice option from a client custom field. This clears that choice from every client holding it. The change does not run until a member approves this exact proposal unless a security-approved Unrestricted exception applies.",
       "inputSchema": {
         "additionalProperties": false,
@@ -76,7 +76,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "client_field_options_list_v1",
+      "name": "client_field_options_list",
       "description": "List custom field options: List the choices of one authorized single-choice custom field.",
       "inputSchema": {
         "additionalProperties": false,
@@ -146,7 +146,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "client_fields_archive_v1",
+      "name": "client_fields_archive",
       "description": "Archive client custom field: Archive one custom field so it stays hidden from forms while preserving stored client values.",
       "inputSchema": {
         "additionalProperties": false,
@@ -178,7 +178,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "client_fields_define_v1",
+      "name": "client_fields_define",
       "description": "Define client custom field: Add one text, number, date, yes/no, or single-choice custom field to the workspace.",
       "inputSchema": {
         "additionalProperties": false,
@@ -214,7 +214,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "client_fields_delete_v1",
+      "name": "client_fields_delete",
       "description": "Delete an archived client custom field: Propose permanently deleting one archived client custom field. This clears its values from every client. The change does not run until a member approves this exact proposal unless a security-approved Unrestricted exception applies.",
       "inputSchema": {
         "additionalProperties": false,
@@ -247,7 +247,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "client_fields_list_v1",
+      "name": "client_fields_list",
       "description": "List custom fields: List the workspace's custom field definitions, optionally including archived fields.",
       "inputSchema": {
         "additionalProperties": false,
@@ -276,7 +276,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "client_fields_restore_v1",
+      "name": "client_fields_restore",
       "description": "Restore client custom field: Restore one archived client custom field to active forms.",
       "inputSchema": {
         "additionalProperties": false,
@@ -308,7 +308,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "clients_archive_v1",
+      "name": "clients_archive",
       "description": "Archive clients: Archive or restore one authorized workspace client.",
       "inputSchema": {
         "additionalProperties": false,
@@ -343,7 +343,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "clients_bulk_archive_v1",
+      "name": "clients_bulk_archive",
       "description": "Archive clients in bulk: Archive or restore up to 100 authorized workspace clients in one bounded batch. Each item reports archived, restored, skipped, or failed.",
       "inputSchema": {
         "additionalProperties": false,
@@ -485,14 +485,14 @@
       "idempotent": true,
       "requiresIdempotencyKey": false,
       "batch": {
-        "action": "clients_archive_v1",
+        "action": "clients_archive",
         "maxItems": 100,
         "mode": "partial",
         "deduplicate": true
       }
     },
     {
-      "name": "clients_bulk_unarchive_v1",
+      "name": "clients_bulk_unarchive",
       "description": "Restore clients in bulk: Archive or restore up to 100 authorized workspace clients in one bounded batch. Each item reports archived, restored, skipped, or failed.",
       "inputSchema": {
         "additionalProperties": false,
@@ -634,14 +634,14 @@
       "idempotent": true,
       "requiresIdempotencyKey": false,
       "batch": {
-        "action": "clients_unarchive_v1",
+        "action": "clients_unarchive",
         "maxItems": 100,
         "mode": "partial",
         "deduplicate": true
       }
     },
     {
-      "name": "clients_create_v1",
+      "name": "clients_create",
       "description": "Create client: Create one authorized workspace client with an optional email, phone, and notes.",
       "inputSchema": {
         "additionalProperties": false,
@@ -682,7 +682,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "clients_delete_v1",
+      "name": "clients_delete",
       "description": "Permanently delete a client: Propose permanently deleting one authorized client, its custom values and linked engagements. The change does not run until a member approves this exact proposal unless a security-approved Unrestricted exception applies.",
       "inputSchema": {
         "additionalProperties": false,
@@ -718,7 +718,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "clients_get_v1",
+      "name": "clients_get",
       "description": "Read client: Read one authorized client record by its short ID.",
       "inputSchema": {
         "additionalProperties": false,
@@ -753,7 +753,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "clients_list_v1",
+      "name": "clients_list",
       "description": "List clients: List one bounded page of authorized workspace clients, optionally filtered by search text and archived state.",
       "inputSchema": {
         "additionalProperties": false,
@@ -823,7 +823,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "clients_timeline_add_v1",
+      "name": "clients_timeline_add",
       "description": "Add client timeline entry: Append one timeline note to an authorized client.",
       "inputSchema": {
         "additionalProperties": false,
@@ -878,7 +878,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "clients_timeline_list_v1",
+      "name": "clients_timeline_list",
       "description": "List client timeline: List one bounded page of an authorized client's timeline entries.",
       "inputSchema": {
         "additionalProperties": false,
@@ -916,7 +916,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "clients_unarchive_v1",
+      "name": "clients_unarchive",
       "description": "Restore clients: Archive or restore one authorized workspace client.",
       "inputSchema": {
         "additionalProperties": false,
@@ -951,7 +951,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "clients_update_v1",
+      "name": "clients_update",
       "description": "Update client: Propose an update to specific fields of one authorized client. The change does not run until a member approves this exact proposal.",
       "inputSchema": {
         "additionalProperties": false,
@@ -1017,7 +1017,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "clients_value_clear_v1",
+      "name": "clients_value_clear",
       "description": "Clear client custom value: Clear one custom-field value on an authorized client when its current version matches.",
       "inputSchema": {
         "additionalProperties": false,
@@ -1060,7 +1060,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "clients_value_set_v1",
+      "name": "clients_value_set",
       "description": "Set client custom value: Set one custom-field value on an authorized client when its current version matches.",
       "inputSchema": {
         "additionalProperties": false,
@@ -1103,7 +1103,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "clients_values_list_v1",
+      "name": "clients_values_list",
       "description": "List client custom values: List one authorized client's values for active custom fields.",
       "inputSchema": {
         "additionalProperties": false,
@@ -1176,7 +1176,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "engagement_stages_archive_v1",
+      "name": "engagement_stages_archive",
       "description": "Archive engagement stage: Archive one authorized engagement stage that has no active engagements.",
       "inputSchema": {
         "additionalProperties": false,
@@ -1208,7 +1208,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "engagement_stages_bulk_archive_v1",
+      "name": "engagement_stages_bulk_archive",
       "description": "Archive engagement stage in bulk: Run \"Archive engagement stage\" for up to 100 items in one bounded batch. Each item is validated, executed, and reported independently.",
       "inputSchema": {
         "additionalProperties": false,
@@ -1255,14 +1255,14 @@
       "idempotent": false,
       "requiresIdempotencyKey": false,
       "batch": {
-        "action": "engagement_stages_archive_v1",
+        "action": "engagement_stages_archive",
         "maxItems": 100,
         "mode": "partial",
         "deduplicate": true
       }
     },
     {
-      "name": "engagement_stages_bulk_create_v1",
+      "name": "engagement_stages_bulk_create",
       "description": "Create engagement stage in bulk: Run \"Create engagement stage\" for up to 100 items in one bounded batch. Each item is validated, executed, and reported independently.",
       "inputSchema": {
         "additionalProperties": false,
@@ -1313,14 +1313,14 @@
       "idempotent": false,
       "requiresIdempotencyKey": false,
       "batch": {
-        "action": "engagement_stages_create_v1",
+        "action": "engagement_stages_create",
         "maxItems": 100,
         "mode": "partial",
         "deduplicate": true
       }
     },
     {
-      "name": "engagement_stages_bulk_rename_v1",
+      "name": "engagement_stages_bulk_rename",
       "description": "Rename engagement stage in bulk: Run \"Rename engagement stage\" for up to 100 items in one bounded batch. Each item is validated, executed, and reported independently.",
       "inputSchema": {
         "additionalProperties": false,
@@ -1371,14 +1371,14 @@
       "idempotent": false,
       "requiresIdempotencyKey": false,
       "batch": {
-        "action": "engagement_stages_rename_v1",
+        "action": "engagement_stages_rename",
         "maxItems": 100,
         "mode": "partial",
         "deduplicate": true
       }
     },
     {
-      "name": "engagement_stages_create_v1",
+      "name": "engagement_stages_create",
       "description": "Create engagement stage: Create an engagement stage with a name and kind (open, won, or lost).",
       "inputSchema": {
         "additionalProperties": false,
@@ -1414,7 +1414,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "engagement_stages_rename_v1",
+      "name": "engagement_stages_rename",
       "description": "Rename engagement stage: Rename one authorized engagement stage.",
       "inputSchema": {
         "additionalProperties": false,
@@ -1450,7 +1450,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "engagements_activity_list_v1",
+      "name": "engagements_activity_list",
       "description": "List engagement activity: List one page of an authorized engagement's action and stage history.",
       "inputSchema": {
         "additionalProperties": false,
@@ -1488,7 +1488,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "engagements_bulk_create_v1",
+      "name": "engagements_bulk_create",
       "description": "Create engagement in bulk: Run \"Create engagement\" for up to 100 items in one bounded batch. Each item is validated, executed, and reported independently.",
       "inputSchema": {
         "additionalProperties": false,
@@ -1547,14 +1547,14 @@
       "idempotent": false,
       "requiresIdempotencyKey": false,
       "batch": {
-        "action": "engagements_create_v1",
+        "action": "engagements_create",
         "maxItems": 100,
         "mode": "partial",
         "deduplicate": true
       }
     },
     {
-      "name": "engagements_bulk_move_v1",
+      "name": "engagements_bulk_move",
       "description": "Move engagements in bulk: Move up to 100 authorized engagements to selected open stages. Each item is validated and reported independently.",
       "inputSchema": {
         "additionalProperties": false,
@@ -1606,14 +1606,14 @@
       "idempotent": false,
       "requiresIdempotencyKey": false,
       "batch": {
-        "action": "engagements_move_v1",
+        "action": "engagements_move",
         "maxItems": 100,
         "mode": "partial",
         "deduplicate": true
       }
     },
     {
-      "name": "engagements_bulk_rename_v1",
+      "name": "engagements_bulk_rename",
       "description": "Rename engagement in bulk: Run \"Rename engagement\" for up to 100 items in one bounded batch. Each item is validated, executed, and reported independently.",
       "inputSchema": {
         "additionalProperties": false,
@@ -1665,14 +1665,14 @@
       "idempotent": false,
       "requiresIdempotencyKey": false,
       "batch": {
-        "action": "engagements_rename_v1",
+        "action": "engagements_rename",
         "maxItems": 100,
         "mode": "partial",
         "deduplicate": true
       }
     },
     {
-      "name": "engagements_create_v1",
+      "name": "engagements_create",
       "description": "Create engagement: Create one engagement for an authorized client in an active open stage. When stageId is omitted, the first open stage is used.",
       "inputSchema": {
         "additionalProperties": false,
@@ -1716,7 +1716,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "engagements_due_list_v1",
+      "name": "engagements_due_list",
       "description": "List due engagements: List authorized engagements whose next action is due on or before a date, defaulting to today.",
       "inputSchema": {
         "additionalProperties": false,
@@ -1754,7 +1754,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "engagements_get_v1",
+      "name": "engagements_get",
       "description": "Read engagement: Read one authorized engagement with its current stage, notes, and assignee.",
       "inputSchema": {
         "additionalProperties": false,
@@ -1792,7 +1792,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "engagements_move_v1",
+      "name": "engagements_move",
       "description": "Move engagement: Move one authorized engagement to a different active stage.",
       "inputSchema": {
         "additionalProperties": false,
@@ -1833,7 +1833,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "engagements_notes_bulk_set_v1",
+      "name": "engagements_notes_bulk_set",
       "description": "Update engagement notes in bulk: Run \"Update engagement notes\" for up to 100 items in one bounded batch. Each item is validated, executed, and reported independently.",
       "inputSchema": {
         "additionalProperties": false,
@@ -1891,14 +1891,14 @@
       "idempotent": false,
       "requiresIdempotencyKey": false,
       "batch": {
-        "action": "engagements_notes_set_v1",
+        "action": "engagements_notes_set",
         "maxItems": 100,
         "mode": "partial",
         "deduplicate": true
       }
     },
     {
-      "name": "engagements_notes_set_v1",
+      "name": "engagements_notes_set",
       "description": "Update engagement notes: Replace the notes on one authorized engagement, optionally requiring the current notes revision.",
       "inputSchema": {
         "additionalProperties": false,
@@ -1941,7 +1941,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "engagements_rename_v1",
+      "name": "engagements_rename",
       "description": "Rename engagement: Rename one authorized engagement.",
       "inputSchema": {
         "additionalProperties": false,
@@ -1978,7 +1978,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "engagements_set_assignee_v1",
+      "name": "engagements_set_assignee",
       "description": "Assign engagement: Assign one authorized engagement to a workspace member, or clear the assignee with an empty assigneeId.",
       "inputSchema": {
         "additionalProperties": false,
@@ -2015,7 +2015,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "engagements_set_bulk_assignee_v1",
+      "name": "engagements_set_bulk_assignee",
       "description": "Assign engagement in bulk: Run \"Assign engagement\" for up to 100 items in one bounded batch. Each item is validated, executed, and reported independently.",
       "inputSchema": {
         "additionalProperties": false,
@@ -2067,14 +2067,14 @@
       "idempotent": false,
       "requiresIdempotencyKey": false,
       "batch": {
-        "action": "engagements_set_assignee_v1",
+        "action": "engagements_set_assignee",
         "maxItems": 100,
         "mode": "partial",
         "deduplicate": true
       }
     },
     {
-      "name": "engagements_stages_list_v1",
+      "name": "engagements_stages_list",
       "description": "List engagement stages: List the workspace's engagement stages in board order, including archived stages.",
       "inputSchema": {
         "additionalProperties": false,
@@ -2098,7 +2098,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "files_get_v1",
+      "name": "files_get",
       "description": "Read file metadata: Read metadata and the current ready version count for one authorized workspace file. Does not return file content.",
       "inputSchema": {
         "additionalProperties": false,
@@ -2130,7 +2130,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "files_versions_list_v1",
+      "name": "files_versions_list",
       "description": "List file versions: List the ready versions for one authorized workspace file, newest first. Does not return file content.",
       "inputSchema": {
         "additionalProperties": false,
@@ -2162,7 +2162,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "managed_connection_apply_v1",
+      "name": "managed_connection_apply",
       "description": "Apply managed email connection: Apply the reviewed managed email connection snapshot using its review token.",
       "inputSchema": {
         "additionalProperties": false,
@@ -2210,7 +2210,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "managed_connection_remove_v1",
+      "name": "managed_connection_remove",
       "description": "Remove managed email connection: Remove the reviewed managed email connection snapshot using its review token.",
       "inputSchema": {
         "additionalProperties": false,
@@ -2258,7 +2258,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "managed_connection_review_v1",
+      "name": "managed_connection_review",
       "description": "Review managed email connection: Review managed email connection changes without revealing credentials.",
       "inputSchema": {
         "additionalProperties": false,
@@ -2290,7 +2290,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "managed_connections_get_v1",
+      "name": "managed_connections_get",
       "description": "Review managed email connection: Review managed email connection sources, effective fallback, and reviewed changes without revealing credentials.",
       "inputSchema": {
         "additionalProperties": false,
@@ -2322,7 +2322,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "managed_grants_bulk_update_v1",
+      "name": "managed_grants_bulk_update",
       "description": "Update managed workspace grants in bulk: Run \"Update managed workspace grants\" for up to 100 items in one bounded batch. Each item is validated, executed, and reported independently.",
       "inputSchema": {
         "additionalProperties": false,
@@ -2434,14 +2434,14 @@
       "idempotent": false,
       "requiresIdempotencyKey": false,
       "batch": {
-        "action": "managed_grants_update_v1",
+        "action": "managed_grants_update",
         "maxItems": 100,
         "mode": "partial",
         "deduplicate": true
       }
     },
     {
-      "name": "managed_grants_get_v1",
+      "name": "managed_grants_get",
       "description": "Read managed workspace grants: Read direct, effective, inherited, and pending management grants for an authorized workspace.",
       "inputSchema": {
         "additionalProperties": false,
@@ -2473,7 +2473,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "managed_grants_update_v1",
+      "name": "managed_grants_update",
       "description": "Update managed workspace grants: Narrow direct grants immediately, or request owner approval of an expansion using the current revision.",
       "inputSchema": {
         "additionalProperties": false,
@@ -2584,7 +2584,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "managed_limits_bulk_update_v1",
+      "name": "managed_limits_bulk_update",
       "description": "Update managed workspace limits in bulk: Run \"Update managed workspace limits\" for up to 100 items in one bounded batch. Each item is validated, executed, and reported independently.",
       "inputSchema": {
         "additionalProperties": false,
@@ -2672,14 +2672,14 @@
       "idempotent": false,
       "requiresIdempotencyKey": false,
       "batch": {
-        "action": "managed_limits_update_v1",
+        "action": "managed_limits_update",
         "maxItems": 100,
         "mode": "partial",
         "deduplicate": true
       }
     },
     {
-      "name": "managed_limits_get_v1",
+      "name": "managed_limits_get",
       "description": "Read managed workspace limits: Read direct and inherited workspace and membership ceilings for an authorized target workspace.",
       "inputSchema": {
         "additionalProperties": false,
@@ -2711,7 +2711,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "managed_limits_revision_get_v1",
+      "name": "managed_limits_revision",
       "description": "Read managed limits revision: Read the revision needed to update an authorized managed workspace's limits.",
       "inputSchema": {
         "additionalProperties": false,
@@ -2754,7 +2754,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "managed_limits_revision_v1",
+      "name": "managed_limits_revision_get",
       "description": "Read managed limits revision: Read the revision needed to update an authorized managed workspace's limits.",
       "inputSchema": {
         "additionalProperties": false,
@@ -2797,7 +2797,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "managed_limits_update_v1",
+      "name": "managed_limits_update",
       "description": "Update managed workspace limits: Replace direct workspace and membership ceilings. Omitted clients or retainedBytes preserve their ceilings; null means unlimited.",
       "inputSchema": {
         "additionalProperties": false,
@@ -2872,7 +2872,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "management_grants_get_v1",
+      "name": "management_grants_get",
       "description": "Read own management grants: Read the current workspace's management relationship, effective grants, and pending request.",
       "inputSchema": {
         "additionalProperties": false,
@@ -3430,7 +3430,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "management_grants_resolve_v1",
+      "name": "management_grants_resolve",
       "description": "Resolve management grant request: Approve or reject one exact pending management grant request as the current workspace owner.",
       "inputSchema": {
         "additionalProperties": false,
@@ -3481,7 +3481,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "management_limits_get_v1",
+      "name": "management_limits_get",
       "description": "Read own managed limits: Read the current workspace's direct and inherited management limits.",
       "inputSchema": {
         "additionalProperties": false,
@@ -3633,7 +3633,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "management_preset_apply_v1",
+      "name": "management_preset_apply",
       "description": "Apply management preset: Apply the exact reviewed preset snapshot, or request owner approval for the entire update.",
       "inputSchema": {
         "additionalProperties": false,
@@ -3876,7 +3876,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "management_preset_bulk_create_v1",
+      "name": "management_preset_bulk_create",
       "description": "Create management preset in bulk: Run \"Create management preset\" for up to 100 items in one bounded batch. Each item is validated, executed, and reported independently.",
       "inputSchema": {
         "additionalProperties": false,
@@ -4121,14 +4121,14 @@
       "idempotent": false,
       "requiresIdempotencyKey": false,
       "batch": {
-        "action": "management_preset_create_v1",
+        "action": "management_preset_create",
         "maxItems": 100,
         "mode": "partial",
         "deduplicate": true
       }
     },
     {
-      "name": "management_preset_bulk_delete_v1",
+      "name": "management_preset_bulk_delete",
       "description": "Delete management preset in bulk: Run \"Delete management preset\" for up to 100 items in one bounded batch. Each item is validated, executed, and reported independently.",
       "inputSchema": {
         "additionalProperties": false,
@@ -4175,14 +4175,14 @@
       "idempotent": false,
       "requiresIdempotencyKey": false,
       "batch": {
-        "action": "management_preset_delete_v1",
+        "action": "management_preset_delete",
         "maxItems": 100,
         "mode": "partial",
         "deduplicate": true
       }
     },
     {
-      "name": "management_preset_create_v1",
+      "name": "management_preset_create",
       "description": "Create management preset: Create or replace a saved management preset. Changes affect future uses only.",
       "inputSchema": {
         "additionalProperties": false,
@@ -4584,7 +4584,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "management_preset_delete_v1",
+      "name": "management_preset_delete",
       "description": "Delete management preset: Delete a saved management preset without changing existing targets, proposals, or invitations.",
       "inputSchema": {
         "additionalProperties": false,
@@ -4630,7 +4630,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "management_preset_preview_v1",
+      "name": "management_preset_preview",
       "description": "Preview management preset: Validate and review one customized preset snapshot for a managed target.",
       "inputSchema": {
         "additionalProperties": false,
@@ -4854,7 +4854,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "management_presets_delete_v1",
+      "name": "management_presets_delete",
       "description": "Delete management preset: Delete a saved preset without changing existing targets, proposals or invitations.",
       "inputSchema": {
         "additionalProperties": false,
@@ -4900,7 +4900,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "management_presets_list_v1",
+      "name": "management_presets_list",
       "description": "List management presets: List saved management presets for a managing owner or administrator without credentials.",
       "inputSchema": {
         "additionalProperties": false,
@@ -4929,7 +4929,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "management_presets_save_v1",
+      "name": "management_presets_save",
       "description": "Save management preset: Create or replace a saved preset. Changes affect future uses only.",
       "inputSchema": {
         "additionalProperties": false,
@@ -5331,7 +5331,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "recoverable_workspaces_list_v1",
+      "name": "recoverable_workspaces_list",
       "description": "List recoverable workspaces: List workspaces deleted by the authenticated former owner that remain inside their recovery window.",
       "inputSchema": {
         "additionalProperties": false,
@@ -5358,7 +5358,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "transactions_categories_v1",
+      "name": "transactions_categories",
       "description": "List expense categories: List the workspace's authorized expense categories and their archived state.",
       "inputSchema": {
         "additionalProperties": false,
@@ -5387,7 +5387,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "transactions_category_archive_v1",
+      "name": "transactions_category_archive",
       "description": "Archive expense category: Archive one workspace expense category while preserving its transaction history.",
       "inputSchema": {
         "additionalProperties": false,
@@ -5419,7 +5419,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "transactions_category_bulk_archive_v1",
+      "name": "transactions_category_bulk_archive",
       "description": "Archive expense category in bulk: Run \"Archive expense category\" for up to 100 items in one bounded batch. Each item is validated, executed, and reported independently.",
       "inputSchema": {
         "additionalProperties": false,
@@ -5466,14 +5466,14 @@
       "idempotent": false,
       "requiresIdempotencyKey": false,
       "batch": {
-        "action": "transactions_category_archive_v1",
+        "action": "transactions_category_archive",
         "maxItems": 100,
         "mode": "partial",
         "deduplicate": true
       }
     },
     {
-      "name": "transactions_category_bulk_create_v1",
+      "name": "transactions_category_bulk_create",
       "description": "Create expense category in bulk: Run \"Create expense category\" for up to 100 items in one bounded batch. Each item is validated, executed, and reported independently.",
       "inputSchema": {
         "additionalProperties": false,
@@ -5520,14 +5520,14 @@
       "idempotent": false,
       "requiresIdempotencyKey": false,
       "batch": {
-        "action": "transactions_category_create_v1",
+        "action": "transactions_category_create",
         "maxItems": 100,
         "mode": "partial",
         "deduplicate": true
       }
     },
     {
-      "name": "transactions_category_bulk_rename_v1",
+      "name": "transactions_category_bulk_rename",
       "description": "Rename expense category in bulk: Run \"Rename expense category\" for up to 100 items in one bounded batch. Each item is validated, executed, and reported independently.",
       "inputSchema": {
         "additionalProperties": false,
@@ -5574,14 +5574,14 @@
       "idempotent": false,
       "requiresIdempotencyKey": false,
       "batch": {
-        "action": "transactions_category_rename_v1",
+        "action": "transactions_category_rename",
         "maxItems": 100,
         "mode": "partial",
         "deduplicate": true
       }
     },
     {
-      "name": "transactions_category_create_v1",
+      "name": "transactions_category_create",
       "description": "Create expense category: Create a workspace expense category.",
       "inputSchema": {
         "additionalProperties": false,
@@ -5613,7 +5613,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "transactions_category_rename_v1",
+      "name": "transactions_category_rename",
       "description": "Rename expense category: Rename an existing workspace expense category.",
       "inputSchema": {
         "additionalProperties": false,
@@ -5645,7 +5645,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "transactions_create_v1",
+      "name": "transactions_create",
       "description": "Create transaction: Create an immutable workspace transaction entry for an incoming or outgoing amount.",
       "inputSchema": {
         "additionalProperties": false,
@@ -5716,7 +5716,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "transactions_list_v1",
+      "name": "transactions_list",
       "description": "List transactions: List one bounded page of authorized workspace transaction entries, optionally filtered by client, direction, dates, or payment method.",
       "inputSchema": {
         "additionalProperties": false,
@@ -5772,7 +5772,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "transactions_method_bulk_create_v1",
+      "name": "transactions_method_bulk_create",
       "description": "Create payment method in bulk: Run \"Create payment method\" for up to 100 items in one bounded batch. Each item is validated, executed, and reported independently.",
       "inputSchema": {
         "additionalProperties": false,
@@ -5826,14 +5826,14 @@
       "idempotent": false,
       "requiresIdempotencyKey": false,
       "batch": {
-        "action": "transactions_method_create_v1",
+        "action": "transactions_method_create",
         "maxItems": 100,
         "mode": "partial",
         "deduplicate": true
       }
     },
     {
-      "name": "transactions_method_bulk_update_v1",
+      "name": "transactions_method_bulk_update",
       "description": "Update payment method in bulk: Run \"Update payment method\" for up to 100 items in one bounded batch. Each item is validated, executed, and reported independently.",
       "inputSchema": {
         "additionalProperties": false,
@@ -5887,14 +5887,14 @@
       "idempotent": false,
       "requiresIdempotencyKey": false,
       "batch": {
-        "action": "transactions_method_update_v1",
+        "action": "transactions_method_update",
         "maxItems": 100,
         "mode": "partial",
         "deduplicate": true
       }
     },
     {
-      "name": "transactions_method_create_v1",
+      "name": "transactions_method_create",
       "description": "Create payment method: Create an enabled payment method in the workspace.",
       "inputSchema": {
         "additionalProperties": false,
@@ -5933,7 +5933,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "transactions_method_list_v1",
+      "name": "transactions_method_list",
       "description": "List payment methods with state: Page through payment method IDs, names, and enabled states.",
       "inputSchema": {
         "additionalProperties": false,
@@ -5962,7 +5962,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "transactions_method_update_v1",
+      "name": "transactions_method_update",
       "description": "Update payment method: Rename or enable or disable an existing payment method.",
       "inputSchema": {
         "additionalProperties": false,
@@ -6001,7 +6001,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "transactions_methods_v1",
+      "name": "transactions_methods",
       "description": "List payment methods: List the workspace's authorized payment methods and their enabled state.",
       "inputSchema": {
         "additionalProperties": false,
@@ -6030,7 +6030,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "transactions_totals_v1",
+      "name": "transactions_totals",
       "description": "Transaction totals: Calculate authorized workspace transaction totals for this month, last month, or a custom date range.",
       "inputSchema": {
         "additionalProperties": false,
@@ -6071,7 +6071,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "transactions_void_v1",
+      "name": "transactions_void",
       "description": "Void a transaction: Propose voiding one authorized transaction entry with a reason. Voiding preserves the original entry and records the correction. The change does not run until a member approves this exact proposal unless a security-approved Unrestricted exception applies.",
       "inputSchema": {
         "additionalProperties": false,
@@ -6111,7 +6111,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "workspace_delete_v1",
+      "name": "workspace_delete",
       "description": "Delete workspace: Delete the current workspace and promote its direct children using the exact reviewed consequence token.",
       "inputSchema": {
         "additionalProperties": false,
@@ -6153,7 +6153,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "workspace_deletion_cancel_v1",
+      "name": "workspace_deletion_cancel",
       "description": "Cancel workspace deletion: Cancel a scheduled deletion for the current workspace owner.",
       "inputSchema": {
         "additionalProperties": false,
@@ -6177,7 +6177,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "workspace_deletion_preview_v1",
+      "name": "workspace_deletion_preview",
       "description": "Preview workspace deletion: Preview deletion consequences, direct-child promotion, and the confirmation token for the current workspace owner.",
       "inputSchema": {
         "additionalProperties": false,
@@ -6201,7 +6201,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "workspace_deletion_schedule_v1",
+      "name": "workspace_deletion_schedule",
       "description": "Schedule workspace deletion: Schedule workspace deletion at a future time using the exact reviewed consequence token.",
       "inputSchema": {
         "additionalProperties": false,
@@ -6243,7 +6243,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "workspace_restore_v1",
+      "name": "workspace_restore",
       "description": "Restore workspace: Restore a recoverable workspace under its original manager. Promoted children remain in place.",
       "inputSchema": {
         "additionalProperties": false,

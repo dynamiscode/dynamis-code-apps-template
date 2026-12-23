@@ -20,10 +20,10 @@ func TestManagementPresetMCP(t *testing.T) {
 	manager := connectClient(t, state.handler, state.token.Secret, true)
 	declining := connectClient(t, state.handler, state.token.Secret, false)
 	input := map[string]any{"workspaceId": state.workspaceID, "name": "Small", "controls": map[string]any{"memberships": map[string]any{"action": "set", "value": 0}, "retainedBytes": map[string]any{"action": "reset"}}}
-	if result := callTool(t, declining, "management_presets_save_v1", input); !result.IsError {
+	if result := callTool(t, declining, "management_presets_save", input); !result.IsError {
 		t.Fatal("unconfirmed save succeeded")
 	}
-	result := callTool(t, manager, "management_presets_save_v1", input)
+	result := callTool(t, manager, "management_presets_save", input)
 	if result.IsError {
 		t.Fatalf("save: %s", contentText(result))
 	}
@@ -31,7 +31,7 @@ func TestManagementPresetMCP(t *testing.T) {
 	if saved.ID == "" || saved.Controls.Memberships == nil || saved.Controls.Memberships.Value != 0 || saved.Controls.RetainedBytes == nil || saved.Controls.RetainedBytes.Action != "reset" {
 		t.Fatalf("saved preset: %+v", saved)
 	}
-	result = callTool(t, manager, "management_presets_list_v1", map[string]any{"workspaceId": state.workspaceID})
+	result = callTool(t, manager, "management_presets_list", map[string]any{"workspaceId": state.workspaceID})
 	if result.IsError {
 		t.Fatalf("list: %s", contentText(result))
 	}
@@ -39,11 +39,11 @@ func TestManagementPresetMCP(t *testing.T) {
 	if len(listed.Presets) != 1 || listed.Presets[0].ID != saved.ID {
 		t.Fatalf("listed presets: %+v", listed)
 	}
-	result = callTool(t, manager, "management_presets_delete_v1", map[string]any{"workspaceId": state.workspaceID, "presetId": saved.ID})
+	result = callTool(t, manager, "management_presets_delete", map[string]any{"workspaceId": state.workspaceID, "presetId": saved.ID})
 	if result.IsError {
 		t.Fatalf("delete: %s", contentText(result))
 	}
-	listed = decodeOutput[managementPresetListOutput](t, callTool(t, manager, "management_presets_list_v1", map[string]any{"workspaceId": state.workspaceID}))
+	listed = decodeOutput[managementPresetListOutput](t, callTool(t, manager, "management_presets_list", map[string]any{"workspaceId": state.workspaceID}))
 	if len(listed.Presets) != 0 {
 		t.Fatalf("deleted preset remains: %+v", listed)
 	}
@@ -61,14 +61,14 @@ func TestManagementPresetMCPRejectsIncompleteSnapshots(t *testing.T) {
 	for _, name := range []string{"descendants", "memberships", "clients", "retainedBytes"} {
 		invalid = append(invalid, map[string]any{name: map[string]any{"action": "set"}}, map[string]any{name: map[string]any{"action": "set", "value": nil}})
 	}
-	for _, tool := range []string{"management_presets_save_v1", "management_preset_preview_v1", "management_preset_apply_v1"} {
+	for _, tool := range []string{"management_presets_save", "management_preset_preview", "management_preset_apply"} {
 		for _, controls := range invalid {
 			input := map[string]any{"workspaceId": state.workspaceID, "controls": controls}
-			if tool == "management_presets_save_v1" {
+			if tool == "management_presets_save" {
 				input["name"] = "Incomplete"
 			} else {
 				input["targetId"] = state.workspaceID
-				if tool == "management_preset_apply_v1" {
+				if tool == "management_preset_apply" {
 					input["reviewToken"] = "review"
 				}
 			}
@@ -84,7 +84,7 @@ func TestManagementPresetMCPRejectsIncompleteSnapshots(t *testing.T) {
 		{"memberships": map[string]any{"action": "reset", "value": nil}},
 		{"grants": map[string]any{"limits": map[string]any{"exercise": false, "delegate": false}, "features": map[string]any{"exercise": false, "delegate": false}, "connections": map[string]any{"exercise": false, "delegate": false}}},
 	} {
-		result := callTool(t, manager, "management_presets_save_v1", map[string]any{"workspaceId": state.workspaceID, "name": []string{"Zero", "Reset", "Unchanged", "Null reset", "Complete"}[i], "controls": controls})
+		result := callTool(t, manager, "management_presets_save", map[string]any{"workspaceId": state.workspaceID, "name": []string{"Zero", "Reset", "Unchanged", "Null reset", "Complete"}[i], "controls": controls})
 		if result.IsError {
 			t.Fatalf("valid controls %+v rejected: %s", controls, contentText(result))
 		}
@@ -161,7 +161,7 @@ func testManagementPresetNamedScopes(t *testing.T, state *testState) {
 		return session.CallTool(ctx, &mcp.CallToolParams{Name: name, Arguments: args})
 	}
 	workspace := map[string]any{"workspaceId": state.workspaceID}
-	result, err := call(read, readTransport, "management_presets_list_v1", workspace)
+	result, err := call(read, readTransport, "management_presets_list", workspace)
 	if err != nil || result.IsError {
 		t.Fatalf("invitation-read list: result=%+v error=%v", result, err)
 	}
@@ -171,10 +171,10 @@ func testManagementPresetNamedScopes(t *testing.T, state *testState) {
 		name  string
 		args  map[string]any
 	}{
-		{"invitations:create", "management_presets_list_v1", workspace},
-		{"invitations:read", "management_presets_save_v1", save},
-		{identity.ResourcesRead, "management_presets_list_v1", workspace},
-		{identity.ResourcesRead, "management_presets_save_v1", save},
+		{"invitations:create", "management_presets_list", workspace},
+		{"invitations:read", "management_presets_save", save},
+		{identity.ResourcesRead, "management_presets_list", workspace},
+		{identity.ResourcesRead, "management_presets_save", save},
 	} {
 		denied, deniedTransport := connect(state.actor, tc.scope)
 		result, err := call(denied, deniedTransport, tc.name, tc.args)
@@ -182,7 +182,7 @@ func testManagementPresetNamedScopes(t *testing.T, state *testState) {
 			t.Fatalf("%s with scope %s: result=%+v error=%v", tc.name, tc.scope, result, err)
 		}
 	}
-	result, err = call(write, writeTransport, "management_presets_save_v1", save)
+	result, err = call(write, writeTransport, "management_presets_save", save)
 	if err != nil || result.IsError {
 		t.Fatalf("invitation-create save: result=%+v error=%v", result, err)
 	}
@@ -197,29 +197,29 @@ func testManagementPresetNamedScopes(t *testing.T, state *testState) {
 	review := map[string]any{"workspaceId": state.workspaceID, "targetId": child.String(), "controls": map[string]any{}}
 	apply := map[string]any{"workspaceId": state.workspaceID, "targetId": child.String(), "controls": map[string]any{}, "reviewToken": "invalid"}
 	remove := map[string]any{"workspaceId": state.workspaceID, "presetId": saved.ID}
-	for name, args := range map[string]map[string]any{"management_preset_preview_v1": review, "management_preset_apply_v1": apply, "management_presets_delete_v1": remove} {
+	for name, args := range map[string]map[string]any{"management_preset_preview": review, "management_preset_apply": apply, "management_presets_delete": remove} {
 		denied, deniedTransport := connect(state.actor, "invitations:read")
 		result, err := call(denied, deniedTransport, name, args)
 		if err == nil || !strings.Contains(err.Error(), "Forbidden") {
 			t.Fatalf("%s with read-only scope: result=%+v error=%v", name, result, err)
 		}
 	}
-	for name, args := range map[string]map[string]any{"management_preset_preview_v1": review, "management_preset_apply_v1": apply} {
+	for name, args := range map[string]map[string]any{"management_preset_preview": review, "management_preset_apply": apply} {
 		result, err := call(write, writeTransport, name, args)
 		if err == nil || !strings.Contains(err.Error(), "Forbidden") {
 			t.Fatalf("%s with invitation-create scope: result=%+v error=%v", name, result, err)
 		}
 	}
-	result, err = call(previewRead, previewReadTransport, "management_preset_preview_v1", review)
+	result, err = call(previewRead, previewReadTransport, "management_preset_preview", review)
 	if err != nil || result.IsError {
 		t.Fatalf("workspace-read preview: result=%+v content=%q error=%v", result, contentText(result), err)
 	}
 	apply["reviewToken"] = decodeOutput[managementPresetReviewOutput](t, result).ReviewToken
-	result, err = call(presetWrite, presetWriteTransport, "management_preset_apply_v1", apply)
+	result, err = call(presetWrite, presetWriteTransport, "management_preset_apply", apply)
 	if err != nil || result.IsError {
 		t.Fatalf("workspace-update apply: result=%+v error=%v", result, err)
 	}
-	result, err = call(write, writeTransport, "management_presets_delete_v1", remove)
+	result, err = call(write, writeTransport, "management_presets_delete", remove)
 	if err != nil || result.IsError {
 		t.Fatalf("invitation-create delete: result=%+v error=%v", result, err)
 	}
@@ -235,14 +235,14 @@ func testManagementPresetNamedScopes(t *testing.T, state *testState) {
 		t.Fatal(err)
 	}
 	adminSession, adminTransport := connect(adminActor, "invitations:read")
-	result, err = call(adminSession, adminTransport, "management_presets_list_v1", workspace)
+	result, err = call(adminSession, adminTransport, "management_presets_list", workspace)
 	if err != nil || result.IsError {
 		t.Fatalf("admin list: result=%+v error=%v", result, err)
 	}
 	if _, err := state.db.Exec(`UPDATE workspace_members SET role = 'member' WHERE user_id = (SELECT id FROM users WHERE email = 'scope-admin@example.com')`); err != nil {
 		t.Fatal(err)
 	}
-	result, err = call(adminSession, adminTransport, "management_presets_list_v1", workspace)
+	result, err = call(adminSession, adminTransport, "management_presets_list", workspace)
 	if err == nil && result != nil && !result.IsError {
 		t.Fatal("demoted administrator's token listed presets")
 	}

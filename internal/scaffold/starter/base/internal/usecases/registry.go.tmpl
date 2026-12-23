@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -12,6 +13,8 @@ import (
 )
 
 var identifierPattern = regexp.MustCompile(`^[a-z][a-z0-9_.-]*$`)
+var useCaseVersionPattern = regexp.MustCompile(`^v[1-9][0-9]*$`)
+var identifierVersionSuffix = regexp.MustCompile(`_v[0-9]+$`)
 
 var (
 	ErrInvalidPermissionDeclaration     = errors.New("permission declaration is invalid")
@@ -52,10 +55,16 @@ const (
 // Registry owns every registered use case and its derived permission/route
 // catalogs. Registration is intended to happen once during composition before
 // the kernel serves requests; lookups are concurrency-safe afterwards.
+type descriptorKey struct {
+	id      string
+	version string
+}
+
 type Registry struct {
 	mu          sync.RWMutex
-	descriptors map[string]*Descriptor
-	order       []string
+	descriptors map[descriptorKey]*Descriptor
+	latest      map[string]*Descriptor
+	order       []descriptorKey
 	routes      map[string]routeKey
 	// declared holds declarations made through DeclarePermission, kept
 	// separate from identity.PermissionDeclarations(). Permissions() seeds
@@ -78,7 +87,8 @@ type routeKey struct {
 
 func NewRegistry() *Registry {
 	return &Registry{
-		descriptors: make(map[string]*Descriptor),
+		descriptors: make(map[descriptorKey]*Descriptor),
+		latest:      make(map[string]*Descriptor),
 		routes:      make(map[string]routeKey),
 		declared:    make(map[identity.Permission]identity.PermissionDeclaration),
 	}
@@ -100,8 +110,9 @@ func (r *Registry) Register(descriptor *Descriptor) error {
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if _, exists := r.descriptors[descriptor.ID]; exists {
-		return fmt.Errorf("duplicate use case id %q", descriptor.ID)
+	key := descriptorKey{id: descriptor.ID, version: descriptor.Version}
+	if _, exists := r.descriptors[key]; exists {
+		return fmt.Errorf("duplicate use case id %q version %q", descriptor.ID, descriptor.Version)
 	}
 	for _, route := range descriptor.routes {
 		key := routeKeyString(route.Surface, route.Method, route.Path)
@@ -112,16 +123,27 @@ func (r *Registry) Register(descriptor *Descriptor) error {
 	for _, route := range descriptor.routes {
 		r.routes[routeKeyString(route.Surface, route.Method, route.Path)] = routeKey{useCase: descriptor.ID, surface: route.Surface, method: route.Method, path: route.Path}
 	}
-	r.descriptors[descriptor.ID] = descriptor
-	r.order = append(r.order, descriptor.ID)
+	r.descriptors[key] = descriptor
+	if current, ok := r.latest[descriptor.ID]; !ok || compareVersions(descriptor.Version, current.Version) > 0 {
+		r.latest[descriptor.ID] = descriptor
+	}
+	r.order = append(r.order, key)
 	return nil
 }
 
-// Get returns one descriptor by id.
+// Get returns the latest version of a use case by stable id.
 func (r *Registry) Get(id string) (*Descriptor, bool) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
-	descriptor, ok := r.descriptors[id]
+	descriptor, ok := r.latest[id]
+	return descriptor, ok
+}
+
+// GetVersion returns one exact registered use-case version.
+func (r *Registry) GetVersion(id, version string) (*Descriptor, bool) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	descriptor, ok := r.descriptors[descriptorKey{id: id, version: version}]
 	return descriptor, ok
 }
 
@@ -130,14 +152,14 @@ func (r *Registry) All() []*Descriptor {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 	result := make([]*Descriptor, 0, len(r.order))
-	for _, id := range r.order {
-		result = append(result, r.descriptors[id])
+	for _, key := range r.order {
+		result = append(result, r.descriptors[key])
 	}
 	return result
 }
 
-// ForSurface returns registered descriptors whose metadata supports surface,
-// regardless of deployment exposure configuration.
+// ForSurface returns every registered descriptor whose metadata supports
+// surface, regardless of deployment exposure configuration.
 func (r *Registry) ForSurface(surface Surface) []*Descriptor {
 	all := r.All()
 	result := make([]*Descriptor, 0, len(all))
@@ -147,6 +169,53 @@ func (r *Registry) ForSurface(surface Surface) []*Descriptor {
 		}
 	}
 	return result
+}
+
+// LatestForSurface returns the highest registered version per stable id whose
+// metadata supports surface. Surfaces that serve latest only (MCP, assistant,
+// private UI) use this; public API keeps every registered version.
+func (r *Registry) LatestForSurface(surface Surface) []*Descriptor {
+	all := r.All()
+	latest := make(map[string]*Descriptor, len(all))
+	order := make([]string, 0, len(all))
+	for _, descriptor := range all {
+		if !descriptor.Supports(surface) {
+			continue
+		}
+		current, ok := latest[descriptor.ID]
+		if !ok {
+			latest[descriptor.ID] = descriptor
+			order = append(order, descriptor.ID)
+			continue
+		}
+		if compareVersions(descriptor.Version, current.Version) > 0 {
+			latest[descriptor.ID] = descriptor
+		}
+	}
+	result := make([]*Descriptor, 0, len(order))
+	for _, id := range order {
+		result = append(result, latest[id])
+	}
+	return result
+}
+
+func compareVersions(a, b string) int {
+	aNumber, aErr := strconv.Atoi(strings.TrimPrefix(a, "v"))
+	bNumber, bErr := strconv.Atoi(strings.TrimPrefix(b, "v"))
+	switch {
+	case aErr != nil && bErr != nil:
+		return strings.Compare(a, b)
+	case aErr != nil:
+		return -1
+	case bErr != nil:
+		return 1
+	case aNumber < bNumber:
+		return -1
+	case aNumber > bNumber:
+		return 1
+	default:
+		return 0
+	}
 }
 
 // Validate checks cross-descriptor invariants after all capabilities register.
@@ -168,6 +237,9 @@ func (r *Registry) Validate() error {
 		if parent.ID == descriptor.ID {
 			return fmt.Errorf("batch use case %q cannot reference itself", descriptor.ID)
 		}
+		if parent.Version != descriptor.Version {
+			return fmt.Errorf("batch use case %q must inherit version %q from action %q", descriptor.ID, parent.Version, parent.ID)
+		}
 		if parent.Scope != descriptor.Scope || parent.Risk != descriptor.Risk {
 			return fmt.Errorf("batch use case %q must inherit scope and risk from action %q", descriptor.ID, parent.ID)
 		}
@@ -181,6 +253,12 @@ func (r *Registry) Validate() error {
 func (r *Registry) validateDescriptor(descriptor *Descriptor) error {
 	if !identifierPattern.MatchString(descriptor.ID) {
 		return fmt.Errorf("use case id %q must match %s", descriptor.ID, identifierPattern.String())
+	}
+	if identifierVersionSuffix.MatchString(descriptor.ID) {
+		return fmt.Errorf("use case id %q must not include a version suffix; set Version instead", descriptor.ID)
+	}
+	if !useCaseVersionPattern.MatchString(descriptor.Version) {
+		return fmt.Errorf("use case %q version %q must match %s", descriptor.ID, descriptor.Version, useCaseVersionPattern.String())
 	}
 	if strings.TrimSpace(descriptor.Title) == "" || strings.TrimSpace(descriptor.Description) == "" {
 		return fmt.Errorf("use case %q requires title and description", descriptor.ID)

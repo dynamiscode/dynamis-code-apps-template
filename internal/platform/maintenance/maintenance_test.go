@@ -96,7 +96,7 @@ func testRetention(t *testing.T, db *sql.DB, driver config.DatabaseDriver) {
 	exec(`INSERT INTO idempotency_records (key_hash, principal_kind, principal_key, workspace_id, operation, request_hash, result_json, created_at, expires_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, "key-old", "user", int64(userKey), workspaceID, "create", "request", "{}", old, old)
 	exec(`INSERT INTO use_case_idempotency_records (key_hash, principal_kind, principal_key, workspace_id, operation, request_hash, result_json, created_at, expires_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, "usecase-key-old", "user", int64(userKey), workspaceID, "clients_create_v1", "request", "{}", old, old)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, "usecase-key-old", "user", int64(userKey), workspaceID, "clients_create", "request", "{}", old, old)
 	var clientEventOldID int64
 	if err := db.QueryRowContext(ctx, database.Rebind(driver, `INSERT INTO client_events (workspace_id, client_id, event_type, client_version, occurred_at)
 		VALUES (?, ?, ?, ?, ?) RETURNING id`), workspaceID, 1, "created", 1, old).Scan(&clientEventOldID); err != nil {
@@ -128,12 +128,12 @@ func testRetention(t *testing.T, db *sql.DB, driver config.DatabaseDriver) {
 	// from conversation inactivity retention: a 400-day-old AI event is pruned
 	// while a 100-day-old one remains even though it is older than 90 days.
 	exec(`INSERT INTO audit_events (event_type, auth_method, target_type, action, outcome, metadata, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?)`, "assistant.tool.executed", "session", "ai_tool_call", "clients_update_v1", "success",
-		`{"operation":"clients_update_v1","prompt":"PROMPT-BODY-SECRET"}`, old)
+		VALUES (?, ?, ?, ?, ?, ?, ?)`, "assistant.tool.executed", "session", "ai_tool_call", "clients_update", "success",
+		`{"operation":"clients_update","prompt":"PROMPT-BODY-SECRET"}`, old)
 	recentAI := stamp(now.Add(-100 * 24 * time.Hour))
 	exec(`INSERT INTO audit_events (event_type, auth_method, target_type, action, outcome, metadata, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?)`, "assistant.approval.executed", "session", "ai_approval", "clients_update_v1", "success",
-		`{"operation":"clients_update_v1","decision":"approve"}`, recentAI)
+		VALUES (?, ?, ?, ?, ?, ?, ?)`, "assistant.approval.executed", "session", "ai_approval", "clients_update", "success",
+		`{"operation":"clients_update","decision":"approve"}`, recentAI)
 
 	result, err := Run(ctx, db, driver, now, 365*24*time.Hour)
 	if err != nil {

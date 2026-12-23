@@ -20,9 +20,9 @@ func TestCatalogUseCaseMetadata(t *testing.T) {
 		t.Fatal(err)
 	}
 	ids := []string{
-		"catalog_list_v1", "catalog_create_v1", "catalog_update_v1", "catalog_archive_v1",
-		"catalog_unarchive_v1", "catalog_delete_v1", "catalog_price_add_v1",
-		"catalog_price_update_v1", "catalog_price_delete_v1",
+		"catalog_list", "catalog_create", "catalog_update", "catalog_archive",
+		"catalog_unarchive", "catalog_delete", "catalog_price_add",
+		"catalog_price_update", "catalog_price_delete",
 	}
 	if len(descriptors) != len(ids) {
 		t.Fatalf("got %d descriptors, want %d", len(descriptors), len(ids))
@@ -51,14 +51,14 @@ func TestCatalogUseCaseMetadata(t *testing.T) {
 	if err := registry.Validate(); err != nil {
 		t.Fatal(err)
 	}
-	deleted, _ := registry.Get("catalog_delete_v1")
+	deleted, _ := registry.Get("catalog_delete")
 	if deleted.Classification.Class != usecases.ActionClassHighRisk || deleted.Classification.Category != usecases.ActionCategoryDestructive || !deleted.ExceptionCandidate {
 		t.Fatalf("catalog_delete classification = %+v exceptionCandidate=%v", deleted.Classification, deleted.ExceptionCandidate)
 	}
 	if len(deleted.Permissions) != 1 || deleted.Permissions[0] != "catalog_entries:delete" {
 		t.Fatalf("catalog_delete permissions = %v", deleted.Permissions)
 	}
-	list, _ := registry.Get("catalog_list_v1")
+	list, _ := registry.Get("catalog_list")
 	if list.Risk != usecases.RiskRead || list.Propose() != nil || list.Permissions[0] != "catalog_entries:read" {
 		t.Fatalf("catalog_list metadata = %+v", list.Meta)
 	}
@@ -116,7 +116,7 @@ func catalogExecute(t *testing.T, kernel *usecases.Kernel, actor identity.Princi
 func TestCatalogUseCasesThroughKernel(t *testing.T) {
 	kernel, _, actor, workspace := catalogKernelFixture(t, false)
 	amount := "100.00"
-	created, err := catalogExecute(t, kernel, actor, "catalog_create_v1", workspace, catalogCreateInput{
+	created, err := catalogExecute(t, kernel, actor, "catalog_create", workspace, catalogCreateInput{
 		Name: "Consultation", DurationMinutes: new(30),
 		Prices: []catalogPriceInput{{Mode: "fixed", Amount: &amount, Currency: "USD", Variant: "Standard"}},
 	})
@@ -132,7 +132,7 @@ func TestCatalogUseCasesThroughKernel(t *testing.T) {
 	}
 	entryID, priceID, priceRevision := entry.ID, entry.Prices[0].ID, entry.Prices[0].Revision
 
-	listed, err := catalogExecute(t, kernel, actor, "catalog_list_v1", workspace, catalogListInput{})
+	listed, err := catalogExecute(t, kernel, actor, "catalog_list", workspace, catalogListInput{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -140,21 +140,21 @@ func TestCatalogUseCasesThroughKernel(t *testing.T) {
 		t.Fatalf("listed = %#v", listed.Data)
 	}
 
-	if _, err := catalogExecute(t, kernel, actor, "catalog_update_v1", workspace, catalogUpdateInput{EntryID: entryID, Name: "Stale", Revision: 999}); !errors.Is(err, workspacetools.ErrPreconditionFailed) || !errors.Is(err, ErrConflict) {
+	if _, err := catalogExecute(t, kernel, actor, "catalog_update", workspace, catalogUpdateInput{EntryID: entryID, Name: "Stale", Revision: 999}); !errors.Is(err, workspacetools.ErrPreconditionFailed) || !errors.Is(err, ErrConflict) {
 		t.Fatalf("stale update error = %v", err)
 	}
-	if _, err := catalogExecute(t, kernel, actor, "catalog_update_v1", workspace, catalogUpdateInput{EntryID: entryID, Name: "Updated", DurationMinutes: new(45), Revision: 1}); err != nil {
+	if _, err := catalogExecute(t, kernel, actor, "catalog_update", workspace, catalogUpdateInput{EntryID: entryID, Name: "Updated", DurationMinutes: new(45), Revision: 1}); err != nil {
 		t.Fatalf("update: %v", err)
 	}
 
 	changed := "75.00"
-	if _, err := catalogExecute(t, kernel, actor, "catalog_price_update_v1", workspace, catalogPriceUpdateInput{
+	if _, err := catalogExecute(t, kernel, actor, "catalog_price_update", workspace, catalogPriceUpdateInput{
 		EntryID: entryID, PriceID: priceID, Revision: priceRevision + 5,
 		Mode: "fixed", Amount: &changed, Currency: "USD", Variant: "Standard",
 	}); !errors.Is(err, ErrConflict) {
 		t.Fatalf("stale price update error = %v", err)
 	}
-	updatedPrice, err := catalogExecute(t, kernel, actor, "catalog_price_update_v1", workspace, catalogPriceUpdateInput{
+	updatedPrice, err := catalogExecute(t, kernel, actor, "catalog_price_update", workspace, catalogPriceUpdateInput{
 		EntryID: entryID, PriceID: priceID, Revision: priceRevision,
 		Mode: "fixed", Amount: &changed, Currency: "USD", Variant: "Standard",
 	})
@@ -165,7 +165,7 @@ func TestCatalogUseCasesThroughKernel(t *testing.T) {
 		t.Fatalf("price update reference = %+v", updatedPrice.Reference)
 	}
 
-	added, err := catalogExecute(t, kernel, actor, "catalog_price_add_v1", workspace, catalogPriceAddInput{
+	added, err := catalogExecute(t, kernel, actor, "catalog_price_add", workspace, catalogPriceAddInput{
 		EntryID: entryID, Mode: "manual", Currency: "USD", Variant: "Follow-up",
 	})
 	if err != nil {
@@ -175,36 +175,36 @@ func TestCatalogUseCasesThroughKernel(t *testing.T) {
 	if !ok || addedPrice.ID == "" || addedPrice.Revision == 0 {
 		t.Fatalf("added price = %#v", added.Data)
 	}
-	if _, err := catalogExecute(t, kernel, actor, "catalog_price_delete_v1", workspace, catalogPriceDeleteInput{EntryID: entryID, PriceID: addedPrice.ID}); err != nil {
+	if _, err := catalogExecute(t, kernel, actor, "catalog_price_delete", workspace, catalogPriceDeleteInput{EntryID: entryID, PriceID: addedPrice.ID}); err != nil {
 		t.Fatalf("price delete: %v", err)
 	}
-	if _, err := catalogExecute(t, kernel, actor, "catalog_price_delete_v1", workspace, catalogPriceDeleteInput{EntryID: entryID, PriceID: priceID}); !errors.Is(err, ErrLastPrice) || !errors.Is(err, usecases.ErrInvalidInput) {
+	if _, err := catalogExecute(t, kernel, actor, "catalog_price_delete", workspace, catalogPriceDeleteInput{EntryID: entryID, PriceID: priceID}); !errors.Is(err, ErrLastPrice) || !errors.Is(err, usecases.ErrInvalidInput) {
 		t.Fatalf("last price delete error = %v", err)
 	}
 
-	if _, err := catalogExecute(t, kernel, actor, "catalog_archive_v1", workspace, catalogEntryInput{EntryID: entryID}); err != nil {
+	if _, err := catalogExecute(t, kernel, actor, "catalog_archive", workspace, catalogEntryInput{EntryID: entryID}); err != nil {
 		t.Fatalf("archive: %v", err)
 	}
-	active, err := catalogExecute(t, kernel, actor, "catalog_list_v1", workspace, catalogListInput{})
+	active, err := catalogExecute(t, kernel, actor, "catalog_list", workspace, catalogListInput{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if entries, ok := active.Data.([]catalogEntryView); !ok || len(entries) != 0 {
 		t.Fatalf("active after archive = %#v", active.Data)
 	}
-	all, err := catalogExecute(t, kernel, actor, "catalog_list_v1", workspace, catalogListInput{IncludeArchived: true})
+	all, err := catalogExecute(t, kernel, actor, "catalog_list", workspace, catalogListInput{IncludeArchived: true})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if entries, ok := all.Data.([]catalogEntryView); !ok || len(entries) != 1 || !entries[0].Archived {
 		t.Fatalf("all after archive = %#v", all.Data)
 	}
-	if _, err := catalogExecute(t, kernel, actor, "catalog_unarchive_v1", workspace, catalogEntryInput{EntryID: entryID}); err != nil {
+	if _, err := catalogExecute(t, kernel, actor, "catalog_unarchive", workspace, catalogEntryInput{EntryID: entryID}); err != nil {
 		t.Fatalf("unarchive: %v", err)
 	}
 
 	proposal, err := kernel.Propose(context.Background(), usecases.Request{
-		UseCase: "catalog_delete_v1", Surface: usecases.SurfaceAPI, PrincipalKind: usecases.PrincipalAPIToken,
+		UseCase: "catalog_delete", Surface: usecases.SurfaceAPI, PrincipalKind: usecases.PrincipalAPIToken,
 		Actor: actor, WorkspaceID: workspace,
 		Input: json.RawMessage(`{"entryId":"` + entryID + `"}`),
 	})
@@ -214,7 +214,7 @@ func TestCatalogUseCasesThroughKernel(t *testing.T) {
 	if p, ok := proposal.(workspacetools.Proposal); !ok || p.TargetType != "catalog_entry" || p.PreconditionHash == "" {
 		t.Fatalf("delete proposal = %#v", proposal)
 	}
-	deleted, err := catalogExecute(t, kernel, actor, "catalog_delete_v1", workspace, catalogEntryInput{EntryID: entryID})
+	deleted, err := catalogExecute(t, kernel, actor, "catalog_delete", workspace, catalogEntryInput{EntryID: entryID})
 	if err != nil {
 		t.Fatalf("delete: %v", err)
 	}
@@ -222,10 +222,10 @@ func TestCatalogUseCasesThroughKernel(t *testing.T) {
 		t.Fatalf("delete reference = %+v", deleted.Reference)
 	}
 
-	if _, err := catalogExecute(t, kernel, actor, "catalog_list_v1", workspace+1, catalogListInput{}); !errors.Is(err, identity.ErrForbidden) {
+	if _, err := catalogExecute(t, kernel, actor, "catalog_list", workspace+1, catalogListInput{}); !errors.Is(err, identity.ErrForbidden) {
 		t.Fatalf("foreign workspace list error = %v", err)
 	}
-	if _, err := catalogExecute(t, kernel, actor, "catalog_delete_v1", workspace+1, catalogEntryInput{EntryID: entryID}); !errors.Is(err, identity.ErrForbidden) {
+	if _, err := catalogExecute(t, kernel, actor, "catalog_delete", workspace+1, catalogEntryInput{EntryID: entryID}); !errors.Is(err, identity.ErrForbidden) {
 		t.Fatalf("foreign workspace delete error = %v", err)
 	}
 }

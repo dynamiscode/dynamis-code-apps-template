@@ -26,7 +26,7 @@ func TestHTTPAdapterResponseTransformHeadersAndNoContent(t *testing.T) {
 		},
 	} {
 		binding := binding
-		descriptor, err := usecases.Define[struct{}, map[string]string](testMeta("demo_"+strings.ReplaceAll(binding.Path, "/", "_")+"_v1"),
+		descriptor, err := usecases.Define[struct{}, map[string]string](testMeta("demo_"+strings.ReplaceAll(binding.Path, "/", "_")),
 			func(_ context.Context, _ usecases.Execution, _ struct{}) (usecases.Reply[map[string]string], error) {
 				return usecases.Reply[map[string]string]{Data: map[string]string{"value": "raw"}, Summary: "ok"}, nil
 			},
@@ -85,7 +85,7 @@ func (d adapterHeaderData) HTTPHeaders() map[string]string { return d.headers }
 
 func TestHTTPAdapterDynamicHeadersAndStatusOverride(t *testing.T) {
 	registry := usecases.NewRegistry()
-	descriptor, err := usecases.Define[struct{}, adapterHeaderData](testMeta("dynamic_headers_v1"),
+	descriptor, err := usecases.Define[struct{}, adapterHeaderData](testMeta("dynamic_headers"),
 		func(_ context.Context, _ usecases.Execution, _ struct{}) (usecases.Reply[adapterHeaderData], error) {
 			return usecases.Reply[adapterHeaderData]{Data: adapterHeaderData{
 				ID: "r1", headers: map[string]string{"ETag": `"v1"`, "Location": "/api/v1/dynamic/r1", "Cache-Control": "private, no-store"},
@@ -99,7 +99,7 @@ func TestHTTPAdapterDynamicHeadersAndStatusOverride(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	hidden, err := usecases.Define[struct{}, adapterHeaderData](testMeta("dynamic_headers_hidden_v1"),
+	hidden, err := usecases.Define[struct{}, adapterHeaderData](testMeta("dynamic_headers_hidden"),
 		func(_ context.Context, _ usecases.Execution, _ struct{}) (usecases.Reply[adapterHeaderData], error) {
 			return usecases.Reply[adapterHeaderData]{Data: adapterHeaderData{ID: "", status: http.StatusNoContent}}, nil
 		},

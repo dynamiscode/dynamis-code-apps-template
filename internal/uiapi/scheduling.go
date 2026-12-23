@@ -368,18 +368,18 @@ func (h *Handler) schedulingContext(w http.ResponseWriter, r *http.Request) {
 			canUpdateOnly = facts[permissionSchedulingUpdate] && facts[identity.MembersRead]
 		}
 	}
-	canMoveBooking := facts[permissionBookingsUpdate] && facts[permissionBookingsRead] && facts[permissionWorkingHoursRead] && facts[permissionSchedulingRead] && h.useCaseExposed("scheduling_booking_move_v1")
-	canSetBookingStatus := facts[permissionBookingsUpdate] && facts[permissionSchedulingRead] && h.useCaseExposed("scheduling_booking_status_set_v1")
-	facts[permissionSchedulingRead] = facts[permissionSchedulingRead] && h.useCaseExposed("scheduling_resources_list_v1")
-	facts[permissionSchedulingCreate] = facts[permissionSchedulingCreate] && h.useCaseExposed("scheduling_resource_create_v1")
-	facts[permissionSchedulingUpdate] = facts[permissionSchedulingUpdate] && h.useCaseExposed("scheduling_resource_update_v1")
-	canUpdateTimeZone := facts[permissionWorkingHoursUpdate] && h.useCaseExposed("scheduling_timezone_set_v1")
-	facts[permissionWorkingHoursUpdate] = facts[permissionWorkingHoursUpdate] && facts[permissionSchedulingRead] && h.useCaseExposed("scheduling_hours_set_v1")
-	facts[permissionBookingsRead] = facts[permissionBookingsRead] && h.useCaseExposed("scheduling_bookings_list_v1")
-	facts[permissionBookingsCreate] = facts[permissionBookingsCreate] && h.useCaseExposed("scheduling_booking_create_v1")
-	facts[permissionBookingsUpdate] = canMoveBooking || canSetBookingStatus || (facts[permissionBookingsUpdate] && h.useCaseExposed("scheduling_booking_engagement_set_v1"))
-	facts[permissionCatalogEntriesRead] = facts[permissionCatalogEntriesRead] && h.useCaseExposed("catalog_list_v1")
-	facts[identity.MembersRead] = facts[identity.MembersRead] && h.useCaseExposed("workspace_members_list_v1")
+	canMoveBooking := facts[permissionBookingsUpdate] && facts[permissionBookingsRead] && facts[permissionWorkingHoursRead] && facts[permissionSchedulingRead] && h.useCaseExposed("scheduling_booking_move")
+	canSetBookingStatus := facts[permissionBookingsUpdate] && facts[permissionSchedulingRead] && h.useCaseExposed("scheduling_booking_status_set")
+	facts[permissionSchedulingRead] = facts[permissionSchedulingRead] && h.useCaseExposed("scheduling_resources_list")
+	facts[permissionSchedulingCreate] = facts[permissionSchedulingCreate] && h.useCaseExposed("scheduling_resource_create")
+	facts[permissionSchedulingUpdate] = facts[permissionSchedulingUpdate] && h.useCaseExposed("scheduling_resource_update")
+	canUpdateTimeZone := facts[permissionWorkingHoursUpdate] && h.useCaseExposed("scheduling_timezone_set")
+	facts[permissionWorkingHoursUpdate] = facts[permissionWorkingHoursUpdate] && facts[permissionSchedulingRead] && h.useCaseExposed("scheduling_hours_set")
+	facts[permissionBookingsRead] = facts[permissionBookingsRead] && h.useCaseExposed("scheduling_bookings_list")
+	facts[permissionBookingsCreate] = facts[permissionBookingsCreate] && h.useCaseExposed("scheduling_booking_create")
+	facts[permissionBookingsUpdate] = canMoveBooking || canSetBookingStatus || (facts[permissionBookingsUpdate] && h.useCaseExposed("scheduling_booking_engagement_set"))
+	facts[permissionCatalogEntriesRead] = facts[permissionCatalogEntriesRead] && h.useCaseExposed("catalog_list")
+	facts[identity.MembersRead] = facts[identity.MembersRead] && h.useCaseExposed("workspace_members_list")
 	canUpdateOnly = facts[permissionSchedulingUpdate] && facts[identity.MembersRead]
 	if !facts[permissionSchedulingRead] && !facts[permissionSchedulingCreate] && !facts[permissionWorkingHoursUpdate] && !canUpdateTimeZone && !canUpdateOnly {
 		writeProblem(w, http.StatusForbidden, "workspace-forbidden", "The requested workspace is not available.", requestID(r))
@@ -411,7 +411,7 @@ func (h *Handler) schedulingContext(w http.ResponseWriter, r *http.Request) {
 
 	var engagements []catalogclients.EngagementOption
 	engagementLabels := map[engagement.ID]string{}
-	canViewEngagementOptions := h.useCaseExposed("engagements_list_v1") && h.useCaseExposed("clients_list_v1") && h.useCaseExposed("engagements_stages_list_v1")
+	canViewEngagementOptions := h.useCaseExposed("engagements_list") && h.useCaseExposed("clients_list") && h.useCaseExposed("engagements_stages_list")
 	if h.schedulingClients != nil && canViewEngagementOptions {
 		options, err := h.schedulingClients.EngagementOptions(ctx, principal, workspaceID)
 		if err != nil && !errors.Is(err, identity.ErrForbidden) {
@@ -425,7 +425,7 @@ func (h *Handler) schedulingContext(w http.ResponseWriter, r *http.Request) {
 	}
 	canChangeEngagement := false
 	if plan, err := h.identity.PlanResourceAccess(ctx, principal, workspaceID, "engagements:read"); err == nil {
-		canChangeEngagement = plan.Allows(identity.ResourceAttributes{}) && canViewEngagementOptions && h.useCaseExposed("scheduling_booking_engagement_set_v1")
+		canChangeEngagement = plan.Allows(identity.ResourceAttributes{}) && canViewEngagementOptions && h.useCaseExposed("scheduling_booking_engagement_set")
 	}
 
 	entries := []schedulingEntryOptionJSON{}
@@ -515,7 +515,7 @@ func (h *Handler) schedulingContext(w http.ResponseWriter, r *http.Request) {
 					item.EngagementID = booking.EngagementID.String()
 					item.EngagementLabel = engagementLabels[*booking.EngagementID]
 				}
-				if h.schedulingBookings != nil && h.useCaseExposed("scheduling_booking_history_get_v1") {
+				if h.schedulingBookings != nil && h.useCaseExposed("scheduling_booking_history_get") {
 					moves, err := h.schedulingBookings.BookingHistory(ctx, principal, workspaceID, resource.ID, booking.ID)
 					if err != nil {
 						h.schedulingProblem(w, r, err)

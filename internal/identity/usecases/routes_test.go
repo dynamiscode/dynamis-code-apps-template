@@ -122,52 +122,52 @@ func TestIdentityRouteBindingsCoverLegacySurfacesWithoutConflicts(t *testing.T) 
 		method  string
 		path    string
 	}{
-		{"workspace_members_list_v1", usecases.SurfacePrivateUI, http.MethodGet, "/_internal/ui/v1/workspaces/{workspaceId}/settings/members"},
-		{"workspace_members_list_v1", usecases.SurfaceAPI, http.MethodGet, "/api/v1/workspaces/{workspaceId}/members"},
-		{"workspace_member_role_change_v1", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/settings/members/role"},
-		{"workspace_member_role_change_v1", usecases.SurfaceAPI, http.MethodPatch, "/api/v1/workspaces/{workspaceId}/members/{memberId}"},
-		{"workspace_member_remove_v1", usecases.SurfaceAPI, http.MethodDelete, "/api/v1/workspaces/{workspaceId}/members/{memberId}"},
-		{"workspace_member_tokens_list_v1", usecases.SurfacePrivateUI, http.MethodGet, "/_internal/ui/v1/workspaces/{workspaceId}/settings/member-tokens"},
-		{"workspace_member_token_create_v1", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/settings/member-tokens/create"},
-		{"workspace_tokens_list_v1", usecases.SurfacePrivateUI, http.MethodGet, "/_internal/ui/v1/workspaces/{workspaceId}/settings/tokens"},
-		{"workspace_token_create_v1", usecases.SurfaceAPI, http.MethodPost, "/api/v1/workspaces/{workspaceId}/tokens"},
-		{"workspace_token_update_v1", usecases.SurfaceAPI, http.MethodPatch, "/api/v1/workspaces/{workspaceId}/tokens/{tokenId}"},
-		{"workspace_roles_list_v1", usecases.SurfacePrivateUI, http.MethodGet, "/_internal/ui/v1/workspaces/{workspaceId}/settings/roles"},
-		{"workspace_role_get_v1", usecases.SurfacePrivateUI, http.MethodGet, "/_internal/ui/v1/workspaces/{workspaceId}/settings/roles/{roleId}/detail"},
-		{"workspace_role_get_v1", usecases.SurfaceAPI, http.MethodGet, "/api/v1/workspaces/{workspaceId}/roles/{roleId}"},
-		{"workspace_role_preview_v1", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/settings/roles/{roleId}/detail/preview"},
-		{"workspace_role_preview_v1", usecases.SurfaceAPI, http.MethodPost, "/api/v1/workspaces/{workspaceId}/role-changes/preview"},
-		{"workspace_role_apply_v1", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/settings/roles/{roleId}/detail/apply"},
-		{"workspace_role_apply_v1", usecases.SurfaceAPI, http.MethodPost, "/api/v1/workspaces/{workspaceId}/role-changes/apply"},
-		{"workspace_invitations_list_v1", usecases.SurfacePrivateUI, http.MethodGet, "/_internal/ui/v1/workspaces/{workspaceId}/settings/invitations"},
-		{"workspace_invitations_list_v1", usecases.SurfaceAPI, http.MethodGet, "/api/v1/workspaces/{workspaceId}/invitations"},
-		{"workspace_invitation_check_v1", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/settings/invitations/check"},
-		{"workspace_invitation_revoke_v1", usecases.SurfaceAPI, http.MethodDelete, "/api/v1/workspaces/{workspaceId}/invitations/{invitationId}"},
-		{"provisioning_credential_create_v1", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/settings/provisioning/create"},
-		{"scim_token_create_v1", usecases.SurfaceAPI, http.MethodPost, "/api/v1/workspaces/{workspaceId}/scim-token"},
-		{"ownership_context_get_v1", usecases.SurfacePrivateUI, http.MethodGet, "/_internal/ui/v1/workspaces/{workspaceId}/settings/ownership"},
-		{"ownership_transfer_propose_v1", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/settings/ownership/propose"},
-		{"ownership_transfer_propose_v1", usecases.SurfaceAPI, http.MethodPost, "/api/v1/workspaces/{workspaceId}/ownership"},
-		{"workspace_leave_v1", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/settings/ownership/leave"},
-		{"account_profile_get_v1", usecases.SurfacePrivateUI, http.MethodGet, "/_internal/ui/v1/account"},
-		{"account_profile_update_v1", usecases.SurfacePrivateUI, http.MethodPatch, "/_internal/ui/v1/account"},
-		{"account_locale_set_v1", usecases.SurfacePrivateUI, http.MethodPatch, "/_internal/ui/v1/account/locale"},
-		{"account_notification_preferences_update_v1", usecases.SurfacePrivateUI, http.MethodPatch, "/_internal/ui/v1/account/notification-preferences"},
-		{"account_security_get_v1", usecases.SurfacePrivateUI, http.MethodGet, "/_internal/ui/v1/account/security"},
-		{"account_totp_start_v1", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/account/security/totp/start"},
-		{"account_totp_complete_v1", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/account/security/totp/complete"},
-		{"account_totp_remove_v1", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/account/security/totp/remove"},
-		{"account_passkey_start_v1", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/account/security/passkey/start"},
-		{"account_passkey_complete_v1", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/account/security/passkey/complete"},
-		{"account_passkey_remove_v1", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/account/security/passkey/remove"},
-		{"account_sessions_list_v1", usecases.SurfacePrivateUI, http.MethodGet, "/_internal/ui/v1/account/sessions"},
-		{"account_session_revoke_v1", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/account/sessions/{sessionId}/revoke"},
-		{"invitation_proof_check_v1", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/invitations/proof/check"},
-		{"invitation_proof_complete_v1", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/invitations/proof/complete"},
-		{"invitation_landing_check_v1", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/invitations/landing/check"},
-		{"invitation_continue_begin_v1", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/invitations/continue/begin"},
-		{"invitation_continue_check_v1", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/invitations/continue/check"},
-		{"invitation_continue_accept_v1", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/invitations/continue/accept"},
+		{"workspace_members_list", usecases.SurfacePrivateUI, http.MethodGet, "/_internal/ui/v1/workspaces/{workspaceId}/settings/members"},
+		{"workspace_members_list", usecases.SurfaceAPI, http.MethodGet, "/api/v1/workspaces/{workspaceId}/members"},
+		{"workspace_member_role_change", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/settings/members/role"},
+		{"workspace_member_role_change", usecases.SurfaceAPI, http.MethodPatch, "/api/v1/workspaces/{workspaceId}/members/{memberId}"},
+		{"workspace_member_remove", usecases.SurfaceAPI, http.MethodDelete, "/api/v1/workspaces/{workspaceId}/members/{memberId}"},
+		{"workspace_member_tokens_list", usecases.SurfacePrivateUI, http.MethodGet, "/_internal/ui/v1/workspaces/{workspaceId}/settings/member-tokens"},
+		{"workspace_member_token_create", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/settings/member-tokens/create"},
+		{"workspace_tokens_list", usecases.SurfacePrivateUI, http.MethodGet, "/_internal/ui/v1/workspaces/{workspaceId}/settings/tokens"},
+		{"workspace_token_create", usecases.SurfaceAPI, http.MethodPost, "/api/v1/workspaces/{workspaceId}/tokens"},
+		{"workspace_token_update", usecases.SurfaceAPI, http.MethodPatch, "/api/v1/workspaces/{workspaceId}/tokens/{tokenId}"},
+		{"workspace_roles_list", usecases.SurfacePrivateUI, http.MethodGet, "/_internal/ui/v1/workspaces/{workspaceId}/settings/roles"},
+		{"workspace_role_get", usecases.SurfacePrivateUI, http.MethodGet, "/_internal/ui/v1/workspaces/{workspaceId}/settings/roles/{roleId}/detail"},
+		{"workspace_role_get", usecases.SurfaceAPI, http.MethodGet, "/api/v1/workspaces/{workspaceId}/roles/{roleId}"},
+		{"workspace_role_preview", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/settings/roles/{roleId}/detail/preview"},
+		{"workspace_role_preview", usecases.SurfaceAPI, http.MethodPost, "/api/v1/workspaces/{workspaceId}/role-changes/preview"},
+		{"workspace_role_apply", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/settings/roles/{roleId}/detail/apply"},
+		{"workspace_role_apply", usecases.SurfaceAPI, http.MethodPost, "/api/v1/workspaces/{workspaceId}/role-changes/apply"},
+		{"workspace_invitations_list", usecases.SurfacePrivateUI, http.MethodGet, "/_internal/ui/v1/workspaces/{workspaceId}/settings/invitations"},
+		{"workspace_invitations_list", usecases.SurfaceAPI, http.MethodGet, "/api/v1/workspaces/{workspaceId}/invitations"},
+		{"workspace_invitation_check", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/settings/invitations/check"},
+		{"workspace_invitation_revoke", usecases.SurfaceAPI, http.MethodDelete, "/api/v1/workspaces/{workspaceId}/invitations/{invitationId}"},
+		{"provisioning_credential_create", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/settings/provisioning/create"},
+		{"scim_token_create", usecases.SurfaceAPI, http.MethodPost, "/api/v1/workspaces/{workspaceId}/scim-token"},
+		{"ownership_context_get", usecases.SurfacePrivateUI, http.MethodGet, "/_internal/ui/v1/workspaces/{workspaceId}/settings/ownership"},
+		{"ownership_transfer_propose", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/settings/ownership/propose"},
+		{"ownership_transfer_propose", usecases.SurfaceAPI, http.MethodPost, "/api/v1/workspaces/{workspaceId}/ownership"},
+		{"workspace_leave", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/settings/ownership/leave"},
+		{"account_profile_get", usecases.SurfacePrivateUI, http.MethodGet, "/_internal/ui/v1/account"},
+		{"account_profile_update", usecases.SurfacePrivateUI, http.MethodPatch, "/_internal/ui/v1/account"},
+		{"account_locale_set", usecases.SurfacePrivateUI, http.MethodPatch, "/_internal/ui/v1/account/locale"},
+		{"account_notification_preferences_update", usecases.SurfacePrivateUI, http.MethodPatch, "/_internal/ui/v1/account/notification-preferences"},
+		{"account_security_get", usecases.SurfacePrivateUI, http.MethodGet, "/_internal/ui/v1/account/security"},
+		{"account_totp_start", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/account/security/totp/start"},
+		{"account_totp_complete", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/account/security/totp/complete"},
+		{"account_totp_remove", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/account/security/totp/remove"},
+		{"account_passkey_start", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/account/security/passkey/start"},
+		{"account_passkey_complete", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/account/security/passkey/complete"},
+		{"account_passkey_remove", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/account/security/passkey/remove"},
+		{"account_sessions_list", usecases.SurfacePrivateUI, http.MethodGet, "/_internal/ui/v1/account/sessions"},
+		{"account_session_revoke", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/account/sessions/{sessionId}/revoke"},
+		{"invitation_proof_check", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/invitations/proof/check"},
+		{"invitation_proof_complete", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/invitations/proof/complete"},
+		{"invitation_landing_check", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/invitations/landing/check"},
+		{"invitation_continue_begin", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/invitations/continue/begin"},
+		{"invitation_continue_check", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/invitations/continue/check"},
+		{"invitation_continue_accept", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/invitations/continue/accept"},
 	}
 	for _, item := range expected {
 		findRoute(t, descriptors, item.id, item.surface, item.method, item.path)
@@ -179,7 +179,7 @@ func TestIdentityRouteDecodersMatchLegacyPayloads(t *testing.T) {
 	descriptors, _ := identityAllDescriptors(t, service)
 
 	// Private UI member role change: numeric body IDs plus confirmation.
-	uiRole := findRoute(t, descriptors, "workspace_member_role_change_v1", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/settings/members/role")
+	uiRole := findRoute(t, descriptors, "workspace_member_role_change", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/settings/members/role")
 	decoded := decodeRoute(t, uiRole, httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"memberId":7,"role":"admin","confirm":true}`)))
 	if decoded["memberId"] != float64(7) || decoded["role"] != "admin" {
 		t.Fatalf("ui member role decode = %#v", decoded)
@@ -187,7 +187,7 @@ func TestIdentityRouteDecodersMatchLegacyPayloads(t *testing.T) {
 
 	// Public API member role change: short ID in the path, role-only body.
 	memberID := ident.MemberID(7)
-	apiRole := findRoute(t, descriptors, "workspace_member_role_change_v1", usecases.SurfaceAPI, http.MethodPatch, "/api/v1/workspaces/{workspaceId}/members/{memberId}")
+	apiRole := findRoute(t, descriptors, "workspace_member_role_change", usecases.SurfaceAPI, http.MethodPatch, "/api/v1/workspaces/{workspaceId}/members/{memberId}")
 	request := httptest.NewRequest(http.MethodPatch, "/", strings.NewReader(`{"role":"member"}`))
 	request.SetPathValue("memberId", memberID.String())
 	decoded = decodeRoute(t, apiRole, request)
@@ -196,7 +196,7 @@ func TestIdentityRouteDecodersMatchLegacyPayloads(t *testing.T) {
 	}
 
 	// Private UI role preview: flat editor body pinned to the path mode.
-	uiPreview := findRoute(t, descriptors, "workspace_role_preview_v1", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/settings/roles/{roleId}/detail/preview")
+	uiPreview := findRoute(t, descriptors, "workspace_role_preview", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/settings/roles/{roleId}/detail/preview")
 	request = httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"kind":"create","expectedVersion":0,"name":"Ops","parentIds":[],"grants":[{"permission":"clients:read","conditions":[]}],"search":"ann","page":2,"previewToken":"pt-1"}`))
 	request.SetPathValue("roleId", "new")
 	decoded = decodeRoute(t, uiPreview, request)
@@ -209,7 +209,7 @@ func TestIdentityRouteDecodersMatchLegacyPayloads(t *testing.T) {
 	}
 
 	// Public API role preview: change body directly plus query pagination.
-	apiPreview := findRoute(t, descriptors, "workspace_role_preview_v1", usecases.SurfaceAPI, http.MethodPost, "/api/v1/workspaces/{workspaceId}/role-changes/preview")
+	apiPreview := findRoute(t, descriptors, "workspace_role_preview", usecases.SurfaceAPI, http.MethodPost, "/api/v1/workspaces/{workspaceId}/role-changes/preview")
 	request = httptest.NewRequest(http.MethodPost, "/?search=ann&page=2&limit=10", strings.NewReader(`{"kind":"update","roleId":"role-1","expectedVersion":3,"draft":{"name":"Ops","parentIds":[],"grants":[]}}`))
 	decoded = decodeRoute(t, apiPreview, request)
 	if decoded["kind"] != "update" || decoded["roleId"] != "role-1" || decoded["search"] != "ann" || decoded["limit"] != float64(10) {
@@ -217,7 +217,7 @@ func TestIdentityRouteDecodersMatchLegacyPayloads(t *testing.T) {
 	}
 
 	// Private UI role apply requires confirmation.
-	uiApply := findRoute(t, descriptors, "workspace_role_apply_v1", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/settings/roles/{roleId}/detail/apply")
+	uiApply := findRoute(t, descriptors, "workspace_role_apply", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/settings/roles/{roleId}/detail/apply")
 	request = httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"kind":"delete","expectedVersion":3,"name":"Ops","parentIds":[],"grants":[],"previewToken":"pt-1","confirm":true}`))
 	request.SetPathValue("roleId", "role-1")
 	decoded = decodeRoute(t, uiApply, request)
@@ -226,7 +226,7 @@ func TestIdentityRouteDecodersMatchLegacyPayloads(t *testing.T) {
 	}
 
 	// Private UI member token create uses space-separated scopes and a date.
-	uiMemberToken := findRoute(t, descriptors, "workspace_member_token_create_v1", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/settings/member-tokens/create")
+	uiMemberToken := findRoute(t, descriptors, "workspace_member_token_create", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/settings/member-tokens/create")
 	decoded = decodeRoute(t, uiMemberToken, httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"memberId":7,"name":"ci","scopes":"clients:read transactions:read","expiresAt":"2030-01-02"}`)))
 	wantScopes := []any{"clients:read", "transactions:read"}
 	if decoded["memberId"] != float64(7) || !reflect.DeepEqual(decoded["scopes"], wantScopes) || decoded["expiresAt"] != "2030-01-02" {
@@ -234,14 +234,14 @@ func TestIdentityRouteDecodersMatchLegacyPayloads(t *testing.T) {
 	}
 
 	// Private UI account notification preference keeps the boolean discriminator.
-	uiNotification := findRoute(t, descriptors, "account_notification_preferences_update_v1", usecases.SurfacePrivateUI, http.MethodPatch, "/_internal/ui/v1/account/notification-preferences")
+	uiNotification := findRoute(t, descriptors, "account_notification_preferences_update", usecases.SurfacePrivateUI, http.MethodPatch, "/_internal/ui/v1/account/notification-preferences")
 	decoded = decodeRoute(t, uiNotification, httptest.NewRequest(http.MethodPatch, "/", strings.NewReader(`{"notificationType":"security","enabled":false}`)))
 	if decoded["notificationType"] != "security" || decoded["enabled"] != false {
 		t.Fatalf("ui notification decode = %#v", decoded)
 	}
 
 	// Invitation continuation accept injects the forwarded session cookie and CSRF header.
-	uiAccept := findRoute(t, descriptors, "invitation_continue_accept_v1", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/invitations/continue/accept")
+	uiAccept := findRoute(t, descriptors, "invitation_continue_accept", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/invitations/continue/accept")
 	request = httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"handoffToken":"handoff-1","handoffBinding":"binding-1"}`))
 	request.Header.Set("X-CSRF-Token", "csrf-1")
 	request.AddCookie(&http.Cookie{Name: "session", Value: "session-secret"})
@@ -251,7 +251,7 @@ func TestIdentityRouteDecodersMatchLegacyPayloads(t *testing.T) {
 	}
 
 	// Invitation proof check stays token-scoped and decodes the legacy body.
-	uiProof := findRoute(t, descriptors, "invitation_proof_check_v1", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/invitations/proof/check")
+	uiProof := findRoute(t, descriptors, "invitation_proof_check", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/invitations/proof/check")
 	decoded = decodeRoute(t, uiProof, httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"token":"proof-secret"}`)))
 	if decoded["token"] != "proof-secret" {
 		t.Fatalf("invitation proof check decode = %#v", decoded)
@@ -277,10 +277,10 @@ func TestIdentityRouteResponsesUseLegacyRawShapes(t *testing.T) {
 	memberShortID := members[0].ID.String()
 
 	// Private UI members list returns the full legacy context with numeric IDs.
-	uiMembers := findRoute(t, descriptors, "workspace_members_list_v1", usecases.SurfacePrivateUI, http.MethodGet, "/_internal/ui/v1/workspaces/{workspaceId}/settings/members")
+	uiMembers := findRoute(t, descriptors, "workspace_members_list", usecases.SurfacePrivateUI, http.MethodGet, "/_internal/ui/v1/workspaces/{workspaceId}/settings/members")
 	raw := json.RawMessage(`{}`)
 	response, err := kernel.Execute(ctx, usecases.Request{
-		UseCase: "workspace_members_list_v1", Surface: usecases.SurfacePrivateUI,
+		UseCase: "workspace_members_list", Surface: usecases.SurfacePrivateUI,
 		PrincipalKind: usecases.PrincipalUser, Actor: actor, WorkspaceID: bootstrap.WorkspaceID,
 		Input: raw, RequestID: "route-members-ui",
 	})
@@ -308,7 +308,7 @@ func TestIdentityRouteResponsesUseLegacyRawShapes(t *testing.T) {
 
 	// Public API members list returns short string IDs with total/page.
 	response, err = kernel.Execute(ctx, usecases.Request{
-		UseCase: "workspace_members_list_v1", Surface: usecases.SurfaceAPI,
+		UseCase: "workspace_members_list", Surface: usecases.SurfaceAPI,
 		PrincipalKind: usecases.PrincipalUser, Actor: actor, WorkspaceID: bootstrap.WorkspaceID,
 		Input: raw, RequestID: "route-members-api",
 	})
@@ -331,7 +331,7 @@ func TestIdentityRouteResponsesUseLegacyRawShapes(t *testing.T) {
 	// Account profile GET keeps the legacy user envelope and preference fields.
 	profileActor := ident.Principal{UserID: bootstrap.UserID}
 	response, err = kernel.Execute(ctx, usecases.Request{
-		UseCase: "account_profile_get_v1", Surface: usecases.SurfacePrivateUI,
+		UseCase: "account_profile_get", Surface: usecases.SurfacePrivateUI,
 		PrincipalKind: usecases.PrincipalUser, Actor: profileActor,
 		Input: raw, RequestID: "route-account-profile",
 	})
@@ -348,13 +348,13 @@ func TestIdentityRouteResponsesUseLegacyRawShapes(t *testing.T) {
 	}
 
 	// Account sessions list injects the session ID and returns the legacy shape.
-	sessionList := findRoute(t, descriptors, "account_sessions_list_v1", usecases.SurfacePrivateUI, http.MethodGet, "/_internal/ui/v1/account/sessions")
+	sessionList := findRoute(t, descriptors, "account_sessions_list", usecases.SurfacePrivateUI, http.MethodGet, "/_internal/ui/v1/account/sessions")
 	request := httptest.NewRequest(http.MethodGet, "/_internal/ui/v1/account/sessions", nil)
 	request.AddCookie(&http.Cookie{Name: "session", Value: session.Secret})
 	sessionInput := decodeRoute(t, sessionList, request)
 	rawSessionInput, _ := json.Marshal(sessionInput)
 	response, err = kernel.Execute(ctx, usecases.Request{
-		UseCase: "account_sessions_list_v1", Surface: usecases.SurfacePrivateUI,
+		UseCase: "account_sessions_list", Surface: usecases.SurfacePrivateUI,
 		PrincipalKind: usecases.PrincipalUser, Actor: profileActor,
 		Input: rawSessionInput, RequestID: "route-account-sessions",
 	})
@@ -376,13 +376,13 @@ func TestIdentityRouteResponsesUseLegacyRawShapes(t *testing.T) {
 	}
 
 	// Role detail new mode keeps the legacy editor context and catalog.
-	uiRole := findRoute(t, descriptors, "workspace_role_get_v1", usecases.SurfacePrivateUI, http.MethodGet, "/_internal/ui/v1/workspaces/{workspaceId}/settings/roles/{roleId}/detail")
+	uiRole := findRoute(t, descriptors, "workspace_role_get", usecases.SurfacePrivateUI, http.MethodGet, "/_internal/ui/v1/workspaces/{workspaceId}/settings/roles/{roleId}/detail")
 	request = httptest.NewRequest(http.MethodGet, "/", nil)
 	request.SetPathValue("roleId", "new")
 	roleInput := decodeRoute(t, uiRole, request)
 	rawRoleInput, _ := json.Marshal(roleInput)
 	response, err = kernel.Execute(ctx, usecases.Request{
-		UseCase: "workspace_role_get_v1", Surface: usecases.SurfacePrivateUI,
+		UseCase: "workspace_role_get", Surface: usecases.SurfacePrivateUI,
 		PrincipalKind: usecases.PrincipalUser, Actor: ownerActor(t, service, bootstrap),
 		WorkspaceID: bootstrap.WorkspaceID, Input: rawRoleInput, RequestID: "route-role-detail",
 	})

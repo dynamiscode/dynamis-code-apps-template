@@ -44,7 +44,7 @@ func TestManagedGrantMCPExistingTokenRevocationAndPrivacy(t *testing.T) {
 	}
 	middleSession := connectClient(t, state.handler, oldMiddleToken.Secret, true)
 	deepArgs := map[string]any{"workspaceId": middle.String(), "targetId": deep.String()}
-	if result := callTool(t, middleSession, "managed_grants_get_v1", deepArgs); result.IsError {
+	if result := callTool(t, middleSession, "managed_grants_get", deepArgs); result.IsError {
 		t.Fatalf("initial middle authority: %s", contentText(result))
 	}
 	server := httptest.NewServer(state.handler)
@@ -69,18 +69,18 @@ func TestManagedGrantMCPExistingTokenRevocationAndPrivacy(t *testing.T) {
 	}
 	defer session.Close()
 	leafArgs := map[string]any{"workspaceId": state.workspaceID, "targetId": leaf.String()}
-	if result := callTool(t, session, "managed_grants_get_v1", leafArgs); result.IsError {
+	if result := callTool(t, session, "managed_grants_get", leafArgs); result.IsError {
 		t.Fatalf("initial descendant access: %s", contentText(result))
 	}
 	leafUpdate := map[string]any{"workspaceId": state.workspaceID, "targetId": leaf.String(), "revision": int64(0), "grants": identity.ManagementGrants{}}
-	if result := callTool(t, session, "managed_grants_update_v1", leafUpdate); !result.IsError {
+	if result := callTool(t, session, "managed_grants_update", leafUpdate); !result.IsError {
 		t.Fatal("indirect grants were writable")
 	}
-	if result := callTool(t, session, "clients_list_v1", map[string]any{"workspaceId": leaf.String()}); !result.IsError {
+	if result := callTool(t, session, "clients_list", map[string]any{"workspaceId": leaf.String()}); !result.IsError {
 		t.Fatal("management exposed descendant client data")
 	}
 	mixedArgs := map[string]any{"workspaceId": state.workspaceID, "targetId": middle.String(), "revision": int64(0), "grants": identity.ManagementGrants{Limits: identity.ManagementRight{Exercise: true}, Features: identity.ManagementRight{Exercise: true}}}
-	if result := callTool(t, session, "managed_grants_update_v1", mixedArgs); !result.IsError {
+	if result := callTool(t, session, "managed_grants_update", mixedArgs); !result.IsError {
 		t.Fatal("declined mixed change was accepted")
 	}
 	if prompt := <-prompts; !strings.Contains(prompt, "Nothing changes until the owner approves the entire request") || !strings.Contains(prompt, `"delegate":true`) || !strings.Contains(prompt, `"delegate":false`) {
@@ -88,22 +88,22 @@ func TestManagedGrantMCPExistingTokenRevocationAndPrivacy(t *testing.T) {
 	}
 	confirm.Store(true)
 	middleArgs := map[string]any{"workspaceId": state.workspaceID, "targetId": middle.String(), "revision": int64(0), "grants": identity.ManagementGrants{Limits: identity.ManagementRight{Exercise: true}}}
-	if result := callTool(t, session, "managed_grants_update_v1", middleArgs); result.IsError {
+	if result := callTool(t, session, "managed_grants_update", middleArgs); result.IsError {
 		t.Fatalf("delegation revocation: %s", contentText(result))
 	}
 	if prompt := <-prompts; !strings.Contains(prompt, "Changes take effect immediately") || !strings.Contains(prompt, "downstream authority") {
 		t.Fatalf("narrowing confirmation: %s", prompt)
 	}
-	if result := callTool(t, session, "managed_grants_get_v1", leafArgs); !result.IsError {
+	if result := callTool(t, session, "managed_grants_get", leafArgs); !result.IsError {
 		t.Fatal("old token retained descendant access")
 	}
-	if result := callTool(t, middleSession, "managed_grants_get_v1", deepArgs); !result.IsError {
+	if result := callTool(t, middleSession, "managed_grants_get", deepArgs); !result.IsError {
 		t.Fatal("old middle token retained ancestor-revoked authority")
 	}
-	if result := callTool(t, session, "managed_grants_update_v1", leafUpdate); !result.IsError {
+	if result := callTool(t, session, "managed_grants_update", leafUpdate); !result.IsError {
 		t.Fatal("revoked token changed descendant grants")
 	}
-	if result := callTool(t, session, "clients_list_v1", map[string]any{"workspaceId": leaf.String()}); !result.IsError {
+	if result := callTool(t, session, "clients_list", map[string]any{"workspaceId": leaf.String()}); !result.IsError {
 		t.Fatal("revoked manager accessed descendant clients")
 	}
 }

@@ -34,7 +34,7 @@ func TestMCPAdapterRegistersExposedToolsAndCallsKernel(t *testing.T) {
 		Message string `json:"message"`
 	}
 	descriptor, err := usecases.Define[input, output](usecases.Meta{
-		ID: "records_mcp_v1", Title: "MCP records", Description: "List records through MCP.",
+		ID: "records_mcp", Version: "v1", Title: "MCP records", Description: "List records through MCP.",
 		Permissions: []identity.Permission{"clients:read"}, PrincipalKinds: []usecases.PrincipalKind{usecases.PrincipalAPIToken},
 		Risk: usecases.RiskRead,
 	}, func(_ context.Context, _ usecases.Execution, in input) (usecases.Reply[output], error) {
@@ -127,7 +127,7 @@ func TestMCPAdapterAuthorizationErrorsAreSafe(t *testing.T) {
 			}
 			registry := usecases.NewRegistry()
 			descriptor, err := usecases.Define[input, output](usecases.Meta{
-				ID: "records_error_v1", Title: "Records", Description: "Read records.",
+				ID: "records_error", Version: "v1", Title: "Records", Description: "Read records.",
 				Permissions: []identity.Permission{"clients:read"}, PrincipalKinds: []usecases.PrincipalKind{usecases.PrincipalAPIToken},
 				Risk: usecases.RiskRead,
 			}, func(_ context.Context, _ usecases.Execution, in input) (usecases.Reply[output], error) {
@@ -200,7 +200,7 @@ func TestMCPAdapterMiddlewareWrapsRegistryTool(t *testing.T) {
 		Message string `json:"message"`
 	}
 	descriptor, err := usecases.Define[input, output](usecases.Meta{
-		ID: "records_wrapped_v1", Title: "Wrapped records", Description: "List records.",
+		ID: "records_wrapped", Version: "v1", Title: "Wrapped records", Description: "List records.",
 		Permissions: []identity.Permission{"clients:read"}, PrincipalKinds: []usecases.PrincipalKind{usecases.PrincipalAPIToken},
 		Risk: usecases.RiskRead,
 	}, func(_ context.Context, _ usecases.Execution, in input) (usecases.Reply[output], error) {

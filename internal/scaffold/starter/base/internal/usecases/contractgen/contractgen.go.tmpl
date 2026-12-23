@@ -238,7 +238,11 @@ func WriteArtifacts(registry *usecases.Registry, exposure usecases.Exposure, dir
 
 func buildRouteContracts(registry *usecases.Registry, exposure usecases.Exposure, surface usecases.Surface) ([]RouteContract, error) {
 	routes := make([]RouteContract, 0)
-	for _, descriptor := range registry.All() {
+	descriptors := registry.All()
+	if surface == usecases.SurfacePrivateUI {
+		descriptors = registry.LatestForSurface(surface)
+	}
+	for _, descriptor := range descriptors {
 		if !exposure.Allows(registry, descriptor, surface) {
 			continue
 		}
@@ -287,7 +291,7 @@ func buildRouteContracts(registry *usecases.Registry, exposure usecases.Exposure
 
 func buildMCPTools(registry *usecases.Registry, exposure usecases.Exposure) ([]MCPToolDefinition, error) {
 	tools := make([]MCPToolDefinition, 0)
-	for _, descriptor := range registry.All() {
+	for _, descriptor := range registry.LatestForSurface(usecases.SurfaceMCP) {
 		if !exposure.Allows(registry, descriptor, usecases.SurfaceMCP) {
 			continue
 		}
@@ -323,7 +327,7 @@ func buildMCPTools(registry *usecases.Registry, exposure usecases.Exposure) ([]M
 
 func buildAssistantTools(registry *usecases.Registry, exposure usecases.Exposure) ([]AssistantToolDefinition, error) {
 	tools := make([]AssistantToolDefinition, 0)
-	for _, descriptor := range registry.All() {
+	for _, descriptor := range registry.LatestForSurface(usecases.SurfaceAssistant) {
 		if !exposure.Allows(registry, descriptor, usecases.SurfaceAssistant) {
 			continue
 		}

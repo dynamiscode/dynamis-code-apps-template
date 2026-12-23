@@ -149,7 +149,7 @@ func TestAgentSurfacesLiveSmoke(t *testing.T) {
 	}
 	t.Cleanup(func() { session.Close() })
 	result, err := session.CallTool(ctx, &mcp.CallToolParams{
-		Name: "clients_get_v1", Arguments: map[string]any{
+		Name: "clients_get", Arguments: map[string]any{
 			"workspaceId": owner.WorkspaceID.String(), "clientId": created.ID,
 		},
 	})

@@ -198,7 +198,7 @@ func addClientTool[In, Out any](c clientTools, server *mcp.Server, h *handler, t
 		case optionDeleteInput:
 			workspace = value.WorkspaceID
 		}
-		deleteTool := tool.Name == "clients_delete_v1" || tool.Name == "client_fields_delete_v1" || tool.Name == "client_field_options_delete_v1"
+		deleteTool := tool.Name == "clients_delete" || tool.Name == "client_fields_delete" || tool.Name == "client_field_options_delete"
 		hiddenBefore := false
 		if deleteTool && c.workspace(workspace) == principal(request).WorkspaceID {
 			var err error
@@ -407,7 +407,7 @@ func (c clientTools) deleteClient(ctx context.Context, request *mcp.CallToolRequ
 	workspaceID := c.workspace(input.WorkspaceID)
 	clientID := clients.ParseClientIDOrZero(string(input.ClientID))
 	run := toolRun{workspaceID: workspaceID}.onClient(clientID)
-	if pending, err := approvalGate(request, "clients_delete_v1", input,
+	if pending, err := approvalGate(request, "clients_delete", input,
 		fmt.Sprintf("Confirm permanent deletion of client %s and its custom values.", input.ClientID)); pending != nil || err != nil {
 		run.pending, run.err = pending, err
 		return deletedOutput{}, run
@@ -495,7 +495,7 @@ func (c clientTools) deleteField(ctx context.Context, request *mcp.CallToolReque
 	workspaceID := c.workspace(input.WorkspaceID)
 	fieldID := clients.ParseFieldIDOrZero(string(input.FieldID))
 	run := toolRun{workspaceID: workspaceID}.onField(fieldID)
-	if pending, err := approvalGate(request, "client_fields_delete_v1", input,
+	if pending, err := approvalGate(request, "client_fields_delete", input,
 		fmt.Sprintf("Confirm permanent deletion of custom field %s and its values.", input.FieldID)); pending != nil || err != nil {
 		run.pending, run.err = pending, err
 		return deletedOutput{}, run
@@ -532,7 +532,7 @@ func (c clientTools) deleteOption(ctx context.Context, request *mcp.CallToolRequ
 	fieldID := clients.ParseFieldIDOrZero(string(input.FieldID))
 	optionID := clients.ParseOptionIDOrZero(string(input.OptionID))
 	run := toolRun{workspaceID: workspaceID}.onOption(optionID)
-	if pending, err := approvalGate(request, "client_field_options_delete_v1", input,
+	if pending, err := approvalGate(request, "client_field_options_delete", input,
 		fmt.Sprintf("Confirm deletion of choice option %s and its values.", input.OptionID)); pending != nil || err != nil {
 		run.pending, run.err = pending, err
 		return deletedOutput{}, run
@@ -598,7 +598,7 @@ func (c clientTools) hiddenClientMutation(ctx context.Context, request *mcp.Call
 		fieldID = value.FieldID
 	}
 	actor := principal(request)
-	if errors.Is(err, identity.ErrForbidden) && (name == "client_fields_delete_v1" || name == "client_field_options_delete_v1") {
+	if errors.Is(err, identity.ErrForbidden) && (name == "client_fields_delete" || name == "client_field_options_delete") {
 		if _, accessErr := c.identity.PlanResourceAccess(ctx, actor, actor.WorkspaceID, "clients:update"); accessErr != nil {
 			return false, accessErr
 		}

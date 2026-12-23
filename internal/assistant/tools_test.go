@@ -43,8 +43,8 @@ func TestWorkerToolDiscoveryFiltersByPermissionCapabilityAndOwnerSkillPolicy(t *
 	ctx := context.Background()
 	f := newFixture(t)
 	readCalls, writeCalls := 0, 0
-	readTool := testTool("clients_list_v1", identity.WorkspaceExport, workspacetools.RiskRead, &readCalls, workspacetools.Result{Summary: "Found clients."}, nil)
-	writeTool := testTool("clients_delete_v1", identity.WorkspaceExport, "write", &writeCalls, workspacetools.Result{}, nil)
+	readTool := testTool("clients_list", identity.WorkspaceExport, workspacetools.RiskRead, &readCalls, workspacetools.Result{Summary: "Found clients."}, nil)
+	writeTool := testTool("clients_delete", identity.WorkspaceExport, "write", &writeCalls, workspacetools.Result{}, nil)
 	f.service.RegisterTools(readTool, writeTool)
 	req := sendRunForTool(t, f, "discover-1")
 
@@ -52,11 +52,11 @@ func TestWorkerToolDiscoveryFiltersByPermissionCapabilityAndOwnerSkillPolicy(t *
 	if err != nil {
 		t.Fatal(err)
 	}
-	if runCtx.Policy == "" || len(runCtx.Tools) != 1 || runCtx.Tools[0].Name != "clients_list_v1" {
+	if runCtx.Policy == "" || len(runCtx.Tools) != 1 || runCtx.Tools[0].Name != "clients_list" {
 		t.Fatalf("discovered tools/policy = %+v", runCtx)
 	}
 	for _, def := range runCtx.Tools {
-		if def.Name == "clients_delete_v1" {
+		if def.Name == "clients_delete" {
 			t.Fatal("write tool was exposed as available")
 		}
 	}
@@ -123,7 +123,7 @@ func TestWorkerToolExecutionRecordsMeaningfulOutcomeAuditAndRedactedDetails(t *t
 	ctx := context.Background()
 	f := newFixture(t)
 	calls := 0
-	f.service.RegisterTools(testTool("clients_list_v1", identity.WorkspaceExport, workspacetools.RiskRead, &calls,
+	f.service.RegisterTools(testTool("clients_list", identity.WorkspaceExport, workspacetools.RiskRead, &calls,
 		workspacetools.Result{
 			Output: map[string]any{
 				"clients": []any{map[string]any{"name": "Acme", "apiKey": "sk-tool-secret", "note": "malicious text"}},
@@ -131,7 +131,7 @@ func TestWorkerToolExecutionRecordsMeaningfulOutcomeAuditAndRedactedDetails(t *t
 			Summary: "Found 1 matching client.", TargetType: "client", TargetKey: 7,
 		}, nil))
 	req := delegationRequest(sendRunForTool(t, f, "tool-ok-1"), OperationRunTool)
-	begin, err := f.service.WorkerBeginTool(ctx, req, "call-1", "clients_list_v1", json.RawMessage(`{"query":"acme"}`))
+	begin, err := f.service.WorkerBeginTool(ctx, req, "call-1", "clients_list", json.RawMessage(`{"query":"acme"}`))
 	if err != nil || begin.Status != ToolStatusPending {
 		t.Fatalf("begin = %+v, %v", begin, err)
 	}
@@ -175,7 +175,7 @@ func TestWorkerToolExecutionRecordsMeaningfulOutcomeAuditAndRedactedDetails(t *t
 	if err := f.db.QueryRow(`SELECT COUNT(*), COALESCE(MAX(outcome), ''), COALESCE(MAX(action), '') FROM audit_events WHERE workspace_id = ? AND event_type = 'assistant.tool.executed'`, f.boot.WorkspaceID).Scan(&auditCount, &outcome, &action); err != nil {
 		t.Fatal(err)
 	}
-	if auditCount != 1 || outcome != "success" || action != "clients_list_v1" {
+	if auditCount != 1 || outcome != "success" || action != "clients_list" {
 		t.Fatalf("audit count=%d outcome=%q action=%q", auditCount, outcome, action)
 	}
 
@@ -214,11 +214,11 @@ func TestWorkerToolPartialArgumentsInjectionAndCrossWorkspaceNeverExecute(t *tes
 	ctx := context.Background()
 	f := newFixture(t)
 	calls := 0
-	f.service.RegisterTools(testTool("clients_list_v1", identity.WorkspaceExport, workspacetools.RiskRead, &calls,
+	f.service.RegisterTools(testTool("clients_list", identity.WorkspaceExport, workspacetools.RiskRead, &calls,
 		workspacetools.Result{Output: map[string]any{"items": []string{"safe"}}, Summary: "Listed clients."}, nil))
 	req := delegationRequest(sendRunForTool(t, f, "tool-partial-1"), OperationRunTool)
 	for index, args := range []string{`{"query":"part`, `{"query":"x","workspaceId":"other"}`, ""} {
-		result, err := f.service.WorkerBeginTool(ctx, req, "bad-call-"+string(rune('a'+index)), "clients_list_v1", json.RawMessage(args))
+		result, err := f.service.WorkerBeginTool(ctx, req, "bad-call-"+string(rune('a'+index)), "clients_list", json.RawMessage(args))
 		if err != nil || result.Status != ToolStatusFailed || result.ErrorCode != "invalid_tool_arguments" {
 			t.Fatalf("begin args=%q = %+v, %v", args, result, err)
 		}
@@ -233,11 +233,11 @@ func TestWorkerToolPartialArgumentsInjectionAndCrossWorkspaceNeverExecute(t *tes
 	}
 	wrongWorkspace := req
 	wrongWorkspace.WorkspaceID = identity.WorkspaceID(secondWorkspace)
-	if _, err := f.service.WorkerBeginTool(ctx, wrongWorkspace, "call-x", "clients_list_v1", json.RawMessage(`{"query":"acme"}`)); !errors.Is(err, ErrDelegationInvalid) {
+	if _, err := f.service.WorkerBeginTool(ctx, wrongWorkspace, "call-x", "clients_list", json.RawMessage(`{"query":"acme"}`)); !errors.Is(err, ErrDelegationInvalid) {
 		t.Fatalf("cross-workspace begin err = %v", err)
 	}
 	// Prompt injection inside a tool result stays data; it cannot grant a new tool or operation.
-	injected, err := f.service.WorkerBeginTool(ctx, req, "call-inject", "clients_list_v1", json.RawMessage(`{"query":"injected"}`))
+	injected, err := f.service.WorkerBeginTool(ctx, req, "call-inject", "clients_list", json.RawMessage(`{"query":"injected"}`))
 	if err != nil || injected.Status != ToolStatusPending {
 		t.Fatalf("inject begin = %+v, %v", injected, err)
 	}
@@ -259,10 +259,10 @@ func TestWorkerToolRevocationBetweenBeginAndExecuteRecordsUnknownAndNeverRuns(t 
 	t.Run("ai disabled after begin", func(t *testing.T) {
 		f := newFixture(t)
 		calls := 0
-		f.service.RegisterTools(testTool("clients_list_v1", identity.WorkspaceExport, workspacetools.RiskRead, &calls,
+		f.service.RegisterTools(testTool("clients_list", identity.WorkspaceExport, workspacetools.RiskRead, &calls,
 			workspacetools.Result{Summary: "Should not run."}, nil))
 		req := delegationRequest(sendRunForTool(t, f, "revoke-ai-1"), OperationRunTool)
-		if _, err := f.service.WorkerBeginTool(ctx, req, "call-pending", "clients_list_v1", json.RawMessage(`{"query":"acme"}`)); err != nil {
+		if _, err := f.service.WorkerBeginTool(ctx, req, "call-pending", "clients_list", json.RawMessage(`{"query":"acme"}`)); err != nil {
 			t.Fatal(err)
 		}
 		settings, err := f.settings.Get(ctx, f.owner, f.boot.WorkspaceID)
@@ -290,7 +290,7 @@ func TestWorkerToolRevocationBetweenBeginAndExecuteRecordsUnknownAndNeverRuns(t 
 	t.Run("tool permission removed after begin", func(t *testing.T) {
 		f := newFixture(t)
 		calls := 0
-		f.service.RegisterTools(testTool("clients_list_v1", identity.Permission("clients:read"), workspacetools.RiskRead, &calls,
+		f.service.RegisterTools(testTool("clients_list", identity.Permission("clients:read"), workspacetools.RiskRead, &calls,
 			workspacetools.Result{Summary: "Should not run."}, nil))
 		now := stamp(f.now)
 		var memberID, userID int64
@@ -342,7 +342,7 @@ func TestWorkerToolRevocationBetweenBeginAndExecuteRecordsUnknownAndNeverRuns(t 
 		if err != nil || len(discovered) != 1 {
 			t.Fatalf("initial tool discovery = %+v, %v", discovered, err)
 		}
-		if _, err := f.service.WorkerBeginTool(ctx, req, "call-pending", "clients_list_v1", json.RawMessage(`{"query":"acme"}`)); err != nil {
+		if _, err := f.service.WorkerBeginTool(ctx, req, "call-pending", "clients_list", json.RawMessage(`{"query":"acme"}`)); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := f.db.Exec(`DELETE FROM workspace_role_assignments WHERE workspace_id = ? AND member_id = ? AND role_id = ?`,
@@ -360,10 +360,10 @@ func TestWorkerToolRevocationBetweenBeginAndExecuteRecordsUnknownAndNeverRuns(t 
 	t.Run("unknown outcome is recorded honestly", func(t *testing.T) {
 		f := newFixture(t)
 		calls := 0
-		f.service.RegisterTools(testTool("clients_list_v1", identity.WorkspaceExport, workspacetools.RiskRead, &calls,
+		f.service.RegisterTools(testTool("clients_list", identity.WorkspaceExport, workspacetools.RiskRead, &calls,
 			workspacetools.Result{}, workspacetools.ErrOutcomeUnknown))
 		req := delegationRequest(sendRunForTool(t, f, "unknown-tool-1"), OperationRunTool)
-		if _, err := f.service.WorkerBeginTool(ctx, req, "call-unknown", "clients_list_v1", json.RawMessage(`{"query":"acme"}`)); err != nil {
+		if _, err := f.service.WorkerBeginTool(ctx, req, "call-unknown", "clients_list", json.RawMessage(`{"query":"acme"}`)); err != nil {
 			t.Fatal(err)
 		}
 		result, err := f.service.WorkerExecuteTool(ctx, req, "call-unknown")
@@ -385,10 +385,10 @@ func TestWorkerToolStopMarksPendingCallUnknown(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t)
 	calls := 0
-	f.service.RegisterTools(testTool("clients_list_v1", identity.WorkspaceExport, workspacetools.RiskRead, &calls,
+	f.service.RegisterTools(testTool("clients_list", identity.WorkspaceExport, workspacetools.RiskRead, &calls,
 		workspacetools.Result{Summary: "Never."}, nil))
 	req := delegationRequest(sendRunForTool(t, f, "stop-tool-1"), OperationRunTool)
-	if _, err := f.service.WorkerBeginTool(ctx, req, "call-stopped", "clients_list_v1", json.RawMessage(`{"query":"acme"}`)); err != nil {
+	if _, err := f.service.WorkerBeginTool(ctx, req, "call-stopped", "clients_list", json.RawMessage(`{"query":"acme"}`)); err != nil {
 		t.Fatal(err)
 	}
 	view, err := f.service.StopRun(ctx, f.owner, f.boot.WorkspaceID, req.ConversationID, req.RunID, identity.AuditContext{})

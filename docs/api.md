@@ -67,10 +67,10 @@ Clients endpoints use operation-specific permissions such as `clients:read`, `cl
 
 Managed workspace limit reads return the direct limits' `revision`. Send that
 value as `expectedRevision` when updating limits through REST or the
-`managed_limits_update_v1` MCP tool. Direct managers with `invitations:create`
+`managed_limits_update` MCP tool. Direct managers with `invitations:create`
 and `workspace:update` can read only the revision through
 `GET .../managed-workspaces/{targetId}/limits/revision` or
-`managed_limits_revision_v1`. A stale revision is rejected; read the revision
+`managed_limits_revision`. A stale revision is rejected; read the revision
 again before retrying. Existing clients must add this field.
 
 The `appctl management limits-revision` command reads the revision. Pass it to

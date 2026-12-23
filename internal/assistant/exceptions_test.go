@@ -90,7 +90,7 @@ func TestUnrestrictedExceptionOrdinaryGatingAndModeBoundaries(t *testing.T) {
 		member, memberSession := grantMemberUnrestrictedRole(t, f)
 		state := "1"
 		var executes int32
-		ordinary := ordinaryExceptionTool("records_update_v1", &state, &executes)
+		ordinary := ordinaryExceptionTool("records_update", &state, &executes)
 		f.service.RegisterTools(ordinary)
 		f.settings.SetUnrestrictedCatalog(func() []workspacetools.Tool { return []workspacetools.Tool{ordinary} })
 		f.settings.SetUnrestrictedCatalogFixture(true)
@@ -123,7 +123,7 @@ func TestUnrestrictedExceptionOrdinaryGatingAndModeBoundaries(t *testing.T) {
 		member, memberSession := grantMemberUnrestrictedRole(t, f)
 		state := "1"
 		var executes int32
-		ordinary := ordinaryExceptionTool("records_update_v1", &state, &executes)
+		ordinary := ordinaryExceptionTool("records_update", &state, &executes)
 		f.service.RegisterTools(ordinary)
 		f.settings.SetUnrestrictedCatalog(func() []workspacetools.Tool { return []workspacetools.Tool{ordinary} })
 		f.settings.SetUnrestrictedCatalogFixture(true)
@@ -149,7 +149,7 @@ func TestUnrestrictedExceptionOrdinaryGatingAndModeBoundaries(t *testing.T) {
 		member, memberSession := grantMemberUnrestrictedRole(t, f)
 		state := "1"
 		var executes int32
-		ordinary := ordinaryExceptionTool("records_update_v1", &state, &executes)
+		ordinary := ordinaryExceptionTool("records_update", &state, &executes)
 		f.service.RegisterTools(ordinary)
 		f.settings.SetUnrestrictedCatalog(func() []workspacetools.Tool { return []workspacetools.Tool{ordinary} })
 		f.settings.SetUnrestrictedCatalogFixture(true)
@@ -184,7 +184,7 @@ func TestUnrestrictedExceptionOrdinaryGatingAndModeBoundaries(t *testing.T) {
 		member, memberSession := grantMemberUnrestrictedRole(t, f)
 		state := "1"
 		var executes int32
-		ordinary := ordinaryExceptionTool("records_update_v1", &state, &executes)
+		ordinary := ordinaryExceptionTool("records_update", &state, &executes)
 		f.service.RegisterTools(ordinary)
 		f.settings.SetUnrestrictedCatalog(func() []workspacetools.Tool { return []workspacetools.Tool{ordinary} })
 		f.settings.SetUnrestrictedCatalogFixture(true)
@@ -209,15 +209,15 @@ func TestUnrestrictedExceptionOrdinaryGatingAndModeBoundaries(t *testing.T) {
 		member, memberSession := grantMemberUnrestrictedRole(t, f)
 		state := "1"
 		var highRiskExecutes, controlExecutes, unclassifiedExecutes int32
-		highRisk := exceptionCandidateTool("transactions_void_v1", &state, &highRiskExecutes)
-		control := testWriteTool("credentials_rotate_v1", identity.WorkspaceRead, &state, &controlExecutes, func(tool *workspacetools.Tool) {
+		highRisk := exceptionCandidateTool("transactions_void", &state, &highRiskExecutes)
+		control := testWriteTool("credentials_rotate", identity.WorkspaceRead, &state, &controlExecutes, func(tool *workspacetools.Tool) {
 			tool.Title = "Rotate credentials"
 			tool.Classification = workspacetools.HighRiskAction(workspacetools.ActionCategoryCredentials)
 			tool.AuditAction = "credentials.rotate"
 			tool.Recovery = "Restore from backup."
 			tool.NonDelegable = true
 		})
-		unclassified := testWriteTool("unclassified_update_v1", identity.WorkspaceRead, &state, &unclassifiedExecutes)
+		unclassified := testWriteTool("unclassified_update", identity.WorkspaceRead, &state, &unclassifiedExecutes)
 		f.service.RegisterTools(highRisk, control, unclassified)
 		f.settings.SetUnrestrictedCatalog(func() []workspacetools.Tool {
 			return []workspacetools.Tool{highRisk, control, unclassified}
@@ -275,8 +275,8 @@ func TestUnrestrictedExceptionExecutionAutoParityAndScope(t *testing.T) {
 	member, memberSession := grantMemberUnrestrictedRole(t, f)
 	state := "1"
 	var executes int32
-	candidate := exceptionCandidateTool("transactions_void_v1", &state, &executes)
-	nonDelegable := testWriteTool("credentials_rotate_v1", identity.WorkspaceRead, &state, &executes, func(tool *workspacetools.Tool) {
+	candidate := exceptionCandidateTool("transactions_void", &state, &executes)
+	nonDelegable := testWriteTool("credentials_rotate", identity.WorkspaceRead, &state, &executes, func(tool *workspacetools.Tool) {
 		tool.Classification = workspacetools.HighRiskAction(workspacetools.ActionCategoryCredentials)
 		tool.AuditAction = "credentials.rotate"
 		tool.Recovery = "Restore from backup."
@@ -443,9 +443,9 @@ func TestUnrestrictedExceptionDispatchRecheckRevocationAndStaleCatalog(t *testin
 			member, memberSession := grantMemberUnrestrictedRole(t, f)
 			state := "1"
 			var executes int32
-			base := exceptionCandidateTool("transactions_void_v1", &state, &executes)
+			base := exceptionCandidateTool("transactions_void", &state, &executes)
 			if tc.ordinary {
-				base = ordinaryExceptionTool("records_update_v1", &state, &executes)
+				base = ordinaryExceptionTool("records_update", &state, &executes)
 			}
 			var proposeCalls int32
 			var exceptionRevision int64 = 2

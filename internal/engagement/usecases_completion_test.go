@@ -156,18 +156,18 @@ func TestEngagementUseCasesRegisterUniqueInventory(t *testing.T) {
 		}
 	}
 	want := []string{
-		"engagements_list_v1", "engagements_get_v1", "engagements_create_v1", "engagements_rename_v1",
-		"engagements_notes_set_v1", "engagements_set_assignee_v1", "engagements_move_v1",
-		"engagements_bulk_move_v1", "engagements_activity_list_v1", "engagements_due_list_v1",
-		"engagements_stages_list_v1", "engagement_stages_create_v1", "engagement_stages_rename_v1",
-		"engagement_stages_archive_v1",
+		"engagements_list", "engagements_get", "engagements_create", "engagements_rename",
+		"engagements_notes_set", "engagements_set_assignee", "engagements_move",
+		"engagements_bulk_move", "engagements_activity_list", "engagements_due_list",
+		"engagements_stages_list", "engagement_stages_create", "engagement_stages_rename",
+		"engagement_stages_archive",
 	}
 	for _, id := range want {
 		if _, ok := seen[id]; !ok {
 			t.Fatalf("missing registered use case %q", id)
 		}
 	}
-	list := seen["engagements_list_v1"]
+	list := seen["engagements_list"]
 	if list.Risk != usecases.RiskRead || len(list.Permissions) != 1 || list.Permissions[0] != "engagements:read" {
 		t.Fatalf("list metadata = %+v", list)
 	}
@@ -177,7 +177,7 @@ func TestEngagementListUseCaseFiltersAndReferences(t *testing.T) {
 	f := newEngagementUseCaseFixture(t)
 	first := f.createEngagement("Alpha redesign")
 	second := f.createEngagement("Beta launch")
-	response, err := f.execute("engagements_list_v1", map[string]any{"search": "alpha"})
+	response, err := f.execute("engagements_list", map[string]any{"search": "alpha"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -191,7 +191,7 @@ func TestEngagementListUseCaseFiltersAndReferences(t *testing.T) {
 	if response.Reference == nil || response.Reference.Type != "engagements" || response.Reference.ID != "q=alpha" {
 		t.Fatalf("list reference = %+v", response.Reference)
 	}
-	response, err = f.execute("engagements_list_v1", map[string]any{"query": "stage=" + f.open.ID.String() + "&page=1"})
+	response, err = f.execute("engagements_list", map[string]any{"query": "stage=" + f.open.ID.String() + "&page=1"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -199,7 +199,7 @@ func TestEngagementListUseCaseFiltersAndReferences(t *testing.T) {
 	if got.Total != 2 || len(got.Engagements) != 2 || got.Page != 1 {
 		t.Fatalf("query list = %+v, second = %s", got, second.ID.String())
 	}
-	if _, err := f.execute("engagements_list_v1", map[string]any{"query": "limit=5"}); !errors.Is(err, usecases.ErrInvalidInput) {
+	if _, err := f.execute("engagements_list", map[string]any{"query": "limit=5"}); !errors.Is(err, usecases.ErrInvalidInput) {
 		t.Fatalf("unknown query key error = %v", err)
 	}
 }
@@ -213,7 +213,7 @@ func TestEngagementReadUseCasesThroughKernel(t *testing.T) {
 	if err := f.service.SetNextAction(f.ctx, f.owner, f.workspace, value.ID, NextAction{Text: "Call client", DueDate: "2026-01-10", OwnerID: f.owner.UserID}, identity.AuditContext{}); err != nil {
 		t.Fatal(err)
 	}
-	response, err := f.execute("engagements_get_v1", map[string]any{"engagementId": value.ID.String()})
+	response, err := f.execute("engagements_get", map[string]any{"engagementId": value.ID.String()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -224,7 +224,7 @@ func TestEngagementReadUseCasesThroughKernel(t *testing.T) {
 	if response.Reference == nil || response.Reference.Type != "engagement" || response.Reference.ID != value.ID.String() {
 		t.Fatalf("get reference = %+v", response.Reference)
 	}
-	response, err = f.execute("engagements_stages_list_v1", map[string]any{})
+	response, err = f.execute("engagements_stages_list", map[string]any{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -232,7 +232,7 @@ func TestEngagementReadUseCasesThroughKernel(t *testing.T) {
 	if len(stages) != 2 || stages[0].ID != f.open.ID.String() {
 		t.Fatalf("stages = %+v", stages)
 	}
-	response, err = f.execute("engagements_activity_list_v1", map[string]any{"engagementId": value.ID.String()})
+	response, err = f.execute("engagements_activity_list", map[string]any{"engagementId": value.ID.String()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -241,7 +241,7 @@ func TestEngagementReadUseCasesThroughKernel(t *testing.T) {
 	if !ok || len(entries) == 0 {
 		t.Fatalf("activity = %+v", activity)
 	}
-	response, err = f.execute("engagements_due_list_v1", map[string]any{"today": "2026-01-10"})
+	response, err = f.execute("engagements_due_list", map[string]any{"today": "2026-01-10"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -249,7 +249,7 @@ func TestEngagementReadUseCasesThroughKernel(t *testing.T) {
 	if len(due) != 1 || due[0].ID != value.ID.String() {
 		t.Fatalf("due = %+v", due)
 	}
-	if _, err := f.execute("engagements_get_v1", map[string]any{"engagementId": "missing"}); !errors.Is(err, usecases.ErrInvalidInput) {
+	if _, err := f.execute("engagements_get", map[string]any{"engagementId": "missing"}); !errors.Is(err, usecases.ErrInvalidInput) {
 		t.Fatalf("bad get error = %v", err)
 	}
 }
@@ -258,7 +258,7 @@ func TestEngagementWritesProposalPreconditionsAndRevision(t *testing.T) {
 	f := newEngagementUseCaseFixture(t)
 	value := f.createEngagement("Draft")
 	moveInput := map[string]any{"engagementId": value.ID.String(), "stageId": f.working.ID.String()}
-	proposal, err := f.propose("engagements_move_v1", moveInput)
+	proposal, err := f.propose("engagements_move", moveInput)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -266,10 +266,10 @@ func TestEngagementWritesProposalPreconditionsAndRevision(t *testing.T) {
 	if !ok || first.TargetType != "engagement" || first.PreconditionHash == "" {
 		t.Fatalf("move proposal = %#v", proposal)
 	}
-	if _, err := f.execute("engagements_rename_v1", map[string]any{"engagementId": value.ID.String(), "name": "Approved"}); err != nil {
+	if _, err := f.execute("engagements_rename", map[string]any{"engagementId": value.ID.String(), "name": "Approved"}); err != nil {
 		t.Fatal(err)
 	}
-	proposal, err = f.propose("engagements_move_v1", moveInput)
+	proposal, err = f.propose("engagements_move", moveInput)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -277,23 +277,23 @@ func TestEngagementWritesProposalPreconditionsAndRevision(t *testing.T) {
 	if second.PreconditionHash == first.PreconditionHash {
 		t.Fatal("move proposal precondition did not change after rename")
 	}
-	if _, err := f.execute("engagements_set_assignee_v1", map[string]any{"engagementId": value.ID.String(), "assigneeId": f.owner.UserID.String()}); err != nil {
+	if _, err := f.execute("engagements_set_assignee", map[string]any{"engagementId": value.ID.String(), "assigneeId": f.owner.UserID.String()}); err != nil {
 		t.Fatal(err)
 	}
 	revision := NotesRevision("")
-	if _, err := f.execute("engagements_notes_set_v1", map[string]any{"engagementId": value.ID.String(), "notes": "Fresh notes", "revision": revision}); err != nil {
+	if _, err := f.execute("engagements_notes_set", map[string]any{"engagementId": value.ID.String(), "notes": "Fresh notes", "revision": revision}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.execute("engagements_notes_set_v1", map[string]any{"engagementId": value.ID.String(), "notes": "Stale notes", "revision": revision}); err == nil {
+	if _, err := f.execute("engagements_notes_set", map[string]any{"engagementId": value.ID.String(), "notes": "Stale notes", "revision": revision}); err == nil {
 		t.Fatal("stale notes revision succeeded")
 	}
-	if _, err := f.execute("engagements_move_v1", moveInput); err != nil {
+	if _, err := f.execute("engagements_move", moveInput); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.execute("engagement_stages_create_v1", map[string]any{"name": "Empty", "kind": "open"}); err != nil {
+	if _, err := f.execute("engagement_stages_create", map[string]any{"name": "Empty", "kind": "open"}); err != nil {
 		t.Fatal(err)
 	}
-	response, err := f.execute("engagements_stages_list_v1", map[string]any{})
+	response, err := f.execute("engagements_stages_list", map[string]any{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -303,10 +303,10 @@ func TestEngagementWritesProposalPreconditionsAndRevision(t *testing.T) {
 			emptyID = stage.ID
 		}
 	}
-	if _, err := f.execute("engagement_stages_rename_v1", map[string]any{"stageId": emptyID, "name": "Unused"}); err != nil {
+	if _, err := f.execute("engagement_stages_rename", map[string]any{"stageId": emptyID, "name": "Unused"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.execute("engagement_stages_archive_v1", map[string]any{"stageId": emptyID}); err != nil {
+	if _, err := f.execute("engagement_stages_archive", map[string]any{"stageId": emptyID}); err != nil {
 		t.Fatal(err)
 	}
 	updated, err := f.service.Get(f.ctx, f.owner, f.workspace, value.ID)
@@ -329,7 +329,7 @@ func TestEngagementBulkMoveReportsEachItem(t *testing.T) {
 		{"engagementId":"` + ID(999999).String() + `","stageId":"` + f.working.ID.String() + `"}
 	]}`)
 	response, err := f.kernel.Execute(f.ctx, usecases.Request{
-		UseCase: "engagements_bulk_move_v1", Surface: usecases.SurfaceAPI,
+		UseCase: "engagements_bulk_move", Surface: usecases.SurfaceAPI,
 		PrincipalKind: usecases.PrincipalAPIToken, Actor: f.owner, WorkspaceID: f.workspace,
 		Input: raw,
 	})

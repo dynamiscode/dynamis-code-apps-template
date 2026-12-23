@@ -230,7 +230,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 		return nil, errors.New("scheduling use cases require the scheduling service")
 	}
 	list, err := usecases.Define(schedulingUseCaseMeta(
-		"scheduling_resources_list_v1", "List scheduling resources",
+		"scheduling_resources_list", "List scheduling resources",
 		"List workspace scheduling resources, their visible working hours, and the workspace time zone.",
 		"", "", usecases.RiskRead,
 		"scheduling_resources:read",
@@ -263,7 +263,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 		return nil, err
 	}
 	create, err := usecases.Define(schedulingUseCaseMeta(
-		"scheduling_resource_create_v1", "Create scheduling resource",
+		"scheduling_resource_create", "Create scheduling resource",
 		"Create one workspace scheduling resource, optionally assigned to a workspace member.",
 		"scheduling_resource.create", "Update or stop using the created resource; resources have no delete action.",
 		usecases.RiskWrite,
@@ -308,7 +308,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 		return nil, err
 	}
 	update, err := usecases.Define(schedulingUseCaseMeta(
-		"scheduling_resource_update_v1", "Update scheduling resource",
+		"scheduling_resource_update", "Update scheduling resource",
 		"Update one workspace scheduling resource name or member assignment.",
 		"scheduling_resource.update", "Update the resource again with its previous name and assignment.",
 		usecases.RiskWrite,
@@ -378,7 +378,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 		return nil, err
 	}
 	hours, err := usecases.Define(schedulingUseCaseMeta(
-		"scheduling_hours_set_v1", "Set scheduling working hours",
+		"scheduling_hours_set", "Set scheduling working hours",
 		"Replace one scheduling resource's weekly working hours with non-overlapping weekday ranges.",
 		"scheduling_hours.update", "Set the resource's previous working hours again.",
 		usecases.RiskWrite,
@@ -431,7 +431,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 		return nil, err
 	}
 	timeZone, err := usecases.Define(schedulingUseCaseMeta(
-		"scheduling_timezone_set_v1", "Set scheduling time zone",
+		"scheduling_timezone_set", "Set scheduling time zone",
 		"Set the workspace IANA time zone used to interpret working hours and booking times.",
 		"scheduling_timezone.update", "Set the previous workspace time zone again.",
 		usecases.RiskWrite,

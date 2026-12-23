@@ -25,7 +25,7 @@ func TestNotificationBatchUseCasesRegister(t *testing.T) {
 	if err := registry.Validate(); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := registry.Get("notification_mark_bulk_read_v1"); !ok {
+	if _, ok := registry.Get("notification_mark_bulk_read"); !ok {
 		t.Fatal("missing notification batch")
 	}
 }

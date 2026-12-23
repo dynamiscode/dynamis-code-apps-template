@@ -7,7 +7,7 @@ import "{{.Module}}/internal/usecases"
 // workspace actions.
 func BatchUseCases(parents []*usecases.Descriptor) ([]*usecases.Descriptor, error) {
 	return usecases.DefineBatchActionsForIDs(parents, []string{
-		"scheduling_resource_create_v1",
-		"scheduling_resource_update_v1",
+		"scheduling_resource_create",
+		"scheduling_resource_update",
 	})
 }

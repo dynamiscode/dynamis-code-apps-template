@@ -85,7 +85,7 @@ func TestClientRestrictionOldTokensAcrossSurfaces(t *testing.T) {
 	if err := f.app.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM clients WHERE workspace_id = ? AND id = ?`, f.a.id, f.a.client).Scan(&count); err != nil || count != 1 {
 		t.Fatalf("client after limited REST delete = %d, %v", count, err)
 	}
-	limitedRequest := mcpCall("clients_delete_v1", map[string]any{"workspaceId": f.a.id.String(), "clientId": f.a.client.String()})
+	limitedRequest := mcpCall("clients_delete", map[string]any{"workspaceId": f.a.id.String(), "clientId": f.a.client.String()})
 	serveMatrixMCP(f.app.Handler, matrixActor{token: limited.Secret}, limitedRequest, http.StatusNoContent)
 	if err := f.app.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM clients WHERE workspace_id = ? AND id = ?`, f.a.id, f.a.client).Scan(&count); err != nil || count != 1 {
 		t.Fatalf("client after limited MCP delete = %d, %v", count, err)
@@ -102,7 +102,7 @@ func TestClientRestrictionOldTokensAcrossSurfaces(t *testing.T) {
 	if err := f.app.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM clients WHERE workspace_id = ? AND id = ?`, f.a.id, f.a.client).Scan(&count); err != nil || count != 0 {
 		t.Fatalf("client after owner REST delete = %d, %v", count, err)
 	}
-	request := mcpCall("clients_delete_v1", map[string]any{"workspaceId": f.a.id.String(), "clientId": f.a.archivedClient.String()})
+	request := mcpCall("clients_delete", map[string]any{"workspaceId": f.a.id.String(), "clientId": f.a.archivedClient.String()})
 	if response := serveMatrixMCP(f.app.Handler, f.actor, request, http.StatusNoContent); response.Code != http.StatusNoContent {
 		t.Fatalf("owner MCP delete = %d %s", response.Code, response.Body.String())
 	}

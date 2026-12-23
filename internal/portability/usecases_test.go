@@ -49,7 +49,7 @@ func TestWorkspaceExportDownloadContractDescribesObject(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, descriptor := range descriptors {
-		if descriptor.ID != "workspace_export_download_v1" {
+		if descriptor.ID != "workspace_export_download" {
 			continue
 		}
 		var schema struct {
@@ -121,7 +121,7 @@ func TestWorkspaceExportUseCasesThroughKernel(t *testing.T) {
 		t.Fatal(err)
 	}
 	get, err := kernel.Execute(ctx, usecases.Request{
-		UseCase: "workspace_export_get_v1", Surface: usecases.SurfacePrivateUI,
+		UseCase: "workspace_export_get", Surface: usecases.SurfacePrivateUI,
 		PrincipalKind: usecases.PrincipalUser, Actor: owner, WorkspaceID: bootstrap.WorkspaceID,
 		Input: json.RawMessage(`{}`),
 	})
@@ -136,7 +136,7 @@ func TestWorkspaceExportUseCasesThroughKernel(t *testing.T) {
 		t.Fatalf("export settings reference = %+v", get.Reference)
 	}
 	download, err := kernel.Execute(ctx, usecases.Request{
-		UseCase: "workspace_export_download_v1", Surface: usecases.SurfaceAPI,
+		UseCase: "workspace_export_download", Surface: usecases.SurfaceAPI,
 		PrincipalKind: usecases.PrincipalUser, Actor: owner, WorkspaceID: bootstrap.WorkspaceID,
 		Input: json.RawMessage(`{}`),
 	})
@@ -153,7 +153,7 @@ func TestWorkspaceExportUseCasesThroughKernel(t *testing.T) {
 		len(extra.FutureRecords) != 1 || extra.FutureRecords[0] != "preserved" {
 		t.Fatalf("export document = %#v", download.Data)
 	}
-	descriptor, ok := registry.Get("workspace_export_download_v1")
+	descriptor, ok := registry.Get("workspace_export_download")
 	if !ok {
 		t.Fatal("workspace export download contract is missing")
 	}

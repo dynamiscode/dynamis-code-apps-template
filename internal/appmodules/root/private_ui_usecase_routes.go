@@ -91,7 +91,7 @@ func mountUseCasePrivateUIRoutes(shared *base.Services, cfg config.RootConfig, r
 	if err := adapter.Register(privateMux); err != nil {
 		return fmt.Errorf("register private UI use-case routes: %w", err)
 	}
-	for _, descriptor := range registry.ForSurface(usecases.SurfacePrivateUI) {
+	for _, descriptor := range registry.LatestForSurface(usecases.SurfacePrivateUI) {
 		for _, binding := range descriptor.Routes() {
 			if binding.Surface != usecases.SurfacePrivateUI {
 				continue
@@ -277,7 +277,7 @@ func authorizePrivateUIToken(shared *base.Services, writer http.ResponseWriter, 
 	case "invitation_proof":
 		invitation, err := shared.Identity.InvitationForEmailVerification(request.Context(), fields.Token)
 		if err != nil {
-			if errors.Is(err, identity.ErrInvalidInvitation) && descriptor.ID == "invitation_proof_check_v1" {
+			if errors.Is(err, identity.ErrInvalidInvitation) && descriptor.ID == "invitation_proof_check" {
 				// Peek: the handler re-checks the token and reports valid:false,
 				// so an unavailable proof is a 200 result, not a 422.
 				subject = "unverified"
@@ -294,7 +294,7 @@ func authorizePrivateUIToken(shared *base.Services, writer http.ResponseWriter, 
 	case "invitation_link":
 		invitation, err := shared.Identity.InvitationForSecret(request.Context(), fields.Token)
 		if err != nil {
-			if errors.Is(err, identity.ErrInvalidInvitation) && descriptor.ID == "invitation_landing_check_v1" {
+			if errors.Is(err, identity.ErrInvalidInvitation) && descriptor.ID == "invitation_landing_check" {
 				// Peek: the handler re-checks the token and reports valid:false,
 				// so an unavailable invitation is a 200 result, not a 422. The
 				// verify child route also passes its proof token through here.
@@ -532,43 +532,43 @@ func writePrivateUIPermissionProblem(shared *base.Services, writer http.Response
 	member := privateUIHasWorkspace(shared, request.Context(), session.UserID, workspaceID)
 	status, code, detail := http.StatusForbidden, "forbidden", "You are not allowed to perform this operation."
 	switch descriptor.ID {
-	case "clients_list_v1":
+	case "clients_list":
 		detail = "The requested clients are not available."
 		if member {
 			code = "clients-denied"
 		} else {
 			status, code = http.StatusNotFound, "clients-not-found"
 		}
-	case "clients_get_v1", "clients_update_v1", "clients_value_set_v1", "clients_value_clear_v1", "clients_archive_v1", "clients_unarchive_v1":
+	case "clients_get", "clients_update", "clients_value_set", "clients_value_clear", "clients_archive", "clients_unarchive":
 		detail = "The requested client is not available."
 		if member {
 			code = "client-detail-denied"
 		} else {
 			status, code = http.StatusNotFound, "client-not-found"
 		}
-	case "managed_workspaces_overview_get_v1", "management_presets_list_v1":
+	case "managed_workspaces_overview_get", "management_presets_list":
 		code, detail = "workspace-forbidden", "The requested workspace is not available."
-	case "preset_invitation_context_get_v1", "preset_invitation_review_v1":
+	case "preset_invitation_context_get", "preset_invitation_review":
 		code, detail = "workspace-forbidden", "The requested workspace is not available."
-	case "preset_invitation_send_v1":
+	case "preset_invitation_send":
 		if member {
 			code, detail = "forbidden", "Managing owner or administrator access is required."
 		} else {
 			code, detail = "workspace-forbidden", "The requested workspace is not available."
 		}
-	case "managed_features_get_v1", "managed_feature_set_v1":
+	case "managed_features_get", "managed_feature_set":
 		code, detail = "managed-features-denied", "The feature restrictions are not available with your current permissions."
-	case "managed_grants_get_v1", "managed_grants_preview_v1", "managed_grants_apply_v1", "managed_grants_update_v1":
+	case "managed_grants_get", "managed_grants_preview", "managed_grants_apply", "managed_grants_update":
 		code, detail = "grants-denied", "The requested grants are not available with your current permissions."
-	case "managed_limits_get_v1", "managed_limits_update_v1", "managed_limits_preview_v1", "managed_limits_apply_v1":
+	case "managed_limits_get", "managed_limits_update", "managed_limits_preview", "managed_limits_apply":
 		code, detail = "limits-denied", "The requested workspace is not available."
-	case "managed_connections_get_v1", "managed_connection_apply_v1", "managed_connection_remove_v1":
+	case "managed_connections_get", "managed_connection_apply", "managed_connection_remove":
 		code, detail = "managed-connections-denied", "Only managers of this workspace can view managed connections."
-	case "management_preset_preview_v1", "management_preset_apply_v1":
+	case "management_preset_preview", "management_preset_apply":
 		code, detail = "preset-apply-denied", "This workspace is not available with your current permissions."
-	case "workspace_deletion_preview_v1", "workspace_deletion_schedule_v1", "workspace_deletion_cancel_v1", "workspace_delete_v1":
+	case "workspace_deletion_preview", "workspace_deletion_schedule", "workspace_deletion_cancel", "workspace_delete":
 		code, detail = "workspace-forbidden", "The requested workspace is not available."
-	case "workspace_export_get_v1", "workspace_export_download_v1":
+	case "workspace_export_get", "workspace_export_download":
 		detail = "The requested workspace export is not available."
 		if member {
 			code = "workspace-export-denied"
@@ -647,7 +647,7 @@ func privateUIProblemForError(shared *base.Services, request *http.Request, desc
 	}
 	member := privateUIHasWorkspace(shared, request.Context(), userID, auth.WorkspaceID)
 	switch descriptor.ID {
-	case "clients_list_v1":
+	case "clients_list":
 		if errors.Is(err, usecases.ErrInvalidInput) {
 			return http.StatusBadRequest, "invalid-clients-query", "The client list selection is invalid.", nil, true
 		}
@@ -658,7 +658,7 @@ func privateUIProblemForError(shared *base.Services, request *http.Request, desc
 			return http.StatusNotFound, "clients-not-found", "The requested clients are not available.", nil, true
 		}
 		return http.StatusInternalServerError, "clients-failed", "Unable to load the clients.", nil, true
-	case "clients_get_v1":
+	case "clients_get":
 		if errors.Is(err, usecases.ErrInvalidInput) {
 			return http.StatusBadRequest, "invalid-client-detail-query", "The client detail selection is invalid.", nil, true
 		}
@@ -669,9 +669,9 @@ func privateUIProblemForError(shared *base.Services, request *http.Request, desc
 			return http.StatusNotFound, "client-not-found", "The requested client is not available.", nil, true
 		}
 		return http.StatusInternalServerError, "client-detail-failed", "Unable to load the client.", nil, true
-	case "clients_update_v1", "clients_value_set_v1", "clients_value_clear_v1", "clients_archive_v1", "clients_unarchive_v1":
+	case "clients_update", "clients_value_set", "clients_value_clear", "clients_archive", "clients_unarchive":
 		if errors.Is(err, usecases.ErrInvalidInput) {
-			if descriptor.ID == "clients_update_v1" && strings.HasSuffix(request.URL.Path, "/detail/field") {
+			if descriptor.ID == "clients_update" && strings.HasSuffix(request.URL.Path, "/detail/field") {
 				return http.StatusBadRequest, "invalid-client-detail-query", "The client field is invalid.", nil, true
 			}
 			return http.StatusBadRequest, "invalid-request", "The request body is invalid.", nil, true
@@ -692,7 +692,7 @@ func privateUIProblemForError(shared *base.Services, request *http.Request, desc
 			return http.StatusUnprocessableEntity, "client-capacity-uncertain", "The managed workspace client limit cannot be checked right now.", nil, true
 		}
 		return http.StatusInternalServerError, "client-detail-failed", "Unable to save the client.", nil, true
-	case "managed_workspaces_overview_get_v1":
+	case "managed_workspaces_overview_get":
 		if errors.Is(err, identity.ErrInvalidProfile) || errors.Is(err, usecases.ErrInvalidInput) {
 			return http.StatusBadRequest, "invalid-workspace", "The workspace selection is invalid.", nil, true
 		}
@@ -700,9 +700,9 @@ func privateUIProblemForError(shared *base.Services, request *http.Request, desc
 			return http.StatusForbidden, "workspace-forbidden", "The requested workspace is not available.", nil, true
 		}
 		return http.StatusInternalServerError, "managed-workspaces-failed", "Unable to load managed workspaces.", nil, true
-	case "management_presets_list_v1":
+	case "management_presets_list":
 		return http.StatusForbidden, "workspace-forbidden", "The requested workspace is not available.", nil, true
-	case "preset_invitation_context_get_v1":
+	case "preset_invitation_context_get":
 		if errors.Is(err, identity.ErrForbidden) {
 			if strings.Contains(err.Error(), "managing owner") {
 				return http.StatusForbidden, "forbidden", "Managing owner or administrator access is required.", nil, true
@@ -710,7 +710,7 @@ func privateUIProblemForError(shared *base.Services, request *http.Request, desc
 			return http.StatusForbidden, "workspace-forbidden", "The requested workspace is not available.", nil, true
 		}
 		return http.StatusInternalServerError, "preset-invitation-failed", "Unable to prepare the preset invitation.", nil, true
-	case "preset_invitation_review_v1", "preset_invitation_send_v1":
+	case "preset_invitation_review", "preset_invitation_send":
 		if errors.Is(err, usecases.ErrInvalidInput) {
 			return http.StatusUnprocessableEntity, "preset-invitation-invalid", "Check the highlighted fields, then try again.", map[string]string{"controls": "Check the preset controls, then try again."}, true
 		}
@@ -727,7 +727,7 @@ func privateUIProblemForError(shared *base.Services, request *http.Request, desc
 			return http.StatusConflict, "workspace-creation-disabled", "Workspace creation is disabled in single-workspace mode.", nil, true
 		}
 		return http.StatusInternalServerError, "preset-invitation-failed", "Unable to prepare the preset invitation.", nil, true
-	case "managed_features_get_v1":
+	case "managed_features_get":
 		if errors.Is(err, usecases.ErrInvalidInput) {
 			if privateUIInputMentionsTarget(err) {
 				return http.StatusBadRequest, "invalid-target", "The target workspace is invalid.", nil, true
@@ -738,7 +738,7 @@ func privateUIProblemForError(shared *base.Services, request *http.Request, desc
 			return http.StatusForbidden, "managed-features-denied", "The feature restrictions are not available with your current permissions.", nil, true
 		}
 		return http.StatusInternalServerError, "managed-features-failed", "Unable to load feature restrictions.", nil, true
-	case "managed_feature_set_v1":
+	case "managed_feature_set":
 		if errors.Is(err, usecases.ErrInvalidInput) {
 			if privateUIInputMentionsTarget(err) {
 				return http.StatusBadRequest, "invalid-target", "The target workspace is invalid.", nil, true
@@ -752,12 +752,12 @@ func privateUIProblemForError(shared *base.Services, request *http.Request, desc
 			return http.StatusConflict, "managed-feature-unavailable", "The restriction could not be changed. Check your current management rights and try again.", nil, true
 		}
 		return http.StatusInternalServerError, "managed-features-failed", "The restriction could not be changed. Check your current management rights and try again.", nil, true
-	case "managed_grants_get_v1", "managed_grants_preview_v1", "managed_grants_apply_v1":
+	case "managed_grants_get", "managed_grants_preview", "managed_grants_apply":
 		if errors.Is(err, usecases.ErrInvalidInput) {
 			if privateUIInputMentionsTarget(err) {
 				return http.StatusBadRequest, "invalid-target", "The target workspace is invalid.", nil, true
 			}
-			if descriptor.ID == "managed_grants_apply_v1" && strings.Contains(err.Error(), "reviewToken") {
+			if descriptor.ID == "managed_grants_apply" && strings.Contains(err.Error(), "reviewToken") {
 				return http.StatusBadRequest, "invalid-grants", "Review the grants before applying them.", nil, true
 			}
 			return http.StatusBadRequest, "invalid-grants", "The grants are invalid.", nil, true
@@ -769,7 +769,7 @@ func privateUIProblemForError(shared *base.Services, request *http.Request, desc
 			return http.StatusForbidden, "grants-denied", "The change could not be made. Check your authority and try again.", nil, true
 		}
 		return http.StatusInternalServerError, "grants-failed", "The change could not be made. Check your authority and try again.", nil, true
-	case "managed_limits_get_v1":
+	case "managed_limits_get":
 		if errors.Is(err, usecases.ErrInvalidInput) {
 			if privateUIInputMentionsTarget(err) {
 				return http.StatusBadRequest, "invalid-target", "The target workspace is invalid.", nil, true
@@ -780,7 +780,7 @@ func privateUIProblemForError(shared *base.Services, request *http.Request, desc
 			return http.StatusForbidden, "limits-denied", "This workspace's limits are not available with your current permissions.", nil, true
 		}
 		return http.StatusInternalServerError, "limits-failed", "Workspace settings could not be loaded.", nil, true
-	case "managed_limits_update_v1", "managed_limits_preview_v1", "managed_limits_apply_v1":
+	case "managed_limits_update", "managed_limits_preview", "managed_limits_apply":
 		var fieldProblem privateUIHTTPProblemFields
 		if errors.As(err, &fieldProblem) && len(fieldProblem.HTTPProblemFields()) > 0 {
 			return http.StatusUnprocessableEntity, "limits-invalid", "Check the highlighted fields, then try again.", fieldProblem.HTTPProblemFields(), true
@@ -798,7 +798,7 @@ func privateUIProblemForError(shared *base.Services, request *http.Request, desc
 			return http.StatusForbidden, "limits-denied", "Limits could not be saved. Your management authority may have changed; contact the manager and try again.", nil, true
 		}
 		return http.StatusInternalServerError, "limits-failed", "Limits could not be saved. Try again.", nil, true
-	case "managed_connections_get_v1", "managed_connection_apply_v1", "managed_connection_remove_v1":
+	case "managed_connections_get", "managed_connection_apply", "managed_connection_remove":
 		if errors.Is(err, usecases.ErrInvalidInput) {
 			if privateUIInputMentionsTarget(err) {
 				return http.StatusBadRequest, "invalid-target", "The target workspace is invalid.", nil, true
@@ -823,12 +823,12 @@ func privateUIProblemForError(shared *base.Services, request *http.Request, desc
 			return http.StatusConflict, "connection-failed", "The connection could not be updated. Check the source configuration and try again. Nothing was changed.", nil, true
 		}
 		return http.StatusInternalServerError, "managed-connections-failed", "The connection could not be loaded or updated. Try again.", nil, true
-	case "management_preset_preview_v1", "management_preset_apply_v1":
+	case "management_preset_preview", "management_preset_apply":
 		if errors.Is(err, usecases.ErrInvalidInput) {
 			if privateUIInputMentionsTarget(err) {
 				return http.StatusBadRequest, "invalid-target", "The target workspace is invalid.", nil, true
 			}
-			if descriptor.ID == "management_preset_apply_v1" && strings.Contains(err.Error(), "reviewToken") {
+			if descriptor.ID == "management_preset_apply" && strings.Contains(err.Error(), "reviewToken") {
 				return http.StatusBadRequest, "invalid-controls", "Review the preset snapshot before applying it.", nil, true
 			}
 			return http.StatusBadRequest, "invalid-controls", "The preset controls are invalid.", nil, true
@@ -860,7 +860,7 @@ func privateUIProblemForError(shared *base.Services, request *http.Request, desc
 			return http.StatusForbidden, "target-invalid", "The target workspace is not managed here. It may have been removed or transferred.", nil, true
 		}
 		return http.StatusInternalServerError, "preset-apply-failed", "The update could not be reviewed or applied. Try again.", nil, true
-	case "workspace_deletion_preview_v1", "workspace_deletion_schedule_v1", "workspace_deletion_cancel_v1", "workspace_delete_v1":
+	case "workspace_deletion_preview", "workspace_deletion_schedule", "workspace_deletion_cancel", "workspace_delete":
 		if errors.Is(err, identity.ErrWorkspaceDeletionRoot) {
 			return http.StatusConflict, "workspace-deletion-root", "An unmanaged root workspace cannot be deleted. Contact an instance administrator for assistance.", nil, true
 		}
@@ -874,19 +874,19 @@ func privateUIProblemForError(shared *base.Services, request *http.Request, desc
 			return http.StatusUnprocessableEntity, "invalid-deletion", "Check the confirmation and future deletion date, then try again.", nil, true
 		}
 		if errors.Is(err, usecases.ErrInvalidInput) {
-			if descriptor.ID == "workspace_deletion_schedule_v1" && (strings.Contains(err.Error(), "parsing time") || strings.Contains(err.Error(), "cannot parse")) {
+			if descriptor.ID == "workspace_deletion_schedule" && (strings.Contains(err.Error(), "parsing time") || strings.Contains(err.Error(), "cannot parse")) {
 				return http.StatusUnprocessableEntity, "invalid-deletion", "Check the confirmation and future deletion date, then try again.", nil, true
 			}
 			return http.StatusBadRequest, "invalid-request", "The request body is invalid.", nil, true
 		}
 		return http.StatusInternalServerError, "workspace-deletion-failed", "Unable to complete the deletion request.", nil, true
-	case "workspace_export_get_v1", "workspace_export_download_v1":
+	case "workspace_export_get", "workspace_export_download":
 		if errors.Is(err, usecases.ErrInvalidInput) {
 			return http.StatusBadRequest, "invalid-workspace", "The workspace selection is invalid.", nil, true
 		}
 		if errors.Is(err, identity.ErrForbidden) || errors.Is(err, identity.ErrInvalidToken) {
 			detail := "The workspace export could not be completed."
-			if descriptor.ID == "workspace_export_get_v1" {
+			if descriptor.ID == "workspace_export_get" {
 				detail = "Unable to load workspace export settings."
 			}
 			if shared != nil && shared.Identity != nil {

@@ -47,14 +47,14 @@ func TestMCPApprovalUsesMRTRAndStaysStateless(t *testing.T) {
 	}
 	requireClient := func() {
 		t.Helper()
-		result := callTool(t, first, "clients_get_v1", map[string]any{"workspaceId": state.workspaceID, "clientId": created.ID})
+		result := callTool(t, first, "clients_get", map[string]any{"workspaceId": state.workspaceID, "clientId": created.ID})
 		if result.IsError {
 			t.Fatalf("client missing before approval: %s", contentText(result))
 		}
 	}
 
 	// Round one asks the client host for confirmation and mutates nothing.
-	prompt, err := first.CallTool(ctx, &mcp.CallToolParams{Name: "clients_delete_v1", Arguments: args})
+	prompt, err := first.CallTool(ctx, &mcp.CallToolParams{Name: "clients_delete", Arguments: args})
 	if err != nil {
 		t.Fatalf("prompt CallTool() error = %v", err)
 	}
@@ -69,7 +69,7 @@ func TestMCPApprovalUsesMRTRAndStaysStateless(t *testing.T) {
 
 	// Header-only approval is ignored on MRTR sessions.
 	transport.approval.Store(true)
-	headerOnly, err := first.CallTool(ctx, &mcp.CallToolParams{Name: "clients_delete_v1", Arguments: args})
+	headerOnly, err := first.CallTool(ctx, &mcp.CallToolParams{Name: "clients_delete", Arguments: args})
 	transport.approval.Store(false)
 	if err != nil || !headerOnly.NeedsInput() {
 		t.Fatalf("header-only result = %+v, error = %v; want input_required", headerOnly, err)
@@ -84,7 +84,7 @@ func TestMCPApprovalUsesMRTRAndStaysStateless(t *testing.T) {
 	// The retry arrives on a new connection, so the server must rely only on the echoed state.
 	second := connect()
 	forged, err := second.CallTool(ctx, &mcp.CallToolParams{
-		Name: "clients_delete_v1", Arguments: args, InputResponses: accept, RequestState: "forged",
+		Name: "clients_delete", Arguments: args, InputResponses: accept, RequestState: "forged",
 	})
 	if err != nil || !forged.NeedsInput() {
 		t.Fatalf("forged state result = %+v, error = %v; want input_required", forged, err)
@@ -93,7 +93,7 @@ func TestMCPApprovalUsesMRTRAndStaysStateless(t *testing.T) {
 		"workspaceId": state.workspaceID, "clientId": "23456789abcd",
 	}
 	mismatched, err := second.CallTool(ctx, &mcp.CallToolParams{
-		Name: "clients_delete_v1", Arguments: changed, InputResponses: accept, RequestState: prompt.RequestState,
+		Name: "clients_delete", Arguments: changed, InputResponses: accept, RequestState: prompt.RequestState,
 	})
 	if err != nil || !mismatched.NeedsInput() {
 		t.Fatalf("changed-arguments result = %+v, error = %v; want input_required", mismatched, err)
@@ -101,7 +101,7 @@ func TestMCPApprovalUsesMRTRAndStaysStateless(t *testing.T) {
 	requireClient()
 
 	declined, err := second.CallTool(ctx, &mcp.CallToolParams{
-		Name: "clients_delete_v1", Arguments: args, InputResponses: decline, RequestState: prompt.RequestState,
+		Name: "clients_delete", Arguments: args, InputResponses: decline, RequestState: prompt.RequestState,
 	})
 	if err != nil || !declined.IsError || contentText(declined) != "human approval was declined" {
 		t.Fatalf("declined result = %+v, error = %v", declined, err)
@@ -109,12 +109,12 @@ func TestMCPApprovalUsesMRTRAndStaysStateless(t *testing.T) {
 	requireClient()
 
 	accepted, err := second.CallTool(ctx, &mcp.CallToolParams{
-		Name: "clients_delete_v1", Arguments: args, InputResponses: accept, RequestState: prompt.RequestState,
+		Name: "clients_delete", Arguments: args, InputResponses: accept, RequestState: prompt.RequestState,
 	})
 	if err != nil || accepted.IsError {
 		t.Fatalf("accepted result = %+v, error = %v", accepted, err)
 	}
-	if got := callTool(t, first, "clients_get_v1", args); !got.IsError {
+	if got := callTool(t, first, "clients_get", args); !got.IsError {
 		t.Fatal("client still exists after approved deletion")
 	}
 	if transport.sawSession.Load() {
@@ -139,12 +139,12 @@ func TestMCPLegacyProtocolCannotConfirmWithHeader(t *testing.T) {
 	t.Cleanup(func() { session.Close() })
 	created := createClientTool(t, session, state.workspaceID, "legacy title")
 
-	body := fmt.Sprintf(`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"clients_delete_v1","arguments":{"workspaceId":%q,"clientId":%q}}}`, state.workspaceID, created.ID)
+	body := fmt.Sprintf(`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"clients_delete","arguments":{"workspaceId":%q,"clientId":%q}}}`, state.workspaceID, created.ID)
 	response := postToolCall(state.handler, state.token.Secret, "2025-11-25", true, body)
 	if !strings.Contains(response.Body.String(), `"error"`) {
 		t.Fatalf("legacy header call = %d %s, want protocol error", response.Code, response.Body.String())
 	}
-	if result := callTool(t, session, "clients_get_v1", map[string]any{"workspaceId": state.workspaceID, "clientId": created.ID}); result.IsError {
+	if result := callTool(t, session, "clients_get", map[string]any{"workspaceId": state.workspaceID, "clientId": created.ID}); result.IsError {
 		t.Fatalf("client missing after legacy approval: %s", contentText(result))
 	}
 }
