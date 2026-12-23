@@ -245,7 +245,7 @@ class GitHub:
         data = ("--input", "-") if payload is not None else ()
         output = run("gh", "api", "--hostname", "github.com", "--method", method, *flags, *data,
                      endpoint, input=json.dumps(payload) if data else None).stdout
-        result = json.loads(output)
+        result = json.loads(output) if output.strip() else None
         return [item for page in result for item in page] if pages else result
 
     def graphql(self, query, variables):
@@ -269,22 +269,49 @@ class GitHub:
     def releases(self):
         return self.api(f"{self.endpoint}/releases?per_page=100", pages=True)
 
-    def retired_tag(self, tag):
+    def publish_runs(self, sha):
+        query = urlencode({"head_sha": sha, "per_page": 100})
+        output = run("gh", "api", "--hostname", "github.com", "--method", "GET", "--paginate", "--slurp",
+                     f"{self.endpoint}/actions/workflows/publish-release.yml/runs?{query}").stdout
+        pages = json.loads(output)
+        if not isinstance(pages, list) or any(
+            not isinstance(page, dict) or not isinstance(page.get("workflow_runs"), list) for page in pages
+        ):
+            raise ValueError("unexpected workflow run listing")
+        return [row for page in pages for row in page["workflow_runs"]]
+
+    def retired_tag(self, tag, merge=None):
         name = f"Retire unpublished {tag}"
         ref = f"refs/tags/{tag}"
         rulesets = self.api(f"{self.endpoint}/rulesets?targets=tag&per_page=100", pages=True)
         ids = [row["id"] for row in rulesets if row["name"] == name
                and row["target"] == "tag" and row["enforcement"] == "active"]
-        if len(ids) != 1:
-            return False
-        rule = self.api(f"{self.endpoint}/rulesets/{ids[0]}")
-        if (rule["name"] != name or rule["target"] != "tag" or rule["enforcement"] != "active"
-                or rule.get("current_user_can_bypass") != "never" or rule.get("bypass_actors")
-                or rule.get("conditions", {}).get("ref_name") != {"include": [ref], "exclude": []}
-                or not any(r["type"] == "creation" for r in rule["rules"])):
+        if ids:
+            if len(ids) != 1:
+                return False
+            rule = self.api(f"{self.endpoint}/rulesets/{ids[0]}")
+            if not (rule["name"] == name and rule["target"] == "tag" and rule["enforcement"] == "active"
+                    and rule.get("current_user_can_bypass") == "never" and not rule.get("bypass_actors")
+                    and rule.get("conditions", {}).get("ref_name") == {"include": [ref], "exclude": []}
+                    and any(r["type"] == "creation" for r in rule["rules"])):
+                return False
+            # Publication creates this ref before any durable release or stable image tags.
+            return not any(row["ref"] == ref
+                           for row in self.api(f"{self.endpoint}/git/matching-refs/tags/{tag}"))
+        if merge is None:
             return False
         # Publication creates this ref before any durable release or stable image tags.
-        return not any(row["ref"] == ref for row in self.api(f"{self.endpoint}/git/matching-refs/tags/{tag}"))
+        if any(row["ref"] == ref for row in self.api(f"{self.endpoint}/git/matching-refs/tags/{tag}")):
+            return False
+        runs = self.publish_runs(merge)
+        if not runs or any(row.get("status") != "completed" for row in runs):
+            return False
+        if any(row.get("conclusion") not in {"failure", "cancelled", "timed_out", "startup_failure"}
+               for row in runs):
+            return False
+        for row in runs:
+            self.api(f"{self.endpoint}/actions/runs/{row['id']}", method="DELETE")
+        return not self.publish_runs(merge)
 
     def update_ref(self, ref, source, previous):
         git("-c", "push.followTags=false", "push", f"--force-with-lease={ref}:{previous or ''}",
@@ -384,18 +411,20 @@ def synchronize(remote, source, head, pull, plan):
         remote.retitle_pull(pull["number"], plan)
 
 
-def superseded_release(remote, pending, releases, version_file):
+def superseded_release(remote, pending, releases, version_file, source):
     if not pending:
         return None
     recorded = {release["tag_name"] for release in releases}
     versions = {}
     for pull in pending:
         merge = pull["merge_commit_sha"]
+        if merge == source:
+            return None
         version = parse_version(git("show", f"{merge}:VERSION").strip())
         tag = f"v{version_string(version)}"
         if (version in versions or not is_release_bot(pull.get("user"))
                 or pull["title"] != f"chore(release): {tag}" or tag in recorded
-                or not remote.retired_tag(tag)):
+                or not remote.retired_tag(tag, merge)):
             return None
         versions[version] = merge
     newest = max(versions)
@@ -426,7 +455,7 @@ def reconcile(remote, source):
                 pending.append(pull)
         elif pull["state"] == "open":
             open_pulls.append(pull)
-    superseded = superseded_release(remote, pending, releases, version_file)
+    superseded = superseded_release(remote, pending, releases, version_file, source)
     floor = superseded.version if superseded else baseline
     if (pending and not superseded) or stamped_pending(floor, version_file, changelog):
         return "Release already merged; waiting for complete publication."

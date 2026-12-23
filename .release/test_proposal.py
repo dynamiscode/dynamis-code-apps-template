@@ -93,7 +93,7 @@ class LocalRemote:
     def releases(self):
         return self.published
 
-    def retired_tag(self, tag):
+    def retired_tag(self, tag, merge=None):
         return tag in self.retired
 
     def pull_requests(self):
@@ -255,6 +255,15 @@ class ReconciliationTests(unittest.TestCase):
             reconcile(self.remote, fix)
         self.assertEqual(self.remote.writes, [])
 
+    def test_merged_release_is_not_superseded_on_its_own_merge_commit(self):
+        feature = self.merge("feat: add inventory")
+        reconcile(self.remote, feature)
+        self.merge_proposal(self.remote.writes[1][2])
+        self.remote.retired.add("v0.1.0")
+        self.remote.writes.clear()
+        self.assertIn("waiting for complete publication", reconcile(self.remote, self.remote.main))
+        self.assertEqual(self.remote.writes, [])
+
     def test_retirement_refuses_an_existing_release_record(self):
         source = self.merge("feat: add inventory")
         reconcile(self.remote, source)
@@ -318,6 +327,36 @@ class GitHubContractTests(unittest.TestCase):
         ):
             with self.subTest(detail=detail, refs=refs), patch.object(remote, "api", side_effect=[[rule], detail, refs]):
                 self.assertEqual(remote.retired_tag(tag), expected)
+
+    def test_retired_tag_deletes_stopped_failed_publication_runs(self):
+        remote = GitHub("example/project")
+        merge = "c" * 40
+        for conclusion in ("success", "neutral"):
+            with self.subTest(conclusion=conclusion), patch.object(
+                remote, "api", side_effect=[[], []]
+            ), patch.object(remote, "publish_runs", return_value=[
+                {"id": 9, "status": "completed", "conclusion": conclusion}
+            ]):
+                self.assertFalse(remote.retired_tag("v0.1.2", merge))
+        with patch.object(remote, "api", side_effect=[[], [], None]) as api, patch.object(
+            remote, "publish_runs", side_effect=[
+                [{"id": 9, "status": "completed", "conclusion": "failure"}], []
+            ]
+        ):
+            self.assertTrue(remote.retired_tag("v0.1.2", merge))
+            api.assert_any_call("repos/example/project/actions/runs/9", method="DELETE")
+        with patch.object(remote, "api", side_effect=[[], []]), patch.object(
+            remote, "publish_runs", return_value=[{"id": 9, "status": "in_progress"}]
+        ):
+            self.assertFalse(remote.retired_tag("v0.1.2", merge))
+
+    def test_publish_runs_flattens_workflow_run_pages(self):
+        remote = GitHub("example/project")
+        output = '[{"workflow_runs":[{"id":1}]},{"workflow_runs":[{"id":2}]}]'
+        with patch("proposal.run") as run:
+            run.return_value.stdout = output
+            self.assertEqual([row["id"] for row in remote.publish_runs("c" * 40)], [1, 2])
+            self.assertTrue(any("workflows/publish-release.yml/runs" in arg for arg in run.call_args.args))
 
     def test_install_is_leased_and_uses_the_verified_staging_commit(self):
         remote = GitHub("example/project")
