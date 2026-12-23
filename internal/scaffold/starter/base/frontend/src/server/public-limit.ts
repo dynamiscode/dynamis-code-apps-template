@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
-import { createHash, createHmac } from 'node:crypto'
+import { createHash, createHmac, randomBytes } from 'node:crypto'
 
 export type PublicLimitStorage = 'memory' | 'database'
 
@@ -61,13 +61,23 @@ export function publicServiceCredential(env: Env = process.env): string {
   return trimmed(env.PRIVATE_UI_SERVICE_CREDENTIAL ?? env.GO_UI_SERVICE_TOKEN)
 }
 
+let generatedPublicLimitSecret: string | undefined
+
+function processPublicLimitSecret(): string {
+  generatedPublicLimitSecret ??= randomBytes(32).toString('base64url')
+  return generatedPublicLimitSecret
+}
+
 export function readPublicLimitConfig(env: Env = process.env): PublicLimitConfig {
-  const secret = trimmed(env.PUBLIC_LIMIT_HMAC_SECRET)
-  if (!secret) throw new Error('PUBLIC_LIMIT_HMAC_SECRET is required')
   const storage = trimmed(env.PUBLIC_LIMIT_STORAGE) || 'memory'
   if (storage !== 'memory' && storage !== 'database') {
     throw new Error('PUBLIC_LIMIT_STORAGE must be memory or database')
   }
+  const configuredSecret = trimmed(env.PUBLIC_LIMIT_HMAC_SECRET)
+  if (!configuredSecret && storage === 'database') {
+    throw new Error('PUBLIC_LIMIT_HMAC_SECRET is required when PUBLIC_LIMIT_STORAGE=database')
+  }
+  const secret = configuredSecret || processPublicLimitSecret()
   const config: PublicLimitConfig = {
     secret,
     storage,
