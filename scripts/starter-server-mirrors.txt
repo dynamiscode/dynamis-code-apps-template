@@ -2,7 +2,6 @@
 # internal/scaffold/starter/base/frontend/src counterparts.
 # Keep this explicit; omit files that intentionally diverge.
 server/ai-management.ts
-server/ai-settings.ts
 server/assistant.ts
 server/communication-preferences.ts
 server/file-detail.ts
@@ -14,7 +13,6 @@ server/private-ui-types.ts
 server/public-ingress-plugin.ts
 server/public-ingress.ts
 server/public-limit.ts
-server/reply-sources.ts
 server/resend-webhook.ts
 server/sessions.ts
 server/stock-shared.ts
