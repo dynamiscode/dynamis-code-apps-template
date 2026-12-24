@@ -22,6 +22,7 @@ Read only the route needed for the change.
 | Measure administration and data screens | [Administration evidence](ui-measurement-admin.md), [reconciliation and budget recommendation](ui-measurement-reconciliation-450.md) | None |
 | Measure account, authentication, and public screens | [Identity evidence](ui-measurement-identity.md) | None |
 | Deploy, operate, back up, restore, or upgrade | [Deployment](deployment.md), [operations](operations.md), [configuration](configuration.md) | None |
+| Debug a deployed Railway service or stale image | [Railway image updates](deployment.md#railway-image-updates), [Troubleshooting](operations.md#troubleshooting) | None |
 | Prepare or collect deployed AI verification evidence for DCS-504 | [AI deployment verification](ai-deployment-verification.md), [deployment](deployment.md), [operations](operations.md), [configuration](configuration.md) | None |
 | Generate, update, or release the template | [Template lifecycle](template-lifecycle.md), [release](release.md), [capabilities](capabilities.md) | [verify-template-conformance](../.agents/skills/verify-template-conformance/SKILL.md) for verification |
 | Set up a generated application (identity, sample, demo, verify gate) | [Template lifecycle](template-lifecycle.md) | [setup-generated-app](../.agents/skills/setup-generated-app/SKILL.md) |

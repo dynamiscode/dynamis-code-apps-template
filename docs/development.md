@@ -377,23 +377,21 @@ conformance test fails if the link changes.
    finding against the latest diff. Recheck fixes against the finding; add and
    run a focused regression check for behavior fixes. State why any finding
    remains unresolved.
-3. Watch the current PR checks until they finish:
-   ```sh
-   node scripts/watch-pr-checks.mjs
-   ```
-   The PR watcher needs read access to branch protection and rulesets. It reports
-   an inconclusive result when it cannot establish the required checks. It waits
-   up to its 45-minute default timeout for required checks and replacement runs.
+3. Watch the current PR checks until they finish. In this workspace, use the
+   `pr-checks` skill, which reads required checks from branch protection and
+   active rulesets. Without the skill, use `gh pr checks` and
+   `gh run watch <run-id> --exit-status`.
    For a stacked PR, use its actual base branch; rerun verification when either
    its head or base changes.
    Use this single watcher as the authority for PR checks. Do not start another
-   watcher for the same PR. For a failure, it prints the failed workflow run
-   command and points to `node scripts/diagnose-pr-checks.mjs --json`; use the
-   diagnostic and job log commands in [Diagnose CI failures](#diagnose-ci-failures).
+   watcher for the same PR. Cancelled optional duplicate runs are not failures;
+   cancelled required checks and missing approving reviews are blockers. For a
+   failure, inspect the failed workflow run with `gh run view <run-id> --log-failed`
+   or use the `pr-checks` skill diagnostic, then follow the job log commands in
+   [Diagnose CI failures](#diagnose-ci-failures).
    A `startup_failure` means Actions could not start a workflow. Check the
    workflow configuration and PR mergeability, then check whether GitHub offers
-   a retry for that run. The watcher waits up to its timeout for a replacement
-   run or attempt; a timeout is inconclusive, not a passing check. Do not close
+   a retry for that run. A timeout is inconclusive, not a passing check. Do not close
    and reopen a PR as a routine retry. PR state changes require explicit user
    action.
 4. When merging via CLI, enable auto-merge so squashing occurs automatically
@@ -416,14 +414,11 @@ conformance test fails if the link changes.
 ## Diagnose CI failures
 
 For the current branch's pull request, run one scoped diagnostic before
-opening a browser:
+opening a browser. In this workspace, use the `pr-checks` skill. Without it,
+inspect `gh pr checks`, `gh pr view --json mergeStateStatus,statusCheckRollup,reviewDecision`,
+and `gh run view <run-id> --log-failed`.
 
-```sh
-node scripts/diagnose-pr-checks.mjs
-```
-
-Use `node scripts/diagnose-pr-checks.mjs --json` for structured output and
-follow the reported action. The diagnostic classifies failures conservatively:
+The diagnostic classifies failures conservatively:
 
 - `ux_review`: run `node scripts/check-current-pr-ux-review.mjs --local --json`
   and correct the reported record or evidence gap. See
@@ -434,14 +429,15 @@ follow the reported action. The diagnostic classifies failures conservatively:
   Code and test failures remain `unknown` when metadata cannot establish their
   cause.
 
-The command exits with 0 when observed checks succeed, 1 when checks are pending
-or failed, and 2 when metadata is unavailable, stale, or invalid. Resolve
-access or metadata problems and rerun against the current PR head. A successful
-diagnostic reports observed checks only. It does not establish that all required
-checks passed or that a rendered experience is usable. Use the PR watcher in
-[pull requests and merge guidance](#pull-requests-and-merge-guidance) to verify
-current required checks. A browser is not needed merely to identify a CI
-failure; meaningful browser journeys and visual changes still require deep
+A cancelled optional duplicate run is not a CI failure; a cancelled required
+check or a missing approving review is a blocker. Resolve access or metadata
+problems and rerun against the current PR head. A successful diagnostic reports
+observed checks only. It does not establish that all required checks passed,
+that merge blockers are clear, or that a rendered experience is usable. Verify
+current required checks with the PR watcher in
+[pull requests and merge guidance](#pull-requests-and-merge-guidance). A browser
+is not needed merely to identify a CI failure; meaningful browser journeys and
+visual changes still require deep
 [rendered UX review](ux-review.md) for the UX-path/release gate.
 
 ### Measure CI runner wait
