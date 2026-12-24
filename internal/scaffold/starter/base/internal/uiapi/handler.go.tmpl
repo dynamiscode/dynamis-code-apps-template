@@ -1068,17 +1068,19 @@ func (h *Handler) shellContext(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, struct {
-		User               profileJSON      `json:"user"`
-		SessionID          string           `json:"sessionId"`
-		ExpiresAt          time.Time        `json:"expiresAt"`
-		Workspaces         []shellWorkspace `json:"workspaces"`
-		CurrentWorkspace   *shellWorkspace  `json:"currentWorkspace"`
-		CurrentWorkspaceID *int64           `json:"currentWorkspaceId"`
-		CanCreateWorkspace bool             `json:"canCreateWorkspace"`
+		User                  profileJSON      `json:"user"`
+		SessionID             string           `json:"sessionId"`
+		ExpiresAt             time.Time        `json:"expiresAt"`
+		Workspaces            []shellWorkspace `json:"workspaces"`
+		CurrentWorkspace      *shellWorkspace  `json:"currentWorkspace"`
+		CurrentWorkspaceID    *int64           `json:"currentWorkspaceId"`
+		CanCreateWorkspace    bool             `json:"canCreateWorkspace"`
+		MultiWorkspaceEnabled bool             `json:"multiWorkspaceEnabled"`
 	}{
 		User:      profileJSON{ID: int64(session.UserID), Email: profile.Email, DisplayName: profile.DisplayName, Locale: profile.Locale, Timezone: profile.Timezone, Theme: profile.Theme},
 		SessionID: session.ID, ExpiresAt: session.ExpiresAt, Workspaces: workspaces,
 		CurrentWorkspace: currentOf(workspaces, currentID), CurrentWorkspaceID: currentID, CanCreateWorkspace: canCreateWorkspace,
+		MultiWorkspaceEnabled: h.identity.WorkspaceCreationEnabled(),
 	})
 }
 

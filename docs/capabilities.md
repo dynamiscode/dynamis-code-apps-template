@@ -1691,6 +1691,11 @@ documented in [web](web.md) and
   [workspace mode tests](https://github.com/dynamiscode/dynamis-code-apps-template/blob/4a282b65db2ad13531a675480c54e94fbd633be8/internal/web/workspace_mode_test.go)
 - multi mode keeps browser workspace creation: `TestMultiWorkspaceModeKeepsCreation`
   in [workspace mode tests](https://github.com/dynamiscode/dynamis-code-apps-template/blob/4a282b65db2ad13531a675480c54e94fbd633be8/internal/web/workspace_mode_test.go)
+- the private shell context reports `multiWorkspaceEnabled` separately from
+  `canCreateWorkspace`; the TanStack root route lists and creates workspaces in
+  multi mode even with one membership, and redirects only in single mode.
+  Evidence: `TestShellContextReportsWorkspaceCreationFact` and
+  `frontend/src/routes/index.test.mjs`
 
 - passed: `make test`, `make lint`, `make doc-links`, `make secret-check`, and
   `go test -count=1 -run` for the named config and web mode tests

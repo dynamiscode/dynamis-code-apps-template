@@ -33,11 +33,12 @@ mock.module('../server/workspace-selection', () => ({
 const { Route: RootRoute } = await import('./__root.tsx')
 const { Route } = await import('./index.tsx')
 
-function shellFor(workspaces) {
+function shellFor(workspaces, multiWorkspaceEnabled = false) {
   return {
     user: { locale: 'en', theme: 'system' },
     workspaces,
     canCreateWorkspace: false,
+    multiWorkspaceEnabled,
   }
 }
 
@@ -77,7 +78,7 @@ test('signed-out cold / redirects to login after one shell fetch', async () => {
   expect(error.options.href).toBe('/login?return_to=%2F')
 })
 
-test('single-workspace / redirects to that workspace after one shell fetch', async () => {
+test('single-workspace mode / redirects to that workspace after one shell fetch', async () => {
   const shell = shellFor([workspace(1)])
   nextShell = { shell, csrf: 'csrf-1', locale: 'en' }
 
@@ -87,6 +88,36 @@ test('single-workspace / redirects to that workspace after one shell fetch', asy
   expect(calls).toEqual([{ data: { workspaceId: undefined } }])
   expect(isRedirect(error)).toBe(true)
   expect(error.options.href).toBe('/workspaces/1')
+})
+
+test('single-workspace mode keeps the explicit workspace list route reachable', async () => {
+  const shell = shellFor([workspace(1)])
+  nextShell = { shell, csrf: 'csrf-1', locale: 'en' }
+
+  const context = await loadRoot({ workspaces: '1' })
+  const loaded = await runLoader(context, { workspaces: '1' })
+
+  expect(isRedirect(loaded)).toBe(false)
+  expect(loaded).toEqual({ shell, csrf: 'csrf-1' })
+})
+
+test('multi-workspace mode with one workspace renders the picker instead of redirecting', async () => {
+  const shell = shellFor([workspace(1)], true)
+  nextShell = { shell, csrf: 'csrf-1', locale: 'en' }
+
+  const context = await loadRoot()
+  const loaded = await runLoader(context)
+
+  expect(isRedirect(loaded)).toBe(false)
+  expect(loaded).toEqual({ shell, csrf: 'csrf-1' })
+
+  Route.useLoaderData = () => loaded
+  Route.useSearch = () => ({ workspaces: undefined })
+  const html = renderToStaticMarkup(createElement(Route.options.component))
+
+  expect(html).toContain('role="listbox"')
+  expect(html).toContain('Choose a workspace')
+  expect(html).toContain('Workspace 1')
 })
 
 test('selected workspace redirects to it after one shell fetch', async () => {
@@ -114,7 +145,7 @@ test('requested non-member workspace returns not found after one shell fetch', a
 })
 
 test('multi-workspace / renders the picker from reused root context without another fetch', async () => {
-  const shell = shellFor([workspace(1), workspace(2)])
+  const shell = shellFor([workspace(1), workspace(2)], true)
   nextShell = { shell, csrf: 'csrf-1', locale: 'en' }
 
   const context = await loadRoot()

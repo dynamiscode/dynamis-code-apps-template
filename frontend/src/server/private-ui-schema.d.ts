@@ -9130,6 +9130,7 @@ export interface components {
             currentWorkspaceId: number | null;
             /** Format: date-time */
             expiresAt: string;
+            multiWorkspaceEnabled: boolean;
             sessionId: string;
             user: components["schemas"]["ShellUser"];
             workspaces: components["schemas"]["ShellWorkspace"][];
