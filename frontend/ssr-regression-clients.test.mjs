@@ -1700,7 +1700,7 @@ test(`JavaScript session follow-up setup, review, confirm, cancel, read-only and
     const [context, page] = await openTab(origin, owner, { width: 390, height: 844, javaScript: true })
     const [memberContext, memberPage] = await openTab(origin, member, { width: 390, height: 844, javaScript: true })
     try {
-      await go(page, `${origin}/workspaces/${fixture.workspace}/settings/email`)
+      await go(page, `${origin}/workspaces/${fixture.workspace}/settings/client-followups`)
       await waitVisible(page, page.getByRole('heading', { name: 'Complimentary follow-up' }))
       await page.locator('#followup-settings-enabled').check()
       await page.locator('#followup-settings-subject').fill('Thank you, {client_name}')
@@ -1809,7 +1809,7 @@ test(`JavaScript session and booking follow-up context, state, suppression, read
     const [context, page] = await openTab(origin, owner, { width: 390, height: 844, javaScript: true })
     const [memberContext, memberPage] = await openTab(origin, member, { width: 390, height: 844, javaScript: true })
     try {
-      await go(page, `${origin}/workspaces/${fixture.workspace}/settings/email`)
+      await go(page, `${origin}/workspaces/${fixture.workspace}/settings/client-followups`)
       await waitVisible(page, page.getByRole('heading', { name: 'Complimentary follow-up' }))
       await page.locator('#followup-settings-enabled').check()
       await page.locator('#followup-settings-subject').fill('Thank you, {client_name}')
@@ -1879,7 +1879,7 @@ test(`JavaScript session and booking follow-up context, state, suppression, read
       await suppressCard2.getByRole('button', { name: 'Confirm follow-up' }).click()
       await waitVisible(page, suppressCard2.getByText('Pending — scheduled, not sent yet'))
 
-      await go(page, `${origin}/workspaces/${fixture.workspace}/settings/email`)
+      await go(page, `${origin}/workspaces/${fixture.workspace}/settings/client-followups`)
       await wait(page, `document.querySelector('#followup-settings-enabled')?.checked === true`, 'follow-up settings did not load for suppression')
       await waitHydrated(page)
       await page.locator('#followup-settings-enabled').uncheck()
