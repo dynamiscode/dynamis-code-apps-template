@@ -1,6 +1,6 @@
 # Workspace email settings UX evidence
 
-- Behavior revision: `690da965c6cdc6746336eb9140fdcc8ffe97c884`
+- Behavior revision: `59e97b20d9f1a0a7a7a064e6efbe97d07cb1fac4`
 - Surface: Workspace → Settings → Email
 - Harness: real TanStack frontend and Go backend from `frontend/ssr-regression-harness.mjs`, Playwright Chromium, isolated SQLite fixture.
 - Roles: owner and seeded member.
@@ -20,7 +20,7 @@ Journey: Workspace email settings save and stored-credential feedback
 
 ## Checks
 
-- Browser drive completed against the fixture app at behavior revision `690da965c6cdc6746336eb9140fdcc8ffe97c884`.
+- Browser drive completed against the fixture app at behavior revision `59e97b20d9f1a0a7a7a064e6efbe97d07cb1fac4`.
 - `make frontend-test` — passed.
 - `make scaffold-preflight-quick` — passed.
 - `make scaffold-frontend-check` — passed (build, `tsc --noEmit`, and scaffold frontend syntax check).
