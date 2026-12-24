@@ -39,6 +39,8 @@ outputs=$(
           esac ;;
         AGENTS.md|docs/README.md|docs/development.md|.github/pull_request_template.md)
           run=true ;;
+        Dockerfile|Dockerfile.*|.dockerignore)
+          run=true docs=false ;;
         docs/*.md|README.md|CHANGELOG.md|VERSION|CODE_OF_CONDUCT.md|CODING_STANDARDS.md|CONTRIBUTING.md|DESIGN.md|GLOSSARY.md|PRODUCT.md|SECURITY.md|SUPPORT.md)
           ;;
         # Shared or unknown inputs use the conservative browser fallback.
