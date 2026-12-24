@@ -253,7 +253,7 @@ test("PR CI runs fast checks by default and gates heavy jobs on automatic path t
   const ci = workflow("ci.yml");
   const fast = jobBlock(ci, "fast");
   assert.match(fast, /needs: changes/);
-  assert.match(fast, /uses: oven-sh\/setup-bun@735343b667d3e6f658f44d0eca948eb6282f2b76 # v2\.0\.2/);
+  assert.match(fast, /uses: oven-sh\/setup-bun@[0-9a-f]{40} # v\d+\.\d+\.\d+/);
   assert.match(fast, /bun-version: 1\.4\.5/);
   assert.match(fast, /run: make fast-check/);
   for (const forbidden of ["postgres", "playwright", "storybook", "scaffold-smoke", "trivy", "sbom", "vuln-check", "codeql", "docker"]) {

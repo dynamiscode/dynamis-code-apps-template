@@ -61,6 +61,7 @@ scaffold go template|internal/scaffold/starter/capabilities/finance/app/internal
 shared module input|go.mod|false|false|true|false|false|true|true|false|true|false
 shared API input|api/openapi.json|false|false|true|false|false|true|true|false|true|false
 workflow|.github/workflows/ci.yml|false|false|true|false|false|false|true|false|false|false
+docker image input|Dockerfile.assistant-worker|false|false|true|false|false|false|false|false|true|false
 unknown input|tooling/new-browser-config.toml|true|true|true|false|false|false|false|false|false|false
 CASES
 

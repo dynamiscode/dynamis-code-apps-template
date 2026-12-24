@@ -43,6 +43,7 @@ function fixture(t) {
   };
   fake("make");
   fake("bash");
+  fake("node");
   const run = (input = "", args = [], env = {}) => {
     writeFileSync(calls, "");
     return spawnSync(process.execPath, [script, ...args], {
@@ -160,11 +161,20 @@ test("unions applicable checks and runs each once", (t) => {
   ]);
 });
 
-test("ordinary Go, workflow, secret-sensitive and unknown paths run no checks", (t) => {
+test("workflow changes run CI policy and UX workflow tests", (t) => {
+  const { root, run, lines } = fixture(t);
+  const result = run(".github/workflows/ci.yml\n");
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(lines(), [
+    `make cwd=${root} arg=ci-policy-check`,
+    `node cwd=${root} arg=--test arg=scripts/ux-review-workflow.test.mjs`,
+  ]);
+});
+
+test("ordinary Go, script, secret-sensitive and unknown paths run no checks", (t) => {
   const { run, lines } = fixture(t);
   for (const input of [
     "internal/appmodules/root/root.go\n",
-    ".github/workflows/ci.yml\n",
     "scripts/example.test.mjs\n",
     ".gitleaks.toml\n",
     ".env.example\n",
