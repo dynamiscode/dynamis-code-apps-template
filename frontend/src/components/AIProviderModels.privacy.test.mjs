@@ -94,6 +94,7 @@ test('owner distinguishes connection status from privacy review, saves a review,
       name: 'ai-provider-privacy-fixture',
       enforce: 'pre',
       resolveId(id, importer) {
+        if (importer?.endsWith('/ColumnSelector.tsx') && id === '../server/list-views') return '\0mock-list-views'
         if (importer?.endsWith('/AIProviderModels.tsx') && id === '../server/ai-management') return '\0mock-ai-management'
         if (importer?.endsWith('/AIProviderModels.tsx') && id === '../lib/locale') return '\0mock-locale'
         if (importer?.endsWith('/AIProviderModels.tsx') && id === './ui/checkbox') return '\0mock-checkbox'
@@ -102,6 +103,7 @@ test('owner distinguishes connection status from privacy review, saves a review,
       },
       load(id) {
         switch (id) {
+          case '\0mock-list-views': return `export const loadWorkspaceListColumns = async () => ({ status: 'ok', columns: { visible: {}, order: [] } })\nexport const mutateWorkspaceListView = async () => ({ status: 'ok', context: { visible: {}, order: [] }, applied: null })`
           case '\0mock-ai-management': return managementMocks
           case '\0mock-locale': return localeMocks
           case '\0mock-checkbox': return checkboxMocks

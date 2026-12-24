@@ -13,7 +13,7 @@ import { Checkbox } from '../../../components/ui/checkbox'
 import { Input } from '../../../components/ui/input'
 import { RecordActionsMenu, RecordSelectionBar } from '../../../components/RecordTableActions'
 import { entityAction } from '../../../lib/record-actions'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 import { createFileRoute, useRouter } from '@tanstack/react-router'
 import { useMutation, useSuspenseQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useSelector, type AppFieldExtendedReactFormApi, type FormValidateOrFn, type FormAsyncValidateOrFn } from '@tanstack/react-form'
@@ -31,7 +31,7 @@ import {
   updateWorkspaceCatalogPrice,
   workspaceCatalogOptions,
 } from '../../../server/catalog'
-import {headingSectionClass, MUTED_TEXT, formHintClass, formLabelClass, pageStackClass, stickyTableHeadClass} from '../../../lib/table-classes'
+import {headingSectionClass, MUTED_TEXT, formHintClass, formLabelClass, pageStackClass, stickyTableHeadClass, tableDensityCellsClass, tableDensityClass, tableRowCellLinkClass, tableRowLinkClass, tableSelectionActionsClass, toolbarRowClass, useTableDensity} from '../../../lib/table-classes'
 import { PageHeader } from '../../../components/PageHeader'
 import { FinanceReportReturn } from '../../../components/finance-report-return'
 import { StatCard } from '../../../components/charts'
@@ -55,6 +55,8 @@ import { RoutePending, TableRouteError, InvalidIdScreen } from '../../../lib/rou
 import { goToLogin, throwSignedOut } from '../../../lib/auth-redirects'
 import { buildHref } from '../../../lib/search-params'
 import { SortHeaderCell } from '../../../lib/sort-header'
+import { ServerColumnSelector, useSyncedListColumns, visibleColumnPrefs } from '../../../components/ColumnSelector'
+import { loadWorkspaceListColumns } from '../../../server/list-views'
 
 // Catalog is the only client-processed list (TABLE-02): the loader returns
 // every entry, so filtering (status) and sorting (name/duration) run in the
@@ -145,7 +147,6 @@ const LABELS = withCommonLabels({
   forbidden: 'You do not have permission to make this change.',
   saved: 'Item saved.', open: 'Open', actions: 'Actions',
   deleteConfirmationRequired: 'Confirm that you want to delete this item.',
-  tableScroll: 'Scroll horizontally, or focus the table and use the arrow keys.',
   summary: 'Catalog summary', summaryEntries: 'Items', summaryPrices: 'Prices',
   summaryFixed: 'fixed prices', summaryManual: 'manual prices',
   priceStats: 'Fixed prices by currency', minPrice: 'Minimum', maxPrice: 'Maximum', averagePrice: 'Average',
@@ -186,7 +187,6 @@ const LABELS = withCommonLabels({
   forbidden: 'No tienes permiso para hacer este cambio.',
   saved: 'Elemento guardado.', open: 'Abrir', actions: 'Acciones',
   deleteConfirmationRequired: 'Confirma que quieres eliminar este elemento.',
-  tableScroll: 'Desplázate horizontalmente o enfoca la tabla y usa las teclas de flecha.',
   summary: 'Resumen del catálogo', summaryEntries: 'Elementos', summaryPrices: 'Precios',
   summaryFixed: 'precios fijos', summaryManual: 'precios manuales',
   priceStats: 'Precios fijos por moneda', minPrice: 'Mínimo', maxPrice: 'Máximo', averagePrice: 'Promedio',
@@ -207,7 +207,7 @@ export const Route = createFileRoute('/workspaces/$workspaceId/catalog')({
       const workspaceId = parseRouteId(params.workspaceId)
       const returnTo = `/workspaces/${encodeURIComponent(params.workspaceId)}/catalog`
       if (workspaceId === null) {
-        return { status: 'denied' as const, context: null, csrf: '', stock: null }
+        return { status: 'denied' as const, context: null, csrf: '', stock: null, columns: null }
       }
       // QUERY-17 + QUERY-10: catalog is critical page data, so the loader
       // prefetch is mandatory and awaited (no .catch noop); a failed load
@@ -221,10 +221,23 @@ export const Route = createFileRoute('/workspaces/$workspaceId/catalog')({
       if (result.status === 'ok' && import.meta.env.DEV && entryCount > 500) {
         console.warn(`[R210] /workspaces/$workspaceId/catalog loader returned ${entryCount} rows (>500)`)
       }
-      const stock = result.status === 'ok' && deps.entry && result.context?.entries.some((entry) => entry.id === deps.entry)
-        ? await loadStock({ data: { workspaceId, entryId: deps.entry } })
-        : null
-      return { ...result, stock }
+      // A restricted feature leaves canRead true (workspace-read fallback)
+      // while catalogEnabled is false; entries/stock/columns all require
+      // catalog_entries:read, so skip them and let the disabled warning render.
+      const readable = result.status === 'ok' && result.context?.canRead === true && result.context?.catalogEnabled !== false
+      const [columnsResult, stock] = await Promise.all([
+        readable
+          ? loadWorkspaceListColumns({ data: { workspaceId, list: 'items' } })
+          : Promise.resolve(null),
+        readable && deps.entry && result.context?.entries.some((entry) => entry.id === deps.entry)
+          ? loadStock({ data: { workspaceId, entryId: deps.entry } })
+          : Promise.resolve(null),
+      ])
+      if (readable) {
+        if (columnsResult?.status === 'signed-out') throwSignedOut({ returnTo })
+        if (columnsResult?.status !== 'ok') throw new Error('Unable to load column preferences')
+      }
+      return { ...result, stock, columns: columnsResult?.status === 'ok' ? columnsResult.columns : null }
     },
   },
   pendingComponent: RoutePending,
@@ -624,7 +637,7 @@ function CatalogPage() {
 function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
   const params = Route.useParams()
   const search = Route.useSearch()
-  const { stock } = Route.useLoaderData()
+  const { stock, columns: loaderColumns } = Route.useLoaderData()
   // QUERY-10: useSuspenseQuery over the same options the loader prefetched
   // via queryClient.query (mandatory, awaited). `?entry=`/`includeArchived`
   // stay render/filter state seeded from search below (TABLE client-mode),
@@ -633,6 +646,7 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
   const { data } = useSuspenseQuery(workspaceCatalogOptions({ workspaceId: routeWorkspaceId }))
   const locale = useLocale()
   const labels = LABELS[locale]
+  const density = useTableDensity()
   const router = useRouter()
   const queryClient = useQueryClient()
   const navigate = Route.useNavigate()
@@ -645,6 +659,7 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
   const [editingPrices, setEditingPrices] = useState<Record<string, boolean>>({})
   const [confirmDeleteEntry, setConfirmDeleteEntry] = useState(false)
   const [selectedIds, setSelectedIds] = useState<Record<string, boolean>>({})
+  const [columns, setColumns] = useSyncedListColumns(routeWorkspaceId, 'items', loaderColumns)
   const [confirmDeletePriceId, setConfirmDeletePriceId] = useState('')
   const [filterOpen, setFilterOpen] = useState(false)
   const [hydrated, setHydrated] = useState(false)
@@ -714,7 +729,7 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
         rowA.original.name.toLowerCase().localeCompare(rowB.original.name.toLowerCase()),
       cell: ({ row }) => (
         <>
-          <a href={detailHref(row.original)} className="text-primary underline underline-offset-4 hover:text-primary/80">
+          <a href={detailHref(row.original)} className={tableRowCellLinkClass}>
             {row.original.name}
           </a>
           {row.original.archived ? <span className={badgeVariants({ className: 'ml-2' })}>{labels.archived}</span> : null}
@@ -755,7 +770,7 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
         </>
       ),
     },
-    { id: 'actions', header: labels.actions, enableSorting: false, enableColumnFilter: false },
+    { id: 'actions', header: () => <span className="sr-only">{labels.actions}</span>, enableSorting: false, enableColumnFilter: false },
   ]
 
   // URL search stays the source of truth (SSR): sorting/filter state is
@@ -795,6 +810,12 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
       })
     },
   })
+  const columnOptions = [
+    { key: 'name', label: labels.name },
+    { key: 'duration', label: labels.durationLabel },
+    { key: 'prices', label: labels.prices },
+  ]
+  const visibleColumns = visibleColumnPrefs(columnOptions, columns, ['name'])
   const visible = table.getRowModel().rows.map((row) => row.original)
 
   // QUERY-21/23 + START-06: JS mutations over the catalog server fns via
@@ -1048,13 +1069,19 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
             }}
           />
         </td>
-        {row.getAllCells()
-          .filter((cell) => cell.column.id !== 'status' && cell.column.id !== 'actions')
-          .map((cell) => (
-            <td key={cell.id} className="[overflow-wrap:anywhere]">
+        {visibleColumns.map((option) => {
+          const cell = row.getAllCells().find((candidate) => candidate.column.id === option.key)
+          if (!cell) return null
+          return option.key === 'name' ? (
+            <th key={cell.id} scope="row" className="relative [overflow-wrap:anywhere]">
+              <table.FlexRender cell={cell} />
+            </th>
+          ) : (
+            <td key={cell.id} className={cell.column.id === 'duration' ? 'text-right tabular-nums [overflow-wrap:anywhere]' : '[overflow-wrap:anywhere]'}>
               <table.FlexRender cell={cell} />
             </td>
-          ))}
+          )
+        })}
         <td>
           {!hydrated ? <a className={buttonVariants({ variant: 'secondary', size: 'sm', className: 'min-h-11' })} href={detailHref(entry)} aria-label={`${labels.open}: ${entry.name}`}>{labels.open}</a> : <RecordActionsMenu
             label={entry.name}
@@ -1159,7 +1186,19 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
       ) : null}
 
       {context?.canRead && !search.entry ? (
-        hydrated ? (
+        <div className={toolbarRowClass}>
+          <ServerColumnSelector
+            workspaceId={workspaceId}
+            listKey="items"
+            csrf={data.csrf}
+            columns={columns}
+            options={columnOptions}
+            fixedKeys={['name']}
+            locale={locale}
+            panelId="catalog-columns"
+            onColumnsChange={setColumns}
+          />
+          {hydrated ? (
           <FilterPanel count={archiveStatus !== 'false' ? 1 : 0} labels={{ filters: labels.filters }} open={filterOpen} onOpenChange={setFilterOpen}>
             {filterOpen ? (
               <form action={`${basePath}#catalog-status`} className="flex flex-col gap-4 p-4" onSubmit={(event) => {
@@ -1192,7 +1231,8 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
             </div>
             <Button type="submit" className="min-h-11">{labels.applyFilters}</Button>
           </form>
-        )
+          )}
+        </div>
       ) : null}
 
       {context?.canRead && archiveStatus !== 'false' && !search.entry ? (
@@ -1213,9 +1253,8 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
       {context?.canRead && !search.entry && visible.length > 0 ? (
         <>
           <RecordSelectionBar count={selectedEntries.length} onClear={() => setSelectedIds({})} />
-          <p id="catalog-table-scroll" className="hidden text-sm text-muted-foreground md:block">{labels.tableScroll}</p>
-          <div id="catalog-table" className="hidden max-w-full overflow-x-auto rounded-lg border border-border bg-surface shadow-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring md:block" role="region" aria-label={labels.title} aria-describedby="catalog-table-scroll" tabIndex={0}>
-              <table className={`w-full text-left text-sm [&_th]:p-3 [&_td]:p-3 [&_tr:not(:last-child)]:border-b [&_tr]:border-border ${stickyTableHeadClass}`} aria-label={labels.title}>
+          <div id="catalog-table" className="hidden max-w-full overflow-x-auto rounded-lg border border-border bg-surface shadow-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring md:block" role="region" aria-label={labels.title} tabIndex={0}>
+              <table className={`w-full text-left text-sm [&_tr:not(:last-child)]:border-b [&_tr]:border-border ${tableDensityCellsClass} ${tableDensityClass(density)} ${stickyTableHeadClass} ${tableSelectionActionsClass}`} aria-label={labels.title}>
                <thead>
                  <tr>
                    <th scope="col">
@@ -1235,21 +1274,23 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
                        }}
                      />
                    </th>
-                   {table.getHeaderGroups()[0]?.headers
-                    .filter((header) => header.column.id !== 'status' && header.column.id !== 'actions')
-                    .map((header) => (
-                      <SortHeaderCell
-                        key={header.id}
-                        active={header.column.id === search.sort}
-                        descending={search.direction === 'desc'}
-                        sortable={header.column.id === 'name' || header.column.id === 'duration'}
-                        href={header.column.id === 'name' || header.column.id === 'duration' ? sortHref(header.column.id) : undefined}
-                        linkClassName="text-primary underline underline-offset-4 hover:text-primary/80"
-                      >
-                        <table.FlexRender header={header} />
-                      </SortHeaderCell>
-                    ))}
-                  <th scope="col">{labels.actions}</th>
+                   {visibleColumns.map((option) => {
+                     const header = table.getHeaderGroups()[0]?.headers.find((candidate) => candidate.column.id === option.key)
+                     if (!header) return null
+                     return (
+                       <SortHeaderCell
+                         key={header.id}
+                         active={header.column.id === search.sort}
+                         descending={search.direction === 'desc'}
+                         sortable={header.column.id === 'name' || header.column.id === 'duration'}
+                         className={header.column.id === 'duration' ? 'text-right tabular-nums' : undefined}
+                         href={header.column.id === 'name' || header.column.id === 'duration' ? sortHref(header.column.id) : undefined}
+                       >
+                         <table.FlexRender header={header} />
+                       </SortHeaderCell>
+                     )
+                   })}
+                  <th scope="col"><span className="sr-only">{labels.actions}</span></th>
                 </tr>
               </thead>
               <tbody>
@@ -1274,7 +1315,7 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
                       })
                     }}
                   />
-                  <span className="min-w-0 flex-1 font-semibold">{entry.name}{entry.archived ? <span className={badgeVariants({ className: 'ml-2' })}>{labels.archived}</span> : null}</span>
+                  <a className={`flex min-h-11 min-w-0 flex-1 items-center ${tableRowLinkClass}`} href={detailHref(entry)}>{entry.name}{entry.archived ? <span className={badgeVariants({ className: 'ml-2' })}>{labels.archived}</span> : null}</a>
                   {!hydrated ? <a className={buttonVariants({ variant: 'secondary', size: 'sm', className: 'min-h-11' })} href={detailHref(entry)} aria-label={`${labels.open}: ${entry.name}`}>{labels.open}</a> : <RecordActionsMenu
                     label={entry.name}
                     items={[
@@ -1285,18 +1326,24 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
                   />}
                 </div>
                 <dl className="flex flex-col gap-1">
-                  <dt className="text-sm text-muted-foreground">{labels.name}</dt>
-                  <dd>{entry.name}</dd>
-                  <dt className="text-sm text-muted-foreground">{labels.durationLabel}</dt>
-                  <dd>{durationText(entry)}</dd>
-                  <dt className="text-sm text-muted-foreground">{labels.prices}</dt>
-                  <dd>
-                    {entry.prices.length === 0 ? labels.notSet : entry.prices.map((price) => (
-                      <span key={price.id} className="mr-2">
-                        {price.variant}: {price.amount ? formatPriceAmount(price.amount, price.currency) : `${labels.manual} ${price.currency}`}
-                      </span>
-                    ))}
-                  </dd>
+                  {visibleColumns.map((option) => (
+                    <Fragment key={option.key}>
+                      <dt className="text-sm text-muted-foreground">{option.label}</dt>
+                      <dd>
+                        {option.key === 'name'
+                          ? entry.name
+                          : option.key === 'duration'
+                            ? durationText(entry)
+                            : option.key === 'prices'
+                              ? (entry.prices.length === 0 ? labels.notSet : entry.prices.map((price) => (
+                                  <span key={price.id} className="mr-2">
+                                    {price.variant}: {price.amount ? formatPriceAmount(price.amount, price.currency) : `${labels.manual} ${price.currency}`}
+                                  </span>
+                                )))
+                              : null}
+                      </dd>
+                    </Fragment>
+                  ))}
                 </dl>
               </li>
             ))}

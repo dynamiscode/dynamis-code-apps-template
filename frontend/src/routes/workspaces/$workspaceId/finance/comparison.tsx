@@ -1,12 +1,17 @@
-import { createFileRoute } from '@tanstack/react-router'
+import { useEffect, useState } from 'react'
+import { createFileRoute, getRouteApi } from '@tanstack/react-router'
 import { z } from 'zod'
 import { loadComparison, type ComparisonRow, type ComparisonSource } from '../../../../server/finance-comparison'
 import { throwSignedOut } from '../../../../lib/auth-redirects'
 import { useLocale } from '../../../../lib/locale'
 import { buttonVariants } from '../../../../components/ui/button'
+import { ServerColumnSelector, visibleColumnPrefs, type ListColumnsState } from '../../../../components/ColumnSelector'
+import { loadWorkspaceListColumns } from '../../../../server/list-views'
 import { comparisonSearch } from '../../../../components/finance-comparison-return'
 import { closingSearch } from '../../../../components/finance-closing-return'
 import { InternalLink as Link } from './-internal-link'
+
+const rootApi = getRouteApi('__root__')
 
 const searchSchema = z.object({
   period: z.string().optional().catch(undefined),
@@ -26,14 +31,18 @@ export const Route = createFileRoute('/workspaces/$workspaceId/finance/compariso
   staleTime: 0,
   loader: async ({ params, deps }) => {
     const workspaceId = Number(params.workspaceId)
-    if (!Number.isSafeInteger(workspaceId) || workspaceId < 1) return { result: { status: 'denied' as const }, currencies: [] as string[] }
-    const result = await loadComparison({ data: { workspaceId, period: deps.period, start: deps.start, end: deps.end, currency: deps.currency } })
-    if (result.result.status === 'signed-out') {
+    if (!Number.isSafeInteger(workspaceId) || workspaceId < 1) return { result: { status: 'denied' as const }, currencies: [] as string[], columns: null }
+    const [result, columnsResult] = await Promise.all([
+      loadComparison({ data: { workspaceId, period: deps.period, start: deps.start, end: deps.end, currency: deps.currency } }),
+      loadWorkspaceListColumns({ data: { workspaceId, list: 'finance.comparison' } }),
+    ])
+    if (result.result.status === 'signed-out' || columnsResult.status === 'signed-out') {
       const search = new URLSearchParams({ period: deps.period, start: deps.start, end: deps.end, currency: deps.currency })
       for (const key of ['closingAccount', 'closingPeriod', 'closingStart', 'closingEnd'] as const) if (deps[key]) search.set(key, deps[key])
       throwSignedOut({ returnTo: `/workspaces/${encodeURIComponent(params.workspaceId)}/finance/comparison?${search}` })
     }
-    return result
+    if (result.result.status === 'ok' && columnsResult.status !== 'ok') throw new Error('Unable to load column preferences')
+    return { ...result, columns: columnsResult.status === 'ok' ? columnsResult.columns : null }
   },
   component: ComparisonPage,
 })
@@ -74,10 +83,14 @@ function sourceKindLabel(kind: string, t: (en: string, es: string) => string) {
 }
 
 function ComparisonPage() {
-  const { result, currencies } = Route.useLoaderData()
+  const { result, currencies, columns: initialColumns } = Route.useLoaderData()
   const search = Route.useSearch()
   const { workspaceId } = Route.useParams()
   const locale = useLocale()
+  const workspaceNumber = Number(workspaceId)
+  const csrf = rootApi.useLoaderData().csrf
+  const [columns, setColumns] = useState<ListColumnsState | null>(initialColumns)
+  useEffect(() => { setColumns(initialColumns) }, [initialColumns])
   const t = (en: string, es: string) => locale === 'es' ? es : en
   const base = `/workspaces/${encodeURIComponent(workspaceId)}/finance`
   const period = search.period ?? 'month'
@@ -120,6 +133,12 @@ function ComparisonPage() {
     { key: 'payments', label: t('Payments (outflows)', 'Pagos (salidas)') },
     { key: 'net', label: t('Net cash flow', 'Flujo neto de efectivo') },
   ]
+  const columnOptions = [
+    { key: 'label', label: t('Label', 'Etiqueta') },
+    { key: 'amount', label: t('Amount', 'Importe') },
+    { key: 'sources', label: t('Sources', 'Orígenes') },
+  ]
+  const visibleColumns = visibleColumnPrefs(columnOptions, columns, columns?.fixed ?? ['label'])
   const error = result.status === 'invalid' ? t('Check the period and dates. Custom ranges require a start date not after the end date.', 'Revisa el período y las fechas. Los intervalos personalizados requieren una fecha inicial que no sea posterior a la final.')
     : result.status === 'denied' ? t('The comparison is unavailable because complete access to its source records cannot be confirmed.', 'La comparación no está disponible porque no se puede confirmar el acceso completo a sus registros de origen.')
     : result.status === 'unresolved' ? t('Historical comparison requires reconciliation or resolution of missing correction dates by an authorized user.', 'La comparación histórica requiere conciliación o que una persona autorizada resuelva las fechas de corrección faltantes.')
@@ -159,6 +178,21 @@ function ComparisonPage() {
     {data && data.status === 'available' && <>
       <p>{t('Period', 'Período')}: <time dateTime={data.start}>{data.start}</time> – <time dateTime={data.end}>{data.end}</time> ({t('inclusive, workspace-local dates', 'fechas locales del espacio, inclusivas')}){data.currency ? ` · ${data.currency}` : ''}. {t('Results may be stale after later changes; refresh to update.', 'Los resultados pueden quedar desactualizados tras cambios posteriores; actualiza para verlos.')}</p>
       {!hasData && <p role="status">{t('No recognized results or cash movement for this period and currency.', 'No hay resultados reconocidos ni movimiento de efectivo para este período y moneda.')}</p>}
+      {hasData && columns ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <ServerColumnSelector
+            workspaceId={workspaceNumber}
+            listKey="finance.comparison"
+            csrf={csrf}
+            columns={columns}
+            options={columnOptions}
+            fixedKeys={['label']}
+            locale={locale}
+            panelId="finance-comparison-columns"
+            onColumnsChange={setColumns}
+          />
+        </div>
+      ) : null}
       {(data.currencies ?? []).map(group => {
         const recognizedEmpty = recognizedRows.every(row => group.recognized[row.key].sources.length === 0)
         const cashEmpty = cashRows.every(row => group.cashFlow[row.key].sources.length === 0)
@@ -169,10 +203,14 @@ function ComparisonPage() {
             <p>{t('Management recognition by effective date. Inventory purchases remain assets until sale or non-sale consumption recognizes cost; card-funded expenses are recognized without an immediate bank payment.', 'Reconocimiento de gestión por fecha efectiva. Las compras de inventario permanecen como activos hasta que la venta o el consumo sin venta reconoce el costo; los gastos con tarjeta se reconocen sin un pago bancario inmediato.')}</p>
             {recognizedEmpty ? <p>{t('No recognized sales or expenses in this period.', 'No hay ventas ni gastos reconocidos en este período.')}</p> : <>
               <div className="overflow-x-auto"><table className="w-full text-left">
-                <thead><tr><th scope="col">{t('Recognized result', 'Resultado reconocido')}</th><th scope="col">{t('Amount', 'Importe')}</th><th scope="col">{t('Sources', 'Orígenes')}</th></tr></thead>
+                <thead><tr>{visibleColumns.map((column) => <th scope="col" key={column.key}>{column.key === 'label' ? t('Recognized result', 'Resultado reconocido') : column.label}</th>)}</tr></thead>
                 <tbody>{recognizedRows.map(row => {
                   const value = group.recognized[row.key]
-                  return <tr key={row.key}><th scope="row">{row.label}</th><td>{exactAmount(value.amountMinor, group.decimals, locale)} {group.currency}</td><td>{value.sources.length > 0 ? <a href={`#recognized-${group.currency}-${row.key}-sources`}>{t('View sources', 'Ver orígenes')}</a> : t('None', 'Ninguno')}</td></tr>
+                  return <tr key={row.key}>{visibleColumns.map((column) => column.key === 'label'
+                    ? <th scope="row" key={column.key}>{row.label}</th>
+                    : column.key === 'amount'
+                      ? <td key={column.key}>{exactAmount(value.amountMinor, group.decimals, locale)} {group.currency}</td>
+                      : <td key={column.key}>{value.sources.length > 0 ? <a href={`#recognized-${group.currency}-${row.key}-sources`}>{t('View sources', 'Ver orígenes')}</a> : t('None', 'Ninguno')}</td>)}</tr>
                 })}</tbody>
               </table></div>
               {recognizedRows.map(row => sourceSection(`recognized-${group.currency}-${row.key}-sources`, `${row.label} — ${t('sources', 'orígenes')}`, group.recognized[row.key], group.decimals, group.currency))}
@@ -183,10 +221,14 @@ function ComparisonPage() {
             <p>{t('Actual account receipts and payments by effective date. Internal transfers and opening balances are excluded; payments are shown as signed outflows. These figures are separate from recognized results.', 'Cobros y pagos reales de cuentas por fecha efectiva. Las transferencias internas y los saldos iniciales se excluyen; los pagos se muestran como salidas con signo. Estas cifras son independientes de los resultados reconocidos.')}</p>
             {cashEmpty ? <p>{t('No actual account receipts or payments in this period.', 'No hay cobros ni pagos reales de cuentas en este período.')}</p> : <>
               <div className="overflow-x-auto"><table className="w-full text-left">
-                <thead><tr><th scope="col">{t('Actual cash flow', 'Flujo de efectivo real')}</th><th scope="col">{t('Amount', 'Importe')}</th><th scope="col">{t('Sources', 'Orígenes')}</th></tr></thead>
+                <thead><tr>{visibleColumns.map((column) => <th scope="col" key={column.key}>{column.key === 'label' ? t('Actual cash flow', 'Flujo de efectivo real') : column.label}</th>)}</tr></thead>
                 <tbody>{cashRows.map(row => {
                   const value = group.cashFlow[row.key]
-                  return <tr key={row.key}><th scope="row">{row.label}</th><td>{exactAmount(value.amountMinor, group.decimals, locale)} {group.currency}</td><td>{value.sources.length > 0 ? <a href={`#cash-${group.currency}-${row.key}-sources`}>{t('View sources', 'Ver orígenes')}</a> : t('None', 'Ninguno')}</td></tr>
+                  return <tr key={row.key}>{visibleColumns.map((column) => column.key === 'label'
+                    ? <th scope="row" key={column.key}>{row.label}</th>
+                    : column.key === 'amount'
+                      ? <td key={column.key}>{exactAmount(value.amountMinor, group.decimals, locale)} {group.currency}</td>
+                      : <td key={column.key}>{value.sources.length > 0 ? <a href={`#cash-${group.currency}-${row.key}-sources`}>{t('View sources', 'Ver orígenes')}</a> : t('None', 'Ninguno')}</td>)}</tr>
                 })}</tbody>
               </table></div>
               {cashRows.map(row => sourceSection(`cash-${group.currency}-${row.key}-sources`, `${row.label} — ${t('sources', 'orígenes')}`, group.cashFlow[row.key], group.decimals, group.currency))}

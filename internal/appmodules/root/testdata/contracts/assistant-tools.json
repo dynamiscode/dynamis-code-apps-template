@@ -5239,6 +5239,9 @@
               "array"
             ]
           },
+          "reset": {
+            "type": "boolean"
+          },
           "visible": {
             "additionalProperties": {
               "type": "boolean"
@@ -5260,6 +5263,15 @@
           },
           "defaultViewId": {
             "type": "integer"
+          },
+          "fixed": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
           },
           "listKey": {
             "type": "string"
@@ -5332,7 +5344,8 @@
           "defaultViewId",
           "canShare",
           "visible",
-          "order"
+          "order",
+          "fixed"
         ],
         "type": "object"
       },
@@ -5387,6 +5400,15 @@
           "defaultViewId": {
             "type": "integer"
           },
+          "fixed": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
           "listKey": {
             "type": "string"
           },
@@ -5458,7 +5480,8 @@
           "defaultViewId",
           "canShare",
           "visible",
-          "order"
+          "order",
+          "fixed"
         ],
         "type": "object"
       },
@@ -5506,6 +5529,15 @@
           "defaultViewId": {
             "type": "integer"
           },
+          "fixed": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
           "listKey": {
             "type": "string"
           },
@@ -5577,7 +5609,8 @@
           "defaultViewId",
           "canShare",
           "visible",
-          "order"
+          "order",
+          "fixed"
         ],
         "type": "object"
       },
@@ -5626,6 +5659,15 @@
           "defaultViewId": {
             "type": "integer"
           },
+          "fixed": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
           "listKey": {
             "type": "string"
           },
@@ -5697,7 +5739,8 @@
           "defaultViewId",
           "canShare",
           "visible",
-          "order"
+          "order",
+          "fixed"
         ],
         "type": "object"
       },
@@ -5758,6 +5801,15 @@
           "defaultViewId": {
             "type": "integer"
           },
+          "fixed": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
           "listKey": {
             "type": "string"
           },
@@ -5829,7 +5881,8 @@
           "defaultViewId",
           "canShare",
           "visible",
-          "order"
+          "order",
+          "fixed"
         ],
         "type": "object"
       },
@@ -5874,6 +5927,15 @@
           "defaultViewId": {
             "type": "integer"
           },
+          "fixed": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
           "listKey": {
             "type": "string"
           },
@@ -5945,7 +6007,8 @@
           "defaultViewId",
           "canShare",
           "visible",
-          "order"
+          "order",
+          "fixed"
         ],
         "type": "object"
       },

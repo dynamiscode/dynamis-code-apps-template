@@ -1,5 +1,5 @@
 import { defineSettingsPage } from '../../../../settings/types'
-import { createFileRoute, Link } from '@tanstack/react-router'
+import { createFileRoute, Link, getRouteApi } from '@tanstack/react-router'
 import { RoutePending, TableRouteError } from '../../../../lib/route-boundaries'
 import { parseRouteId } from '../../../../lib/route-id'
 import { DeniedScreen } from '../../../../lib/status-screen'
@@ -9,6 +9,8 @@ import { tableFeatures, useTable, type ColumnDef } from '@tanstack/react-table'
 import { workspaceAuditHistoryOptions, type WorkspaceAuditHistoryView } from '../../../../server/audit-history'
 import type { AuditHistoryEvent } from '../../../../server/private-ui-types'
 import { PageHeader } from '../../../../components/PageHeader'
+import { ServerColumnSelector, visibleColumnPrefs, type ListColumnsState } from '../../../../components/ColumnSelector'
+import { loadWorkspaceListColumns } from '../../../../server/list-views'
 import {
   auditApprovalDecisionLabel,
   auditModeLabel,
@@ -16,7 +18,9 @@ import {
   auditOutcomeLabel,
   isAIAuditEvent,
 } from '../../../../lib/audit-history'
-import { headingPageClass, pageStackClass, textLinkClass, stickyTableHeadClass } from '../../../../lib/table-classes'
+import { headingPageClass, pageStackClass, textLinkClass, stickyTableHeadClass, tableDensityCellsClass, tableDensityClass, useTableDensity } from '../../../../lib/table-classes'
+import { useEffect, useState } from 'react'
+const rootApi = getRouteApi('__root__')
 
 // TABLE-26 core-only: capped at 100 recent events, no search params for
 // sort/page/filter exist, so no optional features (and no client row
@@ -38,7 +42,6 @@ const LABELS = withCommonLabels({
     target: 'Target',
     unknownActor: 'Unknown actor',
     none: 'No audit events.',
-    scrollHelp: 'Scroll horizontally, or focus the table and use the arrow keys.',
     aiAction: 'AI action',
     approvalDecision: 'Approval decision',
     actionMode: 'Mode',
@@ -68,7 +71,6 @@ const LABELS = withCommonLabels({
     target: 'Destino',
     unknownActor: 'Actor desconocido',
     none: 'No hay eventos de auditoría.',
-    scrollHelp: 'Desplázate horizontalmente o enfoca la tabla y usa las teclas de flecha.',
     aiAction: 'Acción de IA',
     approvalDecision: 'Decisión de aprobación',
     actionMode: 'Modo',
@@ -95,12 +97,17 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/audit')(
   errorComponent: TableRouteError,
   loader: async ({ params, context }) => {
     const workspaceId = parseRouteId(params.workspaceId)
-    if (workspaceId === null) return { status: 'denied' as const, events: [] }
+    if (workspaceId === null) return { data: { status: 'denied' as const, events: [] }, columns: null }
     // QUERY-17: audit history is critical page data, so await (no .catch
     // noop); a failed load propagates to the error boundary as before.
     // Loader input is { workspaceId } only — no validateSearch, filters,
     // or page — so workspaceId is the complete query identity.
-    return context.queryClient.query(workspaceAuditHistoryOptions({ workspaceId }))
+    const [data, columnsResult] = await Promise.all([
+      context.queryClient.query(workspaceAuditHistoryOptions({ workspaceId })),
+      loadWorkspaceListColumns({ data: { workspaceId, list: 'settings.audit' } }),
+    ])
+    if (data.status === 'ok' && columnsResult.status !== 'ok') throw new Error('Unable to load column preferences')
+    return { data, columns: columnsResult.status === 'ok' ? columnsResult.columns : null }
   },
   component: WorkspaceAuditHistoryPage,
 })
@@ -143,40 +150,44 @@ function WorkspaceAuditHistoryPage() {
   // errors, so they keep their existing fallback renders below; only a
   // failed load throws, to the same error boundary as the loader await.
   if (!Number.isInteger(routeWorkspaceId) || routeWorkspaceId <= 0) {
-    return <AuditHistoryView data={loaderData} />
+    return <AuditHistoryView data={loaderData.data} workspaceId={0} columns={null} />
   }
-  return <AuditHistorySuspense workspaceId={routeWorkspaceId} />
+  return <AuditHistorySuspense workspaceId={routeWorkspaceId} columns={loaderData.columns} />
 }
 
-function AuditHistorySuspense({ workspaceId }: { workspaceId: number }) {
+function AuditHistorySuspense({ workspaceId, columns }: { workspaceId: number; columns: ListColumnsState | null }) {
   const { data } = useSuspenseQuery(workspaceAuditHistoryOptions({ workspaceId }))
-  return <AuditHistoryView data={data} />
+  return <AuditHistoryView data={data} workspaceId={workspaceId} columns={columns} />
 }
 
-function AuditHistoryView({ data }: { data: WorkspaceAuditHistoryView }) {
+function AuditHistoryView({ data, workspaceId, columns: initialColumns }: { data: WorkspaceAuditHistoryView; workspaceId: number; columns: ListColumnsState | null }) {
   const locale = useLocale()
   const labels = LABELS[locale]
+  const density = useTableDensity()
   const events = data.events
+  const csrf = rootApi.useLoaderData().csrf
+  const [columns, setColumns] = useState<ListColumnsState | null>(initialColumns)
+  useEffect(() => { setColumns(initialColumns) }, [initialColumns])
 
   function actorLabel(event: AuditHistoryEvent): string {
     if (event.actorUserId > 0) return event.actorEmail !== '' ? event.actorEmail : String(event.actorUserId)
     return labels.unknownActor
   }
 
-  const auditColumns: ColumnDef<AuditTableFeatures, AuditHistoryEvent>[] = [
-    {
+  const auditColumnsByKey: Record<string, ColumnDef<AuditTableFeatures, AuditHistoryEvent>> = {
+    time: {
       id: 'time',
       header: labels.time,
       accessorFn: (event) => event.createdAt,
       cell: ({ row }) => formatAuditTime(row.original.createdAt, locale),
     },
-    {
+    event: {
       id: 'event',
       header: labels.event,
       accessorFn: (event) => event.eventType,
       cell: ({ row }) => <code>{row.original.eventType}</code>,
     },
-    {
+    actor: {
       id: 'actor',
       header: labels.actor,
       accessorFn: (event) => event.actorUserId,
@@ -185,13 +196,13 @@ function AuditHistoryView({ data }: { data: WorkspaceAuditHistoryView }) {
           ? <code>{actorLabel(row.original)}</code>
           : actorLabel(row.original),
     },
-    {
+    authMethod: {
       id: 'authMethod',
       header: labels.authMethod,
       accessorFn: (event) => event.authMethod,
       cell: ({ row }) => <code>{row.original.authMethod}</code>,
     },
-    {
+    action: {
       id: 'action',
       header: labels.action,
       accessorFn: (event) => event.action,
@@ -218,13 +229,13 @@ function AuditHistoryView({ data }: { data: WorkspaceAuditHistoryView }) {
         )
       },
     },
-    {
+    outcome: {
       id: 'outcome',
       header: labels.outcome,
       accessorFn: (event) => event.outcome,
       cell: ({ row }) => auditOutcomeLabel(row.original.outcome, locale),
     },
-    {
+    target: {
       id: 'target',
       header: labels.target,
       accessorFn: (event) => event.targetType,
@@ -235,7 +246,19 @@ function AuditHistoryView({ data }: { data: WorkspaceAuditHistoryView }) {
         </>
       ),
     },
+  }
+  const auditColumnOptions = [
+    { key: 'time', label: labels.time },
+    { key: 'event', label: labels.event },
+    { key: 'actor', label: labels.actor },
+    { key: 'authMethod', label: labels.authMethod },
+    { key: 'action', label: labels.action },
+    { key: 'outcome', label: labels.outcome },
+    { key: 'target', label: labels.target },
   ]
+  const auditColumns = visibleColumnPrefs(auditColumnOptions, columns, columns?.fixed ?? ['time'])
+    .map((option) => auditColumnsByKey[option.key])
+    .filter((column): column is ColumnDef<AuditTableFeatures, AuditHistoryEvent> => Boolean(column))
 
   const table = useTable({ features: auditTableFeatures, columns: auditColumns, data: events })
 
@@ -259,15 +282,26 @@ function AuditHistoryView({ data }: { data: WorkspaceAuditHistoryView }) {
       {events.length > 0 ? (
         <>
           <p role="status" className="sr-only">{labels.eventsShown.replace('{count}', String(events.length))}</p>
-          <p id="audit-table-scroll-help">{labels.scrollHelp}</p>
+          {columns ? <div className="mb-3 flex flex-wrap items-center gap-2">
+            <ServerColumnSelector
+              workspaceId={workspaceId}
+              listKey="settings.audit"
+              csrf={csrf}
+              columns={columns}
+              options={auditColumnOptions}
+              fixedKeys={['time']}
+              locale={locale}
+              panelId="audit-columns"
+              onColumnsChange={setColumns}
+            />
+          </div> : null}
           <div
             className="max-w-full overflow-x-auto"
             role="region"
             tabIndex={0}
             aria-label={labels.title}
-            aria-describedby="audit-table-scroll-help"
           >
-            <table className={`w-full text-left text-sm [&_th]:p-3 [&_td]:p-3 [&_tr:not(:last-child)]:border-b [&_tr]:border-border ${stickyTableHeadClass}`}>
+            <table className={`w-full text-left text-sm [&_tr:not(:last-child)]:border-b [&_tr]:border-border ${tableDensityCellsClass} ${tableDensityClass(density)} ${stickyTableHeadClass}`}>
               <caption className="sr-only">{labels.title}</caption>
               <thead>
                 <tr>

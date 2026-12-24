@@ -58,7 +58,6 @@ const LABELS = withCommonLabels({
     notFound: 'The webhook could not be found. The list has been refreshed.',
     failure: 'The webhook could not be processed. Review the current list and try again.',
     checkFields: 'Check the highlighted fields, then try again.',
-    tableScroll: 'Scroll horizontally, or focus the table and use the arrow keys.',
 }, {
     title: 'Webhooks',    description: 'Envía los eventos seleccionados del espacio de trabajo a un endpoint HTTPS que controles.',
     signedOut: 'Inicia sesión para gestionar los webhooks.',
@@ -91,7 +90,6 @@ const LABELS = withCommonLabels({
     notFound: 'No se encontró el webhook. La lista se actualizó.',
     failure: 'No se pudo procesar el webhook. Revisa la lista actual e inténtalo de nuevo.',
     checkFields: 'Comprueba los campos marcados e inténtalo de nuevo.',
-    tableScroll: 'Desplázate horizontalmente o enfoca la tabla y usa las teclas de flecha.',
   })
 
 

@@ -16,8 +16,9 @@ import {
   removeWorkspaceMember,
 } from '../../../../server/workspace-members'
 import { loadWorkspaceListViews, resolveDefaultListView } from '../../../../server/list-views'
-import type { ListViewsContext, WorkspaceMember } from '../../../../server/private-ui-types'
+import type { WorkspaceMember } from '../../../../server/private-ui-types'
 import { ListViewSwitcher } from '../../../../components/ListViewSwitcher'
+import { ServerColumnSelector, visibleColumnPrefs, type ListColumnsState } from '../../../../components/ColumnSelector'
 import { FilterPanel } from '../../../../components/FilterPanel'
 import { FilterCondition, FilterAddCondition, FilterActions } from '../../../../components/FilterCondition'
 
@@ -204,7 +205,7 @@ function WorkspaceMembersPage() {
   const [actionError, setActionError] = useState<string | null>(null)
   const [actionWarning, setActionWarning] = useState(search.native === 'warning')
   const [blindProcessed, setBlindProcessed] = useState(false)
-  const [columnPrefs, setColumnPrefs] = useState<Pick<ListViewsContext, 'visible' | 'order'> | null>(
+  const [columnPrefs, setColumnPrefs] = useState<ListColumnsState | null>(
     saved?.status === 'ok' ? saved.views : null,
   )
   const errorRef = useRef<HTMLDivElement>(null)
@@ -241,18 +242,15 @@ function WorkspaceMembersPage() {
   const page = members.page
   const limit = members.limit
   const pageCount = limit > 0 ? Math.max(1, Math.ceil(members.total / limit)) : 1
-  const columns = [
-    { key: 'id', label: labels.memberId },
+  const columnOptions = [
     { key: 'email', label: labels.email },
+    { key: 'id', label: labels.memberId },
     { key: 'role', label: labels.role },
     { key: 'created_at', label: labels.joined },
-  ].filter((column) => columnPrefs?.visible?.[column.key] ?? column.key !== 'id')
-    .sort((a, b) => {
-      const order = columnPrefs?.order ?? []
-      const ai = order.indexOf(a.key)
-      const bi = order.indexOf(b.key)
-      return (ai < 0 ? order.length : ai) - (bi < 0 ? order.length : bi)
-    })
+  ]
+  // Server-backed column prefs are applied before the table; email is the
+  // fixed identifier and stays pinned first.
+  const columns = visibleColumnPrefs(columnOptions, columnPrefs, ['email'])
 
   const problemText = (problem: { code?: string; detail?: string } | null) => {
     switch (problem?.code) {
@@ -448,6 +446,17 @@ function WorkspaceMembersPage() {
         </ul>
       ) : null}
       <div className="flex flex-wrap items-end gap-3">
+        <ServerColumnSelector
+          workspaceId={workspaceId}
+          listKey="members"
+          csrf={data.csrf}
+          columns={columnPrefs}
+          options={columnOptions}
+          fixedKeys={['email']}
+          locale={locale}
+          panelId="members-columns"
+          onColumnsChange={setColumnPrefs}
+        />
         <form method="get">
           <label htmlFor="member-search" className="block font-medium">{labels.search}</label>
           <ShadcnInput id="member-search" name="q" type="search" defaultValue={search.q ?? ''} placeholder={labels.searchPlaceholder} className="mt-1 min-h-11" />
@@ -494,14 +503,12 @@ function WorkspaceMembersPage() {
           listKey="members"
           csrf={data.csrf}
           initialViews={saved?.status === 'ok' ? saved.views : null}
-          columnLabels={{"{{"}} id: labels.memberId, email: labels.email, role: labels.role, created_at: labels.joined {{"}}"}}
           currentQuery={new URLSearchParams(
             Object.entries({ email: search.email, role: search.role, sort: search.sort })
               .filter((entry): entry is [string, string] => Boolean(entry[1])),
           ).toString()}
           currentQ={search.q}
           locale={locale}
-          onColumns={setColumnPrefs}
           onApplied={(query) => {
             window.location.href = `${pagePath}?${query || 'all=1'}`
           {{"}}"}}

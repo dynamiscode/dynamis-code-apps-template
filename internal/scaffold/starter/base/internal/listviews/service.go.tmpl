@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"{{.Module}}/internal/identity"
+	"{{.Module}}/internal/listcolumns"
 	"{{.Module}}/internal/platform/config"
 	"{{.Module}}/internal/platform/database"
 )
@@ -23,11 +24,11 @@ var (
 
 // Keys of the lists that can hold saved views. They match the list preference keys.
 const (
-	ListClients      = "clients"
-	ListItems        = "items"
-	ListFiles        = "files"
-	ListMembers      = "members"
-	ListTransactions = "transactions"
+	ListClients      = listcolumns.ListClients
+	ListItems        = listcolumns.ListItems
+	ListFiles        = listcolumns.ListFiles
+	ListMembers      = listcolumns.ListMembers
+	ListTransactions = listcolumns.ListTransactions
 )
 
 // Limits keep the view menu usable: per list, per person, and per workspace for shared views.
@@ -360,52 +361,28 @@ func validate(listKey, name string, state State) (string, string, error) {
 }
 
 func (s *Service) authorizeList(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, listKey string) error {
-	if listKey == ListClients {
-		_, err := s.auth.PlanResourceAccess(ctx, actor, workspaceID, "clients:read")
+	if err := listcolumns.AuthorizeRead(ctx, s.auth, actor, workspaceID, listKey); err != nil {
+		if errors.Is(err, listcolumns.ErrUnknownList) {
+			return ErrInvalidInput
+		}
 		return err
 	}
-	if listKey == ListTransactions {
-		_, err := s.auth.PlanResourceAccess(ctx, actor, workspaceID, "transactions:read")
-		return err
-	}
-	if listKey == ListFiles {
-		_, err := s.auth.AuthorizePrincipal(ctx, actor, workspaceID, "files:read")
-		return err
-	}
-	if listKey == ListMembers {
-		_, err := s.auth.AuthorizePrincipal(ctx, actor, workspaceID, identity.MembersRead)
-		return err
-	}
-	_, err := s.auth.AuthorizePrincipal(ctx, actor, workspaceID, identity.ResourcesRead)
-	return err
+	return nil
 }
 
 func (s *Service) authorizeListInTx(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspaceID identity.WorkspaceID, listKey string) error {
-	if listKey == ListClients {
-		_, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, "clients:read")
+	if err := listcolumns.AuthorizeReadInTx(ctx, s.auth, tx, actor, workspaceID, listKey); err != nil {
+		if errors.Is(err, listcolumns.ErrUnknownList) {
+			return ErrInvalidInput
+		}
 		return err
 	}
-	if listKey == ListTransactions {
-		_, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, "transactions:read")
-		return err
-	}
-	if listKey == ListFiles {
-		_, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, "files:read")
-		return err
-	}
-	if listKey == ListMembers {
-		_, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, identity.MembersRead)
-		return err
-	}
-	_, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, identity.ResourcesRead)
-	return err
+	return nil
 }
 
 func validListKey(listKey string) error {
-	switch listKey {
-	case ListClients, ListItems, ListFiles, ListMembers, ListTransactions:
-		return nil
-	default:
+	if !listcolumns.ValidListKey(listKey) {
 		return ErrInvalidInput
 	}
+	return nil
 }

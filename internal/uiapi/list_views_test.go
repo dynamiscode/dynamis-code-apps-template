@@ -346,3 +346,72 @@ func TestListViewsRejectInvalidFilters(t *testing.T) {
 		})
 	}
 }
+
+func TestListViewsColumnsForNewListsReportsResetAndPermissions(t *testing.T) {
+	f := newListViewsFixture(t)
+	columnsPath := func(list string) string {
+		return fmt.Sprintf("/workspaces/%d/lists/%s/views/columns", f.owner.WorkspaceID, list)
+	}
+	for _, list := range []string{"items", "finance.accounts", "finance.reports.payments", "settings.audit", "ai.models", "ai.provider_privacy"} {
+		rec := f.request(http.MethodGet, columnsPath(list), "", f.secret, "")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET %s columns = %d (%s)", list, rec.Code, rec.Body.String())
+		}
+		var body struct {
+			ListKey string          `json:"listKey"`
+			Visible map[string]bool `json:"visible"`
+			Order   []string        `json:"order"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+			t.Fatal(err)
+		}
+		if body.ListKey != list || len(body.Visible) == 0 {
+			t.Fatalf("GET %s columns body = %+v", list, body)
+		}
+	}
+	// Reports allow hiding a selectable column and resetting back to defaults.
+	rec := f.request(http.MethodPost, columnsPath("finance.reports.payments"), `{"visible":{"amount":false},"order":["amount","date"]}`, f.secret, f.csrf)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("POST report columns = %d (%s)", rec.Code, rec.Body.String())
+	}
+	rec = f.request(http.MethodGet, columnsPath("finance.reports.payments"), "", f.secret, "")
+	var report struct {
+		Visible map[string]bool `json:"visible"`
+		Order   []string        `json:"order"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &report); err != nil {
+		t.Fatal(err)
+	}
+	if report.Visible["amount"] || !report.Visible["sourceId"] || len(report.Order) != 2 {
+		t.Fatalf("report preferences = %+v", report)
+	}
+	rec = f.request(http.MethodPost, columnsPath("finance.reports.payments"), `{"reset":true}`, f.secret, f.csrf)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("POST report reset = %d (%s)", rec.Code, rec.Body.String())
+	}
+	rec = f.request(http.MethodGet, columnsPath("finance.reports.payments"), "", f.secret, "")
+	if err := json.Unmarshal(rec.Body.Bytes(), &report); err != nil {
+		t.Fatal(err)
+	}
+	if !report.Visible["amount"] || len(report.Order) != 0 {
+		t.Fatalf("report reset preferences = %+v", report)
+	}
+	// Fixed identifier and stale columns are rejected.
+	for _, payload := range []string{
+		`{"visible":{"displayName":false}}`,
+		`{"visible":{"stale-column":true}}`,
+		`{"visible":{},"order":["stale-column"]}`,
+	} {
+		if rec := f.request(http.MethodPost, columnsPath("clients"), payload, f.secret, f.csrf); rec.Code != http.StatusUnprocessableEntity {
+			t.Fatalf("invalid client columns %s = %d (%s)", payload, rec.Code, rec.Body.String())
+		}
+	}
+	// Unknown list keys are rejected.
+	if rec := f.request(http.MethodGet, columnsPath("account.sessions"), "", f.secret, ""); rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("unknown list GET columns = %d (%s)", rec.Code, rec.Body.String())
+	}
+	// A viewer without the list read permission is denied.
+	if rec := f.request(http.MethodGet, columnsPath("finance.accounts"), "", f.viewer, ""); rec.Code != http.StatusForbidden {
+		t.Fatalf("viewer GET columns = %d (%s)", rec.Code, rec.Body.String())
+	}
+}

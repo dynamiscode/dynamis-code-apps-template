@@ -10,6 +10,8 @@ import { Input } from '../../../../../components/ui/input'
 import { closingSearch, ClosingReturn } from '../../../../../components/finance-closing-return'
 import { comparisonSearch, ComparisonReturn } from '../../../../../components/finance-comparison-return'
 import { FinanceEvidence } from '../../../../../components/FinanceEvidence'
+import { ServerColumnSelector, visibleColumnPrefs, type ListColumnsState } from '../../../../../components/ColumnSelector'
+import { loadWorkspaceListColumns } from '../../../../../server/list-views'
 import { useLocale } from '../../../../../lib/locale'
 import { InternalLink as Link } from '../-internal-link'
 
@@ -18,10 +20,15 @@ export const Route = createFileRoute('/workspaces/$workspaceId/finance/accounts/
   staleTime: 0,
   loader: async ({ params }) => {
     const workspaceId = Number(params.workspaceId)
-    if (!Number.isSafeInteger(workspaceId) || workspaceId < 1) return { status: 'denied' as const }
-    const result = await loadFinanceDetail({ data: { workspaceId, accountId: params.accountId } })
-    if (result.status === 'signed-out') throwSignedOut({ returnTo: `/workspaces/${encodeURIComponent(params.workspaceId)}/finance/accounts/${encodeURIComponent(params.accountId)}` })
-    return result
+    if (!Number.isSafeInteger(workspaceId) || workspaceId < 1) return { status: 'denied' as const, columns: null }
+    const returnTo = `/workspaces/${encodeURIComponent(params.workspaceId)}/finance/accounts/${encodeURIComponent(params.accountId)}`
+    const [result, columnsResult] = await Promise.all([
+      loadFinanceDetail({ data: { workspaceId, accountId: params.accountId } }),
+      loadWorkspaceListColumns({ data: { workspaceId, list: 'finance.account_movements' } }),
+    ])
+    if (result.status === 'signed-out' || columnsResult.status === 'signed-out') throwSignedOut({ returnTo })
+    if (result.status === 'ok' && columnsResult.status !== 'ok') throw new Error('Unable to load column preferences')
+    return { ...result, columns: columnsResult.status === 'ok' ? columnsResult.columns : null }
   },
   component: AccountPage,
 })
@@ -52,8 +59,19 @@ function AccountPage() {
   const [transferResult, setTransferResult] = useState<TransferResult | null>(null)
   const [panelKey, setPanelKey] = useState(0)
   const [refreshing, setRefreshing] = useState(false)
+  const [columns, setColumns] = useState<ListColumnsState | null>(result.columns)
+  useEffect(() => { setColumns(result.columns) }, [result.columns])
+  const workspaceNumber = Number(workspaceId)
   const canCorrect = canCorrectAllowed && !refreshing
   const openMovement = (trigger: MovementTrigger) => { setMovementTrigger(trigger); setTransferTrigger(null); setPanelKey(previous => previous + 1) }
+  const movementColumnOptions = [
+    { key: 'date', label: es ? 'Fecha' : 'Date' },
+    { key: 'source', label: es ? 'Origen' : 'Source' },
+    { key: 'concept', label: es ? 'Concepto' : 'Concept' },
+    { key: 'category', label: es ? 'Categoría' : 'Category' },
+    { key: 'amount', label: es ? 'Importe' : 'Amount' },
+  ]
+  const visibleMovementColumns = visibleColumnPrefs(movementColumnOptions, columns, columns?.fixed ?? ['concept'])
   const openTransfer = (trigger: TransferTrigger) => { setTransferTrigger(trigger); setMovementTrigger(null); setPanelKey(previous => previous + 1) }
   const onMovementSaved = async () => {
     setMovementTrigger(null)
@@ -83,7 +101,60 @@ function AccountPage() {
     <p>{account.archived ? (es ? 'Archivada' : 'Archived') : (es ? 'Activa' : 'Active')}</p>
     <dl><dt>{es ? 'Saldo actual' : 'Current balance'}</dt><dd>{account.balance}</dd><dt>{es ? 'Saldo inicial' : 'Opening balance'}</dt><dd>{account.openingAmount}</dd><dt>{es ? 'Fecha efectiva' : 'Effective date'}</dt><dd>{account.openingOn}</dd><dt>{es ? 'Referencia de respaldo' : 'Support reference'}</dt><dd>{account.openingReference}</dd></dl>
     <FinanceEvidence workspaceId={workspaceId} locale={locale} reference={account.openingReference} />
-    <section id="movements"><h2 className="text-xl font-semibold">{es ? 'Movimientos' : 'Movements'}</h2><div className="overflow-x-auto"><table className="w-full text-left"><thead><tr><th>{es ? 'Fecha' : 'Date'}</th><th>{es ? 'Origen' : 'Source'}</th><th>{es ? 'Concepto' : 'Concept'}</th><th>{es ? 'Categoría' : 'Category'}</th><th>{es ? 'Importe' : 'Amount'}</th><th>{es ? 'Acciones' : 'Actions'}</th></tr></thead><tbody>{movements.map(movement => <tr id={`movement-${movement.id}`} key={movement.id}><td>{movement.date}</td><td>{movement.transferId ? (es ? 'Transferencia' : 'Transfer') : movement.sourceType === 'opening' ? (es ? 'Saldo inicial' : 'Opening balance') : movement.sourceType === 'provider_settlement' && movement.settlementId ? <Link href={`/workspaces/${encodeURIComponent(workspaceId)}/finance/settlements/${encodeURIComponent(movement.settlementId)}${search.positionAsOf ? `?${new URLSearchParams({ positionAsOf: search.positionAsOf })}` : ''}`}>{es ? 'Liquidación bancaria' : 'Bank settlement'}</Link> : movement.sourceType}{movement.originalMovementId && <span> {movements.some(original => original.id === movement.originalMovementId) ? <a href={`#movement-${encodeURIComponent(movement.originalMovementId)}`}>{es ? 'Ver movimiento original' : 'View original movement'}</a> : <span>{es ? 'Movimiento original' : 'Original movement'}: {movement.originalMovementId}</span>}</span>}</td><td>{movement.description}{movement.counterparty && <p>{es ? 'Contraparte' : 'Counterparty'}: {movement.counterparty}</p>}{movement.reference && <p>{es ? 'Referencia (solo texto)' : 'Reference (text only)'}: {movement.reference}</p>}{movement.reason && <p>{es ? 'Motivo' : 'Reason'}: {movement.reason}</p>}</td><td>{movement.category}</td><td>{movement.amount}</td><td>{movement.transactionId && <Link href={`/workspaces/${encodeURIComponent(workspaceId)}/transactions?details=${encodeURIComponent(movement.transactionId)}`}>{es ? 'Ver transacción' : 'View transaction'}</Link>}{movement.transferId && movement.counterpartAccountId && movement.counterpartMovementId && <Link href={`/workspaces/${encodeURIComponent(workspaceId)}/finance/accounts/${encodeURIComponent(movement.counterpartAccountId)}#movement-${encodeURIComponent(movement.counterpartMovementId)}`}>{es ? 'Ver otro movimiento' : 'View other movement'}</Link>}{movement.corrected && <span>{es ? ' Corregido' : ' Corrected'}</span>}{canCorrectTransfer && csrf && movement.transferId && movement.direction === 'out' && !movement.originalMovementId && !movement.corrected && <Button type="button" variant="outline" name="transferAction" value="start-correction" onClick={() => openTransfer({ transferId: movement.transferId, destinationAccountId: movement.counterpartAccountId })}>{es ? 'Corregir transferencia' : 'Correct transfer'}</Button>}{canCorrect && csrf && movement.sourceType === 'direct' && !movement.corrected && <Button type="button" variant="outline" name="movementAction" value="start-correction" onClick={() => openMovement({ movementId: movement.id })}>{es ? 'Corregir' : 'Correct'}</Button>}</td></tr>)}</tbody></table></div></section>
+    <section id="movements">
+      <h2 className="text-xl font-semibold">{es ? 'Movimientos' : 'Movements'}</h2>
+      {columns && <div className="flex flex-wrap items-center gap-2">
+        <ServerColumnSelector
+          workspaceId={workspaceNumber}
+          listKey="finance.account_movements"
+          csrf={csrf}
+          columns={columns}
+          options={movementColumnOptions}
+          fixedKeys={['concept']}
+          locale={es ? 'es' : 'en'}
+          panelId="finance-account-movements-columns"
+          onColumnsChange={setColumns}
+        />
+      </div>}
+      <div className="overflow-x-auto">
+        <table className="w-full text-left">
+          <thead>
+            <tr>
+              {visibleMovementColumns.map((column) => <th key={column.key}>{column.label}</th>)}
+              <th>{es ? 'Acciones' : 'Actions'}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {movements.map((movement) => {
+              const cells = {
+                date: movement.date,
+                source: movement.transferId ? (es ? 'Transferencia' : 'Transfer') : movement.sourceType === 'opening' ? (es ? 'Saldo inicial' : 'Opening balance') : movement.sourceType === 'provider_settlement' && movement.settlementId ? <Link href={`/workspaces/${encodeURIComponent(workspaceId)}/finance/settlements/${encodeURIComponent(movement.settlementId)}${search.positionAsOf ? `?${new URLSearchParams({ positionAsOf: search.positionAsOf })}` : ''}`}>{es ? 'Liquidación bancaria' : 'Bank settlement'}</Link> : movement.sourceType,
+                concept: <>{movement.description}{movement.counterparty && <p>{es ? 'Contraparte' : 'Counterparty'}: {movement.counterparty}</p>}{movement.reference && <p>{es ? 'Referencia (solo texto)' : 'Reference (text only)'}: {movement.reference}</p>}{movement.reason && <p>{es ? 'Motivo' : 'Reason'}: {movement.reason}</p>}</>,
+                category: movement.category,
+                amount: movement.amount,
+              }
+              return (
+                <tr id={`movement-${movement.id}`} key={movement.id}>
+                  {visibleMovementColumns.map((column) => (
+                    <td key={column.key}>
+                      {cells[column.key as keyof typeof cells]}
+                      {column.key === 'source' && movement.originalMovementId ? <span> {movements.some((original) => original.id === movement.originalMovementId) ? <a href={`#movement-${encodeURIComponent(movement.originalMovementId)}`}>{es ? 'Ver movimiento original' : 'View original movement'}</a> : <span>{es ? 'Movimiento original' : 'Original movement'}: {movement.originalMovementId}</span>}</span> : null}
+                    </td>
+                  ))}
+                  <td>
+                    {movement.transactionId && <Link href={`/workspaces/${encodeURIComponent(workspaceId)}/transactions?details=${encodeURIComponent(movement.transactionId)}`}>{es ? 'Ver transacción' : 'View transaction'}</Link>}
+                    {movement.transferId && movement.counterpartAccountId && movement.counterpartMovementId && <Link href={`/workspaces/${encodeURIComponent(workspaceId)}/finance/accounts/${encodeURIComponent(movement.counterpartAccountId)}#movement-${encodeURIComponent(movement.counterpartMovementId)}`}>{es ? 'Ver otro movimiento' : 'View other movement'}</Link>}
+                    {movement.corrected && <span>{es ? ' Corregido' : ' Corrected'}</span>}
+                    {canCorrectTransfer && csrf && movement.transferId && movement.direction === 'out' && !movement.originalMovementId && !movement.corrected && <Button type="button" variant="outline" name="transferAction" value="start-correction" onClick={() => openTransfer({ transferId: movement.transferId, destinationAccountId: movement.counterpartAccountId })}>{es ? 'Corregir transferencia' : 'Correct transfer'}</Button>}
+                    {canCorrect && csrf && movement.sourceType === 'direct' && !movement.corrected && <Button type="button" variant="outline" name="movementAction" value="start-correction" onClick={() => openMovement({ movementId: movement.id })}>{es ? 'Corregir' : 'Correct'}</Button>}
+                  </td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
+    </section>
     {canUpdate && csrf && <AccountUpdateSection workspaceId={Number(workspaceId)} accountId={accountId} csrf={csrf} operationKey={result.operationKey} account={account} locale={locale} onSaved={onAccountSaved} />}
   </div>
 }

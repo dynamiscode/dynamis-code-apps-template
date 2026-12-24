@@ -95,6 +95,10 @@ mock.module('../../../../server/finance-reports', () => ({
   },
 }))
 
+mock.module('../../../../server/list-views', () => ({
+  loadWorkspaceListColumns: async ({ data }) => ({ status: 'ok', columns: { listKey: data.list, visible: {}, order: [] } }),
+}))
+
 const expectedIndex = await import('./expected-expenses/index.tsx')
 const expectedNew = await import('./expected-expenses/new.tsx')
 const payableDetail = await import('./payables/$payableId.tsx')

@@ -35,9 +35,6 @@ const LABELS: Record<Locale, Record<string, string>> = {
     deleteConfirm: 'Delete these saved filters?',
     cancel: 'Cancel',
     close: 'Close',
-    columns: 'Columns',
-    moveUp: 'Move up',
-    moveDown: 'Move down',
   },
   es: {
     title: 'Filtros guardados',
@@ -63,9 +60,6 @@ const LABELS: Record<Locale, Record<string, string>> = {
     deleteConfirm: '¿Eliminar estos filtros guardados?',
     cancel: 'Cancelar',
     close: 'Cerrar',
-    columns: 'Columnas',
-    moveUp: 'Subir',
-    moveDown: 'Bajar',
   },
 }
 
@@ -74,7 +68,6 @@ export type ListViewSwitcherProps = {
   listKey: string
   csrf: string | null
   initialViews: ListViewsContext | null
-  columnLabels: Record<string, string>
   /** Query string this list would save (filters/sort/order, no search or paging). */
   currentQuery: string
   /** Current search text, preserved across apply like the legacy routes. */
@@ -84,7 +77,6 @@ export type ListViewSwitcherProps = {
   locale?: Locale
   /** Navigate to the selected filters with current sorting and search. */
   onApplied: (query: string) => void
-  onColumns?: (columns: Pick<ListViewsContext, 'visible' | 'order'>) => void
 }
 
 function sameQuery(a: string, b: string): boolean {
@@ -101,13 +93,11 @@ export function ListViewSwitcher({
   listKey,
   csrf,
   initialViews,
-  columnLabels,
   currentQuery,
   currentQ,
   canSave = true,
   locale = 'en',
   onApplied,
-  onColumns,
 }: ListViewSwitcherProps) {
   const labels = LABELS[locale]
   const [context, setContext] = useState<ListViewsContext | null>(initialViews)
@@ -118,18 +108,12 @@ export function ListViewSwitcher({
   // Panels are closed by default and render only when opened (SDK-105:
   // was native disclosures): closed controls stay out of the DOM.
   const [viewsOpen, setViewsOpen] = useState(false)
-  const [columnsOpen, setColumnsOpen] = useState(false)
   const [deleteViewId, setDeleteViewId] = useState<number | null>(null)
   const viewsTriggerRef = useRef<HTMLButtonElement>(null)
-  const columnsTriggerRef = useRef<HTMLButtonElement>(null)
 
   useEffect(() => {
     setContext(initialViews)
   }, [initialViews])
-
-  useEffect(() => {
-    if (context) onColumns?.({ visible: context.visible, order: context.order })
-  }, [context, onColumns])
 
   useEffect(() => {
     if (state !== 'ok' || !context || openedDefault.current) return
@@ -143,7 +127,7 @@ export function ListViewSwitcher({
 
   if (!csrf || !context) return null
 
-  async function mutate(action: Parameters<typeof mutateWorkspaceListView>[0]['data']['action'], viewId?: number, extra: { name?: string; shared?: boolean; visible?: Record<string, boolean>; order?: string[] } = {}) {
+  async function mutate(action: Parameters<typeof mutateWorkspaceListView>[0]['data']['action'], viewId?: number, extra: { name?: string; shared?: boolean } = {}) {
     if (!csrf) return
     setBusy(true)
     setError(null)
@@ -183,11 +167,6 @@ export function ListViewSwitcher({
     // Layered dismissal: Escape inside the manage menu or delete dialog
     // closes only that layer (their own handlers); the panel stays open.
     if (deleteViewId != null || (event.target instanceof HTMLElement && event.target.closest('[data-slot="menu-content"], [role="alertdialog"]'))) return
-    if (columnsOpen) {
-      setColumnsOpen(false)
-      columnsTriggerRef.current?.focus()
-      return
-    }
     if (viewsOpen) {
       setViewsOpen(false)
       viewsTriggerRef.current?.focus()
@@ -224,51 +203,6 @@ export function ListViewSwitcher({
         ) : null}
         {context ? (
           <>
-            {context.visible ? (
-              <div className="mt-3 border-b border-border pb-3">
-                <button ref={columnsTriggerRef} type="button" className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-full' })} aria-expanded={columnsOpen} aria-controls="list-view-columns" onClick={() => setColumnsOpen((open) => !open)}>{labels.columns}</button>
-                {columnsOpen ? (() => {
-                  const visible = context.visible ?? {}
-                  const order = [...(context.order ?? []).filter((key) => key in visible)]
-                  for (const key of Object.keys(visible)) if (!order.includes(key)) order.push(key)
-                  return (
-                    <ul id="list-view-columns" className="mt-2 flex flex-col gap-2">
-                      {order.map((key, index) => (
-                        <li key={key} className="flex items-center gap-2">
-                          <label className="flex min-h-11 flex-1 items-center gap-2">
-                            <Checkbox
-                              checked={visible[key]}
-                              disabled={busy}
-                              onChange={(event) => void mutate('columns', undefined, {
-                                visible: { [key]: event.target.checked },
-                                order: context.order ?? [],
-                              })}
-                            />
-                            {columnLabels[key] ?? key}
-                          </label>
-                          {[-1, 1].map((step) => (
-                            <button
-                              key={step}
-                              type="button"
-                              className={buttonVariants({ variant: 'outline', size: 'sm', className: 'min-h-11' })}
-                              disabled={busy || index + step < 0 || index + step >= order.length}
-                              aria-label={`${step < 0 ? labels.moveUp : labels.moveDown}: ${columnLabels[key] ?? key}`}
-                              onClick={() => {
-                                const next = [...order]
-                                ;[next[index], next[index + step]] = [next[index + step], next[index]]
-                                void mutate('columns', undefined, { visible: {}, order: next })
-                              }}
-                            >
-                              {step < 0 ? '↑' : '↓'}
-                            </button>
-                          ))}
-                        </li>
-                      ))}
-                    </ul>
-                  )
-                })() : null}
-              </div>
-            ) : null}
             <ul className="mt-3 flex flex-col gap-2">
               <li>
                 <button

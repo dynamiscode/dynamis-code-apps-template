@@ -15,11 +15,11 @@ import {
 import { loadWorkspaceListViews, resolveDefaultListView } from '../../../server/list-views'
 import type {
   CreateTransactionRequest,
-  ListViewsContext,
   TransactionEntry,
   TransactionMethod,
 } from '../../../server/private-ui-types'
 import { ListViewSwitcher } from '../../../components/ListViewSwitcher'
+import { ServerColumnSelector, visibleColumnPrefs, type ListColumnsState } from '../../../components/ColumnSelector'
 import { FilterPanel } from '../../../components/FilterPanel'
 import { FilterActions, FilterAddCondition, FilterConditionEditor } from '../../../components/FilterCondition'
 import { buttonVariants } from '../../../components/ui/button'
@@ -446,7 +446,7 @@ function WorkspaceTransactionsPage() {
 
   const [draft, setDraft] = useState<CreateDraft | null>(null)
   const [editValues, setEditValues] = useState<Record<string, string>>({})
-  const [columnPrefs, setColumnPrefs] = useState<Pick<ListViewsContext, 'visible' | 'order'> | null>(
+  const [columnPrefs, setColumnPrefs] = useState<ListColumnsState | null>(
     saved?.status === 'ok' ? saved.views : null,
   )
 
@@ -478,9 +478,9 @@ function WorkspaceTransactionsPage() {
   const page = txns.page
   const limit = txns.limit
   const pageCount = limit > 0 ? Math.max(1, Math.ceil(txns.total / limit)) : 1
-  const columns = [
-    { key: 'date', label: labels.date },
+  const columnOptions = [
     { key: 'description', label: labels.description },
+    { key: 'date', label: labels.date },
     { key: 'direction', label: labels.direction },
     { key: 'amount', label: labels.amount },
     { key: 'method', label: labels.method },
@@ -488,13 +488,10 @@ function WorkspaceTransactionsPage() {
     { key: 'client', label: labels.client },
     { key: 'note', label: labels.note },
     { key: 'status', label: labels.statusVoided },
-  ].filter((column) => columnPrefs?.visible?.[column.key] ?? true)
-    .sort((a, b) => {
-      const order = columnPrefs?.order ?? []
-      const ai = order.indexOf(a.key)
-      const bi = order.indexOf(b.key)
-      return (ai < 0 ? order.length : ai) - (bi < 0 ? order.length : bi)
-    })
+  ]
+  // Server-backed column prefs are applied before the table; description
+  // is the fixed identifier and stays pinned first.
+  const columns = visibleColumnPrefs(columnOptions, columnPrefs, ['description'])
   const methods = txns.methods
   const filterMethods = txns.filterMethods.length > 0 ? txns.filterMethods : methods
   const filterDefinitions: FilterDefinition[] = [
@@ -805,6 +802,17 @@ function WorkspaceTransactionsPage() {
               </ul>
             ) : null}
             <div className="flex flex-wrap items-end gap-4">
+              <ServerColumnSelector
+                workspaceId={workspaceId}
+                listKey="transactions"
+                csrf={data.csrf}
+                columns={columnPrefs}
+                options={columnOptions}
+                fixedKeys={['description']}
+                locale={locale}
+                panelId="transactions-columns"
+                onColumnsChange={setColumnPrefs}
+              />
               <form method="get" action={basePath} className="flex flex-wrap items-end gap-4">
                 <div>
                   <label htmlFor="txn-search" className="block font-medium">{labels.search}</label>
@@ -824,7 +832,6 @@ function WorkspaceTransactionsPage() {
                 listKey="transactions"
                 csrf={data.csrf}
                 initialViews={saved?.status === 'ok' ? saved.views : null}
-                columnLabels={{"{{"}} date: labels.date, description: labels.description, direction: labels.direction, amount: labels.amount, method: labels.method, category: labels.category, client: labels.client, note: labels.note, status: labels.statusVoided {{"}}"}}
                 currentQuery={new URLSearchParams(
                   Object.entries({
                     direction: search.direction, payment_method: search.payment_method,
@@ -835,7 +842,6 @@ function WorkspaceTransactionsPage() {
                 ).toString()}
                 currentQ={search.q}
                 locale={locale}
-                onColumns={setColumnPrefs}
                 onApplied={(query) => { window.location.href = `${basePath}?${query || 'all=1'}` }}
               />
             </div>

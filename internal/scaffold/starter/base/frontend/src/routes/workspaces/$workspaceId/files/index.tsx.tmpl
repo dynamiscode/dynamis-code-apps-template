@@ -12,9 +12,9 @@ import { loadFiles, uploadFile } from '../../../../server/files'
 import { acknowledgeFileUpload, cancelFileUpload } from '../../../../server/file-versions'
 import { loadWorkspaceListViews, resolveDefaultListView } from '../../../../server/list-views'
 import { ListViewSwitcher } from '../../../../components/ListViewSwitcher'
+import { ServerColumnSelector, visibleColumnPrefs, type ListColumnsState } from '../../../../components/ColumnSelector'
 import { FilterPanel } from '../../../../components/FilterPanel'
 import { FilterConditionEditor, FilterAddCondition, FilterActions } from '../../../../components/FilterCondition'
-import type { ListViewsContext } from '../../../../server/private-ui-types'
 import { FeatureSettingsLink } from '../../../../settings/FeatureSettingsLink'
 
 type Locale = 'en' | 'es'
@@ -232,7 +232,7 @@ function FilesPage() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
-  const [columnPrefs, setColumnPrefs] = useState<Pick<ListViewsContext, 'visible' | 'order'> | null>(
+  const [columnPrefs, setColumnPrefs] = useState<ListColumnsState | null>(
     saved?.status === 'ok' ? saved.views : null,
   )
 
@@ -365,14 +365,9 @@ function FilesPage() {
     { key: 'size', label: labels.size },
     { key: 'created_at', label: labels.createdAt },
   ]
-  const visibleColumns = columns
-    .filter((column) => columnPrefs?.visible?.[column.key] ?? true)
-    .sort((a, b) => {
-      const order = columnPrefs?.order ?? []
-      const ai = order.indexOf(a.key)
-      const bi = order.indexOf(b.key)
-      return (ai < 0 ? order.length : ai) - (bi < 0 ? order.length : bi)
-    })
+  // Server-backed column prefs are applied before the table; original_name
+  // is the fixed identifier and stays pinned first.
+  const visibleColumns = visibleColumnPrefs(columns, columnPrefs, ['original_name'])
 
   return (
     <div className="flex flex-col gap-6">
@@ -438,6 +433,17 @@ function FilesPage() {
           <h2 id="files-list-heading" className="text-xl font-bold">{labels.recent}</h2>
 
           <div className="flex flex-wrap items-end gap-3">
+            <ServerColumnSelector
+              workspaceId={workspaceId}
+              listKey="files"
+              csrf={data.csrf}
+              columns={columnPrefs}
+              options={columns}
+              fixedKeys={['original_name']}
+              locale={locale}
+              panelId="files-columns"
+              onColumnsChange={setColumnPrefs}
+            />
             <form method="get" action={pagePath} className="flex w-full flex-wrap items-end gap-2 sm:w-auto">
               <div className="min-w-0 flex-1 sm:flex-none">
                 <label htmlFor="file-q" className="block font-medium">{labels.search}</label>
@@ -484,7 +490,6 @@ function FilesPage() {
               listKey="files"
               csrf={data.csrf}
               initialViews={saved?.status === 'ok' ? saved.views : null}
-              columnLabels={Object.fromEntries(columns.map((column) => [column.key, column.label]))}
               currentQuery={(() => {
                 const query = buildParams(search, {})
                 query.delete('q')
@@ -494,7 +499,6 @@ function FilesPage() {
               })()}
               currentQ={search.q}
               locale={locale}
-              onColumns={setColumnPrefs}
               onApplied={(query) => {
                 window.location.href = `${pagePath}?${query || 'all=1'}`
               {{"}}"}}

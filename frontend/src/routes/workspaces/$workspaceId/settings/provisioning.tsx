@@ -31,7 +31,6 @@ const LABELS = withCommonLabels({
     endpointDescription: 'Use this URL as your SCIM 2.0 base URL in your identity provider, then configure the credential below as its bearer token.',
     defaultRole: 'Default role for new users',
     defaultRoleDescription: 'New SCIM users receive this role. Creation fails if the role is unavailable or you can no longer delegate it.',
-    defaultRoleScroll: 'If the name is cut off, scroll sideways or focus the area and use the arrow keys.',
     defaultRoleChoose: 'Choose a role', defaultRoleSave: 'Save default role',
     defaultRoleNone: 'No roles are available to use as the default role.',
     defaultRoleRolesHelp: 'Create an eligible role in Roles, or ask a workspace owner for help.',
@@ -59,7 +58,6 @@ const LABELS = withCommonLabels({
     endpointDescription: 'Usa esta URL como base SCIM 2.0 en tu proveedor de identidad y configura la credencial siguiente como su token bearer.',
     defaultRole: 'Rol predeterminado para nuevos usuarios',
     defaultRoleDescription: 'Los nuevos usuarios SCIM reciben este rol. La creación falla si el rol no está disponible o ya no puedes delegarlo.',
-    defaultRoleScroll: 'Si el nombre está cortado, desplázate horizontalmente o enfoca el área y usa las teclas de flecha.',
     defaultRoleChoose: 'Elige un rol', defaultRoleSave: 'Guardar rol predeterminado',
     defaultRoleNone: 'No hay roles disponibles para usar como rol predeterminado.',
     defaultRoleRolesHelp: 'Crea un rol apto en Roles o pide ayuda a un propietario del espacio de trabajo.',
@@ -283,12 +281,10 @@ function WorkspaceProvisioningContent({ routeWorkspaceId }: { routeWorkspaceId: 
             ><roleForm.AppForm>
               <div>
                 <label htmlFor="scim-default-role" className="mt-1 block font-medium">{labels.defaultRole}</label>
-                <p id="scim-default-role-scroll" className="mt-1 text-sm text-muted-foreground">{labels.defaultRoleScroll}</p>
                 <div
                   className="max-w-full overflow-x-auto"
                   role="group"
                   aria-labelledby="scim-default-role-heading"
-                  aria-describedby="scim-default-role-scroll"
                   tabIndex={0}
                 >
                   <roleForm.AppField name="roleId">

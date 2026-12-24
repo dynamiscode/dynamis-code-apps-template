@@ -6,8 +6,9 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
 import { loadWorkspaceClients } from '../../../../server/clients'
 import { loadWorkspaceListViews, resolveDefaultListView } from '../../../../server/list-views'
-import type { ClientField, ListViewsContext } from '../../../../server/private-ui-types'
+import type { ClientField } from '../../../../server/private-ui-types'
 import { ListViewSwitcher } from '../../../../components/ListViewSwitcher'
+import { ServerColumnSelector, visibleColumnPrefs, type ListColumnsState } from '../../../../components/ColumnSelector'
 import { FilterPanel } from '../../../../components/FilterPanel'
 import { FilterActions, FilterCondition } from '../../../../components/FilterCondition'
 import { formatClientFilterDate } from '../../../../components/client-date'
@@ -308,7 +309,7 @@ function WorkspaceClientsPage() {
     setBuilderField(search.filter_field ?? 'displayName')
     setBuilderOp(search.filter_op ?? 'equals')
   }, [search.filter_field, search.filter_op])
-  const [columns, setColumns] = useState<Pick<ListViewsContext, 'visible' | 'order'> | null>(
+  const [columns, setColumns] = useState<ListColumnsState | null>(
     saved?.status === 'ok' ? saved.views : null,
   )
 
@@ -423,17 +424,14 @@ function WorkspaceClientsPage() {
       },
     })),
   ]
-  const shownColumns = columnDefs
-    .filter((column) => columns?.visible?.[column.key] ?? true)
-    .sort((a, b) => {
-      const order = columns?.order ?? []
-      const ai = order.indexOf(a.key)
-      const bi = order.indexOf(b.key)
-      return (ai < 0 ? order.length : ai) - (bi < 0 ? order.length : bi)
-    })
-  const desktopColumns = shownColumns.some((column) => column.key === 'displayName')
-    ? shownColumns
-    : [columnDefs[0]!, ...shownColumns]
+  // Server-backed column prefs are applied before the table; displayName is a
+  // fixed identifier and stays pinned first.
+  const shownColumns = visibleColumnPrefs(
+    columnDefs.map(({ key, label }) => ({ key, label })),
+    columns,
+    ['displayName'],
+  ).map((option) => columnDefs.find((column) => column.key === option.key)).filter((column): column is (typeof columnDefs)[number] => Boolean(column))
+  const desktopColumns = shownColumns
 
   function onAddFilter(event: FormEvent<HTMLFormElement>, apply = false) {
     event.preventDefault()
@@ -597,6 +595,17 @@ function WorkspaceClientsPage() {
           ) : null}
 
           <div className="flex flex-wrap items-end gap-2">
+          <ServerColumnSelector
+            workspaceId={workspaceId}
+            listKey="clients"
+            csrf={data.csrf}
+            columns={columns}
+            options={columnDefs.map(({ key, label }) => ({ key, label }))}
+            fixedKeys={['displayName']}
+            locale={locale}
+            panelId="clients-columns"
+            onColumnsChange={setColumns}
+          />
           <FilterPanel count={filters.length + (archived !== 'active' ? 1 : 0)} labels={ {{"{"}} filters: labels.filters {{"}"}} } open={filterOpen} onOpenChange={changeFilterOpen}>
           <form method="get" action={pagePath} onSubmit={(event) => {
             const submitter = (event.nativeEvent as SubmitEvent).submitter
@@ -728,7 +737,6 @@ function WorkspaceClientsPage() {
               listKey="clients"
               csrf={data.csrf}
               initialViews={saved?.status === 'ok' ? saved.views : null}
-              columnLabels={Object.fromEntries(columnDefs.map((column) => [column.key, column.label]))}
               currentQuery={(() => {
                 const params = buildParams(search, {})
                 params.delete('q')
@@ -738,7 +746,6 @@ function WorkspaceClientsPage() {
               })()}
               currentQ={search.q}
               locale={locale}
-              onColumns={setColumns}
               onApplied={(query) => {
                 window.location.href = `${pagePath}?${query || 'all=1'}`
               {{"}}"}}

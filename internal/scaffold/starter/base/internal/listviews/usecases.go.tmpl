@@ -9,10 +9,10 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"sort"
 
 {{if .Clients}}	"{{.Module}}/internal/clients"
 {{end}}	"{{.Module}}/internal/identity"
+	"{{.Module}}/internal/listcolumns"
 	"{{.Module}}/internal/listprefs"
 	"{{.Module}}/internal/usecases"
 	"{{.Module}}/internal/workspacetools"
@@ -53,6 +53,7 @@ type listViewColumnsInput struct {
 	ListKey string          `json:"listKey"`
 	Visible map[string]bool `json:"visible"`
 	Order   []string        `json:"order,omitempty"`
+	Reset   bool            `json:"reset,omitempty"`
 }
 
 type listViewDeleteInput struct {
@@ -83,6 +84,7 @@ type listViewsView struct {
 	CanShare      bool            `json:"canShare"`
 	Visible       map[string]bool `json:"visible"`
 	Order         []string        `json:"order"`
+	Fixed         []string        `json:"fixed"`
 }
 
 type savedViewStateView struct {
@@ -140,29 +142,24 @@ func filterListViewQuery(query string) (string, error) {
 	return values.Encode(), nil
 }
 
-func (s *Service) columnDefaults(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, listKey string, fields ClientFieldLister) (map[string]bool, error) {
-	switch listKey {
-{{if .Clients}}	case ListClients:
-		columns := map[string]bool{"displayName": true, "id": false, "email": true, "phone": false, "notes": false, "createdAt": false, "updatedAt": false}
-		if fields != nil {
-			items, err := fields.ListFields(ctx, actor, workspaceID, clients.ListFieldsInput{})
-			if err != nil && !errors.Is(err, identity.ErrForbidden) {
-				return nil, err
-			}
-			for _, field := range items {
-				columns[field.ID.String()] = false
-			}
-		}
-		return columns, nil
-{{end}}{{if .Files}}	case ListFiles:
-		return map[string]bool{"original_name": true, "id": false, "detected_mime": true, "size": false, "created_at": false}, nil
-{{end}}	case ListMembers:
-		return map[string]bool{"id": false, "email": true, "role": true, "created_at": false}, nil
-{{if .Transactions}}	case ListTransactions:
-		return map[string]bool{"description": true, "date": true, "direction": true, "amount": true, "method": true, "category": true, "client": true, "note": true, "status": true}, nil
-{{end}}	default:
+// ColumnDefaults resolves the central registry defaults for one list, adding
+// dynamic client custom-field columns when the caller can list them.
+func (s *Service) ColumnDefaults(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, listKey string, fields ClientFieldLister) (map[string]bool, error) {
+	spec, ok := listcolumns.Resolve(listKey)
+	if !ok {
 		return nil, ErrInvalidInput
 	}
+	var dynamic []string
+{{if .Clients}}	if spec.Dynamic == listcolumns.DynamicClientFields && fields != nil {
+		items, err := fields.ListFields(ctx, actor, workspaceID, clients.ListFieldsInput{})
+		if err != nil && !errors.Is(err, identity.ErrForbidden) {
+			return nil, err
+		}
+		for _, field := range items {
+			dynamic = append(dynamic, field.ID.String())
+		}
+	}
+{{end}}	return spec.Defaults(dynamic...), nil
 }
 
 func (s *Service) listViewContext(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, listKey string, preferences *listprefs.Service, fields ClientFieldLister) (listViewsView, error) {
@@ -170,7 +167,7 @@ func (s *Service) listViewContext(ctx context.Context, actor identity.Principal,
 	if err != nil {
 		return listViewsView{}, listViewUseCaseError(err)
 	}
-	defaults, err := s.columnDefaults(ctx, actor, workspaceID, listKey, fields)
+	defaults, err := s.ColumnDefaults(ctx, actor, workspaceID, listKey, fields)
 	if err != nil {
 		return listViewsView{}, listViewUseCaseError(err)
 	}
@@ -198,9 +195,14 @@ func (s *Service) listViewContext(ctx context.Context, actor identity.Principal,
 			Query:     query,
 		})
 	}
+	fixed := listcolumns.FixedKeys(listKey)
+	if fixed == nil {
+		fixed = []string{}
+	}
 	return listViewsView{
 		WorkspaceID: int64(workspaceID), ListKey: listKey, Views: items,
 		DefaultViewID: defaultID, CanShare: createErr == nil, Visible: visible, Order: order,
+		Fixed: fixed,
 	}, nil
 }
 
@@ -430,25 +432,35 @@ func (s *Service) UseCases(preferences *listprefs.Service, fields ClientFieldLis
 			usecases.RiskWrite, identity.WorkspaceUpdate,
 		),
 		func(ctx context.Context, ex usecases.Execution, input listViewColumnsInput) (usecases.Reply[listViewsView], error) {
-			defaults, err := s.columnDefaults(ctx, ex.Actor, ex.WorkspaceID, input.ListKey, fields)
-			if err != nil {
-				return usecases.Reply[listViewsView]{}, listViewUseCaseError(err)
-			}
-			for key := range input.Visible {
-				if _, ok := defaults[key]; !ok {
-					return usecases.Reply[listViewsView]{}, fmt.Errorf("%w: column %q is not part of list %s", usecases.ErrInvalidInput, key, input.ListKey)
+			if input.Reset {
+				if err := preferences.Reset(ctx, ex.Actor, ex.WorkspaceID, input.ListKey); err != nil {
+					return usecases.Reply[listViewsView]{}, listViewUseCaseError(err)
 				}
-			}
-			if err := preferences.ApplyView(ctx, ex.Actor, ex.WorkspaceID, input.ListKey, input.Visible, input.Order, defaults); err != nil {
-				return usecases.Reply[listViewsView]{}, listViewUseCaseError(err)
+			} else {
+				defaults, err := s.ColumnDefaults(ctx, ex.Actor, ex.WorkspaceID, input.ListKey, fields)
+				if err != nil {
+					return usecases.Reply[listViewsView]{}, listViewUseCaseError(err)
+				}
+				for key := range input.Visible {
+					if _, ok := defaults[key]; !ok {
+						return usecases.Reply[listViewsView]{}, fmt.Errorf("%w: column %q is not part of list %s", usecases.ErrInvalidInput, key, input.ListKey)
+					}
+				}
+				if err := preferences.ApplyView(ctx, ex.Actor, ex.WorkspaceID, input.ListKey, input.Visible, input.Order, defaults); err != nil {
+					return usecases.Reply[listViewsView]{}, listViewUseCaseError(err)
+				}
 			}
 			view, err := s.listViewContext(ctx, ex.Actor, ex.WorkspaceID, input.ListKey, preferences, fields)
 			if err != nil {
 				return usecases.Reply[listViewsView]{}, err
 			}
+			summary := "Saved column preferences for " + input.ListKey + "."
+			if input.Reset {
+				summary = "Reset column preferences for " + input.ListKey + "."
+			}
 			return usecases.Reply[listViewsView]{
 				Data:      view,
-				Summary:   "Saved column preferences for " + input.ListKey + ".",
+				Summary:   summary,
 				Reference: &usecases.Reference{Type: "list_preferences", ID: input.ListKey, WorkspaceID: int64(ex.WorkspaceID)},
 			}, nil
 		},
@@ -459,19 +471,24 @@ func (s *Service) UseCases(preferences *listprefs.Service, fields ClientFieldLis
 		}),
 		usecases.WithPropose(func(_ context.Context, ex usecases.Execution, value any) (any, error) {
 			input := value.(listViewColumnsInput)
-			keys := make([]string, 0, len(input.Visible))
-			for key := range input.Visible {
-				keys = append(keys, key)
+			action := "set"
+			summary := "Set column preferences for " + input.ListKey
+			consequences := "Replaces the caller's column visibility overrides and column order for the selected list only."
+			precondition := "Column keys and order are validated against the list's known columns when the action executes."
+			if input.Reset {
+				action = "reset"
+				summary = "Reset column preferences for " + input.ListKey
+				consequences = "Restores the default column visibility and clears the column order for the selected list only."
+				precondition = "The list key is validated when the action executes and its default columns are restored."
 			}
-			sort.Strings(keys)
-			sum := sha256.Sum256([]byte("set-list-columns-v1:" + input.ListKey))
+			sum := sha256.Sum256([]byte("set-list-columns-v1:" + input.ListKey + ":" + action))
 			return workspacetools.Proposal{
 				TargetType: "list_preferences", TargetKey: int64(ex.WorkspaceID),
-				TargetSummary:       "Set column preferences for " + input.ListKey,
-				Consequences:        "Replaces the caller's column visibility overrides and column order for the selected list only.",
+				TargetSummary:       summary,
+				Consequences:        consequences,
 				PreconditionHash:    hex.EncodeToString(sum[:]),
-				PreconditionSummary: "Column keys and order are validated against the list's known columns when the action executes.",
-				Arguments:           listViewArguments(map[string]any{"listKey": input.ListKey, "visible": input.Visible, "order": input.Order}),
+				PreconditionSummary: precondition,
+				Arguments:           listViewArguments(map[string]any{"listKey": input.ListKey, "visible": input.Visible, "order": input.Order, "reset": input.Reset}),
 			}, nil
 		}),
 	)

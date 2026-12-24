@@ -1,12 +1,15 @@
+import { useEffect, useState } from 'react'
 import { createFileRoute, defer, getRouteApi } from '@tanstack/react-router'
 import { z } from 'zod'
 import { loadClosing } from '../../../../server/finance-closing'
 import { loadFinanceReport } from '../../../../server/finance-reports'
+import { loadWorkspaceListColumns } from '../../../../server/list-views'
 import { throwSignedOut } from '../../../../lib/auth-redirects'
 import { normalizeDeferredRedirect } from '../../../../lib/deferred-redirect'
 import { useLocale } from '../../../../lib/locale'
 import { buttonVariants } from '../../../../components/ui/button'
 import { DeferredSection } from '../../../../components/DeferredSection'
+import { ServerColumnSelector, visibleColumnPrefs, type ListColumnsState } from '../../../../components/ColumnSelector'
 import { FIELD_CLASS } from '../../../../lib/app-form'
 import { formLabelClass } from '../../../../lib/table-classes'
 import { InternalLink as Link } from './-internal-link'
@@ -35,6 +38,16 @@ const REPORT_KEYS: Record<string, ReportKey> = {
 const PAGE_SIZE = 50
 const rootApi = getRouteApi('__root__')
 type ReportAccount = { id: string; name: string; currency: string; archived: boolean }
+type ColumnPrefsByList = Record<string, ListColumnsState | null>
+const REPORT_FIXED: Record<ReportKey, string[]> = {
+  payments: ['sourceId'],
+  expenses: ['sourceId'],
+  'upcoming-obligations': ['sourceId'],
+  'supplier-bills': ['sourceId'],
+  'ledger-movements': ['movementId'],
+  'cash-closing': ['accountId'],
+  'current-inventory': ['entryId'],
+}
 
 function loadReportAccounts(workspaceId: number, returnTo: string): Promise<ReportAccount[]> {
   return loadClosing({ data: { workspaceId, accountId: '', period: 'day', start: '', end: '' } }).then(closing => {
@@ -78,15 +91,24 @@ export const Route = createFileRoute('/workspaces/$workspaceId/finance/reports')
   loader: async ({ params, deps, context }) => {
     const workspaceId = Number(params.workspaceId)
     const fallbackLocale = context?.locale === 'es' ? 'es' : 'en'
-    if (!Number.isSafeInteger(workspaceId) || workspaceId < 1) return { status: 'denied' as const, accounts: defer(normalizeDeferredRedirect(Promise.resolve([] as ReportAccount[]))), locale: fallbackLocale }
+    if (!Number.isSafeInteger(workspaceId) || workspaceId < 1) return { status: 'denied' as const, accounts: defer(normalizeDeferredRedirect(Promise.resolve([] as ReportAccount[]))), locale: fallbackLocale, columns: {} as ColumnPrefsByList }
     const returnTo = `/workspaces/${encodeURIComponent(params.workspaceId)}/finance/reports?${new URLSearchParams({ report: deps.report, ...(deps.returnQuery ? Object.fromEntries(new URLSearchParams(deps.returnQuery)) : {}) })}`
-    const result = await loadFinanceReport({ data: { workspaceId, report: deps.report, query: deps.query } })
-    if (result.status === 'signed-out') throwSignedOut({ returnTo })
+    const listKey = `finance.reports.${deps.report}`
+    const [result, columnsResult] = await Promise.all([
+      loadFinanceReport({ data: { workspaceId, report: deps.report, query: deps.query } }),
+      loadWorkspaceListColumns({ data: { workspaceId, list: listKey } }),
+    ])
+    if (result.status === 'signed-out' || columnsResult.status === 'signed-out') throwSignedOut({ returnTo })
     const accounts = ['payments', 'ledger-movements', 'cash-closing'].includes(deps.report)
       ? defer(normalizeDeferredRedirect(loadReportAccounts(workspaceId, returnTo)))
       : defer(normalizeDeferredRedirect(Promise.resolve([] as ReportAccount[])))
     const locale = result.status === 'ok' ? result.data.locale : fallbackLocale
-    return { ...result, accounts, locale }
+    let columns: ColumnPrefsByList = {}
+    if (result.status === 'ok') {
+      if (columnsResult.status !== 'ok') throw new Error('Unable to load column preferences')
+      columns = { [listKey]: { visible: columnsResult.columns.visible ?? {}, order: columnsResult.columns.order ?? [], fixed: columnsResult.columns.fixed } }
+    }
+    return { ...result, accounts, locale, columns }
   },
   component: ReportsPage,
 })
@@ -99,7 +121,11 @@ function ReportsPage() {
   const t = (en: string, es: string) => locale === 'es' ? es : en
   const report = reportKey(search)
   const base = `/workspaces/${encodeURIComponent(workspaceId)}/finance/reports`
-  const workspace = rootApi.useLoaderData()?.shell?.currentWorkspace
+  const rootData = rootApi.useLoaderData()
+  const workspace = rootData?.shell?.currentWorkspace
+  const csrf = rootData?.csrf ?? null
+  const [columnPrefs, setColumnPrefs] = useState<ColumnPrefsByList>(result.columns)
+  useEffect(() => { setColumnPrefs(result.columns) }, [result.columns])
   const permissions = new Set(workspace?.permissions ?? [])
   const canAll = (...required: string[]) => required.every((permission) => permissions.has(permission))
   const reportAllowed = (kind: ReportKey) => {
@@ -154,6 +180,11 @@ function ReportsPage() {
   const start = (page - 1) * PAGE_SIZE
   const pageRows = data ? data.rows.slice(start, start + PAGE_SIZE) : []
   const pageCount = data ? Math.max(1, Math.ceil(data.totalRows / PAGE_SIZE)) : 1
+  const listKey = `finance.reports.${report}`
+  const reportPrefs = columnPrefs[listKey] ?? result.columns[listKey] ?? null
+  const reportColumnOptions = data ? data.columns.map((column) => ({ key: column.key, label: column.key })) : []
+  const visibleReportColumns = visibleColumnPrefs(reportColumnOptions, reportPrefs, reportPrefs?.fixed ?? REPORT_FIXED[report])
+  const columnIndexByKey = new Map(data ? data.columns.map((column, index) => [column.key, index] as const) : [])
   const pageHref = (next: number) => {
     const params = new URLSearchParams(reportQuery(search, report, false))
     params.set('report', report)
@@ -237,14 +268,21 @@ function ReportsPage() {
         <p id="report-scope">{data.scope}. {t('This CSV export includes all authorized rows matching these filters and ordering, including rows on other pages.', 'Esta exportación CSV incluye todas las filas autorizadas que coinciden con estos filtros y este orden, incluidas las filas de otras páginas.')} {t('Authorized rows', 'Filas autorizadas')}: {data.totalRows}. {t('Access role', 'Rol de acceso')}: {data.role}.</p>
         <a download href={downloadHref} aria-describedby="report-scope" className="underline underline-offset-4 font-medium">{t('Download CSV', 'Descargar CSV')}</a>
       </section>
+      {reportPrefs && <div className="flex flex-wrap items-center gap-2">
+        <ServerColumnSelector workspaceId={Number(workspaceId)} listKey={listKey} csrf={csrf} columns={reportPrefs} options={reportColumnOptions} fixedKeys={reportPrefs.fixed ?? REPORT_FIXED[report]} locale={locale} panelId={`finance-report-${report}-columns`} onColumnsChange={(next) => setColumnPrefs((current) => ({ ...current, [listKey]: next }))} />
+      </div>}
       {data.totalRows === 0 ? <p role="status">{t('No authorized rows match the selected report and filters.', 'Ninguna fila autorizada coincide con el informe y los filtros seleccionados.')}</p> : <section aria-label={t('Report rows', 'Filas del informe')} className="space-y-3">
         <div className="overflow-x-auto">
           <table className="w-full text-left">
             <caption className="text-left font-medium">{data.title} · {t('Page', 'Página')} {page} {t('of', 'de')} {pageCount}</caption>
-            <thead><tr>{data.columns.map(column => <th scope="col" key={column.key}>{column.key}</th>)}</tr></thead>
-            <tbody>{pageRows.map((row, rowIndex) => <tr key={`${start + rowIndex}-${row[0]}`}>{row.map((value, columnIndex) => {
-              const href = sourceLink(row, columnIndex)
-              return <td key={columnIndex}>{href ? <Link className="underline underline-offset-2" href={href}>{value}</Link> : value}</td>
+            <thead><tr>{visibleReportColumns.map(column =>
+              <th scope="col" key={column.key}>{column.label}</th>
+            )}</tr></thead>
+            <tbody>{pageRows.map((row, rowIndex) => <tr key={`${start + rowIndex}-${row[0]}`}>{visibleReportColumns.map(column => {
+              const columnIndex = columnIndexByKey.get(column.key) ?? -1
+              const value = columnIndex >= 0 ? row[columnIndex] ?? '' : ''
+              const href = columnIndex >= 0 ? sourceLink(row, columnIndex) : null
+              return <td key={column.key}>{href ? <Link className="underline underline-offset-2" href={href}>{value}</Link> : value}</td>
             })}</tr>)}</tbody>
           </table>
         </div>

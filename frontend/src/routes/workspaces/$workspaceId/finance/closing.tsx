@@ -1,10 +1,15 @@
-import { createFileRoute } from '@tanstack/react-router'
+import { useEffect, useState } from 'react'
+import { createFileRoute, getRouteApi } from '@tanstack/react-router'
 import { z } from 'zod'
 import { loadClosing } from '../../../../server/finance-closing'
 import { throwSignedOut } from '../../../../lib/auth-redirects'
 import { useLocale } from '../../../../lib/locale'
 import { buttonVariants } from '../../../../components/ui/button'
+import { ServerColumnSelector, visibleColumnPrefs, type ListColumnsState } from '../../../../components/ColumnSelector'
+import { loadWorkspaceListColumns } from '../../../../server/list-views'
 import { InternalLink as Link } from './-internal-link'
+
+const rootApi = getRouteApi('__root__')
 
 const searchSchema = z.object({ accountId: z.string().optional().catch(undefined), period: z.string().optional().catch(undefined), start: z.string().optional().catch(undefined), end: z.string().optional().catch(undefined) })
 export const Route = createFileRoute('/workspaces/$workspaceId/finance/closing')({
@@ -13,10 +18,15 @@ export const Route = createFileRoute('/workspaces/$workspaceId/finance/closing')
   staleTime: 0,
   loader: async ({ params, deps }) => {
     const workspaceId = Number(params.workspaceId)
-    if (!Number.isSafeInteger(workspaceId) || workspaceId < 1) return { accounts: { status: 'denied' as const }, report: null }
-    const result = await loadClosing({ data: { workspaceId, ...deps } })
-    if (result.accounts.status === 'signed-out' || result.report?.status === 'signed-out') throwSignedOut({ returnTo: `/workspaces/${encodeURIComponent(params.workspaceId)}/finance/closing?${new URLSearchParams(deps)}` })
-    return result
+    if (!Number.isSafeInteger(workspaceId) || workspaceId < 1) return { accounts: { status: 'denied' as const }, report: null, columns: null }
+    const returnTo = `/workspaces/${encodeURIComponent(params.workspaceId)}/finance/closing?${new URLSearchParams(deps)}`
+    const [result, columnsResult] = await Promise.all([
+      loadClosing({ data: { workspaceId, ...deps } }),
+      loadWorkspaceListColumns({ data: { workspaceId, list: 'finance.closing' } }),
+    ])
+    if (result.accounts.status === 'signed-out' || result.report?.status === 'signed-out' || columnsResult.status === 'signed-out') throwSignedOut({ returnTo })
+    if (result.report?.status === 'ok' && columnsResult.status !== 'ok') throw new Error('Unable to load column preferences')
+    return { ...result, columns: columnsResult.status === 'ok' ? columnsResult.columns : null }
   },
   component: ClosingPage,
 })
@@ -29,10 +39,14 @@ function exactAmount(amount: string, decimals: number, locale: string) {
 }
 
 function ClosingPage() {
-  const { accounts, report } = Route.useLoaderData()
+  const { accounts, report, columns: initialColumns } = Route.useLoaderData()
   const search = Route.useSearch()
   const { workspaceId } = Route.useParams()
   const locale = useLocale()
+  const workspaceNumber = Number(workspaceId)
+  const csrf = rootApi.useLoaderData().csrf
+  const [columns, setColumns] = useState<ListColumnsState | null>(initialColumns)
+  useEffect(() => { setColumns(initialColumns) }, [initialColumns])
   const t = (en: string, es: string) => locale === 'es' ? es : en
   const base = `/workspaces/${encodeURIComponent(workspaceId)}/finance`
   const data = report?.status === 'ok' ? report.data : null
@@ -49,6 +63,12 @@ function ClosingPage() {
     { key: 'transfers', label: t('Transfers', 'Transferencias'), row: data.transfers },
     { key: 'closing', label: t('Closing balance', 'Saldo de cierre'), row: data.closing },
   ] : []
+  const columnOptions = [
+    { key: 'label', label: t('Cash movement', 'Movimiento de caja') },
+    { key: 'amount', label: t('Amount', 'Importe') },
+    { key: 'sources', label: t('Sources', 'Orígenes') },
+  ]
+  const visibleColumns = visibleColumnPrefs(columnOptions, columns, columns?.fixed ?? ['label'])
   return <div className="space-y-6">
     <h1 className="text-2xl font-bold">{t('Cash closing', 'Cierre de caja')}</h1>
     <p>{t('Choose an account and an inclusive period. Dates use the workspace time zone.', 'Elige una cuenta y un período inclusivo. Las fechas usan la zona horaria del espacio.')}</p>
@@ -71,7 +91,20 @@ function ClosingPage() {
       <p>{t('This historical view uses effective dates. Later entries or corrections can restate it; refresh after changes. It does not verify bank settlement.', 'Esta vista histórica usa fechas efectivas. Los registros o correcciones posteriores pueden modificarla; actualiza tras cambios. No verifica la liquidación bancaria.')}</p>
       <p><Link href={`${base}/comparison?${new URLSearchParams({ period, start: data.start, end: data.end, currency: data.account.currency, closingAccount: accountId, closingPeriod: period, closingStart: start, closingEnd: data.end })}`}>{t('Compare recognized results and cash flow', 'Comparar resultados reconocidos y flujo de efectivo')}</Link></p>
       <p>{t('Transfers affect each account in opposite directions and are not receipts or payments in combined cash flow.', 'Las transferencias afectan las cuentas en sentidos opuestos y no son ingresos ni pagos en el flujo de caja combinado.')}</p>
-      <div className="overflow-x-auto"><table className="w-full text-left"><thead><tr><th scope="col">{t('Cash movement', 'Movimiento de caja')}</th><th scope="col">{t('Amount', 'Importe')}</th><th scope="col">{t('Sources', 'Orígenes')}</th></tr></thead><tbody>{rows.map(({ key, label, row }) => <tr key={key}><th scope="row">{label}</th><td>{exactAmount(row.amountMinor, data.decimals, locale)} {data.account.currency}</td><td><a href={`#${key}-sources`}>{t('View sources', 'Ver orígenes')}</a></td></tr>)}</tbody></table></div>
+      {columns && <div className="flex flex-wrap items-center gap-2">
+        <ServerColumnSelector
+          workspaceId={workspaceNumber}
+          listKey="finance.closing"
+          csrf={csrf}
+          columns={columns}
+          options={columnOptions}
+          fixedKeys={['label']}
+          locale={locale}
+          panelId="finance-closing-columns"
+          onColumnsChange={setColumns}
+        />
+      </div>}
+      <div className="overflow-x-auto"><table className="w-full text-left"><thead><tr>{visibleColumns.map((column) => <th scope="col" key={column.key}>{column.label}</th>)}</tr></thead><tbody>{rows.map(({ key, label, row }) => <tr key={key}>{visibleColumns.map((column) => column.key === 'label' ? <th scope="row" key={column.key}>{label}</th> : column.key === 'amount' ? <td key={column.key}>{exactAmount(row.amountMinor, data.decimals, locale)} {data.account.currency}</td> : <td key={column.key}><a href={`#${key}-sources`}>{t('View sources', 'Ver orígenes')}</a></td>)}</tr>)}</tbody></table></div>
       {rows.map(({ key, label, row }) => <section id={`${key}-sources`} key={key} className="space-y-3"><h2 className="text-xl font-semibold">{label}</h2>{key === 'opening' && <p>{t('Account opening', 'Apertura de cuenta')}: <Link href={accountLink}>{data.account.openingOn} · {data.account.openingReference}</Link></p>}{row.sources.length === 0 ? <p>{t('No movements in this group.', 'No hay movimientos en este grupo.')}</p> : <ul>{row.sources.map(source => <li key={source.id}><Link href={`${accountLink}#movement-${encodeURIComponent(source.id)}`}>{source.description || source.sourceType}</Link> · {source.effectiveOn} · {exactAmount(source.amountMinor, data.decimals, locale)} {data.account.currency} · {source.corrected ? t('Corrected', 'Corregido') : t('Recorded', 'Registrado')} · {t('Recorded', 'Registrado')}: {source.createdAt}</li>)}</ul>}</section>)}
       <section className="space-y-4"><h2 className="text-xl font-semibold">{t('Workspace-wide obligations at cutoff', 'Obligaciones de todo el espacio al cierre')}</h2><p>{t('These are separate from account cash movements and describe the historical cutoff, not necessarily current settlement.', 'Son independientes de los movimientos de caja de la cuenta y describen el cierre histórico, no necesariamente la liquidación actual.')}</p>
         {data.obligations.status === 'unresolved' ? <p>{t('Historical obligations require reconciliation or resolution of missing correction dates by an authorized user.', 'Las obligaciones históricas requieren conciliación o que una persona autorizada resuelva las fechas de corrección faltantes.')}</p> : data.obligations.status !== 'available' ? <p>{t('Obligations are unavailable because complete access cannot be confirmed.', 'Las obligaciones no están disponibles porque no se puede confirmar el acceso completo.')}</p> : data.obligations.currencies.length === 0 ? <p>{t('No pending records at cutoff.', 'No hay registros pendientes al cierre.')}</p> : data.obligations.currencies.map(group => <section key={group.currency} className="space-y-3"><h3 className="font-semibold">{group.currency}</h3>{([{ key: 'receivables', title: t('Pending receivables', 'Cuentas por cobrar pendientes'), row: group.receivables }, { key: 'payables', title: t('Pending supplier bills', 'Facturas de proveedores pendientes'), row: group.payables }] as const).map(({ key, title, row }) => <section key={key}><h4 className="font-semibold">{title}</h4><p>{exactAmount(row.amountMinor, group.decimals, locale)} {group.currency}</p>{row.sources.length === 0 ? <p>{t('No pending records at cutoff.', 'No hay registros pendientes al cierre.')}</p> : <ul>{row.sources.map(source => <li key={source.id}><Link href={`${base}/${key}/${encodeURIComponent(source.id)}?${context}`}>{source.name}{source.documentNumber ? ` · ${source.documentNumber}` : ''}</Link> · {source.date} · {exactAmount(source.amountMinor, group.decimals, locale)} {group.currency}</li>)}</ul>}</section>)}</section>)}

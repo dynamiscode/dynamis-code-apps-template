@@ -4,6 +4,7 @@ import { useHydrated } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
 import { mutateWorkspaceListView, savedFilterQuery, type ListViewAction, type MutateListViewInput } from '../server/list-views'
 import type { ListViewsContext } from '../server/private-ui-types'
+
 import { Button, buttonVariants } from './ui/button'
 import { Input } from './ui/input'
 import { Badge } from './ui/badge'
@@ -38,9 +39,6 @@ const LABELS = createLabels({
     deleteConfirm: 'Delete these saved filters?',
     cancel: 'Cancel',
     close: 'Close',
-    columns: 'Columns',
-    moveUp: 'Move up',
-    moveDown: 'Move down',
   }, {
     title: 'Filtros guardados',
     intro: 'Aplica filtros guardados o guarda los filtros actuales.',
@@ -65,9 +63,6 @@ const LABELS = createLabels({
     deleteConfirm: '¿Eliminar estos filtros guardados?',
     cancel: 'Cancelar',
     close: 'Cerrar',
-    columns: 'Columnas',
-    moveUp: 'Subir',
-    moveDown: 'Bajar',
   })
 
 type ListViewSwitcherProps = {
@@ -75,7 +70,6 @@ type ListViewSwitcherProps = {
   listKey: string
   csrf: string | null
   initialViews: ListViewsContext | null
-  columnLabels: Record<string, string>
   /** Query string this list would save (filters/sort/order, no search or paging). */
   currentQuery: string
   /** Current search text, preserved across apply like the legacy routes. */
@@ -85,7 +79,6 @@ type ListViewSwitcherProps = {
   locale?: Locale
   /** Navigate to the selected filters with current sorting and search. */
   onApplied: (query: string) => void
-  onColumns?: (columns: Pick<ListViewsContext, 'visible' | 'order'>) => void
 }
 
 function sameQuery(a: string, b: string): boolean {
@@ -95,16 +88,6 @@ function sameQuery(a: string, b: string): boolean {
     return params.toString()
   }
   return norm(a) === norm(b)
-}
-
-function normalizeOrder(visible: Record<string, boolean>, all: readonly string[] | null | undefined): string[] {
-  const order = [...(all ?? []).filter((key) => key in visible)]
-  for (const key of Object.keys(visible)) if (!order.includes(key)) order.push(key)
-  return order
-}
-
-function columnLabel(key: string, labels: Record<string, string>): string {
-  return labels[key] ?? key
 }
 
 type Labels = (typeof LABELS)[Locale]
@@ -117,40 +100,6 @@ function defaultToggle(isDefault: boolean, labels: Labels): { action: ListViewAc
   return isDefault
     ? { action: 'clear-default', label: labels.clearDefault }
     : { action: 'default', label: labels.makeDefault }
-}
-
-const COLUMN_MOVES = [
-  { step: -1, direction: 'up', glyph: '↑', labelKey: 'moveUp' },
-  { step: 1, direction: 'down', glyph: '↓', labelKey: 'moveDown' },
-] as const
-
-function ColumnMoveButton({
-  move,
-  labels,
-  columnLabelText,
-  disabled,
-  onClick,
-}: {
-  move: (typeof COLUMN_MOVES)[number]
-  labels: Labels
-  columnLabelText: string
-  disabled: boolean
-  onClick?: () => void
-}) {
-  const ariaLabel = `${labels[move.labelKey]}: ${columnLabelText}`
-  return (
-    <Button
-      type="button"
-      variant="outline"
-      size="sm"
-      className="min-h-11"
-      disabled={disabled}
-      aria-label={ariaLabel}
-      onClick={onClick}
-    >
-      {move.glyph}
-    </Button>
-  )
 }
 
 function NameField({
@@ -187,13 +136,11 @@ export function ListViewSwitcher({
   listKey,
   csrf,
   initialViews,
-  columnLabels,
   currentQuery,
   currentQ,
   canSave = true,
   locale = 'en',
   onApplied,
-  onColumns,
 }: ListViewSwitcherProps) {
   const labels = LABELS[locale]
   const hydrated = useHydrated()
@@ -214,18 +161,12 @@ export function ListViewSwitcher({
   // closed controls stay out of the DOM, so they are neither visible nor
   // focusable.
   const [viewsOpen, setViewsOpen] = useState(false)
-  const [columnsOpen, setColumnsOpen] = useState(false)
   const [deleteViewId, setDeleteViewId] = useState<number | null>(null)
   const viewsTriggerRef = useRef<HTMLButtonElement>(null)
-  const columnsTriggerRef = useRef<HTMLButtonElement>(null)
 
   useEffect(() => {
     setContext(initialViews)
   }, [initialViews])
-
-  useEffect(() => {
-    if (context) onColumns?.({ visible: context.visible, order: context.order })
-  }, [context, onColumns])
 
   useEffect(() => {
     if (state !== 'ok' || !context || openedDefault.current) return
@@ -239,7 +180,7 @@ export function ListViewSwitcher({
 
   if (!csrf || !context) return null
 
-  async function mutate(action: Parameters<typeof mutateWorkspaceListView>[0]['data']['action'], viewId?: number, extra: { name?: string; shared?: boolean; visible?: Record<string, boolean>; order?: string[] } = {}) {
+  async function mutate(action: Parameters<typeof mutateWorkspaceListView>[0]['data']['action'], viewId?: number, extra: { name?: string; shared?: boolean } = {}) {
     if (!csrf) return
     mutation.reset()
     setResultError(null)
@@ -277,11 +218,6 @@ export function ListViewSwitcher({
     // Layered dismissal: Escape inside the manage menu or delete dialog
     // closes only that layer (their own handlers); the panel stays open.
     if (deleteViewId != null || (event.target instanceof HTMLElement && event.target.closest('[data-slot="menu-content"], [role="alertdialog"]'))) return
-    if (columnsOpen) {
-      setColumnsOpen(false)
-      columnsTriggerRef.current?.focus()
-      return
-    }
     if (viewsOpen) {
       setViewsOpen(false)
       viewsTriggerRef.current?.focus()
@@ -319,48 +255,6 @@ export function ListViewSwitcher({
         ) : null}
         {context ? (
           <>
-            {context.visible ? (
-              <div className="mt-3 border-b pb-3">
-                <button ref={columnsTriggerRef} type="button" className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-full' })} aria-expanded={columnsOpen} aria-controls="list-view-columns" onClick={() => setColumnsOpen((open) => !open)}>{labels.columns}</button>
-                {columnsOpen ? (() => {
-                  const visible = context.visible ?? {}
-                  const order = normalizeOrder(visible, context.order)
-                  return (
-                    <ul id="list-view-columns" className="mt-2 flex flex-col gap-2">
-                      {order.map((key, index) => (
-                        <li key={key} className="flex items-center gap-2">
-                          <label className="flex min-h-11 flex-1 items-center gap-2">
-                            <Checkbox
-                              checked={visible[key]}
-                              disabled={busy}
-                              onChange={(event) => void mutate('columns', undefined, {
-                                visible: { [key]: event.target.checked },
-                                order: context.order ?? [],
-                              })}
-                            />
-                            {columnLabel(key, columnLabels)}
-                          </label>
-                          {COLUMN_MOVES.map((move) => (
-                            <ColumnMoveButton
-                              key={move.direction}
-                              move={move}
-                              labels={labels}
-                              columnLabelText={columnLabel(key, columnLabels)}
-                              disabled={busy || index + move.step < 0 || index + move.step >= order.length}
-                              onClick={() => {
-                                const next = [...order]
-                                ;[next[index], next[index + move.step]] = [next[index + move.step], next[index]]
-                                void mutate('columns', undefined, { visible: {}, order: next })
-                              }}
-                            />
-                          ))}
-                        </li>
-                      ))}
-                    </ul>
-                  )
-                })() : null}
-              </div>
-            ) : null}
             <SegmentedControl
               aria-label={labels.title}
               orientation="vertical"
