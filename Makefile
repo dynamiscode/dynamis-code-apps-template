@@ -39,7 +39,7 @@ fast-tests: frontend-test
 	node --test scripts/change-check.test.mjs
 	node --test scripts/pr-security-inventory.test.mjs
 	node --test scripts/ui-sdk-verify.test.mjs scripts/visual-regression.test.mjs
-	node --test scripts/watch-ci.test.mjs scripts/watch-pr-checks.test.mjs scripts/diagnose-pr-checks.test.mjs scripts/ci-runner-wait.test.mjs scripts/pre-pr-check.test.mjs scripts/pre-push.test.mjs
+	node --test scripts/watch-ci.test.mjs scripts/ci-runner-wait.test.mjs scripts/pre-pr-check.test.mjs scripts/pre-push.test.mjs
 	sh scripts/test-compare-baselines.sh
 	bash scripts/test-ci-paths.sh
 

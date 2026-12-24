@@ -40,6 +40,17 @@ Secure cookies and HSTS are enabled by default, including when `APP_PUBLIC_URL`
 is unset. Railway terminates TLS before forwarding to the application. Do not
 set `HTTP_SECURE=false` on Railway or any public deployment.
 
+## Railway image updates
+
+The one-click templates deploy image-based Railway services. Railway does not
+auto-update an image service when a new `:latest` digest is published, so a
+service can keep running an older release after a template release. Enable
+**Image Auto Updates** on each image service (Settings -> Source -> Configure
+Auto Updates), choose patch or minor updates, and choose a maintenance window.
+Otherwise redeploy the service after the new image is published. Check the
+deployment image digest and creation time before debugging behavior that
+differs from the current release.
+
 ## VPS public entry
 
 For a VPS installation, publish only the TanStack frontend and keep the Go

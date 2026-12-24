@@ -69,7 +69,7 @@ export const Route = createFileRoute('/')({
     const selected = findMember(shell.workspaces, deps.workspaceId)
     if (selected) throw redirect({ href: `/workspaces/${selected.id}` })
     if (requested) throw notFound()
-    if (shell.workspaces.length === 1 && deps.workspaces !== '1') throw redirect({ href: `/workspaces/${shell.workspaces[0]!.id}` })
+    if (!shell.multiWorkspaceEnabled && shell.workspaces.length === 1 && deps.workspaces !== '1') throw redirect({ href: `/workspaces/${shell.workspaces[0]!.id}` })
     return { shell, csrf }
   },
   head: () => ({ meta: [{ title: 'Select workspace' }] }),
@@ -166,7 +166,7 @@ function WorkspaceSelection() {
     </>
   ) : null
 
-  if (shell.workspaces.length > 1 || (shell.workspaces.length === 1 && workspacesParam === '1')) {
+  if (shell.workspaces.length > 1 || (shell.workspaces.length === 1 && (shell.multiWorkspaceEnabled || workspacesParam === '1'))) {
     return (
       <CardShell headingId="workspace-picker-heading" title={labels.chooseWorkspace} sectionClassName="rounded-lg border border-input bg-background shadow-card" innerClassName="p-6 sm:p-8">
             <p id="workspace-picker-hint" className="mt-1 text-sm text-muted-foreground">{labels.chooseHint}</p>

@@ -1,0 +1,20 @@
+# Server files under frontend/src that must stay byte-identical to
+# internal/scaffold/starter/base/frontend/src counterparts.
+# Keep this explicit; omit files that intentionally diverge.
+server/ai-management.ts
+server/ai-settings.ts
+server/assistant.ts
+server/communication-preferences.ts
+server/file-detail.ts
+server/host-guard.ts
+server/intake.ts
+server/middleware.ts
+server/outbound-messages.ts
+server/private-ui-types.ts
+server/public-ingress-plugin.ts
+server/public-ingress.ts
+server/public-limit.ts
+server/reply-sources.ts
+server/resend-webhook.ts
+server/sessions.ts
+server/stock-shared.ts

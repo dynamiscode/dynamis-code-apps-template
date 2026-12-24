@@ -42,7 +42,7 @@ const LABELS = createLabels({
     overview: 'Overview', work: 'Work', business: 'Business', configure: 'Configure',
     members: 'Members & invitations', settings: 'Settings', audit: 'Audit history', export: 'Export',
     notifications: 'Notifications', language: 'Language settings', security: 'Security', sessions: 'Sessions',
-    switchWorkspace: 'Switch workspace', signOut: 'Sign out', breadcrumb: 'Breadcrumb', busy: 'Working…',
+    switchWorkspace: 'Switch workspace', allWorkspaces: 'All workspaces', signOut: 'Sign out', breadcrumb: 'Breadcrumb', busy: 'Working…',
     catalog: 'Catalog', clients: 'Clients', engagements: 'Engagements', actionQueue: 'Action queue', reviewCases: 'Review cases', files: 'Files',
     scheduling: 'Scheduling', transactions: 'Transactions', financeAccounts: 'Accounts', cards: 'Cards', financialPosition: 'Financial position', cashClosing: 'Cash closing', comparison: 'Comparison', obligations: 'Obligations', reports: 'Reports', receivables: 'Receivables', debts: 'Debts', payables: 'Payables', suppliers: 'Suppliers', webhooks: 'Webhooks', tokens: 'API tokens',
     provisioning: 'Provisioning (SCIM)', invitations: 'Invitations', roles: 'Roles', role: 'Role', newRole: 'New role', new: 'New', general: 'General',
@@ -54,7 +54,7 @@ const LABELS = createLabels({
     overview: 'Resumen', work: 'Trabajo', business: 'Negocios', configure: 'Configuración',
     members: 'Miembros e invitaciones', settings: 'Configuración', audit: 'Historial de auditoría', export: 'Exportar',
     notifications: 'Notificaciones', language: 'Configuración de idioma', security: 'Seguridad', sessions: 'Sesiones',
-    switchWorkspace: 'Cambiar espacio de trabajo', signOut: 'Cerrar sesión', breadcrumb: 'Ruta de navegación', busy: 'Trabajando…',
+    switchWorkspace: 'Cambiar espacio de trabajo', allWorkspaces: 'Todos los espacios', signOut: 'Cerrar sesión', breadcrumb: 'Ruta de navegación', busy: 'Trabajando…',
     catalog: 'Catálogo', clients: 'Clientes', engagements: 'Compromisos', actionQueue: 'Cola de acciones', reviewCases: 'Casos de revisión', files: 'Archivos',
     scheduling: 'Programación', transactions: 'Transacciones', financeAccounts: 'Cuentas', cards: 'Tarjetas', financialPosition: 'Situación financiera', cashClosing: 'Cierre de caja', comparison: 'Comparación', obligations: 'Obligaciones', reports: 'Informes', receivables: 'Cuentas por cobrar', debts: 'Deudas', payables: 'Cuentas por pagar', suppliers: 'Proveedores', webhooks: 'Webhooks', tokens: 'Tokens de API',
     provisioning: 'Aprovisionamiento (SCIM)', invitations: 'Invitaciones', roles: 'Roles', role: 'Rol', newRole: 'Nuevo rol', new: 'Nuevo', general: 'General',
@@ -528,7 +528,7 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
             <span aria-hidden="true">☰</span>
           </button>
           <span className="hidden sm:inline-flex"><BrandMark className="text-primary" /></span>
-          {current && shell.workspaces.length > 1 ? (
+          {current && (shell.workspaces.length > 1 || shell.multiWorkspaceEnabled) ? (
             <Menu
               trigger={<><span className="min-w-0 truncate">{current.name}</span> <span aria-hidden="true">▾</span></>}
               triggerClassName="min-w-0 shrink"
@@ -541,7 +541,14 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
                   current: workspace.id === current.id,
                   render: <Link to="/workspaces/$workspaceId" params={{ workspaceId: String(workspace.id) }} />,
                 })),
-              }]}
+              }, ...(shell.multiWorkspaceEnabled ? [
+                { type: 'separator' as const },
+                {
+                  value: 'all-workspaces',
+                  label: labels.allWorkspaces,
+                  render: <Link to="/" />,
+                },
+              ] : [])]}
             />
           ) : current ? (
             <Link className={buttonVariants({ variant: 'ghost', size: 'sm', className: 'min-h-11 min-w-0 max-w-full shrink justify-start text-base font-bold' })} to="/workspaces/$workspaceId" params={{ workspaceId: String(current.id) }}>

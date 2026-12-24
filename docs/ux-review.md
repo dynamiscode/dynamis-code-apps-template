@@ -35,7 +35,7 @@ and checks every intervening commit. Eligible added or modified paths are Go
 files, `.githooks/pre-push`, `Makefile`, `docs/*.md` (direct children only),
 `scripts/scaffold-smoke.sh`, `scripts/webmcp-smoke.sh`,
 `scripts/check-pr-ux-review.mjs`, `scripts/check-current-pr-ux-review.mjs`,
-`scripts/diagnose-pr-checks.mjs`, `scripts/ui-sdk-verify.mjs`, and Go files in
+`scripts/ui-sdk-verify.mjs`, and Go files in
 these backend packages:
 
 `internal/{catalog,clients,currency,engagement,files,identity,intake,jobs,portability,scheduling,transactions}/`

@@ -59,13 +59,17 @@ func TestShellContextReportsWorkspaceCreationFact(t *testing.T) {
 		t.Fatalf("shell-context status = %d, want 200", response.Code)
 	}
 	var shell struct {
-		CanCreateWorkspace bool `json:"canCreateWorkspace"`
+		CanCreateWorkspace    bool `json:"canCreateWorkspace"`
+		MultiWorkspaceEnabled bool `json:"multiWorkspaceEnabled"`
 	}
 	if err := json.Unmarshal(response.Body.Bytes(), &shell); err != nil {
 		t.Fatal(err)
 	}
 	if !shell.CanCreateWorkspace {
 		t.Fatal("canCreateWorkspace = false, want true for an unrestricted creator")
+	}
+	if !shell.MultiWorkspaceEnabled {
+		t.Fatal("multiWorkspaceEnabled = false, want true in multi-workspace mode")
 	}
 
 	service.SetWorkspaceMode(config.WorkspaceModeSingle)
@@ -78,6 +82,9 @@ func TestShellContextReportsWorkspaceCreationFact(t *testing.T) {
 	}
 	if shell.CanCreateWorkspace {
 		t.Fatal("canCreateWorkspace = true, want false in single-workspace mode")
+	}
+	if shell.MultiWorkspaceEnabled {
+		t.Fatal("multiWorkspaceEnabled = true, want false in single-workspace mode")
 	}
 }
 

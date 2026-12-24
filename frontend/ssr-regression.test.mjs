@@ -162,7 +162,9 @@ for (const app of ['root', 'generated-full']) {
           const disposableForm = page.locator('form:has(#deletion-date)')
           await disposableForm.locator('[role="checkbox"]').click()
           await disposableForm.locator('button[name="operation"][value="delete"]').click()
-          await wait(page, `location.pathname === ${JSON.stringify(ws)}`, 'delete-now did not land on fixture workspace', 15000)
+          const workspaceHref = JSON.stringify(ws)
+          const workspaceLink = JSON.stringify(`[role="listbox"] a[href="${ws}"]`)
+          await wait(page, `location.pathname === ${workspaceHref} || (location.pathname === '/' && !!document.querySelector(${workspaceLink}))`, 'delete-now did not land on the workspace picker or fixture workspace', 15000)
           const clientPath = `${origin}${ws}/clients/${encodeKey('client', data.client)}`
           await enhanced.goto(clientPath)
           await enhanced.locator('#timeline-text').waitFor({ state: 'visible', timeout: 15000 })
@@ -541,8 +543,8 @@ for (const app of ['root', 'generated']) {
         }
         await pick('Resend')
         await wait(interactive, `document.querySelector('#email-api-key') && !document.querySelector('#email-host') && !document.querySelector('#email-server-token')`, 'Resend disclosure did not replace SMTP')
-        await interactive.locator('#email-resend-webhook-secret').waitFor({ state: 'visible', timeout: 15000 })
         await wait(interactive, `document.body.innerText.includes('Webhook URL')`, 'Resend webhook settings did not render')
+        await wait(interactive, `!document.querySelector('#email-resend-webhook-secret')`, 'Resend webhook secret appeared before a webhook URL existed')
         await interactive.locator('#email-sender-address').fill('sender@example.com')
         await interactive.locator('form:has(#email-sender-address) button[type="submit"]').click()
         await wait(interactive, `!!document.querySelector('[role="alert"]:not([data-ui-sdk-announcer])')`, 'unselected SMTP port blocked Resend submission')

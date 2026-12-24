@@ -27,17 +27,17 @@ const LABELS = withCommonLabels({
     intro: 'Invitations for this workspace are sent through the provider you choose here. Settings are checked before they are saved, and nothing is saved if the check fails. Account email, such as verification and password reset, always uses the instance settings.',
     effectiveTitle: 'Effective connection', provider: 'Provider', providerSmtp: 'SMTP', providerResend: 'Resend', providerPostmark: 'Postmark',
     senderName: 'Sender name', optional: 'Optional', senderAddress: 'Sender address', host: 'SMTP host', port: 'Port', increase: 'Increase', decrease: 'Decrease', username: 'Username',
-    password: 'Password', showPassword: 'Show password', passwordHelp: 'Stored encrypted and never shown again. Leave blank to keep the stored password for the same SMTP server and username. To use SMTP without authentication, clear both the username and password.',
+    password: 'Password', passwordSet: 'An SMTP password is stored. Leave blank to keep it.', showPassword: 'Show password', passwordHelp: 'Stored encrypted and never shown again. Leave blank to keep the stored password for the same SMTP server and username. To use SMTP without authentication, clear both the username and password.',
     smtpSection: 'SMTP settings', smtpRequired: 'Required for SMTP.',
-    resendSection: 'Resend settings', apiKey: 'API key', apiKeyHelp: 'Stored encrypted and never shown again. Leave blank to keep the stored Resend key.',
-    resendWebhookURL: 'Webhook URL', resendWebhookURLHelp: 'Save Resend settings to create this workspace\'s webhook URL, then add it in Resend with email.sent, email.delivered, email.bounced, and email.failed events.',
+    resendSection: 'Resend settings', apiKey: 'API key', apiKeySet: 'A Resend API key is stored. Leave blank to keep it.', apiKeyHelp: 'Stored encrypted and never shown again. Leave blank to keep the stored Resend key.',
+    resendWebhookURL: 'Webhook URL', resendWebhookURLHelp: 'Save Resend settings to create this workspace\'s webhook URL. Then add it in Resend with email.sent, email.delivered, email.bounced, and email.failed events and paste the signing secret below.',
     resendWebhookSecret: 'Webhook signing secret', resendWebhookSecretHelp: 'Stored encrypted and never shown again. Leave blank to keep the stored Resend webhook signing secret.',
     resendWebhookSecretSet: 'A webhook signing secret is stored. Leave blank to keep it.',
     resendStep1: 'Sign in to resend.com, open Domains, and add your sender domain. Add the DNS records Resend shows.',
     resendStep2: 'Wait until the domain shows Verified. The sender address must use that domain.',
     resendStep3: 'Open API Keys and create a key with Full access. Full access lets the save check read your domains.',
     resendStep4: 'Paste the key below and save. The check only reads domains. Nothing is sent.',
-    postmarkSection: 'Postmark settings', serverToken: 'Server API token', serverTokenHelp: 'Stored encrypted and never shown again. Leave blank to keep the stored Server API token.',
+    postmarkSection: 'Postmark settings', serverToken: 'Server API token', serverTokenSet: 'A Postmark Server API token is stored. Leave blank to keep it.', serverTokenHelp: 'Stored encrypted and never shown again. Leave blank to keep the stored Server API token.',
     accountToken: 'Account API token', accountTokenHelp: 'Stored encrypted and never shown again. Leave blank to keep the stored Account API token.',
     accountTokenSet: 'An Account API token is stored. Leave blank to keep it.',
     postmarkStep1: 'Sign in to postmarkapp.com, open your server, and add your sender domain. Add the DNS records Postmark shows.',
@@ -79,17 +79,17 @@ const LABELS = withCommonLabels({
     intro: 'Las invitaciones de este espacio se envían con el proveedor que elijas aquí. La configuración se comprueba antes de guardarla y no se guarda nada si la comprobación falla. El correo de la cuenta, como la verificación y el restablecimiento de contraseña, siempre usa la configuración de la instancia.',
     effectiveTitle: 'Conexión activa', provider: 'Proveedor', providerSmtp: 'SMTP', providerResend: 'Resend', providerPostmark: 'Postmark',
     senderName: 'Nombre del remitente', optional: 'Opcional', senderAddress: 'Dirección del remitente', host: 'Servidor SMTP', port: 'Puerto', increase: 'Aumentar', decrease: 'Reducir', username: 'Usuario',
-    password: 'Contraseña', showPassword: 'Mostrar contraseña', passwordHelp: 'Se guarda cifrada y no se vuelve a mostrar. Déjala en blanco para conservar la contraseña del mismo servidor SMTP y usuario. Para usar SMTP sin autenticación, borra el usuario y la contraseña.',
+    password: 'Contraseña', passwordSet: 'Hay una contraseña SMTP guardada. Déjala en blanco para conservarla.', showPassword: 'Mostrar contraseña', passwordHelp: 'Se guarda cifrada y no se vuelve a mostrar. Déjala en blanco para conservar la contraseña del mismo servidor SMTP y usuario. Para usar SMTP sin autenticación, borra el usuario y la contraseña.',
     smtpSection: 'Configuración SMTP', smtpRequired: 'Obligatorio para SMTP.',
-    resendSection: 'Configuración de Resend', apiKey: 'Clave de API', apiKeyHelp: 'Se guarda cifrada y no se vuelve a mostrar. Déjala en blanco para conservar la clave de Resend guardada.',
-    resendWebhookURL: 'URL del webhook', resendWebhookURLHelp: 'Guarda la configuración de Resend para crear la URL del webhook de este espacio y añádela en Resend con los eventos email.sent, email.delivered, email.bounced y email.failed.',
+    resendSection: 'Configuración de Resend', apiKey: 'Clave de API', apiKeySet: 'Hay una clave de API de Resend guardada. Déjala en blanco para conservarla.', apiKeyHelp: 'Se guarda cifrada y no se vuelve a mostrar. Déjala en blanco para conservar la clave de Resend guardada.',
+    resendWebhookURL: 'URL del webhook', resendWebhookURLHelp: 'Guarda la configuración de Resend para crear la URL del webhook de este espacio. Añádela en Resend con los eventos email.sent, email.delivered, email.bounced y email.failed y pega el secreto de firma abajo.',
     resendWebhookSecret: 'Secreto de firma del webhook', resendWebhookSecretHelp: 'Se guarda cifrado y no se vuelve a mostrar. Déjalo en blanco para conservar el secreto de firma del webhook de Resend guardado.',
     resendWebhookSecretSet: 'Hay un secreto de firma del webhook guardado. Déjalo en blanco para conservarlo.',
     resendStep1: 'Inicia sesión en resend.com, abre Domains y añade tu dominio remitente. Agrega los registros DNS que muestra Resend.',
     resendStep2: 'Espera a que el dominio muestre Verified. La dirección remitente debe usar ese dominio.',
     resendStep3: 'Abre API Keys y crea una clave con Full access. Full access permite que la comprobación lea tus dominios.',
     resendStep4: 'Pega la clave abajo y guarda. La comprobación solo lee dominios. No se envía nada.',
-    postmarkSection: 'Configuración de Postmark', serverToken: 'Server API token', serverTokenHelp: 'Se guarda cifrado y no se vuelve a mostrar. Déjalo en blanco para conservar el Server API token guardado.',
+    postmarkSection: 'Configuración de Postmark', serverToken: 'Server API token', serverTokenSet: 'Hay un Server API token de Postmark guardado. Déjalo en blanco para conservarlo.', serverTokenHelp: 'Se guarda cifrado y no se vuelve a mostrar. Déjalo en blanco para conservar el Server API token guardado.',
     accountToken: 'Account API token', accountTokenHelp: 'Se guarda cifrado y no se vuelve a mostrar. Déjalo en blanco para conservar el Account API token guardado.',
     accountTokenSet: 'Hay un Account API token guardado. Déjalo en blanco para conservarlo.',
     postmarkStep1: 'Inicia sesión en postmarkapp.com, abre tu servidor y añade tu dominio remitente. Agrega los registros DNS que muestra Postmark.',
@@ -397,10 +397,6 @@ function WorkspaceEmailSettingsContent({ routeWorkspaceId }: { routeWorkspaceId:
         </Alert>
       ) : null}
 
-      {saved ? (
-        <Alert variant="success" role="status" ><span>{labels.saved}</span></Alert>
-      ) : null}
-
       {email.canRead ? (
         <section aria-labelledby="email-effective-title">
           <h2 id="email-effective-title" className="text-xl font-semibold">{labels.effectiveTitle}</h2>
@@ -479,6 +475,7 @@ function WorkspaceEmailSettingsContent({ routeWorkspaceId }: { routeWorkspaceId:
                   <form.AppField name="username">
                     {(field) => <field.TextField id="email-username" name="username" label={`${labels.username} (${labels.optional})`} type="text" autoComplete="off" maxLength={254} error={fieldError('username')} className={FIELD_CLASS} />}
                   </form.AppField>
+                  {email.provider === 'smtp' && email.passwordSet ? <p className="mt-4 max-w-xl text-sm">{labels.passwordSet}</p> : null}
                   <form.AppField name="smtpPassword">
                     {(field) => <PasswordField id="email-password" name="password" label={labels.password} required={false} toggleLabel={labels.showPassword} maxLength={1024} help={labels.passwordHelp} helpId="email-password-help" helpBeforeLabel error={fieldError('password')} className={FIELD_CLASS} />}
                   </form.AppField>
@@ -490,6 +487,7 @@ function WorkspaceEmailSettingsContent({ routeWorkspaceId }: { routeWorkspaceId:
                   <ol className="mt-2 max-w-3xl list-decimal space-y-1 pl-5">
                     <li>{labels.resendStep1}</li><li>{labels.resendStep2}</li><li>{labels.resendStep3}</li><li>{labels.resendStep4}</li>
                   </ol>
+                  {email.provider === 'resend' && email.passwordSet ? <p className="mt-4 max-w-xl text-sm">{labels.apiKeySet}</p> : null}
                   <form.AppField name="apiKey">
                     {(field) => <PasswordField id="email-api-key" name="api_key" label={labels.apiKey} required={false} toggleLabel={labels.showPassword} maxLength={1024} help={labels.apiKeyHelp} helpId="email-api-key-help" helpBeforeLabel error={fieldError('password')} className={FIELD_CLASS} />}
                   </form.AppField>
@@ -498,10 +496,14 @@ function WorkspaceEmailSettingsContent({ routeWorkspaceId }: { routeWorkspaceId:
                     {email.resendWebhookURL ? <p className="break-all"><code>{email.resendWebhookURL}</code></p> : null}
                     <p className="mt-1 text-sm text-muted-foreground">{labels.resendWebhookURLHelp}</p>
                   </div>
-                  {email.resendWebhookSecretSet ? <p className="mt-1 max-w-xl text-sm">{labels.resendWebhookSecretSet}</p> : null}
-                  <form.AppField name="resendWebhookSecret">
-                    {(field) => <PasswordField id="email-resend-webhook-secret" name="resend_webhook_secret" label={labels.resendWebhookSecret} required={false} toggleLabel={labels.showPassword} maxLength={512} help={labels.resendWebhookSecretHelp} helpId="email-resend-webhook-secret-help" helpBeforeLabel error={fieldError('resendWebhookSecret')} className={FIELD_CLASS} />}
-                  </form.AppField>
+                  {email.resendWebhookURL ? (
+                    <>
+                      {email.resendWebhookSecretSet ? <p className="mt-1 max-w-xl text-sm">{labels.resendWebhookSecretSet}</p> : null}
+                      <form.AppField name="resendWebhookSecret">
+                        {(field) => <PasswordField id="email-resend-webhook-secret" name="resend_webhook_secret" label={labels.resendWebhookSecret} required={false} toggleLabel={labels.showPassword} maxLength={512} help={labels.resendWebhookSecretHelp} helpId="email-resend-webhook-secret-help" helpBeforeLabel error={fieldError('resendWebhookSecret')} className={FIELD_CLASS} />}
+                      </form.AppField>
+                    </>
+                  ) : null}
                 </fieldset>
               ) : null}
               {!hydrated || provider === 'postmark' ? (
@@ -510,6 +512,7 @@ function WorkspaceEmailSettingsContent({ routeWorkspaceId }: { routeWorkspaceId:
                   <ol className="mt-2 max-w-3xl list-decimal space-y-1 pl-5">
                     <li>{labels.postmarkStep1}</li><li>{labels.postmarkStep2}</li><li>{labels.postmarkStep3}</li><li>{labels.postmarkStep4}</li>
                   </ol>
+                  {email.provider === 'postmark' && email.passwordSet ? <p className="mt-4 max-w-xl text-sm">{labels.serverTokenSet}</p> : null}
                   <form.AppField name="serverToken">
                     {(field) => <PasswordField id="email-server-token" name="server_token" label={labels.serverToken} required={false} toggleLabel={labels.showPassword} maxLength={1024} help={labels.serverTokenHelp} helpId="email-server-token-help" helpBeforeLabel error={fieldError('password')} className={FIELD_CLASS} />}
                   </form.AppField>
@@ -522,6 +525,9 @@ function WorkspaceEmailSettingsContent({ routeWorkspaceId }: { routeWorkspaceId:
             </fieldset>
             {email.canUpdate && !locked ? (
               <form.SubmitButton className="mt-6 min-h-11 w-full sm:w-auto" pendingChildren={labels.saving}>{labels.save}</form.SubmitButton>
+            ) : null}
+            {saved ? (
+              <Alert variant="success" role="status" className="mt-3 max-w-xl"><span>{labels.saved}</span></Alert>
             ) : null}
           </form.AppForm></form>
         </div>
