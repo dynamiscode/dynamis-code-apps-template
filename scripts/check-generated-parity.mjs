@@ -29,6 +29,7 @@ checkMirror(
   "sync the starter fixture from the root fixture",
 );
 checkStarterFrontendTests();
+checkStarterServerMirrors();
 checkAssistantPanelMocks();
 checkContractArtifact();
 
@@ -143,6 +144,52 @@ function checkStarterFrontendTests() {
   if (compared === tests.length) {
     checks.push(`starter frontend test copies: ${compared} test file(s) match root tests`);
   }
+}
+
+function checkStarterServerMirrors() {
+  const manifestRelative = "scripts/starter-server-mirrors.txt";
+  const manifest = path.join(root, manifestRelative);
+  if (!existsSync(manifest)) {
+    failures.push(`starter server twins: missing ${manifestRelative}`);
+    return;
+  }
+  const entries = readFileSync(manifest, "utf8")
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line && !line.startsWith("#"));
+  if (entries.length === 0) {
+    failures.push(`starter server twins: ${manifestRelative} has no entries`);
+    return;
+  }
+  let compared = 0;
+  for (const relative of entries) {
+    if (!/^server\/[A-Za-z0-9._/-]+$/.test(relative) || relative.includes("..")) {
+      failures.push(`starter server twins: invalid manifest entry ${relative}`);
+      continue;
+    }
+    const sourceRelative = path.posix.join("frontend/src", relative);
+    const copyRelative = path.posix.join("internal/scaffold/starter/base/frontend/src", relative);
+    const source = path.join(root, sourceRelative);
+    const copy = path.join(root, copyRelative);
+    if (!existsSync(source)) {
+      failures.push(`starter server twin: missing ${sourceRelative} listed in ${manifestRelative}`);
+      continue;
+    }
+    if (!existsSync(copy)) {
+      failures.push(`starter server twin: missing ${copyRelative}; create the starter counterpart or remove ${relative} from ${manifestRelative}`);
+      continue;
+    }
+    const expected = readFileSync(source, "utf8");
+    const actual = readFileSync(copy, "utf8");
+    if (expected !== actual) {
+      failures.push(
+        `starter server twin: ${copyRelative} drifted from ${sourceRelative} (${firstDifference(expected, actual)}); sync the starter twin from the root file or update ${manifestRelative} if divergence is intentional`,
+      );
+      continue;
+    }
+    compared += 1;
+  }
+  if (compared === entries.length) checks.push(`starter server twins: ${compared} file(s) match root counterparts`);
 }
 
 function checkAssistantPanelMocks() {

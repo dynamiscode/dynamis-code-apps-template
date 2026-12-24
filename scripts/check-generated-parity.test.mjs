@@ -10,8 +10,18 @@ const checker = fileURLToPath(new URL("./check-generated-parity.mjs", import.met
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const starterTestsRoot = "internal/scaffold/starter/base/frontend/src";
 const starterTestFiles = collectFiles(path.join(repoRoot, starterTestsRoot), /\.test\.mjs$/);
+const serverMirrorManifest = "scripts/starter-server-mirrors.txt";
+const serverMirrors = readFileSync(path.join(repoRoot, serverMirrorManifest), "utf8")
+  .split(/\r?\n/)
+  .map((line) => line.trim())
+  .filter((line) => line && !line.startsWith("#"));
 const fixtureFiles = [
   "api/private-ui-openapi.json",
+  serverMirrorManifest,
+  ...serverMirrors.flatMap((relative) => [
+    path.posix.join("frontend/src", relative),
+    path.posix.join("internal/scaffold/starter/base/frontend/src", relative),
+  ]),
   "api/openapi.json",
   "api/contract.gen.go",
   "frontend/src/server/private-ui-schema.d.ts",
@@ -31,7 +41,7 @@ test("passes when generated artifacts and template copies match", () => {
   try {
     const result = run(root);
     assert.equal(result.status, 0, result.stderr);
-    assert.match(result.stdout, /6 generated mirrors match/);
+    assert.match(result.stdout, /7 generated mirrors match/);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -88,6 +98,24 @@ test("fails when the starter MCP client fixture copy drifts from the root fixtur
     assert.equal(result.status, 1);
     assert.match(result.stderr, /starter MCP client fixture copy: .*clients-tools-v1\.json drifted from internal\/mcpserver\/testdata\/clients-tools-v1\.json/);
     assert.match(result.stderr, /sync the starter fixture from the root fixture/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("fails when a starter server twin drifts from its root counterpart", () => {
+  const root = fixture();
+  try {
+    const relative = serverMirrors[0];
+    const copy = path.join(root, "internal/scaffold/starter/base/frontend/src", relative);
+    const source = path.join(root, "frontend/src", relative);
+    appendFileSync(copy, "\n// starter drift\n");
+
+    const result = run(root);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /starter server twin: internal\/scaffold\/starter\/base\/frontend\/src\/.* drifted from frontend\/src\//);
+    assert.match(result.stderr, /sync the starter twin from the root file or update scripts\/starter-server-mirrors\.txt/);
+    assert.notEqual(readFileSync(copy, "utf8"), readFileSync(source, "utf8"));
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
