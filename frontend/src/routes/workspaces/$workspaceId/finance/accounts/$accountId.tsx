@@ -103,20 +103,20 @@ function AccountPage() {
     <FinanceEvidence workspaceId={workspaceId} locale={locale} reference={account.openingReference} />
     <section id="movements">
       <h2 className="text-xl font-semibold">{es ? 'Movimientos' : 'Movements'}</h2>
-      {columns && <div className="flex flex-wrap items-center gap-2">
-        <ServerColumnSelector
-          workspaceId={workspaceNumber}
-          listKey="finance.account_movements"
-          csrf={csrf}
-          columns={columns}
-          options={movementColumnOptions}
-          fixedKeys={['concept']}
-          locale={es ? 'es' : 'en'}
-          panelId="finance-account-movements-columns"
-          onColumnsChange={setColumns}
-        />
-      </div>}
       <div className="overflow-x-auto">
+        {columns && <div className="mb-2 flex flex-wrap items-center gap-2">
+          <ServerColumnSelector
+            workspaceId={workspaceNumber}
+            listKey="finance.account_movements"
+            csrf={csrf}
+            columns={columns}
+            options={movementColumnOptions}
+            fixedKeys={['concept']}
+            locale={es ? 'es' : 'en'}
+            panelId="finance-account-movements-columns"
+            onColumnsChange={setColumns}
+          />
+        </div>}
         <table className="w-full text-left">
           <thead>
             <tr>
