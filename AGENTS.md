@@ -45,10 +45,11 @@ maintainable, and evidenced.
 - For test design, test removal, or CI changes, follow
   [test and CI practices](docs/development.md#test-and-ci-practices).
 - Before opening a PR, run `make pre-pr` on a clean committed tree; it defaults to
-  the fast checks, and `make full-check` covers the full local pre-PR set. Watch PR
-  checks with `node scripts/watch-pr-checks.mjs` (see [development](docs/development.md#pull-requests-and-merge-guidance)).
-  For a failed check, run `node scripts/diagnose-pr-checks.mjs --json` and follow
-  its reported action ([diagnose CI failures](docs/development.md#diagnose-ci-failures)).
+  the fast checks, and `make full-check` covers the full local pre-PR set.
+  When the workspace `pr-checks` skill is available, use it to watch and diagnose
+  PR checks; otherwise use `gh pr checks` and `gh run view <run-id> --log-failed`
+  (see [development](docs/development.md#pull-requests-and-merge-guidance) and
+  [diagnose CI failures](docs/development.md#diagnose-ci-failures)).
 - Start a PR body from `.github/pull_request_template.md`. Validate a browser UX
   record with `node scripts/check-current-pr-ux-review.mjs --local --json` when the
   PR has a browser UX record or changes UX paths; the automatic UX tier and release
