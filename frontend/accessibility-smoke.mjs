@@ -62,8 +62,17 @@ try {
   await wait('#email')
   if (new URL(page.url()).origin !== origin) throw new Error('login reached an unexpected origin')
   await signIn(page, email, password)
-  await page.waitForFunction(() => /^\/workspaces\/[^/]+$/.test(location.pathname), null, { timeout: 15000 })
-  const workspacePath = new URL(page.url()).pathname
+  await page.waitForURL((url) => url.origin === origin && (url.pathname === '/' || /^\/workspaces\/[^/]+$/.test(url.pathname)), { timeout: 15000 })
+  let workspacePath = new URL(page.url()).pathname
+  if (workspacePath === '/') {
+    const workspaceLink = page.locator('[role="listbox"] a[href^="/workspaces/"]').first()
+    await workspaceLink.waitFor({ state: 'visible', timeout: 15000 })
+    const href = await workspaceLink.getAttribute('href')
+    if (!href) throw new Error('workspace picker did not expose a workspace link')
+    workspacePath = href
+    await page.goto(`${origin}${workspacePath}`)
+    await page.waitForFunction((path) => location.pathname === path, workspacePath, { timeout: 15000 })
+  }
   await page.goto(`${origin}/account/language`)
   await wait(`input[name="locale"][value="${locale}"]`)
   await page.waitForFunction(() => {
