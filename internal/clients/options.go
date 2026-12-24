@@ -222,6 +222,99 @@ func (s *Service) ListOptions(
 	return options, nil
 }
 
+// ListOptionsForFields returns the choices of several fields in one read
+// transaction, keyed by field ID. Each list is in slot order like ListOptions.
+func (s *Service) ListOptionsForFields(
+	ctx context.Context,
+	actor identity.Principal,
+	workspaceID identity.WorkspaceID,
+	fieldIDs []FieldID,
+) (map[FieldID][]Option, error) {
+	options := make(map[FieldID][]Option, len(fieldIDs))
+	if len(fieldIDs) == 0 {
+		return options, nil
+	}
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable, ReadOnly: true})
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	if _, err := s.auth.AuthorizePrincipalInTx(
+		ctx, tx, actor, workspaceID, clientFieldsRead,
+	); err != nil {
+		return nil, identity.ErrForbidden
+	}
+	placeholders := make([]string, len(fieldIDs))
+	args := make([]any, 0, len(fieldIDs)+1)
+	args = append(args, workspaceID)
+	for i, fieldID := range fieldIDs {
+		if fieldID == 0 {
+			return nil, ErrFieldNotFound
+		}
+		placeholders[i] = "?"
+		args = append(args, fieldID)
+	}
+	in := strings.Join(placeholders, ",")
+	fields, err := tx.QueryContext(ctx, database.Rebind(s.driver, `
+		SELECT id FROM client_fields WHERE workspace_id = ? AND id IN (`+in+`)
+	`), args...)
+	if err != nil {
+		return nil, err
+	}
+	found := make(map[FieldID]bool, len(fieldIDs))
+	for fields.Next() {
+		var fieldID FieldID
+		if err := fields.Scan(&fieldID); err != nil {
+			fields.Close()
+			return nil, err
+		}
+		found[fieldID] = true
+	}
+	if err := fields.Err(); err != nil {
+		fields.Close()
+		return nil, err
+	}
+	if err := fields.Close(); err != nil {
+		return nil, err
+	}
+	for _, fieldID := range fieldIDs {
+		if !found[fieldID] {
+			return nil, ErrFieldNotFound
+		}
+		options[fieldID] = []Option{}
+	}
+	rows, err := tx.QueryContext(ctx, database.Rebind(s.driver, `
+		SELECT id, field_id, label, created_at FROM client_field_options
+		WHERE workspace_id = ? AND field_id IN (`+in+`)
+		ORDER BY field_id, slot
+	`), args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var option Option
+		var createdAt string
+		if err := rows.Scan(&option.ID, &option.FieldID, &option.Label, &createdAt); err != nil {
+			return nil, err
+		}
+		if option.CreatedAt, err = parseTime(createdAt); err != nil {
+			return nil, err
+		}
+		options[option.FieldID] = append(options[option.FieldID], option)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return options, nil
+}
+
 // clearSlotValues removes the field's value from every client whose value under
 // the slot matches condition (SQL after the slot expression, with args). Each
 // cleared client's version bumps and its change is recorded for the list feed.

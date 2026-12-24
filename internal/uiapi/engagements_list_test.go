@@ -2,12 +2,16 @@ package uiapi
 
 import (
 	"context"
+	"database/sql"
+	"database/sql/driver"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -16,6 +20,8 @@ import (
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
 	"example.com/dynamis-code/apps-template/internal/platform/database"
+
+	"modernc.org/sqlite"
 )
 
 type engagementsListFixture struct {
@@ -38,6 +44,11 @@ type engagementsListFixture struct {
 func newEngagementsListFixture(t *testing.T) engagementsListFixture {
 	t.Helper()
 	service, db := testIdentity(t)
+	return newEngagementsListFixtureOn(t, service, db)
+}
+
+func newEngagementsListFixtureOn(t *testing.T, service *identity.Service, db *sql.DB) engagementsListFixture {
+	t.Helper()
 	ctx := context.Background()
 	owner, err := service.BootstrapFirstOwner(ctx, identity.BootstrapInput{
 		Email: "owner@example.com", Password: "owner-long-password", WorkspaceName: "Alpha",
@@ -346,7 +357,7 @@ func testEngagementsListScopedFacets(t *testing.T, f clientsListFixture, driver 
 		if err := json.Unmarshal(rec.Body.Bytes(), &visiblePage); err != nil {
 			t.Fatal(err)
 		}
-		if visiblePage.Total != 1 || len(visiblePage.Engagements) != 1 || visiblePage.Engagements[0].ID != visible.ID.String() || strings.Contains(rec.Body.String(), "Hidden engagement") {
+		if visiblePage.Total != 1 || len(visiblePage.Engagements) != 1 || visiblePage.Engagements[0].ID != visible.ID.String() || !visiblePage.Engagements[0].CanUpdate || strings.Contains(rec.Body.String(), "Hidden engagement") {
 			t.Fatalf("scoped visible stage = %s", rec.Body.String())
 		}
 	}
@@ -499,6 +510,124 @@ func TestEngagementsListSearchFilterSortPage(t *testing.T) {
 	}
 	if rec := f.request(http.MethodGet, "", "", "", ""); rec.Code != http.StatusUnauthorized {
 		t.Fatalf("signed-out: %d", rec.Code)
+	}
+}
+
+type countingDriver struct {
+	inner driver.Driver
+	count *atomic.Int64
+}
+
+func (d *countingDriver) Open(name string) (driver.Conn, error) {
+	conn, err := d.inner.Open(name)
+	if err != nil {
+		return nil, err
+	}
+	return &countingConn{conn: conn, count: d.count}, nil
+}
+
+type countingConn struct {
+	conn  driver.Conn
+	count *atomic.Int64
+}
+
+func (c *countingConn) Prepare(query string) (driver.Stmt, error) { return c.conn.Prepare(query) }
+func (c *countingConn) Close() error                              { return c.conn.Close() }
+func (c *countingConn) Begin() (driver.Tx, error)                 { return c.conn.Begin() }
+func (c *countingConn) BeginTx(ctx context.Context, opts driver.TxOptions) (driver.Tx, error) {
+	if b, ok := c.conn.(driver.ConnBeginTx); ok {
+		return b.BeginTx(ctx, opts)
+	}
+	return c.conn.Begin()
+}
+func (c *countingConn) QueryContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Rows, error) {
+	c.count.Add(1)
+	if q, ok := c.conn.(driver.QueryerContext); ok {
+		return q.QueryContext(ctx, query, args)
+	}
+	return nil, driver.ErrSkip
+}
+func (c *countingConn) ExecContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Result, error) {
+	c.count.Add(1)
+	if e, ok := c.conn.(driver.ExecerContext); ok {
+		return e.ExecContext(ctx, query, args)
+	}
+	return nil, driver.ErrSkip
+}
+
+func countingIdentity(t *testing.T, count *atomic.Int64) (*identity.Service, *sql.DB) {
+	t.Helper()
+	driverName := fmt.Sprintf("counting-sqlite-%d", time.Now().UnixNano())
+	sql.Register(driverName, &countingDriver{inner: &sqlite.Driver{}, count: count})
+	db, err := sql.Open(driverName, filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	db.SetMaxOpenConns(1)
+	db.SetMaxIdleConns(1)
+	t.Cleanup(func() { db.Close() })
+	if _, err := db.Exec(`PRAGMA foreign_keys = ON`); err != nil {
+		t.Fatal(err)
+	}
+	if err := database.Migrate(context.Background(), db, config.SQLite); err != nil {
+		t.Fatal(err)
+	}
+	service, err := identity.NewService(db, config.SQLite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return service, db
+}
+
+func TestEngagementsListQueryCountIndependentOfPageSize(t *testing.T) {
+	count := &atomic.Int64{}
+	service, db := countingIdentity(t, count)
+	f := newEngagementsListFixtureOn(t, service, db)
+
+	count.Store(0)
+	full := f.get(t, "", f.secret)
+	fullQueries := count.Load()
+	if len(full.Engagements) != 25 {
+		t.Fatalf("full page = %d items", len(full.Engagements))
+	}
+	count.Store(0)
+	small := f.get(t, "?page=2", f.secret)
+	smallQueries := count.Load()
+	if len(small.Engagements) != 1 {
+		t.Fatalf("one-item page = %d items", len(small.Engagements))
+	}
+	if fullQueries != smallQueries {
+		t.Fatalf("query count depends on page size: 25 items=%d, 1 item=%d", fullQueries, smallQueries)
+	}
+	if fullQueries > 100 {
+		t.Fatalf("engagement list query count = %d, want bounded <= 100", fullQueries)
+	}
+}
+
+func TestEngagementsListArchivedStages(t *testing.T) {
+	f := newEngagementsListFixture(t)
+	ctx := context.Background()
+	actor, err := f.service.Authorize(ctx, f.owner.UserID, f.owner.WorkspaceID, "engagement_stages:archive")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.eng.ArchiveStage(ctx, actor, f.owner.WorkspaceID, f.stage2.ID, identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	got := f.get(t, "", f.secret)
+	archived := map[string]bool{}
+	for _, stage := range got.Stages {
+		archived[stage.ID] = stage.Archived
+	}
+	if !archived[f.stage2.ID.String()] || archived[f.stage1.ID.String()] || !got.Selectable {
+		t.Fatalf("partially archived stages = %+v selectable=%v", got.Stages, got.Selectable)
+	}
+	if err := f.eng.ArchiveStage(ctx, actor, f.owner.WorkspaceID, f.stage1.ID, identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	got = f.get(t, "", f.secret)
+	if got.Selectable {
+		t.Fatalf("selectable with all stages archived")
 	}
 }
 

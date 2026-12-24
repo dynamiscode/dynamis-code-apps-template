@@ -71,25 +71,23 @@ func (s *Service) WorkspaceCreationAvailable(ctx context.Context, userID UserID,
 			return false, nil
 		}
 	}
-	var unknown int64
-	if err := s.queryRow(ctx, s.db, `SELECT COUNT(*) FROM workspaces w LEFT JOIN workspace_creator_attributions a ON a.workspace_id = w.id WHERE a.creator_user_id IS NULL AND NOT EXISTS (SELECT 1 FROM managed_workspace_deletions d WHERE d.workspace_id = w.id)`).Scan(&unknown); err != nil {
+	var unknown, count int64
+	var limit sql.NullInt64
+	if err := s.queryRow(ctx, s.db, `
+		SELECT
+			(SELECT COUNT(*) FROM workspaces w LEFT JOIN workspace_creator_attributions a ON a.workspace_id = w.id WHERE a.creator_user_id IS NULL AND NOT EXISTS (SELECT 1 FROM managed_workspace_deletions d WHERE d.workspace_id = w.id)),
+			(SELECT workspace_limit FROM workspace_creation_allowances WHERE user_id = ?),
+			(SELECT COUNT(*) FROM workspace_creator_attributions a WHERE a.creator_user_id = ? AND NOT EXISTS (SELECT 1 FROM managed_workspace_deletions d WHERE d.workspace_id = a.workspace_id))
+	`, userID, userID).Scan(&unknown, &limit, &count); err != nil {
 		return false, err
 	}
 	if unknown != 0 {
 		return false, nil
 	}
-	var limit int64
-	if err := s.queryRow(ctx, s.db, `SELECT workspace_limit FROM workspace_creation_allowances WHERE user_id = ?`, userID).Scan(&limit); err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return true, nil
-		}
-		return false, err
+	if !limit.Valid {
+		return true, nil
 	}
-	var count int64
-	if err := s.queryRow(ctx, s.db, `SELECT COUNT(*) FROM workspace_creator_attributions a WHERE a.creator_user_id = ? AND NOT EXISTS (SELECT 1 FROM managed_workspace_deletions d WHERE d.workspace_id = a.workspace_id)`, userID).Scan(&count); err != nil {
-		return false, err
-	}
-	return count < limit, nil
+	return count < limit.Int64, nil
 }
 
 func (s *Service) recordWorkspaceCreator(ctx context.Context, tx *sql.Tx, workspaceID WorkspaceID, userID UserID) error {

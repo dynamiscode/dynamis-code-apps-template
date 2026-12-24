@@ -24,6 +24,7 @@ type clientsListService interface {
 	List(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, input clients.ListInput) (clients.Page, error)
 	ListFields(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, input clients.ListFieldsInput) ([]clients.Field, error)
 	ListOptions(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, fieldID clients.FieldID) ([]clients.Option, error)
+	ListOptionsForFields(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, fieldIDs []clients.FieldID) (map[clients.FieldID][]clients.Option, error)
 	ListValuesForClients(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, clientIDs []clients.ClientID) (map[clients.ClientID]map[string]string, error)
 	CountArchived(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID) (int, error)
 }
@@ -142,16 +143,29 @@ func (h *Handler) clientsListContext(w http.ResponseWriter, r *http.Request) {
 		writeProblem(w, http.StatusInternalServerError, "clients-failed", "Unable to load the clients.", requestID(r))
 		return
 	}
+	choiceFieldIDs := make([]clients.FieldID, 0, len(fields))
+	for _, field := range fields {
+		if field.Type == clients.FieldTypeSingleChoice {
+			choiceFieldIDs = append(choiceFieldIDs, field.ID)
+		}
+	}
+	optionsByField := map[clients.FieldID][]clients.Option{}
+	if len(choiceFieldIDs) > 0 {
+		optionsByField, err = h.clientsList.ListOptionsForFields(ctx, principal, workspaceID, choiceFieldIDs)
+		if err != nil && !errors.Is(err, identity.ErrForbidden) {
+			writeProblem(w, http.StatusInternalServerError, "clients-failed", "Unable to load the clients.", requestID(r))
+			return
+		}
+		if err != nil {
+			optionsByField = map[clients.FieldID][]clients.Option{}
+		}
+	}
 	choices := map[string][]clients.Option{}
 	fieldJSON := []clientFieldJSON{}
 	for _, field := range fields {
 		entry := clientFieldJSON{ID: field.ID.String(), Label: field.Label, Type: field.Type, Choices: []clientFieldChoiceJSON{}}
 		if field.Type == clients.FieldTypeSingleChoice {
-			options, optErr := h.clientsList.ListOptions(ctx, principal, workspaceID, field.ID)
-			if optErr != nil && !errors.Is(optErr, identity.ErrForbidden) {
-				writeProblem(w, http.StatusInternalServerError, "clients-failed", "Unable to load the clients.", requestID(r))
-				return
-			}
+			options := optionsByField[field.ID]
 			choices[field.ID.String()] = options
 			for _, option := range options {
 				entry.Choices = append(entry.Choices, clientFieldChoiceJSON{Value: option.ID.String(), Label: option.Label})
@@ -214,22 +228,27 @@ func (h *Handler) clientsListContext(w http.ResponseWriter, r *http.Request) {
 	if result.Filters == nil {
 		result.Filters = []clientFilterJSON{}
 	}
-	for _, permission := range []identity.Permission{"clients:create", "clients:update", "clients:archive", "clients:restore", "clients:delete"} {
-		_, planErr := h.identity.PlanResourceAccess(ctx, principal, workspaceID, permission)
-		if planErr != nil {
-			continue
-		}
-		switch permission {
-		case "clients:create":
-			result.CanCreate = true
-		case "clients:update":
-			result.CanUpdate = true
-		case "clients:archive":
-			result.CanArchive = true
-		case "clients:restore":
-			result.CanRestore = true
-		case "clients:delete":
-			result.CanDelete = true
+	permissionFacts := []struct {
+		permission identity.Permission
+		field      *bool
+	}{
+		{"clients:create", &result.CanCreate},
+		{"clients:update", &result.CanUpdate},
+		{"clients:archive", &result.CanArchive},
+		{"clients:restore", &result.CanRestore},
+		{"clients:delete", &result.CanDelete},
+	}
+	permissions := make([]identity.Permission, len(permissionFacts))
+	for i, fact := range permissionFacts {
+		permissions[i] = fact.permission
+	}
+	plans, planErr := h.identity.PlanResourceAccesses(ctx, principal, workspaceID, permissions)
+	if planErr != nil {
+		plans = map[identity.Permission]identity.ResourceAccessPlan{}
+	}
+	for _, fact := range permissionFacts {
+		if _, ok := plans[fact.permission]; ok {
+			*fact.field = true
 		}
 	}
 	for _, client := range page.Clients {

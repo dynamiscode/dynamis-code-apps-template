@@ -134,13 +134,24 @@ if (process.env.ROOT_SHELL_TEST_CHILD !== '1') {
     expect(reused.shellRequestedWorkspaceId).toBeNull()
   })
 
-  test('signed-out and denied fallback shells are reused on same-workspace navigation', async () => {
+  test('signed-out cached shell is ignored and refreshed after sign-in', async () => {
+    const shell = shellFor(1, 'es')
+    nextShell = { shell, csrf: 'csrf-2', locale: 'es' }
     const signedOut = { shell: null, csrf: null, locale: 'en', shellRequestedWorkspaceId: 1 }
-    const signedOutResult = await beforeLoad(args('/workspaces/1/clients', [previousMatch(signedOut)]))
-    expect(calls).toEqual([])
-    expect(signedOutResult.shell).toBeNull()
-    expect(signedOutResult.locale).toBe('en')
 
+    const result = await beforeLoad(args('/', [previousMatch(signedOut)]))
+
+    expect(calls).toEqual([{ data: { workspaceId: undefined } }])
+    expect(result).toMatchObject({
+      shell,
+      csrf: 'csrf-2',
+      locale: 'es',
+      shellRequestedWorkspaceId: null,
+      shellWorkspaceChanged: true,
+    })
+  })
+
+  test('denied fallback shell is reused on same-workspace navigation', async () => {
     const fallback = shellFor(1)
     nextShell = { shell: fallback, csrf: 'csrf-1', locale: 'en' }
     const beforeSwitch = { shell: fallback, csrf: 'csrf-1', locale: 'en', shellRequestedWorkspaceId: 1 }
@@ -158,5 +169,20 @@ if (process.env.ROOT_SHELL_TEST_CHILD !== '1') {
     const reused = await beforeLoad(args('/workspaces/999/clients', [previousMatch(afterFallback)]))
     expect(calls).toEqual([])
     expect(reused.shell).toBe(fallback)
+  })
+
+  test('signed-in cached shell is reused on same-workspace navigation', async () => {
+    const shell = shellFor(1)
+    const loaderData = { shell, csrf: 'csrf-1', locale: 'en', shellRequestedWorkspaceId: 1 }
+
+    const result = await beforeLoad(args('/workspaces/1/clients', [previousMatch(loaderData)]))
+
+    expect(calls).toEqual([])
+    expect(result).toMatchObject({
+      shell,
+      csrf: 'csrf-1',
+      shellRequestedWorkspaceId: 1,
+      shellWorkspaceChanged: false,
+    })
   })
 }

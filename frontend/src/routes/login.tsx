@@ -1,14 +1,14 @@
 import { useRef, useState } from 'react'
 import { useForm, useSelector } from '@tanstack/react-form'
 import { useQueryClient } from '@tanstack/react-query'
-import { createFileRoute, Link, redirect } from '@tanstack/react-router'
+import { createFileRoute, Link, redirect, useNavigate } from '@tanstack/react-router'
 import { z } from 'zod'
 import { FocusAlert } from '../lib/focus-alert'
 import { Button, buttonVariants } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import { PasswordInput } from '../components/ui/password-input'
 import { loadShellContext } from '../server/shell'
-import { loadSignInContext, signIn } from '../server/sign-in'
+import { loadSignInContext, signIn, type SignInOutcome } from '../server/sign-in'
 import { safeReturnTo } from '../lib/auth-redirects'
 import { catchPrefault } from '../lib/search-schemas'
 import { headingPageClass } from '../lib/table-classes'
@@ -67,7 +67,48 @@ const MOCK_CLIENT_ROWS = [
   { name: 'Bluefin Co.', amount: '$960' },
 ] as const
 
+export const SIGN_IN_TIMEOUT_MS = 10_000
 
+type SignInHandlers = {
+  navigate: (href: string) => void
+  clearQueryCache: () => void
+  setError: (message: string | null) => void
+  invalidCredentials: string
+  unavailable: string
+}
+
+// Returns true when the request handed off to navigation; callers must keep
+// submitting blocked until the route changes.
+export async function completeSignIn(
+  request: () => Promise<SignInOutcome>,
+  { navigate, clearQueryCache, setError, invalidCredentials, unavailable }: SignInHandlers,
+  timeoutMs = SIGN_IN_TIMEOUT_MS,
+): Promise<boolean> {
+  let rejectTimeout: (error: Error) => void = () => {}
+  const timeout = new Promise<never>((_, reject) => { rejectTimeout = reject })
+  const timer = setTimeout(() => rejectTimeout(new Error('sign-in timed out')), timeoutMs)
+  let result: SignInOutcome
+  try {
+    result = await Promise.race([request(), timeout])
+  } catch {
+    setError(unavailable)
+    return false
+  } finally {
+    clearTimeout(timer)
+  }
+  if (result.outcome === 'signed_in') {
+    // Drop any prior-account cache before navigating to the signed-in route.
+    clearQueryCache()
+    navigate(safeReturnTo(result.returnTo))
+    return true
+  }
+  if (result.outcome === 'mfa_required') {
+    navigate(`/mfa?return_to=${encodeURIComponent(safeReturnTo(result.returnTo))}`)
+    return true
+  }
+  setError(result.detail || invalidCredentials)
+  return false
+}
 
 const loginSearchSchema = z.object({
   return_to: catchPrefault(z.string()),
@@ -98,6 +139,7 @@ function SignIn() {
   )
   const submittingRef = useRef(false)
   const queryClient = useQueryClient()
+  const navigate = useNavigate()
   // Loader supplies no email/password prefill (SignInContext = oidcProviders/
   // setupAvailable/returnTo only); empty defaults are deterministic for SSR
   // hydration, returnTo default comes from loader data.
@@ -107,24 +149,20 @@ function SignIn() {
       if (submittingRef.current) return
       submittingRef.current = true
       setError(null)
+      let handedOff = false
       try {
-        const result = await signIn({ data: { email: value.email, password: value.password, returnTo: value.returnTo } })
-        if (result.outcome === 'signed_in') {
-          // Drop any prior-account cache before the full-page navigation.
-          queryClient.clear()
-          window.location.href = safeReturnTo(result.returnTo)
-          return
-        }
-
-        if (result.outcome === 'mfa_required') {
-          window.location.href = `/mfa?return_to=${encodeURIComponent(safeReturnTo(result.returnTo))}`
-          return
-        }
-        setError(result.detail || labels.invalidCredentials)
-      } catch {
-        setError(labels.unavailable)
+        handedOff = await completeSignIn(
+          () => signIn({ data: { email: value.email, password: value.password, returnTo: value.returnTo } }),
+          {
+            navigate: (href) => { void navigate({ href }) },
+            clearQueryCache: () => queryClient.clear(),
+            setError,
+            invalidCredentials: labels.invalidCredentials,
+            unavailable: labels.unavailable,
+          },
+        )
       } finally {
-        submittingRef.current = false
+        if (!handedOff) submittingRef.current = false
       }
     },
   })

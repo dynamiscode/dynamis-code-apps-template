@@ -5,9 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"strings"
 
-	"example.com/dynamis-code/apps-template/internal/clients"
 	"example.com/dynamis-code/apps-template/internal/engagement"
 	"example.com/dynamis-code/apps-template/internal/identity"
 )
@@ -25,9 +23,7 @@ import (
 // all-or-none. The BFF carries no permission rule.
 
 type engagementsListService interface {
-	List(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, input engagement.ListInput) (engagement.Page, error)
-	ListStages(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID) ([]engagement.Stage, error)
-	AuthorizeClientEngagementUpdate(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, clientID clients.ClientID, engagementID engagement.ID) error
+	ListView(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, input engagement.ListInput, includeLabels bool) (engagement.ListView, error)
 	MoveMany(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, ids []engagement.ID, stageID engagement.StageID, audit identity.AuditContext) error
 }
 
@@ -140,7 +136,7 @@ func (h *Handler) engagementsListContext(w http.ResponseWriter, r *http.Request)
 	if !ok {
 		return
 	}
-	page, err := h.engagementsList.List(ctx, principal, workspaceID, input)
+	view, err := h.engagementsList.ListView(ctx, principal, workspaceID, input, h.home != nil)
 	if errors.Is(err, engagement.ErrInvalidInput) {
 		engagementsListFail(w, r)
 		return
@@ -153,27 +149,8 @@ func (h *Handler) engagementsListContext(w http.ResponseWriter, r *http.Request)
 		writeProblem(w, http.StatusInternalServerError, "engagements-failed", "Unable to load the engagements.", requestID(r))
 		return
 	}
-	totalAll := page.Total
-	filtered := strings.TrimSpace(input.Search) != "" || input.StageID != 0 || input.AssigneeID != nil
-	if page.Total == 0 && filtered {
-		all, err := h.engagementsList.List(ctx, principal, workspaceID, engagement.ListInput{Page: 1, Limit: 1})
-		if err != nil {
-			if errors.Is(err, identity.ErrForbidden) {
-				writeProblem(w, http.StatusForbidden, "engagements-denied", "The requested engagements are not available.", requestID(r))
-			} else {
-				writeProblem(w, http.StatusInternalServerError, "engagements-failed", "Unable to load the engagements.", requestID(r))
-			}
-			return
-		}
-		totalAll = all.Total
-	}
-	// Stages and members degrade like the legacy page: a reader without
-	// the matching read permission sees empty lists, never an error.
-	stageList, err := h.engagementsList.ListStages(ctx, principal, workspaceID)
-	if err != nil && !errors.Is(err, identity.ErrForbidden) {
-		writeProblem(w, http.StatusInternalServerError, "engagements-failed", "Unable to load the engagements.", requestID(r))
-		return
-	}
+	// Members degrade like the legacy page: a reader without the matching
+	// read permission sees an empty list, never an error.
 	memberList, err := h.identity.ListMembers(ctx, principal)
 	if err != nil && !errors.Is(err, identity.ErrForbidden) {
 		writeProblem(w, http.StatusInternalServerError, "engagements-failed", "Unable to load the engagements.", requestID(r))
@@ -181,53 +158,27 @@ func (h *Handler) engagementsListContext(w http.ResponseWriter, r *http.Request)
 	}
 	result := engagementsContextJSON{
 		WorkspaceID: int64(workspaceID), Locale: txnLocale(h, r, session, workspaceID),
-		Engagements: []engagementItemJSON{}, Total: page.Total, TotalAll: totalAll,
+		Engagements: []engagementItemJSON{}, Total: view.Page.Total, TotalAll: view.TotalAll,
 		Page: input.Page, Limit: engagementsPageLimit,
 		Stages: []engagementStageJSON{}, Members: []engagementMemberJSON{},
-		Facets: facetsJSON(page.Facets, func(entry engagement.FacetCount) facetCountJSON {
+		Facets: facetsJSON(view.Page.Facets, func(entry engagement.FacetCount) facetCountJSON {
 			return facetCountJSON{Value: entry.Value, Count: entry.Count}
 		}),
+		CanCreate: view.CanCreate, CanReadStages: view.CanReadStages, Selectable: view.Selectable,
+		CanManageLabel:        view.CanManageLabel,
+		WorkItemLabelSingular: view.Labels.Singular, WorkItemLabelPlural: view.Labels.Plural,
 	}
-	for _, stage := range stageList {
+	for _, stage := range view.Stages {
 		result.Stages = append(result.Stages, engagementStageJSON{ID: stage.ID.String(), Name: stage.Name, Kind: stage.Kind, Archived: stage.Archived})
 	}
 	for _, member := range memberList {
 		result.Members = append(result.Members, engagementMemberJSON{ID: member.UserID, Email: member.Email})
 	}
-	if plan, err := h.identity.PlanResourceAccess(ctx, principal, workspaceID, "engagements:create"); err == nil {
-		result.CanCreate = plan.Allows(identity.ResourceAttributes{})
-	}
-	if _, err := h.identity.PlanResourceAccess(ctx, principal, workspaceID, identity.Permission("engagement_stages:read")); err == nil {
-		result.CanReadStages = true
-	}
-	if _, err := h.identity.Authorize(ctx, session.UserID, workspaceID, identity.WorkspaceUpdate); err == nil {
-		result.CanManageLabel = true
-	}
-	if h.home != nil {
-		labels, err := h.home.Labels(ctx, principal, workspaceID)
-		if err != nil && !errors.Is(err, identity.ErrForbidden) {
-			writeProblem(w, http.StatusInternalServerError, "engagements-failed", "Unable to load the engagements.", requestID(r))
-			return
-		}
-		if err == nil {
-			result.WorkItemLabelSingular = labels.Singular
-			result.WorkItemLabelPlural = labels.Plural
-		}
-	}
-	_, updateErr := h.identity.PlanResourceAccess(ctx, principal, workspaceID, "engagements:update")
-	if updateErr == nil {
-		for _, stage := range stageList {
-			if !stage.Archived {
-				result.Selectable = true
-				break
-			}
-		}
-	}
-	for _, item := range page.Engagements {
+	for _, item := range view.Page.Engagements {
 		entry := engagementItemJSON{
 			ID: item.ID.String(), Name: item.Name, ClientID: item.ClientID.String(),
 			ClientName: item.ClientName, StageID: item.StageID.String(), AssigneeID: item.AssigneeID,
-			CanUpdate: h.engagementsList.AuthorizeClientEngagementUpdate(ctx, principal, workspaceID, item.ClientID, item.ID) == nil,
+			CanUpdate: view.CanUpdate[item.ID],
 		}
 		result.Engagements = append(result.Engagements, entry)
 	}

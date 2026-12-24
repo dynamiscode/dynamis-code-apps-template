@@ -2,52 +2,38 @@ import { createServerFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
 
 import type {
-  ClientsContext,
-  EngagementsContext,
-  FilesListContext,
   PostSelectView,
-  TransactionsContext,
   WorkspaceHome,
+  WorkspaceHomeExtras,
   WorkspaceNextBooking,
 } from './private-ui-types'
-import { loadAuthedGet, type PrivateUIContext } from './private-ui'
+import { loadAuthedGet } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
 // Additive dashboard extras (null = unknown/unavailable): the home payload
 // itself carries no client/engagement totals, file count, money totals, or
-// upcoming booking, so the handler fetches them from the existing list
-// endpoints. Null never reads as zero and never a fabricated number.
+// upcoming booking. The deferred extras endpoint reads each section with a
+// bounded query and degrades denied/unavailable sections to null; null never
+// reads as zero and never a fabricated number.
 //  - fileCount: FilesListContext.total at limit=1.
-//  - moneyMonth: TransactionsContext.summary is server-aggregated
-//    (GROUP BY currency/direction over the same from/to filter), so a
-//    current-month fetch is bounded by currency count, not entry count.
-//    Net is in-minus-out for the workspace default currency; when the
-//    default has no rows but exactly one currency does, that currency is
-//    used; multiple currencies without a default row stay null (unknown).
+//  - moneyMonth: server-aggregated summary for the current UTC month.
 //  - nextBooking: the next authorized booked appointment.
-export type WorkspaceHomeMoneyMonth = {
-  netMinor: number
-  currency: string
-  decimals: number | null
-}
+export type WorkspaceHomeMoneyMonth = NonNullable<WorkspaceHomeExtras['moneyMonth']>
 
 export type WorkspaceHomeNextBooking = WorkspaceNextBooking
 
-export type WorkspaceHomeExtras = {
-  fileCount: number | null
-  moneyMonth: WorkspaceHomeMoneyMonth | null
-  nextBooking: WorkspaceHomeNextBooking | null
-}
+export type { WorkspaceHomeExtras }
 
-// Additive counts (null = unknown/unavailable): the home payload itself
-// carries no client/engagement totals, so the handler fetches them from
-// the existing list endpoints. Null never reads as zero.
+export type WorkspaceHomeExtrasResult =
+  | { status: 'ok'; data: WorkspaceHomeExtras }
+  | { status: 'signed-out' }
+  | { status: 'denied' }
+
+// Core home: only the critical dashboard payload is awaited by the loader.
 export type WorkspaceHomeLoadResult = PostSelectView<{
   home: WorkspaceHome
-  clientCount: number | null
-  engagementCount: number | null
-} & WorkspaceHomeExtras>
+}>
 
 export const loadWorkspaceHome = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number }) => input)
@@ -62,83 +48,25 @@ export const loadWorkspaceHome = createServerFn({ method: 'GET' }).middleware([s
       { onUnauthorized: () => clearSessionCookies() },
     )
     if (result.status !== 'ok') return result
-    const totalAll = async <T extends { totalAll: number }>(path: string, deniedStatuses: number[]) => {
-      try {
-        const count = await loadAuthedGet<T>(
-          context,
-          { path, deniedStatuses, errorMessage: 'Unable to load workspace counts' },
-          { onUnauthorized: () => clearSessionCookies() },
-        )
-        return count.status === 'ok' ? count.data.totalAll : null
-      } catch {
-        return null
-      }
-    }
-    const [clientCount, engagementCount] = await Promise.all([
-      totalAll<ClientsContext>(`/_internal/ui/v1/workspaces/${data.workspaceId}/clients?limit=1`, [403, 404]),
-      totalAll<EngagementsContext>(`/_internal/ui/v1/workspaces/${data.workspaceId}/engagements`, [403, 404]),
-    ])
-    const extras = await loadDashboardExtras(context, data.workspaceId)
-    return { status: 'ok', home: result.data, clientCount, engagementCount, ...extras }
+    return { status: 'ok', home: result.data }
   })
 
-// Current-month bounds (UTC calendar month) for the money summary fetch.
-function currentMonthBounds(now = new Date()): { from: string; to: string } {
-  const year = now.getUTCFullYear()
-  const month = now.getUTCMonth()
-  const mm = String(month + 1).padStart(2, '0')
-  const lastDay = String(new Date(Date.UTC(year, month + 1, 0)).getUTCDate()).padStart(2, '0')
-  return { from: `${year}-${mm}-01`, to: `${year}-${mm}-${lastDay}` }
-}
-
-async function loadDashboardExtras(
-  context: PrivateUIContext,
-  workspaceId: number,
-): Promise<WorkspaceHomeExtras> {
-  const get = async <T,>(path: string): Promise<T | null> => {
-    try {
-      const res = await loadAuthedGet<T>(
-        context,
-        { path, deniedStatuses: [403, 404], errorMessage: 'Unable to load workspace home extras' },
-        { onUnauthorized: () => clearSessionCookies() },
-      )
-      return res.status === 'ok' ? res.data : null
-    } catch {
-      return null
-    }
-  }
-  const moneyMonth = async (): Promise<WorkspaceHomeMoneyMonth | null> => {
-    const { from, to } = currentMonthBounds()
-    const ctx = await get<TransactionsContext>(
-      `/_internal/ui/v1/workspaces/${workspaceId}/transactions?from=${from}&to=${to}&limit=1`,
+// Deferred dashboard extras: one bounded request for counts, money summary,
+// and next booking. Signed-out/denied stay discriminants for the caller to
+// redirect or degrade locally without affecting the core home render.
+export const loadWorkspaceHomeExtras = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
+  .validator((input: { workspaceId: number }) => input)
+  .handler(async ({ data, context }): Promise<WorkspaceHomeExtrasResult> => {
+    return loadAuthedGet<WorkspaceHomeExtras>(
+      context,
+      {
+        path: `/_internal/ui/v1/workspaces/${data.workspaceId}/home/extras`,
+        deniedStatuses: [403, 404],
+        errorMessage: 'Unable to load workspace home extras',
+      },
+      { onUnauthorized: () => clearSessionCookies() },
     )
-    const rows = ctx?.summary ?? []
-    if (!ctx || rows.length === 0) return null
-    const currencies = [...new Set(rows.map((row) => row.currency))]
-    const currency = currencies.includes(ctx.defaultCurrency)
-      ? ctx.defaultCurrency
-      : currencies.length === 1
-        ? currencies[0]!
-        : null
-    if (!currency) return null
-    let netMinor = 0
-    for (const row of rows) {
-      if (row.currency !== currency) continue
-      if (row.direction === 'in') netMinor += row.amountMinor
-      else if (row.direction === 'out') netMinor -= row.amountMinor
-    }
-    const decimals = ctx.currencies.find((c) => c.code === currency)?.decimals ?? null
-    return { netMinor, currency, decimals }
-  }
-  const [files, money, nextBooking] = await Promise.all([
-    get<FilesListContext>(`/_internal/ui/v1/workspaces/${workspaceId}/files?limit=1`),
-    moneyMonth(),
-    get<{ booking: WorkspaceHomeNextBooking | null }>(
-      `/_internal/ui/v1/workspaces/${workspaceId}/scheduling/next-booking`,
-    ),
-  ])
-  return { fileCount: files?.total ?? null, moneyMonth: money, nextBooking: nextBooking?.booking ?? null }
-}
+  })
 
 // QUERY-11: component-facing shape after select. The cache stores the raw
 // load result; select derives this on every read (loader query() and
@@ -146,9 +74,7 @@ async function loadDashboardExtras(
 // signed-out/denied stay bare discriminants: no WorkspaceHome exists.
 export type WorkspaceHomeView = PostSelectView<{
   home: WorkspaceHome
-  clientCount: number | null
-  engagementCount: number | null
-} & WorkspaceHomeExtras>
+}>
 
 // QUERY-07/10/14/17: shared key+fn for loader prefetch and component
 // suspense read. Server identity is workspaceId only (loader input has no
@@ -162,15 +88,7 @@ export function workspaceHomeOptions(query: { workspaceId: number }) {
     queryFn: () => loadWorkspaceHome({ data: { workspaceId: query.workspaceId } }),
     select: (result): WorkspaceHomeView =>
       result.status === 'ok'
-        ? {
-            status: 'ok',
-            home: result.home,
-            clientCount: result.clientCount,
-            engagementCount: result.engagementCount,
-            fileCount: result.fileCount,
-            moneyMonth: result.moneyMonth,
-            nextBooking: result.nextBooking,
-          }
+        ? { status: 'ok', home: result.home }
         : result,
   })
 }

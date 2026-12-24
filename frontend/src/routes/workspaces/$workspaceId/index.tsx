@@ -1,16 +1,27 @@
+import { useState } from 'react'
 import { Badge } from '../../../components/ui/badge'
-import { createFileRoute, getRouteApi, Link } from '@tanstack/react-router'
+import { createFileRoute, defer, getRouteApi, Link } from '@tanstack/react-router'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import type { WorkspaceHome } from '../../../server/private-ui-types'
-import { workspaceHomeOptions, type WorkspaceHomeView } from '../../../server/workspace-home'
+import {
+  loadWorkspaceHomeExtras,
+  workspaceHomeOptions,
+  type WorkspaceHomeExtrasResult,
+  type WorkspaceHomeView,
+} from '../../../server/workspace-home'
 import { withCommonLabels, useLabels, useLocale } from '../../../lib/locale'
 import { parseRouteId } from '../../../lib/route-id'
-import { RoutePending, InvalidIdScreen } from '../../../lib/route-boundaries'
+import { InvalidIdScreen } from '../../../lib/route-boundaries'
 import { headingPageClass, headingSectionClass } from '../../../lib/table-classes'
 import { formatNumber } from '../../../lib/format'
+import { throwSignedOut } from '../../../lib/auth-redirects'
+import { normalizeDeferredRedirect } from '../../../lib/deferred-redirect'
+import { DeferredSection } from '../../../components/DeferredSection'
 import { OnboardingChecklist } from '../../../components/OnboardingChecklist'
 import {
+  HomeExtrasSkeleton,
   HomeHero,
+  HomePending,
   HomeStats,
   NextUpCard,
   StoryRows,
@@ -40,6 +51,8 @@ const LABELS = withCommonLabels({
   actionAddClient: 'Add your first client', actionAddClientDesc: 'Clients hold your engagements and history.',
   actionRecordEntryDesc: 'Income and expenses in one place.',
   actionUploadFile: 'Upload your first file', actionUploadFileDesc: 'Keep documents next to your work.',
+  loadingHome: 'Loading home…', loadingExtras: 'Loading dashboard details…',
+  extrasError: 'Dashboard details could not be loaded.', retry: 'Try again',
 }, {
   dueTitle: 'Acciones por vencer', dueToday: 'Por vencer hoy', overdue: 'Vencida',
   noDue: 'No hay acciones por vencer.', actionsUnavailable: 'Las acciones no están disponibles con tus permisos.',
@@ -59,20 +72,42 @@ const LABELS = withCommonLabels({
   actionAddClient: 'Agrega tu primer cliente', actionAddClientDesc: 'Los clientes guardan tus compromisos e historial.',
   actionRecordEntryDesc: 'Ingresos y gastos en un solo lugar.',
   actionUploadFile: 'Sube tu primer archivo', actionUploadFileDesc: 'Guarda documentos junto a tu trabajo.',
+  loadingHome: 'Cargando inicio…', loadingExtras: 'Cargando detalles del panel…',
+  extrasError: 'No se pudieron cargar los detalles del panel.', retry: 'Volver a intentar',
 })
 
+function loadDeferredExtras(workspaceId: number): Promise<WorkspaceHomeExtrasResult> {
+  return normalizeDeferredRedirect(
+    loadWorkspaceHomeExtras({ data: { workspaceId } }).then((result): WorkspaceHomeExtrasResult => {
+      if (result.status === 'signed-out') throwSignedOut({ returnTo: `/workspaces/${workspaceId}` })
+      return result
+    }),
+  )
+}
 
-// ROUTER-16 pattern (audit/catalog/transactions): outlet-local skeleton;
-// the root AppShell chrome stays mounted while this route settles.
+// Outlet-local home-shaped skeleton; the root AppShell chrome stays mounted
+// while this route settles.
+export function WorkspaceHomePending() {
+  const labels = useLabels(LABELS)
+  return <HomePending label={labels.loadingHome!} />
+}
 
 export const Route = createFileRoute('/workspaces/$workspaceId/')({
-  pendingComponent: RoutePending,
+  pendingComponent: WorkspaceHomePending,
   loader: async ({ params, context }) => {
     const workspaceId = parseRouteId(params.workspaceId)
-    if (workspaceId === null) return { status: 'denied' as const }
+    if (workspaceId === null) {
+      return { status: 'denied' as const, extras: defer(Promise.resolve<WorkspaceHomeExtrasResult>({ status: 'denied' })) }
+    }
     // QUERY-17: workspace home is critical page data, so await (no .catch
     // noop); a failed load propagates to the error boundary as before.
-    return context.queryClient.query(workspaceHomeOptions({ workspaceId }))
+    const result = await context.queryClient.query(workspaceHomeOptions({ workspaceId }))
+    if (result.status !== 'ok') {
+      return { ...result, extras: defer(Promise.resolve<WorkspaceHomeExtrasResult>({ status: 'denied' })) }
+    }
+    // Extras start only after core succeeds and stream independently; their
+    // failure is handled locally by DeferredSection and never hides core home.
+    return { ...result, extras: defer(loadDeferredExtras(workspaceId)) }
   },
   component: WorkspaceHomePage,
 })
@@ -103,13 +138,74 @@ function WorkspaceHomePage() {
 
 function WorkspaceHomeSuspense({ workspaceId }: { workspaceId: number }) {
   const { data } = useSuspenseQuery(workspaceHomeOptions({ workspaceId }))
-  return <WorkspaceHomeContent data={data} />
+  const loaderData = Route.useLoaderData()
+  return <WorkspaceHomeContent data={data} extras={loaderData.extras} />
 }
 
-function WorkspaceHomeContent({ data }: { data: WorkspaceHomeView }) {
+function WorkspaceHomeSummary({
+  promise,
+  retry,
+  coreParts,
+  clientsLabel,
+  loadingLabel,
+  errorMessage,
+  retryLabel,
+  locale,
+}: {
+  promise: Promise<WorkspaceHomeExtrasResult>
+  retry: () => Promise<WorkspaceHomeExtrasResult>
+  coreParts: string[]
+  clientsLabel: string
+  loadingLabel: string
+  errorMessage: string
+  retryLabel: string
+  locale: string
+}) {
+  const coreSummary = coreParts.join(' · ')
+  return (
+    <DeferredSection
+      promise={promise}
+      retry={retry}
+      loadingLabel={loadingLabel}
+      errorMessage={errorMessage}
+      retryLabel={retryLabel}
+      fallback={
+        <span>
+          {' — '}
+          <span role="status" aria-busy="true">
+            <span className="sr-only">{loadingLabel}</span>
+            <span aria-hidden="true" className="inline-block h-4 w-24 animate-pulse rounded-md bg-white/15 align-middle" />
+          </span>
+          {coreSummary ? ` · ${coreSummary}` : null}
+        </span>
+      }
+      errorFallback={coreSummary ? <span>{` — ${coreSummary}`}</span> : null}
+    >
+      {(extrasResult) => {
+        const clientCount = extrasResult.status === 'ok' ? extrasResult.data.clientCount : null
+        const parts = clientCount !== null
+          ? [`${formatNumber(clientCount, locale)} ${clientsLabel.toLowerCase()}`, ...coreParts]
+          : coreParts
+        return parts.length > 0 ? <span>{` — ${parts.join(' · ')}`}</span> : null
+      }}
+    </DeferredSection>
+  )
+}
+
+export function WorkspaceHomeContent({
+  data,
+  extras,
+}: {
+  data: WorkspaceHomeView
+  extras: Promise<WorkspaceHomeExtrasResult>
+}) {
   const labels = useLabels(LABELS)
   const locale = useLocale()
   const rootData = rootApi.useLoaderData()
+  const [extrasRetry, setExtrasRetry] = useState<{
+    source: Promise<WorkspaceHomeExtrasResult>
+    promise: Promise<WorkspaceHomeExtrasResult>
+  } | null>(null)
 
   if (data.status === 'signed-out') {
     return (
@@ -171,9 +267,6 @@ function WorkspaceHomeContent({ data }: { data: WorkspaceHomeView }) {
   const displayName = rootData?.shell?.user.displayName?.trim() ?? ''
   const firstName = displayName ? displayName.split(/\s+/)[0]! : home.workspaceName || labels.home!
   const summaryParts = [
-    data.clientCount !== null
-      ? `${formatNumber(data.clientCount, locale)} ${labels.clients!.toLowerCase()}`
-      : null,
     openEngagementCount !== null
       ? `${formatNumber(openEngagementCount, locale)} ${labels.openEngagements!.toLowerCase()}`
       : null,
@@ -181,55 +274,115 @@ function WorkspaceHomeContent({ data }: { data: WorkspaceHomeView }) {
       ? `${formatNumber(home.overdueCount, locale)} ${labels.overdue!.toLowerCase()}`
       : null,
   ].filter((part): part is string => part !== null)
-  const showStoryActions =
-    home.activity.length === 0 &&
-    (data.clientCount === 0 || data.engagementCount === 0 || data.fileCount === 0)
+  const currentExtras = extrasRetry && extrasRetry.source === extras ? extrasRetry.promise : extras
+  const retryExtras = () => {
+    const next = loadDeferredExtras(home.workspaceId)
+    setExtrasRetry({ source: extras, promise: next })
+    return next
+  }
+  const summary = (
+    <WorkspaceHomeSummary
+      promise={currentExtras}
+      retry={retryExtras}
+      coreParts={summaryParts}
+      clientsLabel={labels.clients!}
+      loadingLabel={labels.loadingExtras!}
+      errorMessage={labels.extrasError!}
+      retryLabel={labels.retry!}
+      locale={locale}
+    />
+  )
+  const storyRows = (showActions: boolean) => (
+    <StoryRows
+      activity={home.activity}
+      activityAvailable={home.activityAvailable}
+      base={base}
+      locale={locale}
+      showActions={showActions}
+      labels={dashLabels}
+    />
+  )
 
   return (
     <div className="flex flex-col gap-8">
       <HomeHero
         workspaceName={home.workspaceName || labels.home!}
         firstName={firstName}
-        summaryParts={summaryParts}
+        summary={summary}
         base={base}
         locale={locale}
         labels={dashLabels}
       />
 
-      <section aria-labelledby="home-glance">
-        <div className="flex items-baseline justify-between gap-4">
-          <h2 id="home-glance" className={headingSectionClass}>{labels.glanceTitle}</h2>
-          {data.moneyMonth ? (
-            <p className="shrink-0 text-sm text-muted-foreground">{data.moneyMonth.currency}</p>
-          ) : null}
-        </div>
-        <div className="mt-3">
-          <HomeStats
-            clientCount={data.clientCount}
-            openEngagementCount={openEngagementCount}
-            moneyMonth={data.moneyMonth}
-            fileCount={data.fileCount}
-            locale={locale}
-            labels={dashLabels}
-          />
-        </div>
-      </section>
+      <DeferredSection
+        promise={currentExtras}
+        retry={retryExtras}
+        loadingLabel={labels.loadingExtras!}
+        errorMessage={labels.extrasError!}
+        retryLabel={labels.retry!}
+        fallback={<HomeExtrasSkeleton label={labels.loadingExtras!} />}
+      >
+        {(extrasResult) => {
+          const extrasData = extrasResult.status === 'ok' ? extrasResult.data : null
+          const clientCount = extrasData?.clientCount ?? null
+          const moneyMonth = extrasData?.moneyMonth ?? null
+          const fileCount = extrasData?.fileCount ?? null
+          const nextBooking = extrasData?.nextBooking ?? null
+          return (
+            <>
+              <section aria-labelledby="home-glance">
+                <div className="flex items-baseline justify-between gap-4">
+                  <h2 id="home-glance" className={headingSectionClass}>{labels.glanceTitle}</h2>
+                  {moneyMonth ? (
+                    <p className="shrink-0 text-sm text-muted-foreground">{moneyMonth.currency}</p>
+                  ) : null}
+                </div>
+                <div className="mt-3">
+                  <HomeStats
+                    clientCount={clientCount}
+                    openEngagementCount={openEngagementCount}
+                    moneyMonth={moneyMonth}
+                    fileCount={fileCount}
+                    locale={locale}
+                    labels={dashLabels}
+                  />
+                </div>
+              </section>
 
-      <NextUpCard
-        booking={data.nextBooking}
-        dueAction={data.nextBooking ? null : (home.dueActions[0] ?? null)}
-        base={base}
-        labels={dashLabels}
-      />
+              <NextUpCard
+                booking={nextBooking}
+                dueAction={nextBooking ? null : (home.dueActions[0] ?? null)}
+                base={base}
+                labels={dashLabels}
+              />
+            </>
+          )
+        }}
+      </DeferredSection>
 
-      <StoryRows
-        activity={home.activity}
-        activityAvailable={home.activityAvailable}
-        base={base}
-        locale={locale}
-        showActions={showStoryActions}
-        labels={dashLabels}
-      />
+      {home.activityAvailable && home.activity.length === 0 ? (
+        <DeferredSection
+          promise={currentExtras}
+          retry={retryExtras}
+          loadingLabel={labels.loadingExtras!}
+          errorMessage={labels.extrasError!}
+          retryLabel={labels.retry!}
+          fallback={storyRows(false)}
+          errorFallback={storyRows(false)}
+        >
+          {(extrasResult) => {
+            const extrasData = extrasResult.status === 'ok' ? extrasResult.data : null
+            return storyRows(
+              extrasData !== null &&
+                (extrasData.clientCount === 0 ||
+                  extrasData.engagementCount === 0 ||
+                  extrasData.fileCount === 0),
+            )
+          }}
+        </DeferredSection>
+      ) : (
+        storyRows(false)
+      )}
 
       <section aria-labelledby="home-due-actions">
         <h2 id="home-due-actions" className={headingSectionClass}>{labels.dueTitle}</h2>
@@ -298,20 +451,34 @@ function WorkspaceHomeContent({ data }: { data: WorkspaceHomeView }) {
         </nav>
       ) : null}
 
-      {data.clientCount === 0 && data.engagementCount === 0 ? (
-        <OnboardingChecklist
-          workspaceId={home.workspaceId}
-          labels={{
-            title: labels.onboardingTitle!,
-            description: labels.onboardingDescription!,
-            createClient: labels.onboardingCreateClient!,
-            createEngagement: labels.onboardingCreateEngagement!,
-            recordEntry: labels.onboardingRecordEntry!,
-            progress: labels.onboardingProgress!,
-            dismiss: labels.onboardingDismiss!,
-          }}
-        />
-      ) : null}
+      <DeferredSection
+        promise={currentExtras}
+        retry={retryExtras}
+        loadingLabel={labels.loadingExtras!}
+        errorMessage={labels.extrasError!}
+        retryLabel={labels.retry!}
+        fallback={null}
+        errorFallback={null}
+      >
+        {(extrasResult) => {
+          if (extrasResult.status !== 'ok') return null
+          const { clientCount, engagementCount } = extrasResult.data
+          return clientCount === 0 && engagementCount === 0 ? (
+            <OnboardingChecklist
+              workspaceId={home.workspaceId}
+              labels={{
+                title: labels.onboardingTitle!,
+                description: labels.onboardingDescription!,
+                createClient: labels.onboardingCreateClient!,
+                createEngagement: labels.onboardingCreateEngagement!,
+                recordEntry: labels.onboardingRecordEntry!,
+                progress: labels.onboardingProgress!,
+                dismiss: labels.onboardingDismiss!,
+              }}
+            />
+          ) : null
+        }}
+      </DeferredSection>
     </div>
   )
 }

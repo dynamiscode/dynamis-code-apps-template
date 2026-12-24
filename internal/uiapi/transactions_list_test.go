@@ -2,12 +2,14 @@ package uiapi
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -20,6 +22,7 @@ import (
 
 type txnListFixture struct {
 	handler http.Handler
+	db      *sql.DB
 	service *identity.Service
 	txns    *transactions.Service
 	owner   identity.BootstrapResult
@@ -33,6 +36,11 @@ type txnListFixture struct {
 func newTxnListFixture(t *testing.T) txnListFixture {
 	t.Helper()
 	service, db := testIdentity(t)
+	return newTxnListFixtureOn(t, service, db)
+}
+
+func newTxnListFixtureOn(t *testing.T, service *identity.Service, db *sql.DB) txnListFixture {
+	t.Helper()
 	ctx := context.Background()
 	owner, err := service.BootstrapFirstOwner(ctx, identity.BootstrapInput{
 		Email: "owner@example.com", Password: "owner-long-password", WorkspaceName: "Alpha",
@@ -78,7 +86,7 @@ func newTxnListFixture(t *testing.T) txnListFixture {
 	clientSvc := clients.NewService(db, config.SQLite, service, 10)
 	handler := New(service, "service-secret", "https://app.example",
 		WithTransactions(txnSvc, clientSvc))
-	return txnListFixture{handler: handler, service: service, txns: txnSvc, owner: owner,
+	return txnListFixture{handler: handler, db: db, service: service, txns: txnSvc, owner: owner,
 		secret: session.Secret, csrf: session.CSRFSecret,
 		outsiderSecret: outSession.Secret, outsiderCSRF: outSession.CSRFSecret}
 }
@@ -108,6 +116,18 @@ func (f txnListFixture) request(method, path, body, secret, csrf string) *httpte
 
 func (f txnListFixture) path(suffix string) string {
 	return fmt.Sprintf("/workspaces/%d/transactions%s", f.owner.WorkspaceID, suffix)
+}
+
+type txnSetupSpy struct {
+	*transactions.Service
+	calls int
+	last  transactions.ListSetupRequest
+}
+
+func (s *txnSetupSpy) ListSetup(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, request transactions.ListSetupRequest) (transactions.ListSetup, error) {
+	s.calls++
+	s.last = request
+	return s.Service.ListSetup(ctx, actor, workspace, request)
 }
 
 type txnCtxJSON struct {
@@ -151,6 +171,26 @@ type txnCtxJSON struct {
 		Code    string `json:"code"`
 		Default bool   `json:"default"`
 	} `json:"currencies"`
+}
+
+func TestTransactionsListSetupBatchesAndEmptyContext(t *testing.T) {
+	f := newTxnListFixture(t)
+	spy := &txnSetupSpy{Service: f.txns}
+	f.handler = New(f.service, "service-secret", "https://app.example", WithTransactions(spy, nil))
+	rec := f.request(http.MethodGet, f.path(""), "", f.secret, "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("empty list: %d %s", rec.Code, rec.Body.String())
+	}
+	var got txnCtxJSON
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Mode != "full" || got.Total != 0 || len(got.Entries) != 0 || len(got.Summary) != 0 || got.Today == "" || got.DefaultCurrency != "USD" || len(got.Currencies) == 0 || len(got.Methods) == 0 {
+		t.Fatalf("empty context = %+v", got)
+	}
+	if spy.calls != 1 || !spy.last.Currencies || !spy.last.Methods || !spy.last.FilterMethods || !spy.last.Categories || !spy.last.UpdatePlan || !spy.last.VoidPlan {
+		t.Fatalf("setup calls = %d, request = %+v", spy.calls, spy.last)
+	}
 }
 
 func TestTransactionsContextExactLargeAmounts(t *testing.T) {
@@ -278,7 +318,8 @@ func TestTransactionsCreateOnlyRequiresMFA(t *testing.T) {
 	if _, err := f.db.Exec(`INSERT INTO workspace_role_assignments (workspace_id, member_id, role_id) VALUES (?, ?, 'create-only')`, workspaceID, memberID); err != nil {
 		t.Fatal(err)
 	}
-	f.handler = New(service, "service-secret", "https://app.example", WithTransactions(transactions.NewService(f.db, service), nil))
+	spy := &txnSetupSpy{Service: transactions.NewService(f.db, service)}
+	f.handler = New(service, "service-secret", "https://app.example", WithTransactions(spy, nil))
 	path := fmt.Sprintf("/workspaces/%d/transactions", workspaceID)
 	assertMode := func(secret string) {
 		t.Helper()
@@ -289,6 +330,9 @@ func TestTransactionsCreateOnlyRequiresMFA(t *testing.T) {
 		}
 	}
 	assertMode(f.secret)
+	if spy.calls != 1 || spy.last.FilterMethods || spy.last.Methods || spy.last.Currencies || spy.last.Categories || spy.last.UpdatePlan || spy.last.VoidPlan {
+		t.Fatalf("create-only setup calls = %d, request = %+v", spy.calls, spy.last)
+	}
 	session, err := service.AuthenticateSession(ctx, f.secret)
 	if err != nil {
 		t.Fatal(err)
@@ -773,4 +817,261 @@ func TestTransactionsRefundAndReplaceViaCreate(t *testing.T) {
 	if !strings.Contains(rec.Body.String(), "refund-limit") {
 		t.Fatalf("refund limit body=%s", rec.Body.String())
 	}
+}
+
+func TestTransactionsListEnrichesNamesSourcesRefundsAndClients(t *testing.T) {
+	count := &atomic.Int64{}
+	service, db := countingIdentity(t, count)
+	f := newTxnListFixtureOn(t, service, db)
+	ctx := context.Background()
+	actor, err := f.service.Authorize(ctx, f.owner.UserID, f.owner.WorkspaceID, identity.ResourcesWrite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	insertUser := func(email, displayName string) identity.UserID {
+		t.Helper()
+		var id int64
+		if err := db.QueryRowContext(ctx, `INSERT INTO users (email, password_hash, created_at, display_name) VALUES (?, ?, ?, ?) RETURNING id`, email, "unused-hash", now, displayName).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return identity.UserID(id)
+	}
+	if _, err := db.ExecContext(ctx, `UPDATE users SET display_name = 'Owner Display' WHERE id = ?`, f.owner.UserID); err != nil {
+		t.Fatal(err)
+	}
+	formerA := insertUser("former-a@example.com", "Former Alpha")
+	formerB := insertUser("former-b@example.com", "Former Beta")
+	nameless := insertUser("nameless@example.com", "")
+	clientSvc := clients.NewService(db, config.SQLite, f.service, 10)
+	acme, err := clientSvc.Create(ctx, actor, f.owner.WorkspaceID, clients.Input{DisplayName: "Acme Client"}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	create := func(input transactions.Input) transactions.Entry {
+		t.Helper()
+		entry, err := f.txns.Create(ctx, actor, f.owner.WorkspaceID, input)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return entry
+	}
+	receipt := create(transactions.Input{Description: "Receipt", Direction: "in", AmountMinor: 1000, Currency: "USD", PaymentMethod: "cash", ClientID: &acme.ID})
+	refundA := create(transactions.Input{Description: "Refund A", Direction: "out", AmountMinor: 100, Currency: "USD", PaymentMethod: "cash", RefundOfEntryID: receipt.ID})
+	refundB := create(transactions.Input{Description: "Refund B", Direction: "out", AmountMinor: 100, Currency: "USD", PaymentMethod: "cash", RefundOfEntryID: receipt.ID})
+	voidable := create(transactions.Input{Description: "Voided source", Direction: "out", AmountMinor: 50, Currency: "USD", PaymentMethod: "cash", ClientID: &acme.ID})
+	if _, err := f.txns.Void(ctx, actor, f.owner.WorkspaceID, voidable.ID, "duplicate", "non_refund"); err != nil {
+		t.Fatal(err)
+	}
+	replacement := create(transactions.Input{Description: "Replacement", Direction: "out", AmountMinor: 50, Currency: "USD", PaymentMethod: "cash", ClientID: &acme.ID, ReplacesEntryID: voidable.ID})
+	create(transactions.Input{Description: "Owner entry", Direction: "out", AmountMinor: 200, Currency: "USD", PaymentMethod: "cash"})
+	otherWorkspace, err := f.service.CreateWorkspace(ctx, actor, identity.WorkspaceCreateInput{Name: "Other"}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	otherActor, err := f.service.Authorize(ctx, f.owner.UserID, otherWorkspace, identity.ResourcesWrite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	otherEntry, err := f.txns.Create(ctx, otherActor, otherWorkspace, transactions.Input{Description: "Foreign source", Direction: "out", AmountMinor: 10, Currency: "USD", PaymentMethod: "cash"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	foreignLinked := create(transactions.Input{Description: "Missing source", Direction: "out", AmountMinor: 10, Currency: "USD", PaymentMethod: "cash"})
+	for _, update := range []struct {
+		query string
+		args  []any
+	}{
+		{`UPDATE transactions_entries SET created_by = ? WHERE id = ?`, []any{formerA, receipt.ID}},
+		{`UPDATE transactions_entries SET created_by = ? WHERE id = ?`, []any{formerB, refundA.ID}},
+		{`UPDATE transactions_entries SET created_by = ? WHERE id = ?`, []any{nameless, refundB.ID}},
+		{`UPDATE transactions_entries SET created_by = ?, voided_by = ? WHERE id = ?`, []any{nameless, formerB, voidable.ID}},
+		{`UPDATE transactions_entries SET created_by = ? WHERE id = ?`, []any{formerA, replacement.ID}},
+		{`UPDATE transactions_entries SET replaces_entry_id = ? WHERE id = ?`, []any{otherEntry.ID, foreignLinked.ID}},
+	} {
+		if _, err := db.ExecContext(ctx, update.query, update.args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	rec := f.request(http.MethodGet, f.path(""), "", f.secret, "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("list: %d %s", rec.Code, rec.Body.String())
+	}
+	var got struct {
+		Entries      []transactionEntryJSON `json:"entries"`
+		Detail       *transactionEntryJSON  `json:"detail"`
+		DetailSource *transactionEntryJSON  `json:"detailSource"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	byDescription := map[string]transactionEntryJSON{}
+	for _, entry := range got.Entries {
+		byDescription[entry.Description] = entry
+	}
+	if len(byDescription) != 7 {
+		t.Fatalf("entries = %d, want 7: %s", len(byDescription), rec.Body.String())
+	}
+	if e := byDescription["Owner entry"]; e.AuthorName != "owner@example.com" || e.VoiderName != "" {
+		t.Fatalf("member name = %+v, want member email parity", e)
+	}
+	if e := byDescription["Receipt"]; e.AuthorName != "Former Alpha" || e.ClientName != "Acme Client" || e.RefundCount != 2 {
+		t.Fatalf("receipt = %+v", e)
+	}
+	if e := byDescription["Refund A"]; e.AuthorName != "Former Beta" || e.RefundOfEntryID != receipt.ID.String() {
+		t.Fatalf("refund A = %+v", e)
+	}
+	if e := byDescription["Refund B"]; e.AuthorName != "" || e.RefundOfEntryID != receipt.ID.String() {
+		t.Fatalf("refund B = %+v", e)
+	}
+	if e := byDescription["Voided source"]; e.AuthorName != "" || e.VoiderName != "Former Beta" || e.ClientName != "Acme Client" {
+		t.Fatalf("voided source = %+v", e)
+	}
+	if e := byDescription["Replacement"]; e.AuthorName != "Former Alpha" || e.ReplacesEntryID != voidable.ID.String() || e.ClientName != "Acme Client" {
+		t.Fatalf("replacement = %+v", e)
+	}
+	if e := byDescription["Missing source"]; e.ReplacesEntryID != "" {
+		t.Fatalf("forbidden linked source should be hidden: %+v", e)
+	}
+
+	detailPath := func(id transactions.EntryID) string {
+		return f.path("?details=" + id.String())
+	}
+	for _, tc := range []struct {
+		name     string
+		id       transactions.EntryID
+		sourceID transactions.EntryID
+		want     transactionEntryJSON
+	}{
+		{
+			name: "replacement source", id: replacement.ID, sourceID: voidable.ID,
+			want: transactionEntryJSON{AuthorName: "", VoiderName: "Former Beta", ClientName: "Acme Client"},
+		},
+		{
+			name: "refund source", id: refundA.ID, sourceID: receipt.ID,
+			want: transactionEntryJSON{AuthorName: "Former Alpha", ClientName: "Acme Client", RefundCount: 2},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rec := f.request(http.MethodGet, detailPath(tc.id), "", f.secret, "")
+			if rec.Code != http.StatusOK {
+				t.Fatalf("detail: %d %s", rec.Code, rec.Body.String())
+			}
+			var detail struct {
+				Detail       *transactionEntryJSON `json:"detail"`
+				DetailSource *transactionEntryJSON `json:"detailSource"`
+			}
+			if err := json.Unmarshal(rec.Body.Bytes(), &detail); err != nil {
+				t.Fatal(err)
+			}
+			if detail.Detail == nil || detail.Detail.ID != tc.id.String() || detail.DetailSource == nil || detail.DetailSource.ID != tc.sourceID.String() {
+				t.Fatalf("detail/source = %+v / %+v", detail.Detail, detail.DetailSource)
+			}
+			if detail.DetailSource.AuthorName != tc.want.AuthorName || detail.DetailSource.VoiderName != tc.want.VoiderName || detail.DetailSource.ClientName != tc.want.ClientName || detail.DetailSource.RefundCount != tc.want.RefundCount {
+				t.Fatalf("source = %+v, want fields %+v", detail.DetailSource, tc.want)
+			}
+		})
+	}
+	rec = f.request(http.MethodGet, detailPath(foreignLinked.ID), "", f.secret, "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("missing source detail: %d %s", rec.Code, rec.Body.String())
+	}
+	got = struct {
+		Entries      []transactionEntryJSON `json:"entries"`
+		Detail       *transactionEntryJSON  `json:"detail"`
+		DetailSource *transactionEntryJSON  `json:"detailSource"`
+	}{}
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Detail == nil || got.Detail.ID != foreignLinked.ID.String() || got.Detail.ReplacesEntryID != "" || got.DetailSource != nil {
+		t.Fatalf("missing source detail/source = %+v / %+v", got.Detail, got.DetailSource)
+	}
+}
+
+func TestTransactionsListNameLookupQueryCountBounded(t *testing.T) {
+	count := &atomic.Int64{}
+	service, db := countingIdentity(t, count)
+	f := newTxnListFixtureOn(t, service, db)
+	ctx := context.Background()
+	actor, err := f.service.Authorize(ctx, f.owner.UserID, f.owner.WorkspaceID, identity.ResourcesWrite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	clientSvc := clients.NewService(db, config.SQLite, service, 100)
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	creators := make([]identity.UserID, 6)
+	for i := range creators {
+		var id int64
+		if err := db.QueryRowContext(ctx, `INSERT INTO users (email, password_hash, created_at, display_name) VALUES (?, ?, ?, ?) RETURNING id`, fmt.Sprintf("former-%d@example.com", i), "unused-hash", now, fmt.Sprintf("Former %d", i)).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		creators[i] = identity.UserID(id)
+	}
+	createBundle := func(i int) {
+		t.Helper()
+		client, err := clientSvc.Create(ctx, actor, f.owner.WorkspaceID, clients.Input{DisplayName: fmt.Sprintf("Client %d", i)}, identity.AuditContext{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		source, err := f.txns.Create(ctx, actor, f.owner.WorkspaceID, transactions.Input{Description: fmt.Sprintf("Source %d", i), Direction: "in", AmountMinor: 10, Currency: "USD", PaymentMethod: "cash", ClientID: &client.ID})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.txns.Void(ctx, actor, f.owner.WorkspaceID, source.ID, "duplicate", "non_refund"); err != nil {
+			t.Fatal(err)
+		}
+		replacement, err := f.txns.Create(ctx, actor, f.owner.WorkspaceID, transactions.Input{Description: fmt.Sprintf("Entry %d", i), Direction: "out", AmountMinor: 10, Currency: "USD", PaymentMethod: "cash", ClientID: &client.ID, ReplacesEntryID: source.ID})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, id := range []transactions.EntryID{source.ID, replacement.ID} {
+			if _, err := db.ExecContext(ctx, `UPDATE transactions_entries SET created_by = ? WHERE id = ?`, creators[i], id); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	list := func() (int64, map[string]transactionEntryJSON) {
+		t.Helper()
+		count.Store(0)
+		rec := f.request(http.MethodGet, f.path("?direction=out&limit=100"), "", f.secret, "")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("list: %d %s", rec.Code, rec.Body.String())
+		}
+		queries := count.Load()
+		var got struct {
+			Entries []transactionEntryJSON `json:"entries"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+			t.Fatal(err)
+		}
+		byDescription := map[string]transactionEntryJSON{}
+		for _, entry := range got.Entries {
+			byDescription[entry.Description] = entry
+		}
+		return queries, byDescription
+	}
+	createBundle(0)
+	oneQueries, oneEntries := list()
+	if entry := oneEntries["Entry 0"]; entry.AuthorName != "Former 0" || entry.ClientName != "Client 0" {
+		t.Fatalf("one bundle entry = %+v", entry)
+	}
+	for i := 1; i < len(creators); i++ {
+		createBundle(i)
+	}
+	sixQueries, sixEntries := list()
+	for i := range creators {
+		entry := sixEntries[fmt.Sprintf("Entry %d", i)]
+		if entry.AuthorName != fmt.Sprintf("Former %d", i) || entry.ClientName != fmt.Sprintf("Client %d", i) {
+			t.Fatalf("bundle %d entry = %+v", i, entry)
+		}
+	}
+	if oneQueries != sixQueries {
+		t.Fatalf("queries depend on entry count: 1 bundle=%d, 6 bundles=%d", oneQueries, sixQueries)
+	}
+	if sixQueries > 150 {
+		t.Fatalf("query count = %d, want bounded <= 150", sixQueries)
+	}
+	t.Logf("enrichment queries = %d for 1 and 6 bundles with creators, clients and linked sources", sixQueries)
 }

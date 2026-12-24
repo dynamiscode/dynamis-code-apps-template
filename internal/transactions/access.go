@@ -120,6 +120,8 @@ func (s *Service) outputAccess(ctx context.Context, actor identity.Principal, wo
 }
 
 func (s *Service) maskEntries(ctx context.Context, workspace identity.WorkspaceID, access outputAccess, entries []Entry) error {
+	clientIDs := map[clients.ClientID]bool{}
+	linkIDs := map[EntryID]bool{}
 	for i := range entries {
 		entry := &entries[i]
 		entry.OwnEntry = entry.CreatedBy != 0 && entry.CreatedBy == access.transactions.UserID
@@ -136,12 +138,78 @@ func (s *Service) maskEntries(ctx context.Context, workspace identity.WorkspaceI
 			entry.CreatedBy, entry.VoidedBy = 0, 0
 		}
 		if entry.ClientID != nil {
+			clientIDs[*entry.ClientID] = true
+		}
+		if entry.ReplacesEntryID != 0 {
+			linkIDs[entry.ReplacesEntryID] = true
+		}
+		if entry.RefundOfEntryID != 0 {
+			linkIDs[entry.RefundOfEntryID] = true
+		}
+	}
+	clientCreators := make(map[clients.ClientID]identity.UserID, len(clientIDs))
+	if len(clientIDs) > 0 {
+		args := []any{workspace}
+		placeholders := make([]string, 0, len(clientIDs))
+		for id := range clientIDs {
+			args = append(args, id)
+			placeholders = append(placeholders, "$"+strconv.Itoa(len(args)))
+		}
+		rows, err := s.db.QueryContext(ctx, `SELECT id, created_by_user_id FROM clients WHERE workspace_id = $1 AND id IN (`+strings.Join(placeholders, ",")+`)`, args...)
+		if err != nil {
+			return err
+		}
+		for rows.Next() {
+			var id clients.ClientID
 			var creator sql.NullInt64
-			err := s.db.QueryRowContext(ctx, `SELECT created_by_user_id FROM clients WHERE workspace_id = $1 AND id = $2`, workspace, *entry.ClientID).Scan(&creator)
-			if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			if err := rows.Scan(&id, &creator); err != nil {
+				rows.Close()
 				return err
 			}
-			if err != nil || !access.clients.Allows(identity.ResourceAttributes{CreatedBy: identity.UserID(creator.Int64)}) {
+			clientCreators[id] = identity.UserID(creator.Int64)
+		}
+		if err := rows.Err(); err != nil {
+			rows.Close()
+			return err
+		}
+		if err := rows.Close(); err != nil {
+			return err
+		}
+	}
+	linkCreators := make(map[EntryID]identity.UserID, len(linkIDs))
+	if len(linkIDs) > 0 {
+		args := []any{workspace}
+		placeholders := make([]string, 0, len(linkIDs))
+		for id := range linkIDs {
+			args = append(args, id)
+			placeholders = append(placeholders, "$"+strconv.Itoa(len(args)))
+		}
+		rows, err := s.db.QueryContext(ctx, `SELECT id, created_by FROM transactions_entries WHERE workspace_id = $1 AND id IN (`+strings.Join(placeholders, ",")+`)`, args...)
+		if err != nil {
+			return err
+		}
+		for rows.Next() {
+			var id EntryID
+			var creator identity.UserID
+			if err := rows.Scan(&id, &creator); err != nil {
+				rows.Close()
+				return err
+			}
+			linkCreators[id] = creator
+		}
+		if err := rows.Err(); err != nil {
+			rows.Close()
+			return err
+		}
+		if err := rows.Close(); err != nil {
+			return err
+		}
+	}
+	for i := range entries {
+		entry := &entries[i]
+		if entry.ClientID != nil {
+			creator, found := clientCreators[*entry.ClientID]
+			if !found || !access.clients.Allows(identity.ResourceAttributes{CreatedBy: creator}) {
 				entry.ClientID = nil
 			}
 		}
@@ -149,12 +217,8 @@ func (s *Service) maskEntries(ctx context.Context, workspace identity.WorkspaceI
 			if *linked == 0 {
 				continue
 			}
-			var creator identity.UserID
-			err := s.db.QueryRowContext(ctx, `SELECT created_by FROM transactions_entries WHERE workspace_id = $1 AND id = $2`, workspace, *linked).Scan(&creator)
-			if err != nil && !errors.Is(err, sql.ErrNoRows) {
-				return err
-			}
-			if err != nil || !access.transactions.Allows(identity.ResourceAttributes{CreatedBy: creator}) {
+			creator, found := linkCreators[*linked]
+			if !found || !access.transactions.Allows(identity.ResourceAttributes{CreatedBy: creator}) {
 				*linked = 0
 			}
 		}

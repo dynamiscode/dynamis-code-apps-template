@@ -117,24 +117,8 @@ func (s *Service) ListStages(ctx context.Context, actor identity.Principal, work
 	if _, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, "engagement_stages:read"); err != nil {
 		return nil, err
 	}
-	rows, err := tx.QueryContext(ctx, database.Rebind(s.driver, `SELECT id, name, kind, archived_at IS NOT NULL FROM engagement_stages WHERE workspace_id = ? ORDER BY CASE kind WHEN 'open' THEN 0 WHEN 'won' THEN 1 ELSE 2 END, position`), workspaceID)
+	stages, err := s.listStagesInTx(ctx, tx, workspaceID)
 	if err != nil {
-		return nil, err
-	}
-	stages := []Stage{}
-	for rows.Next() {
-		var stage Stage
-		if err := rows.Scan(&stage.ID, &stage.Name, &stage.Kind, &stage.Archived); err != nil {
-			rows.Close()
-			return nil, err
-		}
-		stages = append(stages, stage)
-	}
-	if err := rows.Err(); err != nil {
-		rows.Close()
-		return nil, err
-	}
-	if err := rows.Close(); err != nil {
 		return nil, err
 	}
 	if err := tx.Commit(); err != nil {

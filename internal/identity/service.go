@@ -461,6 +461,51 @@ func (s *Service) ListWorkspaces(
 	return workspaces, rows.Err()
 }
 
+// ListWorkspacesWithDefault returns the accessible workspaces in display order
+// plus the oldest accessible membership, derived in the same query so callers
+// avoid a second default-workspace read.
+func (s *Service) ListWorkspacesWithDefault(
+	ctx context.Context,
+	userID UserID,
+) ([]WorkspaceSummary, WorkspaceID, bool, error) {
+	rows, err := s.db.QueryContext(ctx, s.bind(`
+		SELECT w.id, w.name, m.role, w.locale,
+			m.workspace_id = (
+				SELECT m2.workspace_id FROM workspace_members m2
+				WHERE m2.user_id = m.user_id
+				AND NOT EXISTS (SELECT 1 FROM managed_workspace_deletions d WHERE d.workspace_id = m2.workspace_id)
+				ORDER BY m2.created_at, m2.workspace_id LIMIT 1
+			)
+		FROM workspace_members m
+		JOIN workspaces w ON w.id = m.workspace_id
+		WHERE m.user_id = ? AND NOT EXISTS (SELECT 1 FROM managed_workspace_deletions d WHERE d.workspace_id = w.id)
+		ORDER BY lower(w.name), w.id
+	`), userID)
+	if err != nil {
+		return nil, 0, false, err
+	}
+	defer rows.Close()
+	workspaces := make([]WorkspaceSummary, 0)
+	var defaultID WorkspaceID
+	hasDefault := false
+	for rows.Next() {
+		var workspace WorkspaceSummary
+		var isDefault bool
+		if err := rows.Scan(&workspace.ID, &workspace.Name, &workspace.Role, &workspace.Locale, &isDefault); err != nil {
+			return nil, 0, false, err
+		}
+		workspaces = append(workspaces, workspace)
+		if isDefault {
+			defaultID = workspace.ID
+			hasDefault = true
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, 0, false, err
+	}
+	return workspaces, defaultID, hasDefault, nil
+}
+
 // DefaultWorkspaceID returns the workspace a user lands in by default: their
 // oldest membership. The boolean is false when the user has no memberships.
 func (s *Service) DefaultWorkspaceID(
