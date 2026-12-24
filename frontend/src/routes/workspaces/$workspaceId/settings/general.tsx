@@ -1,3 +1,4 @@
+import { defineSettingsPage } from '../../../../settings/types'
 import { Alert } from '../../../../components/ui/alert'
 import { Button, buttonVariants } from '../../../../components/ui/button'
 import { SelectField, TextField, busyFormOptions, showProblem, submitMutation, useAppForm, FIELD_CLASS } from '../../../../lib/app-form'
@@ -74,6 +75,7 @@ saved: 'Configuración del espacio de trabajo guardada.',
 
 
 
+export const settings = defineSettingsPage({ id: 'general', scope: 'workspace', path: '/workspaces/$workspaceId/settings/general', label: { en: 'General', es: 'General' }, order: 10, icon: 'general', gate: { anyPermissions: ['workspace:read', 'workspace:update'] } })
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/general')({
   loader: async ({ params, context }: { params: { workspaceId: string }; context: { queryClient: QueryClient } }) => {
     const workspaceId = parseRouteId(params.workspaceId)

@@ -33,6 +33,7 @@ import { useSelector } from '@tanstack/react-form'
 import { createFileRoute, Link, useBlocker, useNavigate } from '@tanstack/react-router'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { z } from 'zod'
+import { defineSettingsScope, defineSettingsPage } from '../../../../settings/types'
 
 const LABELS = withCommonLabels({
     title: 'AI assistant', subtitle: 'Workspace setup',
@@ -419,6 +420,19 @@ const aiSettingsSearchSchema = z.object({
 })
 type AISettingsSearch = z.infer<typeof aiSettingsSearchSchema>
 
+export const settings = defineSettingsPage({ id: 'ai', scope: 'ai', path: '/workspaces/$workspaceId/settings/ai', label: { en: 'AI assistant', es: 'Asistente de IA' }, order: 601, icon: 'ai', gate: { feature: 'ai', roles: ['owner'] } })
+export const settingsScope = defineSettingsScope({
+  id: 'ai',
+  path: '/workspaces/$workspaceId/settings/ai',
+  label: { en: 'AI assistant', es: 'Asistente de IA' },
+  job: {
+    en: 'AI provider, access and approval settings.',
+    es: 'Configuración del proveedor de IA, acceso y aprobaciones.',
+  },
+  order: 60,
+  icon: 'ai',
+  feature: 'ai',
+})
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/ai')({
   head: () => ({ meta: [{ title: 'AI settings' }] }),
   validateSearch: aiSettingsSearchSchema,

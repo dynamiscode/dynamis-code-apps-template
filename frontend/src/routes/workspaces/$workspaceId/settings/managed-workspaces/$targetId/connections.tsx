@@ -1,3 +1,4 @@
+import { defineSettingsPage } from '../../../../../../settings/types'
 import { Alert, alertVariants } from '../../../../../../components/ui/alert'
 import { Button } from '../../../../../../components/ui/button'
 import { useEffect, useRef, useState } from 'react'
@@ -74,6 +75,7 @@ const managedConnectionsSearchSchema = z.object({
 })
 
 
+export const settings = defineSettingsPage({ id: 'managedConnections', scope: 'managed', path: '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/connections', label: { en: 'Connections', es: 'Conexiones' }, order: 1102, hidden: true, gate: { anyPermissions: ['invitations:read'], roles: ['owner', 'admin'] } })
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/managed-workspaces/$targetId/connections')({
   pendingComponent: RoutePending,
   validateSearch: managedConnectionsSearchSchema,

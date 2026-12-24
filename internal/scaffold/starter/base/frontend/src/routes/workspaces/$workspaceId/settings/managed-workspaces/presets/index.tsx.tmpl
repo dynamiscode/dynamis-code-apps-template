@@ -1,3 +1,4 @@
+import { defineSettingsPage } from '../../../../../../settings/types'
 import { alertVariants } from '../../../../../../components/ui/alert'
 import { badgeVariants } from '../../../../../../components/ui/badge'
 import { createFileRoute, getRouteApi } from '@tanstack/react-router'
@@ -87,6 +88,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
 
 const rootApi = getRouteApi('__root__')
 
+export const settings = defineSettingsPage({ id: 'managementPresets', scope: 'managed', path: '/workspaces/$workspaceId/settings/managed-workspaces/presets', label: { en: 'Management presets', es: 'Preajustes de administración' }, order: 1106, hidden: true, gate: { anyPermissions: ['invitations:read'], roles: ['owner', 'admin'] } })
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/managed-workspaces/presets/')({
   validateSearch: (search: Record<string, unknown>) => ({
     preset: typeof search.preset === 'string' && search.preset !== '' ? search.preset : undefined,

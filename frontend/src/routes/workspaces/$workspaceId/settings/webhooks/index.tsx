@@ -1,3 +1,4 @@
+import { defineSettingsPage } from '../../../../../settings/types'
 import { Alert } from '../../../../../components/ui/alert'
 import { Combobox } from '../../../../../components/ui/combobox'
 import { Checkbox } from '../../../../../components/ui/checkbox'
@@ -95,6 +96,7 @@ const LABELS = withCommonLabels({
 
 
 
+export const settings = defineSettingsPage({ id: 'webhooks', scope: 'integrations', path: '/workspaces/$workspaceId/settings/webhooks', label: { en: 'Webhooks', es: 'Webhooks' }, order: 901, icon: 'webhooks', gate: { anyPermissions: ['webhooks:read', 'webhooks:create', 'webhooks:delete', 'webhooks:rotate'] } })
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/webhooks/')({
   head: () => ({ meta: [{ title: 'Webhooks' }] }),
   loader: async ({ params, context }) => {

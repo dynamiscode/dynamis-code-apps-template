@@ -5,6 +5,7 @@ import { Select } from '../../../components/ui/select'
 import { Table } from '../../../components/ui/table'
 import { useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
+import { FeatureSettingsLink } from '../../../settings/FeatureSettingsLink'
 import {
   createWorkspaceTransaction,
   loadWorkspaceTransactions,
@@ -763,8 +764,11 @@ function WorkspaceTransactionsPage() {
 
   return (
     <div className="flex flex-col gap-8">
-      <header>
+      <header className="flex flex-wrap items-start justify-between gap-4">
         <h1 className="text-2xl font-bold">{labels.title}</h1>
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          <FeatureSettingsLink workspaceId={String(workspaceId)} scope="transactions" />
+        </div>
       </header>
       {createOnly ? <p className="text-sm opacity-80">{labels.createOnlyNote}</p> : null}
       {search.saved === '1' ? (

@@ -1,4 +1,4 @@
-import { Link, createFileRoute } from '@tanstack/react-router'
+import { Link, createFileRoute, getRouteApi } from '@tanstack/react-router'
 import { RoutePending, InvalidIdScreen } from '../../../../../lib/route-boundaries'
 import { parseRouteId } from '../../../../../lib/route-id'
 import { createLabels, withCommonLabels, useLabels } from '../../../../../lib/locale'
@@ -7,7 +7,9 @@ import { transactionSettingsOptions, type TransactionSettingsView } from '../../
 import { PageHeader } from '../../../../../components/PageHeader'
 import { panelVariants } from '../../../../../components/ui/panel'
 import { headingPageClass, headingSectionClass, pageStackClass } from '../../../../../lib/table-classes'
-import { HubTabs } from '../../../../../components/HubTabs'
+import { SettingsTabs } from '../../../../../settings/SettingsTabs'
+import { factsFromWorkspace } from '../../../../../settings/facts'
+import { defineSettingsScope, defineSettingsPage } from '../../../../../settings/types'
 
 
 const LABELS = withCommonLabels({
@@ -52,6 +54,22 @@ const LABELS = withCommonLabels({
 
 
 
+const rootApi = getRouteApi('__root__')
+
+export const settingsScope = defineSettingsScope({
+  id: 'transactions',
+  path: '/workspaces/$workspaceId/settings/transactions',
+  label: { en: 'Transactions', es: 'Transacciones' },
+  job: {
+    en: 'Transaction settings, categories and payment methods.',
+    es: 'Configuración de transacciones, categorías y métodos de pago.',
+  },
+  order: 30,
+  icon: 'transactions',
+  feature: 'transactions',
+})
+
+export const settings = defineSettingsPage({ id: 'transactions', scope: 'transactions', path: '/workspaces/$workspaceId/settings/transactions', label: { en: 'Transaction settings', es: 'Configuración de transacciones' }, order: 301, icon: 'transactionSettings', gate: { feature: 'transactions', anyPermissions: ['payment_methods:read', 'payment_methods:create', 'payment_methods:update', 'expense_categories:read', 'expense_categories:create', 'expense_categories:update', 'expense_categories:archive'] } })
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/transactions/')({
   loader: async ({ params, context }) => {
     const workspaceId = parseRouteId(params.workspaceId)
@@ -105,6 +123,8 @@ function TransactionSettingsContent({ workspaceIdNum }: { workspaceIdNum: number
   // does not redirect on this route) and keep their renders below.
   const { data } = useSuspenseQuery(transactionSettingsOptions({ workspaceId: workspaceIdNum }))
   const labels = useLabels(LABELS)
+  const current = rootApi.useLoaderData()?.shell?.currentWorkspace
+  const facts = factsFromWorkspace(current)
 
   if (data.status === 'signed-out') {
     return (
@@ -128,11 +148,11 @@ function TransactionSettingsContent({ workspaceIdNum }: { workspaceIdNum: number
     )
   }
 
-  const settings = data
-  const showMethods = settings.canReadMethods || settings.canCreateMethod
-  const showCategories = settings.canReadCategories || settings.canCreateCategory
+  const transactionSettings = data
+  const showMethods = transactionSettings.canReadMethods || transactionSettings.canCreateMethod
+  const showCategories = transactionSettings.canReadCategories || transactionSettings.canCreateCategory
 
-  if (!settings.transactionsEnabled) {
+  if (!transactionSettings.transactionsEnabled) {
     return (
       <main role="alert">
         <h1 className={headingPageClass}>{labels.disabled}</h1>
@@ -144,15 +164,19 @@ function TransactionSettingsContent({ workspaceIdNum }: { workspaceIdNum: number
   return (
     <div className={pageStackClass}>
       <p>
-        <Link className="underline underline-offset-4" to="/workspaces/$workspaceId/transactions" params={{ workspaceId: String(settings.workspaceId) }}>{labels.back}</Link>
+        <Link className="underline underline-offset-4" to="/workspaces/$workspaceId/transactions" params={{ workspaceId: String(transactionSettings.workspaceId) }}>{labels.back}</Link>
       </p>
       <PageHeader title={labels.title} description={labels.subtitle} />
 
-      <HubTabs workspaceId={String(settings.workspaceId)} navLabel={labels.moneyNav} variant="pill" tabs={[
-        { to: '/workspaces/$workspaceId/settings/transactions', label: labels.settingsTab, active: true },
-        ...(showCategories ? [{ to: '/workspaces/$workspaceId/settings/transactions/categories' as const, label: labels.categoriesTab }] : []),
-        ...(showMethods ? [{ to: '/workspaces/$workspaceId/settings/transactions/payment-methods' as const, label: labels.paymentMethodsTab }] : []),
-      ]} />
+      {current && String(current.id) === String(transactionSettings.workspaceId) ? (
+        <SettingsTabs
+          workspaceId={String(transactionSettings.workspaceId)}
+          scope="transactions"
+          facts={facts}
+          navLabel={labels.moneyNav}
+          variant="pill"
+        />
+      ) : null}
 
       {showMethods || showCategories ? (
         <ul className="flex flex-col gap-2">
@@ -175,7 +199,7 @@ function TransactionSettingsContent({ workspaceIdNum }: { workspaceIdNum: number
         <div className="p-6 sm:p-8">
           <h2 id="transaction-permissions-heading" className="text-xl font-bold">{labels.permissions}</h2>
           <ul className="mt-4 flex flex-col gap-2">
-            {permissionRows(settings).map((row) => (
+            {permissionRows(transactionSettings).map((row) => (
               <li key={row.key} className="flex flex-wrap items-baseline justify-between gap-2">
                 <span>{labels[row.key]}</span>
                 <span>{row.allowed ? labels.allowed : labels.notAllowed}</span>

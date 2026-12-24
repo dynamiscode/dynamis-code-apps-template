@@ -1,3 +1,4 @@
+import { defineSettingsPage } from '../../../../settings/types'
 import { Alert } from '../../../../components/ui/alert'
 import { disabledClass, focusRingClass } from '../../../../components/ui/class-names'
 import { Button } from '../../../../components/ui/button'
@@ -78,6 +79,7 @@ const LABELS = withCommonLabels({
 const rootApi = getRouteApi('__root__')
 
 
+export const settings = defineSettingsPage({ id: 'invitations', scope: 'people', path: '/workspaces/$workspaceId/settings/invitations', label: { en: 'Invitations', es: 'Invitaciones' }, order: 702, icon: 'invitations', gate: { anyPermissions: ['invitations:read', 'invitations:create', 'invitations:resend', 'invitations:delete'] } })
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/invitations')({
   head: () => ({ meta: [{ title: 'Invitations' }] }),
   loader: async ({ params, context }) => {

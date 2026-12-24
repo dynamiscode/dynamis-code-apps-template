@@ -1,3 +1,4 @@
+import { defineSettingsPage } from '../../../../settings/types'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { RoutePending, TableRouteError } from '../../../../lib/route-boundaries'
 import { parseRouteId } from '../../../../lib/route-id'
@@ -88,6 +89,7 @@ const LABELS = withCommonLabels({
 
 
 
+export const settings = defineSettingsPage({ id: 'audit', scope: 'data', path: '/workspaces/$workspaceId/settings/audit', label: { en: 'Audit history', es: 'Historial de auditoría' }, order: 1003, icon: 'audit', gate: { anyPermissions: ['audit:read'] } })
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/audit')({
   pendingComponent: RoutePending,
   errorComponent: TableRouteError,

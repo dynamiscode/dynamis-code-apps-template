@@ -1,3 +1,4 @@
+import { defineSettingsPage } from '../../../../settings/types'
 import { Alert } from '../../../../components/ui/alert'
 import { Input } from '../../../../components/ui/input'
 import { Textarea } from '../../../../components/ui/textarea'
@@ -81,6 +82,7 @@ const LABELS = withCommonLabels({
   timeZone: 'Zona horaria del espacio de trabajo',
 })
 
+export const settings = defineSettingsPage({ id: 'receivableReminders', scope: 'finance', path: '/workspaces/$workspaceId/settings/receivable-reminders', label: { en: 'Receivable reminders', es: 'Recordatorios de cuentas por cobrar' }, order: 402, icon: 'receivableReminders', gate: { feature: 'finance', anyPermissions: ['finance_accounts:read', 'finance_accounts:update'], roles: ['owner', 'admin'] } })
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/receivable-reminders')({
   loader: async ({ params, context }) => {
     const workspaceId = parseRouteId(params.workspaceId)

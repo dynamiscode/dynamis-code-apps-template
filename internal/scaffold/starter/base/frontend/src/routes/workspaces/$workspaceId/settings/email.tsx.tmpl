@@ -1,3 +1,4 @@
+import { defineSettingsPage } from '../../../../settings/types'
 import { cardClass } from '../../../../components/ui/card'
 import { alertVariants } from '../../../../components/ui/alert'
 import { Select as ShadcnSelect } from '../../../../components/ui/select'
@@ -8,8 +9,6 @@ import { buttonVariants } from '../../../../components/ui/button'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, getRouteApi, useRouter } from '@tanstack/react-router'
 import { loadWorkspaceEmailSettings, updateWorkspaceEmailOperationalApproval, updateWorkspaceEmailSettings } from '../../../../server/workspace-email'
-{{if .GroupSessions}}import { ClientFollowUpSettings } from '../../../../components/ClientFollowUpSettings'
-{{end}}
 
 type Locale = 'en' | 'es'
 type Provider = 'smtp' | 'resend' | 'postmark'
@@ -127,6 +126,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
 
 const rootApi = getRouteApi('__root__')
 
+export const settings = defineSettingsPage({ id: 'email', scope: 'communications', path: '/workspaces/$workspaceId/settings/email', label: { en: 'Email', es: 'Correo electrónico' }, order: 801, icon: 'email', gate: { anyPermissions: ['workspace_email:read', 'workspace_email:update'] } })
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/email')({
   // A static import of the native handler exposes server-only dependencies to the client bundle.
   validateSearch: (search: Record<string, unknown>) => ({
@@ -338,8 +338,6 @@ function WorkspaceEmailSettingsPage() {
       </header>
 
       <p className="max-w-3xl">{labels.intro}</p>
-      {{if .GroupSessions}}{email.workspaceId ? <ClientFollowUpSettings workspaceId={email.workspaceId} /> : null}
-      {{end}}
 
       {email.canRead ? (
         <section aria-labelledby="operational-approval-title" className={cardClass}>

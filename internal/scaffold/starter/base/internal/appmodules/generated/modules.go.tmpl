@@ -343,6 +343,13 @@ func Compose(baseServices *base.Services{{if .Agent}}, agentConfig config.AgentC
 		uiapi.WithExpectedExpenses(financeService),
 {{end}}{{if and .Clients .Catalog}}		uiapi.WithReminderAuthority(clientCatalogScheduling),
 {{end}}{{if .Catalog}}		uiapi.WithScheduling(coreServices.Scheduling, catalogServices.Scheduling, {{if .Clients}}clientCatalogScheduling{{else}}nil{{end}}, catalogServices.Catalog),
+{{end}}{{if .AI}}		uiapi.WithSettingsRoutes(uiapi.AISettingsRoutes),
+{{end}}{{if .Clients}}		uiapi.WithSettingsRoutes(uiapi.ClientsSettingsRoutes),
+{{end}}{{if .GroupSessions}}		uiapi.WithSettingsRoutes(uiapi.GroupSessionsSettingsRoutes),
+{{end}}{{if .Transactions}}		uiapi.WithSettingsRoutes(uiapi.TransactionsSettingsRoutes),
+{{end}}{{if .Finance}}		uiapi.WithSettingsRoutes(uiapi.FinanceSettingsRoutes),
+{{end}}{{if .Files}}		uiapi.WithSettingsRoutes(uiapi.FilesSettingsRoutes),
+{{end}}{{if and .Clients .Catalog}}		uiapi.WithSettingsRoutes(uiapi.ClientsCatalogSettingsRoutes),
 {{end}}	}
 {{if .Agent}}	if agentConfig.MCP.OAuthBuiltIn {
 		opts = append(opts, uiapi.WithMCPOAuth(agentConfig.MCP.OAuthResourceURL))

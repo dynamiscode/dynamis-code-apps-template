@@ -236,7 +236,7 @@ expect_route_status full "$full_port" PATCH "/api/v1/workspaces/test-workspace/c
 expect_route_status full "$full_port" PATCH "/api/v1/workspaces/test-workspace/catalog" 405
 expect_route_status full "$full_port" PATCH "/api/v1/workspaces/test-workspace/transactions/entries" 405
 
-(cd "$work/full/frontend" && npm ci && npm run build)
+(cd "$work/full/frontend" && npm ci && npm run build && npm run --silent settings:check)
 (cd "$work/full/frontend" && exec env PUBLIC_ORIGIN="http://127.0.0.1:$frontend_port" GO_UI_API_URL="http://127.0.0.1:$full_port" GO_UI_SERVICE_TOKEN=scaffold-smoke-service-token PUBLIC_LIMIT_HMAC_SECRET=scaffold-smoke-public-limit-secret ./node_modules/.bin/vite --host 127.0.0.1 --port "$frontend_port" >"$work/frontend.log" 2>&1) &
 front_pid=$!
 for attempt in $(seq 1 600); do

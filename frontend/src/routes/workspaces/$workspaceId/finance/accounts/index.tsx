@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { loadFinanceList } from '../../../../../server/finance-accounts'
 import { throwSignedOut } from '../../../../../lib/auth-redirects'
 import { buttonVariants } from '../../../../../components/ui/button'
+import { FeatureSettingsLink } from '../../../../../settings/FeatureSettingsLink'
 import { InternalLink as Link } from '../-internal-link'
 
 const flag = z.union([z.string(), z.number()]).transform(String).optional().catch(undefined)
@@ -34,7 +35,7 @@ function AccountsPage() {
   if (result.status !== 'ok') return <div><h1>Accounts</h1><p>You do not have permission to view accounts in this workspace.</p></div>
   const es = result.data.locale === 'es'
   return <div className="space-y-6">
-    <div className="flex flex-wrap items-center justify-between gap-3"><h1 className="text-2xl font-bold">{es ? 'Cuentas' : 'Accounts'}</h1>{result.data.canCreate && <Link className={buttonVariants()} href={`${base}/new${context}`}>{es ? 'Crear cuenta' : 'Create account'}</Link>}</div>
+    <div className="flex flex-wrap items-center justify-between gap-3"><h1 className="text-2xl font-bold">{es ? 'Cuentas' : 'Accounts'}</h1><div className="flex flex-wrap items-center gap-2"><FeatureSettingsLink workspaceId={String(workspaceId)} scope="finance" />{result.data.canCreate && <Link className={buttonVariants()} href={`${base}/new${context}`}>{es ? 'Crear cuenta' : 'Create account'}</Link>}</div></div>
     {search.saved === '1' && <p role="status">{es ? 'Cuenta guardada.' : 'Account saved.'}</p>}
     <nav aria-label={es ? 'Estado de la cuenta' : 'Account status'}><Link href={base} activeOptions={{ exact: true }} aria-current={!archived ? 'page' : undefined}>{es ? 'Activas' : 'Active'}</Link>{' · '}<Link href={`${base}?archived=1`} activeOptions={{ exact: true }} aria-current={archived ? 'page' : undefined}>{es ? 'Archivadas' : 'Archived'}</Link></nav>
     {!result.data.canRead ? <p>{es ? 'Puedes crear cuentas, pero no verlas.' : 'You can create accounts, but cannot view them.'}</p> : result.data.accounts.length === 0 ? <p>{archived ? (es ? 'No hay cuentas archivadas.' : 'No archived accounts.') : (es ? 'No hay cuentas todavía.' : 'No accounts yet.')}</p> : <div className="overflow-x-auto"><table className="w-full text-left"><thead><tr><th>{es ? 'Nombre' : 'Name'}</th><th>{es ? 'Moneda' : 'Currency'}</th><th>{es ? 'Saldo actual' : 'Current balance'}</th><th>{es ? 'Estado' : 'Status'}</th></tr></thead><tbody>{result.data.accounts.map(account => <tr key={account.id}><td><Link href={`${base}/${encodeURIComponent(account.id)}${context}`}>{account.name}</Link></td><td>{account.currency}</td><td>{account.balance}</td><td>{account.archived ? (es ? 'Archivada' : 'Archived') : (es ? 'Activa' : 'Active')}</td></tr>)}</tbody></table></div>}

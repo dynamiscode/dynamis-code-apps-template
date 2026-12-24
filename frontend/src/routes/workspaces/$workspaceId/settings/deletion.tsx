@@ -1,3 +1,4 @@
+import { defineSettingsPage } from '../../../../settings/types'
 import { Alert } from '../../../../components/ui/alert'
 import { Button } from '../../../../components/ui/button'
 import { useRef, useState } from 'react'
@@ -72,6 +73,7 @@ const LABELS = withCommonLabels({
 
 
 
+export const settings = defineSettingsPage({ id: 'deletion', scope: 'danger', path: '/workspaces/$workspaceId/settings/deletion', label: { en: 'Delete workspace', es: 'Eliminar espacio de trabajo' }, order: 1202, icon: 'deletion', gate: { roles: ['owner'] } })
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/deletion')({
   head: () => ({ meta: [{ title: 'Delete workspace' }] }),
   loader: async ({ params, context }) => {

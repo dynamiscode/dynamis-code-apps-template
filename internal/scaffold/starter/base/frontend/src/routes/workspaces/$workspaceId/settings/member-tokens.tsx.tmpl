@@ -1,3 +1,4 @@
+import { defineSettingsPage } from '../../../../settings/types'
 import { cardClass } from '../../../../components/ui/card'
 import { alertVariants } from '../../../../components/ui/alert'
 import { badgeVariants } from '../../../../components/ui/badge'
@@ -104,6 +105,7 @@ type MemberTokenAction = 'create' | 'update' | 'revoke'
 
 const rootApi = getRouteApi('__root__')
 
+export const settings = defineSettingsPage({ id: 'memberTokens', scope: 'integrations', path: '/workspaces/$workspaceId/settings/member-tokens', label: { en: 'Member tokens', es: 'Tokens de miembros' }, order: 905, icon: 'memberTokens', gate: { anyPermissions: ['member_tokens:manage_others'] } })
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/member-tokens')({
   validateSearch: (search: Record<string, unknown>): MemberTokensSearch => {
     const raw = Number(search.member_id)

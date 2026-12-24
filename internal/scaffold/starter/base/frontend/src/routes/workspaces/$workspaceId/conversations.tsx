@@ -13,6 +13,7 @@ import { RecordActionsMenu, RecordSelectionBar } from '../../../components/Recor
 import { entityAction } from '../../../lib/record-actions'
 import { Select } from '../../../components/ui/select'
 import { PageHeader } from '../../../components/PageHeader'
+import { FeatureSettingsLink } from '../../../settings/FeatureSettingsLink'
 import { EmptyState } from '../../../lib/empty-state'
 import {
   formatDateTimeMedium,
@@ -581,7 +582,12 @@ function AssistantConversationsContent({ workspaceId }: { workspaceId: number })
 
   return (
     <div className={pageStackClass}>
-      <PageHeader eyebrow={labels.eyebrow} title={labels.title} description={`${labels.description} ${retention.descriptionSuffix}`} />
+      <PageHeader
+        eyebrow={labels.eyebrow}
+        title={labels.title}
+        description={`${labels.description} ${retention.descriptionSuffix}`}
+        actions={<FeatureSettingsLink workspaceId={String(workspaceId)} scope="ai" />}
+      />
 
       <div className={cn(toolbarRowClass, 'flex flex-wrap items-end gap-3')}>
         <form method="get" action={pagePath} className="flex flex-wrap items-end gap-2">

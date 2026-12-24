@@ -20,6 +20,8 @@ import type { NewEngagementClientOption } from '../../../../server/private-ui-ty
 import { withCommonLabels, useLocale, useLabels } from '../../../../lib/locale'
 import { applyWorkspaceTerms } from '../../../../lib/workspace-terms'
 import { RoutePending, InvalidIdScreen } from '../../../../lib/route-boundaries'
+import { settingsPageById } from '../../../../settings-manifest.gen'
+import { SettingsLink } from '../../../../settings/SettingsLink'
 import { throwSignedOut, goToLogin } from '../../../../lib/auth-redirects'
 import {headingPageClass, MUTED_TEXT, formErrorClass, formFieldClass, formLabelClass, pageStackClass} from '../../../../lib/table-classes'
 
@@ -185,6 +187,7 @@ export function NewEngagementContent({ workspaceIdNum, loaderData, params, searc
   const workspaceId = context ? context.workspaceId : Number(params.workspaceId)
   const csrf = data.status === 'ok' ? (data.csrf ?? '') : ''
   const workspacePath = `/workspaces/${encodeURIComponent(params.workspaceId)}`
+  const engagementStagesPage = settingsPageById.engagementStages
   const engagementsPath = `${workspacePath}/engagements`
   const backHref = engagementsPath
   const serverStages = data.status === 'ok' ? data.stages : []
@@ -373,11 +376,13 @@ export function NewEngagementContent({ workspaceIdNum, loaderData, params, searc
             <div className="p-6 sm:p-8">
               <h2 id="no-open-stage-title" className="text-lg font-semibold">{labels.addOpenStage}</h2>
               <p className="mt-1 text-sm text-muted-foreground">{labels.addOpenStageBody}</p>
-              <p className="mt-3">
-                <Link className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} to="/workspaces/$workspaceId/settings/engagement-stages" params={{ workspaceId: params.workspaceId }}>
-                  {labels.manageStages}
-                </Link>
-              </p>
+              {engagementStagesPage ? (
+                <p className="mt-3">
+                  <SettingsLink workspaceId={params.workspaceId} path={engagementStagesPage.path} className={buttonVariants({ variant: 'outline', className: 'min-h-11' })}>
+                    {labels.manageStages}
+                  </SettingsLink>
+                </p>
+              ) : null}
               {!context?.canManageFields ? <p className="mt-2 text-sm">{labels.askAdmin}</p> : null}
             </div>
           </section>

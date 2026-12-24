@@ -1,3 +1,4 @@
+import { defineSettingsPage } from '../../../../settings/types'
 import { Alert } from '../../../../components/ui/alert'
 import { Checkbox } from '../../../../components/ui/checkbox'
 import { Button } from '../../../../components/ui/button'
@@ -82,6 +83,7 @@ const LABELS = withCommonLabels({
 
 
 
+export const settings = defineSettingsPage({ id: 'provisioning', scope: 'integrations', path: '/workspaces/$workspaceId/settings/provisioning', label: { en: 'Provisioning', es: 'Aprovisionamiento' }, order: 903, icon: 'provisioning', gate: { anyPermissions: ['provisioning:manage'] } })
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/provisioning')({
   head: () => ({ meta: [{ title: 'SCIM provisioning' }] }),
   loader: async ({ params, context }) => {

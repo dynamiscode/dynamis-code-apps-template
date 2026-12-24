@@ -28,6 +28,7 @@ import { Input } from './ui/input'
 import { buttonVariants } from './ui/button'
 import { controlClass, focusRingClass } from './ui/class-names'
 import { FinanceEvidence } from './FinanceEvidence'
+import { settingsPageHref } from '../settings/hrefs'
 
 type Props = { history: ProviderCollections | null; pending: ProviderCollections | null; categories: {id:string;name:string;archived:boolean}[] | null; canReadStripe:boolean; csrf: string | null | undefined; operationKey: string; locale: string; currency: string; workspaceId: string; receivableId?: string; saved?: string; mode?: 'identify'|'settle'; account?: {id:string;name:string;currency:string;archived:boolean}; identifyHref:string; settleHref:string; returnHref:string; positionAsOf?: string }
 
@@ -372,6 +373,7 @@ function ProviderRefundPanel({ collection, workspaceId, receivableId, csrf, loca
 
 function ProviderIdentifyForm({ workspaceId, receivableId, currency, csrf, locale, operationKey, canReadStripe, returnHref, onSaved }: { workspaceId: number; receivableId: string; currency: string; csrf: string; locale: string; operationKey: string; canReadStripe: boolean; returnHref: string; onSaved: () => void }) {
  const t = (en:string,es:string) => locale==='es'?es:en
+ const stripeSettingsHref = settingsPageHref(String(workspaceId), 'stripe')
  const [stage, setStage] = useState<'edit'|'review'|'unknown'>('edit')
  const [recovering, setRecovering] = useState(false)
  const [draft, setDraft] = useState<IdentifyCollectionDraft>({ amount:'', currency, collectedOn:'', provider:'manual', providerReference:'', providerAccount:'', providerEnvironment:'', providerObjectType:'', reason:'' })
@@ -428,7 +430,7 @@ function ProviderIdentifyForm({ workspaceId, receivableId, currency, csrf, local
   <div><label className="block space-y-1">{t('Source','Origen')} <select className={`min-h-10 w-full ${controlClass} ${focusRingClass}`} name="provider" value={draft.provider} onChange={event => setDraft(current => ({ ...current, provider: event.target.value }))}><option value="manual">{t('Manual','Manual')}</option><option value="stripe">Stripe</option></select></label></div>
   <div><label className="block space-y-1">{t('Source reference or Stripe object ID','Referencia de origen o ID del objeto Stripe')} <Input name="providerReference" value={draft.providerReference} onChange={event => setDraft(current => ({ ...current, providerReference: event.target.value }))} required /></label></div>
   <p>{t('For Stripe, enter the verified account, environment (test or live), and object type (payment_intent). Leave these blank for manual collections.','Para Stripe, introduce la cuenta verificada, el entorno (test o live) y el tipo de objeto (payment_intent). Déjalos vacíos para cobros manuales.')}</p>
-  {canReadStripe&&<a href={`/workspaces/${encodeURIComponent(String(workspaceId))}/settings/stripe`} target="_blank" rel="noreferrer">{t('Review Stripe payments','Revisar pagos de Stripe')}</a>}
+  {canReadStripe&&stripeSettingsHref&&<a href={stripeSettingsHref} target="_blank" rel="noreferrer">{t('Review Stripe payments','Revisar pagos de Stripe')}</a>}
   <div><label className="block space-y-1">{t('Provider account','Cuenta del proveedor')} <Input name="providerAccount" value={draft.providerAccount} onChange={event => setDraft(current => ({ ...current, providerAccount: event.target.value }))} /></label></div>
   <div><label className="block space-y-1">{t('Provider environment','Entorno del proveedor')} <Input name="providerEnvironment" value={draft.providerEnvironment} onChange={event => setDraft(current => ({ ...current, providerEnvironment: event.target.value }))} /></label></div>
   <div><label className="block space-y-1">{t('Provider object type','Tipo de objeto del proveedor')} <Input name="providerObjectType" value={draft.providerObjectType} onChange={event => setDraft(current => ({ ...current, providerObjectType: event.target.value }))} /></label></div>
