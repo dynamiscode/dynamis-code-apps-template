@@ -4,6 +4,7 @@
 server/ai-management.ts
 server/assistant.ts
 server/communication-preferences.ts
+server/engagement-stages.ts
 server/file-detail.ts
 server/host-guard.ts
 server/intake.ts

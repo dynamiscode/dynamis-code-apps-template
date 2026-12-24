@@ -20,7 +20,6 @@ func TestClientsSettingsFollowCapabilityTrees(t *testing.T) {
 		"frontend/src/server/client-fields.ts",
 		"frontend/src/server/intake-settings.ts",
 		"frontend/src/server/reply-sources.ts",
-		"frontend/src/server/engagement-stages.ts",
 	}
 	followUpsRoute := "frontend/src/routes/workspaces/$workspaceId/settings/client-followups.tsx"
 
@@ -51,6 +50,7 @@ func TestClientsSettingsFollowCapabilityTrees(t *testing.T) {
 			for _, path := range clientServer {
 				assertPathPresence(t, destination, path, test.clients)
 			}
+			assertPathPresence(t, destination, "frontend/src/server/engagement-stages.ts", true)
 			assertPathPresence(t, destination, followUpsRoute, test.groupSession)
 
 			coreScopes, err := os.ReadFile(filepath.Join(destination, "frontend/src/settings/core-scopes.ts"))

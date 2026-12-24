@@ -61,7 +61,6 @@ var (
 	featureSettingsServer = map[CapabilityID][]string{
 		CapabilityClients: {
 			"client-fields.ts",
-			"engagement-stages.ts",
 			"intake-settings.ts",
 			"reply-sources.ts",
 		},
@@ -290,6 +289,7 @@ func TestSettingsCapabilityMatrix(t *testing.T) {
 					assertPathPresence(t, destination, "frontend/src/server/"+relative, enabled)
 				}
 			}
+			assertPathPresence(t, destination, "frontend/src/server/engagement-stages.ts", true)
 			assertPathPresence(t, destination, "internal/uiapi/clients_catalog_settings_routes.go", slices.Contains(selected, CapabilityClients) && slices.Contains(selected, CapabilityCatalog))
 
 			settingsRoot := filepath.Join(destination, "frontend/src/routes/workspaces/$workspaceId/settings")

@@ -166,9 +166,12 @@ capability trees; Clients and Engagements headers link to the scope.
 Acceptance criteria:
 - New route `/settings/clients` exports `clients` scope metadata (label, job,
   icon, feature navigation back to Clients) and renders tabs for visible pages.
-- Client-fields, intake, reply-sources, and engagement-stages route files and
-  their settings server modules live in `capabilities/clients` asset tree;
-  their scaffold base copies are removed; Go APIs/storage stay capability-owned.
+- Client-fields, intake, and reply-sources route files and their settings server
+  modules live in `capabilities/clients` asset tree; their scaffold base copies
+  are removed. Engagement-stages route/UI lives in `capabilities/clients`, but
+  its shared `server/engagement-stages.ts` stays in base because base
+  engagement pages import it in every capability combination. Go APIs/storage
+  stay capability-owned.
 - New route `/settings/client-followups` renders `ClientFollowUpSettings` from
   the GroupSessions capability tree with `workspace:update` + owner/admin
   gate; it appears under Clients scope. It is removed from
