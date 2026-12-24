@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -161,6 +162,84 @@ func testClientsListScopedReader(t *testing.T, f clientsListFixture, driver conf
 	}
 	if facetCountOf(got.Facets["archived"], clients.ArchivedActive) != 1 || strings.Contains(rec.Body.String(), "Hidden client") {
 		t.Fatalf("scoped facets or hidden record leaked: %s", rec.Body.String())
+	}
+}
+
+type clientsListCallCounter struct {
+	clientsListService
+	optionCalls int
+	batchCalls  int
+}
+
+func (c *clientsListCallCounter) ListOptions(
+	ctx context.Context,
+	actor identity.Principal,
+	workspaceID identity.WorkspaceID,
+	fieldID clients.FieldID,
+) ([]clients.Option, error) {
+	c.optionCalls++
+	return c.clientsListService.ListOptions(ctx, actor, workspaceID, fieldID)
+}
+
+func (c *clientsListCallCounter) ListOptionsForFields(
+	ctx context.Context,
+	actor identity.Principal,
+	workspaceID identity.WorkspaceID,
+	fieldIDs []clients.FieldID,
+) (map[clients.FieldID][]clients.Option, error) {
+	c.batchCalls++
+	return c.clientsListService.ListOptionsForFields(ctx, actor, workspaceID, fieldIDs)
+}
+
+func TestClientsListBatchesChoiceOptions(t *testing.T) {
+	f := newClientsListFixture(t)
+	ctx := context.Background()
+	actor, err := f.service.Authorize(ctx, f.owner.UserID, f.owner.WorkspaceID, "clients:create")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fieldIDs := make([]clients.FieldID, 0, 4)
+	for i, label := range []string{"Tier", "Source", "Region", "Size"} {
+		field, err := f.clients.DefineField(ctx, actor, f.owner.WorkspaceID,
+			clients.FieldInput{Label: label, Type: clients.FieldTypeSingleChoice}, identity.AuditContext{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, optionLabel := range []string{fmt.Sprintf("A%d", i), fmt.Sprintf("B%d", i)} {
+			if _, err := f.clients.AddOption(ctx, actor, f.owner.WorkspaceID, field.ID, optionLabel, identity.AuditContext{}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		fieldIDs = append(fieldIDs, field.ID)
+	}
+	counter := &clientsListCallCounter{clientsListService: f.clients}
+	handler := New(f.service, "service-secret", "https://app.example", WithClientsList(counter))
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, prefix+f.path(""), nil)
+	req.Header.Set("Authorization", "Bearer service-secret")
+	req.AddCookie(&http.Cookie{Name: "session", Value: f.secret})
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("clients list: %d %s", rec.Code, rec.Body.String())
+	}
+	if counter.batchCalls != 1 || counter.optionCalls != 0 {
+		t.Fatalf("option calls: batch=%d individual=%d, want 1 batch and 0 individual", counter.batchCalls, counter.optionCalls)
+	}
+	var got clientsCtxJSON
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Fields) != len(fieldIDs) {
+		t.Fatalf("fields = %d, want %d", len(got.Fields), len(fieldIDs))
+	}
+	for _, field := range got.Fields {
+		if len(field.Choices) != 2 {
+			t.Fatalf("field %s choices = %+v", field.Label, field.Choices)
+		}
+	}
+	if _, err := f.clients.ListOptionsForFields(ctx, actor, f.owner.WorkspaceID,
+		[]clients.FieldID{fieldIDs[0], clients.FieldID(999999999)}); !errors.Is(err, clients.ErrFieldNotFound) {
+		t.Fatalf("missing field option batch error = %v", err)
 	}
 }
 

@@ -5,7 +5,6 @@ import { FocusAlert } from '../lib/focus-alert'
 import { busyFormOptions, useAppForm } from '../lib/app-form'
 import { Input } from '../components/ui/input'
 import type { ShellWorkspace } from '../server/private-ui-types'
-import { loadShellContext } from '../server/shell'
 import { createWorkspace } from '../server/workspace-selection'
 import { createLabels, type Locale } from '../lib/locale'
 import { throwSignedOut } from '../lib/auth-redirects'
@@ -62,10 +61,10 @@ export const Route = createFileRoute('/')({
   }),
   loaderDeps: ({ search }) => ({ workspaceId: search.workspaceId, workspaces: search.workspaces }),
   // Kept: workspaceId here is a search param (validateSearch), not a path param — params.parse does not apply.
-  loader: async ({ deps }) => {
+  loader: async ({ deps, context }) => {
     const parsed = deps.workspaceId !== undefined ? Number(deps.workspaceId) : undefined
     const requested = parsed !== undefined && Number.isInteger(parsed) && parsed > 0 ? parsed : undefined
-    const { shell, csrf } = await loadShellContext({ data: requested ? { workspaceId: requested } : {} })
+    const { shell, csrf } = context
     if (!shell) throwSignedOut({ returnTo: '/' })
     const selected = findMember(shell.workspaces, deps.workspaceId)
     if (selected) throw redirect({ href: `/workspaces/${selected.id}` })

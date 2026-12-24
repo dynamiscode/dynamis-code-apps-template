@@ -15033,6 +15033,96 @@
         ],
         "type": "object"
       },
+      "WorkspaceHomeExtras": {
+        "additionalProperties": false,
+        "properties": {
+          "clientCount": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "engagementCount": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "fileCount": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "moneyMonth": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WorkspaceHomeMoneyMonth"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "nextBooking": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WorkspaceNextBooking"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "clientCount",
+          "engagementCount",
+          "fileCount",
+          "moneyMonth",
+          "nextBooking"
+        ],
+        "type": "object"
+      },
+      "WorkspaceHomeMoneyMonth": {
+        "additionalProperties": false,
+        "properties": {
+          "currency": {
+            "type": "string"
+          },
+          "decimals": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "netMinor": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "netMinor",
+          "currency",
+          "decimals"
+        ],
+        "type": "object"
+      },
       "WorkspaceInvitationCheckRequest": {
         "additionalProperties": false,
         "properties": {
@@ -27816,6 +27906,51 @@
               }
             },
             "description": "Workspace resume dashboard from Go"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ]
+      }
+    },
+    "/workspaces/{workspaceId}/home/extras": {
+      "get": {
+        "operationId": "getWorkspaceHomeExtras",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspaceId",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceHomeExtras"
+                }
+              }
+            },
+            "description": "Deferred workspace dashboard extras; unavailable or denied sections are null"
           },
           "400": {
             "$ref": "#/components/responses/Problem"

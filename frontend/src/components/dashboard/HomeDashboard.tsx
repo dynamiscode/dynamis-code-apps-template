@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
 import {
   Briefcase,
@@ -22,6 +23,52 @@ import { cn } from '../../lib/utils'
 // Dashboard sections for workspace home. Every number/label arrives from
 // the loader (home payload or additive list/summary fetches); null stays
 // null and renders StatCard's empty state, never a fabricated zero.
+
+function StatsAndNextUpSkeleton() {
+  return (
+    <div aria-hidden="true" className="flex flex-col gap-8">
+      <section>
+        <div className="h-6 w-40 animate-pulse rounded-md bg-muted" />
+        <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
+          {Array.from({ length: 4 }, (_, index) => (
+            <div key={index} className="h-28 min-w-0 animate-pulse rounded-lg bg-muted" />
+          ))}
+        </div>
+      </section>
+      <section>
+        <div className="h-6 w-32 animate-pulse rounded-md bg-muted" />
+        <div className="mt-3 h-24 animate-pulse rounded-lg bg-muted" />
+      </section>
+    </div>
+  )
+}
+
+export function HomeExtrasSkeleton({ label }: { label: string }) {
+  return (
+    <div role="status" aria-busy="true" className="flex flex-col gap-8">
+      <span className="sr-only">{label}</span>
+      <StatsAndNextUpSkeleton />
+    </div>
+  )
+}
+
+// Route pending rendered inside the AppShell: home-shaped placeholders for the
+// hero, stats, next booking, activity, and action sections.
+export function HomePending({ label }: { label: string }) {
+  return (
+    <div role="status" aria-busy="true" className="flex flex-col gap-8">
+      <span className="sr-only">{label}</span>
+      <div aria-hidden="true" className="flex flex-col gap-8">
+        <div className="h-56 animate-pulse rounded-2xl bg-muted" />
+        <StatsAndNextUpSkeleton />
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="h-28 animate-pulse rounded-lg bg-muted" />
+          <div className="h-28 animate-pulse rounded-lg bg-muted" />
+        </div>
+      </div>
+    </div>
+  )
+}
 
 export type HomeDashboardLabels = {
   greetingMorning: string
@@ -61,14 +108,14 @@ function greetingForHour(hour: number, labels: HomeDashboardLabels): string {
 export function HomeHero({
   workspaceName,
   firstName,
-  summaryParts,
+  summary,
   base,
   locale,
   labels,
 }: {
   workspaceName: string
   firstName: string
-  summaryParts: string[]
+  summary: ReactNode
   base: string
   locale: string
   labels: HomeDashboardLabels
@@ -107,7 +154,7 @@ export function HomeHero({
         </h1>
         <p className="max-w-xl text-base text-hero-text/80">
           {workspaceName}
-          {summaryParts.length > 0 ? ` — ${summaryParts.join(' · ')}` : ''}
+          {summary}
         </p>
         <div className="mt-4 flex flex-wrap gap-3">
           <Link

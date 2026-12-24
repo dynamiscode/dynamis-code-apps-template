@@ -122,6 +122,62 @@ func (s *Service) FeatureAvailable(ctx context.Context, workspace WorkspaceID, f
 	return s.featureAvailable(ctx, s.db, workspace, feature)
 }
 
+// FeaturesAvailable reports availability for several features in one walk of
+// the workspace's manager chain. Every requested feature starts available and
+// is cleared by the first ancestor restriction, matching FeatureAvailable.
+func (s *Service) FeaturesAvailable(ctx context.Context, workspace WorkspaceID, features []string) (map[string]bool, error) {
+	available := make(map[string]bool, len(features))
+	remaining := make(map[string]bool, len(features))
+	for _, feature := range features {
+		available[feature] = true
+		remaining[feature] = true
+	}
+	if len(remaining) == 0 {
+		return available, nil
+	}
+	seen := map[WorkspaceID]bool{}
+	for {
+		if seen[workspace] {
+			return nil, ErrForbidden
+		}
+		seen[workspace] = true
+		var parent WorkspaceID
+		err := s.queryRow(ctx, s.db, `SELECT managing_workspace_id FROM managed_workspace_relationships WHERE workspace_id = ?`, workspace).Scan(&parent)
+		if errors.Is(err, sql.ErrNoRows) {
+			return available, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		rows, err := s.db.QueryContext(ctx, s.bind(`SELECT feature FROM managed_feature_restrictions WHERE workspace_id = ?`), workspace)
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			var feature string
+			if err := rows.Scan(&feature); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			if remaining[feature] {
+				available[feature] = false
+				delete(remaining, feature)
+			}
+		}
+		if err := rows.Err(); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		if err := rows.Close(); err != nil {
+			return nil, err
+		}
+		if len(remaining) == 0 {
+			return available, nil
+		}
+		workspace = parent
+	}
+}
+
 // FeatureAvailableInTx serializes admission against changes to restrictions and grants.
 func (s *Service) FeatureAvailableInTx(ctx context.Context, tx *sql.Tx, workspace WorkspaceID, feature string) (bool, error) {
 	if err := s.lockManagedGrantGraph(ctx, tx); err != nil {
@@ -275,13 +331,30 @@ func featureForPermission(permission Permission) string {
 
 // InstalledManagedFeatures reports profiles whose migrations are present.
 func (s *Service) InstalledManagedFeatures(ctx context.Context) ([]string, error) {
-	var features []string
-	for _, feature := range []string{"clients", "catalog", "transactions", "finance", "inventory", "files"} {
-		var count int
-		if err := s.queryRow(ctx, s.db, `SELECT COUNT(*) FROM schema_migrations_streamed WHERE stream = 'template' AND migration_id = ?`, managedFeatureMigrationIDs[feature]).Scan(&count); err != nil {
+	order := []string{"clients", "catalog", "transactions", "finance", "inventory", "files"}
+	ids := make([]string, 0, len(order))
+	for _, feature := range order {
+		ids = append(ids, managedFeatureMigrationIDs[feature])
+	}
+	rows, err := s.db.QueryContext(ctx, s.bind(`SELECT migration_id FROM schema_migrations_streamed WHERE stream = 'template' AND migration_id IN (?, ?, ?, ?, ?, ?)`), ids[0], ids[1], ids[2], ids[3], ids[4], ids[5])
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	installed := make(map[string]bool, len(ids))
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
 			return nil, err
 		}
-		if count != 0 {
+		installed[id] = true
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	features := make([]string, 0, len(order))
+	for _, feature := range order {
+		if installed[managedFeatureMigrationIDs[feature]] {
 			features = append(features, feature)
 		}
 	}

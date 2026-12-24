@@ -3050,6 +3050,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspaceId}/home/extras": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getWorkspaceHomeExtras"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{workspaceId}/lists/{list}/views": {
         parameters: {
             query?: never;
@@ -9941,6 +9957,18 @@ export interface components {
             todayCount: number;
             workspaceId: number;
             workspaceName: string;
+        };
+        WorkspaceHomeExtras: {
+            clientCount: number | null;
+            engagementCount: number | null;
+            fileCount: number | null;
+            moneyMonth: components["schemas"]["WorkspaceHomeMoneyMonth"] | null;
+            nextBooking: components["schemas"]["WorkspaceNextBooking"] | null;
+        };
+        WorkspaceHomeMoneyMonth: {
+            currency: string;
+            decimals: number | null;
+            netMinor: number;
         };
         WorkspaceInvitationCheckRequest: {
             email: string;
@@ -17524,6 +17552,32 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WorkspaceHome"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getWorkspaceHomeExtras: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deferred workspace dashboard extras; unavailable or denied sections are null */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceHomeExtras"];
                 };
             };
             400: components["responses"]["Problem"];

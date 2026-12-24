@@ -18,6 +18,8 @@ import (
 // engagement stage moves are activity sources — never audit, account, or
 // transaction rows.
 type WorkspaceHome struct {
+	WorkspaceName     string
+	Permissions       []string
 	OverdueCount      int
 	TodayCount        int
 	ActionsAvailable  bool
@@ -64,23 +66,44 @@ func (s *Service) WorkspaceHome(ctx context.Context, actor identity.Principal, w
 	}
 	defer tx.Rollback()
 
-	engPlan, engErr := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, "engagements:read")
-	clientPlan, clientErr := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, "clients:read")
-	_, stageErr := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, "engagement_stages:read")
-	actionsAvailable := engErr == nil && clientErr == nil
+	current, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, identity.WorkspaceRead)
+	if err != nil {
+		return WorkspaceHome{}, err
+	}
+	var workspaceName string
+	if err := tx.QueryRowContext(ctx, database.Rebind(s.driver, `SELECT name FROM workspaces WHERE id = ?`), workspaceID).Scan(&workspaceName); err != nil {
+		return WorkspaceHome{}, err
+	}
+	permissions := make([]string, 0, len(current.Permissions))
+	for permission, allowed := range current.Permissions {
+		if allowed {
+			permissions = append(permissions, string(permission))
+		}
+	}
+	sort.Strings(permissions)
+	plans, err := s.auth.PlanResourceAccessesInTx(ctx, tx, current, workspaceID, []identity.Permission{"engagements:read", "clients:read", "engagement_stages:read"})
+	if err != nil {
+		return WorkspaceHome{}, err
+	}
+	engPlan, engAllowed := plans["engagements:read"]
+	clientPlan, clientAllowed := plans["clients:read"]
+	_, stageAllowed := plans["engagement_stages:read"]
+	actionsAvailable := engAllowed && clientAllowed
 	ep, ea := engagementPredicate(engPlan, "e")
 	cp, ca := clientPredicate(clientPlan, "c")
-	if engErr != nil {
+	if !engAllowed {
 		ep, ea = "1 = 0", nil
 	}
-	if clientErr != nil {
+	if !clientAllowed {
 		cp, ca = "1 = 0", nil
 	}
 
 	result := WorkspaceHome{
+		WorkspaceName:     workspaceName,
+		Permissions:       permissions,
 		ActionsAvailable:  actionsAvailable,
-		StagesAvailable:   stageErr == nil,
-		ActivityAvailable: clientErr == nil,
+		StagesAvailable:   stageAllowed,
+		ActivityAvailable: clientAllowed,
 		DueActions:        []HomeAction{},
 		Stages:            []HomeStage{},
 		Activity:          []HomeActivity{},
@@ -168,7 +191,7 @@ func (s *Service) WorkspaceHome(ctx context.Context, actor identity.Principal, w
 	}
 
 	var activity []HomeActivity
-	if clientErr == nil {
+	if clientAllowed {
 		query := `SELECT t.client_id, c.display_name, t.entry_type, t.text, t.created_at FROM client_timeline_entries t JOIN clients c ON c.workspace_id = t.workspace_id AND c.id = t.client_id WHERE t.workspace_id = ? AND ` + cp + ` ORDER BY t.created_at DESC, t.id DESC LIMIT 5`
 		args := append([]any{workspaceID}, ca...)
 		rows, err := tx.QueryContext(ctx, database.Rebind(s.driver, query), args...)

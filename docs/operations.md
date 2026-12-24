@@ -21,6 +21,12 @@ Configure an optional OTLP/HTTP base endpoint with
 `OTEL_EXPORTER_OTLP_ENDPOINT`; the application sends to `/v1/traces` and
 `/v1/metrics`. Empty endpoint keeps instrumentation active without a backend.
 Telemetry records no paths, query values, bodies, credentials, or user data.
+Slow request phases of at least 500 ms log `slow request phase` with
+`request_id`, operation, phase, and duration only. Database statement-level
+timing remains unverified: the Railway-managed PostgreSQL verification
+instance does not currently expose `pg_stat_statements`. An operator must
+enable the extension on the target instance and collect statement statistics
+before treating query cost as measured.
 
 Metrics:
 

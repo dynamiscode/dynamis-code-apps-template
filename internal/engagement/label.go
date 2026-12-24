@@ -30,12 +30,20 @@ func (s *Service) Labels(ctx context.Context, actor identity.Principal, workspac
 	if _, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, identity.WorkspaceRead); err != nil {
 		return Labels{}, identity.ErrForbidden
 	}
-	var labels Labels
-	err = tx.QueryRowContext(ctx, database.Rebind(s.driver, `SELECT label, plural_label FROM engagement_labels WHERE workspace_id = ?`), workspaceID).Scan(&labels.Singular, &labels.Plural)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+	labels, err := s.labelsInTx(ctx, tx, workspaceID)
+	if err != nil {
 		return Labels{}, err
 	}
 	if err := tx.Commit(); err != nil {
+		return Labels{}, err
+	}
+	return labels, nil
+}
+
+func (s *Service) labelsInTx(ctx context.Context, tx *sql.Tx, workspaceID identity.WorkspaceID) (Labels, error) {
+	var labels Labels
+	err := tx.QueryRowContext(ctx, database.Rebind(s.driver, `SELECT label, plural_label FROM engagement_labels WHERE workspace_id = ?`), workspaceID).Scan(&labels.Singular, &labels.Plural)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return Labels{}, err
 	}
 	return labels, nil

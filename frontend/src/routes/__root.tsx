@@ -1,7 +1,8 @@
 import { type QueryClient } from '@tanstack/react-query'
-import { HeadContent, Link, Outlet, Scripts, createRootRouteWithContext, useRouter } from '@tanstack/react-router'
+import { HeadContent, Link, Outlet, Scripts, createRootRouteWithContext, useRouter, useRouterState } from '@tanstack/react-router'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { AppShell } from '../components/AppShell'
+import { RootPending as RootPendingView, ShellLessPending } from '../components/AppShellSkeleton'
 import { buttonVariants } from '../components/ui/button'
 import { ToastHost } from '../components/ui/toast'
 import { eyebrowClass, headingPageClass } from '../lib/table-classes'
@@ -99,8 +100,19 @@ function reusableShellData(match: unknown, requestedWorkspaceId: number | undefi
   if (!loaderData || typeof loaderData !== 'object') return null
   const data = loaderData as Partial<ReusableShellData>
   if (!('shell' in data) || !('csrf' in data) || !('locale' in data) || !('shellRequestedWorkspaceId' in data)) return null
+  if (!data.shell || !data.csrf) return null
   if (data.shellRequestedWorkspaceId !== (requestedWorkspaceId ?? null)) return null
   return data as ReusableShellData
+}
+
+function RootPending() {
+  const router = useRouter({ warn: false })
+  return router ? <RouterRootPending /> : <ShellLessPending />
+}
+
+function RouterRootPending() {
+  const pathname = useRouterState({ select: (state) => state.location.pathname })
+  return <RootPendingView pathname={pathname} />
 }
 
 function RootError() {
@@ -172,18 +184,9 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     }),
   },
   // Root pending renders before root loader data exists, so it cannot use
-  // RoutePending/useLocale. Keep it shell-less and bilingual via static lang tags.
-  pendingComponent: () => (
-    <main id="main-content" aria-busy="true" className="mx-auto max-w-xl p-6">
-      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <span role="status" className="sr-only">
-        <span lang="en">Loading…</span>
-        <span aria-hidden="true"> / </span>
-        <span lang="es">Cargando…</span>
-      </span>
-    </main>
-  ),
+  // RoutePending/useLocale. App paths get the shell skeleton; public paths stay
+  // shell-less. Loading text stays bilingual via static lang tags.
+  pendingComponent: RootPending,
   errorComponent: RootError,
   notFoundComponent: () => (
     <main id="main-content" className="mx-auto flex max-w-xl flex-col items-start gap-4 p-6">

@@ -4,13 +4,23 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"sync"
 	"time"
 
 	"example.com/dynamis-code/apps-template/internal/platform/config"
 	"example.com/dynamis-code/apps-template/internal/platform/id"
 )
 
-const maxActiveSessionsPerUser = 10
+const (
+	maxActiveSessionsPerUser = 10
+	sessionCreateTimeout     = 5 * time.Second
+	sessionLockTimeout       = 2 * time.Second
+)
+
+// SQLite has one writer database-wide, and its default deferred transaction
+// can let two concurrent session creations read the same active set. Serialize
+// them before the transaction starts so the cap holds without touching users.
+var sqliteSessionCreateMu sync.Mutex
 
 func (s *Service) CreateSession(
 	ctx context.Context,
@@ -24,6 +34,28 @@ func (s *Service) CreateSession(
 }
 
 func (s *Service) createSessionWithLevel(
+	ctx context.Context,
+	userID UserID,
+	authMethod string,
+	oidcProviderID string,
+	lifetime time.Duration,
+	authLevel AuthLevel,
+	audit AuditContext,
+) (NewSession, error) {
+	if s.driver == config.SQLite {
+		sqliteSessionCreateMu.Lock()
+		defer sqliteSessionCreateMu.Unlock()
+	}
+	ctx, cancel := context.WithTimeout(ctx, sessionCreateTimeout)
+	defer cancel()
+	session, err := s.createSessionBounded(ctx, userID, authMethod, oidcProviderID, lifetime, authLevel, audit)
+	if err != nil && ctx.Err() != nil {
+		return NewSession{}, fmt.Errorf("create session: %w", ctx.Err())
+	}
+	return session, err
+}
+
+func (s *Service) createSessionBounded(
 	ctx context.Context,
 	userID UserID,
 	authMethod string,
@@ -120,12 +152,7 @@ func (s *Service) enforceSessionLimit(
 	now time.Time,
 	audit AuditContext,
 ) error {
-	lockQuery := "SELECT id FROM users WHERE id = ?"
-	if s.driver == config.Postgres {
-		lockQuery += " FOR UPDATE"
-	}
-	var lockedUserID UserID
-	if err := tx.QueryRowContext(ctx, s.bind(lockQuery), userID).Scan(&lockedUserID); err != nil {
+	if err := s.lockSessionLimit(ctx, tx, userID); err != nil {
 		return err
 	}
 	rows, err := tx.QueryContext(ctx, s.bind(`
@@ -163,6 +190,24 @@ func (s *Service) enforceSessionLimit(
 		}); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+// lockSessionLimit serializes session creation per user without locking the
+// users row, which unrelated profile/MFA updates also lock. PostgreSQL uses a
+// transaction-scoped advisory lock bounded by lock_timeout; SQLite is already
+// serialized by sqliteSessionCreateMu.
+func (s *Service) lockSessionLimit(ctx context.Context, tx *sql.Tx, userID UserID) error {
+	if s.driver != config.Postgres {
+		return nil
+	}
+	if _, err := tx.ExecContext(ctx, fmt.Sprintf("SET LOCAL lock_timeout = '%dms'", sessionLockTimeout/time.Millisecond)); err != nil {
+		return err
+	}
+	value := uint64(userID)
+	if _, err := tx.ExecContext(ctx, "SELECT pg_advisory_xact_lock($1, $2)", int32(value>>32), int32(value)); err != nil {
+		return err
 	}
 	return nil
 }
