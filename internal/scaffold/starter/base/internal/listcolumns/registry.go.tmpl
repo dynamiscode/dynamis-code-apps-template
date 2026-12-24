@@ -103,7 +103,7 @@ func readPlanPerm(value identity.Permission) []permissionRule {
 }
 
 var staticSpecs = map[string]Spec{
-	ListClients: {
+{{if .Clients}}	ListClients: {
 		Columns: []Column{
 			fixed("displayName"),
 			col("id", false), col("email", true), col("phone", false), col("notes", false),
@@ -112,20 +112,24 @@ var staticSpecs = map[string]Spec{
 		Dynamic:     DynamicClientFields,
 		permissions: readPlanPerm("clients:read"),
 	},
-	ListFiles: {
+	ListEngagements: {
+		Columns:     []Column{fixed("name"), col("client", true), col("stage", true), col("assignee", true)},
+		permissions: readPerm("engagements:read"),
+	},
+{{end}}{{if .Files}}	ListFiles: {
 		Columns: []Column{
 			fixed("original_name"), col("id", false), col("detected_mime", true),
 			col("size", false), col("created_at", false),
 		},
 		permissions: readPerm("files:read"),
 	},
-	ListMembers: {
+{{end}}	ListMembers: {
 		Columns: []Column{
 			fixed("email"), col("id", false), col("role", true), col("created_at", false),
 		},
 		permissions: readPerm(identity.MembersRead),
 	},
-	ListTransactions: {
+{{if .Transactions}}	ListTransactions: {
 		Columns: []Column{
 			fixed("description"), col("date", true), col("direction", true), col("amount", true),
 			col("method", true), col("category", true), col("client", true), col("note", true),
@@ -133,15 +137,11 @@ var staticSpecs = map[string]Spec{
 		},
 		permissions: readPlanPerm("transactions:read"),
 	},
-	ListItems: {
+{{end}}{{if .Catalog}}	ListItems: {
 		Columns:     []Column{fixed("name"), col("duration", true), col("prices", true)},
 		permissions: readPerm("catalog_entries:read"),
 	},
-	ListEngagements: {
-		Columns:     []Column{fixed("name"), col("client", true), col("stage", true), col("assignee", true)},
-		permissions: readPerm("engagements:read"),
-	},
-	ListConversations: {
+{{end}}	ListConversations: {
 		Columns:     []Column{fixed("title"), col("lastActivity", true), col("status", true)},
 		permissions: readPerm(identity.WorkspaceRead),
 	},
@@ -252,7 +252,7 @@ var staticSpecs = map[string]Spec{
 		},
 		permissions: readPerm(identity.WebhooksRead),
 	},
-	ListAIModels: {
+{{if .AI}}	ListAIModels: {
 		Columns: []Column{
 			fixed("model"), col("inputLimit", true), col("inputPrice", true),
 			col("outputPrice", true), col("default", true),
@@ -295,7 +295,7 @@ var staticSpecs = map[string]Spec{
 		Columns:     []Column{fixed("modelId"), col("provider", true), col("context", true), col("price", true)},
 		permissions: readPerm(identity.AIConfigure),
 	},
-}
+{{end}}}
 
 func positionCategorySpec() Spec {
 	return Spec{
