@@ -7,6 +7,14 @@ import { clearSessionCookies } from './session'
 
 export type WorkspaceListViewsLoadResult = PostSelectView<{ views: ListViewsContext }, 'unavailable'>
 
+export type ListColumnsContext = Pick<ListViewsContext, 'listKey' | 'visible' | 'order'> & { fixed?: string[] }
+
+export type WorkspaceListColumnsLoadResult =
+  | { status: 'ok'; columns: ListColumnsContext }
+  | { status: 'signed-out' }
+  | { status: 'denied' }
+  | { status: 'unavailable' }
+
 export function savedFilterQuery(query: string): string {
   const params = new URLSearchParams(query)
   for (const key of ['sort', 'order', 'q', 'page', 'limit', 'all', '_defaultView']) params.delete(key)
@@ -25,7 +33,7 @@ export function resolveDefaultListView(result: WorkspaceListViewsLoadResult | nu
   return { result, redirectQuery: null }
 }
 
-export type ListViewAction = 'create' | 'update' | 'apply' | 'rename' | 'delete' | 'default' | 'clear-default' | 'columns'
+export type ListViewAction = 'create' | 'update' | 'apply' | 'rename' | 'delete' | 'default' | 'clear-default' | 'columns' | 'reset-columns'
 
 export type MutateListViewInput = {
   workspaceId: number
@@ -50,6 +58,24 @@ export type MutateListViewResult =
 
 const listViewsBase = (workspaceId: number, list: string) =>
   `/_internal/ui/v1/workspaces/${workspaceId}/lists/${list}/views`
+
+export const loadWorkspaceListColumns = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
+  .validator((input: { workspaceId: number; list: string }) => input)
+  .handler(async ({ data, context }): Promise<WorkspaceListColumnsLoadResult> => {
+    const response = await fetchAuthed(context, {
+      path: `${listViewsBase(data.workspaceId, data.list)}/columns`,
+      method: 'GET',
+    })
+    if (clearSessionOn401(response, clearSessionCookies)) return { status: 'signed-out' }
+    if (response.status === 403 || response.status === 404) {
+      return { status: response.status === 404 ? 'unavailable' : 'denied' }
+    }
+    if (!response.ok) {
+      const problem = await readProblem(response)
+      throw new Error(problem?.detail ?? 'Unable to load list columns')
+    }
+    return { status: 'ok', columns: (await response.json()) as ListColumnsContext }
+  })
 
 export const loadWorkspaceListViews = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; list: string }) => input)
@@ -80,6 +106,10 @@ export const mutateWorkspaceListView = createServerFn({ method: 'POST' }).middle
       case 'columns':
         path = `${base}/columns`
         body = { visible: data.visible ?? {}, order: data.order ?? [] }
+        break
+      case 'reset-columns':
+        path = `${base}/columns`
+        body = { visible: {}, order: [], reset: true }
         break
       case 'create':
         body = { name: data.name ?? '', shared: data.shared ?? false, query: savedFilterQuery(data.query ?? '') }

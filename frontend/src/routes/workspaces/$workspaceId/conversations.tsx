@@ -15,6 +15,9 @@ import { Select } from '../../../components/ui/select'
 import { PageHeader } from '../../../components/PageHeader'
 import { FeatureSettingsLink } from '../../../settings/FeatureSettingsLink'
 import { EmptyState } from '../../../lib/empty-state'
+import { ServerColumnSelector, useSyncedListColumns, visibleColumnPrefs } from '../../../components/ColumnSelector'
+import { loadWorkspaceListColumns } from '../../../server/list-views'
+import { throwSignedOut } from '../../../lib/auth-redirects'
 import {
   formatDateTimeMedium,
   useLabels,
@@ -32,8 +35,12 @@ import {
   headingPageClass,
   pageStackClass,
   tableClassName,
+  tableDensityClass,
+  tableRowCellLinkClass,
+  tableSelectionActionsClass,
   textLinkClass,
   toolbarRowClass,
+  useTableDensity,
 } from '../../../lib/table-classes'
 import { pageCount as pageCountFor, usePageRecovery } from '../../../lib/table-helpers'
 import { cn } from '../../../lib/utils'
@@ -61,7 +68,6 @@ const LABELS = withCommonLabels({
   noMatches: 'No conversations match your search.',
   emptyTitle: 'No conversations yet',
   emptyBody: 'Open Ask AI from the top bar and send a message to start a conversation.',
-  tableScroll: 'Scroll horizontally, or focus the table and use the arrow keys.',
   conversation: 'Conversation',
   lastActivity: 'Last activity',
   status: 'Status',
@@ -121,7 +127,6 @@ const LABELS = withCommonLabels({
   noMatches: 'Ninguna conversación coincide con tu búsqueda.',
   emptyTitle: 'Aún no hay conversaciones',
   emptyBody: 'Abre Preguntar a IA en la barra superior y envía un mensaje para iniciar una conversación.',
-  tableScroll: 'Desplázate horizontalmente o enfoca la tabla y usa las teclas de flecha.',
   conversation: 'Conversación',
   lastActivity: 'Última actividad',
   status: 'Estado',
@@ -205,7 +210,14 @@ export const Route = createFileRoute('/workspaces/$workspaceId/conversations')({
   }) => {
     const workspaceId = parseRouteId(params.workspaceId)
     if (workspaceId === null) return { status: 'denied' as const }
-    return context.queryClient.query(assistantConversationsOptions(conversationsQueryFor(workspaceId, deps)))
+    const page = await context.queryClient.query(assistantConversationsOptions(conversationsQueryFor(workspaceId, deps)))
+    if (page.status !== 'ok') return page
+    const columnsResult = await loadWorkspaceListColumns({ data: { workspaceId, list: 'conversations' } })
+    if (columnsResult.status === 'signed-out') {
+      throwSignedOut({ returnTo: `/workspaces/${encodeURIComponent(params.workspaceId)}/conversations` })
+    }
+    if (columnsResult.status !== 'ok') throw new Error('Unable to load column preferences')
+    return { ...page, columns: columnsResult.columns }
   },
   pendingComponent: RoutePending,
   errorComponent: TableRouteError,
@@ -248,10 +260,17 @@ function isActiveConversation(conversation: AssistantConversationSummary): boole
 
 function AssistantConversationsContent({ workspaceId }: { workspaceId: number }) {
   const search: ConversationsSearch = Route.useSearch()
+  const loaderData = Route.useLoaderData()
+  const [columns, setColumns] = useSyncedListColumns(
+    workspaceId,
+    'conversations',
+    loaderData.status === 'ok' ? loaderData.columns : null,
+  )
   const { data } = useSuspenseQuery(assistantConversationsOptions(conversationsQueryFor(workspaceId, search)))
   const queryClient = useQueryClient()
   const locale = useLocale()
   const labels = LABELS[locale]
+  const density = useTableDensity()
   const retention = assistantRetentionCopy(locale)
   const pagePath = `/workspaces/${workspaceId}/conversations`
   const [searchText, setSearchText] = useState(search.q ?? '')
@@ -497,9 +516,10 @@ function AssistantConversationsContent({ workspaceId }: { workspaceId: number })
         const conversation = row.original
         const pendingDeletion = conversation.deletionState === 'deletion_pending'
         const title = pendingDeletion ? retention.pendingTitle : conversation.title || labels.newConversation
+        const openParams = new URLSearchParams({ assistantConversation: conversation.id, assistantReturn: returnHref })
         return (
           <div className="min-w-0">
-            <p className="break-words font-medium">{title}</p>
+            <p className="break-words font-medium">{pendingDeletion ? title : <a className={tableRowCellLinkClass} href={`/workspaces/${workspaceId}?${openParams.toString()}`}>{title}</a>}</p>
             <p className="mt-1 text-sm text-muted-foreground sm:hidden">
               {formatDateTimeMedium(locale, conversation.lastActivityAt)}
             </p>
@@ -535,7 +555,7 @@ function AssistantConversationsContent({ workspaceId }: { workspaceId: number })
     },
     {
       id: 'actions',
-      header: labels.actions,
+      header: () => <span className="sr-only">{labels.actions}</span>,
       cell: ({ row }) => {
         const conversation = row.original
         const pending = conversation.deletionState === 'deletion_pending'
@@ -565,6 +585,14 @@ function AssistantConversationsContent({ workspaceId }: { workspaceId: number })
     },
   ]
 
+  const columnOptions = [
+    { key: 'title', label: labels.conversation },
+    { key: 'lastActivity', label: labels.lastActivity },
+    { key: 'status', label: labels.status },
+  ]
+  const visibleColumns = visibleColumnPrefs(columnOptions, columns, ['title'])
+  const columnOrder = ['select', ...visibleColumns.map((option) => option.key), 'actions']
+
   const table = useServerTable({
     columns: tableColumns,
     getRowId: (row) => row.id,
@@ -590,6 +618,17 @@ function AssistantConversationsContent({ workspaceId }: { workspaceId: number })
       />
 
       <div className={cn(toolbarRowClass, 'flex flex-wrap items-end gap-3')}>
+        <ServerColumnSelector
+          workspaceId={workspaceId}
+          listKey="conversations"
+          csrf={csrf}
+          columns={columns}
+          options={columnOptions}
+          fixedKeys={['title']}
+          locale={locale}
+          panelId="conversations-columns"
+          onColumnsChange={setColumns}
+        />
         <form method="get" action={pagePath} className="flex flex-wrap items-end gap-2">
           <div className="min-w-0">
             <label htmlFor="conversation-search" className="block text-sm font-medium">{labels.search}</label>
@@ -626,28 +665,40 @@ function AssistantConversationsContent({ workspaceId }: { workspaceId: number })
        ) : (
          <>
            <RecordSelectionBar count={selectedConversations.length} onClear={() => setSelectedIds({})} />
-           <p id="conversations-table-scroll-help" className="sr-only">{labels.tableScroll}</p>
           <div className="overflow-x-auto rounded-lg border border-border bg-surface">
-            <table className={tableClassName} aria-describedby="conversations-table-scroll-help">
+            <table className={`${tableClassName} ${tableDensityClass(density)} ${tableSelectionActionsClass}`}>
+              <caption className="sr-only">{labels.title}</caption>
               <thead>
                 {table.getHeaderGroups().map((headerGroup) => (
                   <tr key={headerGroup.id}>
-                    {headerGroup.headers.map((header) => (
-                      <th key={header.id} scope="col" className={cn('text-left', header.column.id === 'lastActivity' && 'hidden sm:table-cell', header.column.id === 'actions' && 'text-right')}>
-                        {header.isPlaceholder ? null : flexRender(header.column.columnDef.header, header.getContext())}
-                      </th>
-                    ))}
+                    {columnOrder.flatMap((id) => {
+                      const header = headerGroup.headers.find((candidate) => candidate.column.id === id)
+                      if (!header) return []
+                      return [
+                        <th key={header.id} scope="col" className={cn('text-left', header.column.id === 'lastActivity' && 'hidden sm:table-cell', header.column.id === 'actions' && 'text-right')}>
+                          {header.isPlaceholder ? null : flexRender(header.column.columnDef.header, header.getContext())}
+                        </th>,
+                      ]
+                    })}
                   </tr>
                 ))}
               </thead>
               <tbody>
                 {table.getRowModel().rows.map((row) => (
                   <tr key={row.id}>
-                    {row.getAllCells().map((cell) => (
-                      <td key={cell.id} className={cn(cell.column.id === 'lastActivity' && 'hidden sm:table-cell', cell.column.id === 'actions' && 'text-right')}>
-                        {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                      </td>
-                    ))}
+                    {columnOrder.flatMap((id) => {
+                      const cell = row.getAllCells().find((candidate) => candidate.column.id === id)
+                      if (!cell) return []
+                      return cell.column.id === 'title' ? [
+                        <th key={cell.id} scope="row" className="relative">
+                          {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                        </th>,
+                      ] : [
+                        <td key={cell.id} className={cn(cell.column.id === 'lastActivity' && 'hidden sm:table-cell', cell.column.id === 'actions' && 'text-right')}>
+                          {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                        </td>,
+                      ]
+                    })}
                   </tr>
                 ))}
               </tbody>

@@ -67,6 +67,7 @@ export function RecordActionsMenu({
       align="end"
       triggerLabel={copy.moreActions.replace('{label}', label)}
       trigger={<MoreHorizontal size={16} aria-hidden="true" />}
+      triggerClassName="hover:bg-surface-raised hover:text-foreground"
       items={menuItems}
     />
   )

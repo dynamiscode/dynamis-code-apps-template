@@ -74,6 +74,7 @@ const localeMocks = `
 export function createLabels(en, es) { return { en, es: { ...en, ...(es || {}) } } }
 export function withCommonLabels(en, es) { return { en, es: { ...en, ...(es || {}) } } }
 export function useLabels(dict) { return window.__locale === 'es' ? dict.es : dict.en }
+export function useLocale() { return window.__locale === 'es' ? 'es' : 'en' }
 `
 
 const appFormMocks = `
@@ -160,6 +161,7 @@ test('stale exception saves preserve the owner draft and focus while successful 
       name: 'ai-exceptions-fixture',
       enforce: 'pre',
       resolveId(id, importer) {
+        if (importer?.endsWith('/ColumnSelector.tsx') && id === '../server/list-views') return '\0mock-list-views'
         if (importer !== component && importer?.endsWith('/AIProviderModels.tsx') && id === '../server/ai-management') return '\0mock-ai-management'
         if (importer !== component) return null
         switch (id) {
@@ -176,6 +178,7 @@ test('stale exception saves preserve the owner draft and focus while successful 
       },
       load(id) {
         switch (id) {
+          case '\0mock-list-views': return `export const loadWorkspaceListColumns = async () => ({ status: 'ok', columns: { visible: {}, order: [] } })\nexport const mutateWorkspaceListView = async () => ({ status: 'ok', context: { visible: {}, order: [] }, applied: null })`
           case '\0mock-server': return serverMocks
           case '\0mock-ai-management': return managementMocks
           case '\0mock-query': return queryMocks

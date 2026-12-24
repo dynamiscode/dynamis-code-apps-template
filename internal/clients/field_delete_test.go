@@ -120,41 +120,62 @@ func TestPermanentDeleteClearsEveryTypeAndRemovesTheField(t *testing.T) {
 	}
 }
 
-func TestPermanentDeleteRemovesVisibilityOverridesForTheField(t *testing.T) {
+func TestPermanentDeleteRemovesVisibilityOverridesAndOrdersForTheField(t *testing.T) {
 	f := newFixture(t)
 	field := defineTextField(t, f, "Source")
-	columnKey := clientFieldColumnKey(field.ID)
-	for _, userID := range []identity.UserID{f.owner.UserID, f.member.UserID} {
+	columnKeys := []string{clientFieldColumnKey(field.ID), legacyClientFieldColumnKey(field.ID)}
+	for _, columnKey := range columnKeys {
+		for _, userID := range []identity.UserID{f.owner.UserID, f.member.UserID} {
+			if _, err := f.db.ExecContext(f.ctx, `
+				INSERT INTO list_column_preferences (workspace_id, user_id, list_key, column_key, visible)
+				VALUES (?, ?, 'clients', ?, TRUE)
+			`, f.workspaceID, userID, columnKey); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := f.db.ExecContext(f.ctx, `
+				INSERT INTO list_column_orders (workspace_id, user_id, list_key, column_key, sort_position)
+				VALUES (?, ?, 'clients', ?, 0)
+			`, f.workspaceID, userID, columnKey); err != nil {
+				t.Fatal(err)
+			}
+		}
 		if _, err := f.db.ExecContext(f.ctx, `
 			INSERT INTO list_column_preferences (workspace_id, user_id, list_key, column_key, visible)
-			VALUES (?, ?, 'clients', ?, TRUE)
-		`, f.workspaceID, userID, columnKey); err != nil {
+			VALUES (?, ?, 'items', ?, TRUE)
+		`, f.workspaceID, f.owner.UserID, columnKey); err != nil {
 			t.Fatal(err)
 		}
-	}
-	if _, err := f.db.ExecContext(f.ctx, `
-		INSERT INTO list_column_preferences (workspace_id, user_id, list_key, column_key, visible)
-		VALUES (?, ?, 'items', ?, TRUE)
-	`, f.workspaceID, f.owner.UserID, columnKey); err != nil {
-		t.Fatal(err)
+		if _, err := f.db.ExecContext(f.ctx, `
+			INSERT INTO list_column_orders (workspace_id, user_id, list_key, column_key, sort_position)
+			VALUES (?, ?, 'items', ?, 0)
+		`, f.workspaceID, f.owner.UserID, columnKey); err != nil {
+			t.Fatal(err)
+		}
 	}
 	archiveOK(t, f, field.ID)
 	if err := f.service.DeleteField(f.ctx, f.owner, f.workspaceID, field.ID, identity.AuditContext{}); err != nil {
 		t.Fatal(err)
 	}
-	var clients, otherList int
-	if err := f.db.QueryRowContext(f.ctx, `
-		SELECT COUNT(*) FROM list_column_preferences WHERE workspace_id = ? AND list_key = 'clients' AND column_key = ?
-	`, f.workspaceID, columnKey).Scan(&clients); err != nil {
-		t.Fatal(err)
-	}
-	if err := f.db.QueryRowContext(f.ctx, `
-		SELECT COUNT(*) FROM list_column_preferences WHERE workspace_id = ? AND list_key = 'items' AND column_key = ?
-	`, f.workspaceID, columnKey).Scan(&otherList); err != nil {
-		t.Fatal(err)
-	}
-	if clients != 0 || otherList != 1 {
-		t.Fatalf("remaining field overrides: clients=%d items=%d; want 0 and 1", clients, otherList)
+	for _, query := range []struct {
+		table     string
+		listKey   string
+		wantCount int
+	}{
+		{"list_column_preferences", "clients", 0},
+		{"list_column_orders", "clients", 0},
+		{"list_column_preferences", "items", 2},
+		{"list_column_orders", "items", 2},
+	} {
+		var count int
+		if err := f.db.QueryRowContext(f.ctx, `
+			SELECT COUNT(*) FROM `+query.table+`
+			WHERE workspace_id = ? AND list_key = ? AND column_key IN (?, ?)
+		`, f.workspaceID, query.listKey, columnKeys[0], columnKeys[1]).Scan(&count); err != nil {
+			t.Fatal(err)
+		}
+		if count != query.wantCount {
+			t.Fatalf("remaining %s rows for %s = %d, want %d", query.table, query.listKey, count, query.wantCount)
+		}
 	}
 }
 

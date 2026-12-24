@@ -17,7 +17,7 @@ import {
   type PaginationState,
   type SortingState,
 } from '@tanstack/react-table'
-import {headingPageClass, headingSectionClass, textLinkClass, MUTED_TEXT, pageStackClass, stickyTableHeadClass} from '../../../../lib/table-classes'
+import {headingPageClass, headingSectionClass, textLinkClass, MUTED_TEXT, pageStackClass, stickyTableHeadClass, tableDensityCellsClass, tableDensityClass, tableStickyActionsClass, useTableDensity} from '../../../../lib/table-classes'
 import { PageHeader } from '../../../../components/PageHeader'
 import { panelVariants } from '../../../../components/ui/panel'
 import { HiddenInputs } from '../../../../lib/search-hidden-inputs'
@@ -31,8 +31,9 @@ import {
   type WorkspaceMembersQuery,
 } from '../../../../server/workspace-members'
 import { loadWorkspaceListViews, resolveDefaultListView } from '../../../../server/list-views'
-import type { ListViewsContext, WorkspaceMember } from '../../../../server/private-ui-types'
+import type { WorkspaceMember } from '../../../../server/private-ui-types'
 import { ListViewSwitcher } from '../../../../components/ListViewSwitcher'
+import { ServerColumnSelector, useSyncedListColumns, visibleColumnPrefs } from '../../../../components/ColumnSelector'
 import { FilterPanel } from '../../../../components/FilterPanel'
 import { FilterCondition, FilterAddCondition, FilterActions } from '../../../../components/FilterCondition'
 import { NativeSelectField, NumberField, showProblem, submitMutation, useAppForm, FIELD_CLASS } from '../../../../lib/app-form'
@@ -40,7 +41,6 @@ import { NativeSelectField, NumberField, showProblem, submitMutation, useAppForm
 
 const LABELS = withCommonLabels({
     title: 'Members',
-    tableScroll: 'Scroll horizontally, or focus the table and use the arrow keys.',
     subtitle: 'People with access to this workspace.',
     home: 'Go home',
     denied: 'Members are not available.',
@@ -94,7 +94,6 @@ const LABELS = withCommonLabels({
       'Ownership changes only when the selected member accepts. You then become an admin.',
 }, {
     title: 'Miembros',
-    tableScroll: 'Desplázate horizontalmente o enfoca la tabla y usa las teclas de flecha.',
     subtitle: 'Personas con acceso a este espacio de trabajo.',
     home: 'Ir al inicio',
     denied: 'Los miembros no están disponibles.',
@@ -361,6 +360,7 @@ function WorkspaceMembersPage() {
   const search: MembersSearch = Route.useSearch()
   const { workspaceId: workspaceIdParam } = Route.useParams()
   const { saved } = Route.useLoaderData()
+  const density = useTableDensity()
   // QUERY-10: useSuspenseQuery over the same options the loader prefetched
   // via queryClient.query (mandatory, awaited). Hydration-safe by
   // construction: on SSR the loader await fills the dehydrated entry before
@@ -384,7 +384,9 @@ function WorkspaceMembersPage() {
   const [actionError, setActionError] = useState<string | null>(null)
   const [actionWarning, setActionWarning] = useState(search.native === 'warning')
   const [blindProcessed, setBlindProcessed] = useState(false)
-  const [columnPrefs, setColumnPrefs] = useState<Pick<ListViewsContext, 'visible' | 'order'> | null>(
+  const [columnPrefs, setColumnPrefs] = useSyncedListColumns(
+    workspaceIdParam,
+    'members',
     saved?.status === 'ok' ? saved.views : null,
   )
   const errorRef = useRef<HTMLDivElement>(null)
@@ -400,21 +402,15 @@ function WorkspaceMembersPage() {
           ? labels.viewer
           : labels.member
 
-  const columns = [
-    { key: 'id', label: labels.memberId },
+  const columnOptions = [
     { key: 'email', label: labels.email },
+    { key: 'id', label: labels.memberId },
     { key: 'role', label: labels.role },
     { key: 'created_at', label: labels.joined },
-  ].filter((column) => columnPrefs?.visible?.[column.key] ?? column.key !== 'id')
-    .sort((a, b) => {
-      const order = columnPrefs?.order ?? []
-      const ai = order.indexOf(a.key)
-      const bi = order.indexOf(b.key)
-      return (ai < 0 ? order.length : ai) - (bi < 0 ? order.length : bi)
-    })
-
-  // Column visibility/order prefs are applied before the table (Go saved
-  // views own them), so every column handed to the table is visible.
+  ]
+  // Server-backed column prefs are applied before the table; email is the
+  // fixed identifier and stays pinned first.
+  const columns = visibleColumnPrefs(columnOptions, columnPrefs, ['email'])
   const tableColumns: ColumnDef<ServerTableFeatures, WorkspaceMember>[] = columns.map((column) => ({
     id: column.key,
     header: column.label,
@@ -648,6 +644,17 @@ function WorkspaceMembersPage() {
         </ul>
       ) : null}
       <div className="flex flex-wrap items-end gap-3">
+        <ServerColumnSelector
+          workspaceId={workspaceId}
+          listKey="members"
+          csrf={data.csrf}
+          columns={columnPrefs}
+          options={columnOptions}
+          fixedKeys={['email']}
+          locale={locale}
+          panelId="members-columns"
+          onColumnsChange={setColumnPrefs}
+        />
         <form method="get" action={pagePath}>
           <label htmlFor="member-search" className="block font-medium">{labels.search}</label>
           <Input id="member-search" name="q" type="search" defaultValue={search.q ?? ''} placeholder={labels.searchPlaceholder} className="mt-1 min-h-11" />
@@ -692,14 +699,12 @@ function WorkspaceMembersPage() {
           listKey="members"
           csrf={data.csrf}
           initialViews={saved?.status === 'ok' ? saved.views : null}
-          columnLabels={{ id: labels.memberId, email: labels.email, role: labels.role, created_at: labels.joined }}
           currentQuery={new URLSearchParams(
             Object.entries({ email: search.email, role: search.role, sort: search.sort })
               .filter((entry): entry is [string, string] => Boolean(entry[1])),
           ).toString()}
           currentQ={search.q}
           locale={locale}
-          onColumns={setColumnPrefs}
           onApplied={(query) => {
             window.location.href = `${pagePath}?${query || 'all=1'}`
           }}
@@ -714,9 +719,8 @@ function WorkspaceMembersPage() {
 
       ) : (
         <>
-        <p id="members-table-scroll" className="text-sm text-muted-foreground">{labels.tableScroll}</p>
-        <div className="max-w-full overflow-x-auto rounded-2xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" role="region" aria-label={labels.title} aria-describedby="members-table-scroll" tabIndex={0}>
-          <table className={`w-full text-left text-sm [&_th]:p-3 [&_td]:p-3 [&_tr:not(:last-child)]:border-b [&_tr]:border-border ${stickyTableHeadClass}`}>
+        <div className="max-w-full overflow-x-auto rounded-2xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" role="region" aria-label={labels.title} tabIndex={0}>
+          <table className={`w-full text-left text-sm [&_tr:not(:last-child)]:border-b [&_tr]:border-border ${tableDensityCellsClass} ${tableDensityClass(density)} ${stickyTableHeadClass} ${tableStickyActionsClass}`}>
             <caption className="sr-only">{labels.title}</caption>
             <thead>
               <tr>
@@ -736,7 +740,7 @@ function WorkspaceMembersPage() {
                     )}
                   </th>
                 ))}
-                <th scope="col">{labels.actions}</th>
+                <th scope="col"><span className="sr-only">{labels.actions}</span></th>
               </tr>
             </thead>
             <tbody>

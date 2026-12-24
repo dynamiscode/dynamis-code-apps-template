@@ -59,8 +59,14 @@ func (s *Service) DeleteField(
 	}
 	if _, err := s.exec(ctx, tx, `
 		DELETE FROM list_column_preferences
-		WHERE workspace_id = ? AND list_key = ? AND column_key = ?
-	`, workspaceID, listprefs.ListClients, clientFieldColumnKey(fieldID)); err != nil {
+		WHERE workspace_id = ? AND list_key = ? AND column_key IN (?, ?)
+	`, workspaceID, listprefs.ListClients, clientFieldColumnKey(fieldID), legacyClientFieldColumnKey(fieldID)); err != nil {
+		return err
+	}
+	if _, err := s.exec(ctx, tx, `
+		DELETE FROM list_column_orders
+		WHERE workspace_id = ? AND list_key = ? AND column_key IN (?, ?)
+	`, workspaceID, listprefs.ListClients, clientFieldColumnKey(fieldID), legacyClientFieldColumnKey(fieldID)); err != nil {
 		return err
 	}
 	if _, err := s.exec(ctx, tx, `
@@ -77,6 +83,14 @@ func (s *Service) DeleteField(
 	return tx.Commit()
 }
 
+// clientFieldColumnKey matches the short field ID the clients list uses as
+// its custom-field column key.
 func clientFieldColumnKey(fieldID FieldID) string {
+	return fieldID.String()
+}
+
+// legacyClientFieldColumnKey cleans preferences written with the older
+// prefixed key during field deletion.
+func legacyClientFieldColumnKey(fieldID FieldID) string {
 	return "client_field:" + fieldID.String()
 }

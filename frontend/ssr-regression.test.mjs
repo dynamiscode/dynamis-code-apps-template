@@ -584,7 +584,7 @@ for (const app of ['root', 'generated-full']) {
   })
 }
 
-test('SSR generated client identity with hidden name', { timeout: 900_000 }, async () => {
+test('SSR generated client identity stays fixed while optional columns persist', { timeout: 900_000 }, async () => {
   await appFixture('generated-full', false, async (origin, db) => {
     const workspace = run(seedBinary, [db, 'workspace']).trim()
     run(seedBinary, [db, 'client-hidden'])
@@ -592,33 +592,26 @@ test('SSR generated client identity with hidden name', { timeout: 900_000 }, asy
     try {
       await signIn(page, origin)
       await page.goto(`${origin}/workspaces/${workspace}/clients`, { timeout: 60000 })
-      const trigger = '.saved-views-enhanced > button'
-      await wait(page, `!!document.querySelector(${JSON.stringify(trigger)}) && !document.querySelector(${JSON.stringify(trigger)}).disabled`, 'saved filters did not hydrate', 15000)
-      await openSavedViews(page, trigger)
-      await page.locator('button[aria-controls="list-view-columns"]').click()
-      const index = await page.locator('#list-view-columns li').evaluateAll(rows => rows.findIndex(row => row.textContent.includes('Display name')))
-      assert.notEqual(index, -1, 'display name column missing')
-      const checkbox = `#list-view-columns li:nth-child(${index + 1}) button[role="checkbox"]`
-      const emailIndex = await page.locator('#list-view-columns li').evaluateAll(rows => rows.findIndex(row => row.querySelector('label')?.textContent.trim() === 'Email'))
+      const trigger = 'button[aria-label="Columns"]'
+      await wait(page, `!!document.querySelector(${JSON.stringify(trigger)}) && !document.querySelector(${JSON.stringify(trigger)}).disabled`, 'columns did not hydrate', 15000)
+      await page.locator(trigger).click()
+      const rows = '#clients-columns li'
+      assert.equal(await page.locator(rows).evaluateAll(nodes => nodes.some(node => node.textContent.includes('Display name'))), false, 'fixed identifier must not be selectable')
+      const emailIndex = await page.locator(rows).evaluateAll(nodes => nodes.findIndex(row => row.querySelector('label')?.textContent.trim() === 'Email'))
       assert.notEqual(emailIndex, -1, 'email column missing')
-      const emailCheckbox = `#list-view-columns li:nth-child(${emailIndex + 1}) button[role="checkbox"]`
+      const emailCheckbox = `${rows}:nth-child(${emailIndex + 1}) button[role="checkbox"]`
       const emailField = 'table[aria-label="Clients"] th:has(a[aria-label="Sort by Email"])'
       assert.equal(await page.locator(emailField).count(), 1, 'email field missing before hiding it')
-      await page.locator(checkbox).click()
-      await wait(page, `document.querySelector(${JSON.stringify(checkbox)}).getAttribute('aria-checked') === 'false'`, 'display name preference did not change')
       await page.locator(emailCheckbox).click()
       await wait(page, `document.querySelector(${JSON.stringify(emailCheckbox)}).getAttribute('aria-checked') === 'false'`, 'email preference did not change')
       await page.locator(emailField).waitFor({ state: 'detached' })
       await wait(page, `document.querySelector('tbody a')?.textContent.trim() === 'Recognizable client' && document.querySelector('tbody a')?.getAttribute('href').includes('/clients/')`, 'rendering lost the client link')
       await page.reload()
-      await wait(page, `!!document.querySelector(${JSON.stringify(trigger)}) && !document.querySelector(${JSON.stringify(trigger)}).disabled`, 'saved filters did not hydrate', 15000)
-      await openSavedViews(page, trigger)
-      await page.locator('button[aria-controls="list-view-columns"]').click()
-      await wait(page, `document.querySelector(${JSON.stringify(checkbox)}).getAttribute('aria-checked') === 'false'`, 'display name preference was not saved')
+      await wait(page, `!!document.querySelector(${JSON.stringify(trigger)}) && !document.querySelector(${JSON.stringify(trigger)}).disabled`, 'columns did not hydrate', 15000)
+      await page.locator(trigger).click()
       await wait(page, `document.querySelector(${JSON.stringify(emailCheckbox)}).getAttribute('aria-checked') === 'false'`, 'email preference was not saved')
-      await page.locator('#list-view-panel').getByRole('button', { name: 'Close', exact: true }).click()
+      await page.keyboard.press('Escape')
       await assertNoOverflow(page, 'client page overflows at 320px')
-      await page.reload()
       const link = page.locator('a:visible:text-is("Recognizable client")')
       await link.waitFor({ state: 'visible' })
       assert.match(await link.getAttribute('href'), new RegExp(`^/workspaces/${workspace}/clients/[^/]+$`), 'client link points to the wrong page')
@@ -660,14 +653,19 @@ for (const app of ['root', 'generated-full']) {
         }
         const trigger = '.saved-views-enhanced > button'
         const panel = '#list-view-panel'
-        const columns = 'button[aria-controls="list-view-columns"]'
-        const rows = '#list-view-columns li'
+        const columns = 'button[aria-label="Columns"]'
+        const rows = '#clients-columns li'
         await page.locator(trigger).waitFor({ state: 'visible', timeout: 15000 })
         await wait(page, `document.querySelector(${JSON.stringify(trigger)}).getAttribute('aria-label') === 'Saved filters'`, 'saved views trigger not ready')
         await page.locator(trigger).evaluate(node => node.scrollIntoView({ block: 'center' }))
         await wait(page, `!document.querySelector(${JSON.stringify(trigger)}).disabled`, 'saved views did not become available', 15000)
         await openSavedViews(page, trigger, panel)
         assert.ok(await page.locator(panel).evaluate(node => { const r = node.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight }), 'saved views panel extends outside the 320px viewport')
+        assert.equal(await page.locator('button[aria-controls="list-view-columns"]').count(), 0, 'columns must not live inside saved filters')
+        await page.locator(panel).getByRole('button', { name: 'Close', exact: true }).click()
+        assert.equal(await page.locator(panel).count(), 0, 'close button did not dismiss saved views')
+        assert.equal(await page.locator(trigger).evaluate(node => document.activeElement === node), true, 'close button did not restore focus')
+        await wait(page, `!!document.querySelector(${JSON.stringify(columns)}) && !document.querySelector(${JSON.stringify(columns)}).disabled`, 'columns did not become available', 15000)
         await page.locator(columns).click()
         await page.locator(rows).first().waitFor({ state: 'visible', timeout: 15000 })
         const index = await page.locator(rows).evaluateAll(nodes => nodes.findIndex(row => row.querySelector('[role="checkbox"]')?.getAttribute('aria-checked') === 'true'))
@@ -677,15 +675,10 @@ for (const app of ['root', 'generated-full']) {
         await page.locator(checkbox).click()
         await wait(page, `document.querySelector(${JSON.stringify(checkbox)}).getAttribute('aria-checked') === 'false'`, 'column visibility did not change')
         await page.reload()
-        await page.locator(trigger).waitFor({ state: 'visible', timeout: 15000 })
-        await wait(page, `!document.querySelector(${JSON.stringify(trigger)}).disabled`, 'saved views did not become available', 15000)
-        await openSavedViews(page, trigger, panel)
+        await page.waitForFunction(`!!document.querySelector(${JSON.stringify(columns)}) && !document.querySelector(${JSON.stringify(columns)}).disabled`, null, { timeout: 15000 })
         await page.locator(columns).click()
         await page.locator(checkbox).waitFor({ state: 'visible', timeout: 15000 })
         await wait(page, `document.querySelector(${JSON.stringify(checkbox)}).getAttribute('aria-checked') === 'false'`, 'column visibility did not persist')
-        await page.locator(panel).getByRole('button', { name: 'Close', exact: true }).click()
-        assert.equal(await page.locator(panel).count(), 0, 'close button did not dismiss saved views')
-        assert.equal(await page.locator(trigger).evaluate(node => document.activeElement === node), true, 'close button did not restore focus')
       } finally {
         release()
         await context.close()

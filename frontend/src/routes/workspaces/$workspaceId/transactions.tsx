@@ -15,11 +15,11 @@ import {
 import { loadWorkspaceListViews, resolveDefaultListView } from '../../../server/list-views'
 import type {
   CreateTransactionRequest,
-  ListViewsContext,
   TransactionEntry,
   TransactionMethod,
 } from '../../../server/private-ui-types'
 import { ListViewSwitcher } from '../../../components/ListViewSwitcher'
+import { ServerColumnSelector, useSyncedListColumns, visibleColumnPrefs } from '../../../components/ColumnSelector'
 import { FilterPanel } from '../../../components/FilterPanel'
 import { FilterActions, FilterAddCondition, FilterConditionEditor } from '../../../components/FilterCondition'
 import { withCommonLabels, useLocale } from '../../../lib/locale'
@@ -27,7 +27,7 @@ import { formatDate, formatDateTime, formatNumber } from '../../../lib/format'
 import { RoutePending, TableRouteError, InvalidIdScreen } from '../../../lib/route-boundaries'
 import { sortingFromSearch, pageCount as pageCountFor, pageRecoveryHref, usePageRecovery } from '../../../lib/table-helpers'
 import { goToLogin } from '../../../lib/auth-redirects'
-import {headingPageClass, headingSectionClass, MUTED_TEXT, stickyTableHeadClass, formHintClass, formLabelClass, pageStackClass, toolbarRowClass, tableDensityClass, useTableDensity} from '../../../lib/table-classes'
+import {headingPageClass, headingSectionClass, MUTED_TEXT, stickyTableHeadClass, formHintClass, formLabelClass, pageStackClass, toolbarRowClass, tableDensityClass, tableCellHitClass, tableRowCellLinkClass, tableStickyEdgesClass, useTableDensity} from '../../../lib/table-classes'
 import { PageHeader } from '../../../components/PageHeader'
 import { FeatureSettingsLink } from '../../../settings/FeatureSettingsLink'
 import { AskAIButton } from '../../../components/AskAIButton'
@@ -113,7 +113,6 @@ const LABELS = withCommonLabels({
   close: 'Close',
   create: 'Record entry',
   entries: 'Entries',
-  tableScroll: 'Scroll horizontally, or focus the table and use the arrow keys.',
   summaryTotals: 'Totals by currency',
   summaryNote: 'Totals exclude voided entries and are shown separately for each currency.',
   statusVoided: 'Voided',
@@ -173,7 +172,6 @@ const LABELS = withCommonLabels({
   sortBy: 'sort',
 }, {
   title: 'Transacciones',
-  tableScroll: 'Desplázate horizontalmente o enfoca la tabla y usa las teclas de flecha.',
   home: 'Ir al inicio',
   denied: 'Las transacciones no están disponibles.',
   deniedBody: 'No tienes permiso para registrar o ver transacciones en este espacio de trabajo.',
@@ -764,7 +762,9 @@ function WorkspaceTransactionsPage() {
   })
   const formDraft = useSelector(createForm.store, (state) => state.values)
   const createBusy = useSelector(createForm.store, (state) => state.isSubmitting)
-  const [columnPrefs, setColumnPrefs] = useState<Pick<ListViewsContext, 'visible' | 'order'> | null>(
+  const [columnPrefs, setColumnPrefs] = useSyncedListColumns(
+    routeWorkspaceId,
+    'transactions',
     saved?.status === 'ok' ? saved.views : null,
   )
   // TABLE-12/13 pilot (ephemeral; see persistence-gap note above): the
@@ -782,9 +782,18 @@ function WorkspaceTransactionsPage() {
     setHydrated(true)
   }, [])
 
-  const columns = [
-    { key: 'date', label: labels.date },
+  const transactionDetailsHref = (entryId: string) => {
+    const params = new URLSearchParams()
+    for (const [key, value] of Object.entries(searchFor(search, { details: entryId }))) {
+      if (value !== undefined && value !== null && value !== '') params.set(key, String(value))
+    }
+    const query = params.toString()
+    return `/workspaces/${routeWorkspaceId}/transactions${query ? `?${query}` : ''}`
+  }
+
+  const columnOptions = [
     { key: 'description', label: labels.description },
+    { key: 'date', label: labels.date },
     { key: 'direction', label: labels.direction },
     { key: 'amount', label: labels.amount },
     { key: 'method', label: labels.method },
@@ -792,17 +801,11 @@ function WorkspaceTransactionsPage() {
     { key: 'client', label: labels.client },
     { key: 'note', label: labels.note },
     { key: 'status', label: labels.statusVoided },
-  ].filter((column) => columnPrefs?.visible?.[column.key] ?? true)
-    .sort((a, b) => {
-      const order = columnPrefs?.order ?? []
-      const ai = order.indexOf(a.key)
-      const bi = order.indexOf(b.key)
-      return (ai < 0 ? order.length : ai) - (bi < 0 ? order.length : bi)
-    })
-  // Column visibility/order prefs are applied before the table (Go saved
-  // views own them via ListViewSwitcher onColumns), so every column handed
-  // to the table is visible — same pre-filter as the hand-built table.
+  ]
+  // Server-backed column prefs are applied before the table; description
+  // is the fixed identifier and stays pinned first.
   // Go `q` searches description/note/method/category/client names.
+  const columns = visibleColumnPrefs(columnOptions, columnPrefs, ['description'])
   const tableColumns: ColumnDef<TransactionsTableFeatures, TransactionEntry>[] = columns.map((column) => ({
     id: column.key,
     header: column.label,
@@ -856,8 +859,10 @@ function WorkspaceTransactionsPage() {
               ? getValue()
                 ? <span className={badgeVariants({ variant: 'outline' })}>{labels.statusVoided}</span>
                 : labels.statusNotVoided
-              : column.key === 'category'
-                ? getValue() || labels.unavailable
+                : column.key === 'description'
+                  ? <a className={tableRowCellLinkClass} href={transactionDetailsHref(row.original.id)}>{String(getValue() ?? '')}</a>
+                : column.key === 'category'
+                  ? getValue() || labels.unavailable
                 : column.key === 'client'
                   ? getValue() || labels.unavailable
                   : column.key === 'note'
@@ -955,14 +960,6 @@ function WorkspaceTransactionsPage() {
   const basePath = `/workspaces/${workspaceId}/transactions`
   const selectedEntries = txns.entries.filter((entry) => selectedIds[entry.id])
   const pageSelected = selectedEntries.length
-  const transactionDetailsHref = (entryId: string) => {
-    const params = new URLSearchParams()
-    for (const [key, value] of Object.entries(searchFor(search, { details: entryId }))) {
-      if (value !== undefined && value !== null && value !== '') params.set(key, String(value))
-    }
-    const query = params.toString()
-    return `${basePath}${query ? `?${query}` : ''}`
-  }
   const page = txns.page
   const limit = txns.limit
   const pageCount = pageCountFor(txns.total, limit)
@@ -1284,6 +1281,17 @@ function WorkspaceTransactionsPage() {
               </ul>
             ) : null}
             <div className={toolbarRowClass}>
+            <ServerColumnSelector
+              workspaceId={workspaceId}
+              listKey="transactions"
+              csrf={data.csrf}
+              columns={columnPrefs}
+              options={columnOptions}
+              fixedKeys={['description']}
+              locale={locale}
+              panelId="transactions-columns"
+              onColumnsChange={setColumnPrefs}
+            />
             <form method="get" action={basePath} className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-end">
               <div>
                 <label htmlFor="txn-search" className="block font-medium">
@@ -1316,7 +1324,6 @@ function WorkspaceTransactionsPage() {
               listKey="transactions"
               csrf={data.csrf}
               initialViews={saved?.status === 'ok' ? saved.views : null}
-              columnLabels={{ date: labels.date, description: labels.description, direction: labels.direction, amount: labels.amount, method: labels.method, category: labels.category, client: labels.client, note: labels.note, status: labels.statusVoided }}
               currentQuery={new URLSearchParams(
                 Object.entries({
                   direction: search.direction, payment_method: search.payment_method,
@@ -1327,7 +1334,6 @@ function WorkspaceTransactionsPage() {
               ).toString()}
               currentQ={search.q}
               locale={locale}
-              onColumns={setColumnPrefs}
               onApplied={(query) => { window.location.href = `${basePath}?${query || 'all=1'}` }}
             />
             </div>
@@ -1349,9 +1355,8 @@ function WorkspaceTransactionsPage() {
            ) : (
              <>
             <RecordSelectionBar count={selectedEntries.length} onClear={() => setSelectedIds({})} />
-            <p id="transactions-table-scroll" className="mt-3 text-sm text-muted-foreground">{labels.tableScroll}</p>
-            <div className="mt-3 max-w-full overflow-x-auto rounded-lg border border-border bg-surface shadow-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" role="region" aria-label={labels.entries} aria-describedby="transactions-table-scroll" tabIndex={0}>
-              <table style={{ minWidth: flatHeaders.reduce((width, header) => width + header.getSize(), 140) }} className={`table-fixed w-full text-left text-sm table-density-cells [&_tr:not(:last-child)]:border-b [&_tr]:border-border ${stickyTableHeadClass} ${tableDensityClass(density)}`}>
+            <div className="mt-3 max-w-full overflow-x-auto rounded-lg border border-border bg-surface shadow-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" role="region" aria-label={labels.entries} tabIndex={0}>
+              <table style={{ minWidth: flatHeaders.reduce((width, header) => width + header.getSize(), 140) }} className={`table-fixed w-full text-left text-sm table-density-cells [&_tr:not(:last-child)]:border-b [&_tr]:border-border ${stickyTableHeadClass} ${tableDensityClass(density)} ${tableStickyEdgesClass}`}>
                  <caption className="sr-only">{labels.entries}</caption>
                  <colgroup>
                    <col style={{ width: 48 }} />
@@ -1384,13 +1389,13 @@ function WorkspaceTransactionsPage() {
                         key={header.id}
                         scope="col"
                         aria-sort={SORTABLE_TRANSACTION_KEYS.includes(header.column.id) && search.sort === header.column.id ? (search.order === 'asc' ? 'ascending' : 'descending') : undefined}
-                        className={cn(header.column.getIsPinned() === 'start' ? 'md:sticky md:left-0 md:z-20 bg-background' : 'relative', header.column.id === 'amount' && 'text-right tabular-nums')}
+                        className={cn(header.column.getIsPinned() === 'start' ? 'relative md:sticky md:left-12 md:z-20 bg-surface' : 'relative', header.column.id === 'amount' && 'text-right tabular-nums')}
                         style={{ width: header.getSize() }}
                       >
                         {header.column.id === 'description' ? (
                           <table.FlexRender header={header} />
                         ) : (
-                          <Link to="/workspaces/$workspaceId/transactions" params={{ workspaceId: String(workspaceId) }} search={sortLink(header.column.id)} aria-label={`${String(header.column.columnDef.header ?? header.column.id)} ${labels.sortBy}`} className="inline-flex min-h-8 items-center gap-1 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+                          <Link to="/workspaces/$workspaceId/transactions" params={{ workspaceId: String(workspaceId) }} search={sortLink(header.column.id)} aria-label={`${String(header.column.columnDef.header ?? header.column.id)} ${labels.sortBy}`} className={`inline-flex min-h-8 items-center gap-1 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${tableCellHitClass}`}>
                             <table.FlexRender header={header} />
                             {search.sort === header.column.id ? (
                               search.order === 'asc' ? <ArrowUp size={12} aria-hidden="true" /> : <ArrowDown size={12} aria-hidden="true" />
@@ -1439,7 +1444,7 @@ function WorkspaceTransactionsPage() {
                         ) : null}
                       </th>
                     ))}
-                    <th scope="col">{labels.detailsActions}</th>
+                    <th scope="col"><span className="sr-only">{labels.detailsActions}</span></th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1462,10 +1467,19 @@ function WorkspaceTransactionsPage() {
                              }}
                            />
                          </td>
-                         {[...row.getStartVisibleCells(), ...row.getCenterVisibleCells(), ...row.getEndVisibleCells()].map((cell) => (
+                         {[...row.getStartVisibleCells(), ...row.getCenterVisibleCells(), ...row.getEndVisibleCells()].map((cell) => cell.column.id === 'description' ? (
+                           <th
+                             key={cell.id}
+                             scope="row"
+                             className={cn('relative', cell.column.getIsPinned() === 'start' && 'md:sticky md:left-12 md:z-10 bg-inherit', '[overflow-wrap:anywhere]')}
+                             style={{ width: cell.column.getSize() }}
+                           >
+                             <table.FlexRender cell={cell} />
+                           </th>
+                         ) : (
                            <td
                              key={cell.id}
-                             className={cn(cell.column.getIsPinned() === 'start' && 'md:sticky md:left-0 md:z-10 bg-background', cell.column.id === 'amount' && 'text-right tabular-nums', '[overflow-wrap:anywhere]')}
+                             className={cn(cell.column.getIsPinned() === 'start' && 'md:sticky md:left-12 md:z-10 bg-inherit', cell.column.id === 'amount' && 'text-right tabular-nums', '[overflow-wrap:anywhere]')}
                              style={{ width: cell.column.getSize() }}
                            >
                              <table.FlexRender cell={cell} />

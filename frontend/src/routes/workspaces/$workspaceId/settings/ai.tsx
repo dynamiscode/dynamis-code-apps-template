@@ -10,9 +10,10 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../../../components
 import { FIELD_CLASS, PasswordField, busyFormOptions, useAppForm } from '../../../../lib/app-form'
 import { parseRouteId } from '../../../../lib/route-id'
 import { RoutePending, InvalidIdScreen } from '../../../../lib/route-boundaries'
-import { createLabels, withCommonLabels, useLabels } from '../../../../lib/locale'
+import { createLabels, withCommonLabels, useLabels, useLocale } from '../../../../lib/locale'
 import { PageHeader } from '../../../../components/PageHeader'
 import { AIModelsPanel, AIProvidersPanel } from '../../../../components/AIProviderModels'
+import { ServerColumnSelector, loadRouteListColumns, visibleColumnPrefs, type ListColumnsState } from '../../../../components/ColumnSelector'
 import { panelVariants } from '../../../../components/ui/panel'
 import { headingPageClass, headingSectionClass, pageStackClass, textLinkClass } from '../../../../lib/table-classes'
 import { useErrorNotice } from '../../../../lib/use-error-notice'
@@ -413,6 +414,12 @@ const STATUS_EXPLAIN_KEYS: Record<string, string> = {
   enabled: 'statusEnabledExplain',
 }
 
+const AI_COLUMN_LISTS = [
+  'ai.models', 'ai.access', 'ai.member_usage', 'ai.skills',
+  'ai.eligible_actions', 'ai.grants',
+  'ai.provider_privacy', 'ai.provider_models', 'ai.provider_catalog',
+] as const
+type AIColumnPrefs = Record<string, ListColumnsState | null>
 const AI_SETTINGS_TABS = ['overview', 'providers', 'models', 'access', 'budget', 'skills', 'exceptions'] as const
 type AISettingsTab = (typeof AI_SETTINGS_TABS)[number]
 const aiSettingsSearchSchema = z.object({
@@ -438,16 +445,22 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/ai')({
   validateSearch: aiSettingsSearchSchema,
   loader: async ({ params, context }: { params: { workspaceId: string }; context: { queryClient: QueryClient } }) => {
     const workspaceId = parseRouteId(params.workspaceId)
-    if (workspaceId === null) return { status: 'denied' as const }
-    await context.queryClient.ensureQueryData(workspaceAISkillsOptions({ workspaceId }))
-    await context.queryClient.ensureQueryData(workspaceAIExceptionsOptions({ workspaceId }))
-    return context.queryClient.query(workspaceAISettingsOptions({ workspaceId }))
+    if (workspaceId === null) return { status: 'denied' as const, columns: {} as AIColumnPrefs }
+    const [settings] = await Promise.all([
+      context.queryClient.query(workspaceAISettingsOptions({ workspaceId })),
+      context.queryClient.ensureQueryData(workspaceAISkillsOptions({ workspaceId })),
+      context.queryClient.ensureQueryData(workspaceAIExceptionsOptions({ workspaceId })),
+    ])
+    if (settings.status !== 'ok') return { ...settings, columns: {} as AIColumnPrefs }
+    const loaded = await Promise.all(AI_COLUMN_LISTS.map(async (list) => [list, await loadRouteListColumns(workspaceId, list)] as const))
+    return { ...settings, columns: Object.fromEntries(loaded) as AIColumnPrefs }
   },
   pendingComponent: RoutePending,
   component: WorkspaceAISettingsPage,
 })
 
 function WorkspaceAISettingsPage() {
+  const loaderData = Route.useLoaderData()
   const { workspaceId: workspaceIdParam } = Route.useParams()
   const search = Route.useSearch()
   const navigate = useNavigate()
@@ -460,10 +473,10 @@ function WorkspaceAISettingsPage() {
   const selectTab = (tab: AISettingsTab) => {
     void navigate({ to: '/workspaces/$workspaceId/settings/ai', params: { workspaceId: workspaceIdParam }, search: (prev: Partial<AISettingsSearch>) => ({ ...prev, tab: tab === 'overview' ? undefined : tab }) })
   }
-  return <WorkspaceAISettingsContent routeWorkspaceId={routeWorkspaceId} activeTab={activeTab} onTabChange={selectTab} />
+  return <WorkspaceAISettingsContent routeWorkspaceId={routeWorkspaceId} activeTab={activeTab} onTabChange={selectTab} initialColumns={loaderData.columns} />
 }
 
-function WorkspaceAISettingsContent({ routeWorkspaceId, activeTab, onTabChange }: { routeWorkspaceId: number; activeTab: AISettingsTab; onTabChange: (tab: AISettingsTab) => void }) {
+function WorkspaceAISettingsContent({ routeWorkspaceId, activeTab, onTabChange, initialColumns }: { routeWorkspaceId: number; activeTab: AISettingsTab; onTabChange: (tab: AISettingsTab) => void; initialColumns: AIColumnPrefs }) {
   const { data } = useSuspenseQuery(workspaceAISettingsOptions({ workspaceId: routeWorkspaceId }))
   const labels = useLabels(ALL_LABELS)
   if (data.status === 'signed-out') {
@@ -487,6 +500,7 @@ function WorkspaceAISettingsContent({ routeWorkspaceId, activeTab, onTabChange }
       initialSettings={data.settings}
       initialSkills={skillsData.status === 'ok' ? skillsData.skills : null}
       initialExceptions={exceptionsData.status === 'ok' ? exceptionsData.exceptions : null}
+      initialColumns={initialColumns}
       csrf={data.csrf ?? ''}
       activeTab={activeTab}
       onTabChange={onTabChange}
@@ -547,8 +561,9 @@ function equivalentRoleGrants(left: AIRoleGrant[], right: AIRoleGrant[]) {
   return left.length === right.length && left.every((grant, index) => grant.role === right[index]?.role && grant.granted === right[index]?.granted)
 }
 
-function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialSkills, initialExceptions, csrf, activeTab, onTabChange }: { routeWorkspaceId: number; initialSettings: WorkspaceAISettings; initialSkills: WorkspaceAISkills | null; initialExceptions: WorkspaceAIExceptions | null; csrf: string; activeTab: AISettingsTab; onTabChange: (tab: AISettingsTab) => void }) {
+function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialSkills, initialExceptions, initialColumns, csrf, activeTab, onTabChange }: { routeWorkspaceId: number; initialSettings: WorkspaceAISettings; initialSkills: WorkspaceAISkills | null; initialExceptions: WorkspaceAIExceptions | null; initialColumns: AIColumnPrefs; csrf: string; activeTab: AISettingsTab; onTabChange: (tab: AISettingsTab) => void }) {
   const labels = useLabels(ALL_LABELS)
+  const locale = useLocale()
   const queryClient = useQueryClient()
   const [saved, setSaved] = useState<WorkspaceAISettings>(initialSettings)
   const [models, setModels] = useState<AIModelChoice[]>(() => normalizeModelChoices(initialSettings))
@@ -585,6 +600,37 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
   const [pendingEnableAfter, setPendingEnableAfter] = useState(false)
   const { error, notice, setError, setNotice, clear, errorRef, noticeRef } = useErrorNotice()
   const loginReturnTo = `/workspaces/${routeWorkspaceId}/settings/ai`
+  const [modelColumns, setModelColumns] = useState<ListColumnsState | null>(initialColumns['ai.models'] ?? null)
+  const [accessColumns, setAccessColumns] = useState<ListColumnsState | null>(initialColumns['ai.access'] ?? null)
+  const [usageColumns, setUsageColumns] = useState<ListColumnsState | null>(initialColumns['ai.member_usage'] ?? null)
+  useEffect(() => {
+    setModelColumns(initialColumns['ai.models'] ?? null)
+    setAccessColumns(initialColumns['ai.access'] ?? null)
+    setUsageColumns(initialColumns['ai.member_usage'] ?? null)
+  }, [routeWorkspaceId, initialColumns])
+  const modelColumnOptions = [
+    { key: 'model', label: labels.modelColumn },
+    { key: 'inputLimit', label: labels.inputLimitColumn },
+    { key: 'inputPrice', label: labels.inputPriceColumn },
+    { key: 'outputPrice', label: labels.outputPriceColumn },
+    { key: 'default', label: labels.defaultColumn },
+  ]
+  const visibleModelColumns = visibleColumnPrefs(modelColumnOptions, modelColumns, modelColumns?.fixed ?? ['model'])
+  const accessColumnOptions = [
+    { key: 'principal', label: labels.principalColumn },
+    { key: 'aiAccess', label: labels.aiAccessColumn },
+    { key: 'auto', label: labels.autoColumn },
+    { key: 'unrestricted', label: labels.unrestrictedColumn },
+  ]
+  const visibleAccessColumns = visibleColumnPrefs(accessColumnOptions, accessColumns, accessColumns?.fixed ?? ['principal'])
+  const memberUsageColumnOptions = [
+    { key: 'member', label: labels.memberLabel },
+    { key: 'actual', label: labels.actualLabel },
+    { key: 'remaining', label: labels.remainingLabel },
+    { key: 'cap', label: labels.capLabel },
+    { key: 'reset', label: labels.resetLabel },
+  ]
+  const visibleMemberUsageColumns = visibleColumnPrefs(memberUsageColumnOptions, usageColumns, usageColumns?.fixed ?? ['member'])
 
   function resetFormTo(next: WorkspaceAISettings) {
     setModels(normalizeModelChoices(next))
@@ -1375,24 +1421,35 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
                     {models.length === 0 ? (
                       <p className="mt-3 text-sm text-muted-foreground">{labels.noModels}</p>
                     ) : (
-                      <div className="mt-3 max-w-full overflow-x-auto">
+                      <>
+                        {modelColumns ? <div className="mt-3 flex flex-wrap items-center gap-2">
+                          <ServerColumnSelector
+                            workspaceId={routeWorkspaceId}
+                            listKey="ai.models"
+                            csrf={csrf}
+                            columns={modelColumns}
+                            options={modelColumnOptions}
+                            fixedKeys={['model']}
+                            locale={locale}
+                            ariaLabel={`${locale === 'es' ? 'Columnas' : 'Columns'}: ${labels.modelsSection}`}
+                            panelId="ai-models-columns"
+                            onColumnsChange={setModelColumns}
+                          />
+                        </div> : null}
+                        <div className="mt-2 max-w-full overflow-x-auto">
                         <table className={RESPONSIVE_TABLE} aria-label={labels.modelsTableLabel}>
                           <thead className={RESPONSIVE_THEAD}>
                             <tr>
-                              <th scope="col" className={RESPONSIVE_HEAD_CELL}>{labels.modelColumn}</th>
-                              <th scope="col" className={RESPONSIVE_HEAD_CELL}>{labels.inputLimitColumn}</th>
-                              <th scope="col" className={RESPONSIVE_HEAD_CELL}>{labels.inputPriceColumn}</th>
-                              <th scope="col" className={RESPONSIVE_HEAD_CELL}>{labels.outputPriceColumn}</th>
-                              <th scope="col" className={RESPONSIVE_HEAD_CELL}>{labels.defaultColumn}</th>
+                              {visibleModelColumns.map((column) => <th key={column.key} scope="col" className={RESPONSIVE_HEAD_CELL}>{column.label}</th>)}
                               <th scope="col" className={RESPONSIVE_HEAD_CELL}>{labels.actionsColumn}</th>
                             </tr>
                           </thead>
                           <tbody className={RESPONSIVE_TBODY}>
                             {models.map((option) => {
                               const isDefaultModel = formValues.model === option.model
-                              return (
-                                <tr key={option.model} className={RESPONSIVE_ROW}>
-                                  <th scope="row" className={RESPONSIVE_ROW_HEADER}>
+                              const cells = {
+                                model: (
+                                  <th key="model" scope="row" className={RESPONSIVE_ROW_HEADER}>
                                     <span className={MOBILE_LABEL}>{labels.modelColumn}</span>
                                     <span className="break-all font-medium">{option.model}</span>
                                     {option.maxInputTokens <= 0 || option.inputPriceMicrosPerMillion <= 0 || option.outputPriceMicrosPerMillion <= 0 ? (
@@ -1404,19 +1461,27 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
                                       </span>
                                     ) : null}
                                   </th>
-                                  <td className={RESPONSIVE_CELL}>
+                                ),
+                                inputLimit: (
+                                  <td key="inputLimit" className={RESPONSIVE_CELL}>
                                     <span className={MOBILE_LABEL}>{labels.inputLimitColumn}</span>
                                     {option.maxInputTokens > 0 ? option.maxInputTokens.toLocaleString() : labels.notSet}
                                   </td>
-                                  <td className={RESPONSIVE_CELL}>
+                                ),
+                                inputPrice: (
+                                  <td key="inputPrice" className={RESPONSIVE_CELL}>
                                     <span className={MOBILE_LABEL}>{labels.inputPriceColumn}</span>
                                     {formatUSDPerMillionFromMicros(option.inputPriceMicrosPerMillion)}
                                   </td>
-                                  <td className={RESPONSIVE_CELL}>
+                                ),
+                                outputPrice: (
+                                  <td key="outputPrice" className={RESPONSIVE_CELL}>
                                     <span className={MOBILE_LABEL}>{labels.outputPriceColumn}</span>
                                     {formatUSDPerMillionFromMicros(option.outputPriceMicrosPerMillion)}
                                   </td>
-                                  <td className={RESPONSIVE_CELL}>
+                                ),
+                                default: (
+                                  <td key="default" className={RESPONSIVE_CELL}>
                                     <span className={MOBILE_LABEL}>{labels.defaultColumn}</span>
                                     {isDefaultModel ? (
                                       <Badge variant="success">{labels.defaultBadge}</Badge>
@@ -1424,6 +1489,11 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
                                       <Button type="button" variant="outline" size="sm" className="min-h-11" onClick={() => form.setFieldValue('model', option.model)}>{labels.makeDefault}</Button>
                                     )}
                                   </td>
+                                ),
+                              }
+                              return (
+                                <tr key={option.model} className={RESPONSIVE_ROW}>
+                                  {visibleModelColumns.map((column) => cells[column.key as keyof typeof cells])}
                                   <td className={RESPONSIVE_CELL}>
                                     <span className={MOBILE_LABEL}>{labels.actionsColumn}</span>
                                     <span className="flex flex-wrap gap-2">
@@ -1436,7 +1506,8 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
                             })}
                           </tbody>
                         </table>
-                      </div>
+                        </div>
+                      </>
                     )}
                   </section>
                 </section>
@@ -1453,14 +1524,27 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
                     <label htmlFor="ai-access-search" className="block text-sm font-medium">{labels.searchMembers}</label>
                     <Input id="ai-access-search" type="search" value={accessSearch} onChange={(event) => setAccessSearch(event.target.value)} placeholder={labels.searchMembers} className="mt-1 max-w-sm" />
                   </div>
-                  <div className="mt-3 max-w-full overflow-x-auto">
+                  {accessColumns ? <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <ServerColumnSelector
+                      workspaceId={routeWorkspaceId}
+                      listKey="ai.access"
+                      csrf={csrf}
+                      columns={accessColumns}
+                      options={accessColumnOptions}
+                      fixedKeys={['principal']}
+                      locale={locale}
+                      ariaLabel={`${locale === 'es' ? 'Columnas' : 'Columns'}: ${labels.tabAccess}`}
+                      panelId="ai-access-columns"
+                      onColumnsChange={setAccessColumns}
+                    />
+                  </div> : null}
+                  <div className="mt-2 max-w-full overflow-x-auto">
                     <table className={RESPONSIVE_TABLE} aria-label={labels.accessTableLabel} aria-describedby="ai-access-help">
                       <thead className={RESPONSIVE_THEAD}>
                         <tr>
-                          <th scope="col" className={RESPONSIVE_HEAD_CELL}>{labels.principalColumn}</th>
-                          <th scope="col" className={RESPONSIVE_HEAD_CELL}>{labels.aiAccessColumn}</th>
-                          <th scope="col" className={RESPONSIVE_HEAD_CELL}>{labels.autoColumn}</th>
-                          <th scope="col" className={RESPONSIVE_HEAD_CELL}>{labels.unrestrictedColumn}</th>
+                          {visibleAccessColumns.map((column) => (
+                            <th key={column.key} scope="col" className={RESPONSIVE_HEAD_CELL}>{column.label}</th>
+                          ))}
                         </tr>
                       </thead>
                       <tbody className={RESPONSIVE_TBODY}>
@@ -1468,20 +1552,24 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
                           const roleAuto = autoRoleGrants.find((item) => item.role === grant.role)?.granted ?? false
                           const roleUnrestricted = unrestrictedRoleGrants.find((item) => item.role === grant.role)?.granted ?? false
                           const roleUnrestrictedDisabled = !roleUnrestricted && !(grant.granted && roleAuto)
-                          return (
-                            <tr key={grant.role} className={RESPONSIVE_ROW}>
-                              <th scope="row" className={RESPONSIVE_ROW_HEADER}>
+                          const cells = {
+                            principal: (
+                              <th key="principal" scope="row" className={RESPONSIVE_ROW_HEADER}>
                                 <span className={MOBILE_LABEL}>{labels.principalColumn}</span>
                                 <Badge variant="outline">{roleLabel(grant.role)}</Badge>
                               </th>
-                              <td className={RESPONSIVE_CELL}>
+                            ),
+                            aiAccess: (
+                              <td key="aiAccess" className={RESPONSIVE_CELL}>
                                 <span className={MOBILE_LABEL}>{labels.aiAccessColumn}</span>
                                 <label htmlFor={`ai-role-${grant.role}`} className="flex min-h-11 items-center gap-2">
                                   <Checkbox id={`ai-role-${grant.role}`} checked={grant.granted} onCheckedChange={(checked) => toggleRoleGrant(grant.role, checked === true)} />
                                   <span>{roleLabel(grant.role)}</span>
                                 </label>
                               </td>
-                              <td className={RESPONSIVE_CELL}>
+                            ),
+                            auto: (
+                              <td key="auto" className={RESPONSIVE_CELL}>
                                 <span className={MOBILE_LABEL}>{labels.autoColumn}</span>
                                 <label htmlFor={`ai-auto-role-${grant.role}`} className="flex min-h-11 items-center gap-2">
                                   <Checkbox id={`ai-auto-role-${grant.role}`} checked={roleAuto} onCheckedChange={(checked) => toggleAutoRoleGrant(grant.role, checked === true)} />
@@ -1489,7 +1577,9 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
                                 </label>
                                 {!grant.granted ? <p className="text-xs text-muted-foreground">{labels.autoUnavailableForMember}</p> : null}
                               </td>
-                              <td className={RESPONSIVE_CELL}>
+                            ),
+                            unrestricted: (
+                              <td key="unrestricted" className={RESPONSIVE_CELL}>
                                 <span className={MOBILE_LABEL}>{labels.unrestrictedColumn}</span>
                                 <label htmlFor={`ai-unrestricted-role-${grant.role}`} className="flex min-h-11 items-center gap-2">
                                   <Checkbox
@@ -1502,6 +1592,11 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
                                 </label>
                                 {roleUnrestrictedDisabled ? <p className="text-xs text-muted-foreground">{labels.unrestrictedRequiresAuto}</p> : null}
                               </td>
+                            ),
+                          }
+                          return (
+                            <tr key={grant.role} className={RESPONSIVE_ROW}>
+                              {visibleAccessColumns.map((column) => cells[column.key as keyof typeof cells])}
                             </tr>
                           )
                         })}
@@ -1517,14 +1612,16 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
                           const inheritedAccess = member.role !== 'owner' && !memberGrants.has(member.userId) && accessPreview.effective
                           const inheritedAuto = !autoMemberGrants.has(member.userId) && autoPreview.effective
                           const inheritedUnrestricted = !unrestrictedMemberGrants.has(member.userId) && unrestrictedPreview.effective
-                          return (
-                            <tr key={member.userId} className={RESPONSIVE_ROW}>
-                              <th scope="row" className={RESPONSIVE_ROW_HEADER}>
+                          const cells = {
+                            principal: (
+                              <th key="principal" scope="row" className={RESPONSIVE_ROW_HEADER}>
                                 <span className={MOBILE_LABEL}>{labels.principalColumn}</span>
                                 <span className="break-all font-medium">{member.displayName || member.email}</span>
                                 <span className="mt-1 block break-all text-xs text-muted-foreground">{member.email} · {roleLabel(member.role)}</span>
                               </th>
-                              <td className={RESPONSIVE_CELL}>
+                            ),
+                            aiAccess: (
+                              <td key="aiAccess" className={RESPONSIVE_CELL}>
                                 <span className={MOBILE_LABEL}>{labels.aiAccessColumn}</span>
                                 {member.role === 'owner' ? (
                                   <Badge variant="info">{labels.sourceOwner}</Badge>
@@ -1537,7 +1634,9 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
                                 {inheritedAccess ? <Badge variant="info" className="mt-1">{labels.includedVia} {roleLabel(member.role)}</Badge> : null}
                                 {member.role !== 'owner' ? <p className="mt-1 text-xs text-muted-foreground">{labels.effectiveLabel}: {accessPreview.effective ? labels.accessGranted : labels.accessRevoked} · {sourceLabel(accessPreview.source)}</p> : null}
                               </td>
-                              <td className={RESPONSIVE_CELL}>
+                            ),
+                            auto: (
+                              <td key="auto" className={RESPONSIVE_CELL}>
                                 <span className={MOBILE_LABEL}>{labels.autoColumn}</span>
                                 <label htmlFor={`ai-auto-member-${member.userId}`} className="flex min-h-11 items-center gap-2">
                                   <Checkbox id={`ai-auto-member-${member.userId}`} checked={autoMemberGrants.has(member.userId)} onCheckedChange={(checked) => toggleAutoMemberGrant(member.userId, checked === true)} />
@@ -1547,7 +1646,9 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
                                 {!accessPreview.effective ? <p className="text-xs text-muted-foreground">{labels.autoUnavailableForMember}</p> : null}
                                 <p className="mt-1 text-xs text-muted-foreground">{labels.effectiveLabel}: {autoPreview.effective ? labels.autoGranted : labels.autoNotGranted} · {autoSourceLabel(autoPreview.source)}</p>
                               </td>
-                              <td className={RESPONSIVE_CELL}>
+                            ),
+                            unrestricted: (
+                              <td key="unrestricted" className={RESPONSIVE_CELL}>
                                 <span className={MOBILE_LABEL}>{labels.unrestrictedColumn}</span>
                                 <label htmlFor={`ai-unrestricted-member-${member.userId}`} className="flex min-h-11 items-center gap-2">
                                   <Checkbox
@@ -1562,6 +1663,11 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
                                 {unrestrictedDisabled ? <p className="text-xs text-muted-foreground">{labels.unrestrictedRequiresAuto}</p> : null}
                                 <p className="mt-1 text-xs text-muted-foreground">{labels.effectiveLabel}: {unrestrictedPreview.effective ? labels.unrestrictedGranted : labels.unrestrictedNotGranted} · {unrestrictedSourceLabel(unrestrictedPreview.source)}</p>
                               </td>
+                            ),
+                          }
+                          return (
+                            <tr key={member.userId} className={RESPONSIVE_ROW}>
+                              {visibleAccessColumns.map((column) => cells[column.key as keyof typeof cells])}
                             </tr>
                           )
                         })}
@@ -1569,7 +1675,7 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
                           const query = accessSearch.trim().toLowerCase()
                           return !query || `${member.displayName} ${member.email} ${roleLabel(member.role)}`.toLowerCase().includes(query)
                         }).length === 0 ? (
-                          <tr className={RESPONSIVE_ROW}><td className={RESPONSIVE_CELL} colSpan={4}>{labels.noMemberMatches}</td></tr>
+                          <tr className={RESPONSIVE_ROW}><td className={RESPONSIVE_CELL} colSpan={visibleAccessColumns.length}>{labels.noMemberMatches}</td></tr>
                         ) : null}
                       </tbody>
                     </table>
@@ -1687,37 +1793,66 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
                         const query = usageSearch.trim().toLowerCase()
                         return !query || `${member.displayName} ${member.email}`.toLowerCase().includes(query)
                       }).length === 0 ? <p className="mt-2 text-sm text-muted-foreground">{labels.noUsageMatches}</p> : (
-                        <div className="mt-3 max-w-full overflow-x-auto">
-                          <table className={RESPONSIVE_TABLE} aria-label={labels.memberUsageTitle}>
-                            <thead className={RESPONSIVE_THEAD}>
-                              <tr>
-                                <th scope="col" className={RESPONSIVE_HEAD_CELL}>{labels.memberLabel}</th>
-                                <th scope="col" className={RESPONSIVE_HEAD_CELL}>{labels.actualLabel}</th>
-                                <th scope="col" className={RESPONSIVE_HEAD_CELL}>{labels.remainingLabel}</th>
-                                <th scope="col" className={RESPONSIVE_HEAD_CELL}>{labels.capLabel}</th>
-                                <th scope="col" className={RESPONSIVE_HEAD_CELL}>{labels.resetLabel}</th>
-                              </tr>
-                            </thead>
-                            <tbody className={RESPONSIVE_TBODY}>
-                              {(saved.memberUsage ?? []).filter((member) => {
-                                const query = usageSearch.trim().toLowerCase()
-                                return !query || `${member.displayName} ${member.email}`.toLowerCase().includes(query)
-                              }).map((member) => (
-                                <tr key={member.userId} className={RESPONSIVE_ROW}>
-                                  <th scope="row" className={RESPONSIVE_ROW_HEADER}>
-                                    <span className={MOBILE_LABEL}>{labels.memberLabel}</span>
-                                    <span className="break-words font-medium">{member.displayName || member.email}</span>
-                                    <span className="mt-1 block break-all text-xs text-muted-foreground">{member.email}</span>
-                                  </th>
-                                  <td className={RESPONSIVE_CELL}><span className={MOBILE_LABEL}>{labels.actualLabel}</span>{formatCentsUSD(member.usage.actualCents)}</td>
-                                  <td className={RESPONSIVE_CELL}><span className={MOBILE_LABEL}>{labels.remainingLabel}</span>{formatCentsUSD(member.usage.remainingCents)}</td>
-                                  <td className={RESPONSIVE_CELL}><span className={MOBILE_LABEL}>{labels.capLabel}</span>{formatCentsUSD(member.usage.capCents)}</td>
-                                  <td className={RESPONSIVE_CELL}><span className={MOBILE_LABEL}>{labels.resetLabel}</span>{formatUTCReset(member.usage.resetsAt)}</td>
+                        <>
+                          {usageColumns ? <div className="mt-3 flex flex-wrap items-center gap-2">
+                            <ServerColumnSelector
+                              workspaceId={routeWorkspaceId}
+                              listKey="ai.member_usage"
+                              csrf={csrf}
+                              columns={usageColumns}
+                              options={memberUsageColumnOptions}
+                              fixedKeys={['member']}
+                              locale={locale}
+                              ariaLabel={`${locale === 'es' ? 'Columnas' : 'Columns'}: ${labels.memberUsageTitle}`}
+                              panelId="ai-member-usage-columns"
+                              onColumnsChange={setUsageColumns}
+                            />
+                          </div> : null}
+                          <div className="mt-2 max-w-full overflow-x-auto">
+                            <table className={RESPONSIVE_TABLE} aria-label={labels.memberUsageTitle}>
+                              <thead className={RESPONSIVE_THEAD}>
+                                <tr>
+                                  {visibleMemberUsageColumns.map((column) => (
+                                    <th key={column.key} scope="col" className={RESPONSIVE_HEAD_CELL}>{column.label}</th>
+                                  ))}
                                 </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        </div>
+                              </thead>
+                              <tbody className={RESPONSIVE_TBODY}>
+                                {(saved.memberUsage ?? []).filter((member) => {
+                                  const query = usageSearch.trim().toLowerCase()
+                                  return !query || `${member.displayName} ${member.email}`.toLowerCase().includes(query)
+                                }).map((member) => {
+                                  const cells = {
+                                    member: (
+                                      <th key="member" scope="row" className={RESPONSIVE_ROW_HEADER}>
+                                        <span className={MOBILE_LABEL}>{labels.memberLabel}</span>
+                                        <span className="break-words font-medium">{member.displayName || member.email}</span>
+                                        <span className="mt-1 block break-all text-xs text-muted-foreground">{member.email}</span>
+                                      </th>
+                                    ),
+                                    actual: (
+                                      <td key="actual" className={RESPONSIVE_CELL}><span className={MOBILE_LABEL}>{labels.actualLabel}</span>{formatCentsUSD(member.usage.actualCents)}</td>
+                                    ),
+                                    remaining: (
+                                      <td key="remaining" className={RESPONSIVE_CELL}><span className={MOBILE_LABEL}>{labels.remainingLabel}</span>{formatCentsUSD(member.usage.remainingCents)}</td>
+                                    ),
+                                    cap: (
+                                      <td key="cap" className={RESPONSIVE_CELL}><span className={MOBILE_LABEL}>{labels.capLabel}</span>{formatCentsUSD(member.usage.capCents)}</td>
+                                    ),
+                                    reset: (
+                                      <td key="reset" className={RESPONSIVE_CELL}><span className={MOBILE_LABEL}>{labels.resetLabel}</span>{formatUTCReset(member.usage.resetsAt)}</td>
+                                    ),
+                                  }
+                                  return (
+                                    <tr key={member.userId} className={RESPONSIVE_ROW}>
+                                      {visibleMemberUsageColumns.map((column) => cells[column.key as keyof typeof cells])}
+                                    </tr>
+                                  )
+                                })}
+                              </tbody>
+                            </table>
+                          </div>
+                        </>
                       )}
                     </section>
                   ) : null}
@@ -1737,22 +1872,22 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
         </form>
 
         <TabsContent value="providers" className="pt-4">
-          <AIProvidersPanel workspaceId={routeWorkspaceId} csrf={csrf} onChanged={() => window.location.reload()} />
+          <AIProvidersPanel workspaceId={routeWorkspaceId} csrf={csrf} onChanged={() => window.location.reload()} initialPrivacyColumns={initialColumns['ai.provider_privacy'] ?? null} />
         </TabsContent>
         <TabsContent value="models" className="pt-4">
-          <AIModelsPanel workspaceId={routeWorkspaceId} csrf={csrf} onChanged={() => window.location.reload()} />
+          <AIModelsPanel workspaceId={routeWorkspaceId} csrf={csrf} onChanged={() => window.location.reload()} initialWorkspaceModelColumns={initialColumns['ai.provider_models'] ?? null} initialCatalogColumns={initialColumns['ai.provider_catalog'] ?? null} />
         </TabsContent>
 
         <TabsContent value="skills" keepMounted className="pt-4">
           {initialSkills ? (
-            <WorkspaceAISkillsEditor routeWorkspaceId={routeWorkspaceId} initialSkills={initialSkills} csrf={csrf} />
+            <WorkspaceAISkillsEditor routeWorkspaceId={routeWorkspaceId} initialSkills={initialSkills} initialColumns={initialColumns['ai.skills'] ?? null} csrf={csrf} />
           ) : (
             <Alert role="status" className="min-w-0"><span>{labels.skillsUnavailable}</span></Alert>
           )}
         </TabsContent>
         <TabsContent value="exceptions" keepMounted className="pt-4">
           {initialExceptions ? (
-            <WorkspaceAIExceptionsEditor routeWorkspaceId={routeWorkspaceId} initialExceptions={initialExceptions} csrf={csrf} />
+            <WorkspaceAIExceptionsEditor routeWorkspaceId={routeWorkspaceId} initialExceptions={initialExceptions} initialActionColumns={initialColumns['ai.eligible_actions'] ?? null} initialGrantColumns={initialColumns['ai.grants'] ?? null} csrf={csrf} />
           ) : (
             <Alert role="status" className="min-w-0"><span>{labels.exceptionsUnavailable}</span></Alert>
           )}
@@ -1897,8 +2032,9 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
 }
 
 
-function WorkspaceAISkillsEditor({ routeWorkspaceId, initialSkills, csrf }: { routeWorkspaceId: number; initialSkills: WorkspaceAISkills; csrf: string }) {
+function WorkspaceAISkillsEditor({ routeWorkspaceId, initialSkills, initialColumns = null, csrf }: { routeWorkspaceId: number; initialSkills: WorkspaceAISkills; initialColumns?: ListColumnsState | null; csrf: string }) {
   const labels = useLabels(ALL_LABELS)
+  const locale = useLocale()
   const queryClient = useQueryClient()
   const { error, notice, setError, setNotice, clear, errorRef, noticeRef } = useErrorNotice()
   const [saved, setSaved] = useState(initialSkills)
@@ -1906,6 +2042,14 @@ function WorkspaceAISkillsEditor({ routeWorkspaceId, initialSkills, csrf }: { ro
     Object.fromEntries(initialSkills.skills.map((skill) => [skill.id, skill.enabled])),
   )
   const [busy, setBusy] = useState(false)
+  const [columns, setColumns] = useState<ListColumnsState | null>(initialColumns)
+  useEffect(() => { setColumns(initialColumns) }, [routeWorkspaceId, initialColumns])
+  const skillColumnOptions = [
+    { key: 'skill', label: labels.skillColumn },
+    { key: 'purpose', label: labels.skillPurposeColumn },
+    { key: 'status', label: labels.skillStatusColumn },
+  ]
+  const visibleSkillColumns = visibleColumnPrefs(skillColumnOptions, columns, columns?.fixed ?? ['skill'])
   const loginReturnTo = `/workspaces/${routeWorkspaceId}/settings/ai`
   const dirty = saved.skills.some((skill) => (selections[skill.id] ?? skill.enabled) !== skill.enabled)
 
@@ -1976,29 +2120,47 @@ function WorkspaceAISkillsEditor({ routeWorkspaceId, initialSkills, csrf }: { ro
           <span>{notice}</span>
         </Alert>
       ) : null}
-      <div className="mt-4 max-w-full overflow-x-auto">
+      {columns ? <div className="mt-4 flex flex-wrap items-center gap-2">
+        <ServerColumnSelector
+          workspaceId={routeWorkspaceId}
+          listKey="ai.skills"
+          csrf={csrf}
+          columns={columns}
+          options={skillColumnOptions}
+          fixedKeys={['skill']}
+          locale={locale}
+          ariaLabel={`${locale === 'es' ? 'Columnas' : 'Columns'}: ${labels.skillsSection}`}
+          panelId="ai-skills-columns"
+          onColumnsChange={setColumns}
+        />
+      </div> : null}
+      <div className="mt-2 max-w-full overflow-x-auto">
         <table className={RESPONSIVE_TABLE} aria-label={labels.skillsSection}>
           <thead className={RESPONSIVE_THEAD}>
             <tr>
-              <th scope="col" className={RESPONSIVE_HEAD_CELL}>{labels.skillColumn}</th>
-              <th scope="col" className={RESPONSIVE_HEAD_CELL}>{labels.skillPurposeColumn}</th>
-              <th scope="col" className={RESPONSIVE_HEAD_CELL}>{labels.skillStatusColumn}</th>
+              {visibleSkillColumns.map((column) => (
+                <th key={column.key} scope="col" className={RESPONSIVE_HEAD_CELL}>{column.label}</th>
+              ))}
             </tr>
           </thead>
           <tbody className={RESPONSIVE_TBODY}>
             {saved.skills.map((skill) => {
               const checked = selections[skill.id] ?? skill.enabled
-              return (
-                <tr key={skill.id} className={RESPONSIVE_ROW}>
-                  <th scope="row" className={RESPONSIVE_ROW_HEADER}>
+              const cells = {
+                skill: (
+                  <th key="skill" scope="row" className={RESPONSIVE_ROW_HEADER}>
                     <span className={MOBILE_LABEL}>{labels.skillColumn}</span>
                     <span className="break-words font-medium">{skill.name}</span>
                   </th>
-                  <td className={RESPONSIVE_CELL}>
+                ),
+                purpose: (
+                  <td key="purpose" className={RESPONSIVE_CELL}>
                     <span className={MOBILE_LABEL}>{labels.skillPurposeColumn}</span>
                     <span className="break-words text-sm text-muted-foreground">{skill.purpose}</span>
                   </td>
-                  <td className={RESPONSIVE_CELL}>
+                ),
+                status: (
+                  <td key="status" className={RESPONSIVE_CELL}>
                     <span className={MOBILE_LABEL}>{labels.skillStatusColumn}</span>
                     <label htmlFor={`ai-skill-${skill.id}`} className="flex min-h-11 items-center gap-2">
                       <Checkbox
@@ -2011,6 +2173,11 @@ function WorkspaceAISkillsEditor({ routeWorkspaceId, initialSkills, csrf }: { ro
                       <span className="text-xs text-muted-foreground">{checked ? labels.skillEnabled : labels.skillDisabled}</span>
                     </label>
                   </td>
+                ),
+              }
+              return (
+                <tr key={skill.id} className={RESPONSIVE_ROW}>
+                  {visibleSkillColumns.map((column) => cells[column.key as keyof typeof cells])}
                 </tr>
               )
             })}
@@ -2027,8 +2194,27 @@ function WorkspaceAISkillsEditor({ routeWorkspaceId, initialSkills, csrf }: { ro
   )
 }
 
-export function WorkspaceAIExceptionsEditor({ routeWorkspaceId, initialExceptions, csrf }: { routeWorkspaceId: number; initialExceptions: WorkspaceAIExceptions; csrf: string }) {
+export function WorkspaceAIExceptionsEditor({ routeWorkspaceId, initialExceptions, initialActionColumns = null, initialGrantColumns = null, csrf }: { routeWorkspaceId: number; initialExceptions: WorkspaceAIExceptions; initialActionColumns?: ListColumnsState | null; initialGrantColumns?: ListColumnsState | null; csrf: string }) {
   const labels = useLabels(ALL_LABELS)
+  const locale = useLocale()
+  const [actionColumns, setActionColumns] = useState<ListColumnsState | null>(initialActionColumns)
+  const [grantColumns, setGrantColumns] = useState<ListColumnsState | null>(initialGrantColumns)
+  useEffect(() => {
+    setActionColumns(initialActionColumns)
+    setGrantColumns(initialGrantColumns)
+  }, [routeWorkspaceId, initialActionColumns, initialGrantColumns])
+  const actionColumnOptions = [
+    { key: 'action', label: labels.actionColumn },
+    { key: 'risk', label: labels.riskColumn },
+    { key: 'enabled', label: labels.enabledColumn },
+  ]
+  const visibleActionColumns = visibleColumnPrefs(actionColumnOptions, actionColumns, actionColumns?.fixed ?? ['action'])
+  const grantColumnOptions = [
+    { key: 'member', label: labels.exceptionsMember },
+    { key: 'action', label: labels.exceptionsAction },
+    { key: 'status', label: labels.statusColumn },
+  ]
+  const visibleGrantColumns = visibleColumnPrefs(grantColumnOptions, grantColumns, grantColumns?.fixed ?? ['member'])
   const [saved, setSaved] = useState(initialExceptions)
   const [enabled, setEnabled] = useState<Set<string>>(() => new Set(initialExceptions.actions.filter((action) => action.enabled).map((action) => action.action)))
   const [grants, setGrants] = useState<Array<{ userId: number; action: string }>>(() => initialExceptions.grants.filter((grant) => grant.active).map((grant) => ({ userId: grant.userId, action: grant.action })))
@@ -2180,54 +2366,79 @@ export function WorkspaceAIExceptionsEditor({ routeWorkspaceId, initialException
       {approvedActions.length === 0 ? (
         <p className="mt-2 text-sm text-muted-foreground">{labels.exceptionsNoActions}</p>
       ) : (
-        <div className="mt-2 max-w-full overflow-x-auto">
-          <table className={RESPONSIVE_TABLE} aria-label={labels.eligibleActionsTitle}>
-            <thead className={RESPONSIVE_THEAD}>
-              <tr>
-                <th scope="col" className={RESPONSIVE_HEAD_CELL}>{labels.actionColumn}</th>
-                <th scope="col" className={RESPONSIVE_HEAD_CELL}>{labels.riskColumn}</th>
-                <th scope="col" className={RESPONSIVE_HEAD_CELL}>{labels.enabledColumn}</th>
-              </tr>
-            </thead>
-            <tbody className={RESPONSIVE_TBODY}>
-              {approvedActions.map((action) => {
-                const checked = enabled.has(action.action)
-                const status = checked ? labels.exceptionsEnabled : labels.exceptionsDisabled
-                return (
-                  <tr key={action.action} className={RESPONSIVE_ROW}>
-                    <th scope="row" className={RESPONSIVE_ROW_HEADER}>
-                      <span className={MOBILE_LABEL}>{labels.actionColumn}</span>
-                      <span className="break-words font-medium">{action.title}</span>
-                      <span className="mt-1 block break-all text-xs text-muted-foreground">{action.action}</span>
-                      <details className="mt-1 text-xs text-muted-foreground">
-                        <summary className="min-h-11 cursor-pointer py-2">{labels.detailsLabel}</summary>
-                        <p className="break-words">{action.description}</p>
-                        <p className="mt-1 break-words">{labels.exceptionsRisk}: {action.riskCategory ? `${action.riskClass} (${action.riskCategory})` : action.riskClass} · {labels.exceptionsAudit}: {action.auditAction}</p>
-                        <p className="mt-1 break-words">{labels.exceptionsRecovery}: {action.recovery}</p>
-                      </details>
-                    </th>
-                    <td className={RESPONSIVE_CELL}>
-                      <span className={MOBILE_LABEL}>{labels.riskColumn}</span>
-                      <span className="break-words text-xs">{action.riskCategory ? `${action.riskClass} (${action.riskCategory})` : action.riskClass}</span>
-                    </td>
-                    <td className={RESPONSIVE_CELL}>
-                      <span className={MOBILE_LABEL}>{labels.enabledColumn}</span>
-                      <label htmlFor={`ai-exception-action-${action.action}`} className="flex min-h-11 items-center gap-2">
-                        <Checkbox
-                          id={`ai-exception-action-${action.action}`}
-                          checked={checked}
-                          disabled={busy}
-                          onCheckedChange={(value) => toggleAction(action.action, value === true)}
-                        />
-                        <Badge variant={checked ? 'success' : 'secondary'}>{status}</Badge>
-                      </label>
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        </div>
+        <>
+          {actionColumns ? <div className="mt-2 flex flex-wrap items-center gap-2">
+            <ServerColumnSelector
+              workspaceId={routeWorkspaceId}
+              listKey="ai.eligible_actions"
+              csrf={csrf}
+              columns={actionColumns}
+              options={actionColumnOptions}
+              fixedKeys={['action']}
+              locale={locale}
+              ariaLabel={`${locale === 'es' ? 'Columnas' : 'Columns'}: ${labels.eligibleActionsTitle}`}
+              panelId="ai-eligible-actions-columns"
+              onColumnsChange={setActionColumns}
+            />
+          </div> : null}
+          <div className="mt-2 max-w-full overflow-x-auto">
+            <table className={RESPONSIVE_TABLE} aria-label={labels.eligibleActionsTitle}>
+              <thead className={RESPONSIVE_THEAD}>
+                <tr>
+                  {visibleActionColumns.map((column) => (
+                    <th key={column.key} scope="col" className={RESPONSIVE_HEAD_CELL}>{column.label}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className={RESPONSIVE_TBODY}>
+                {approvedActions.map((action) => {
+                  const checked = enabled.has(action.action)
+                  const status = checked ? labels.exceptionsEnabled : labels.exceptionsDisabled
+                  const cells = {
+                    action: (
+                      <th key="action" scope="row" className={RESPONSIVE_ROW_HEADER}>
+                        <span className={MOBILE_LABEL}>{labels.actionColumn}</span>
+                        <span className="break-words font-medium">{action.title}</span>
+                        <span className="mt-1 block break-all text-xs text-muted-foreground">{action.action}</span>
+                        <details className="mt-1 text-xs text-muted-foreground">
+                          <summary className="min-h-11 cursor-pointer py-2">{labels.detailsLabel}</summary>
+                          <p className="break-words">{action.description}</p>
+                          <p className="mt-1 break-words">{labels.exceptionsRisk}: {action.riskCategory ? `${action.riskClass} (${action.riskCategory})` : action.riskClass} · {labels.exceptionsAudit}: {action.auditAction}</p>
+                          <p className="mt-1 break-words">{labels.exceptionsRecovery}: {action.recovery}</p>
+                        </details>
+                      </th>
+                    ),
+                    risk: (
+                      <td key="risk" className={RESPONSIVE_CELL}>
+                        <span className={MOBILE_LABEL}>{labels.riskColumn}</span>
+                        <span className="break-words text-xs">{action.riskCategory ? `${action.riskClass} (${action.riskCategory})` : action.riskClass}</span>
+                      </td>
+                    ),
+                    enabled: (
+                      <td key="enabled" className={RESPONSIVE_CELL}>
+                        <span className={MOBILE_LABEL}>{labels.enabledColumn}</span>
+                        <label htmlFor={`ai-exception-action-${action.action}`} className="flex min-h-11 items-center gap-2">
+                          <Checkbox
+                            id={`ai-exception-action-${action.action}`}
+                            checked={checked}
+                            disabled={busy}
+                            onCheckedChange={(value) => toggleAction(action.action, value === true)}
+                          />
+                          <Badge variant={checked ? 'success' : 'secondary'}>{status}</Badge>
+                        </label>
+                      </td>
+                    ),
+                  }
+                  return (
+                    <tr key={action.action} className={RESPONSIVE_ROW}>
+                      {visibleActionColumns.map((column) => cells[column.key as keyof typeof cells])}
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        </>
       )}
       {pendingActions.length > 0 ? (
         <Collapsible className="mt-4" trigger={<span>{labels.pendingActionsGroup} ({pendingActions.length})</span>} panelClassName="mt-2">
@@ -2254,56 +2465,81 @@ export function WorkspaceAIExceptionsEditor({ routeWorkspaceId, initialException
       {grantRows.length === 0 ? (
         <p className="mt-2 text-sm text-muted-foreground">{labels.exceptionsNoGrants}</p>
       ) : (
-        <div className="mt-3 max-w-full overflow-x-auto">
-          <table className={RESPONSIVE_TABLE} aria-label={labels.exceptionsGrantsTitle}>
-            <thead className={RESPONSIVE_THEAD}>
-              <tr>
-                <th scope="col" className={RESPONSIVE_HEAD_CELL}>{labels.exceptionsMember}</th>
-                <th scope="col" className={RESPONSIVE_HEAD_CELL}>{labels.exceptionsAction}</th>
-                <th scope="col" className={RESPONSIVE_HEAD_CELL}>{labels.statusColumn}</th>
-                <th scope="col" className={RESPONSIVE_HEAD_CELL}>{labels.actionsColumn}</th>
-              </tr>
-            </thead>
-            <tbody className={RESPONSIVE_TBODY}>
-              {grantRows.map((grant) => {
-                const active = grant.active && !grant.stale && enabled.has(grant.action)
-                const revoked = active && !desiredGrants.has(`${grant.userId}|${grant.action}`)
-                return (
-                  <tr key={`${grant.userId}|${grant.action}`} className={RESPONSIVE_ROW}>
-                    <th scope="row" className={RESPONSIVE_ROW_HEADER}>
-                      <span className={MOBILE_LABEL}>{labels.exceptionsMember}</span>
-                      <span className="break-words font-medium">{memberName(grant.userId)}</span>
-                    </th>
-                    <td className={RESPONSIVE_CELL}>
-                      <span className={MOBILE_LABEL}>{labels.exceptionsAction}</span>
-                      <span className="break-words">{actionTitle(grant.action)}</span>
-                      <span className="mt-1 block break-all text-xs text-muted-foreground">{grant.action}</span>
-                    </td>
-                    <td className={RESPONSIVE_CELL}>
-                      <span className={MOBILE_LABEL}>{labels.statusColumn}</span>
-                      <Badge variant={active ? (revoked ? 'warning' : 'success') : 'secondary'}>{active ? (revoked ? labels.exceptionsReviewGrantsRemoved : labels.exceptionsGrantActive) : labels.exceptionsGrantStale}</Badge>
-                    </td>
-                    <td className={RESPONSIVE_CELL}>
-                      <span className={MOBILE_LABEL}>{labels.actionsColumn}</span>
-                      {active ? (
-                        <Button
-                          type="button"
-                          variant="outline"
-                          className="min-h-11"
-                          disabled={busy || revoked}
-                          aria-label={`${labels.exceptionsRevokeGrant}: ${memberName(grant.userId)} — ${actionTitle(grant.action)}`}
-                          onClick={() => setRevokeTarget({ userId: grant.userId, action: grant.action })}
-                        >
-                          {labels.exceptionsRevokeGrant}
-                        </Button>
-                      ) : null}
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        </div>
+        <>
+          {grantColumns ? <div className="mt-3 flex flex-wrap items-center gap-2">
+            <ServerColumnSelector
+              workspaceId={routeWorkspaceId}
+              listKey="ai.grants"
+              csrf={csrf}
+              columns={grantColumns}
+              options={grantColumnOptions}
+              fixedKeys={['member']}
+              locale={locale}
+              ariaLabel={`${locale === 'es' ? 'Columnas' : 'Columns'}: ${labels.exceptionsGrantsTitle}`}
+              panelId="ai-grants-columns"
+              onColumnsChange={setGrantColumns}
+            />
+          </div> : null}
+          <div className="mt-2 max-w-full overflow-x-auto">
+            <table className={RESPONSIVE_TABLE} aria-label={labels.exceptionsGrantsTitle}>
+              <thead className={RESPONSIVE_THEAD}>
+                <tr>
+                  {visibleGrantColumns.map((column) => (
+                    <th key={column.key} scope="col" className={RESPONSIVE_HEAD_CELL}>{column.label}</th>
+                  ))}
+                  <th scope="col" className={RESPONSIVE_HEAD_CELL}>{labels.actionsColumn}</th>
+                </tr>
+              </thead>
+              <tbody className={RESPONSIVE_TBODY}>
+                {grantRows.map((grant) => {
+                  const active = grant.active && !grant.stale && enabled.has(grant.action)
+                  const revoked = active && !desiredGrants.has(`${grant.userId}|${grant.action}`)
+                  const cells = {
+                    member: (
+                      <th key="member" scope="row" className={RESPONSIVE_ROW_HEADER}>
+                        <span className={MOBILE_LABEL}>{labels.exceptionsMember}</span>
+                        <span className="break-words font-medium">{memberName(grant.userId)}</span>
+                      </th>
+                    ),
+                    action: (
+                      <td key="action" className={RESPONSIVE_CELL}>
+                        <span className={MOBILE_LABEL}>{labels.exceptionsAction}</span>
+                        <span className="break-words">{actionTitle(grant.action)}</span>
+                        <span className="mt-1 block break-all text-xs text-muted-foreground">{grant.action}</span>
+                      </td>
+                    ),
+                    status: (
+                      <td key="status" className={RESPONSIVE_CELL}>
+                        <span className={MOBILE_LABEL}>{labels.statusColumn}</span>
+                        <Badge variant={active ? (revoked ? 'warning' : 'success') : 'secondary'}>{active ? (revoked ? labels.exceptionsReviewGrantsRemoved : labels.exceptionsGrantActive) : labels.exceptionsGrantStale}</Badge>
+                      </td>
+                    ),
+                  }
+                  return (
+                    <tr key={`${grant.userId}|${grant.action}`} className={RESPONSIVE_ROW}>
+                      {visibleGrantColumns.map((column) => cells[column.key as keyof typeof cells])}
+                      <td className={RESPONSIVE_CELL}>
+                        <span className={MOBILE_LABEL}>{labels.actionsColumn}</span>
+                        {active ? (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            className="min-h-11"
+                            disabled={busy || revoked}
+                            aria-label={`${labels.exceptionsRevokeGrant}: ${memberName(grant.userId)} — ${actionTitle(grant.action)}`}
+                            onClick={() => setRevokeTarget({ userId: grant.userId, action: grant.action })}
+                          >
+                            {labels.exceptionsRevokeGrant}
+                          </Button>
+                        ) : null}
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        </>
       )}
       <div className="mt-5">
         <Button type="button" className="min-h-11 w-full sm:w-auto" disabled={!dirty || busy || !csrf} onClick={() => { clear(); setConfirmOpen(true) }}>

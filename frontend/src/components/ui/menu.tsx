@@ -209,7 +209,7 @@ function Menu({
     <MenuPrimitive {...props}>
       <MenuTrigger
         aria-label={triggerLabel}
-        className={cn(buttonVariants({ variant: 'ghost', size: 'sm', className: 'min-h-11 max-w-full' }), triggerClassName)}
+        className={cn(buttonVariants({ variant: 'ghost', size: 'sm', className: 'min-h-11 min-w-11 max-w-full' }), triggerClassName)}
       >
         {trigger}
       </MenuTrigger>

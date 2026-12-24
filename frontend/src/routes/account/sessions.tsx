@@ -12,7 +12,7 @@ import { Badge } from '../../components/ui/badge'
 import { RoutePending, TableRouteError } from '../../lib/route-boundaries'
 import { createLabels, useLocale, formatDateTimeMedium, type Locale } from '../../lib/locale'
 import { loginReturnTo, throwSignedOut } from '../../lib/auth-redirects'
-import { headingPageClass, eyebrowClass } from '../../lib/table-classes'
+import { headingPageClass, eyebrowClass, stickyTableHeadClass, tableDensityCellsClass, tableDensityClass, tableStickyActionsClass, useTableDensity } from '../../lib/table-classes'
 
 
 const LABELS = createLabels({
@@ -25,7 +25,6 @@ const LABELS = createLabels({
     unableRevoke: 'Unable to revoke this session. Please try again.',
     localPassword: 'Local password', oidc: 'OIDC',
     session: 'Session', status: 'Status', action: 'Action',
-    scrollHelp: 'Scroll horizontally, or focus the table and use the arrow keys.',
 }, {
     eyebrow: 'Seguridad', title: 'Sesiones',
     description: 'Revisa tus sesiones del navegador. Revoca las que no reconozcas.',
@@ -36,7 +35,6 @@ const LABELS = createLabels({
     unableRevoke: 'No se pudo revocar esta sesión. Inténtalo de nuevo.',
     localPassword: 'Contraseña local', oidc: 'OIDC',
     session: 'Sesión', status: 'Estado', action: 'Acción',
-    scrollHelp: 'Desplázate horizontalmente o enfoca la tabla y usa las teclas de flecha.',
   })
 
 // TABLE-25 pilot (UNBLOCK-R13, user-directed): sessions render as a plain
@@ -72,6 +70,7 @@ function SessionsPage() {
   const data = useRouteQuery(sessionsOptions(), loaderData)
   const locale = useLocale()
   const labels = LABELS[locale]
+  const density = useTableDensity()
   const queryClient = useQueryClient()
   const csrf = data.csrf ?? ''
   const now = Date.now()
@@ -205,15 +204,13 @@ function SessionsPage() {
         <p>{labels.empty}</p>
       ) : (
         <>
-          <p id="sessions-table-scroll-help">{labels.scrollHelp}</p>
           <div
             className="max-w-full overflow-x-auto"
             role="region"
             tabIndex={0}
             aria-label={labels.title}
-            aria-describedby="sessions-table-scroll-help"
           >
-            <table className="w-full text-left text-sm [&_th]:p-3 [&_td]:p-3 [&_tr:not(:last-child)]:border-b [&_tr]:border-border">
+            <table className={`w-full text-left text-sm [&_tr:not(:last-child)]:border-b [&_tr]:border-border ${tableDensityCellsClass} ${tableDensityClass(density)} ${stickyTableHeadClass} ${tableStickyActionsClass}`}>
               <caption className="sr-only">{labels.title}</caption>
               <thead>
                 <tr>

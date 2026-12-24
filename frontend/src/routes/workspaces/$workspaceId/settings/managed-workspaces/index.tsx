@@ -1,5 +1,5 @@
 import { defineSettingsPage } from '../../../../../settings/types'
-import { createFileRoute, Link } from '@tanstack/react-router'
+import { createFileRoute, Link, getRouteApi } from '@tanstack/react-router'
 import { RoutePending, TableRouteError } from '../../../../../lib/route-boundaries'
 import { parseRouteId } from '../../../../../lib/route-id'
 import { DeniedScreen } from '../../../../../lib/status-screen'
@@ -9,8 +9,12 @@ import { tableFeatures, useTable, type ColumnDef } from '@tanstack/react-table'
 import type { ManagedInvitationSummary, ManagedWorkspaceSummary } from '../../../../../server/private-ui-types'
 import { managedWorkspacesOptions } from '../../../../../server/managed-workspaces'
 import { PageHeader } from '../../../../../components/PageHeader'
+import { ServerColumnSelector, visibleColumnPrefs, type ListColumnsState } from '../../../../../components/ColumnSelector'
+import { loadWorkspaceListColumns } from '../../../../../server/list-views'
 import { headingPageClass, headingSectionClass, pageStackClass, textLinkClass, stickyTableHeadClass } from '../../../../../lib/table-classes'
 import { EmptyState } from '../../../../../lib/empty-state'
+import { useEffect, useState } from 'react'
+const rootApi = getRouteApi('__root__')
 
 // TABLE-26 core-only: no sort/page/filter search params exist on this
 // route, so no optional features (and no client row models beyond the
@@ -24,7 +28,6 @@ const LABELS = withCommonLabels({
     denied: 'Managed workspaces not available',    workspaces: 'Managed workspaces', emptyWorkspaces: 'No managed workspaces yet.',
     descendants: 'Other managed descendants (read only)',
     invitations: 'Workspace creation invitations', emptyInvitations: 'No creation invitations yet.',
-    invitationsScroll: 'Scroll horizontally, or focus the table and use the arrow keys.',
     invitationsTable: 'Workspace creation invitations table',
     email: 'Email', status: 'Status', expires: 'Expires',
     status_accepted: 'Accepted', status_declined: 'Declined', status_expired: 'Expired', status_pending: 'Pending', status_revoked: 'Revoked',
@@ -40,7 +43,6 @@ const LABELS = withCommonLabels({
     denied: 'Espacios de trabajo gestionados no disponibles',    workspaces: 'Espacios de trabajo gestionados', emptyWorkspaces: 'Todavía no hay espacios de trabajo gestionados.',
     descendants: 'Otros descendientes gestionados (solo lectura)',
     invitations: 'Invitaciones para crear espacios de trabajo', emptyInvitations: 'Todavía no hay invitaciones de creación.',
-    invitationsScroll: 'Desplázate horizontalmente o enfoca la tabla y usa las teclas de flecha.',
     invitationsTable: 'Tabla de invitaciones para crear espacios de trabajo',
     email: 'Correo electrónico', status: 'Estado', expires: 'Vence',
     status_accepted: 'Aceptada', status_declined: 'Rechazada', status_expired: 'Caducada', status_pending: 'Pendiente', status_revoked: 'Revocada',
@@ -61,16 +63,20 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/managed-
   errorComponent: TableRouteError,
   loader: async ({ params, context }) => {
     const workspaceId = parseRouteId(params.workspaceId)
-    if (workspaceId === null) return { status: 'denied' as const }
+    if (workspaceId === null) return { status: 'denied' as const, columns: null }
     // QUERY-17: managed workspaces is critical page data, so await (no
     // .catch noop); a failed load propagates to the error boundary as before.
     // QUERY-10: this await is the mandatory prefetch for the component's
     // useSuspenseQuery.
-    const result = await context.queryClient.query(managedWorkspacesOptions({ workspaceId }))
+    const [result, columnsResult] = await Promise.all([
+      context.queryClient.query(managedWorkspacesOptions({ workspaceId })),
+      loadWorkspaceListColumns({ data: { workspaceId, list: 'settings.managed_workspaces' } }),
+    ])
+    if (result.status === 'ok' && columnsResult.status !== 'ok') throw new Error('Unable to load column preferences')
     if (result.status === 'ok' && import.meta.env.DEV && result.overview.workspaces.length > 500) {
       console.warn(`[R210] /workspaces/$workspaceId/settings/managed-workspaces loader returned ${result.overview.workspaces.length} rows (>500)`)
     }
-    return result
+    return { ...result, columns: columnsResult.status === 'ok' ? columnsResult.columns : null }
   },
   component: ManagedWorkspacesPage,
 })
@@ -88,10 +94,10 @@ function ManagedWorkspacesPage() {
   if (!Number.isInteger(routeWorkspaceId) || routeWorkspaceId <= 0) {
     return loaderData.status === 'denied' ? <DeniedScreen title={labels.denied} body={labels.deniedBody} /> : null
   }
-  return <ManagedWorkspacesContent workspaceId={routeWorkspaceId} />
+  return <ManagedWorkspacesContent workspaceId={routeWorkspaceId} initialColumns={loaderData.columns} />
 }
 
-function ManagedWorkspacesContent({ workspaceId: routeWorkspaceId }: { workspaceId: number }) {
+function ManagedWorkspacesContent({ workspaceId: routeWorkspaceId, initialColumns }: { workspaceId: number; initialColumns: ListColumnsState | null }) {
   // QUERY-10: useSuspenseQuery over the same options the loader prefetched
   // via queryClient.query (mandatory, awaited). The suspense read resolves
   // synchronously on SSR (dehydrated entry) and on client navigation
@@ -103,19 +109,22 @@ function ManagedWorkspacesContent({ workspaceId: routeWorkspaceId }: { workspace
   const locale = useLocale()
   const labels = LABELS[locale]
   const invitations = data.status === 'ok' ? data.invitations : []
+  const csrf = rootApi.useLoaderData().csrf
+  const [columns, setColumns] = useState<ListColumnsState | null>(initialColumns)
+  useEffect(() => { setColumns(initialColumns) }, [routeWorkspaceId, initialColumns])
 
   const statusLabel = (invitation: ManagedInvitationSummary): string => labels[`status_${invitation.status}`] ?? invitation.status
   const expiresLabel = (invitation: ManagedInvitationSummary): string =>
     formatTime(locale, invitation.expiresAt)
 
-  const managedInvitationColumns: ColumnDef<ManagedInvitationsTableFeatures, ManagedInvitationSummary>[] = [
-    {
+  const managedInvitationColumnsByKey: Record<string, ColumnDef<ManagedInvitationsTableFeatures, ManagedInvitationSummary>> = {
+    email: {
       id: 'email',
       header: labels.email,
       accessorFn: (invitation) => invitation.email,
       cell: ({ row }) => row.original.email,
     },
-    {
+    status: {
       id: 'status',
       header: labels.status,
       accessorFn: (invitation) => invitation.status,
@@ -130,13 +139,25 @@ function ManagedWorkspacesContent({ workspaceId: routeWorkspaceId }: { workspace
         </>
       ),
     },
-    {
+    expires: {
       id: 'expires',
       header: labels.expires,
       accessorFn: (invitation) => invitation.expiresAt,
       cell: ({ row }) => expiresLabel(row.original),
     },
+  }
+  const managedInvitationColumnOptions = [
+    { key: 'email', label: labels.email },
+    { key: 'status', label: labels.status },
+    { key: 'expires', label: labels.expires },
   ]
+  const managedInvitationColumns = visibleColumnPrefs(
+    managedInvitationColumnOptions,
+    columns,
+    columns?.fixed ?? ['email'],
+  )
+    .map((option) => managedInvitationColumnsByKey[option.key])
+    .filter((column): column is ColumnDef<ManagedInvitationsTableFeatures, ManagedInvitationSummary> => Boolean(column))
 
   const table = useTable({ features: managedInvitationsTableFeatures, columns: managedInvitationColumns, data: invitations })
 
@@ -211,8 +232,20 @@ function ManagedWorkspacesContent({ workspaceId: routeWorkspaceId }: { workspace
           <EmptyState as="p" className="mt-2 text-sm text-muted-foreground" description={labels.emptyInvitations} />
         ) : (
           <>
-            <p id="managed-invitations-scroll" className="mt-2 text-sm text-muted-foreground">{labels.invitationsScroll}</p>
-            <div className="mt-2 max-w-full overflow-x-auto" role="region" aria-label={labels.invitationsTable} aria-describedby="managed-invitations-scroll" tabIndex={0}>
+            {columns ? <div className="mt-2 flex flex-wrap items-center gap-2">
+              <ServerColumnSelector
+                workspaceId={routeWorkspaceId}
+                listKey="settings.managed_workspaces"
+                csrf={csrf}
+                columns={columns}
+                options={managedInvitationColumnOptions}
+                fixedKeys={['email']}
+                locale={locale}
+                panelId="managed-invitations-columns"
+                onColumnsChange={setColumns}
+              />
+            </div> : null}
+            <div className="mt-2 max-w-full overflow-x-auto" role="region" aria-label={labels.invitationsTable} tabIndex={0}>
               <table className={`w-full text-left text-sm [&_th]:p-3 [&_td]:p-3 [&_tr:not(:last-child)]:border-b [&_tr]:border-border ${stickyTableHeadClass}`}>
                 <caption className="sr-only">{labels.invitations}</caption>
                 <thead>

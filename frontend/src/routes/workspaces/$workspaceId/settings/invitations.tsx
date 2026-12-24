@@ -15,8 +15,10 @@ import { withCommonLabels, formatTime, useLocale, useLabels } from '../../../../
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { tableFeatures, useTable, type ColumnDef } from '@tanstack/react-table'
 import { checkWorkspaceInvitation, createWorkspaceInvitation, workspaceInvitationsOptions, resendWorkspaceInvitation, revokeWorkspaceInvitation } from '../../../../server/workspace-invitations'
-import {headingSectionClass, MUTED_TEXT, pageStackClass} from '../../../../lib/table-classes'
+import {headingSectionClass, MUTED_TEXT, pageStackClass, stickyTableHeadClass, tableDensityCellsClass, tableDensityClass, tableStickyActionsClass, useTableDensity} from '../../../../lib/table-classes'
 import { PageHeader } from '../../../../components/PageHeader'
+import { ServerColumnSelector, visibleColumnPrefs, type ListColumnsState } from '../../../../components/ColumnSelector'
+import { loadWorkspaceListColumns } from '../../../../server/list-views'
 import { panelVariants } from '../../../../components/ui/panel'
 import type { WorkspaceInvitationItem } from '../../../../server/private-ui-types'
 import { confirmedAction } from '../../../../confirmed-action'
@@ -43,7 +45,6 @@ const LABELS = withCommonLabels({
     empty: 'No invitations yet.', status: 'Status', expires: 'expires', actions: 'Actions',
     pending: 'pending', accepted: 'accepted', revoked: 'revoked', expired: 'expired',
     resend: 'Resend', revoke: 'Revoke', revokeConfirm: 'Revoke this invitation?',
-    tableScroll: 'Scroll horizontally, or focus the table and use the arrow keys.',
     copyLink: 'Copy this invitation link', copy: 'Copy', copied: 'Copied',
     processed: 'The request was processed. If email delivery is unavailable, an invitation reader can share the link.',
     activeExists: 'An active invitation already exists for this email. Resend or revoke the pending invitation instead.',
@@ -65,7 +66,6 @@ const LABELS = withCommonLabels({
     empty: 'Aún no hay invitaciones.', status: 'Estado', expires: 'vence', actions: 'Acciones',
     pending: 'pendiente', accepted: 'aceptada', revoked: 'revocada', expired: 'vencida',
     resend: 'Reenviar', revoke: 'Revocar', revokeConfirm: '¿Revocar esta invitación?',
-    tableScroll: 'Desplázate horizontalmente o enfoca la tabla y usa las teclas de flecha.',
     copyLink: 'Copia este enlace de invitación', copy: 'Copiar', copied: 'Copiado',
     processed: 'La solicitud se procesó. Si no se puede enviar el correo, una persona con acceso a las invitaciones puede compartir el enlace.',
     activeExists: 'Ya existe una invitación activa para este correo. Reenvía o revoca la invitación pendiente.',
@@ -85,17 +85,21 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/invitati
   loader: async ({ params, context }) => {
     const workspaceId = parseRouteId(params.workspaceId)
     const returnTo = `/workspaces/${encodeURIComponent(params.workspaceId)}/settings/invitations`
-    if (workspaceId === null) return { status: 'denied' as const }
+    if (workspaceId === null) return { status: 'denied' as const, columns: null }
     // QUERY-17: invitations is critical page data, so await (no .catch noop);
     // signed-out redirect guard preserved exactly as before.
-    const result = await context.queryClient.query(workspaceInvitationsOptions({ workspaceId }))
-    if (result.status === 'signed-out') {
+    const [result, columnsResult] = await Promise.all([
+      context.queryClient.query(workspaceInvitationsOptions({ workspaceId })),
+      loadWorkspaceListColumns({ data: { workspaceId, list: 'settings.invitations' } }),
+    ])
+    if (result.status === 'signed-out' || columnsResult.status === 'signed-out') {
       throwSignedOut({ returnTo })
     }
+    if (result.status === 'ok' && columnsResult.status !== 'ok') throw new Error('Unable to load column preferences')
     if (result.status === 'ok' && import.meta.env.DEV && result.context.invitations.length > 500) {
       console.warn(`[R210] /workspaces/$workspaceId/settings/invitations loader returned ${result.context.invitations.length} rows (>500)`)
     }
-    return result
+    return { ...result, columns: columnsResult.status === 'ok' ? columnsResult.columns : null }
   },
   pendingComponent: RoutePending,
   errorComponent: TableRouteError,
@@ -104,6 +108,7 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/invitati
 
 
 function WorkspaceInvitationsPage() {
+  const loaderData = Route.useLoaderData()
   const params = Route.useParams()
   const workspaceIdNum = Number(params.workspaceId)
   const labels = useLabels(LABELS)
@@ -117,10 +122,10 @@ function WorkspaceInvitationsPage() {
   if (!Number.isInteger(workspaceIdNum) || workspaceIdNum <= 0) {
     return <InvalidIdScreen title={labels.denied} body={labels.deniedBody} />
   }
-  return <WorkspaceInvitationsContent workspaceIdNum={workspaceIdNum} />
+  return <WorkspaceInvitationsContent workspaceIdNum={workspaceIdNum} initialColumns={loaderData.columns} />
 }
 
-function WorkspaceInvitationsContent({ workspaceIdNum }: { workspaceIdNum: number }) {
+function WorkspaceInvitationsContent({ workspaceIdNum, initialColumns }: { workspaceIdNum: number; initialColumns: ListColumnsState | null }) {
   const params = Route.useParams()
   // QUERY-10: useSuspenseQuery over the same options the loader prefetched
   // via queryClient.query (mandatory, awaited). Form draft state below is
@@ -132,6 +137,7 @@ function WorkspaceInvitationsContent({ workspaceIdNum }: { workspaceIdNum: numbe
   const rootData = rootApi.useLoaderData()
   const locale = useLocale()
   const labels = LABELS[locale]
+  const density = useTableDensity()
   const queryClient = useQueryClient()
   const errorRef = useRef<HTMLDivElement>(null)
 
@@ -143,6 +149,8 @@ function WorkspaceInvitationsContent({ workspaceIdNum }: { workspaceIdNum: numbe
   const [deliveryWarning, setDeliveryWarning] = useState('')
   const [processed, setProcessed] = useState(false)
   const [revokeConfirmed, setRevokeConfirmed] = useState<Record<string, boolean>>({})
+  const [columns, setColumns] = useState<ListColumnsState | null>(initialColumns)
+  useEffect(() => { setColumns(initialColumns) }, [routeWorkspaceId, initialColumns])
   const [draftReady, setDraftReady] = useState<string | null>(null)
   const [restored, setRestored] = useState(false)
   const draftContext = data.status === 'ok' && data.context.canCreate ? data.context : null
@@ -262,14 +270,14 @@ function WorkspaceInvitationsContent({ workspaceIdNum }: { workspaceIdNum: numbe
   const roleName = (id: string) => context?.roles.find((entry) => entry.id === id)?.name ?? labels.roleUnavailable
   const roleLabel = (value: string) => value === 'admin' ? labels.admin : value === 'member' ? labels.member : value
 
-  const invitationColumns: ColumnDef<InvitationTableFeatures, WorkspaceInvitationItem>[] = [
-    {
+  const invitationColumnsByKey: Record<string, ColumnDef<InvitationTableFeatures, WorkspaceInvitationItem>> = {
+    email: {
       id: 'email',
       header: labels.email,
       accessorFn: (invitation) => invitation.email,
       cell: ({ row }) => row.original.email,
     },
-    {
+    role: {
       id: 'role',
       header: labels.role,
       accessorFn: (invitation) => invitation.role,
@@ -284,70 +292,82 @@ function WorkspaceInvitationsContent({ workspaceIdNum }: { workspaceIdNum: numbe
         </>
       ),
     },
-    {
+    status: {
       id: 'status',
       header: labels.status,
       accessorFn: (invitation) => invitation.status,
       cell: ({ row }) => labels[row.original.status] ?? row.original.status,
     },
-    {
+    expires: {
       id: 'expires',
       header: labels.expires,
       accessorFn: (invitation) => invitation.expiresAt,
       cell: ({ row }) => formatTime(locale, row.original.expiresAt),
     },
-    {
-      id: 'actions',
-      header: labels.actions,
-      accessorFn: (invitation) => invitation.id,
-      cell: ({ row }) => {
-        const invitation = row.original
-        return (
-          <div className="flex flex-wrap items-center gap-2"
-            data-webmcp-tool={context?.canDelete && invitation.status === 'pending' ? 'invitation-revoke-v1' : undefined}
-            data-webmcp-id={context?.canDelete && invitation.status === 'pending' ? invitation.id : undefined}>
-            {context?.canResend && (invitation.status === 'pending' || invitation.status === 'expired') ? (
-              <form onSubmit={(event) => { event.preventDefault(); void onResend(invitation) }}>
+  }
+  const invitationActionColumn: ColumnDef<InvitationTableFeatures, WorkspaceInvitationItem> = {
+    id: 'actions',
+    header: () => <span className="sr-only">{labels.actions}</span>,
+    accessorFn: (invitation) => invitation.id,
+    cell: ({ row }) => {
+      const invitation = row.original
+      return (
+        <div className="flex flex-wrap items-center gap-2"
+          data-webmcp-tool={context?.canDelete && invitation.status === 'pending' ? 'invitation-revoke-v1' : undefined}
+          data-webmcp-id={context?.canDelete && invitation.status === 'pending' ? invitation.id : undefined}>
+          {context?.canResend && (invitation.status === 'pending' || invitation.status === 'expired') ? (
+            <form onSubmit={(event) => { event.preventDefault(); void onResend(invitation) }}>
+            <Button
+              type="submit" variant="outline" className="min-h-11"
+              disabled={busy !== null}
+              aria-label={`${labels.resend}: ${invitation.email}`}
+            >
+              {labels.resend}
+            </Button>
+            </form>
+          ) : null}
+          {context?.canDelete && invitation.status === 'pending' ? (
+            <form onSubmit={(event) => { event.preventDefault(); void onRevoke(invitation) }}>
+              <label className="flex min-h-11 items-center gap-2">
+                {/* Native checkbox: SDK checkbox renders a button, so prepareWebMCP would focus it instead of the revoke button (member-role NativeSelectField precedent). */}
+                <input
+                  type="checkbox"
+                  data-webmcp-control=""
+                  name="confirm" value="yes" required
+                  checked={revokeConfirmed[invitation.id] === true}
+                  aria-label={`${labels.revokeConfirm} ${invitation.email}`}
+                  onChange={(event) => setRevokeConfirmed((current) => ({ ...current, [invitation.id]: event.target.checked }))}
+                  className={`size-4.5 shrink-0 rounded-xs border border-input accent-primary ${focusRingClass} ${disabledClass}`}
+                />
+                <span>{labels.revokeConfirm}</span>
+              </label>
               <Button
+                data-webmcp-control=""
+                data-webmcp-focus-disabled=""
                 type="submit" variant="outline" className="min-h-11"
                 disabled={busy !== null}
-                aria-label={`${labels.resend}: ${invitation.email}`}
+                aria-disabled={busy !== null || revokeConfirmed[invitation.id] !== true}
+                aria-label={`${labels.revoke}: ${invitation.email}`}
               >
-                {labels.resend}
+                {labels.revoke}
               </Button>
-              </form>
-            ) : null}
-            {context?.canDelete && invitation.status === 'pending' ? (
-              <form onSubmit={(event) => { event.preventDefault(); void onRevoke(invitation) }}>
-                <label className="flex min-h-11 items-center gap-2">
-                  {/* Native checkbox: SDK checkbox renders a button, so prepareWebMCP would focus it instead of the revoke button (member-role NativeSelectField precedent). */}
-                  <input
-                    type="checkbox"
-                    data-webmcp-control=""
-                    name="confirm" value="yes" required
-                    checked={revokeConfirmed[invitation.id] === true}
-                    aria-label={`${labels.revokeConfirm} ${invitation.email}`}
-                    onChange={(event) => setRevokeConfirmed((current) => ({ ...current, [invitation.id]: event.target.checked }))}
-                    className={`size-4.5 shrink-0 rounded-xs border border-input accent-primary ${focusRingClass} ${disabledClass}`}
-                  />
-                  <span>{labels.revokeConfirm}</span>
-                </label>
-                <Button
-                  data-webmcp-control=""
-                  data-webmcp-focus-disabled=""
-                  type="submit" variant="outline" className="min-h-11"
-                  disabled={busy !== null}
-                  aria-disabled={busy !== null || revokeConfirmed[invitation.id] !== true}
-                  aria-label={`${labels.revoke}: ${invitation.email}`}
-                >
-                  {labels.revoke}
-                </Button>
-              </form>
-            ) : null}
-          </div>
-        )
-      },
+            </form>
+          ) : null}
+        </div>
+      )
     },
+  }
+  const invitationColumnOptions = [
+    { key: 'email', label: labels.email },
+    { key: 'role', label: labels.role },
+    { key: 'status', label: labels.status },
+    { key: 'expires', label: labels.expires },
+  ]
+  const invitationColumns = [
+    ...visibleColumnPrefs(invitationColumnOptions, columns, columns?.fixed ?? ['email'])
+      .map((option) => invitationColumnsByKey[option.key])
+      .filter((column): column is ColumnDef<InvitationTableFeatures, WorkspaceInvitationItem> => Boolean(column)),
+    invitationActionColumn,
   ]
 
   const table = useTable({ features: invitationTableFeatures, columns: invitationColumns, data: data.status === 'ok' ? data.invitations : [] })
@@ -569,13 +589,24 @@ function WorkspaceInvitationsContent({ workspaceIdNum }: { workspaceIdNum: numbe
               <p className="mt-4">{labels.empty}</p>
             ) : (
               <>
-                <p id="invitation-table-scroll-help" className="mt-2 text-sm text-muted-foreground">{labels.tableScroll}</p>
+                {columns ? <div className="mt-4 flex flex-wrap items-center gap-2">
+                  <ServerColumnSelector
+                    workspaceId={context.workspaceId}
+                    listKey="settings.invitations"
+                    csrf={data.status === 'ok' ? data.csrf : null}
+                    columns={columns}
+                    options={invitationColumnOptions}
+                    fixedKeys={['email']}
+                    locale={locale}
+                    panelId="invitations-columns"
+                    onColumnsChange={setColumns}
+                  />
+                </div> : null}
                 <div
-                  className="mt-4 max-w-full overflow-x-auto"
+                  className="mt-2 max-w-full overflow-x-auto"
                   tabIndex={0} role="region" aria-labelledby="invitation-list-title"
-                  aria-describedby="invitation-table-scroll-help"
                 >
-                  <table className="w-full text-left text-sm [&_th]:p-3 [&_td]:p-3 [&_tr:not(:last-child)]:border-b [&_tr]:border-border">
+                  <table className={`w-full text-left text-sm [&_tr:not(:last-child)]:border-b [&_tr]:border-border ${tableDensityCellsClass} ${tableDensityClass(density)} ${stickyTableHeadClass} ${tableStickyActionsClass}`}>
                     <caption className="sr-only">{labels.title}</caption>
                     <thead>
                       <tr>

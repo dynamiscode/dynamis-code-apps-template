@@ -17,8 +17,9 @@ import {
   type WorkspaceClientsQuery,
 } from '../../../../server/clients'
 import { loadWorkspaceListViews, resolveDefaultListView } from '../../../../server/list-views'
-import type { ClientField, ClientItem, ListViewsContext } from '../../../../server/private-ui-types'
+import type { ClientField, ClientItem } from '../../../../server/private-ui-types'
 import { ListViewSwitcher } from '../../../../components/ListViewSwitcher'
+import { ServerColumnSelector, useSyncedListColumns, visibleColumnPrefs } from '../../../../components/ColumnSelector'
 import { FilterPanel } from '../../../../components/FilterPanel'
 import { FilterActions, FilterCondition } from '../../../../components/FilterCondition'
 import { formatClientFilterDate } from '../../../../components/client-date'
@@ -31,7 +32,7 @@ import { buildHref, buildParams as buildSearchParams, type SearchParamsSerialize
 import { throwRedirectQuery } from '../../../../lib/auth-redirects'
 import { SortHeaderCell } from '../../../../lib/sort-header'
 import { PaginationFooter } from '../../../../lib/pagination-footer'
-import {tableClassName, headingPageClass, MUTED_TEXT, pageStackClass, toolbarRowClass, tableSkeletonRowClass, tableSkeletonCellClass, tableDensityClass, useTableDensity} from '../../../../lib/table-classes'
+import {tableClassName, headingPageClass, MUTED_TEXT, pageStackClass, toolbarRowClass, tableSkeletonRowClass, tableSkeletonCellClass, tableDensityClass, tableRowCellLinkClass, tableRowLinkClass, tableSelectionActionsClass, useTableDensity} from '../../../../lib/table-classes'
 import { PageHeader } from '../../../../components/PageHeader'
 import { FeatureSettingsLink } from '../../../../settings/FeatureSettingsLink'
 import { AskAIButton } from '../../../../components/AskAIButton'
@@ -53,7 +54,6 @@ const LABELS = withCommonLabels({
   open: 'Open',
   selectRow: 'Select {name}',
   selectPage: 'Select all clients on this page',
-  tableScroll: 'Scroll horizontally, or focus the table and use the arrow keys.',
   signedOut: 'You are signed out',
   denied: 'Clients are not available',
   deniedBody: 'You do not have access to clients in this workspace.',
@@ -124,7 +124,6 @@ const LABELS = withCommonLabels({
   open: 'Abrir',
   selectRow: 'Seleccionar {name}',
   selectPage: 'Seleccionar todos los clientes de esta página',
-  tableScroll: 'Desplázate horizontalmente o enfoca la tabla y usa las teclas de flecha.',
   signedOut: 'Tu sesión terminó',
   denied: 'Los clientes no están disponibles',
   deniedBody: 'No tienes acceso a los clientes en este espacio de trabajo.',
@@ -490,7 +489,9 @@ function WorkspaceClientsPage() {
     setBuilderField(search.filter_field ?? 'displayName')
     setBuilderOp(search.filter_op ?? 'equals')
   }, [search.filter_field, search.filter_op])
-  const [columns, setColumns] = useState<Pick<ListViewsContext, 'visible' | 'order'> | null>(
+  const [columns, setColumns] = useSyncedListColumns(
+    routeWorkspaceId,
+    'clients',
     saved?.status === 'ok' ? saved.views : null,
   )
   const navigate = Route.useNavigate()
@@ -523,21 +524,14 @@ function WorkspaceClientsPage() {
       },
     })),
   ]
-  // Column visibility/order prefs are applied before the table (Go saved
-  // views own them via ListViewSwitcher onColumns), so every column handed
-  // to the table is visible — same pre-filter as the hand-built table.
-  const shownColumns = columnDefs
-    .filter((column) => columns?.visible?.[column.key] ?? true)
-    .sort((a, b) => {
-      const order = columns?.order ?? []
-      const ai = order.indexOf(a.key)
-      const bi = order.indexOf(b.key)
-      return (ai < 0 ? order.length : ai) - (bi < 0 ? order.length : bi)
-    })
-  // Record identity stays visible even when a saved view hides its data column.
-  const desktopColumns = shownColumns.some((column) => column.key === 'displayName')
-    ? shownColumns
-    : [columnDefs[0]!, ...shownColumns]
+  // Server-backed column prefs are applied before the table; displayName is a
+  // fixed identifier and stays pinned first.
+  const shownColumns = visibleColumnPrefs(
+    columnDefs.map(({ key, label }) => ({ key, label })),
+    columns,
+    ['displayName'],
+  ).map((option) => columnDefs.find((column) => column.key === option.key)).filter((column): column is (typeof columnDefs)[number] => Boolean(column))
+  const desktopColumns = shownColumns
   const globalFilterKeys = new Set([
     'displayName',
     'email',
@@ -859,6 +853,17 @@ function WorkspaceClientsPage() {
       ) : (
         <>
           <div className={toolbarRowClass}>
+          <ServerColumnSelector
+            workspaceId={workspaceId}
+            listKey="clients"
+            csrf={data.csrf}
+            columns={columns}
+            options={columnDefs.map(({ key, label }) => ({ key, label }))}
+            fixedKeys={['displayName']}
+            locale={locale}
+            panelId="clients-columns"
+            onColumnsChange={setColumns}
+          />
           <form
             method="get"
             action={pagePath}
@@ -1024,7 +1029,6 @@ function WorkspaceClientsPage() {
               listKey="clients"
               csrf={data.csrf}
               initialViews={saved?.status === 'ok' ? saved.views : null}
-              columnLabels={Object.fromEntries(columnDefs.map((column) => [column.key, column.label]))}
               currentQuery={(() => {
                 const params = buildParams(search, {})
                 params.delete('q')
@@ -1034,7 +1038,6 @@ function WorkspaceClientsPage() {
               })()}
               currentQ={search.q}
               locale={locale}
-              onColumns={setColumns}
               onApplied={(query) => {
                 const target = query || 'all=1'
                 const params = new URLSearchParams(target)
@@ -1136,9 +1139,8 @@ function WorkspaceClientsPage() {
                 summary: client.email || undefined,
               }))}
             />
-            <p id="clients-table-scroll" className="hidden text-sm text-muted-foreground sm:block">{labels.tableScroll}</p>
-            <div className="hidden max-w-full overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:block" role="region" aria-label={labels.title} aria-describedby="clients-table-scroll" tabIndex={0}>
-              <table className={`${tableClassName} ${tableDensityClass(density)}`} aria-label={labels.title}>
+            <div className="hidden max-w-full overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:block" role="region" aria-label={labels.title} tabIndex={0}>
+              <table className={`${tableClassName} ${tableDensityClass(density)} ${tableSelectionActionsClass}`} aria-label={labels.title}>
                  <thead>
                    <tr>
                      <th scope="col">
@@ -1174,7 +1176,7 @@ function WorkspaceClientsPage() {
                          </SortHeaderCell>
                        )
                      })}
-                     <th scope="col">{labels.actions}</th>
+                     <th scope="col"><span className="sr-only">{labels.actions}</span></th>
                    </tr>
                  </thead>
                 <tbody>
@@ -1197,16 +1199,14 @@ function WorkspaceClientsPage() {
                              }}
                            />
                          </td>
-                         {row.getAllCells().map((cell) => (
+                         {row.getAllCells().map((cell) => cell.column.id === 'displayName' ? (
+                          <th key={cell.id} scope="row" className="relative">
+                            <a className={tableRowCellLinkClass} href={`${base}/clients/${client.id}?${new URLSearchParams({ list: buildParams(search, {}).toString() })}`}><table.FlexRender cell={cell} /></a>
+                             {client.archivedAt ? <span className={badgeVariants({ variant: 'outline', className: 'ml-2' })}>{labels.archived}</span> : null}
+                           </th>
+                         ) : (
                            <td key={cell.id}>
-                             {cell.column.id === 'displayName' ? (
-                               <a className="font-semibold text-foreground underline decoration-border underline-offset-4 hover:text-primary hover:decoration-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" href={`${base}/clients/${client.id}?${new URLSearchParams({ list: buildParams(search, {}).toString() })}`}><table.FlexRender cell={cell} /></a>
-                             ) : (
-                               <table.FlexRender cell={cell} />
-                             )}
-                            {cell.column.id === 'displayName' && client.archivedAt ? (
-                              <span className={badgeVariants({ variant: 'outline', className: 'ml-2' })}>{labels.archived}</span>
-                             ) : null}
+                             <table.FlexRender cell={cell} />
                            </td>
                          ))}
                          <td>
@@ -1241,7 +1241,7 @@ function WorkspaceClientsPage() {
                           })
                         }}
                       />
-                      <a className="min-w-0 flex-1 font-semibold text-foreground underline decoration-border underline-offset-4 hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" href={`${base}/clients/${client.id}?${new URLSearchParams({ list: buildParams(search, {}).toString() })}`}>
+                      <a className={`flex min-h-11 min-w-0 flex-1 items-center ${tableRowLinkClass}`} href={`${base}/clients/${client.id}?${new URLSearchParams({ list: buildParams(search, {}).toString() })}`}>
                         {client.displayName}
                         {client.archivedAt ? <span className={badgeVariants({ variant: 'outline', className: 'ml-2' })}>{labels.archived}</span> : null}
                       </a>
