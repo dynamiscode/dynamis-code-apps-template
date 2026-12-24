@@ -162,7 +162,9 @@ for (const app of ['root', 'generated-full']) {
           const disposableForm = page.locator('form:has(#deletion-date)')
           await disposableForm.locator('[role="checkbox"]').click()
           await disposableForm.locator('button[name="operation"][value="delete"]').click()
-          await wait(page, `location.pathname === ${JSON.stringify(ws)}`, 'delete-now did not land on fixture workspace', 15000)
+          const workspaceHref = JSON.stringify(ws)
+          const workspaceLink = JSON.stringify(`[role="listbox"] a[href="${ws}"]`)
+          await wait(page, `location.pathname === ${workspaceHref} || (location.pathname === '/' && !!document.querySelector(${workspaceLink}))`, 'delete-now did not land on the workspace picker or fixture workspace', 15000)
           const clientPath = `${origin}${ws}/clients/${encodeKey('client', data.client)}`
           await enhanced.goto(clientPath)
           await enhanced.locator('#timeline-text').waitFor({ state: 'visible', timeout: 15000 })

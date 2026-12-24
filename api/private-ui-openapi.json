@@ -11970,6 +11970,9 @@
             "format": "date-time",
             "type": "string"
           },
+          "multiWorkspaceEnabled": {
+            "type": "boolean"
+          },
           "sessionId": {
             "type": "string"
           },
@@ -11987,6 +11990,7 @@
           "user",
           "sessionId",
           "expiresAt",
+          "multiWorkspaceEnabled",
           "workspaces",
           "currentWorkspace",
           "currentWorkspaceId",

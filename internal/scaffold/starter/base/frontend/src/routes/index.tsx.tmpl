@@ -60,7 +60,7 @@ export const Route = createFileRoute('/')({
     if (!shell) throw redirect({ href: '/login?return_to=%2F' })
     const selected = findMember(shell.workspaces, deps.workspaceId)
     if (selected) throw redirect({ href: `/workspaces/${selected.id}` })
-    if (shell.workspaces.length === 1) throw redirect({ href: `/workspaces/${shell.workspaces[0]!.id}` })
+    if (!shell.multiWorkspaceEnabled && shell.workspaces.length === 1) throw redirect({ href: `/workspaces/${shell.workspaces[0]!.id}` })
     return { shell, csrf }
   },
   head: () => ({ meta: [{ title: 'Select workspace' }] }),
@@ -153,7 +153,7 @@ function WorkspaceSelection() {
     </>
   ) : null
 
-  if (shell.workspaces.length > 1) {
+  if (shell.workspaces.length > 1 || (shell.workspaces.length === 1 && shell.multiWorkspaceEnabled)) {
     return (
       <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
         <section aria-labelledby="workspace-picker-heading" className={cardClass}>
