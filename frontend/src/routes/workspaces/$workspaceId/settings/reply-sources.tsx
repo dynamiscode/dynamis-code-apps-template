@@ -1,3 +1,4 @@
+import { defineSettingsPage } from '../../../../settings/types'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
 import { Button } from '../../../../components/ui/button'
@@ -7,6 +8,7 @@ import { useLocale } from '../../../../lib/locale'
 import { parseRouteId } from '../../../../lib/route-id'
 import { loadReplySources, mutateReplySource } from '../../../../server/reply-sources'
 
+export const settings = defineSettingsPage({ id: 'replySources', scope: 'clients', path: '/workspaces/$workspaceId/settings/reply-sources', label: { en: 'Reply sources', es: 'Fuentes de respuesta' }, order: 60, icon: 'replySources', gate: { feature: 'clients', anyPermissions: ['workspace:update'], roles: ['owner', 'admin'] } })
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/reply-sources')({
   staleTime: 0,
   loader: async ({ params }) => {

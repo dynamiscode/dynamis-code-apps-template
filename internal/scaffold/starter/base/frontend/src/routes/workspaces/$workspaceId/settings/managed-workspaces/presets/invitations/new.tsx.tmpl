@@ -1,3 +1,4 @@
+import { defineSettingsPage } from '../../../../../../../settings/types'
 import { Checkbox } from '../../../../../../../components/ui/checkbox'
 import { Collapsible } from '../../../../../../../components/ui/collapsible'
 import { alertVariants } from '../../../../../../../components/ui/alert'
@@ -73,6 +74,7 @@ interface SentResult { link: string; deliveryWarning: string | null; email: stri
 
 const rootApi = getRouteApi('__root__')
 
+export const settings = defineSettingsPage({ id: 'presetInvitation', scope: 'managed', path: '/workspaces/$workspaceId/settings/managed-workspaces/presets/invitations/new', label: { en: 'Send a preset invitation', es: 'Enviar una invitación con preajuste' }, order: 1108, hidden: true, gate: { anyPermissions: ['invitations:read'], roles: ['owner', 'admin'] } })
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/managed-workspaces/presets/invitations/new')({
   // Keep the server-only handler out of the client bundle.
   head: () => ({ meta: [{ title: 'Send a preset invitation' }] }),

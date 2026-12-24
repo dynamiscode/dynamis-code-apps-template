@@ -1,3 +1,4 @@
+import { defineSettingsPage } from '../../../../../../../settings/types'
 import { Checkbox } from '../../../../../../../components/ui/checkbox'
 import { alertVariants } from '../../../../../../../components/ui/alert'
 import { Select as ShadcnSelect } from '../../../../../../../components/ui/select'
@@ -171,6 +172,7 @@ const LABELS: Record<Locale, Labels> = {
 
 const rootApi = getRouteApi('__root__')
 
+export const settings = defineSettingsPage({ id: 'presetApply', scope: 'managed', path: '/workspaces/$workspaceId/settings/managed-workspaces/presets/apply/$targetId', label: { en: 'Apply a preset', es: 'Aplicar un preajuste' }, order: 1107, hidden: true, gate: { anyPermissions: ['invitations:read'], roles: ['owner', 'admin'] } })
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/managed-workspaces/presets/apply/$targetId')({
   loader: ({ params }) => {
     const workspaceId = Number(params.workspaceId)

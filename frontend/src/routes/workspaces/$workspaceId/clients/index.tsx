@@ -33,6 +33,7 @@ import { SortHeaderCell } from '../../../../lib/sort-header'
 import { PaginationFooter } from '../../../../lib/pagination-footer'
 import {tableClassName, headingPageClass, MUTED_TEXT, pageStackClass, toolbarRowClass, tableSkeletonRowClass, tableSkeletonCellClass, tableDensityClass, useTableDensity} from '../../../../lib/table-classes'
 import { PageHeader } from '../../../../components/PageHeader'
+import { FeatureSettingsLink } from '../../../../settings/FeatureSettingsLink'
 import { AskAIButton } from '../../../../components/AskAIButton'
 import { RecordActionsMenu, RecordSelectionBar } from '../../../../components/RecordTableActions'
 import { Checkbox } from '../../../../components/ui/checkbox'
@@ -831,6 +832,7 @@ function WorkspaceClientsPage() {
     <div className={pageStackClass}>
       <PageHeader
         title={labels.title}
+        actions={<FeatureSettingsLink workspaceId={String(workspaceId)} scope="clients" />}
         stats={context.totalAll > 0 ? (
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <StatCard className="min-w-0" label={labels.title} value={context.totalAll} icon={Users} tone="success" />

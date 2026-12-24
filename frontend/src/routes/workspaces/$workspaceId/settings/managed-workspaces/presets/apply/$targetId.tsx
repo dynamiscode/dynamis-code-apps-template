@@ -1,3 +1,4 @@
+import { defineSettingsPage } from '../../../../../../../settings/types'
 import { Alert } from '../../../../../../../components/ui/alert'
 import { Collapsible } from '../../../../../../../components/ui/collapsible'
 import { Checkbox } from '../../../../../../../components/ui/checkbox'
@@ -171,6 +172,7 @@ const LABELS = withCommonLabels({
 
 
 
+export const settings = defineSettingsPage({ id: 'presetApply', scope: 'managed', path: '/workspaces/$workspaceId/settings/managed-workspaces/presets/apply/$targetId', label: { en: 'Apply a preset', es: 'Aplicar un preajuste' }, order: 1107, hidden: true, gate: { anyPermissions: ['invitations:read'], roles: ['owner', 'admin'] } })
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/managed-workspaces/presets/apply/$targetId')({
   loader: async ({ params, context }) => {
     const workspaceId = parseRouteId(params.workspaceId)

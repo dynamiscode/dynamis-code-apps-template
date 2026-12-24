@@ -9,6 +9,8 @@ import { loadEngagementStages } from '../../../../server/engagement-stages'
 import { createNewClient } from '../../../../server/client-new'
 import { StageSetup } from './-stage-setup'
 import type { NewEngagementClientOption } from '../../../../server/private-ui-types'
+import { settingsPageById } from '../../../../settings-manifest.gen'
+import { SettingsLink } from '../../../../settings/SettingsLink'
 
 type Locale = 'en' | 'es'
 
@@ -205,6 +207,7 @@ export function NewEngagementContent({ data, params, onClose, onCreated, onBusyC
   const workspaceId = context ? context.workspaceId : Number(params.workspaceId)
   const csrf = data.status === 'ok' ? (data.csrf ?? '') : ''
   const workspacePath = `/workspaces/${encodeURIComponent(params.workspaceId)}`
+  const engagementStagesPage = settingsPageById.engagementStages
   const engagementsPath = `${workspacePath}/engagements`
   const backHref = engagementsPath
 
@@ -351,11 +354,13 @@ export function NewEngagementContent({ data, params, onClose, onCreated, onBusyC
             <div className="p-6 sm:p-8">
               <h2 id="no-open-stage-title" className="text-lg font-semibold">{labels.addOpenStage}</h2>
               <p className="mt-1 text-sm text-muted-foreground">{labels.addOpenStageBody}</p>
-              <p className="mt-3">
-                <a className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} href={`${workspacePath}/settings/engagement-stages`}>
-                  {labels.manageStages}
-                </a>
-              </p>
+              {engagementStagesPage ? (
+                <p className="mt-3">
+                  <SettingsLink workspaceId={String(workspaceId)} path={engagementStagesPage.path} className={buttonVariants({ variant: 'outline', className: 'min-h-11' })}>
+                    {labels.manageStages}
+                  </SettingsLink>
+                </p>
+              ) : null}
               {!context?.canManageFields ? <p className="mt-2 text-sm">{labels.askAdmin}</p> : null}
             </div>
           </section>

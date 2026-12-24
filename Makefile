@@ -2,7 +2,7 @@ GOVULNCHECK_VERSION ?= v1.7.0
 ACTIONLINT_VERSION ?= v1.7.12
 GITLEAKS_VERSION ?= v8.30.1
 
-.PHONY: setup setup-hooks fmt-check lint test test-go fast-check full-check ci-local vet race deps-check secret-check vuln-check workflow-check ci-policy-check fuzz-smoke generate-check build frontend-deps frontend-deps-check frontend-build frontend-check frontend-test frontend-dev image docker-smoke accessibility-smoke browser-smoke browser-regression browser-regression-file browser-regression-assistant webmcp-smoke starter-webmcp-smoke scaffold-smoke scaffold-generate-smoke scaffold-preflight scaffold-preflight-quick scaffold-frontend-check verify test-unit fast-tests test-postgres test-postgres-routing logger-injection commit-msg-hook submitbutton-check migration-history-check repo-reference-check test-wiring-check
+.PHONY: setup setup-hooks fmt-check lint test test-go fast-check full-check ci-local vet race deps-check secret-check vuln-check workflow-check ci-policy-check fuzz-smoke generate-check build frontend-deps frontend-deps-check frontend-build frontend-check settings-manifest-check frontend-test frontend-dev image docker-smoke accessibility-smoke browser-smoke browser-regression browser-regression-file browser-regression-assistant webmcp-smoke starter-webmcp-smoke scaffold-smoke scaffold-generate-smoke scaffold-preflight scaffold-preflight-quick scaffold-frontend-check verify test-unit fast-tests test-postgres test-postgres-routing logger-injection commit-msg-hook submitbutton-check migration-history-check repo-reference-check test-wiring-check
 
 setup: setup-hooks
 	test -f .env || cp .env.example .env
@@ -32,6 +32,7 @@ test-unit: fast-tests
 	sh scripts/test-postgres-workflow.sh
 
 fast-tests: frontend-test
+	node --test scripts/generate-settings-manifest.test.mjs
 	node scripts/check-generated-parity.mjs
 	node --test scripts/check-generated-parity.test.mjs
 	node --test scripts/pre-push-gate.test.mjs
@@ -48,7 +49,10 @@ test-postgres:
 test-postgres-routing:
 	sh scripts/test-postgres-routing.sh
 
-lint: ci-policy-check fmt-check vet doc-links logger-injection commit-msg-hook migration-history-guard scaffold-preflight-quick frontend-check scaffold-frontend-check submitbutton-check repo-reference-check test-wiring-check
+lint: ci-policy-check fmt-check vet doc-links logger-injection commit-msg-hook migration-history-guard scaffold-preflight-quick frontend-check settings-manifest-check scaffold-frontend-check submitbutton-check repo-reference-check test-wiring-check
+
+settings-manifest-check:
+	cd frontend && npm run --silent settings:check
 
 submitbutton-check:
 	./scripts/check-submitbutton-appform.sh

@@ -1,3 +1,4 @@
+import { defineSettingsPage } from '../../../../settings/types'
 import { Alert } from '../../../../components/ui/alert'
 import { Select } from '../../../../components/ui/select'
 import { Badge } from '../../../../components/ui/badge'
@@ -179,6 +180,7 @@ function membersQueryFor(workspaceId: number, search: MembersSearch): WorkspaceM
 
 
 
+export const settings = defineSettingsPage({ id: 'members', scope: 'people', path: '/workspaces/$workspaceId/settings/members', label: { en: 'Members', es: 'Miembros' }, order: 701, icon: 'members', gate: { anyPermissions: ['members:read', 'members:delete'] } })
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/members')({
   validateSearch: membersSearchSchema,
 

@@ -44,6 +44,7 @@ import { EmptyState } from '../../../../lib/empty-state'
 import { sortingFromSearch, pageCount as pageCountFor, pageRecoveryHref, usePageRecovery } from '../../../../lib/table-helpers'
 import { StatCard } from '../../../../components/charts'
 import { Folder } from 'lucide-react'
+import { FeatureSettingsLink } from '../../../../settings/FeatureSettingsLink'
 
 
 // Legacy file-list strings, kept word for word in both locales.
@@ -607,9 +608,12 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
 
   return (
     <div className={pageStackClass}>
-      <div className="flex flex-col gap-1">
-        <h1 tabIndex={-1} autoFocus className={`${headingPageClass} outline-none`}>{labels.title}</h1>
-        <p className="text-muted-foreground">{labels.description}</p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex flex-col gap-1">
+          <h1 tabIndex={-1} autoFocus className={`${headingPageClass} outline-none`}>{labels.title}</h1>
+          <p className="text-muted-foreground">{labels.description}</p>
+        </div>
+        <FeatureSettingsLink workspaceId={String(workspaceIdNum)} scope="files" />
       </div>
       {context.canRead && context.total > 0 ? (
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">

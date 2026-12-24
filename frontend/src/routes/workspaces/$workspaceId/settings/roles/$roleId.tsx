@@ -1,3 +1,4 @@
+import { defineSettingsPage } from '../../../../../settings/types'
 import { Alert } from '../../../../../components/ui/alert'
 import { Checkbox } from '../../../../../components/ui/checkbox'
 import { Button, buttonVariants } from '../../../../../components/ui/button'
@@ -138,6 +139,7 @@ const roleDetailSearchSchema = z.object({
   from: z.string().min(1).optional().catch(undefined).prefault(undefined),
 })
 
+export const settings = defineSettingsPage({ id: 'roleDetail', scope: 'people', path: '/workspaces/$workspaceId/settings/roles/$roleId', label: { en: 'Roles', es: 'Roles' }, order: 704, hidden: true, gate: { anyPermissions: ['roles:read', 'roles:create', 'roles:update', 'roles:delete', 'roles:assign'] } })
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/roles/$roleId')({
   head: () => ({ meta: [{ title: 'Roles' }] }),
   validateSearch: roleDetailSearchSchema,

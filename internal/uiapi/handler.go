@@ -102,10 +102,60 @@ type Handler struct {
 	listViewPrefs           *listprefs.Service
 	roleDetail              roleDetailService
 	publicLimits            publicLimitService
+	settingsRoutes          []SettingsRouteRegistrar
+	settingsRouteIDs        map[string]bool
 }
 
 // Option configures optional Handler dependencies.
 type Option func(*Handler)
+
+// SettingsRouteRegistrar registers capability-owned settings HTTP routes.
+type SettingsRouteRegistrar func(mux *http.ServeMux, h *Handler)
+
+// SettingsRouteSet publishes one capability's settings route registration.
+type SettingsRouteSet struct {
+	ID       string
+	Register SettingsRouteRegistrar
+}
+
+var defaultSettingsRouteSets []SettingsRouteSet
+
+// Capability route sets self-register so direct Handler construction keeps the
+// same routes as composed roots; WithSettingsRoutes dedupes by ID.
+func registerDefaultSettingsRouteSet(set SettingsRouteSet) {
+	if set.ID == "" || set.Register == nil {
+		return
+	}
+	for _, existing := range defaultSettingsRouteSets {
+		if existing.ID == set.ID {
+			return
+		}
+	}
+	defaultSettingsRouteSets = append(defaultSettingsRouteSets, set)
+}
+
+// WithSettingsRoutes composes capability-owned settings route registrations.
+func WithSettingsRoutes(sets ...SettingsRouteSet) Option {
+	return func(h *Handler) {
+		for _, set := range sets {
+			h.addSettingsRouteSet(set)
+		}
+	}
+}
+
+func (h *Handler) addSettingsRouteSet(set SettingsRouteSet) {
+	if set.ID == "" || set.Register == nil {
+		return
+	}
+	if h.settingsRouteIDs == nil {
+		h.settingsRouteIDs = make(map[string]bool)
+	}
+	if h.settingsRouteIDs[set.ID] {
+		return
+	}
+	h.settingsRouteIDs[set.ID] = true
+	h.settingsRoutes = append(h.settingsRoutes, set.Register)
+}
 
 // WithLogger injects the request logging sink; defaults to slog.Default.
 func WithLogger(logger *slog.Logger) Option {
@@ -265,6 +315,9 @@ func NewWithEngagement(auth *identity.Service, eng *engagement.Service, serviceC
 
 func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredential, publicOrigin string, opts []Option) http.Handler {
 	h := &Handler{identity: auth, home: eng, secret: serviceCredential, origin: strings.TrimRight(publicOrigin, "/")}
+	for _, set := range defaultSettingsRouteSets {
+		h.addSettingsRouteSet(set)
+	}
 	for _, opt := range opts {
 		opt(h)
 	}
@@ -312,13 +365,6 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/home", h.workspaceHome)
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/home/extras", h.workspaceHomeExtras)
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/engagements/{engagementId}/intake-offering", h.engagementIntakeOffering)
-		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/engagement-stages", h.engagementStagesContext)
-		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/engagement-stages", h.createEngagementStage)
-		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/engagement-stages/batch", h.createEngagementStageConfiguration)
-		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/engagement-stages/label", h.setEngagementStageLabel)
-		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/engagement-stages/{stageId}/rename", h.renameEngagementStage)
-		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/engagement-stages/reorder", h.reorderEngagementStages)
-		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/engagement-stages/{stageId}/archive", h.archiveEngagementStage)
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/engagements/board", h.engagementBoardContext)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/engagements/board/move", h.moveEngagementBoardItem)
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/engagements/actions", h.dueActionsContext)
@@ -326,8 +372,6 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/engagements/actions/{engagementId}/recovery", h.dueActionRecovery)
 	}
 	if h.files != nil {
-		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/files/export", h.filesExportPage)
-		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/files/export/{fileId}/download", h.filesExportDownload)
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/files", h.filesListContext)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/files", h.fileUpload)
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/files/{fileId}", h.fileDetail)
@@ -396,8 +440,6 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/finance/receivables/{receivableId}/receipts/{receiptId}/corrections", h.correctReceipt)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/finance/receivables/{receivableId}/reminder/reconcile", h.reconcileReceivableReminder)
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/clients/{clientId}/receivable-reminders", h.clientReceivableReminders)
-		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/receivable-reminders", h.receivableReminderSettings)
-		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/receivable-reminders", h.saveReceivableReminderSettings)
 	}
 	if h.financePosition != nil {
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/finance/position", h.financePositionReport)
@@ -425,14 +467,6 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/finance/accounts/{accountId}/transfers/{transferId}/corrections", h.correctFinanceTransfer)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/finance/accounts/{accountId}/movements", h.createFinanceMovement)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/finance/accounts/{accountId}/movements/{movementId}/corrections", h.correctFinanceMovement)
-	}
-	if h.financeStripe != nil {
-		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/stripe", h.stripeContext)
-		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/stripe", h.stripeConnect)
-		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/stripe/disconnect", h.stripeDisconnect)
-		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/stripe/reviews/{reviewId}/reconcile", h.stripeReconcile)
-		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/stripe/reviews/{reviewId}/match", h.stripeMatchReview)
-		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/stripe/review-evidence", h.stripeReviewEvidence)
 	}
 	if h.suppliers != nil {
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/finance/suppliers", h.suppliersContext)
@@ -494,14 +528,6 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/engagements/new", h.createNewEngagement)
 	}
 	mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings", h.workspaceSettingsLanding)
-	if h.intake != nil {
-		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/authorities/intake-email", h.workspaceIntakeEmailAuthority)
-		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/authorities/intake-email/save", h.saveIntakeEmailAuthority)
-		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/authorities/intake-email/clear", h.clearIntakeEmailAuthority)
-		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/authorities/intake-email/retry", h.retryIntakeEmailDeliveries)
-		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/intake", h.workspaceIntakeSettings)
-		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/intake/{action}", h.intakeSettingsMutation)
-	}
 	if h.webhooks != nil {
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/webhooks/{webhookId}/deliveries", h.webhookDeliveries)
 	}
@@ -510,26 +536,6 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/email", h.workspaceEmailSettings)
 		mux.HandleFunc("PATCH "+prefix+"/workspaces/{workspaceId}/settings/email", h.updateWorkspaceEmailSettings)
 		mux.HandleFunc("PATCH "+prefix+"/workspaces/{workspaceId}/settings/email/operational-approval", h.updateWorkspaceEmailOperationalApproval)
-	}
-	if h.ai != nil {
-		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/ai", h.workspaceAISettings)
-		mux.HandleFunc("PATCH "+prefix+"/workspaces/{workspaceId}/settings/ai", h.updateWorkspaceAISettings)
-		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/ai/enable", h.enableWorkspaceAISettings)
-		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/ai/disable", h.disableWorkspaceAISettings)
-		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/ai/skills", h.workspaceAISkills)
-		mux.HandleFunc("PATCH "+prefix+"/workspaces/{workspaceId}/settings/ai/skills", h.updateWorkspaceAISkills)
-		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/ai/exceptions", h.workspaceAIExceptions)
-		mux.HandleFunc("PATCH "+prefix+"/workspaces/{workspaceId}/settings/ai/exceptions", h.updateWorkspaceAIExceptions)
-		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/ai/provider-privacy", h.workspaceAIProviderPrivacy)
-		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/ai/provider-privacy", h.workspaceAIProviderPrivacy)
-		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/ai/providers", h.workspaceAIProviders)
-		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/ai/providers", h.saveWorkspaceAIProvider)
-		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/ai/providers/{connectionId}/delete", h.deleteWorkspaceAIProvider)
-		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/ai/models", h.workspaceAIModels)
-		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/ai/models/default", h.setWorkspaceAIModelDefault)
-		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/ai/models/enabled", h.setWorkspaceAIModelEnabled)
-		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/ai/models/delete", h.deleteWorkspaceAIModel)
-		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/ai/catalog", h.workspaceAICatalog)
 	}
 	if h.aiCatalog != nil {
 		mux.HandleFunc("POST "+prefix+"/internal/ai/catalog/{action}", h.operatorAICatalog)
@@ -586,13 +592,6 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 	if h.workspaceExport != nil {
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/export", h.workspaceExportSettings)
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/export/download", h.workspaceExportDownload)
-	}
-	if h.paymentMethods != nil {
-		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/transactions/payment-methods", h.workspacePaymentMethods)
-		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/transactions/payment-methods", h.saveWorkspacePaymentMethod)
-	}
-	if h.paymentMethods != nil {
-		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/transactions/payment-methods/check", h.checkWorkspacePaymentMethod)
 	}
 	if h.transactions != nil {
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/transactions", h.transactionsListContext)
@@ -661,8 +660,6 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/clients/{clientId}/follow-ups", h.followUpContext)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/clients/{clientId}/follow-ups", h.scheduleFollowUp)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/clients/{clientId}/follow-ups/{followUpId}/cancel", h.cancelFollowUp)
-		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/client-followups", h.clientFollowUpSettings)
-		mux.HandleFunc("PATCH "+prefix+"/workspaces/{workspaceId}/settings/client-followups", h.updateClientFollowUpSettings)
 	}
 	if h.clientDetail != nil {
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/clients/{clientId}/customer-grant", h.customerGrantStatus)
@@ -711,39 +708,12 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 	}
 	mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/audit", h.workspaceAuditHistory)
 	mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/roles", h.workspaceRolesList)
-	if h.transactionSettings != nil {
-		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/transactions", h.workspaceTransactionSettings)
-	}
-	if h.expenseCategories != nil {
-		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/transactions/categories", h.expenseCategoriesContext)
-		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/transactions/categories", h.createExpenseCategory)
-		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/transactions/categories/{categoryId}/rename", h.renameExpenseCategory)
-		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/transactions/categories/{categoryId}/archive", h.archiveExpenseCategory)
-	}
-	if h.expenseCategories != nil {
-		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/transactions/categories/check", h.checkExpenseCategory)
-	}
-	if h.clientFields != nil {
-		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/client-fields", h.clientFieldsContext)
-		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/client-fields", h.createClientField)
-		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/client-fields/batch", h.createClientFieldBatch)
-		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/client-fields/{fieldId}/archive", h.archiveClientField)
-		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/client-fields/{fieldId}/restore", h.restoreClientField)
-		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/client-fields/{fieldId}/delete", h.deleteClientField)
-		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/client-fields/{fieldId}/options", h.createClientFieldOption)
-		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/client-fields/{fieldId}/options/{optionId}/delete", h.deleteClientFieldOption)
-	}
 	if h.currencySettings != nil {
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/currencies", h.workspaceCurrencySettings)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/currencies", h.saveWorkspaceCurrencySettings)
 	}
 	mux.HandleFunc("PATCH "+prefix+"/workspaces/{workspaceId}/settings/general", h.updateWorkspaceGeneralSettings)
 	mux.HandleFunc("PATCH "+prefix+"/workspaces/{workspaceId}/settings/general/notification-preferences", h.updateWorkspaceGeneralNotificationPreference)
-	mux.HandleFunc("PATCH "+prefix+"/workspaces/{workspaceId}/settings/general/terminology", h.updateWorkspaceGeneralTerminology)
-	if h.reminderAuthority != nil {
-		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/reminder-authority", h.workspaceReminderAuthority)
-		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/reminder-authority", h.updateReminderAuthority)
-	}
 	mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/members", h.workspaceMembers)
 	mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/members/role", h.changeMemberRole)
 	mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/members/remove", h.removeMember)
@@ -814,6 +784,9 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 	}
 	if h.clientEvents != nil {
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/clients/events", h.clientEvents)
+	}
+	for _, register := range h.settingsRoutes {
+		register(mux, h)
 	}
 	mux.HandleFunc(prefix+"/", func(w http.ResponseWriter, r *http.Request) {
 		writeProblem(w, http.StatusNotFound, "not-found", "The requested resource was not found.", requestID(r))

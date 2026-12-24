@@ -1,3 +1,4 @@
+import { defineSettingsPage } from '../../../../../settings/types'
 import { Table } from '../../../../../components/ui/table'
 import { createFileRoute, getRouteApi } from '@tanstack/react-router'
 import type { ManagedInvitationSummary, ManagedWorkspaceSummary } from '../../../../../server/private-ui-types'
@@ -48,6 +49,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
 
 const rootApi = getRouteApi('__root__')
 
+export const settings = defineSettingsPage({ id: 'managedWorkspaces', scope: 'managed', path: '/workspaces/$workspaceId/settings/managed-workspaces', label: { en: 'Managed workspaces', es: 'Espacios administrados' }, order: 1101, icon: 'managedWorkspaces', gate: { anyPermissions: ['invitations:read'], roles: ['owner', 'admin'] } })
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/managed-workspaces/')({
   loader: ({ params }) => {
     const workspaceId = Number(params.workspaceId)

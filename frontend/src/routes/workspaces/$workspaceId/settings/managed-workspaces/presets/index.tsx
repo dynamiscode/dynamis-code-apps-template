@@ -1,3 +1,4 @@
+import { defineSettingsPage } from '../../../../../../settings/types'
 import { Alert } from '../../../../../../components/ui/alert'
 import { Badge } from '../../../../../../components/ui/badge'
 import { createFileRoute, Link } from '@tanstack/react-router'
@@ -93,6 +94,7 @@ const managementPresetsSearchSchema = z.object({
 })
 
 
+export const settings = defineSettingsPage({ id: 'managementPresets', scope: 'managed', path: '/workspaces/$workspaceId/settings/managed-workspaces/presets', label: { en: 'Management presets', es: 'Preajustes de administración' }, order: 1106, hidden: true, gate: { anyPermissions: ['invitations:read'], roles: ['owner', 'admin'] } })
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/managed-workspaces/presets/')({
   validateSearch: managementPresetsSearchSchema,
   loaderDeps: ({ search }) => ({ preset: search.preset }),

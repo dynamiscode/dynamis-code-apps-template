@@ -15,6 +15,7 @@ import { Menu, type MenuItemDef } from './ui/menu'
 import { TopbarLanguageMenu, TopbarThemeMenu } from './TopbarControls'
 import { BrandMark } from './BrandMark'
 import { SettingsNav } from './SettingsNav'
+import { settingsPageForPath, settingsScopeForPath } from '../settings/facts'
 import { ShortcutsHelp } from './ShortcutsHelp'
 import { AssistantPanel } from './AssistantPanel'
 import { assistantDraftFor, assistantDraftKey, safeConversationsReturnHref, withAssistantDraft } from '../lib/assistant-drafts'
@@ -167,6 +168,7 @@ function NavList({ links, onSelect }: { links: readonly { href: string; label: s
 }
 function Breadcrumbs({ shell, labels, pathname }: { shell: ShellContext; labels: Record<string, string>; pathname: string }) {
   const roleMatch = useMatch({ from: '/workspaces/$workspaceId/settings/roles/$roleId', shouldThrow: false })
+  const locale = shell.user.locale === 'es' ? 'es' : 'en'
   const current = shell.currentWorkspace
   const crumbs: { label: string; href?: string }[] = []
   if (current) crumbs.push({ label: current.name, href: workspacePath(current.id) })
@@ -180,9 +182,12 @@ function Breadcrumbs({ shell, labels, pathname }: { shell: ShellContext; labels:
     const key = segment === 'actions' && rest[0] === 'engagements' && i === 1 ? 'actionQueue' : SEGMENT_LABEL[segment]
     const isRoleDetail = i === 2 && rest[0] === 'settings' && rest[1] === 'roles'
     const roleName = roleMatch?.loaderData?.status === 'ok' ? roleMatch.loaderData.context.role?.name : undefined
+    const settingsLabel = rest[0] === 'settings' && i >= 1
+      ? (settingsPageForPath(href)?.label[locale] ?? settingsScopeForPath(href)?.label[locale])
+      : undefined
     const label = isRoleDetail
       ? (segment === 'new' ? labels.newRole : roleName || labels.role)
-      : (key ? labels[key] : undefined) ?? segment.replace(/-/g, ' ').replace(/^\w/, (c) => c.toUpperCase())
+      : settingsLabel ?? (key ? labels[key] : undefined) ?? segment.replace(/-/g, ' ').replace(/^\w/, (c) => c.toUpperCase())
     crumbs.push({ label: label!, href: i === rest.length - 1 ? undefined : href })
   })
   return (

@@ -1,3 +1,4 @@
+import { defineSettingsPage } from '../../../../settings/types'
 import { useEffect, useRef, useState, type FormEvent, type RefObject } from 'react'
 import { createFileRoute, useRouter } from '@tanstack/react-router'
 import { z } from 'zod'
@@ -23,6 +24,7 @@ import {
   type StripeMatchReview,
 } from '../../../../server/stripe'
 
+export const settings = defineSettingsPage({ id: 'stripe', scope: 'finance', path: '/workspaces/$workspaceId/settings/stripe', label: { en: 'Stripe', es: 'Stripe' }, order: 401, icon: 'stripe', gate: { feature: 'finance', anyPermissions: ['finance_accounts:read', 'webhooks:manage'] } })
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/stripe')({
   validateSearch: z.object({ page: z.coerce.number().int().min(1).max(10000).optional().catch(undefined), reviewId: z.coerce.number().int().positive().optional().catch(undefined), receivablePage: z.coerce.number().int().min(1).max(10000).optional().catch(undefined) }),
   loaderDeps: ({ search }) => ({ page: search.page ?? 1, reviewId: search.reviewId ?? 0, receivablePage: search.receivablePage ?? 1 }),

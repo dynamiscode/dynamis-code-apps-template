@@ -1,3 +1,4 @@
+import { defineSettingsPage } from '../../../../../../settings/types'
 import { alertVariants } from '../../../../../../components/ui/alert'
 import { Input as ShadcnInput } from '../../../../../../components/ui/input'
 import { buttonVariants } from '../../../../../../components/ui/button'
@@ -75,6 +76,7 @@ const draftFrom = (limits: ManagedLimits): Record<LimitName, string> => ({
 
 const rootApi = getRouteApi('__root__')
 
+export const settings = defineSettingsPage({ id: 'managedLimits', scope: 'managed', path: '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/limits', label: { en: 'Limits', es: 'Límites' }, order: 1105, hidden: true, gate: { anyPermissions: ['invitations:read'], roles: ['owner', 'admin'] } })
 export const Route = createFileRoute(
   '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/limits',
 )({

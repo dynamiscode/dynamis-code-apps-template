@@ -1,3 +1,4 @@
+import { defineSettingsPage } from '../../../../settings/types'
 import { Alert } from '../../../../components/ui/alert'
 import { buttonVariants } from '../../../../components/ui/button'
 import { SelectField, NativeSelectField, busyFormOptions, PasswordField, NumberField, submitMutation, useAppForm, FIELD_CLASS } from '../../../../lib/app-form'
@@ -14,7 +15,6 @@ import { PageHeader } from '../../../../components/PageHeader'
 import { panelVariants } from '../../../../components/ui/panel'
 import { headingPageClass, pageStackClass, textLinkClass } from '../../../../lib/table-classes'
 import { HubTabs, communicationsTabs } from '../../../../components/HubTabs'
-import { ClientFollowUpSettings } from '../../../../components/ClientFollowUpSettings'
 
 type Provider = 'smtp' | 'resend' | 'postmark'
 
@@ -132,6 +132,7 @@ const emailSettingsSearchSchema = z.object({
   error: z.string().optional().catch(undefined).prefault(undefined),
 })
 
+export const settings = defineSettingsPage({ id: 'email', scope: 'communications', path: '/workspaces/$workspaceId/settings/email', label: { en: 'Email', es: 'Correo electrónico' }, order: 801, icon: 'email', gate: { anyPermissions: ['workspace_email:read', 'workspace_email:update'] } })
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/email')({
   validateSearch: emailSettingsSearchSchema,
   loader: async ({ params, context }: { params: { workspaceId: string }; context: { queryClient: QueryClient } }) => {
@@ -323,7 +324,6 @@ function WorkspaceEmailSettingsContent({ routeWorkspaceId }: { routeWorkspaceId:
       <HubTabs workspaceId={String(workspaceId)} navLabel={labels.communicationsNav} tabs={communicationsTabs(labels, '/workspaces/$workspaceId/settings/email')} />
 
       <p className="max-w-3xl">{labels.intro}</p>
-      {email.workspaceId ? <ClientFollowUpSettings workspaceId={email.workspaceId} /> : null}
 
       {email.canRead ? (
         <section aria-labelledby="operational-approval-title" className={panelVariants({ className: 'p-5' })}>

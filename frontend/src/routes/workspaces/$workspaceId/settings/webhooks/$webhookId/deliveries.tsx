@@ -1,3 +1,4 @@
+import { defineSettingsPage } from '../../../../../../settings/types'
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { RoutePending, TableRouteError } from '../../../../../../lib/route-boundaries'
 import { parseRouteId } from '../../../../../../lib/route-id'
@@ -88,6 +89,7 @@ const LABELS = withCommonLabels({
 
 
 
+export const settings = defineSettingsPage({ id: 'webhookDeliveries', scope: 'integrations', path: '/workspaces/$workspaceId/settings/webhooks/$webhookId/deliveries', label: { en: 'Delivery history', es: 'Historial de entregas' }, order: 902, hidden: true, gate: { anyPermissions: ['webhooks:read', 'webhooks:create', 'webhooks:delete', 'webhooks:rotate'] } })
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/webhooks/$webhookId/deliveries')({
   loader: async ({ params, context }) => {
     const workspaceId = parseRouteId(params.workspaceId)

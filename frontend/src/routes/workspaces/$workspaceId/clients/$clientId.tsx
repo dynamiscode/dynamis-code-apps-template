@@ -9,6 +9,8 @@ import { Collapsible } from '../../../../components/ui/collapsible'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { SelectField, ComboboxField, NumberField, DateField, useAppForm } from '../../../../lib/app-form'
 import { createFileRoute, defer, Link, notFound } from '@tanstack/react-router'
+import { settingsPageById } from '../../../../settings-manifest.gen'
+import { SettingsLink } from '../../../../settings/SettingsLink'
 import { useSuspenseQuery, useQueryClient } from '@tanstack/react-query'
 import { DeferredSection } from '../../../../components/DeferredSection'
 import { z } from 'zod'
@@ -282,6 +284,8 @@ function ClientDetailPage() {
   const labels = applyWorkspaceTerms(baseLabels, locale, context?.workItemLabelSingular, context?.workItemLabelPlural)
   if (!context) return null
   const workspaceId = context.workspaceId
+  const clientFieldsPage = settingsPageById.clientFields
+  const engagementStagesPage = settingsPageById.engagementStages
   const csrf = data.status === 'ok' ? (data.csrf ?? '') : ''
   const version = context.client.version
   const base = `/workspaces/${encodeURIComponent(params.workspaceId)}`
@@ -353,8 +357,8 @@ function ClientDetailPage() {
             reference={{ kind: 'record', type: 'client', id: clientId }}
             label={context.client.displayName}
           />
-          {context.canManageFields ? (
-            <a href={`${base}/settings/client-fields`} className={buttonVariants({ variant: 'secondary', className: 'min-h-11' })}>{labels.manageFields}</a>
+          {context.canManageFields && clientFieldsPage ? (
+            <SettingsLink workspaceId={String(workspaceId)} path={clientFieldsPage.path} className={buttonVariants({ variant: 'secondary', className: 'min-h-11' })}>{labels.manageFields}</SettingsLink>
           ) : null}
           {!archived && context.canArchive ? (
             <Button type="button" variant="secondary" className="min-h-11" disabled={busy} onClick={() => setConfirmArchive(true)}>
@@ -593,7 +597,7 @@ function ClientDetailPage() {
             <div className="mt-2">
               <p>{labels.noOpenStage}</p>
               {context.canManageFields ? (
-                <a href={`${base}/settings/engagement-stages`} className={buttonVariants({ variant: 'outline', size: 'sm', className: 'mt-2' })}>{labels.setupStages}</a>
+                engagementStagesPage ? <SettingsLink workspaceId={String(workspaceId)} path={engagementStagesPage.path} className={buttonVariants({ variant: 'outline', size: 'sm', className: 'mt-2' })}>{labels.setupStages}</SettingsLink> : null
               ) : <p className="mt-1">{labels.askAdmin}</p>}
             </div>
           ) : null}

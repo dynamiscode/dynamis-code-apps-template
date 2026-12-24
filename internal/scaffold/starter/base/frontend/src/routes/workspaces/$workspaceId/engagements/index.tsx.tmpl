@@ -14,6 +14,9 @@ import { NewEngagementContent } from './new'
 import { StageSetup } from './-stage-setup'
 import { StageEditorNotice } from '../../../../components/stage-editor'
 import { applyWorkspaceTerms } from '../../../../lib/workspace-terms'
+import { FeatureSettingsLink } from '../../../../settings/FeatureSettingsLink'
+import { settingsPageById } from '../../../../settings-manifest.gen'
+import { SettingsLink } from '../../../../settings/SettingsLink'
 import {
   bulkMoveWorkspaceEngagements,
   loadWorkspaceEngagements,
@@ -271,6 +274,7 @@ function WorkspaceEngagementsPage() {
   const context = data.engagements
   const csrfToken = data.csrf
   const workspaceId = context.workspaceId
+  const engagementStagesPage = settingsPageById.engagementStages
   const base = `/workspaces/${workspaceId}`
   const pagePath = `${base}/engagements`
   const page = context.page
@@ -340,10 +344,11 @@ function WorkspaceEngagementsPage() {
           <p className="mt-1 text-sm opacity-80">{labels.context}</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          {context.canReadStages ? (
-            <a className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} href={`${base}/settings/engagement-stages`}>
+          <FeatureSettingsLink workspaceId={String(workspaceId)} scope="clients" />
+          {context.canReadStages && engagementStagesPage ? (
+            <SettingsLink workspaceId={String(workspaceId)} path={engagementStagesPage.path} className={buttonVariants({ variant: 'outline', className: 'min-h-11' })}>
               {labels.manageStages}
-            </a>
+            </SettingsLink>
           ) : null}
           {!isEmptyList && context.canCreate && openStages.length > 0 ? (
             <a className={buttonVariants({ variant: 'default', className: 'min-h-11' })} href={`${pagePath}/new`} aria-haspopup="dialog" onClick={openCreate}>
@@ -370,12 +375,15 @@ function WorkspaceEngagementsPage() {
             <section aria-labelledby="add-open-stage-title" className="rounded-md border border-border bg-card p-6 text-card-foreground">
               <h2 id="add-open-stage-title" className="text-lg font-semibold">{labels.addOpenStage}</h2>
               <p className="mt-1 text-sm text-muted-foreground">{labels.addOpenStageBody}</p>
-              <a
-                className={buttonVariants({ variant: 'outline', className: 'mt-4 min-h-11' })}
-                href={`${base}/settings/engagement-stages`}
-              >
-                {labels.manageStages}
-              </a>
+              {engagementStagesPage ? (
+                <SettingsLink
+                  workspaceId={String(workspaceId)}
+                  path={engagementStagesPage.path}
+                  className={buttonVariants({ variant: 'outline', className: 'mt-4 min-h-11' })}
+                >
+                  {labels.manageStages}
+                </SettingsLink>
+              ) : null}
             </section>
           ) : (
             <section className="flex min-h-64 flex-col items-center justify-center gap-4 px-4 text-center">
@@ -399,14 +407,15 @@ function WorkspaceEngagementsPage() {
           {needsOpenStage ? (
             <StageEditorNotice
               variant="warning"
-              action={(
-                <a
+              action={engagementStagesPage ? (
+                <SettingsLink
+                  workspaceId={String(workspaceId)}
+                  path={engagementStagesPage.path}
                   className={buttonVariants({ variant: 'outline', className: 'min-h-11' })}
-                  href={`${base}/settings/engagement-stages`}
                 >
                   {labels.manageStages}
-                </a>
-              )}
+                </SettingsLink>
+              ) : null}
             >
               <p className="font-medium">{labels.addOpenStage}</p>
               <p className="text-sm text-muted-foreground">{labels.addOpenStageBody}</p>

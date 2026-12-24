@@ -1,3 +1,4 @@
+import { defineSettingsPage } from '../../../../../settings/types'
 import { Alert } from '../../../../../components/ui/alert'
 import { Button } from '../../../../../components/ui/button'
 import { Collapsible } from '../../../../../components/ui/collapsible'
@@ -5,7 +6,7 @@ import { applyProblem, busyFormOptions, useAppForm } from '../../../../../lib/ap
 import { parseRouteId } from '../../../../../lib/route-id'
 import { useSelector } from '@tanstack/react-form'
 import { useEffect, useRef, useState } from 'react'
-import { Link, createFileRoute } from '@tanstack/react-router'
+import { Link, createFileRoute, getRouteApi } from '@tanstack/react-router'
 import { RoutePending, InvalidIdScreen } from '../../../../../lib/route-boundaries'
 import { goToLogin, throwSignedOut } from '../../../../../lib/auth-redirects'
 import { withCommonLabels, type Locale, useLabels } from '../../../../../lib/locale'
@@ -22,7 +23,8 @@ import {pageStackClass} from '../../../../../lib/table-classes'
 import { PageHeader } from '../../../../../components/PageHeader'
 import { panelVariants } from '../../../../../components/ui/panel'
 import type { ExpenseCategoryItem } from '../../../../../server/private-ui-types'
-import { HubTabs } from '../../../../../components/HubTabs'
+import { SettingsTabs } from '../../../../../settings/SettingsTabs'
+import { factsFromWorkspace } from '../../../../../settings/facts'
 
 
 // Legacy transaction category strings, kept word for word in both locales.
@@ -60,6 +62,9 @@ const LABELS = withCommonLabels({
 
 
 
+const rootApi = getRouteApi('__root__')
+
+export const settings = defineSettingsPage({ id: 'expenseCategories', scope: 'transactions', path: '/workspaces/$workspaceId/settings/transactions/categories', label: { en: 'Manage expense categories', es: 'Administrar categorías de gastos' }, order: 302, gate: { feature: 'transactions', anyPermissions: ['expense_categories:read', 'expense_categories:create'] } })
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/transactions/categories')({
   head: () => ({ meta: [{ title: 'Manage expense categories' }] }),
   loader: async ({ params, context }) => {
@@ -111,6 +116,8 @@ function ExpenseCategoriesContent({ workspaceIdNum, loaderData }: { workspaceIdN
   const { data: queryData } = useSuspenseQuery(expenseCategoriesOptions({ workspaceId: workspaceIdNum }))
   const data = queryData.status !== 'signed-out' ? queryData : loaderData
   const labels = useLabels(LABELS)
+  const current = rootApi.useLoaderData()?.shell?.currentWorkspace
+  const facts = factsFromWorkspace(current)
   const queryClient = useQueryClient()
   const errorRef = useRef<HTMLDivElement>(null)
 
@@ -247,11 +254,7 @@ function ExpenseCategoriesContent({ workspaceIdNum, loaderData }: { workspaceIdN
   return (
     <div className={pageStackClass}>
       <Link className="cursor-pointer underline w-fit" to="/workspaces/$workspaceId/transactions" params={{ workspaceId: params.workspaceId }}>{labels.back}</Link>
-      <HubTabs workspaceId={params.workspaceId} navLabel={labels.moneyNav} variant="pill" tabs={[
-        { to: '/workspaces/$workspaceId/settings/transactions', label: labels.settingsTab },
-        { to: '/workspaces/$workspaceId/settings/transactions/categories', label: labels.categoriesTab, active: true },
-        { to: '/workspaces/$workspaceId/settings/transactions/payment-methods', label: labels.paymentMethodsTab },
-      ]} />
+      <SettingsTabs workspaceId={params.workspaceId} scope="transactions" facts={facts} navLabel={labels.moneyNav} variant="pill" />
       <PageHeader eyebrow={labels.setup} title={labels.title} />
       <section className={panelVariants({ className: 'min-w-0' })} aria-labelledby="transactions-categories-heading">
         <h2 id="transactions-categories-heading" className="text-xl font-bold">{labels.title}</h2>

@@ -19,6 +19,8 @@ import {
   type StageMove,
 } from '../../../../components/stage-editor'
 import { loadEngagementStages, createEngagementStageConfiguration, type EngagementStagesLoadResult } from '../../../../server/engagement-stages'
+import { settingsPageById } from '../../../../settings-manifest.gen'
+import { SettingsLink } from '../../../../settings/SettingsLink'
 import { applyWorkspaceTerms } from '../../../../lib/workspace-terms'
 import {
   DEFAULT_SETUP_FLOW,
@@ -362,6 +364,7 @@ export function StageSetup({ workspaceId, locale, canReadStages, onSaved, onCrea
   const [confirmDiscard, setConfirmDiscard] = useState(false)
   const keepEditingRef = useRef<HTMLButtonElement>(null)
   const editorRef = useRef<StageEditorHandle>(null)
+  const engagementStagesPage = settingsPageById.engagementStages
 
   const activeEntry = drafts[activeFlow]
   const activeStages = activeEntry.stages
@@ -636,14 +639,19 @@ export function StageSetup({ workspaceId, locale, canReadStages, onSaved, onCrea
   const noscriptFallback = (
     <noscript>
       <p className="text-sm text-muted-foreground">
-        {copy.noScriptNotice}{' '}
-        <Link
-          className="underline underline-offset-2"
-          to="/workspaces/$workspaceId/settings/engagement-stages"
-          params={{ workspaceId: String(workspaceId) }}
-        >
-          {copy.manageStages}
-        </Link>
+        {copy.noScriptNotice}
+        {engagementStagesPage ? (
+          <>
+            {' '}
+            <SettingsLink
+              workspaceId={String(workspaceId)}
+              path={engagementStagesPage.path}
+              className="underline underline-offset-2"
+            >
+              {copy.manageStages}
+            </SettingsLink>
+          </>
+        ) : null}
       </p>
     </noscript>
   )
@@ -712,13 +720,15 @@ export function StageSetup({ workspaceId, locale, canReadStages, onSaved, onCrea
         {notice ? <StageEditorNotice variant={notice.variant ?? 'success'}>{notice.text}</StageEditorNotice> : null}
         <div className="flex flex-wrap gap-2">
           <Button type="button" className="min-h-11" onClick={onCreate}>{copy.create}</Button>
-          <Link
-            className={buttonVariants({ variant: 'outline', className: 'min-h-11' })}
-            to="/workspaces/$workspaceId/settings/engagement-stages"
-            params={{ workspaceId: String(workspaceId) }}
-          >
-            {copy.manageStages}
-          </Link>
+          {engagementStagesPage ? (
+            <SettingsLink
+              workspaceId={String(workspaceId)}
+              path={engagementStagesPage.path}
+              className={buttonVariants({ variant: 'outline', className: 'min-h-11' })}
+            >
+              {copy.manageStages}
+            </SettingsLink>
+          ) : null}
           <Link
             className={buttonVariants({ variant: 'outline', className: 'min-h-11' })}
             to="/workspaces/$workspaceId/engagements"

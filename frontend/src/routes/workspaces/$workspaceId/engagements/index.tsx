@@ -34,6 +34,9 @@ import { RoutePending, TableRouteError, InvalidIdScreen } from '../../../../lib/
 import { sortingFromSearch, pageCount as pageCountFor, pageRecoveryHref, usePageRecovery } from '../../../../lib/table-helpers'
 import {headingPageClass, MUTED_TEXT, stickyTableHeadClass, pageStackClass, toolbarRowClass} from '../../../../lib/table-classes'
 import { PageHeader } from '../../../../components/PageHeader'
+import { FeatureSettingsLink } from '../../../../settings/FeatureSettingsLink'
+import { settingsPageById } from '../../../../settings-manifest.gen'
+import { SettingsLink } from '../../../../settings/SettingsLink'
 import { AskAIButton } from '../../../../components/AskAIButton'
 import { RecordActionsMenu, RecordSelectionBar } from '../../../../components/RecordTableActions'
 import { listReferenceQuery } from '../../../../lib/assistant-references'
@@ -555,6 +558,7 @@ function WorkspaceEngagementsContent() {
   const context = data.context
   const csrfToken = data.csrf
   const workspaceId = context.workspaceId
+  const engagementStagesPage = settingsPageById.engagementStages
   const base = `/workspaces/${workspaceId}`
   const pagePath = `${base}/engagements`
   const page = context.page
@@ -611,11 +615,14 @@ function WorkspaceEngagementsContent() {
             ) : null}
           </div>
         ) : undefined}
-        actions={context.canReadStages ? (
-          <Link className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} to="/workspaces/$workspaceId/settings/engagement-stages" params={{ workspaceId: String(workspaceId) }}>
-            {labels.manageStages}
-          </Link>
-        ) : undefined}
+        actions={<>
+          <FeatureSettingsLink workspaceId={String(workspaceId)} scope="clients" />
+          {context.canReadStages && engagementStagesPage ? (
+            <SettingsLink workspaceId={String(workspaceId)} path={engagementStagesPage.path} className={buttonVariants({ variant: 'outline', className: 'min-h-11' })}>
+              {labels.manageStages}
+            </SettingsLink>
+          ) : null}
+        </>}
       />
 
       {isEmptyList ? (
@@ -636,13 +643,15 @@ function WorkspaceEngagementsContent() {
             <section aria-labelledby="add-open-stage-title" className="rounded-md border border-border bg-card p-6 text-card-foreground">
               <h2 id="add-open-stage-title" className="text-lg font-semibold">{labels.addOpenStage}</h2>
               <p className="mt-1 text-sm text-muted-foreground">{labels.addOpenStageBody}</p>
-              <Link
-                className={buttonVariants({ variant: 'outline', className: 'mt-4 min-h-11' })}
-                to="/workspaces/$workspaceId/settings/engagement-stages"
-                params={{ workspaceId: String(workspaceId) }}
-              >
-                {labels.manageStages}
-              </Link>
+              {engagementStagesPage ? (
+                <SettingsLink
+                  workspaceId={String(workspaceId)}
+                  path={engagementStagesPage.path}
+                  className={buttonVariants({ variant: 'outline', className: 'mt-4 min-h-11' })}
+                >
+                  {labels.manageStages}
+                </SettingsLink>
+              ) : null}
             </section>
           ) : (
             <EmptyState as="section" className="flex min-h-64 flex-col items-center justify-center gap-4 px-4 text-center" title={labels.emptyTitle} description={labels.emptyDescription}>
@@ -666,15 +675,15 @@ function WorkspaceEngagementsContent() {
           {needsOpenStage ? (
             <StageEditorNotice
               variant="warning"
-              action={(
-                <Link
+              action={engagementStagesPage ? (
+                <SettingsLink
+                  workspaceId={String(workspaceId)}
+                  path={engagementStagesPage.path}
                   className={buttonVariants({ variant: 'outline', className: 'min-h-11' })}
-                  to="/workspaces/$workspaceId/settings/engagement-stages"
-                  params={{ workspaceId: String(workspaceId) }}
                 >
                   {labels.manageStages}
-                </Link>
-              )}
+                </SettingsLink>
+              ) : null}
             >
               <p className="font-medium">{labels.addOpenStage}</p>
               <p className="text-sm text-muted-foreground">{labels.addOpenStageBody}</p>

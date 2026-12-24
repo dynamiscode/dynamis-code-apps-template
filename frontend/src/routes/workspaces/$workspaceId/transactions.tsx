@@ -29,6 +29,7 @@ import { sortingFromSearch, pageCount as pageCountFor, pageRecoveryHref, usePage
 import { goToLogin } from '../../../lib/auth-redirects'
 import {headingPageClass, headingSectionClass, MUTED_TEXT, stickyTableHeadClass, formHintClass, formLabelClass, pageStackClass, toolbarRowClass, tableDensityClass, useTableDensity} from '../../../lib/table-classes'
 import { PageHeader } from '../../../components/PageHeader'
+import { FeatureSettingsLink } from '../../../settings/FeatureSettingsLink'
 import { AskAIButton } from '../../../components/AskAIButton'
 import { RecordActionsMenu, RecordSelectionBar } from '../../../components/RecordTableActions'
 import { Checkbox } from '../../../components/ui/checkbox'
@@ -1215,6 +1216,7 @@ function WorkspaceTransactionsPage() {
       </div>
       <PageHeader
         title={labels.title}
+        actions={<FeatureSettingsLink workspaceId={String(routeWorkspaceId)} scope="transactions" />}
         stats={!createOnly && summaryRows.length > 0 ? (
           <>
             <h2 id="txn-summary-title" className="sr-only">{labels.summaryTotals}</h2>

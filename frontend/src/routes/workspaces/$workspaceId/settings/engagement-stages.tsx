@@ -1,3 +1,4 @@
+import { defineSettingsPage } from '../../../../settings/types'
 import { Alert } from '../../../../components/ui/alert'
 import { AlertDialog } from '../../../../components/ui/alert-dialog'
 import { Dialog } from '../../../../components/ui/dialog'
@@ -96,6 +97,7 @@ const LABELS = withCommonLabels({
 
 
 
+export const settings = defineSettingsPage({ id: 'engagementStages', scope: 'clients', path: '/workspaces/$workspaceId/settings/engagement-stages', label: { en: 'Engagement stages', es: 'Etapas de compromiso' }, order: 30, icon: 'engagementStages', gate: { feature: 'clients', anyPermissions: ['engagement_stages:read'] } })
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/engagement-stages')({
   head: () => ({ meta: [{ title: 'Engagement stages' }] }),
   // Reference data: within the gc window revisits reuse this loader's data

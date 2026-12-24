@@ -1,3 +1,4 @@
+import { defineSettingsPage } from '../../../../settings/types'
 import { cardClass } from '../../../../components/ui/card'
 import { alertVariants } from '../../../../components/ui/alert'
 import { Select as ShadcnSelect } from '../../../../components/ui/select'
@@ -73,6 +74,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
 
 const rootApi = getRouteApi('__root__')
 
+export const settings = defineSettingsPage({ id: 'general', scope: 'workspace', path: '/workspaces/$workspaceId/settings/general', label: { en: 'General', es: 'General' }, order: 10, icon: 'general', gate: { anyPermissions: ['workspace:read', 'workspace:update'] } })
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/general')({
   loader: ({ params }) => {
     const workspaceId = Number(params.workspaceId)

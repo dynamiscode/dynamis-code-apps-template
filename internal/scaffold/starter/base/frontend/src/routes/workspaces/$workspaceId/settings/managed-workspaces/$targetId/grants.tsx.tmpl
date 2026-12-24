@@ -1,3 +1,4 @@
+import { defineSettingsPage } from '../../../../../../settings/types'
 import { Checkbox } from '../../../../../../components/ui/checkbox'
 import { alertVariants } from '../../../../../../components/ui/alert'
 import { buttonVariants } from '../../../../../../components/ui/button'
@@ -84,6 +85,7 @@ const LABELS: Record<Locale, Labels> = {
 
 const rootApi = getRouteApi('__root__')
 
+export const settings = defineSettingsPage({ id: 'managedGrants', scope: 'managed', path: '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/grants', label: { en: 'Management grants', es: 'Derechos de gestión' }, order: 1104, hidden: true, gate: { anyPermissions: ['invitations:read'], roles: ['owner', 'admin'] } })
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/managed-workspaces/$targetId/grants')({
   loader: ({ params }) => {
     const workspaceId = Number(params.workspaceId)

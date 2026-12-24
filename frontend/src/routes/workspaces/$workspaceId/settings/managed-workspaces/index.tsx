@@ -1,3 +1,4 @@
+import { defineSettingsPage } from '../../../../../settings/types'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { RoutePending, TableRouteError } from '../../../../../lib/route-boundaries'
 import { parseRouteId } from '../../../../../lib/route-id'
@@ -54,6 +55,7 @@ const LABELS = withCommonLabels({
 
 
 
+export const settings = defineSettingsPage({ id: 'managedWorkspaces', scope: 'managed', path: '/workspaces/$workspaceId/settings/managed-workspaces', label: { en: 'Managed workspaces', es: 'Espacios administrados' }, order: 1101, icon: 'managedWorkspaces', gate: { anyPermissions: ['invitations:read'], roles: ['owner', 'admin'] } })
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/managed-workspaces/')({
   pendingComponent: RoutePending,
   errorComponent: TableRouteError,

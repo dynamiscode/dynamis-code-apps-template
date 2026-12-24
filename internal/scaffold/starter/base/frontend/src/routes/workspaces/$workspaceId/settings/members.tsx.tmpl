@@ -1,3 +1,4 @@
+import { defineSettingsPage } from '../../../../settings/types'
 import { cardClass } from '../../../../components/ui/card'
 import { Table } from '../../../../components/ui/table'
 import { Checkbox } from '../../../../components/ui/checkbox'
@@ -141,6 +142,7 @@ type MembersSearch = {
 
 const rootApi = getRouteApi('__root__')
 
+export const settings = defineSettingsPage({ id: 'members', scope: 'people', path: '/workspaces/$workspaceId/settings/members', label: { en: 'Members', es: 'Miembros' }, order: 701, icon: 'members', gate: { anyPermissions: ['members:read', 'members:delete'] } })
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/members')({
   // Keep server-only dependencies out of the client bundle.
   validateSearch: (search: Record<string, unknown>): MembersSearch => {

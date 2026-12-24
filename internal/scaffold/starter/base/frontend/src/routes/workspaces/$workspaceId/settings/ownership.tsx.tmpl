@@ -1,3 +1,4 @@
+import { defineSettingsPage } from '../../../../settings/types'
 import { cardClass } from '../../../../components/ui/card'
 import { Checkbox } from '../../../../components/ui/checkbox'
 import { alertVariants } from '../../../../components/ui/alert'
@@ -83,6 +84,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
 
 const rootApi = getRouteApi('__root__')
 
+export const settings = defineSettingsPage({ id: 'ownership', scope: 'danger', path: '/workspaces/$workspaceId/settings/ownership', label: { en: 'Ownership transfer', es: 'Transferencia de propiedad' }, order: 1201, icon: 'ownership', gate: { anyPermissions: ['ownership:transfer'] } })
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/ownership')({
   // A static import of the native handler exposes server-only dependencies to the client bundle.
   head: () => ({ meta: [{ title: 'Ownership and membership' }] }),

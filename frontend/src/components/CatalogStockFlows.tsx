@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'rea
 import { buttonVariants } from './ui/button'
 import { FIELD_CLASS } from '../lib/app-form'
 import { goToLogin } from '../lib/auth-redirects'
+import { settingsPageHref } from '../settings/hrefs'
 import { loadPurchaseContext, reviewPurchase, confirmPurchase, type PurchaseContext, type PurchaseDraft, type PurchaseReview } from '../server/purchase'
 import { loadConsumptionContext, reviewConsumption, confirmConsumption, type ConsumptionContext, type ConsumptionDraft, type ConsumptionReview } from '../server/consumption'
 import { loadCostLotContext, reviewCostLot, confirmCostLot, type CostLotContext, type CostLotDraft, type CostLotReview } from '../server/cost-lot'
@@ -128,8 +129,9 @@ function PurchaseFlow({ workspaceId, entryId, csrf, locale, financePath, basePat
   const workspacePath = basePath.split('?')[0].replace(/\/catalog$/, '')
   const prerequisite = (kind: 'supplier' | 'category', canCreate: boolean) => {
     const supplier = kind === 'supplier'
-    return <p>{supplier ? t('No active suppliers are available.', 'No hay proveedores activos disponibles.') : t('No active expense categories are available.', 'No hay categorías de gasto activas disponibles.')} {canCreate
-      ? <><a className="text-primary underline underline-offset-4" href={`${workspacePath}${supplier ? '/finance/suppliers/new' : '/settings/transactions/categories'}`} target="_blank" rel="noopener">{supplier ? t('Create a supplier', 'Crear proveedor') : t('Create an expense category', 'Crear categoría de gasto')}</a>. {t('Opens in a new tab. Return here and refresh the options to keep your draft.', 'Se abre en una pestaña nueva. Vuelve aquí y actualiza las opciones para conservar tu borrador.')}</>
+    const createHref = supplier ? `${workspacePath}/finance/suppliers/new` : settingsPageHref(String(workspaceId), 'expenseCategories')
+    return <p>{supplier ? t('No active suppliers are available.', 'No hay proveedores activos disponibles.') : t('No active expense categories are available.', 'No hay categorías de gasto activas disponibles.')} {canCreate && createHref
+      ? <><a className="text-primary underline underline-offset-4" href={createHref} target="_blank" rel="noopener">{supplier ? t('Create a supplier', 'Crear proveedor') : t('Create an expense category', 'Crear categoría de gasto')}</a>. {t('Opens in a new tab. Return here and refresh the options to keep your draft.', 'Se abre en una pestaña nueva. Vuelve aquí y actualiza las opciones para conservar tu borrador.')}</>
       : t('Ask someone with permission to create one, then refresh the options.', 'Pide a una persona con permiso que cree uno y después actualiza las opciones.')}</p>
   }
   return <PanelShell title={t('Record purchase', 'Registrar compra')} onClose={onClose} closeLabel={t('Close', 'Cerrar')}>
