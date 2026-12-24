@@ -158,7 +158,8 @@ func (s *Service) apply(
 	return tx.Commit()
 }
 
-// requireVisibleColumnInTx refuses a state that hides every selectable data column.
+// requireVisibleColumnInTx refuses a state that hides every visible data column
+// when the list has no fixed identifier column to keep the table visible.
 func (s *Service) requireVisibleColumnInTx(
 	ctx context.Context,
 	tx *sql.Tx,
@@ -169,9 +170,10 @@ func (s *Service) requireVisibleColumnInTx(
 ) error {
 	selectable := 0
 	for key := range defaults {
-		if !listcolumns.IsFixed(listKey, key) {
-			selectable++
+		if listcolumns.IsFixed(listKey, key) {
+			return nil
 		}
+		selectable++
 	}
 	if selectable == 0 {
 		return nil

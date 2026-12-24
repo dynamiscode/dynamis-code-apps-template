@@ -135,7 +135,7 @@ export function ColumnSelector({
   const selectable = normalizeColumnPrefs(options.filter((option) => !fixed.has(option.key)), { visible, order })
   if (selectable.length === 0) return null
   const isVisible = (key: string) => visible[key] ?? true
-  const visibleSelectable = selectable.filter((option) => isVisible(option.key))
+  const visibleCount = options.filter((option) => fixed.has(option.key) || isVisible(option.key)).length
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     if (event.key !== 'Escape' || !open) return
@@ -145,7 +145,7 @@ export function ColumnSelector({
   }
 
   function setVisible(key: string, checked: boolean) {
-    if (!checked && isVisible(key) && visibleSelectable.length <= 1) return
+    if (!checked && isVisible(key) && visibleCount <= 1) return
     onChange({ visible: { ...visible, [key]: checked }, order: [...order] })
   }
 
@@ -191,7 +191,7 @@ export function ColumnSelector({
                     <Checkbox
                       id={checkboxId}
                       checked={checked}
-                      disabled={busy || (checked && visibleSelectable.length <= 1)}
+                      disabled={busy || (checked && visibleCount <= 1)}
                       onChange={(event) => setVisible(option.key, event.target.checked)}
                     />
                     {option.label}

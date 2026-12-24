@@ -592,7 +592,7 @@ test('SSR generated client identity stays fixed while optional columns persist',
     try {
       await signIn(page, origin)
       await page.goto(`${origin}/workspaces/${workspace}/clients`, { timeout: 60000 })
-      const trigger = 'button[aria-controls="clients-columns"]'
+      const trigger = 'button[aria-label="Columns"]'
       await wait(page, `!!document.querySelector(${JSON.stringify(trigger)}) && !document.querySelector(${JSON.stringify(trigger)}).disabled`, 'columns did not hydrate', 15000)
       await page.locator(trigger).click()
       const rows = '#clients-columns li'
@@ -653,7 +653,7 @@ for (const app of ['root', 'generated-full']) {
         }
         const trigger = '.saved-views-enhanced > button'
         const panel = '#list-view-panel'
-        const columns = 'button[aria-controls="clients-columns"]'
+        const columns = 'button[aria-label="Columns"]'
         const rows = '#clients-columns li'
         await page.locator(trigger).waitFor({ state: 'visible', timeout: 15000 })
         await wait(page, `document.querySelector(${JSON.stringify(trigger)}).getAttribute('aria-label') === 'Saved filters'`, 'saved views trigger not ready')

@@ -173,10 +173,17 @@ func TestPreferencesEnforceFixedColumnsAndVisibleSelectableColumn(t *testing.T) 
 	if err := service.Set(ctx, actor, boot.WorkspaceID, ListClients, "email", true, clientsDefaults); err != nil {
 		t.Fatal(err)
 	}
-	// A list with one default selectable column cannot hide it.
+	// A fixed identifier keeps the table visible when the last selectable column is hidden.
 	filesDefaults := defaultsFor(t, ListFiles)
-	if err := service.Set(ctx, actor, boot.WorkspaceID, ListFiles, "detected_mime", false, filesDefaults); !errors.Is(err, ErrInvalidInput) {
-		t.Fatalf("hiding last selectable column = %v, want invalid input", err)
+	if err := service.Set(ctx, actor, boot.WorkspaceID, ListFiles, "detected_mime", false, filesDefaults); err != nil {
+		t.Fatalf("hiding last selectable column with fixed identifier = %v", err)
+	}
+	hiddenFiles, err := service.Get(ctx, actor, boot.WorkspaceID, ListFiles, filesDefaults)
+	if err != nil || hiddenFiles["detected_mime"] || !hiddenFiles["original_name"] {
+		t.Fatalf("fixed identifier and hidden selectable = %v, %v", hiddenFiles, err)
+	}
+	if err := service.Set(ctx, actor, boot.WorkspaceID, ListFiles, "detected_mime", true, filesDefaults); err != nil {
+		t.Fatalf("restore last selectable column = %v", err)
 	}
 	// Stale overrides stored by an older version are ignored on read and reset removes them.
 	if _, err := db.ExecContext(ctx, `
