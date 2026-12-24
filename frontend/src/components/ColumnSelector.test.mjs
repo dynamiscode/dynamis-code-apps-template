@@ -17,6 +17,19 @@ test('fixed columns stay first and visible; stale saved keys are ignored', () =>
   assert.deepEqual(visibleColumnPrefs(options, prefs, ['displayName']).map((option) => option.key), ['displayName', 'phone', 'notes'])
 })
 
+test('fixed columns keep their declared position in dynamic tables', () => {
+  const reportOptions = [
+    { key: 'effectiveOn', label: 'effectiveOn' },
+    { key: 'dueOn', label: 'dueOn' },
+    { key: 'sourceId', label: 'sourceId' },
+    { key: 'createdAt', label: 'createdAt' },
+  ]
+  assert.deepEqual(
+    visibleColumnPrefs(reportOptions, { visible: { sourceId: false }, order: [] }, ['sourceId']).map((option) => option.key),
+    ['effectiveOn', 'dueOn', 'sourceId', 'createdAt'],
+  )
+})
+
 test('column selector renders a standalone Columns button with an accessible collapsed state', () => {
   const html = renderToStaticMarkup(createElement(ColumnSelector, {
     options,

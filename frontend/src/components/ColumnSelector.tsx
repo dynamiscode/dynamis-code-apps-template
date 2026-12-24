@@ -83,16 +83,18 @@ export function normalizeColumnPrefs(options: readonly ColumnOption[], prefs: Co
   return [...ordered, ...options.filter((option) => byKey.has(option.key))]
 }
 
-/** Visible columns in declared/saved order, with fixed columns always present in declared order first. */
+/** Visible columns in declared/saved order; fixed columns stay present at their declared positions. */
 export function visibleColumnPrefs(options: readonly ColumnOption[], prefs: ColumnPrefs | null, fixedKeys: readonly string[] = []): ColumnOption[] {
   const fixed = new Set(fixedKeys)
-  const pinned = options.filter((option) => fixed.has(option.key))
   const selectable = options.filter((option) => !fixed.has(option.key))
-  const ordered = normalizeColumnPrefs(selectable, prefs)
-  return [
-    ...pinned,
-    ...ordered.filter((option) => prefs?.visible?.[option.key] ?? true),
-  ]
+  const ordered = normalizeColumnPrefs(selectable, prefs).filter((option) => prefs?.visible?.[option.key] ?? true)
+  let next = 0
+  const result: ColumnOption[] = []
+  for (const option of options) {
+    if (fixed.has(option.key)) result.push(option)
+    else if (next < ordered.length) result.push(ordered[next++]!)
+  }
+  return result
 }
 
 type Labels = (typeof LABELS)[Locale]
