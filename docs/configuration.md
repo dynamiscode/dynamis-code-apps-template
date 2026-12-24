@@ -287,14 +287,17 @@ cookies, and webhook browser credentials, and derives the public source from
 the peer connection. Go must listen on loopback or private networking and
 `/_internal/ui/v1` must remain unreachable from the public entry.
 
-Public limits require a dedicated server secret and use a keyed hash of the
-verified source, route, and target scope. Per-source, per-target, and global
-ceilings return a generic throttling response. Limiter storage failure rejects
-the public operation. No raw source address, token, or query string is logged.
+Public limits use a dedicated server secret and a keyed hash of the verified
+source, route, and target scope. Single-instance memory deployments generate a
+per-process secret when `PUBLIC_LIMIT_HMAC_SECRET` is unset; database-backed
+shared limits require an explicit shared secret. Per-source, per-target, and
+global ceilings return a generic throttling response. Limiter storage failure
+rejects the public operation. No raw source address, token, or query string is
+logged.
 
 | Variable | Type | Default | Required | Secret |
 |---|---|---|---|---|
-| `PUBLIC_LIMIT_HMAC_SECRET` | non-empty string | none | Every frontend deployment | Yes |
+| `PUBLIC_LIMIT_HMAC_SECRET` | non-empty string | generated per process for memory; none for database | Database-backed shared limits | Yes |
 | `PUBLIC_LIMIT_STORAGE` | `memory` or `database` | `memory` | No | No |
 | `PUBLIC_LIMIT_PER_SOURCE_PER_MINUTE` | positive integer | `60` | No | No |
 | `PUBLIC_LIMIT_PER_TARGET_PER_MINUTE` | positive integer | `20` | No | No |
@@ -346,11 +349,13 @@ for the complete runbook and status meanings.
 ## Use-case exposure
 
 Registered API-service use cases declare their supported and default surfaces
-(`api`, `private_ui`, `mcp`, `assistant`), required permissions, principal
-kinds, risk classification, batch semantics, and request/response schemas.
-Deployment config may narrow those defaults or enable a declared non-default
-surface, but it never grants permissions or replaces handlers. Unknown use-case
-IDs, unknown surfaces, or an allow entry for an unsupported surface stop startup.
+(`api`, `private_ui`, `mcp`, `assistant`), stable ID and explicit `Version`
+(`vN`), required permissions, principal kinds, risk classification, batch
+semantics, and request/response schemas. Deployment config may narrow those
+defaults or enable a declared non-default surface, but it never grants
+permissions or replaces handlers. Config keys use the stable ID and apply to
+every registered version. Unknown use-case IDs, unknown surfaces, or an allow
+entry for an unsupported surface stop startup.
 
 Set at most one of `USECASE_EXPOSURE_FILE` (path to a JSON file) or
 `USECASE_EXPOSURE_JSON` (inline JSON). Changes require restart. Roles, token
@@ -361,11 +366,11 @@ Example (inline JSON; unknown fields are rejected):
 
 ```json
 {
-  "disabledUseCases": ["clients_delete_v1"],
+  "disabledUseCases": ["clients_delete"],
   "disabledSurfaces": ["assistant"],
   "useCases": {
-    "engagements_move_v1": { "deny": ["mcp"] },
-    "files_list_v1": { "allow": ["mcp"] }
+    "engagements_move": { "deny": ["mcp"] },
+    "files_list": { "allow": ["mcp"] }
   }
 }
 ```

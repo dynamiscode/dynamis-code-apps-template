@@ -93,7 +93,7 @@ func (s *Service) AssistantUseCases() ([]*usecases.Descriptor, error) {
 		}
 	}
 	create, err := usecases.Define(meta(
-		"clients_create_v1", "Create client",
+		"clients_create", "Create client",
 		"Create one authorized workspace client with an optional email, phone, and notes.",
 		"client.create", "Delete the created client to reverse the change.",
 		clientCreate,
@@ -154,7 +154,7 @@ func (s *Service) AssistantUseCases() ([]*usecases.Descriptor, error) {
 		return nil, err
 	}
 	valueSet, err := usecases.Define(meta(
-		"clients_value_set_v1", "Set client custom value",
+		"clients_value_set", "Set client custom value",
 		"Set one custom-field value on an authorized client when its current version matches.",
 		"client.value.set", "Set the field to its previous value or clear it with the clear action.",
 		clientUpdate,
@@ -200,7 +200,7 @@ func (s *Service) AssistantUseCases() ([]*usecases.Descriptor, error) {
 		return nil, err
 	}
 	valueClear, err := usecases.Define(meta(
-		"clients_value_clear_v1", "Clear client custom value",
+		"clients_value_clear", "Clear client custom value",
 		"Clear one custom-field value on an authorized client when its current version matches.",
 		"client.value.clear", "Reapply the previous field value with the set action.",
 		clientUpdate,
@@ -246,7 +246,7 @@ func (s *Service) AssistantUseCases() ([]*usecases.Descriptor, error) {
 		return nil, err
 	}
 	timelineAdd, err := usecases.Define(meta(
-		"clients_timeline_add_v1", "Add client timeline entry",
+		"clients_timeline_add", "Add client timeline entry",
 		"Append one timeline note to an authorized client.",
 		"client.timeline.add", "The timeline is append-only; add a correcting timeline entry if needed.",
 		clientUpdate,
@@ -315,7 +315,7 @@ func (s *Service) AssistantUseCases() ([]*usecases.Descriptor, error) {
 		return nil, err
 	}
 	fieldDefine, err := usecases.Define(meta(
-		"client_fields_define_v1", "Define client custom field",
+		"client_fields_define", "Define client custom field",
 		"Add one text, number, date, yes/no, or single-choice custom field to the workspace.",
 		"client_field.create", "Delete the field if it has no stored values, or archive it to retire it safely.",
 		"client_fields:create",
@@ -369,7 +369,7 @@ func (s *Service) AssistantUseCases() ([]*usecases.Descriptor, error) {
 		return nil, err
 	}
 	optionAdd, err := usecases.Define(meta(
-		"client_field_options_add_v1", "Add custom-field choice option",
+		"client_field_options_add", "Add custom-field choice option",
 		"Add one choice option to an authorized single-choice client custom field.",
 		"client_field_option.create", "Delete the option when no client uses it, or leave it for existing clients.",
 		"client_fields:create",
@@ -433,11 +433,11 @@ func (s *Service) AssistantUseCases() ([]*usecases.Descriptor, error) {
 	if err != nil {
 		return nil, err
 	}
-	fieldArchive, err := s.clientFieldStatusUseCase(meta, "client_fields_archive_v1", "Archive client custom field", "Archive one custom field so it stays hidden from forms while preserving stored client values.", "client_field.archive", "Restore the field with the restore action.", true)
+	fieldArchive, err := s.clientFieldStatusUseCase(meta, "client_fields_archive", "Archive client custom field", "Archive one custom field so it stays hidden from forms while preserving stored client values.", "client_field.archive", "Restore the field with the restore action.", true)
 	if err != nil {
 		return nil, err
 	}
-	fieldRestore, err := s.clientFieldStatusUseCase(meta, "client_fields_restore_v1", "Restore client custom field", "Restore one archived client custom field to active forms.", "client_field.restore", "Archive the field again to reverse the change.", false)
+	fieldRestore, err := s.clientFieldStatusUseCase(meta, "client_fields_restore", "Restore client custom field", "Restore one archived client custom field to active forms.", "client_field.restore", "Archive the field again to reverse the change.", false)
 	if err != nil {
 		return nil, err
 	}

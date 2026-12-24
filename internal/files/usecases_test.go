@@ -32,45 +32,45 @@ func TestFileUseCasesRegisterInventoryActions(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, id := range []string{
-		"files_list_v1", "files_get_v1", "files_create_v1", "files_upload_initiate_v1",
-		"files_upload_complete_v1", "files_upload_status_get_v1", "files_upload_cancel_v1",
-		"files_upload_acknowledge_v1", "files_copy_v1", "files_versions_list_v1",
-		"files_version_upload_v1", "files_export_get_v1",
+		"files_list", "files_get", "files_create", "files_upload_initiate",
+		"files_upload_complete", "files_upload_status_get", "files_upload_cancel",
+		"files_upload_acknowledge", "files_copy", "files_versions_list",
+		"files_version_upload", "files_export_get",
 	} {
 		if byID[id] == nil {
 			t.Fatalf("missing descriptor %q", id)
 		}
 	}
-	if !byID["files_get_v1"].Supports(usecases.SurfaceMCP) || !byID["files_get_v1"].Supports(usecases.SurfaceAssistant) {
-		t.Fatalf("files_get_v1 surfaces = %v", byID["files_get_v1"].SupportedSurfaces)
+	if !byID["files_get"].Supports(usecases.SurfaceMCP) || !byID["files_get"].Supports(usecases.SurfaceAssistant) {
+		t.Fatalf("files_get surfaces = %v", byID["files_get"].SupportedSurfaces)
 	}
-	if !byID["files_versions_list_v1"].Supports(usecases.SurfaceMCP) || !byID["files_versions_list_v1"].Supports(usecases.SurfaceAssistant) {
-		t.Fatalf("files_versions_list_v1 surfaces = %v", byID["files_versions_list_v1"].SupportedSurfaces)
+	if !byID["files_versions_list"].Supports(usecases.SurfaceMCP) || !byID["files_versions_list"].Supports(usecases.SurfaceAssistant) {
+		t.Fatalf("files_versions_list surfaces = %v", byID["files_versions_list"].SupportedSurfaces)
 	}
-	if !byID["files_list_v1"].Supports(usecases.SurfaceAssistant) || !byID["files_list_v1"].Supports(usecases.SurfaceAPI) {
-		t.Fatalf("files_list_v1 surfaces = %v", byID["files_list_v1"].SupportedSurfaces)
+	if !byID["files_list"].Supports(usecases.SurfaceAssistant) || !byID["files_list"].Supports(usecases.SurfaceAPI) {
+		t.Fatalf("files_list surfaces = %v", byID["files_list"].SupportedSurfaces)
 	}
 	for _, id := range []string{
-		"files_create_v1", "files_upload_initiate_v1", "files_upload_complete_v1",
-		"files_upload_cancel_v1", "files_copy_v1", "files_version_upload_v1",
+		"files_create", "files_upload_initiate", "files_upload_complete",
+		"files_upload_cancel", "files_copy", "files_version_upload",
 	} {
 		descriptor := byID[id]
 		if !descriptor.Supports(usecases.SurfaceAssistant) || descriptor.Propose() == nil {
 			t.Fatalf("%s must be an approval-gated assistant tool: surfaces=%v propose=%v", id, descriptor.SupportedSurfaces, descriptor.Propose() != nil)
 		}
 	}
-	for _, id := range []string{"files_upload_acknowledge_v1", "files_export_get_v1"} {
+	for _, id := range []string{"files_upload_acknowledge", "files_export_get"} {
 		if byID[id].Supports(usecases.SurfaceAssistant) {
 			t.Fatalf("%s must stay user-only", id)
 		}
 	}
-	status := byID["files_upload_status_get_v1"]
+	status := byID["files_upload_status_get"]
 	if status.Risk != usecases.RiskRead || len(status.Permissions) != 1 || status.Permissions[0] != "files:create" {
-		t.Fatalf("files_upload_status_get_v1 metadata = %+v", status.Meta)
+		t.Fatalf("files_upload_status_get metadata = %+v", status.Meta)
 	}
-	exportGet := byID["files_export_get_v1"]
+	exportGet := byID["files_export_get"]
 	if len(exportGet.Permissions) != 1 || exportGet.Permissions[0] != "exports:create" {
-		t.Fatalf("files_export_get_v1 permissions = %v", exportGet.Permissions)
+		t.Fatalf("files_export_get permissions = %v", exportGet.Permissions)
 	}
 }
 
@@ -121,11 +121,11 @@ func TestFileUseCasesReadWriteAndBoundary(t *testing.T) {
 		})
 	}
 
-	created, err := execute("files_create_v1", usecases.SurfaceAPI, usecases.PrincipalAPIToken, map[string]any{
+	created, err := execute("files_create", usecases.SurfaceAPI, usecases.PrincipalAPIToken, map[string]any{
 		"originalName": "notes.txt", "size": 5, "contentType": "text/plain", "operationId": "create-op",
 	})
 	if err != nil {
-		t.Fatalf("files_create_v1: %v", err)
+		t.Fatalf("files_create: %v", err)
 	}
 	createdView := responseData[fileReadView](t, created)
 	if createdView.Status != string(Pending) || created.Reference == nil || created.Reference.ID != createdView.ID {
@@ -142,26 +142,26 @@ func TestFileUseCasesReadWriteAndBoundary(t *testing.T) {
 	if written.Status != Pending {
 		t.Fatalf("status after content write = %s, want pending", written.Status)
 	}
-	completed, err := execute("files_upload_complete_v1", usecases.SurfaceAPI, usecases.PrincipalAPIToken, map[string]string{"fileId": createdID.String()})
+	completed, err := execute("files_upload_complete", usecases.SurfaceAPI, usecases.PrincipalAPIToken, map[string]string{"fileId": createdID.String()})
 	if err != nil {
-		t.Fatalf("files_upload_complete_v1: %v", err)
+		t.Fatalf("files_upload_complete: %v", err)
 	}
 	if completedView := responseData[fileReadView](t, completed); completedView.Status != string(Ready) {
 		t.Fatalf("completed = %+v", completedView)
 	}
-	getResponse, err := execute("files_get_v1", usecases.SurfaceMCP, usecases.PrincipalAPIToken, map[string]string{"fileId": createdID.String()})
+	getResponse, err := execute("files_get", usecases.SurfaceMCP, usecases.PrincipalAPIToken, map[string]string{"fileId": createdID.String()})
 	if err != nil {
-		t.Fatalf("files_get_v1: %v", err)
+		t.Fatalf("files_get: %v", err)
 	}
 	if got := responseData[fileReadView](t, getResponse); got.Name != "notes.txt" || got.VersionCount != 1 || got.SHA256 == "" {
 		t.Fatalf("get = %+v", got)
 	}
 
-	copiedResponse, err := execute("files_copy_v1", usecases.SurfaceAPI, usecases.PrincipalAPIToken, map[string]string{
+	copiedResponse, err := execute("files_copy", usecases.SurfaceAPI, usecases.PrincipalAPIToken, map[string]string{
 		"fileId": createdID.String(), "operationId": "copy-op",
 	})
 	if err != nil {
-		t.Fatalf("files_copy_v1: %v", err)
+		t.Fatalf("files_copy: %v", err)
 	}
 	copiedView := responseData[fileReadView](t, copiedResponse)
 	if copiedView.ID == createdID.String() || copiedView.Status != string(Ready) || copiedResponse.Reference == nil || copiedResponse.Reference.ID != copiedView.ID {
@@ -181,14 +181,14 @@ func TestFileUseCasesReadWriteAndBoundary(t *testing.T) {
 		t.Fatalf("copied content = %q, err = %v", copiedContent, readErr)
 	}
 
-	pendingResponse, err := execute("files_upload_initiate_v1", usecases.SurfaceAPI, usecases.PrincipalAPIToken, map[string]any{
+	pendingResponse, err := execute("files_upload_initiate", usecases.SurfaceAPI, usecases.PrincipalAPIToken, map[string]any{
 		"originalName": "cancel.txt", "size": 4, "contentType": "text/plain", "operationId": "cancel-op",
 	})
 	if err != nil {
-		t.Fatalf("files_upload_initiate_v1: %v", err)
+		t.Fatalf("files_upload_initiate: %v", err)
 	}
 	cancelID := responseData[fileReadView](t, pendingResponse).ID
-	statusResponse, err := execute("files_upload_status_get_v1", usecases.SurfaceAPI, usecases.PrincipalAPIToken, map[string]string{"fileId": cancelID})
+	statusResponse, err := execute("files_upload_status_get", usecases.SurfaceAPI, usecases.PrincipalAPIToken, map[string]string{"fileId": cancelID})
 	if err != nil || responseData[UploadStatus](t, statusResponse).State != "pending" {
 		t.Fatalf("pending upload status = %+v, err = %v", statusResponse, err)
 	}
@@ -211,20 +211,20 @@ func TestFileUseCasesReadWriteAndBoundary(t *testing.T) {
 		}
 		return proposal
 	}
-	copyProposal := propose("files_copy_v1", map[string]string{
+	copyProposal := propose("files_copy", map[string]string{
 		"fileId": createdID.String(), "operationId": "copy-propose-op",
 	})
 	if !strings.Contains(copyProposal.TargetSummary, "notes.txt") || !strings.Contains(string(copyProposal.Arguments), "copy-propose-op") {
 		t.Fatalf("copy proposal = %+v", copyProposal)
 	}
-	pendingProposal := propose("files_upload_cancel_v1", map[string]string{"fileId": cancelID})
-	if _, err := execute("files_upload_cancel_v1", usecases.SurfaceAPI, usecases.PrincipalAPIToken, map[string]string{"fileId": cancelID}); err != nil {
-		t.Fatalf("files_upload_cancel_v1: %v", err)
+	pendingProposal := propose("files_upload_cancel", map[string]string{"fileId": cancelID})
+	if _, err := execute("files_upload_cancel", usecases.SurfaceAPI, usecases.PrincipalAPIToken, map[string]string{"fileId": cancelID}); err != nil {
+		t.Fatalf("files_upload_cancel: %v", err)
 	}
-	if canceledProposal := propose("files_upload_cancel_v1", map[string]string{"fileId": cancelID}); canceledProposal.PreconditionHash == pendingProposal.PreconditionHash {
+	if canceledProposal := propose("files_upload_cancel", map[string]string{"fileId": cancelID}); canceledProposal.PreconditionHash == pendingProposal.PreconditionHash {
 		t.Fatalf("cancel precondition did not change after upload state changed: %+v", pendingProposal)
 	}
-	statusResponse, err = execute("files_upload_status_get_v1", usecases.SurfaceAPI, usecases.PrincipalAPIToken, map[string]string{"fileId": cancelID})
+	statusResponse, err = execute("files_upload_status_get", usecases.SurfaceAPI, usecases.PrincipalAPIToken, map[string]string{"fileId": cancelID})
 	if err != nil || responseData[UploadStatus](t, statusResponse).State != "canceled" {
 		t.Fatalf("canceled upload status = %+v, err = %v", statusResponse, err)
 	}
@@ -233,19 +233,19 @@ func TestFileUseCasesReadWriteAndBoundary(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := execute("files_upload_acknowledge_v1", usecases.SurfacePrivateUI, usecases.PrincipalUser, map[string]string{"fileId": browserFile.ID.String()}); err != nil {
-		t.Fatalf("files_upload_acknowledge_v1: %v", err)
+	if _, err := execute("files_upload_acknowledge", usecases.SurfacePrivateUI, usecases.PrincipalUser, map[string]string{"fileId": browserFile.ID.String()}); err != nil {
+		t.Fatalf("files_upload_acknowledge: %v", err)
 	}
 	if unacknowledgedID, _, err := service.BrowserUnacknowledged(ctx, actor, owner.WorkspaceID); err != nil || unacknowledgedID != 0 {
 		t.Fatalf("unacknowledged browser operation = %d, err = %v", unacknowledgedID, err)
 	}
 
-	versionResponse, err := execute("files_version_upload_v1", usecases.SurfaceAPI, usecases.PrincipalAPIToken, map[string]any{
+	versionResponse, err := execute("files_version_upload", usecases.SurfaceAPI, usecases.PrincipalAPIToken, map[string]any{
 		"fileId": createdID.String(), "originalName": "notes.txt", "size": 5,
 		"contentType": "text/plain", "operationId": "version-op",
 	})
 	if err != nil {
-		t.Fatalf("files_version_upload_v1: %v", err)
+		t.Fatalf("files_version_upload: %v", err)
 	}
 	versionID, err := ParseFileID(responseData[fileReadView](t, versionResponse).ID)
 	if err != nil {
@@ -254,29 +254,29 @@ func TestFileUseCasesReadWriteAndBoundary(t *testing.T) {
 	if _, err := service.PutContent(ctx, actor, owner.WorkspaceID, versionID, strings.NewReader("hello"), identity.AuditContext{RequestID: "version-content"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := execute("files_upload_complete_v1", usecases.SurfaceAPI, usecases.PrincipalAPIToken, map[string]string{"fileId": versionID.String()}); err != nil {
+	if _, err := execute("files_upload_complete", usecases.SurfaceAPI, usecases.PrincipalAPIToken, map[string]string{"fileId": versionID.String()}); err != nil {
 		t.Fatalf("complete version: %v", err)
 	}
-	versionsResponse, err := execute("files_versions_list_v1", usecases.SurfaceAssistant, usecases.PrincipalAssistantDelegation, map[string]string{"fileId": createdID.String()})
+	versionsResponse, err := execute("files_versions_list", usecases.SurfaceAssistant, usecases.PrincipalAssistantDelegation, map[string]string{"fileId": createdID.String()})
 	if err != nil {
-		t.Fatalf("files_versions_list_v1: %v", err)
+		t.Fatalf("files_versions_list: %v", err)
 	}
 	versions := responseData[[]fileVersionView](t, versionsResponse)
 	if len(versions) != 2 || versions[0].VersionNumber != 2 || versions[1].VersionNumber != 1 {
 		t.Fatalf("versions = %+v", versions)
 	}
 
-	listResponse, err := execute("files_list_v1", usecases.SurfaceAssistant, usecases.PrincipalAssistantDelegation, map[string]string{"query": "q=browser"})
+	listResponse, err := execute("files_list", usecases.SurfaceAssistant, usecases.PrincipalAssistantDelegation, map[string]string{"query": "q=browser"})
 	if err != nil {
-		t.Fatalf("files_list_v1: %v", err)
+		t.Fatalf("files_list: %v", err)
 	}
 	if listed := responseData[fileListView](t, listResponse); listed.Total != 1 || len(listed.Files) != 1 || listed.Files[0].Name != "browser.txt" {
 		t.Fatalf("list = %+v", listed)
 	}
 
-	exportResponse, err := execute("files_export_get_v1", usecases.SurfacePrivateUI, usecases.PrincipalUser, map[string]int{"page": 1})
+	exportResponse, err := execute("files_export_get", usecases.SurfacePrivateUI, usecases.PrincipalUser, map[string]int{"page": 1})
 	if err != nil {
-		t.Fatalf("files_export_get_v1: %v", err)
+		t.Fatalf("files_export_get: %v", err)
 	}
 	if exported := responseData[fileExportView](t, exportResponse); exported.Total < 4 || exported.Page != 1 || len(exported.Files) < 4 {
 		t.Fatalf("export page = %+v", exported)
@@ -307,10 +307,10 @@ func TestFileUseCasesReadWriteAndBoundary(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := kernel.Execute(ctx, usecases.Request{
-		UseCase: "files_get_v1", Surface: usecases.SurfaceMCP, PrincipalKind: usecases.PrincipalAPIToken,
+		UseCase: "files_get", Surface: usecases.SurfaceMCP, PrincipalKind: usecases.PrincipalAPIToken,
 		Actor: actor, WorkspaceID: owner.WorkspaceID + 1000, Input: raw,
 	}); !errors.Is(err, usecases.ErrForbidden) {
-		t.Fatalf("cross-workspace files_get_v1 error = %v, want forbidden", err)
+		t.Fatalf("cross-workspace files_get error = %v, want forbidden", err)
 	}
 }
 

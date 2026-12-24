@@ -54,7 +54,7 @@ func TestHTTPAdapterStreamsBodiesAndPreservesProblems(t *testing.T) {
 	registry := usecases.NewRegistry()
 	meta := func(id string) usecases.Meta {
 		return usecases.Meta{
-			ID: id, Title: "Stream test", Description: "Exercise streaming transport.",
+			ID: id, Version: "v1", Title: "Stream test", Description: "Exercise streaming transport.",
 			Permissions: []identity.Permission{"files:read"}, PrincipalKinds: usecases.UserPrincipalKinds(),
 			Risk: usecases.RiskRead, Classification: usecases.OrdinaryAction(),
 			SupportedSurfaces: []usecases.Surface{usecases.SurfaceAPI},
@@ -70,7 +70,7 @@ func TestHTTPAdapterStreamsBodiesAndPreservesProblems(t *testing.T) {
 		return raw, err
 	}
 	streaming, err := usecases.Define(
-		meta("stream_request_v1"),
+		meta("stream_request"),
 		func(_ context.Context, _ usecases.Execution, input struct {
 			Size int64 `json:"size"`
 		}) (usecases.Reply[map[string]int64], error) {
@@ -85,7 +85,7 @@ func TestHTTPAdapterStreamsBodiesAndPreservesProblems(t *testing.T) {
 		t.Fatal(err)
 	}
 	capped, err := usecases.Define(
-		meta("stream_request_capped_v1"),
+		meta("stream_request_capped"),
 		func(_ context.Context, _ usecases.Execution, input struct {
 			Size int64 `json:"size"`
 		}) (usecases.Reply[map[string]int64], error) {
@@ -101,7 +101,7 @@ func TestHTTPAdapterStreamsBodiesAndPreservesProblems(t *testing.T) {
 	}
 	closed := false
 	streamingOut, err := usecases.Define(
-		meta("stream_response_v1"),
+		meta("stream_response"),
 		func(_ context.Context, _ usecases.Execution, _ struct{}) (usecases.Reply[*streamTestBody], error) {
 			return usecases.Reply[*streamTestBody]{Data: &streamTestBody{body: "streamed bytes", closed: &closed}}, nil
 		},
@@ -113,7 +113,7 @@ func TestHTTPAdapterStreamsBodiesAndPreservesProblems(t *testing.T) {
 		t.Fatal(err)
 	}
 	problem, err := usecases.Define(
-		meta("stream_problem_v1"),
+		meta("stream_problem"),
 		func(_ context.Context, _ usecases.Execution, _ struct{}) (usecases.Reply[struct{}], error) {
 			return usecases.Reply[struct{}]{}, streamTestProblem{}
 		},

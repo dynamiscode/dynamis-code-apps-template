@@ -275,7 +275,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 	}
 	list, err := usecases.Define(
 		webhookMeta(
-			"webhooks_list_v1", "List workspace webhooks",
+			"webhooks_list", "List workspace webhooks",
 			"List workspace webhook registrations with their delivery-authority status. Secrets are never returned.",
 			"", "", usecases.RiskRead, usecases.OrdinaryAction(), identity.WebhooksRead, usecases.SurfaceAssistant,
 		),
@@ -346,7 +346,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 	}
 	create, err := usecases.Define(
 		webhookMeta(
-			"webhook_create_v1", "Create workspace webhook",
+			"webhook_create", "Create workspace webhook",
 			"Register an event webhook for the workspace with a designated delivery token. The signing secret is returned once.",
 			"webhook.create", "Delete the webhook or rotate its signing secret if the returned secret was exposed.",
 			usecases.RiskWrite, usecases.HighRiskAction(usecases.ActionCategoryCredentials), identity.Permission("webhooks:create"),
@@ -411,7 +411,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 	}
 	remove, err := usecases.Define(
 		webhookMeta(
-			"webhook_delete_v1", "Delete workspace webhook",
+			"webhook_delete", "Delete workspace webhook",
 			"Delete one workspace webhook registration and its delivery history.",
 			"webhook.delete", "Recreate the webhook with the same endpoint and events; the deleted secret cannot be recovered.",
 			usecases.RiskWrite, usecases.OrdinaryAction(), identity.Permission("webhooks:delete"), usecases.SurfaceAssistant,
@@ -479,7 +479,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 	}
 	rotate, err := usecases.Define(
 		webhookMeta(
-			"webhook_secret_rotate_v1", "Rotate webhook signing secret",
+			"webhook_secret_rotate", "Rotate webhook signing secret",
 			"Replace one workspace webhook's signing secret and return the new secret once.",
 			"webhook.secret.rotate", "Rotate the secret again and update the receiver if the returned secret was exposed.",
 			usecases.RiskWrite, usecases.HighRiskAction(usecases.ActionCategoryCredentials), identity.Permission("webhooks:rotate"),
@@ -536,7 +536,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 	}
 	deliveries, err := usecases.Define(
 		webhookMeta(
-			"webhook_deliveries_list_v1", "List webhook deliveries",
+			"webhook_deliveries_list", "List webhook deliveries",
 			"List bounded delivery attempts for one workspace webhook. Payloads and secrets are never returned; unknown failure details are concealed.",
 			"", "", usecases.RiskRead, usecases.OrdinaryAction(), identity.WebhooksRead, usecases.SurfaceAssistant,
 		),

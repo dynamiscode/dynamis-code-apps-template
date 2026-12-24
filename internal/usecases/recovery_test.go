@@ -44,7 +44,7 @@ func TestKernelOwnerRecoveryFallbackOnlyWhenNormalAccessFails(t *testing.T) {
 	calls := 0
 	sawPlan := false
 	descriptor, err := usecases.Define[struct{}, string](usecases.Meta{
-		ID: "clients_delete_v1", Title: "Delete client", Description: "Permanently delete a client.",
+		ID: "clients_delete", Version: "v1", Title: "Delete client", Description: "Permanently delete a client.",
 		Permissions: []identity.Permission{"clients:delete"}, PrincipalKinds: usecases.UserPrincipalKinds(),
 		Risk: usecases.RiskWrite, Classification: usecases.OrdinaryAction(),
 		Scope: usecases.ScopeWorkspace,

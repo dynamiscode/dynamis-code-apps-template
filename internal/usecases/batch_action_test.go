@@ -50,7 +50,7 @@ func batchTestMeta(id string) usecases.Meta {
 }
 
 func TestBatchActionInheritsParentMetadataAndValidatesRegistry(t *testing.T) {
-	parent := batchTestParent(t, "records_archive_v1")
+	parent := batchTestParent(t, "records_archive")
 	registry := usecases.NewRegistry()
 	if err := registry.Register(parent); err != nil {
 		t.Fatal(err)
@@ -59,7 +59,7 @@ func TestBatchActionInheritsParentMetadataAndValidatesRegistry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if batch.ID != "records_bulk_archive_v1" || batch.Batch == nil {
+	if batch.ID != "records_bulk_archive" || batch.Batch == nil {
 		t.Fatalf("batch descriptor = %+v", batch.Meta)
 	}
 	if batch.Batch.Action != parent.ID || batch.Batch.MaxItems != 100 || batch.Batch.Mode != usecases.BatchModePartial || !batch.Batch.Deduplicate {
@@ -77,7 +77,7 @@ func TestBatchActionInheritsParentMetadataAndValidatesRegistry(t *testing.T) {
 	if err := registry.Validate(); err != nil {
 		t.Fatal(err)
 	}
-	missingParent, err := usecases.DefineBatchAction(parent, usecases.BatchActionSpec{ParentID: "other_v1"})
+	missingParent, err := usecases.DefineBatchAction(parent, usecases.BatchActionSpec{ParentID: "other"})
 	if err == nil || missingParent != nil {
 		t.Fatalf("expected parent mismatch error, got %v %v", missingParent, err)
 	}
@@ -88,7 +88,7 @@ func TestBatchActionInheritsParentMetadataAndValidatesRegistry(t *testing.T) {
 }
 
 func TestBatchActionExecutionDeduplicatesPartialFailuresAndPermissionDenial(t *testing.T) {
-	parent := batchTestParent(t, "records_archive_v1")
+	parent := batchTestParent(t, "records_archive")
 	registry := usecases.NewRegistry()
 	if err := registry.Register(parent); err != nil {
 		t.Fatal(err)
@@ -173,7 +173,7 @@ func TestBatchActionExecutionDeduplicatesPartialFailuresAndPermissionDenial(t *t
 }
 
 func TestBatchActionWrapsRawParentSchemaAndHonorsAtomicMode(t *testing.T) {
-	parent, err := usecases.DefineRaw(batchTestMeta("raw_records_update_v1"),
+	parent, err := usecases.DefineRaw(batchTestMeta("raw_records_update"),
 		json.RawMessage(`{"type":"object","$defs":{"Name":{"type":"string"}},"properties":{"name":{"$ref":"#/$defs/Name"}},"required":["name"],"additionalProperties":false}`),
 		json.RawMessage(`{"type":"object"}`),
 		func(_ context.Context, _ usecases.Execution, raw json.RawMessage) (usecases.Response, error) {
@@ -234,7 +234,7 @@ type versionedBatchItem struct {
 
 func versionedBatchParent(t *testing.T, store map[string]int64) *usecases.Descriptor {
 	t.Helper()
-	meta := batchTestMeta("records_update_v1")
+	meta := batchTestMeta("records_update")
 	meta.SupportedSurfaces = []usecases.Surface{usecases.SurfaceAPI, usecases.SurfaceAssistant}
 	meta.DefaultSurfaces = []usecases.Surface{usecases.SurfaceAPI, usecases.SurfaceAssistant}
 	parent, err := usecases.Define(meta, func(_ context.Context, _ usecases.Execution, input versionedBatchItem) (usecases.Reply[string], error) {
@@ -376,7 +376,7 @@ func TestBatchActionProposalAggregateStaleRejectionAndExecution(t *testing.T) {
 }
 
 func TestBatchActionWithoutParentProposalStaysOffAssistant(t *testing.T) {
-	parent := batchTestParent(t, "records_archive_v1")
+	parent := batchTestParent(t, "records_archive")
 	batch, err := usecases.DefineBatchAction(parent, usecases.BatchActionSpec{})
 	if err != nil {
 		t.Fatal(err)

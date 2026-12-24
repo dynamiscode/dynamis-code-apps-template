@@ -120,7 +120,7 @@ func InvitationTokenUseCases(s *ident.Service) ([]*usecases.Descriptor, error) {
 	}
 
 	descriptor, err := usecases.Define(
-		invitationTokenMeta("invitation_proof_check_v1", "Check invitation email proof",
+		invitationTokenMeta("invitation_proof_check", "Check invitation email proof",
 			"Report whether an invitation email-proof token is usable without consuming it.",
 			invitationProofTokenKind, usecases.RiskRead, usecases.OrdinaryAction(), "invitation.proof.check", ""),
 		func(ctx context.Context, ex usecases.Execution, input struct {
@@ -152,7 +152,7 @@ func InvitationTokenUseCases(s *ident.Service) ([]*usecases.Descriptor, error) {
 	}
 
 	descriptor, err = usecases.Define(
-		invitationTokenMeta("invitation_proof_complete_v1", "Complete invitation email proof",
+		invitationTokenMeta("invitation_proof_complete", "Complete invitation email proof",
 			"Create the invited local account, accept the invitation, and open a new session. Session secrets are returned once.",
 			invitationProofTokenKind, usecases.RiskWrite, usecases.OrdinaryAction(), "invitation.proof.complete", "Revoke the created session and remove the invited membership."),
 		func(ctx context.Context, ex usecases.Execution, input invitationProofCompleteUseCaseInput) (usecases.Reply[invitationProofCompleteUseCaseResult], error) {
@@ -190,7 +190,7 @@ func InvitationTokenUseCases(s *ident.Service) ([]*usecases.Descriptor, error) {
 	}
 
 	descriptor, err = usecases.Define(
-		invitationTokenMeta("invitation_landing_check_v1", "Check invitation link",
+		invitationTokenMeta("invitation_landing_check", "Check invitation link",
 			"Peek at an invitation link without consuming it and report the offer shown on the landing page.",
 			invitationLinkTokenKind, usecases.RiskRead, usecases.OrdinaryAction(), "invitation.landing.check", ""),
 		func(ctx context.Context, ex usecases.Execution, input invitationLandingCheckUseCaseInput) (usecases.Reply[invitationLandingCheckUseCaseResult], error) {
@@ -231,7 +231,7 @@ func InvitationTokenUseCases(s *ident.Service) ([]*usecases.Descriptor, error) {
 	// Registration from an invitation link remains on the legacy handler until
 	// the use case owns email delivery configuration.
 	descriptor, err = usecases.Define(
-		invitationTokenMeta("invitation_landing_register_v1", "Register from invitation link",
+		invitationTokenMeta("invitation_landing_register", "Register from invitation link",
 			"Start email verification for an invited account and return the verification link secret once.",
 			invitationLinkTokenKind, usecases.RiskWrite, usecases.HighRiskAction(usecases.ActionCategoryExternalDelivery), "invitation.landing.register", "The verification link expires without accepting the invitation."),
 		func(ctx context.Context, ex usecases.Execution, input struct {
@@ -258,7 +258,7 @@ func InvitationTokenUseCases(s *ident.Service) ([]*usecases.Descriptor, error) {
 	}
 
 	descriptor, err = usecases.Define(
-		invitationTokenMeta("invitation_continue_begin_v1", "Begin invitation continuation",
+		invitationTokenMeta("invitation_continue_begin", "Begin invitation continuation",
 			"Issue an opaque return handoff for a live invitation link.",
 			invitationLinkTokenKind, usecases.RiskWrite, usecases.OrdinaryAction(), "invitation.continue.begin", "The handoff expires on its own."),
 		func(ctx context.Context, ex usecases.Execution, input invitationContinuationBeginUseCaseInput) (usecases.Reply[invitationContinuationBeginUseCaseResult], error) {
@@ -289,7 +289,7 @@ func InvitationTokenUseCases(s *ident.Service) ([]*usecases.Descriptor, error) {
 	}
 
 	descriptor, err = usecases.Define(
-		invitationTokenMeta("invitation_continue_check_v1", "Check invitation continuation",
+		invitationTokenMeta("invitation_continue_check", "Check invitation continuation",
 			"Read the invitation offer for a valid return handoff and signed-in invitee without consuming it.",
 			invitationHandoffTokenKind, usecases.RiskRead, usecases.OrdinaryAction(), "invitation.continue.check", ""),
 		func(ctx context.Context, ex usecases.Execution, input invitationContinuationCheckUseCaseInput) (usecases.Reply[invitationContinuationCheckUseCaseResult], error) {
@@ -319,7 +319,7 @@ func InvitationTokenUseCases(s *ident.Service) ([]*usecases.Descriptor, error) {
 	}
 
 	descriptor, err = usecases.Define(
-		invitationTokenMeta("invitation_continue_accept_v1", "Accept invitation continuation",
+		invitationTokenMeta("invitation_continue_accept", "Accept invitation continuation",
 			"Join the signed-in invitee to the inviting workspace using a return handoff and CSRF token.",
 			invitationHandoffTokenKind, usecases.RiskWrite, usecases.HighRiskAction(usecases.ActionCategoryAccessPolicy), "invitation.continue.accept", "Remove the joined membership."),
 		func(ctx context.Context, ex usecases.Execution, input invitationContinuationAcceptUseCaseInput) (usecases.Reply[invitationContinuationAcceptUseCaseResult], error) {

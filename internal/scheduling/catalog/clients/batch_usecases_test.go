@@ -26,8 +26,8 @@ func TestSchedulingBookingBatchUseCasesRegister(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, id := range []string{
-		"scheduling_booking_bulk_create_v1", "scheduling_booking_bulk_move_v1",
-		"scheduling_booking_status_bulk_set_v1", "scheduling_booking_engagement_bulk_set_v1",
+		"scheduling_booking_bulk_create", "scheduling_booking_bulk_move",
+		"scheduling_booking_status_bulk_set", "scheduling_booking_engagement_bulk_set",
 	} {
 		if _, ok := registry.Get(id); !ok {
 			t.Fatalf("missing batch %q", id)

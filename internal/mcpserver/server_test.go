@@ -130,7 +130,7 @@ func TestMCPHTTPBoundariesAndLegacyInitialize(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err = session.CallTool(context.Background(), &mcp.CallToolParams{
-		Name: "clients_create_v1", Arguments: map[string]any{
+		Name: "clients_create", Arguments: map[string]any{
 			"workspaceId": state.workspaceID, "displayName": "blocked",
 		},
 	})
@@ -447,7 +447,7 @@ func TestMCPReceivingMiddlewareRecoversPanicsWithoutLeakingValues(t *testing.T) 
 	server.AddReceivingMiddleware(h.observe)
 	type none struct{}
 	addTool(server, h, &mcp.Tool{
-		Name: "panic_v1", Description: "Panics for middleware tests.",
+		Name: "panic", Description: "Panics for middleware tests.",
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
 	}, nil, func(context.Context, *mcp.CallToolRequest, none) (none, toolRun) {
 		panic("super-secret-panic-value")
@@ -463,14 +463,14 @@ func TestMCPReceivingMiddlewareRecoversPanicsWithoutLeakingValues(t *testing.T) 
 	}
 	t.Cleanup(func() { session.Close() })
 
-	result := callTool(t, session, "panic_v1", map[string]any{})
+	result := callTool(t, session, "panic", map[string]any{})
 	if !result.IsError || contentText(result) != "internal failure" {
 		t.Fatalf("panic result = %+v", result)
 	}
 	if strings.Contains(logs.String(), "super-secret-panic-value") {
 		t.Fatalf("panic value leaked into logs: %s", logs.String())
 	}
-	row := findAudit(t, auditRows(t, state.db, "mcp.tool.called"), "panic_v1")
+	row := findAudit(t, auditRows(t, state.db, "mcp.tool.called"), "panic")
 	if row.outcome != "failure" || !strings.Contains(row.metadata, `"error_category":"internal"`) {
 		t.Fatalf("panic audit = %+v", row)
 	}

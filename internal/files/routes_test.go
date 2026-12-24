@@ -32,30 +32,30 @@ func TestFileRouteBindingsMatchLegacyJSONRoutes(t *testing.T) {
 		path    string
 	}
 	want := map[routeKey]int{
-		{"files_list_v1", usecases.SurfaceAPI, http.MethodGet, "/api/v1/workspaces/{workspaceId}/files"}:                                                                      http.StatusOK,
-		{"files_list_v1", usecases.SurfacePrivateUI, http.MethodGet, "/_internal/ui/v1/workspaces/{workspaceId}/files"}:                                                       http.StatusOK,
-		{"files_get_v1", usecases.SurfaceAPI, http.MethodGet, "/api/v1/workspaces/{workspaceId}/files/{fileId}"}:                                                              http.StatusOK,
-		{"files_get_v1", usecases.SurfacePrivateUI, http.MethodGet, "/_internal/ui/v1/workspaces/{workspaceId}/files/{fileId}"}:                                               http.StatusOK,
-		{"files_create_v1", usecases.SurfaceAPI, http.MethodPost, "/api/v1/workspaces/{workspaceId}/files"}:                                                                   http.StatusCreated,
-		{"files_create_v1", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/files"}:                                                    http.StatusOK,
-		{"files_upload_content_v1", usecases.SurfaceAPI, http.MethodPut, "/api/v1/workspaces/{workspaceId}/files/{fileId}/content"}:                                           http.StatusOK,
-		{"files_content_download_v1", usecases.SurfaceAPI, http.MethodGet, "/api/v1/workspaces/{workspaceId}/files/{fileId}/content"}:                                         http.StatusOK,
-		{"files_content_download_v1", usecases.SurfacePrivateUI, http.MethodGet, "/_internal/ui/v1/workspaces/{workspaceId}/files/{fileId}/content"}:                          http.StatusOK,
-		{"files_version_download_v1", usecases.SurfacePrivateUI, http.MethodGet, "/_internal/ui/v1/workspaces/{workspaceId}/files/{fileId}/versions/{versionFileId}/content"}: http.StatusOK,
-		{"files_upload_initiate_v1", usecases.SurfaceAPI, http.MethodPost, "/api/v1/workspaces/{workspaceId}/files/uploads"}:                                                  http.StatusCreated,
-		{"files_upload_complete_v1", usecases.SurfaceAPI, http.MethodPost, "/api/v1/workspaces/{workspaceId}/files/{fileId}/complete"}:                                        http.StatusOK,
-		{"files_upload_status_get_v1", usecases.SurfaceAPI, http.MethodGet, "/api/v1/workspaces/{workspaceId}/files/{fileId}/upload"}:                                         http.StatusOK,
-		{"files_upload_cancel_v1", usecases.SurfaceAPI, http.MethodDelete, "/api/v1/workspaces/{workspaceId}/files/{fileId}/upload"}:                                          http.StatusAccepted,
-		{"files_upload_cancel_v1", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/files/{fileId}/operation/cancel"}:                   http.StatusOK,
-		{"files_upload_acknowledge_v1", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/files/{fileId}/operation/acknowledge"}:         http.StatusOK,
-		{"files_copy_v1", usecases.SurfaceAPI, http.MethodPost, "/api/v1/workspaces/{workspaceId}/files/{fileId}/copy"}:                                                       http.StatusCreated,
-		{"files_copy_v1", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/files/{fileId}/copy"}:                                        http.StatusOK,
-		{"files_versions_list_v1", usecases.SurfaceAPI, http.MethodGet, "/api/v1/workspaces/{workspaceId}/files/{fileId}/versions"}:                                           http.StatusOK,
-		{"files_versions_list_v1", usecases.SurfacePrivateUI, http.MethodGet, "/_internal/ui/v1/workspaces/{workspaceId}/files/{fileId}/versions"}:                            http.StatusOK,
-		{"files_version_upload_v1", usecases.SurfaceAPI, http.MethodPost, "/api/v1/workspaces/{workspaceId}/files/{fileId}/versions"}:                                         http.StatusCreated,
-		{"files_version_upload_v1", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/files/{fileId}/versions"}:                          http.StatusOK,
-		{"files_export_get_v1", usecases.SurfacePrivateUI, http.MethodGet, "/_internal/ui/v1/workspaces/{workspaceId}/settings/files/export"}:                                 http.StatusOK,
-		{"files_export_download_v1", usecases.SurfacePrivateUI, http.MethodGet, "/_internal/ui/v1/workspaces/{workspaceId}/settings/files/export/{fileId}/download"}:          http.StatusOK,
+		{"files_list", usecases.SurfaceAPI, http.MethodGet, "/api/v1/workspaces/{workspaceId}/files"}:                                                                      http.StatusOK,
+		{"files_list", usecases.SurfacePrivateUI, http.MethodGet, "/_internal/ui/v1/workspaces/{workspaceId}/files"}:                                                       http.StatusOK,
+		{"files_get", usecases.SurfaceAPI, http.MethodGet, "/api/v1/workspaces/{workspaceId}/files/{fileId}"}:                                                              http.StatusOK,
+		{"files_get", usecases.SurfacePrivateUI, http.MethodGet, "/_internal/ui/v1/workspaces/{workspaceId}/files/{fileId}"}:                                               http.StatusOK,
+		{"files_create", usecases.SurfaceAPI, http.MethodPost, "/api/v1/workspaces/{workspaceId}/files"}:                                                                   http.StatusCreated,
+		{"files_create", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/files"}:                                                    http.StatusOK,
+		{"files_upload_content", usecases.SurfaceAPI, http.MethodPut, "/api/v1/workspaces/{workspaceId}/files/{fileId}/content"}:                                           http.StatusOK,
+		{"files_content_download", usecases.SurfaceAPI, http.MethodGet, "/api/v1/workspaces/{workspaceId}/files/{fileId}/content"}:                                         http.StatusOK,
+		{"files_content_download", usecases.SurfacePrivateUI, http.MethodGet, "/_internal/ui/v1/workspaces/{workspaceId}/files/{fileId}/content"}:                          http.StatusOK,
+		{"files_version_download", usecases.SurfacePrivateUI, http.MethodGet, "/_internal/ui/v1/workspaces/{workspaceId}/files/{fileId}/versions/{versionFileId}/content"}: http.StatusOK,
+		{"files_upload_initiate", usecases.SurfaceAPI, http.MethodPost, "/api/v1/workspaces/{workspaceId}/files/uploads"}:                                                  http.StatusCreated,
+		{"files_upload_complete", usecases.SurfaceAPI, http.MethodPost, "/api/v1/workspaces/{workspaceId}/files/{fileId}/complete"}:                                        http.StatusOK,
+		{"files_upload_status_get", usecases.SurfaceAPI, http.MethodGet, "/api/v1/workspaces/{workspaceId}/files/{fileId}/upload"}:                                         http.StatusOK,
+		{"files_upload_cancel", usecases.SurfaceAPI, http.MethodDelete, "/api/v1/workspaces/{workspaceId}/files/{fileId}/upload"}:                                          http.StatusAccepted,
+		{"files_upload_cancel", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/files/{fileId}/operation/cancel"}:                   http.StatusOK,
+		{"files_upload_acknowledge", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/files/{fileId}/operation/acknowledge"}:         http.StatusOK,
+		{"files_copy", usecases.SurfaceAPI, http.MethodPost, "/api/v1/workspaces/{workspaceId}/files/{fileId}/copy"}:                                                       http.StatusCreated,
+		{"files_copy", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/files/{fileId}/copy"}:                                        http.StatusOK,
+		{"files_versions_list", usecases.SurfaceAPI, http.MethodGet, "/api/v1/workspaces/{workspaceId}/files/{fileId}/versions"}:                                           http.StatusOK,
+		{"files_versions_list", usecases.SurfacePrivateUI, http.MethodGet, "/_internal/ui/v1/workspaces/{workspaceId}/files/{fileId}/versions"}:                            http.StatusOK,
+		{"files_version_upload", usecases.SurfaceAPI, http.MethodPost, "/api/v1/workspaces/{workspaceId}/files/{fileId}/versions"}:                                         http.StatusCreated,
+		{"files_version_upload", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/files/{fileId}/versions"}:                          http.StatusOK,
+		{"files_export_get", usecases.SurfacePrivateUI, http.MethodGet, "/_internal/ui/v1/workspaces/{workspaceId}/settings/files/export"}:                                 http.StatusOK,
+		{"files_export_download", usecases.SurfacePrivateUI, http.MethodGet, "/_internal/ui/v1/workspaces/{workspaceId}/settings/files/export/{fileId}/download"}:          http.StatusOK,
 	}
 	got := make(map[routeKey]int)
 	for _, descriptor := range descriptors {
@@ -82,7 +82,7 @@ func TestFileRouteBindingsMatchLegacyJSONRoutes(t *testing.T) {
 	for key := range got {
 		t.Errorf("unexpected route %+v", key)
 	}
-	for _, binding := range byID["files_get_v1"].Routes() {
+	for _, binding := range byID["files_get"].Routes() {
 		if binding.Surface == usecases.SurfaceAPI && binding.ResponseHeaders["Cache-Control"] != "private, no-store" {
 			t.Fatalf("getFile Cache-Control = %q", binding.ResponseHeaders["Cache-Control"])
 		}
@@ -113,7 +113,7 @@ func TestFileAPIRouteDecoders(t *testing.T) {
 		return value, nil
 	}
 
-	listAPI := "files_list_v1|api|GET|/api/v1/workspaces/{workspaceId}/files"
+	listAPI := "files_list|api|GET|/api/v1/workspaces/{workspaceId}/files"
 	value, err := decode(listAPI, httptest.NewRequest(http.MethodGet, "/api/v1/workspaces/1/files?export=1&page=2&limit=10", nil))
 	if err != nil || value["export"] != true || value["page"] != float64(2) || value["limit"] != float64(10) {
 		t.Fatalf("api list decode = %+v, err = %v", value, err)
@@ -138,18 +138,18 @@ func TestFileAPIRouteDecoders(t *testing.T) {
 		request.Header.Set("Content-Type", "application/json")
 		return request
 	}
-	if value, err := decode("files_upload_initiate_v1|api|POST|/api/v1/workspaces/{workspaceId}/files/uploads", create(`{"originalName":"a.txt","size":1,"operationId":"op"}`)); err != nil || value["originalName"] != "a.txt" {
+	if value, err := decode("files_upload_initiate|api|POST|/api/v1/workspaces/{workspaceId}/files/uploads", create(`{"originalName":"a.txt","size":1,"operationId":"op"}`)); err != nil || value["originalName"] != "a.txt" {
 		t.Fatalf("initiate decode = %+v, err = %v", value, err)
 	}
-	if _, err := decode("files_upload_initiate_v1|api|POST|/api/v1/workspaces/{workspaceId}/files/uploads", create(`{"originalName":"a.txt","size":1,"extra":true}`)); err == nil {
+	if _, err := decode("files_upload_initiate|api|POST|/api/v1/workspaces/{workspaceId}/files/uploads", create(`{"originalName":"a.txt","size":1,"extra":true}`)); err == nil {
 		t.Fatal("initiate accepted unknown field")
 	}
-	if _, err := decode("files_upload_initiate_v1|api|POST|/api/v1/workspaces/{workspaceId}/files/uploads", httptest.NewRequest(http.MethodPost, "/api/v1/workspaces/1/files/uploads", strings.NewReader(`{"originalName":"a.txt","size":1}`))); err == nil {
+	if _, err := decode("files_upload_initiate|api|POST|/api/v1/workspaces/{workspaceId}/files/uploads", httptest.NewRequest(http.MethodPost, "/api/v1/workspaces/1/files/uploads", strings.NewReader(`{"originalName":"a.txt","size":1}`))); err == nil {
 		t.Fatal("initiate accepted missing content type")
 	}
 	queryRequest := create(`{"originalName":"a.txt","size":1}`)
 	queryRequest.URL.RawQuery = "x=1"
-	if _, err := decode("files_upload_initiate_v1|api|POST|/api/v1/workspaces/{workspaceId}/files/uploads", queryRequest); err == nil {
+	if _, err := decode("files_upload_initiate|api|POST|/api/v1/workspaces/{workspaceId}/files/uploads", queryRequest); err == nil {
 		t.Fatal("initiate accepted query")
 	}
 
@@ -158,11 +158,11 @@ func TestFileAPIRouteDecoders(t *testing.T) {
 		request.SetPathValue("fileId", fileID)
 		return request
 	}
-	value, err = decode("files_get_v1|api|GET|/api/v1/workspaces/{workspaceId}/files/{fileId}", pathRequest(http.MethodGet, "/api/v1/workspaces/1/files/abc", "abc"))
+	value, err = decode("files_get|api|GET|/api/v1/workspaces/{workspaceId}/files/{fileId}", pathRequest(http.MethodGet, "/api/v1/workspaces/1/files/abc", "abc"))
 	if err != nil || value["fileId"] != "abc" {
 		t.Fatalf("get decode = %+v, err = %v", value, err)
 	}
-	if _, err := decode("files_get_v1|api|GET|/api/v1/workspaces/{workspaceId}/files/{fileId}", func() *http.Request {
+	if _, err := decode("files_get|api|GET|/api/v1/workspaces/{workspaceId}/files/{fileId}", func() *http.Request {
 		request := pathRequest(http.MethodGet, "/api/v1/workspaces/1/files/abc?x=1", "abc")
 		return request
 	}()); err == nil {
@@ -172,13 +172,13 @@ func TestFileAPIRouteDecoders(t *testing.T) {
 	copyRequest := httptest.NewRequest(http.MethodPost, "/api/v1/workspaces/1/files/abc/copy", strings.NewReader(`{"operationId":"copy-op"}`))
 	copyRequest.Header.Set("Content-Type", "application/json")
 	copyRequest.SetPathValue("fileId", "abc")
-	value, err = decode("files_copy_v1|api|POST|/api/v1/workspaces/{workspaceId}/files/{fileId}/copy", copyRequest)
+	value, err = decode("files_copy|api|POST|/api/v1/workspaces/{workspaceId}/files/{fileId}/copy", copyRequest)
 	if err != nil || value["fileId"] != "abc" || value["operationId"] != "copy-op" {
 		t.Fatalf("copy decode = %+v, err = %v", value, err)
 	}
 	uiCopy := httptest.NewRequest(http.MethodPost, "/_internal/ui/v1/workspaces/1/files/abc/copy", strings.NewReader(`{"operationId":"copy-op","ignored":1}`))
 	uiCopy.SetPathValue("fileId", "abc")
-	value, err = decode("files_copy_v1|private_ui|POST|/_internal/ui/v1/workspaces/{workspaceId}/files/{fileId}/copy", uiCopy)
+	value, err = decode("files_copy|private_ui|POST|/_internal/ui/v1/workspaces/{workspaceId}/files/{fileId}/copy", uiCopy)
 	if err != nil || value["fileId"] != "abc" || value["operationId"] != "copy-op" {
 		t.Fatalf("ui copy decode = %+v, err = %v", value, err)
 	}
@@ -186,23 +186,23 @@ func TestFileAPIRouteDecoders(t *testing.T) {
 	versionRequest := httptest.NewRequest(http.MethodPost, "/api/v1/workspaces/1/files/abc/versions", strings.NewReader(`{"originalName":"a.txt","size":2,"operationId":"v-op"}`))
 	versionRequest.Header.Set("Content-Type", "application/json")
 	versionRequest.SetPathValue("fileId", "abc")
-	value, err = decode("files_version_upload_v1|api|POST|/api/v1/workspaces/{workspaceId}/files/{fileId}/versions", versionRequest)
+	value, err = decode("files_version_upload|api|POST|/api/v1/workspaces/{workspaceId}/files/{fileId}/versions", versionRequest)
 	if err != nil || value["fileId"] != "abc" || value["originalName"] != "a.txt" {
 		t.Fatalf("version upload decode = %+v, err = %v", value, err)
 	}
 
-	value, err = decode("files_list_v1|private_ui|GET|/_internal/ui/v1/workspaces/{workspaceId}/files", httptest.NewRequest(http.MethodGet, "/_internal/ui/v1/workspaces/1/files?q=notes&sort=-size", nil))
+	value, err = decode("files_list|private_ui|GET|/_internal/ui/v1/workspaces/{workspaceId}/files", httptest.NewRequest(http.MethodGet, "/_internal/ui/v1/workspaces/1/files?q=notes&sort=-size", nil))
 	if err != nil || value["query"] != "q=notes&sort=-size" {
 		t.Fatalf("ui list decode = %+v, err = %v", value, err)
 	}
-	value, err = decode("files_export_get_v1|private_ui|GET|/_internal/ui/v1/workspaces/{workspaceId}/settings/files/export", httptest.NewRequest(http.MethodGet, "/_internal/ui/v1/workspaces/1/settings/files/export?page=2", nil))
+	value, err = decode("files_export_get|private_ui|GET|/_internal/ui/v1/workspaces/{workspaceId}/settings/files/export", httptest.NewRequest(http.MethodGet, "/_internal/ui/v1/workspaces/1/settings/files/export?page=2", nil))
 	if err != nil || value["page"] != float64(2) {
 		t.Fatalf("ui export decode = %+v, err = %v", value, err)
 	}
-	if _, err := decode("files_export_get_v1|private_ui|GET|/_internal/ui/v1/workspaces/{workspaceId}/settings/files/export", httptest.NewRequest(http.MethodGet, "/_internal/ui/v1/workspaces/1/settings/files/export?page=0", nil)); err == nil {
+	if _, err := decode("files_export_get|private_ui|GET|/_internal/ui/v1/workspaces/{workspaceId}/settings/files/export", httptest.NewRequest(http.MethodGet, "/_internal/ui/v1/workspaces/1/settings/files/export?page=0", nil)); err == nil {
 		t.Fatal("ui export accepted page 0")
 	}
-	value, err = decode("files_upload_cancel_v1|private_ui|POST|/_internal/ui/v1/workspaces/{workspaceId}/files/{fileId}/operation/cancel", pathRequest(http.MethodPost, "/_internal/ui/v1/workspaces/1/files/abc/operation/cancel", "abc"))
+	value, err = decode("files_upload_cancel|private_ui|POST|/_internal/ui/v1/workspaces/{workspaceId}/files/{fileId}/operation/cancel", pathRequest(http.MethodPost, "/_internal/ui/v1/workspaces/1/files/abc/operation/cancel", "abc"))
 	if err != nil || value["fileId"] != "abc" {
 		t.Fatalf("ui cancel decode = %+v, err = %v", value, err)
 	}
@@ -268,7 +268,7 @@ func TestFileAPIRouteResponsesMatchLegacyShape(t *testing.T) {
 		return value
 	}
 
-	initiated := execute("files_upload_initiate_v1", usecases.SurfaceAPI, usecases.PrincipalAPIToken, map[string]any{
+	initiated := execute("files_upload_initiate", usecases.SurfaceAPI, usecases.PrincipalAPIToken, map[string]any{
 		"originalName": "route.txt", "size": 5, "contentType": "text/plain", "operationId": "route-initiate",
 	})
 	fileID, _ := initiated["id"].(string)
@@ -279,7 +279,7 @@ func TestFileAPIRouteResponsesMatchLegacyShape(t *testing.T) {
 	if initiated["statusUrl"] != prefix+"/upload" || initiated["uploadUrl"] != prefix+"/content" || initiated["completeUrl"] != prefix+"/complete" {
 		t.Fatalf("initiate urls = %+v", initiated)
 	}
-	status := execute("files_upload_status_get_v1", usecases.SurfaceAPI, usecases.PrincipalAPIToken, map[string]any{"fileId": fileID})
+	status := execute("files_upload_status_get", usecases.SurfaceAPI, usecases.PrincipalAPIToken, map[string]any{"fileId": fileID})
 	if status["state"] != "pending" || status["cleanupPending"] != false {
 		t.Fatalf("status api response = %+v", status)
 	}
@@ -290,31 +290,31 @@ func TestFileAPIRouteResponsesMatchLegacyShape(t *testing.T) {
 	if _, err := service.PutContent(ctx, actor, owner.WorkspaceID, fileIDValue, strings.NewReader("hello"), identity.AuditContext{RequestID: "route-content"}); err != nil {
 		t.Fatal(err)
 	}
-	completed := execute("files_upload_complete_v1", usecases.SurfaceAPI, usecases.PrincipalAPIToken, map[string]any{"fileId": fileID})
+	completed := execute("files_upload_complete", usecases.SurfaceAPI, usecases.PrincipalAPIToken, map[string]any{"fileId": fileID})
 	if completed["status"] != string(Ready) || completed["originalName"] != "route.txt" {
 		t.Fatalf("complete api response = %+v", completed)
 	}
 	if _, ok := completed["statusUrl"]; ok {
 		t.Fatalf("complete api response must not include upload urls: %+v", completed)
 	}
-	got := execute("files_get_v1", usecases.SurfaceAPI, usecases.PrincipalAPIToken, map[string]any{"fileId": fileID})
+	got := execute("files_get", usecases.SurfaceAPI, usecases.PrincipalAPIToken, map[string]any{"fileId": fileID})
 	if got["originalName"] != "route.txt" || got["downloadUrl"] != prefix+"/content" || got["workspaceId"] != owner.WorkspaceID.String() {
 		t.Fatalf("get api response = %+v", got)
 	}
-	filesList := execute("files_list_v1", usecases.SurfaceAPI, usecases.PrincipalAPIToken, map[string]any{"limit": 50})
+	filesList := execute("files_list", usecases.SurfaceAPI, usecases.PrincipalAPIToken, map[string]any{"limit": 50})
 	if filesList["files"] == nil || filesList["total"] != nil || filesList["page"] != nil {
 		t.Fatalf("list api response = %+v", filesList)
 	}
-	exported := execute("files_list_v1", usecases.SurfaceAPI, usecases.PrincipalAPIToken, map[string]any{"limit": 50, "export": true, "page": 1})
+	exported := execute("files_list", usecases.SurfaceAPI, usecases.PrincipalAPIToken, map[string]any{"limit": 50, "export": true, "page": 1})
 	if exported["files"] == nil || exported["page"] != float64(1) || exported["total"] == nil {
 		t.Fatalf("export list api response = %+v", exported)
 	}
 
-	copied := execute("files_copy_v1", usecases.SurfaceAPI, usecases.PrincipalAPIToken, map[string]any{"fileId": fileID, "operationId": "route-copy"})
+	copied := execute("files_copy", usecases.SurfaceAPI, usecases.PrincipalAPIToken, map[string]any{"fileId": fileID, "operationId": "route-copy"})
 	if copied["status"] != string(Ready) || copied["originalName"] != "route.txt" || copied["downloadUrl"] == nil {
 		t.Fatalf("copy api response = %+v", copied)
 	}
-	versions := execute("files_versions_list_v1", usecases.SurfaceAPI, usecases.PrincipalAPIToken, map[string]any{"fileId": fileID})
+	versions := execute("files_versions_list", usecases.SurfaceAPI, usecases.PrincipalAPIToken, map[string]any{"fileId": fileID})
 	versionItems, ok := versions["versions"].([]any)
 	if !ok || len(versionItems) != 1 {
 		t.Fatalf("versions api response = %+v", versions)
@@ -323,26 +323,26 @@ func TestFileAPIRouteResponsesMatchLegacyShape(t *testing.T) {
 	if !ok || versionItem["originalName"] != "route.txt" || versionItem["versionNumber"] != float64(1) {
 		t.Fatalf("versions api item = %+v", versionItem)
 	}
-	versionUpload := execute("files_version_upload_v1", usecases.SurfaceAPI, usecases.PrincipalAPIToken, map[string]any{
+	versionUpload := execute("files_version_upload", usecases.SurfaceAPI, usecases.PrincipalAPIToken, map[string]any{
 		"fileId": fileID, "originalName": "route.txt", "size": 5, "contentType": "text/plain", "operationId": "route-version",
 	})
 	if versionUpload["status"] != string(Pending) || versionUpload["statusUrl"] == nil || versionUpload["completeUrl"] == nil {
 		t.Fatalf("version upload api response = %+v", versionUpload)
 	}
 
-	uiDetail := execute("files_get_v1", usecases.SurfacePrivateUI, usecases.PrincipalUser, map[string]any{"fileId": fileID})
+	uiDetail := execute("files_get", usecases.SurfacePrivateUI, usecases.PrincipalUser, map[string]any{"fileId": fileID})
 	if uiDetail["workspaceId"] != float64(owner.WorkspaceID) || uiDetail["fileId"] != fileID || uiDetail["name"] != "route.txt" || uiDetail["mime"] != "text/plain" {
 		t.Fatalf("ui detail response = %+v", uiDetail)
 	}
-	uiCopy := execute("files_copy_v1", usecases.SurfacePrivateUI, usecases.PrincipalUser, map[string]any{"fileId": fileID, "operationId": "route-ui-copy"})
+	uiCopy := execute("files_copy", usecases.SurfacePrivateUI, usecases.PrincipalUser, map[string]any{"fileId": fileID, "operationId": "route-ui-copy"})
 	if uiCopy["status"] != "ready" || uiCopy["name"] != "route.txt" || uiCopy["id"] == nil {
 		t.Fatalf("ui copy response = %+v", uiCopy)
 	}
-	pending := execute("files_upload_initiate_v1", usecases.SurfaceAPI, usecases.PrincipalAPIToken, map[string]any{
+	pending := execute("files_upload_initiate", usecases.SurfaceAPI, usecases.PrincipalAPIToken, map[string]any{
 		"originalName": "cancel.txt", "size": 4, "contentType": "text/plain", "operationId": "route-cancel",
 	})
 	cancelRequest := map[string]any{"fileId": pending["id"]}
-	uiCancel := execute("files_upload_cancel_v1", usecases.SurfacePrivateUI, usecases.PrincipalUser, cancelRequest)
+	uiCancel := execute("files_upload_cancel", usecases.SurfacePrivateUI, usecases.PrincipalUser, cancelRequest)
 	if uiCancel["ok"] != true {
 		t.Fatalf("ui cancel response = %+v", uiCancel)
 	}
@@ -350,11 +350,11 @@ func TestFileAPIRouteResponsesMatchLegacyShape(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	uiAcknowledge := execute("files_upload_acknowledge_v1", usecases.SurfacePrivateUI, usecases.PrincipalUser, map[string]any{"fileId": browserFile.ID.String()})
+	uiAcknowledge := execute("files_upload_acknowledge", usecases.SurfacePrivateUI, usecases.PrincipalUser, map[string]any{"fileId": browserFile.ID.String()})
 	if uiAcknowledge["ok"] != true {
 		t.Fatalf("ui acknowledge response = %+v", uiAcknowledge)
 	}
-	uiExport := execute("files_export_get_v1", usecases.SurfacePrivateUI, usecases.PrincipalUser, map[string]any{"page": 1})
+	uiExport := execute("files_export_get", usecases.SurfacePrivateUI, usecases.PrincipalUser, map[string]any{"page": 1})
 	if uiExport["page"] != float64(1) || uiExport["files"] == nil {
 		t.Fatalf("ui export response = %+v", uiExport)
 	}
@@ -376,7 +376,7 @@ func TestFileTransferRouteDecoders(t *testing.T) {
 			decoders[descriptor.ID+"|"+string(binding.Surface)+"|"+binding.Method+"|"+binding.Path] = binding.DecodeRequest
 		}
 	}
-	download := "files_content_download_v1|api|GET|/api/v1/workspaces/{workspaceId}/files/{fileId}/content"
+	download := "files_content_download|api|GET|/api/v1/workspaces/{workspaceId}/files/{fileId}/content"
 	request := httptest.NewRequest(http.MethodGet, "/api/v1/workspaces/1/files/abc/content?export=1", nil)
 	request.SetPathValue("fileId", "abc")
 	raw, err := decoders[download](request)
@@ -398,7 +398,7 @@ func TestFileTransferRouteDecoders(t *testing.T) {
 			t.Errorf("download accepted invalid query %s", target)
 		}
 	}
-	uiDownload := "files_content_download_v1|private_ui|GET|/_internal/ui/v1/workspaces/{workspaceId}/files/{fileId}/content"
+	uiDownload := "files_content_download|private_ui|GET|/_internal/ui/v1/workspaces/{workspaceId}/files/{fileId}/content"
 	request = httptest.NewRequest(http.MethodGet, "/_internal/ui/v1/workspaces/1/files/abc/content?preview=1", nil)
 	request.SetPathValue("fileId", "abc")
 	raw, err = decoders[uiDownload](request)

@@ -80,7 +80,7 @@ func (s *Service) AdditionalUseCases() ([]*usecases.Descriptor, error) {
 		return nil, errors.New("engagement use cases require the engagement service")
 	}
 	list, err := usecases.Define(usecases.Meta{
-		ID: "engagements_list_v1", Version: "v1", Title: "List engagements",
+		ID: "engagements_list", Version: "v1", Title: "List engagements",
 		Description: "List one bounded page of authorized workspace engagements using the same query parameters as the engagements screen (q, stage, assignee, sort, direction, page).",
 		Permissions: []identity.Permission{"engagements:read"}, PrincipalKinds: usecases.UserPrincipalKinds(),
 		Risk: usecases.RiskRead, Classification: usecases.OrdinaryAction(),
@@ -145,7 +145,7 @@ func (s *Service) AdditionalUseCases() ([]*usecases.Descriptor, error) {
 		return nil, err
 	}
 	get, err := usecases.Define(usecases.Meta{
-		ID: "engagements_get_v1", Version: "v1", Title: "Read engagement",
+		ID: "engagements_get", Version: "v1", Title: "Read engagement",
 		Description: "Read one authorized engagement with its current stage, notes, and assignee.",
 		Permissions: []identity.Permission{"engagements:read"}, PrincipalKinds: usecases.UserPrincipalKinds(),
 		Risk: usecases.RiskRead, Classification: usecases.OrdinaryAction(),
@@ -199,7 +199,7 @@ func (s *Service) AdditionalUseCases() ([]*usecases.Descriptor, error) {
 		return nil, err
 	}
 	stages, err := usecases.Define(usecases.Meta{
-		ID: "engagements_stages_list_v1", Version: "v1", Title: "List engagement stages",
+		ID: "engagements_stages_list", Version: "v1", Title: "List engagement stages",
 		Description: "List the workspace's engagement stages in board order, including archived stages.",
 		Permissions: []identity.Permission{"engagement_stages:read"}, PrincipalKinds: usecases.UserPrincipalKinds(),
 		Risk: usecases.RiskRead, Classification: usecases.OrdinaryAction(),
@@ -237,7 +237,7 @@ func (s *Service) AdditionalUseCases() ([]*usecases.Descriptor, error) {
 		return nil, err
 	}
 	activity, err := usecases.Define(usecases.Meta{
-		ID: "engagements_activity_list_v1", Version: "v1", Title: "List engagement activity",
+		ID: "engagements_activity_list", Version: "v1", Title: "List engagement activity",
 		Description: "List one page of an authorized engagement's action and stage history.",
 		Permissions: []identity.Permission{"engagements:read"}, PrincipalKinds: usecases.UserPrincipalKinds(),
 		Risk: usecases.RiskRead, Classification: usecases.OrdinaryAction(),
@@ -273,7 +273,7 @@ func (s *Service) AdditionalUseCases() ([]*usecases.Descriptor, error) {
 		return nil, err
 	}
 	due, err := usecases.Define(usecases.Meta{
-		ID: "engagements_due_list_v1", Version: "v1", Title: "List due engagements",
+		ID: "engagements_due_list", Version: "v1", Title: "List due engagements",
 		Description: "List authorized engagements whose next action is due on or before a date, defaulting to today.",
 		Permissions: []identity.Permission{"engagements:read"}, PrincipalKinds: usecases.UserPrincipalKinds(),
 		Risk: usecases.RiskRead, Classification: usecases.OrdinaryAction(),

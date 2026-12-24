@@ -99,7 +99,7 @@ func TestApprovalProposalShowsExactBindingAndApproveExecutesOnce(t *testing.T) {
 	f := newFixture(t)
 	state := "1"
 	var executes int32
-	tool := testWriteTool("records_update_v1", identity.WorkspaceExport, &state, &executes)
+	tool := testWriteTool("records_update", identity.WorkspaceExport, &state, &executes)
 	f.service.RegisterTools(tool)
 	req := sendRunForTool(t, f, "approval-details")
 	begin, err := f.service.WorkerBeginTool(ctx, delegationRequest(req, OperationRunTool), "call-1", tool.Name, json.RawMessage(`{"recordId":"r1","version":1,"value":"new"}`))
@@ -156,7 +156,7 @@ func TestApprovalRejectNeverExecutesOrRevives(t *testing.T) {
 	f := newFixture(t)
 	state := "1"
 	var executes int32
-	tool := testWriteTool("records_update_v1", identity.WorkspaceExport, &state, &executes)
+	tool := testWriteTool("records_update", identity.WorkspaceExport, &state, &executes)
 	convID, _, approvals := beginWriteProposal(t, f, tool, "approval-reject")
 	key := approvalKey(t, approvals[0])
 	rejected, err := f.service.DecideApproval(ctx, f.owner, f.session, f.boot.WorkspaceID, convID, key, ApprovalDecisionReject, identity.AuditContext{RequestID: "reject-1"})
@@ -180,7 +180,7 @@ func TestApprovalChangedRecordReplacesWithFreshPendingProposal(t *testing.T) {
 	f := newFixture(t)
 	state := "1"
 	var executes int32
-	tool := testWriteTool("records_update_v1", identity.WorkspaceExport, &state, &executes)
+	tool := testWriteTool("records_update", identity.WorkspaceExport, &state, &executes)
 	convID, _, approvals := beginWriteProposal(t, f, tool, "approval-stale")
 	oldKey := approvalKey(t, approvals[0])
 	state = "changed"
@@ -224,7 +224,7 @@ func TestApprovalLostPermissionAndDisableCancelWithoutRevival(t *testing.T) {
 		f := newFixture(t)
 		state := "1"
 		var executes int32
-		tool := testWriteTool("records_update_v1", identity.WorkspaceExport, &state, &executes)
+		tool := testWriteTool("records_update", identity.WorkspaceExport, &state, &executes)
 		convID, _, approvals := beginWriteProposal(t, f, tool, "approval-demote")
 		key := approvalKey(t, approvals[0])
 		if _, err := f.db.Exec(`INSERT INTO workspace_roles (workspace_id, id, version, name, parents, grants) VALUES (?, 'workspace-reader', 1, 'Workspace reader', '[]', ?)`,
@@ -270,7 +270,7 @@ func TestApprovalLostPermissionAndDisableCancelWithoutRevival(t *testing.T) {
 		f := newFixture(t)
 		state := "1"
 		var executes int32
-		tool := testWriteTool("records_update_v1", identity.WorkspaceExport, &state, &executes)
+		tool := testWriteTool("records_update", identity.WorkspaceExport, &state, &executes)
 		convID, _, approvals := beginWriteProposal(t, f, tool, "approval-disable")
 		key := approvalKey(t, approvals[0])
 		settings, err := f.settings.Get(ctx, f.owner, f.boot.WorkspaceID)
@@ -303,7 +303,7 @@ func TestApprovalLostPermissionAndDisableCancelWithoutRevival(t *testing.T) {
 		f := newFixture(t)
 		state := "1"
 		var executes int32
-		tool := testWriteTool("records_update_v1", identity.WorkspaceExport, &state, &executes)
+		tool := testWriteTool("records_update", identity.WorkspaceExport, &state, &executes)
 		convID, _, approvals := beginWriteProposal(t, f, tool, "approval-removed")
 		// Add another member to remove the owner's pending approval membership.
 		// Use the service hook directly through RemoveMember requires a second owner,
@@ -338,7 +338,7 @@ func TestApprovalConcurrentDecisionsExecuteOnce(t *testing.T) {
 	f := newFixture(t)
 	state := "1"
 	var executes int32
-	tool := testWriteTool("records_update_v1", identity.WorkspaceExport, &state, &executes)
+	tool := testWriteTool("records_update", identity.WorkspaceExport, &state, &executes)
 	convID, _, approvals := beginWriteProposal(t, f, tool, "approval-concurrent")
 	key := approvalKey(t, approvals[0])
 	var wg sync.WaitGroup
@@ -381,7 +381,7 @@ func TestApprovalStopCancelsPendingWithoutUndoingExecutedAction(t *testing.T) {
 	f := newFixture(t)
 	state := "1"
 	var executes int32
-	tool := testWriteTool("records_update_v1", identity.WorkspaceExport, &state, &executes)
+	tool := testWriteTool("records_update", identity.WorkspaceExport, &state, &executes)
 	convID, runID, approvals := beginWriteProposal(t, f, tool, "approval-stop")
 	stopped, err := f.service.StopRun(ctx, f.owner, f.boot.WorkspaceID, convID, runID, identity.AuditContext{})
 	if err != nil {
@@ -401,7 +401,7 @@ func TestApprovalStopCancelsPendingWithoutUndoingExecutedAction(t *testing.T) {
 	g := newFixture(t)
 	state2 := "1"
 	var executes2 int32
-	tool2 := testWriteTool("records_update_v1", identity.WorkspaceExport, &state2, &executes2)
+	tool2 := testWriteTool("records_update", identity.WorkspaceExport, &state2, &executes2)
 	conv2, _, approvals2 := beginWriteProposal(t, g, tool2, "approval-stop-done")
 	if _, err := g.service.DecideApproval(ctx, g.owner, g.session, g.boot.WorkspaceID, conv2, approvalKey(t, approvals2[0]), ApprovalDecisionApprove, identity.AuditContext{}); err != nil {
 		t.Fatal(err)
@@ -424,7 +424,7 @@ func TestApprovalUnknownOutcomeRemainsUnknownAndNeverRetries(t *testing.T) {
 	f := newFixture(t)
 	state := "1"
 	var executes int32
-	tool := testWriteTool("records_update_v1", identity.WorkspaceExport, &state, &executes, func(tool *workspacetools.Tool) {
+	tool := testWriteTool("records_update", identity.WorkspaceExport, &state, &executes, func(tool *workspacetools.Tool) {
 		tool.Execute = func(context.Context, identity.Principal, identity.WorkspaceID, json.RawMessage) (workspacetools.Result, error) {
 			atomic.AddInt32(&executes, 1)
 			return workspacetools.Result{}, workspacetools.ErrOutcomeUnknown
@@ -456,7 +456,7 @@ func TestApprovalCrossWorkspaceAndOtherUserCannotDecide(t *testing.T) {
 	f := newFixture(t)
 	state := "1"
 	var executes int32
-	tool := testWriteTool("records_update_v1", identity.WorkspaceExport, &state, &executes)
+	tool := testWriteTool("records_update", identity.WorkspaceExport, &state, &executes)
 	convID, _, approvals := beginWriteProposal(t, f, tool, "approval-isolation")
 	key := approvalKey(t, approvals[0])
 	var otherID int64
@@ -498,7 +498,7 @@ func TestApprovalAuditFailureRollsBackDecisionAndExecution(t *testing.T) {
 	f := newFixture(t)
 	state := "1"
 	var executes int32
-	tool := testWriteTool("records_update_v1", identity.WorkspaceExport, &state, &executes)
+	tool := testWriteTool("records_update", identity.WorkspaceExport, &state, &executes)
 	convID, _, approvals := beginWriteProposal(t, f, tool, "approval-audit")
 	key := approvalKey(t, approvals[0])
 	if _, err := f.db.Exec(`CREATE TRIGGER fail_approval_audit BEFORE INSERT ON audit_events WHEN NEW.event_type = 'assistant.approval.decided' BEGIN SELECT RAISE(ABORT, 'audit failure'); END`); err != nil {
@@ -552,7 +552,7 @@ func TestWorkerWriteToolPausesRunWithoutExecutingAndRevokesDelegation(t *testing
 	f := newFixture(t)
 	state := "1"
 	var executes int32
-	tool := testWriteTool("records_update_v1", identity.WorkspaceExport, &state, &executes)
+	tool := testWriteTool("records_update", identity.WorkspaceExport, &state, &executes)
 	f.service.RegisterTools(tool)
 	req := sendRunForTool(t, f, "approval-worker-pause")
 	begin, err := f.service.WorkerBeginTool(ctx, delegationRequest(req, OperationRunTool), "call-1", tool.Name, json.RawMessage(`{"recordId":"r1","version":1,"value":"new"}`))

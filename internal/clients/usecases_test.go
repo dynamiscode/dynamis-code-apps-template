@@ -47,44 +47,44 @@ func TestClientUseCasesCoverInventoryWithoutDuplicates(t *testing.T) {
 		t.Fatalf("UseCases() error = %v", err)
 	}
 	expected := map[string]identity.Permission{
-		"clients_list_v1":                clientRead,
-		"clients_get_v1":                 clientRead,
-		"clients_create_v1":              clientCreate,
-		"clients_update_v1":              clientUpdate,
-		"clients_archive_v1":             clientArchive,
-		"clients_unarchive_v1":           clientRestore,
-		"clients_delete_v1":              clientDelete,
-		"clients_bulk_archive_v1":        clientArchive,
-		"clients_bulk_unarchive_v1":      clientRestore,
-		"clients_values_list_v1":         clientFieldsRead,
-		"clients_value_set_v1":           clientUpdate,
-		"clients_value_clear_v1":         clientUpdate,
-		"clients_timeline_list_v1":       clientRead,
-		"clients_timeline_add_v1":        clientUpdate,
-		"client_fields_list_v1":          clientFieldsRead,
-		"client_fields_define_v1":        identity.Permission("client_fields:create"),
-		"client_fields_batch_create_v1":  identity.Permission("client_fields:create"),
-		"client_fields_archive_v1":       identity.Permission("client_fields:archive"),
-		"client_fields_restore_v1":       identity.Permission("client_fields:restore"),
-		"client_fields_delete_v1":        identity.Permission("client_fields:delete"),
-		"client_field_options_list_v1":   clientFieldsRead,
-		"client_field_options_add_v1":    identity.Permission("client_fields:create"),
-		"client_field_options_delete_v1": identity.Permission("client_fields:delete"),
+		"clients_list":                clientRead,
+		"clients_get":                 clientRead,
+		"clients_create":              clientCreate,
+		"clients_update":              clientUpdate,
+		"clients_archive":             clientArchive,
+		"clients_unarchive":           clientRestore,
+		"clients_delete":              clientDelete,
+		"clients_bulk_archive":        clientArchive,
+		"clients_bulk_unarchive":      clientRestore,
+		"clients_values_list":         clientFieldsRead,
+		"clients_value_set":           clientUpdate,
+		"clients_value_clear":         clientUpdate,
+		"clients_timeline_list":       clientRead,
+		"clients_timeline_add":        clientUpdate,
+		"client_fields_list":          clientFieldsRead,
+		"client_fields_define":        identity.Permission("client_fields:create"),
+		"client_fields_batch_create":  identity.Permission("client_fields:create"),
+		"client_fields_archive":       identity.Permission("client_fields:archive"),
+		"client_fields_restore":       identity.Permission("client_fields:restore"),
+		"client_fields_delete":        identity.Permission("client_fields:delete"),
+		"client_field_options_list":   clientFieldsRead,
+		"client_field_options_add":    identity.Permission("client_fields:create"),
+		"client_field_options_delete": identity.Permission("client_fields:delete"),
 	}
 	reads := map[string]bool{
-		"clients_list_v1": true, "clients_get_v1": true, "clients_values_list_v1": true,
-		"clients_timeline_list_v1": true, "client_fields_list_v1": true, "client_field_options_list_v1": true,
+		"clients_list": true, "clients_get": true, "clients_values_list": true,
+		"clients_timeline_list": true, "client_fields_list": true, "client_field_options_list": true,
 	}
 	destructive := map[string]bool{
-		"clients_delete_v1": true, "client_fields_delete_v1": true, "client_field_options_delete_v1": true,
+		"clients_delete": true, "client_fields_delete": true, "client_field_options_delete": true,
 	}
 	withProposal := map[string]bool{
-		"clients_create_v1": true, "clients_update_v1": true, "clients_archive_v1": true,
-		"clients_unarchive_v1": true, "clients_delete_v1": true,
-		"clients_value_set_v1": true, "clients_value_clear_v1": true, "clients_timeline_add_v1": true,
-		"client_fields_define_v1": true, "client_fields_batch_create_v1": true,
-		"client_fields_archive_v1": true, "client_fields_restore_v1": true,
-		"client_fields_delete_v1": true, "client_field_options_add_v1": true, "client_field_options_delete_v1": true,
+		"clients_create": true, "clients_update": true, "clients_archive": true,
+		"clients_unarchive": true, "clients_delete": true,
+		"clients_value_set": true, "clients_value_clear": true, "clients_timeline_add": true,
+		"client_fields_define": true, "client_fields_batch_create": true,
+		"client_fields_archive": true, "client_fields_restore": true,
+		"client_fields_delete": true, "client_field_options_add": true, "client_field_options_delete": true,
 	}
 	if len(descriptors) != len(expected) {
 		t.Fatalf("UseCases() returned %d descriptors, want %d", len(descriptors), len(expected))
@@ -158,7 +158,7 @@ func TestClientListUseCaseValidatesListQuery(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	response, err := executeClientUseCase(t, kernel, "clients_list_v1", f.member, f.workspaceID,
+	response, err := executeClientUseCase(t, kernel, "clients_list", f.member, f.workspaceID,
 		`{"query":"q=Alpha&limit=1&page=1&sort=displayName&order=desc"}`)
 	if err != nil {
 		t.Fatal(err)
@@ -168,7 +168,7 @@ func TestClientListUseCaseValidatesListQuery(t *testing.T) {
 		t.Fatalf("query list response = %+v", response)
 	}
 	for _, input := range []string{`{"query":"filter=displayName:forged:Alpha"}`, `{"query":"unknown=1"}`} {
-		if _, err := executeClientUseCase(t, kernel, "clients_list_v1", f.member, f.workspaceID, input); !errors.Is(err, usecases.ErrInvalidInput) {
+		if _, err := executeClientUseCase(t, kernel, "clients_list", f.member, f.workspaceID, input); !errors.Is(err, usecases.ErrInvalidInput) {
 			t.Fatalf("invalid list query %s error = %v, want invalid input", input, err)
 		}
 	}
@@ -199,98 +199,98 @@ func TestClientUseCasesExecuteReadsWritesAndScopeThroughKernel(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	response, err := executeClientUseCase(t, kernel, "clients_list_v1", f.viewer, f.workspaceID, `{"search":"Acme","limit":5}`)
+	response, err := executeClientUseCase(t, kernel, "clients_list", f.viewer, f.workspaceID, `{"search":"Acme","limit":5}`)
 	if err != nil {
-		t.Fatalf("clients_list_v1 error = %v", err)
+		t.Fatalf("clients_list error = %v", err)
 	}
 	page, ok := response.Data.(Page)
 	if !ok || len(page.Clients) != 1 || page.Clients[0].DisplayName != "Acme" || !strings.Contains(response.Summary, "Found 1") {
-		t.Fatalf("clients_list_v1 response = %+v", response)
+		t.Fatalf("clients_list response = %+v", response)
 	}
 
-	response, err = executeClientUseCase(t, kernel, "clients_get_v1", f.viewer, f.workspaceID, `{"clientId":"`+acme.ID.String()+`"}`)
+	response, err = executeClientUseCase(t, kernel, "clients_get", f.viewer, f.workspaceID, `{"clientId":"`+acme.ID.String()+`"}`)
 	if err != nil {
-		t.Fatalf("clients_get_v1 error = %v", err)
+		t.Fatalf("clients_get error = %v", err)
 	}
 	client, ok := response.Data.(Client)
 	if !ok || client.ID != acme.ID || response.Reference == nil || response.Reference.Type != "client" || response.Reference.ID != acme.ID.String() {
-		t.Fatalf("clients_get_v1 response = %+v", response)
+		t.Fatalf("clients_get response = %+v", response)
 	}
 
-	response, err = executeClientUseCase(t, kernel, "clients_values_list_v1", f.viewer, f.workspaceID, `{"clientId":"`+acme.ID.String()+`"}`)
+	response, err = executeClientUseCase(t, kernel, "clients_values_list", f.viewer, f.workspaceID, `{"clientId":"`+acme.ID.String()+`"}`)
 	if err != nil {
-		t.Fatalf("clients_values_list_v1 error = %v", err)
+		t.Fatalf("clients_values_list error = %v", err)
 	}
 	values, ok := response.Data.(clientValuesUseCaseResult)
 	if !ok || len(values.Values) != 2 || values.Values[0].Value == nil || *values.Values[0].Value != "Referral" {
-		t.Fatalf("clients_values_list_v1 response = %+v", response)
+		t.Fatalf("clients_values_list response = %+v", response)
 	}
 
-	response, err = executeClientUseCase(t, kernel, "clients_timeline_list_v1", f.viewer, f.workspaceID, `{"clientId":"`+acme.ID.String()+`","limit":5}`)
+	response, err = executeClientUseCase(t, kernel, "clients_timeline_list", f.viewer, f.workspaceID, `{"clientId":"`+acme.ID.String()+`","limit":5}`)
 	if err != nil {
-		t.Fatalf("clients_timeline_list_v1 error = %v", err)
+		t.Fatalf("clients_timeline_list error = %v", err)
 	}
 	timeline, ok := response.Data.(clientTimelineListUseCaseResult)
 	if !ok || timeline.Page != 1 || timeline.Limit != 5 || response.Reference == nil || response.Reference.ID != acme.ID.String() {
-		t.Fatalf("clients_timeline_list_v1 response = %+v", response)
+		t.Fatalf("clients_timeline_list response = %+v", response)
 	}
 
-	response, err = executeClientUseCase(t, kernel, "client_fields_list_v1", f.viewer, f.workspaceID, `{"includeArchived":true}`)
+	response, err = executeClientUseCase(t, kernel, "client_fields_list", f.viewer, f.workspaceID, `{"includeArchived":true}`)
 	if err != nil {
-		t.Fatalf("client_fields_list_v1 error = %v", err)
+		t.Fatalf("client_fields_list error = %v", err)
 	}
 	fields, ok := response.Data.(clientFieldsUseCaseResult)
 	if !ok || len(fields.Fields) != 2 {
-		t.Fatalf("client_fields_list_v1 response = %+v", response)
+		t.Fatalf("client_fields_list response = %+v", response)
 	}
 
-	response, err = executeClientUseCase(t, kernel, "client_field_options_list_v1", f.viewer, f.workspaceID, `{"fieldId":"`+choice.ID.String()+`"}`)
+	response, err = executeClientUseCase(t, kernel, "client_field_options_list", f.viewer, f.workspaceID, `{"fieldId":"`+choice.ID.String()+`"}`)
 	if err != nil {
-		t.Fatalf("client_field_options_list_v1 error = %v", err)
+		t.Fatalf("client_field_options_list error = %v", err)
 	}
 	options, ok := response.Data.(clientOptionsUseCaseResult)
 	if !ok || len(options.Options) != 1 || options.Options[0].ID != option.ID || response.Reference == nil || response.Reference.Type != "client_field" || response.Reference.ID != choice.ID.String() {
-		t.Fatalf("client_field_options_list_v1 response = %+v", response)
+		t.Fatalf("client_field_options_list response = %+v", response)
 	}
 
-	if _, err := executeClientUseCase(t, kernel, "clients_update_v1", f.member, f.workspaceID, `{"clientId":"`+acme.ID.String()+`","expectedVersion":2,"displayName":"Acme Ltd"}`); err != nil {
-		t.Fatalf("clients_update_v1 error = %v", err)
+	if _, err := executeClientUseCase(t, kernel, "clients_update", f.member, f.workspaceID, `{"clientId":"`+acme.ID.String()+`","expectedVersion":2,"displayName":"Acme Ltd"}`); err != nil {
+		t.Fatalf("clients_update error = %v", err)
 	}
-	if _, err := executeClientUseCase(t, kernel, "clients_update_v1", f.member, f.workspaceID, `{"clientId":"`+acme.ID.String()+`","expectedVersion":2,"displayName":"Acme Stale"}`); !errors.Is(err, workspacetools.ErrPreconditionFailed) {
-		t.Fatalf("stale clients_update_v1 error = %v, want precondition failed", err)
+	if _, err := executeClientUseCase(t, kernel, "clients_update", f.member, f.workspaceID, `{"clientId":"`+acme.ID.String()+`","expectedVersion":2,"displayName":"Acme Stale"}`); !errors.Is(err, workspacetools.ErrPreconditionFailed) {
+		t.Fatalf("stale clients_update error = %v, want precondition failed", err)
 	}
-	if _, err := executeClientUseCase(t, kernel, "clients_update_v1", f.viewer, f.workspaceID, `{"clientId":"`+acme.ID.String()+`","expectedVersion":3,"displayName":"Forbidden"}`); !errors.Is(err, usecases.ErrForbidden) && !errors.Is(err, identity.ErrForbidden) {
-		t.Fatalf("viewer clients_update_v1 error = %v, want forbidden", err)
+	if _, err := executeClientUseCase(t, kernel, "clients_update", f.viewer, f.workspaceID, `{"clientId":"`+acme.ID.String()+`","expectedVersion":3,"displayName":"Forbidden"}`); !errors.Is(err, usecases.ErrForbidden) && !errors.Is(err, identity.ErrForbidden) {
+		t.Fatalf("viewer clients_update error = %v, want forbidden", err)
 	}
-	if _, err := executeClientUseCase(t, kernel, "clients_delete_v1", f.member, f.workspaceID, `{"clientId":"`+acme.ID.String()+`","expectedVersion":3}`); !errors.Is(err, usecases.ErrForbidden) && !errors.Is(err, identity.ErrForbidden) {
-		t.Fatalf("member clients_delete_v1 error = %v, want forbidden", err)
+	if _, err := executeClientUseCase(t, kernel, "clients_delete", f.member, f.workspaceID, `{"clientId":"`+acme.ID.String()+`","expectedVersion":3}`); !errors.Is(err, usecases.ErrForbidden) && !errors.Is(err, identity.ErrForbidden) {
+		t.Fatalf("member clients_delete error = %v, want forbidden", err)
 	}
-	if _, err := executeClientUseCase(t, kernel, "clients_delete_v1", f.owner, f.workspaceID, `{"clientId":"`+acme.ID.String()+`","expectedVersion":3}`); err != nil {
-		t.Fatalf("owner clients_delete_v1 error = %v", err)
+	if _, err := executeClientUseCase(t, kernel, "clients_delete", f.owner, f.workspaceID, `{"clientId":"`+acme.ID.String()+`","expectedVersion":3}`); err != nil {
+		t.Fatalf("owner clients_delete error = %v", err)
 	}
 	if _, err := f.service.Get(ctx, f.viewer, f.workspaceID, acme.ID); !errors.Is(err, ErrNotFound) {
-		t.Fatalf("Get() after clients_delete_v1 error = %v, want not found", err)
+		t.Fatalf("Get() after clients_delete error = %v, want not found", err)
 	}
 
-	if _, err := executeClientUseCase(t, kernel, "client_fields_delete_v1", f.owner, f.workspaceID, `{"fieldId":"`+field.ID.String()+`"}`); !errors.Is(err, workspacetools.ErrPreconditionFailed) {
-		t.Fatalf("active client_fields_delete_v1 error = %v, want precondition failed", err)
+	if _, err := executeClientUseCase(t, kernel, "client_fields_delete", f.owner, f.workspaceID, `{"fieldId":"`+field.ID.String()+`"}`); !errors.Is(err, workspacetools.ErrPreconditionFailed) {
+		t.Fatalf("active client_fields_delete error = %v, want precondition failed", err)
 	}
 	if _, err := f.service.ArchiveField(ctx, f.owner, f.workspaceID, field.ID, identity.AuditContext{}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := executeClientUseCase(t, kernel, "client_fields_delete_v1", f.owner, f.workspaceID, `{"fieldId":"`+field.ID.String()+`"}`); err != nil {
-		t.Fatalf("client_fields_delete_v1 error = %v", err)
+	if _, err := executeClientUseCase(t, kernel, "client_fields_delete", f.owner, f.workspaceID, `{"fieldId":"`+field.ID.String()+`"}`); err != nil {
+		t.Fatalf("client_fields_delete error = %v", err)
 	}
-	if _, err := executeClientUseCase(t, kernel, "client_field_options_delete_v1", f.owner, f.workspaceID, `{"fieldId":"`+choice.ID.String()+`","optionId":"`+option.ID.String()+`"}`); err != nil {
-		t.Fatalf("client_field_options_delete_v1 error = %v", err)
+	if _, err := executeClientUseCase(t, kernel, "client_field_options_delete", f.owner, f.workspaceID, `{"fieldId":"`+choice.ID.String()+`","optionId":"`+option.ID.String()+`"}`); err != nil {
+		t.Fatalf("client_field_options_delete error = %v", err)
 	}
 	remaining, err := f.service.ListOptions(ctx, f.viewer, f.workspaceID, choice.ID)
 	if err != nil || len(remaining) != 0 {
 		t.Fatalf("options after delete = %+v, %v; want none", remaining, err)
 	}
 
-	if _, err := executeClientUseCase(t, kernel, "clients_get_v1", f.viewer, f.workspaceID+1, `{"clientId":"`+acme.ID.String()+`"}`); !errors.Is(err, usecases.ErrForbidden) && !errors.Is(err, identity.ErrForbidden) {
-		t.Fatalf("mismatched workspace clients_get_v1 error = %v, want forbidden", err)
+	if _, err := executeClientUseCase(t, kernel, "clients_get", f.viewer, f.workspaceID+1, `{"clientId":"`+acme.ID.String()+`"}`); !errors.Is(err, usecases.ErrForbidden) && !errors.Is(err, identity.ErrForbidden) {
+		t.Fatalf("mismatched workspace clients_get error = %v, want forbidden", err)
 	}
 }
 
@@ -318,47 +318,47 @@ func TestClientUseCasesProposalsBindPreconditionsAndVersions(t *testing.T) {
 		}
 		return proposal, nil
 	}
-	updateProposal, err := propose("clients_update_v1", f.member, `{"clientId":"`+client.ID.String()+`","expectedVersion":1,"displayName":"Acme Ltd"}`)
+	updateProposal, err := propose("clients_update", f.member, `{"clientId":"`+client.ID.String()+`","expectedVersion":1,"displayName":"Acme Ltd"}`)
 	if err != nil {
-		t.Fatalf("clients_update_v1 proposal error = %v", err)
+		t.Fatalf("clients_update proposal error = %v", err)
 	}
 	if updateProposal.TargetType != "client" || updateProposal.TargetKey != int64(client.ID) || updateProposal.PreconditionHash == "" || !strings.Contains(updateProposal.TargetSummary, "Acme") {
-		t.Fatalf("clients_update_v1 proposal = %+v", updateProposal)
+		t.Fatalf("clients_update proposal = %+v", updateProposal)
 	}
-	deleteProposal, err := propose("clients_delete_v1", f.owner, `{"clientId":"`+client.ID.String()+`","expectedVersion":1}`)
+	deleteProposal, err := propose("clients_delete", f.owner, `{"clientId":"`+client.ID.String()+`","expectedVersion":1}`)
 	if err != nil {
-		t.Fatalf("clients_delete_v1 proposal error = %v", err)
+		t.Fatalf("clients_delete proposal error = %v", err)
 	}
 	if deleteProposal.TargetType != "client" || deleteProposal.PreconditionHash != updateProposal.PreconditionHash {
-		t.Fatalf("clients_delete_v1 proposal = %+v, update hash = %q", deleteProposal, updateProposal.PreconditionHash)
+		t.Fatalf("clients_delete proposal = %+v, update hash = %q", deleteProposal, updateProposal.PreconditionHash)
 	}
-	if _, err := propose("clients_delete_v1", f.owner, `{"clientId":"`+client.ID.String()+`","expectedVersion":2}`); !errors.Is(err, workspacetools.ErrPreconditionFailed) {
-		t.Fatalf("stale clients_delete_v1 proposal error = %v, want precondition failed", err)
+	if _, err := propose("clients_delete", f.owner, `{"clientId":"`+client.ID.String()+`","expectedVersion":2}`); !errors.Is(err, workspacetools.ErrPreconditionFailed) {
+		t.Fatalf("stale clients_delete proposal error = %v, want precondition failed", err)
 	}
-	archiveProposal, err := propose("clients_archive_v1", f.member, `{"clientId":"`+client.ID.String()+`"}`)
+	archiveProposal, err := propose("clients_archive", f.member, `{"clientId":"`+client.ID.String()+`"}`)
 	if err != nil {
-		t.Fatalf("clients_archive_v1 proposal error = %v", err)
+		t.Fatalf("clients_archive proposal error = %v", err)
 	}
 	if archiveProposal.TargetType != "client" || archiveProposal.PreconditionHash != updateProposal.PreconditionHash || !strings.Contains(string(archiveProposal.Arguments), `"expectedVersion":1`) {
-		t.Fatalf("clients_archive_v1 proposal = %+v, update hash = %q", archiveProposal, updateProposal.PreconditionHash)
+		t.Fatalf("clients_archive proposal = %+v, update hash = %q", archiveProposal, updateProposal.PreconditionHash)
 	}
 
 	field, err := f.service.DefineField(ctx, f.owner, f.workspaceID, FieldInput{Label: "Source", Type: FieldTypeText}, identity.AuditContext{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := propose("client_fields_delete_v1", f.owner, `{"fieldId":"`+field.ID.String()+`"}`); !errors.Is(err, workspacetools.ErrPreconditionFailed) {
-		t.Fatalf("active client_fields_delete_v1 proposal error = %v, want precondition failed", err)
+	if _, err := propose("client_fields_delete", f.owner, `{"fieldId":"`+field.ID.String()+`"}`); !errors.Is(err, workspacetools.ErrPreconditionFailed) {
+		t.Fatalf("active client_fields_delete proposal error = %v, want precondition failed", err)
 	}
 	if _, err := f.service.ArchiveField(ctx, f.owner, f.workspaceID, field.ID, identity.AuditContext{}); err != nil {
 		t.Fatal(err)
 	}
-	fieldProposal, err := propose("client_fields_delete_v1", f.owner, `{"fieldId":"`+field.ID.String()+`"}`)
+	fieldProposal, err := propose("client_fields_delete", f.owner, `{"fieldId":"`+field.ID.String()+`"}`)
 	if err != nil {
-		t.Fatalf("client_fields_delete_v1 proposal error = %v", err)
+		t.Fatalf("client_fields_delete proposal error = %v", err)
 	}
 	if fieldProposal.TargetType != "client_field" || fieldProposal.PreconditionHash == "" {
-		t.Fatalf("client_fields_delete_v1 proposal = %+v", fieldProposal)
+		t.Fatalf("client_fields_delete proposal = %+v", fieldProposal)
 	}
 
 	choice, err := f.service.DefineField(ctx, f.owner, f.workspaceID, FieldInput{Label: "Tier", Type: FieldTypeSingleChoice}, identity.AuditContext{})
@@ -369,11 +369,11 @@ func TestClientUseCasesProposalsBindPreconditionsAndVersions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	optionProposal, err := propose("client_field_options_delete_v1", f.owner, `{"fieldId":"`+choice.ID.String()+`","optionId":"`+option.ID.String()+`"}`)
+	optionProposal, err := propose("client_field_options_delete", f.owner, `{"fieldId":"`+choice.ID.String()+`","optionId":"`+option.ID.String()+`"}`)
 	if err != nil {
-		t.Fatalf("client_field_options_delete_v1 proposal error = %v", err)
+		t.Fatalf("client_field_options_delete proposal error = %v", err)
 	}
 	if optionProposal.TargetType != "client_field_option" || optionProposal.PreconditionHash == "" {
-		t.Fatalf("client_field_options_delete_v1 proposal = %+v", optionProposal)
+		t.Fatalf("client_field_options_delete proposal = %+v", optionProposal)
 	}
 }

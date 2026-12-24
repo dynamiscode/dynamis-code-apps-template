@@ -208,7 +208,7 @@ func WorkspaceLifecycleUseCases(identityService *identity.Service) ([]*usecases.
 		return nil, errors.New("workspace lifecycle use cases require the identity service")
 	}
 	preview, err := usecases.Define(
-		readMeta("workspace_deletion_preview_v1", "Preview workspace deletion",
+		readMeta("workspace_deletion_preview", "Preview workspace deletion",
 			"Preview deletion consequences, direct-child promotion, and the confirmation token for the current workspace owner.",
 			identity.WorkspaceDelete, usecases.SurfacePrivateUI, usecases.SurfaceAPI, usecases.SurfaceMCP),
 		func(ctx context.Context, ex usecases.Execution, _ struct{}) (usecases.Reply[any], error) {
@@ -243,7 +243,7 @@ func WorkspaceLifecycleUseCases(identityService *identity.Service) ([]*usecases.
 		return nil, err
 	}
 	schedule, err := usecases.Define(
-		writeMeta("workspace_deletion_schedule_v1", "Schedule workspace deletion",
+		writeMeta("workspace_deletion_schedule", "Schedule workspace deletion",
 			"Schedule workspace deletion at a future time using the exact reviewed consequence token.",
 			identity.WorkspaceDelete, usecases.HighRiskAction(usecases.ActionCategoryDestructive),
 			"workspace.deletion_scheduled", "Cancel the scheduled deletion before it runs; a deleted workspace can be restored while its recovery window remains open.",
@@ -292,7 +292,7 @@ func WorkspaceLifecycleUseCases(identityService *identity.Service) ([]*usecases.
 		return nil, err
 	}
 	cancel, err := usecases.Define(
-		writeMeta("workspace_deletion_cancel_v1", "Cancel workspace deletion",
+		writeMeta("workspace_deletion_cancel", "Cancel workspace deletion",
 			"Cancel a scheduled deletion for the current workspace owner.",
 			identity.WorkspaceDelete, usecases.OrdinaryAction(),
 			"workspace.deletion_canceled", "Schedule deletion again if the workspace still needs to be removed.",
@@ -330,7 +330,7 @@ func WorkspaceLifecycleUseCases(identityService *identity.Service) ([]*usecases.
 		return nil, err
 	}
 	remove, err := usecases.Define(
-		writeMeta("workspace_delete_v1", "Delete workspace",
+		writeMeta("workspace_delete", "Delete workspace",
 			"Delete the current workspace and promote its direct children using the exact reviewed consequence token.",
 			identity.WorkspaceDelete, usecases.HighRiskAction(usecases.ActionCategoryDestructive),
 			"workspace.deleted", "Restore the workspace from the recoverable list while its recovery window and manager remain available.",
@@ -374,7 +374,7 @@ func WorkspaceLifecycleUseCases(identityService *identity.Service) ([]*usecases.
 	if err != nil {
 		return nil, err
 	}
-	listRecoverableMeta := readMeta("recoverable_workspaces_list_v1", "List recoverable workspaces",
+	listRecoverableMeta := readMeta("recoverable_workspaces_list", "List recoverable workspaces",
 		"List workspaces deleted by the authenticated former owner that remain inside their recovery window.",
 		identity.WorkspaceRead, usecases.SurfacePrivateUI, usecases.SurfaceAPI, usecases.SurfaceMCP)
 	// The identity service enforces deletion-owner recovery authority and
@@ -434,7 +434,7 @@ func WorkspaceLifecycleUseCases(identityService *identity.Service) ([]*usecases.
 	if err != nil {
 		return nil, err
 	}
-	restoreMeta := writeMeta("workspace_restore_v1", "Restore workspace",
+	restoreMeta := writeMeta("workspace_restore", "Restore workspace",
 		"Restore a recoverable workspace under its original manager. Promoted children remain in place.",
 		identity.WorkspaceUpdate, usecases.OrdinaryAction(),
 		"workspace.restore", "Delete the restored workspace again through the deletion flow.",

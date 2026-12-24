@@ -40,7 +40,7 @@ export const privateUIContract: PrivateUIContract = {
   "surface": "private_ui",
   "routes": [
     {
-      "useCase": "clients_list_v1",
+      "useCase": "clients_list",
       "useCaseVersion": "v1",
       "title": "List clients",
       "description": "List authorized workspace clients.",
@@ -86,7 +86,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "clients_bulk_archive_v1",
+      "useCase": "clients_bulk_archive",
       "useCaseVersion": "v1",
       "title": "Archive clients in bulk",
       "description": "Archive up to 100 authorized workspace clients in one bounded batch.",
@@ -104,7 +104,7 @@ export const privateUIContract: PrivateUIContract = {
       "idempotent": true,
       "requiresIdempotencyKey": false,
       "batch": {
-        "action": "clients_update_v1",
+        "action": "clients_update",
         "maxItems": 100,
         "mode": "partial",
         "deduplicate": true
@@ -235,7 +235,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "clients_update_v1",
+      "useCase": "clients_update",
       "useCaseVersion": "v1",
       "title": "Update client",
       "description": "Update one authorized workspace client.",

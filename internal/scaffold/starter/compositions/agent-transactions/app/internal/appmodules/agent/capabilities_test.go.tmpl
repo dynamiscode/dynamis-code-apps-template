@@ -126,14 +126,14 @@ func TestOptionalAdaptersExposeOnlyTheirMCPTools(t *testing.T) {
 			tools := listAgentTools(t, shared.Router.Handler(), token.Secret)
 			hasClients, hasTransactions := false, false
 			for _, tool := range tools {
-				hasClients = hasClients || tool.Name == "clients_list_v1"
-				hasTransactions = hasTransactions || tool.Name == "transactions_list_v1"
+				hasClients = hasClients || tool.Name == "clients_list"
+				hasTransactions = hasTransactions || tool.Name == "transactions_list"
 			}
 			if hasClients != tc.wantClients {
-				t.Errorf("clients_list_v1 present = %t, want %t", hasClients, tc.wantClients)
+				t.Errorf("clients_list present = %t, want %t", hasClients, tc.wantClients)
 			}
 			if hasTransactions != tc.wantTrans {
-				t.Errorf("transactions_list_v1 present = %t, want %t", hasTransactions, tc.wantTrans)
+				t.Errorf("transactions_list present = %t, want %t", hasTransactions, tc.wantTrans)
 			}
 		})
 	}

@@ -120,7 +120,7 @@ func TestInactivityExpiryUsesActivityClockAndPendingApprovalDoesNotReset(t *test
 	}
 	state := "1"
 	var executes int32
-	tool := testWriteTool("records_update_v1", identity.WorkspaceExport, &state, &executes)
+	tool := testWriteTool("records_update", identity.WorkspaceExport, &state, &executes)
 	f.service.RegisterTools(tool)
 	advanceRetentionClock(t, f, 70*24*time.Hour)
 	begin, err := f.service.WorkerBeginTool(ctx, delegationRequest(proposalReq, OperationRunTool), "call-expiry", tool.Name, json.RawMessage(`{"recordId":"r1","version":1,"value":"new"}`))

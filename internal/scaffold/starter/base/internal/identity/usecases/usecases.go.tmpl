@@ -471,7 +471,7 @@ func UseCases(s *ident.Service) ([]*usecases.Descriptor, error) {
 
 	// Members.
 	descriptor, err := usecases.Define(
-		useCaseMeta("workspace_members_list_v1", "List workspace members",
+		useCaseMeta("workspace_members_list", "List workspace members",
 			"List the current members of the caller's workspace with their workspace role.",
 			[]ident.Permission{ident.MembersRead}, usecases.RiskRead, usecases.OrdinaryAction(), usecases.ScopeWorkspace, "member.list", ""),
 		func(ctx context.Context, ex usecases.Execution, input membersListUseCaseInput) (usecases.Reply[map[string]any], error) {
@@ -582,7 +582,7 @@ func UseCases(s *ident.Service) ([]*usecases.Descriptor, error) {
 	descriptor.Meta.DefaultSurfaces = append(descriptor.Meta.DefaultSurfaces, usecases.SurfaceAssistant)
 
 	descriptor, err = usecases.Define(
-		useCaseMeta("workspace_member_role_change_v1", "Change member role",
+		useCaseMeta("workspace_member_role_change", "Change member role",
 			"Change a workspace member's base role between member and admin.",
 			[]ident.Permission{ident.MembersManage}, usecases.RiskWrite, usecases.HighRiskAction(usecases.ActionCategoryAccessPolicy), usecases.ScopeWorkspace, "member.role.change", "Change the member's role back to the previous value."),
 		func(ctx context.Context, ex usecases.Execution, input memberRoleUseCaseInput) (usecases.Reply[map[string]any], error) {
@@ -621,7 +621,7 @@ func UseCases(s *ident.Service) ([]*usecases.Descriptor, error) {
 	}
 
 	descriptor, err = usecases.Define(
-		useCaseMeta("workspace_member_remove_v1", "Remove workspace member",
+		useCaseMeta("workspace_member_remove", "Remove workspace member",
 			"Remove one member from the workspace. The final owner cannot be removed.",
 			[]ident.Permission{ident.MembersDelete}, usecases.RiskWrite, usecases.HighRiskAction(usecases.ActionCategoryAccessPolicy), usecases.ScopeWorkspace, "member.remove", "The removed member must be invited again."),
 		func(ctx context.Context, ex usecases.Execution, input memberRemoveUseCaseInput) (usecases.Reply[map[string]any], error) {
@@ -666,7 +666,7 @@ func UseCases(s *ident.Service) ([]*usecases.Descriptor, error) {
 	}
 
 	descriptor, err = usecases.Define(
-		useCaseMeta("workspace_member_roles_list_v1", "List member workspace roles",
+		useCaseMeta("workspace_member_roles_list", "List member workspace roles",
 			"List the custom workspace roles assigned to one workspace member.",
 			[]ident.Permission{ident.MembersRead}, usecases.RiskRead, usecases.OrdinaryAction(), usecases.ScopeWorkspace, "member.roles.list", ""),
 		func(ctx context.Context, ex usecases.Execution, input memberRolesListUseCaseInput) (usecases.Reply[map[string]any], error) {
@@ -690,7 +690,7 @@ func UseCases(s *ident.Service) ([]*usecases.Descriptor, error) {
 	}
 
 	descriptor, err = usecases.Define(
-		useCaseMeta("workspace_member_roles_set_v1", "Set member workspace roles",
+		useCaseMeta("workspace_member_roles_set", "Set member workspace roles",
 			"Replace the custom workspace roles assigned to one workspace member.",
 			[]ident.Permission{ident.RolesAssign}, usecases.RiskWrite, usecases.HighRiskAction(usecases.ActionCategoryAccessPolicy), usecases.ScopeWorkspace, "member.roles.set", "Restore the member's previous workspace role assignments."),
 		func(ctx context.Context, ex usecases.Execution, input memberRolesSetUseCaseInput) (usecases.Reply[map[string]any], error) {
@@ -714,7 +714,7 @@ func UseCases(s *ident.Service) ([]*usecases.Descriptor, error) {
 
 	// Workspace roles.
 	descriptor, err = usecases.Define(
-		useCaseMeta("workspace_roles_list_v1", "List workspace roles",
+		useCaseMeta("workspace_roles_list", "List workspace roles",
 			"List the custom workspace roles defined in the caller's workspace.",
 			[]ident.Permission{ident.RolesRead}, usecases.RiskRead, usecases.OrdinaryAction(), usecases.ScopeWorkspace, "role.list", ""),
 		func(ctx context.Context, ex usecases.Execution, _ struct{}) (usecases.Reply[map[string]any], error) {
@@ -775,7 +775,7 @@ func UseCases(s *ident.Service) ([]*usecases.Descriptor, error) {
 	}
 
 	descriptor, err = usecases.Define(
-		useCaseMeta("workspace_role_get_v1", "Get workspace role",
+		useCaseMeta("workspace_role_get", "Get workspace role",
 			"Read one custom workspace role, including its inheritance and grants.",
 			[]ident.Permission{ident.RolesRead}, usecases.RiskRead, usecases.OrdinaryAction(), usecases.ScopeWorkspace, "role.get", ""),
 		func(ctx context.Context, ex usecases.Execution, input roleGetUseCaseInput) (usecases.Reply[map[string]any], error) {
@@ -835,7 +835,7 @@ func UseCases(s *ident.Service) ([]*usecases.Descriptor, error) {
 	}
 
 	descriptor, err = usecases.Define(
-		useCaseMeta("workspace_role_catalog_list_v1", "List workspace role catalog",
+		useCaseMeta("workspace_role_catalog_list", "List workspace role catalog",
 			"List the permissions and supported conditions available for workspace role grants.",
 			[]ident.Permission{ident.RolesRead}, usecases.RiskRead, usecases.OrdinaryAction(), usecases.ScopeWorkspace, "role.catalog.list", ""),
 		func(ctx context.Context, ex usecases.Execution, _ struct{}) (usecases.Reply[map[string]any], error) {
@@ -862,7 +862,7 @@ func UseCases(s *ident.Service) ([]*usecases.Descriptor, error) {
 	}
 
 	descriptor, err = usecases.Define(
-		useCaseMeta("workspace_role_preview_v1", "Preview workspace role change",
+		useCaseMeta("workspace_role_preview", "Preview workspace role change",
 			"Preview a workspace role create, update, or delete and return its member and role impact plus a single-use preview token.",
 			[]ident.Permission{ident.RolesRead}, usecases.RiskRead, usecases.OrdinaryAction(), usecases.ScopeWorkspace, "role.preview", ""),
 		func(ctx context.Context, ex usecases.Execution, input roleChangeUseCase) (usecases.Reply[map[string]any], error) {
@@ -897,7 +897,7 @@ func UseCases(s *ident.Service) ([]*usecases.Descriptor, error) {
 	}
 
 	descriptor, err = usecases.Define(
-		useCaseMeta("workspace_role_apply_v1", "Apply workspace role change",
+		useCaseMeta("workspace_role_apply", "Apply workspace role change",
 			"Apply a previously previewed workspace role create, update, or delete using its preview token.",
 			[]ident.Permission{ident.RolesUpdate}, usecases.RiskWrite, usecases.HighRiskAction(usecases.ActionCategoryAccessPolicy), usecases.ScopeWorkspace, "role.apply", "Re-apply the prior role definition through a fresh preview."),
 		func(ctx context.Context, ex usecases.Execution, input roleChangeUseCase) (usecases.Reply[map[string]any], error) {
@@ -924,7 +924,7 @@ func UseCases(s *ident.Service) ([]*usecases.Descriptor, error) {
 
 	// Invitations.
 	descriptor, err = usecases.Define(
-		useCaseMeta("workspace_invitations_list_v1", "List workspace invitations",
+		useCaseMeta("workspace_invitations_list", "List workspace invitations",
 			"List workspace invitations with their email, role, status, and expiry.",
 			[]ident.Permission{invitationsRead}, usecases.RiskRead, usecases.OrdinaryAction(), usecases.ScopeWorkspace, "invitation.list", ""),
 		func(ctx context.Context, ex usecases.Execution, _ struct{}) (usecases.Reply[map[string]any], error) {
@@ -1006,7 +1006,7 @@ func UseCases(s *ident.Service) ([]*usecases.Descriptor, error) {
 	// Invitation creation and resend stay on the legacy handlers until the
 	// use case owns mail delivery and the public link base URL.
 	descriptor, err = usecases.Define(
-		useCaseMeta("workspace_invitation_create_v1", "Create workspace invitation",
+		useCaseMeta("workspace_invitation_create", "Create workspace invitation",
 			"Create an email invitation to the workspace with a base role and optional custom workspace roles.",
 			[]ident.Permission{invitationsCreate}, usecases.RiskWrite, usecases.HighRiskAction(usecases.ActionCategoryExternalDelivery), usecases.ScopeWorkspace, "invitation.create", "Revoke the created invitation."),
 		func(ctx context.Context, ex usecases.Execution, input invitationCreateUseCaseInput) (usecases.Reply[invitationUseCaseResult], error) {
@@ -1050,7 +1050,7 @@ func UseCases(s *ident.Service) ([]*usecases.Descriptor, error) {
 	}
 
 	descriptor, err = usecases.Define(
-		useCaseMeta("workspace_invitation_check_v1", "Check invitation email availability",
+		useCaseMeta("workspace_invitation_check", "Check invitation email availability",
 			"Check whether an active invitation already exists for an email without creating or modifying anything.",
 			[]ident.Permission{invitationsCreate}, usecases.RiskRead, usecases.OrdinaryAction(), usecases.ScopeWorkspace, "invitation.check", ""),
 		func(ctx context.Context, ex usecases.Execution, input invitationCheckUseCaseInput) (usecases.Reply[invitationCheckUseCaseResult], error) {
@@ -1079,7 +1079,7 @@ func UseCases(s *ident.Service) ([]*usecases.Descriptor, error) {
 	}
 
 	descriptor, err = usecases.Define(
-		useCaseMeta("workspace_invitation_resend_v1", "Resend workspace invitation",
+		useCaseMeta("workspace_invitation_resend", "Resend workspace invitation",
 			"Rotate the invitation secret and expiry and return the new invitation link secret.",
 			[]ident.Permission{invitationsResend}, usecases.RiskWrite, usecases.HighRiskAction(usecases.ActionCategoryExternalDelivery), usecases.ScopeWorkspace, "invitation.resend", "Revoke the invitation if the new link was not delivered."),
 		func(ctx context.Context, ex usecases.Execution, input invitationIDUseCaseInput) (usecases.Reply[invitationUseCaseResult], error) {
@@ -1106,7 +1106,7 @@ func UseCases(s *ident.Service) ([]*usecases.Descriptor, error) {
 	}
 
 	descriptor, err = usecases.Define(
-		useCaseMeta("workspace_invitation_revoke_v1", "Revoke workspace invitation",
+		useCaseMeta("workspace_invitation_revoke", "Revoke workspace invitation",
 			"Revoke a pending workspace invitation so its link can no longer be accepted.",
 			[]ident.Permission{invitationsDelete}, usecases.RiskWrite, usecases.HighRiskAction(usecases.ActionCategoryAccessPolicy), usecases.ScopeWorkspace, "invitation.revoke", "Create a new invitation for the email."),
 		func(ctx context.Context, ex usecases.Execution, input invitationIDUseCaseInput) (usecases.Reply[map[string]any], error) {
@@ -1146,7 +1146,7 @@ func UseCases(s *ident.Service) ([]*usecases.Descriptor, error) {
 
 	// Member API tokens.
 	descriptor, err = usecases.Define(
-		useCaseMeta("workspace_member_tokens_list_v1", "List member API tokens",
+		useCaseMeta("workspace_member_tokens_list", "List member API tokens",
 			"List another workspace member's API tokens with metadata only; secrets are never returned.",
 			[]ident.Permission{"member_tokens:manage_others"}, usecases.RiskRead, usecases.OrdinaryAction(), usecases.ScopeWorkspace, "member_token.list", ""),
 		func(ctx context.Context, ex usecases.Execution, input memberTokenListUseCaseInput) (usecases.Reply[map[string]any], error) {
@@ -1210,7 +1210,7 @@ func UseCases(s *ident.Service) ([]*usecases.Descriptor, error) {
 	}
 
 	descriptor, err = usecases.Define(
-		useCaseMeta("workspace_member_token_create_v1", "Create member API token",
+		useCaseMeta("workspace_member_token_create", "Create member API token",
 			"Create a delegate-scoped API token for another workspace member. The secret is returned once.",
 			[]ident.Permission{"member_tokens:manage_others"}, usecases.RiskWrite, usecases.HighRiskAction(usecases.ActionCategoryCredentials), usecases.ScopeWorkspace, "member_token.create", "Revoke the created token."),
 		func(ctx context.Context, ex usecases.Execution, input memberTokenCreateUseCaseInput) (usecases.Reply[map[string]any], error) {
@@ -1247,7 +1247,7 @@ func UseCases(s *ident.Service) ([]*usecases.Descriptor, error) {
 	}
 
 	descriptor, err = usecases.Define(
-		useCaseMeta("workspace_member_token_update_v1", "Update member API token scopes",
+		useCaseMeta("workspace_member_token_update", "Update member API token scopes",
 			"Replace the permission scopes of another workspace member's active API token.",
 			[]ident.Permission{"member_tokens:manage_others"}, usecases.RiskWrite, usecases.HighRiskAction(usecases.ActionCategoryCredentials), usecases.ScopeWorkspace, "member_token.update", "Restore the token's previous scopes."),
 		func(ctx context.Context, ex usecases.Execution, input memberTokenUpdateUseCaseInput) (usecases.Reply[map[string]any], error) {
@@ -1271,7 +1271,7 @@ func UseCases(s *ident.Service) ([]*usecases.Descriptor, error) {
 	}
 
 	descriptor, err = usecases.Define(
-		useCaseMeta("workspace_member_token_revoke_v1", "Revoke member API token",
+		useCaseMeta("workspace_member_token_revoke", "Revoke member API token",
 			"Revoke another workspace member's active API token.",
 			[]ident.Permission{"member_tokens:manage_others"}, usecases.RiskWrite, usecases.HighRiskAction(usecases.ActionCategoryCredentials), usecases.ScopeWorkspace, "member_token.revoke", "Issue a new token for the member."),
 		func(ctx context.Context, ex usecases.Execution, input memberTokenRevokeUseCaseInput) (usecases.Reply[map[string]any], error) {
@@ -1296,7 +1296,7 @@ func UseCases(s *ident.Service) ([]*usecases.Descriptor, error) {
 
 	// Workspace (personal) API tokens.
 	descriptor, err = usecases.Define(
-		useCaseMeta("workspace_tokens_list_v1", "List workspace API tokens",
+		useCaseMeta("workspace_tokens_list", "List workspace API tokens",
 			"List the caller's own API tokens in the workspace plus the scopes their current permissions allow.",
 			[]ident.Permission{ident.WorkspaceRead}, usecases.RiskRead, usecases.OrdinaryAction(), usecases.ScopeWorkspace, "token.list", ""),
 		func(ctx context.Context, ex usecases.Execution, _ struct{}) (usecases.Reply[map[string]any], error) {
@@ -1357,7 +1357,7 @@ func UseCases(s *ident.Service) ([]*usecases.Descriptor, error) {
 	}
 
 	descriptor, err = usecases.Define(
-		useCaseMeta("workspace_token_create_v1", "Create workspace API token",
+		useCaseMeta("workspace_token_create", "Create workspace API token",
 			"Create a personal workspace API token limited to a subset of the caller's permissions. The secret is returned once.",
 			[]ident.Permission{ident.WorkspaceUpdate}, usecases.RiskWrite, usecases.HighRiskAction(usecases.ActionCategoryCredentials), usecases.ScopeWorkspace, "token.create", "Revoke the created token."),
 		func(ctx context.Context, ex usecases.Execution, input tokenCreateUseCaseInput) (usecases.Reply[map[string]any], error) {
@@ -1393,7 +1393,7 @@ func UseCases(s *ident.Service) ([]*usecases.Descriptor, error) {
 	}
 
 	descriptor, err = usecases.Define(
-		useCaseMeta("workspace_token_update_v1", "Update workspace API token scopes",
+		useCaseMeta("workspace_token_update", "Update workspace API token scopes",
 			"Replace the permission scopes of the caller's own workspace API token.",
 			[]ident.Permission{ident.WorkspaceUpdate}, usecases.RiskWrite, usecases.HighRiskAction(usecases.ActionCategoryCredentials), usecases.ScopeWorkspace, "token.update", "Restore the token's previous scopes."),
 		func(ctx context.Context, ex usecases.Execution, input tokenUpdateUseCaseInput) (usecases.Reply[map[string]any], error) {
@@ -1419,7 +1419,7 @@ func UseCases(s *ident.Service) ([]*usecases.Descriptor, error) {
 	}
 
 	descriptor, err = usecases.Define(
-		useCaseMeta("workspace_token_revoke_v1", "Revoke workspace API token",
+		useCaseMeta("workspace_token_revoke", "Revoke workspace API token",
 			"Revoke one of the caller's own workspace API tokens.",
 			[]ident.Permission{ident.WorkspaceUpdate}, usecases.RiskWrite, usecases.HighRiskAction(usecases.ActionCategoryCredentials), usecases.ScopeWorkspace, "token.revoke", "Issue a new token."),
 		func(ctx context.Context, ex usecases.Execution, input tokenIDUseCaseInput) (usecases.Reply[map[string]any], error) {
@@ -1451,7 +1451,7 @@ func UseCases(s *ident.Service) ([]*usecases.Descriptor, error) {
 
 	// Provisioning credentials and default role.
 	descriptor, err = usecases.Define(
-		useCaseMeta("workspace_provisioning_get_v1", "Read provisioning settings",
+		useCaseMeta("workspace_provisioning_get", "Read provisioning settings",
 			"Read the workspace SCIM provisioning default role and the delegable role choices.",
 			[]ident.Permission{ident.SCIMManage}, usecases.RiskRead, usecases.OrdinaryAction(), usecases.ScopeWorkspace, "provisioning.get", ""),
 		func(ctx context.Context, ex usecases.Execution, _ struct{}) (usecases.Reply[map[string]any], error) {
@@ -1480,7 +1480,7 @@ func UseCases(s *ident.Service) ([]*usecases.Descriptor, error) {
 		return useCaseMeta(id, title, description, []ident.Permission{ident.SCIMManage}, usecases.RiskWrite, usecases.HighRiskAction(usecases.ActionCategoryCredentials), usecases.ScopeWorkspace, auditAction, recovery)
 	}
 	descriptor, err = usecases.Define(
-		credentialMeta("provisioning_credential_create_v1", "Create provisioning credential",
+		credentialMeta("provisioning_credential_create", "Create provisioning credential",
 			"Create a new SCIM provisioning credential, revoking the previous active credential. The secret is returned once.",
 			"provisioning_credential.create", "Revoke the credential."),
 		func(ctx context.Context, ex usecases.Execution, _ struct{}) (usecases.Reply[map[string]any], error) {
@@ -1499,7 +1499,7 @@ func UseCases(s *ident.Service) ([]*usecases.Descriptor, error) {
 		return nil, err
 	}
 	descriptor, err = usecases.Define(
-		credentialMeta("provisioning_credential_revoke_v1", "Revoke provisioning credential",
+		credentialMeta("provisioning_credential_revoke", "Revoke provisioning credential",
 			"Revoke the workspace's active SCIM provisioning credential.",
 			"provisioning_credential.revoke", "Create a new provisioning credential."),
 		func(ctx context.Context, ex usecases.Execution, _ struct{}) (usecases.Reply[map[string]any], error) {
@@ -1517,7 +1517,7 @@ func UseCases(s *ident.Service) ([]*usecases.Descriptor, error) {
 		return nil, err
 	}
 	descriptor, err = usecases.Define(
-		credentialMeta("scim_token_create_v1", "Create SCIM token",
+		credentialMeta("scim_token_create", "Create SCIM token",
 			"Create a new SCIM token for the workspace, revoking the previous active token. The secret is returned once.",
 			"scim.token.create", "Revoke the SCIM token."),
 		func(ctx context.Context, ex usecases.Execution, _ struct{}) (usecases.Reply[map[string]any], error) {
@@ -1541,7 +1541,7 @@ func UseCases(s *ident.Service) ([]*usecases.Descriptor, error) {
 		return nil, err
 	}
 	descriptor, err = usecases.Define(
-		credentialMeta("scim_token_revoke_v1", "Revoke SCIM token",
+		credentialMeta("scim_token_revoke", "Revoke SCIM token",
 			"Revoke the workspace's active SCIM token.",
 			"scim.token.revoke", "Create a new SCIM token."),
 		func(ctx context.Context, ex usecases.Execution, _ struct{}) (usecases.Reply[map[string]any], error) {
@@ -1559,7 +1559,7 @@ func UseCases(s *ident.Service) ([]*usecases.Descriptor, error) {
 		return nil, err
 	}
 	descriptor, err = usecases.Define(
-		useCaseMeta("provisioning_default_role_set_v1", "Set provisioning default role",
+		useCaseMeta("provisioning_default_role_set", "Set provisioning default role",
 			"Set or clear the custom workspace role assigned to newly SCIM-provisioned members.",
 			[]ident.Permission{ident.SCIMManage}, usecases.RiskWrite, usecases.HighRiskAction(usecases.ActionCategoryAccessPolicy), usecases.ScopeWorkspace, "scim.default_role.set", "Set the previous default role."),
 		func(ctx context.Context, ex usecases.Execution, input provisioningDefaultRoleUseCaseInput) (usecases.Reply[map[string]any], error) {
@@ -1586,7 +1586,7 @@ func UseCases(s *ident.Service) ([]*usecases.Descriptor, error) {
 	descriptor, err = usecases.Define(
 		// Legacy gate is membership, not ownership:transfer — targets must read
 		// the context to accept. The service still enforces owner/target authority.
-		useCaseMeta("ownership_context_get_v1", "Read ownership transfer context",
+		useCaseMeta("ownership_context_get", "Read ownership transfer context",
 			"Read the workspace members eligible for an ownership transfer and any pending transfer for the caller.",
 			[]ident.Permission{ident.WorkspaceRead}, usecases.RiskRead, usecases.OrdinaryAction(), usecases.ScopeWorkspace, "ownership.context.get", ""),
 		func(ctx context.Context, ex usecases.Execution, input ownershipContextUseCaseInput) (usecases.Reply[map[string]any], error) {
@@ -1672,7 +1672,7 @@ func UseCases(s *ident.Service) ([]*usecases.Descriptor, error) {
 		}, nil
 	}
 	descriptor, err = usecases.Define(
-		ownershipMeta("ownership_transfer_propose_v1", "Propose ownership transfer",
+		ownershipMeta("ownership_transfer_propose", "Propose ownership transfer",
 			"Propose transferring workspace ownership to another member after fresh reauthentication.",
 			"ownership.transfer.propose", "Cancel the pending transfer."),
 		func(ctx context.Context, ex usecases.Execution, input ownershipMutationUseCaseInput) (usecases.Reply[map[string]any], error) {
@@ -1718,7 +1718,7 @@ func UseCases(s *ident.Service) ([]*usecases.Descriptor, error) {
 		return nil, err
 	}
 	descriptor, err = usecases.Define(
-		useCaseMeta("ownership_transfer_accept_v1", "Accept ownership transfer",
+		useCaseMeta("ownership_transfer_accept", "Accept ownership transfer",
 			"Accept a pending ownership transfer to the caller after fresh reauthentication.",
 			[]ident.Permission{ident.WorkspaceRead}, usecases.RiskWrite, usecases.HighRiskAction(usecases.ActionCategoryAccessPolicy), usecases.ScopeWorkspace, "ownership.transfer.accept", "Transfer ownership back."),
 		func(ctx context.Context, ex usecases.Execution, input ownershipMutationUseCaseInput) (usecases.Reply[map[string]any], error) {
@@ -1734,7 +1734,7 @@ func UseCases(s *ident.Service) ([]*usecases.Descriptor, error) {
 		return nil, err
 	}
 	descriptor, err = usecases.Define(
-		ownershipMeta("ownership_transfer_cancel_v1", "Cancel ownership transfer",
+		ownershipMeta("ownership_transfer_cancel", "Cancel ownership transfer",
 			"Cancel a pending ownership transfer proposed by the current owner.",
 			"ownership.transfer.cancel", "Propose the transfer again."),
 		func(ctx context.Context, ex usecases.Execution, input ownershipMutationUseCaseInput) (usecases.Reply[map[string]any], error) {
@@ -1749,7 +1749,7 @@ func UseCases(s *ident.Service) ([]*usecases.Descriptor, error) {
 		return nil, err
 	}
 	descriptor, err = usecases.Define(
-		useCaseMeta("workspace_leave_v1", "Leave workspace",
+		useCaseMeta("workspace_leave", "Leave workspace",
 			"Remove the caller's own membership from the workspace. An owner must transfer ownership first.",
 			[]ident.Permission{ident.MembersRead}, usecases.RiskWrite, usecases.HighRiskAction(usecases.ActionCategoryAccessPolicy), usecases.ScopeWorkspace, "workspace.leave", "Ask an administrator to add you back to the workspace."),
 		func(ctx context.Context, ex usecases.Execution, input ownershipMutationUseCaseInput) (usecases.Reply[map[string]any], error) {
@@ -1768,7 +1768,7 @@ func UseCases(s *ident.Service) ([]*usecases.Descriptor, error) {
 	// legacy private UI routes until the platform scope carries a session
 	// actor; registry ScopePlatform authorizes only service principals.
 	descriptor, err = usecases.Define(
-		useCaseMeta("workspace_allowances_list_v1", "List workspace allowances",
+		useCaseMeta("workspace_allowances_list", "List workspace allowances",
 			"List workspace creator accounts with their creation allowance and count. Instance administrator only.",
 			[]ident.Permission{ident.WorkspaceRead}, usecases.RiskRead, usecases.OrdinaryAction(), usecases.ScopePlatform, "workspace.allowance.list", ""),
 		func(ctx context.Context, ex usecases.Execution, _ struct{}) (usecases.Reply[allowanceListUseCaseResult], error) {
@@ -1797,7 +1797,7 @@ func UseCases(s *ident.Service) ([]*usecases.Descriptor, error) {
 		return nil, err
 	}
 	descriptor, err = usecases.Define(
-		useCaseMeta("workspace_allowance_set_v1", "Set workspace allowance",
+		useCaseMeta("workspace_allowance_set", "Set workspace allowance",
 			"Set or clear a user's workspace creation allowance. Instance administrator only.",
 			[]ident.Permission{ident.WorkspaceUpdate}, usecases.RiskWrite, usecases.HighRiskAction(usecases.ActionCategoryAccessPolicy), usecases.ScopePlatform, "workspace.allowance.set", "Restore the previous workspace creation allowance."),
 		func(ctx context.Context, ex usecases.Execution, input allowanceSetUseCaseInput) (usecases.Reply[allowanceAccountUseCaseView], error) {
@@ -1831,7 +1831,7 @@ func UseCases(s *ident.Service) ([]*usecases.Descriptor, error) {
 		return nil, err
 	}
 	descriptor, err = usecases.Define(
-		useCaseMeta("workspace_creator_attest_v1", "Attest workspace creator",
+		useCaseMeta("workspace_creator_attest", "Attest workspace creator",
 			"Record administrator-verified external evidence of a workspace's creator. Instance administrator only.",
 			[]ident.Permission{ident.WorkspaceUpdate}, usecases.RiskWrite, usecases.HighRiskAction(usecases.ActionCategorySecurityControls), usecases.ScopePlatform, "workspace.creator_attribution.attest", "Attribution changes are append-only evidence."),
 		func(ctx context.Context, ex usecases.Execution, input creatorAttestUseCaseInput) (usecases.Reply[creatorAttestUseCaseResult], error) {

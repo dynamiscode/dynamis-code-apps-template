@@ -77,7 +77,7 @@ func UseCases(identityService *identity.Service) ([]*usecases.Descriptor, error)
 		return nil, errors.New("notification use cases require the identity service")
 	}
 	listMeta := usecases.Meta{
-		ID: "notifications_list_v1", Version: "v1", Title: "List notifications",
+		ID: "notifications_list", Version: "v1", Title: "List notifications",
 		Description: "List the caller's own notifications, newest first, with unread/read filtering and pagination.",
 		Permissions: []identity.Permission{identity.WorkspaceRead}, PrincipalKinds: usecases.UserPrincipalKinds(),
 		Risk: usecases.RiskRead, Classification: usecases.OrdinaryAction(), Scope: usecases.ScopeSelf,
@@ -169,7 +169,7 @@ func UseCases(identityService *identity.Service) ([]*usecases.Descriptor, error)
 		return nil, err
 	}
 	markReadMeta := usecases.Meta{
-		ID: "notification_mark_read_v1", Version: "v1", Title: "Mark notification read",
+		ID: "notification_mark_read", Version: "v1", Title: "Mark notification read",
 		Description: "Mark one of the caller's notifications as read. Repeating the action is idempotent.",
 		Permissions: []identity.Permission{identity.WorkspaceRead}, PrincipalKinds: usecases.UserPrincipalKinds(),
 		Risk: usecases.RiskWrite, Classification: usecases.OrdinaryAction(), Scope: usecases.ScopeSelf,

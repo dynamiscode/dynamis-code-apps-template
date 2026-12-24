@@ -6,7 +6,7 @@
 
 ## Context
 
-`items_update_v1` and `items_delete_v1` required the client host to send
+`items_update` and `items_delete` required the client host to send
 `Mcp-Human-Approval: true`. That header is client-asserted: the server cannot
 tell whether a human confirmed the call, and it never authorized anything by
 itself. Bearer scopes and item authorization remain the only server-side

@@ -25,10 +25,10 @@ func TestBookingUseCaseMetadata(t *testing.T) {
 		t.Fatal(err)
 	}
 	ids := []string{
-		"scheduling_next_booking_get_v1", "scheduling_bookings_list_v1",
-		"scheduling_booking_create_v1", "scheduling_booking_history_get_v1",
-		"scheduling_booking_move_v1", "scheduling_booking_status_set_v1",
-		"scheduling_booking_engagement_set_v1",
+		"scheduling_next_booking_get", "scheduling_bookings_list",
+		"scheduling_booking_create", "scheduling_booking_history_get",
+		"scheduling_booking_move", "scheduling_booking_status_set",
+		"scheduling_booking_engagement_set",
 	}
 	if len(descriptors) != len(ids) {
 		t.Fatalf("got %d descriptors, want %d", len(descriptors), len(ids))
@@ -159,7 +159,7 @@ func TestBookingUseCasesThroughKernel(t *testing.T) {
 	engagementID := f.engagement.String()
 
 	created, err := bookingExecute(t, f.kernel, f.actor, usecases.SurfaceAPI, usecases.PrincipalAPIToken,
-		"scheduling_booking_create_v1", f.workspace, bookingCreateInput{
+		"scheduling_booking_create", f.workspace, bookingCreateInput{
 			ResourceID: f.resourceID.String(), EntryID: f.entryID.String(),
 			Start: start, EngagementID: &engagementID,
 		})
@@ -176,7 +176,7 @@ func TestBookingUseCasesThroughKernel(t *testing.T) {
 	}
 
 	listed, err := bookingExecute(t, f.kernel, f.actor, usecases.SurfaceAPI, usecases.PrincipalAPIToken,
-		"scheduling_bookings_list_v1", f.workspace, bookingListInput{ResourceID: f.resourceID.String()})
+		"scheduling_bookings_list", f.workspace, bookingListInput{ResourceID: f.resourceID.String()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -186,7 +186,7 @@ func TestBookingUseCasesThroughKernel(t *testing.T) {
 	}
 
 	next, err := bookingExecute(t, f.kernel, f.actor, usecases.SurfacePrivateUI, usecases.PrincipalUser,
-		"scheduling_next_booking_get_v1", f.workspace, struct{}{})
+		"scheduling_next_booking_get", f.workspace, struct{}{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -197,7 +197,7 @@ func TestBookingUseCasesThroughKernel(t *testing.T) {
 
 	movedStart := start.Add(time.Hour)
 	proposal, err := f.kernel.Propose(context.Background(), usecases.Request{
-		UseCase: "scheduling_booking_move_v1", Surface: usecases.SurfaceAPI, PrincipalKind: usecases.PrincipalAPIToken,
+		UseCase: "scheduling_booking_move", Surface: usecases.SurfaceAPI, PrincipalKind: usecases.PrincipalAPIToken,
 		Actor: f.actor, WorkspaceID: f.workspace,
 		Input: json.RawMessage(`{"resourceId":"` + f.resourceID.String() + `","bookingId":"` + bookingID + `","start":"` + movedStart.Format(time.RFC3339) + `"}`),
 	})
@@ -208,13 +208,13 @@ func TestBookingUseCasesThroughKernel(t *testing.T) {
 		t.Fatalf("move proposal = %#v", proposal)
 	}
 	if _, err := bookingExecute(t, f.kernel, f.actor, usecases.SurfaceAPI, usecases.PrincipalAPIToken,
-		"scheduling_booking_move_v1", f.workspace, bookingMoveInput{
+		"scheduling_booking_move", f.workspace, bookingMoveInput{
 			ResourceID: f.resourceID.String(), BookingID: bookingID, Start: movedStart,
 		}); err != nil {
 		t.Fatalf("move booking: %v", err)
 	}
 	history, err := bookingExecute(t, f.kernel, f.actor, usecases.SurfaceAPI, usecases.PrincipalAPIToken,
-		"scheduling_booking_history_get_v1", f.workspace, bookingHistoryInput{
+		"scheduling_booking_history_get", f.workspace, bookingHistoryInput{
 			ResourceID: f.resourceID.String(), BookingID: bookingID,
 		})
 	if err != nil {
@@ -226,11 +226,11 @@ func TestBookingUseCasesThroughKernel(t *testing.T) {
 	}
 
 	if _, err := bookingExecute(t, f.kernel, f.actor, usecases.SurfaceAPI, usecases.PrincipalAPIToken,
-		"scheduling_booking_engagement_set_v1", f.workspace, bookingEngagementInput{BookingID: bookingID}); err != nil {
+		"scheduling_booking_engagement_set", f.workspace, bookingEngagementInput{BookingID: bookingID}); err != nil {
 		t.Fatalf("clear engagement: %v", err)
 	}
 	listed, err = bookingExecute(t, f.kernel, f.actor, usecases.SurfaceAPI, usecases.PrincipalAPIToken,
-		"scheduling_bookings_list_v1", f.workspace, bookingListInput{ResourceID: f.resourceID.String()})
+		"scheduling_bookings_list", f.workspace, bookingListInput{ResourceID: f.resourceID.String()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -238,25 +238,25 @@ func TestBookingUseCasesThroughKernel(t *testing.T) {
 		t.Fatalf("engagement not cleared: %#v", list.Bookings[0])
 	}
 	if _, err := bookingExecute(t, f.kernel, f.actor, usecases.SurfaceAPI, usecases.PrincipalAPIToken,
-		"scheduling_booking_engagement_set_v1", f.workspace, bookingEngagementInput{BookingID: bookingID, EngagementID: &engagementID}); err != nil {
+		"scheduling_booking_engagement_set", f.workspace, bookingEngagementInput{BookingID: bookingID, EngagementID: &engagementID}); err != nil {
 		t.Fatalf("link engagement: %v", err)
 	}
 
 	if _, err := bookingExecute(t, f.kernel, f.actor, usecases.SurfaceAPI, usecases.PrincipalAPIToken,
-		"scheduling_booking_status_set_v1", f.workspace, bookingStatusInput{
+		"scheduling_booking_status_set", f.workspace, bookingStatusInput{
 			ResourceID: f.resourceID.String(), BookingID: bookingID, Status: "done",
 		}); err != nil {
 		t.Fatalf("set booking status: %v", err)
 	}
 	if _, err := bookingExecute(t, f.kernel, f.actor, usecases.SurfaceAPI, usecases.PrincipalAPIToken,
-		"scheduling_booking_status_set_v1", f.workspace, bookingStatusInput{
+		"scheduling_booking_status_set", f.workspace, bookingStatusInput{
 			ResourceID: f.resourceID.String(), BookingID: bookingID, Status: "cancelled",
 		}); !errors.Is(err, bookingcatalog.ErrInvalidTransition) || !errors.Is(err, usecases.ErrInvalidInput) {
 		t.Fatalf("terminal status change error = %v", err)
 	}
 
 	if _, err := bookingExecute(t, f.kernel, f.actor, usecases.SurfaceAPI, usecases.PrincipalAPIToken,
-		"scheduling_bookings_list_v1", f.workspace+1, bookingListInput{ResourceID: f.resourceID.String()}); !errors.Is(err, identity.ErrForbidden) {
+		"scheduling_bookings_list", f.workspace+1, bookingListInput{ResourceID: f.resourceID.String()}); !errors.Is(err, identity.ErrForbidden) {
 		t.Fatalf("foreign workspace booking list error = %v", err)
 	}
 }

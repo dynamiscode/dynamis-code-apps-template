@@ -21,7 +21,7 @@ func TestExecuteRunStreamsThinkingAndPersistsProviderState(t *testing.T) {
 		provider.ScriptedResponse{
 			ThinkingDeltas: []string{"Plan"},
 			Thinking:       thinkingBlocks,
-			ToolCalls:      []provider.ToolCall{{CallID: "call_1", Name: "clients_list_v1", Arguments: `{}`}},
+			ToolCalls:      []provider.ToolCall{{CallID: "call_1", Name: "clients_list", Arguments: `{}`}},
 			Usage:          provider.Usage{InputTokens: 4, OutputTokens: 5, ReasoningTokens: 2},
 		},
 		provider.ScriptedResponse{Deltas: []string{"Done"}, Usage: provider.Usage{InputTokens: 8, OutputTokens: 2}},

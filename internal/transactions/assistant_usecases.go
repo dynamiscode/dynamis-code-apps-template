@@ -187,7 +187,7 @@ func (s *Service) AssistantUseCases() ([]*usecases.Descriptor, error) {
 		}
 	}
 	methodCreate, err := usecases.Define(meta(
-		"transactions_method_create_v1", "Create payment method",
+		"transactions_method_create", "Create payment method",
 		"Create an enabled payment method in the workspace.",
 		"payment_method.create", "Disable or rename the method if it is no longer used.",
 		"payment_methods:create", usecases.OrdinaryAction(),
@@ -258,7 +258,7 @@ func (s *Service) AssistantUseCases() ([]*usecases.Descriptor, error) {
 		return nil, err
 	}
 	methodUpdate, err := usecases.Define(meta(
-		"transactions_method_update_v1", "Update payment method",
+		"transactions_method_update", "Update payment method",
 		"Rename or enable or disable an existing payment method.",
 		"payment_method.update", "Rename it again or change its enabled state.",
 		"payment_methods:update", usecases.OrdinaryAction(),
@@ -309,7 +309,7 @@ func (s *Service) AssistantUseCases() ([]*usecases.Descriptor, error) {
 		return nil, err
 	}
 	categoryCreate, err := usecases.Define(meta(
-		"transactions_category_create_v1", "Create expense category",
+		"transactions_category_create", "Create expense category",
 		"Create a workspace expense category.",
 		"expense_category.create", "Rename or archive the category if it is no longer used.",
 		"expense_categories:create", usecases.OrdinaryAction(),
@@ -337,7 +337,7 @@ func (s *Service) AssistantUseCases() ([]*usecases.Descriptor, error) {
 		return nil, err
 	}
 	categoryRename, err := usecases.Define(meta(
-		"transactions_category_rename_v1", "Rename expense category",
+		"transactions_category_rename", "Rename expense category",
 		"Rename an existing workspace expense category.",
 		"expense_category.rename", "Rename the category back if the prior name is known.",
 		"expense_categories:update", usecases.OrdinaryAction(),
@@ -384,7 +384,7 @@ func (s *Service) AssistantUseCases() ([]*usecases.Descriptor, error) {
 		return nil, err
 	}
 	categoryArchive, err := usecases.Define(meta(
-		"transactions_category_archive_v1", "Archive expense category",
+		"transactions_category_archive", "Archive expense category",
 		"Archive one workspace expense category while preserving its transaction history.",
 		"expense_category.archive", "Restore is not exposed by an assistant tool; owner approval or database recovery may be required.",
 		"expense_categories:archive", usecases.OrdinaryAction(),
@@ -431,7 +431,7 @@ func (s *Service) AssistantUseCases() ([]*usecases.Descriptor, error) {
 		return nil, err
 	}
 	create, err := usecases.Define(meta(
-		"transactions_create_v1", "Create transaction",
+		"transactions_create", "Create transaction",
 		"Create an immutable workspace transaction entry for an incoming or outgoing amount.",
 		"transaction.create", "Void the entry after member approval if a correction is required.",
 		"transactions:create", usecases.HighRiskAction(usecases.ActionCategoryFinancial),
@@ -520,7 +520,7 @@ func (s *Service) AssistantUseCases() ([]*usecases.Descriptor, error) {
 		return nil, err
 	}
 	list, err := usecases.Define(readMeta(
-		"transactions_list_v1", "List transactions",
+		"transactions_list", "List transactions",
 		"List one bounded page of authorized workspace transaction entries, optionally filtered by client, direction, dates, or payment method.",
 		"transactions:read",
 	), func(ctx context.Context, ex usecases.Execution, input transactionListArgs) (usecases.Reply[any], error) {
@@ -611,7 +611,7 @@ func (s *Service) AssistantUseCases() ([]*usecases.Descriptor, error) {
 		return nil, err
 	}
 	totals, err := usecases.Define(readMeta(
-		"transactions_totals_v1", "Transaction totals",
+		"transactions_totals", "Transaction totals",
 		"Calculate authorized workspace transaction totals for this month, last month, or a custom date range.",
 		"transaction_totals:read",
 	), func(ctx context.Context, ex usecases.Execution, input transactionTotalsUseCaseInput) (usecases.Reply[any], error) {
@@ -694,7 +694,7 @@ func (s *Service) AssistantUseCases() ([]*usecases.Descriptor, error) {
 		return nil, err
 	}
 	methods, err := usecases.Define(readMeta(
-		"transactions_methods_v1", "List payment methods",
+		"transactions_methods", "List payment methods",
 		"List the workspace's authorized payment methods and their enabled state.",
 		"payment_methods:read",
 	), func(ctx context.Context, ex usecases.Execution, input transactionMethodsUseCaseInput) (usecases.Reply[any], error) {
@@ -765,7 +765,7 @@ func (s *Service) AssistantUseCases() ([]*usecases.Descriptor, error) {
 		return nil, err
 	}
 	categories, err := usecases.Define(readMeta(
-		"transactions_categories_v1", "List expense categories",
+		"transactions_categories", "List expense categories",
 		"List the workspace's authorized expense categories and their archived state.",
 		"expense_categories:read",
 	), func(ctx context.Context, ex usecases.Execution, input transactionCategoriesUseCaseInput) (usecases.Reply[any], error) {
@@ -848,7 +848,7 @@ func (s *Service) AssistantUseCases() ([]*usecases.Descriptor, error) {
 		return nil, err
 	}
 	methodCheck, err := usecases.Define(readMeta(
-		"payment_methods_check_v1", "Check payment method name",
+		"payment_methods_check", "Check payment method name",
 		"Report whether a payment method name is available in the workspace without creating, seeding, or changing anything.",
 		"payment_methods:read",
 	), func(ctx context.Context, ex usecases.Execution, input transactionMethodCheckUseCaseInput) (usecases.Reply[transactionNameCheckView], error) {
@@ -872,7 +872,7 @@ func (s *Service) AssistantUseCases() ([]*usecases.Descriptor, error) {
 		return nil, err
 	}
 	categoryCheck, err := usecases.Define(readMeta(
-		"expense_category_check_v1", "Check expense category name",
+		"expense_category_check", "Check expense category name",
 		"Report whether an active expense category name is available in the workspace without creating or changing anything.",
 		"expense_categories:read",
 	), func(ctx context.Context, ex usecases.Execution, input transactionCategoryCheckUseCaseInput) (usecases.Reply[transactionNameCheckView], error) {
@@ -904,7 +904,7 @@ func (s *Service) AssistantUseCases() ([]*usecases.Descriptor, error) {
 		return nil, err
 	}
 	update, err := usecases.Define(meta(
-		"transactions_update_v1", "Update transaction",
+		"transactions_update", "Update transaction",
 		"Propose a change to one field of an authorized transaction entry. The change does not run until a member approves this exact proposal.",
 		"transactions.entry.updated", "Point-in-time restore from an operator-encrypted backup; no in-app undo.",
 		"transactions:update", usecases.HighRiskAction(usecases.ActionCategoryFinancial),
@@ -976,7 +976,7 @@ func (s *Service) AssistantUseCases() ([]*usecases.Descriptor, error) {
 		return nil, err
 	}
 	void, err := usecases.Define(meta(
-		"transactions_void_v1", "Void a transaction",
+		"transactions_void", "Void a transaction",
 		"Propose voiding one authorized transaction entry with a reason. Voiding preserves the original entry and records the correction. The change does not run until a member approves this exact proposal unless a security-approved Unrestricted exception applies.",
 		"transactions.entry.voided", "Voids the entry while preserving the original row. Restoration requires point-in-time restore from an operator-encrypted backup; no in-app unvoid.",
 		"transactions:void", usecases.HighRiskAction(usecases.ActionCategoryFinancial),
@@ -1072,7 +1072,7 @@ func (s *Service) AssistantUseCases() ([]*usecases.Descriptor, error) {
 	}
 	void.ExceptionCandidate = true
 	settings, err := usecases.Define(readMeta(
-		"transaction_settings_get_v1", "Read transaction settings",
+		"transaction_settings_get", "Read transaction settings",
 		"Read the workspace transaction feature state and the member's payment-method and expense-category permissions.",
 		identity.Permission("transactions:read"),
 	), func(ctx context.Context, ex usecases.Execution, _ struct{}) (usecases.Reply[TransactionSettingsView], error) {
@@ -1095,7 +1095,7 @@ func (s *Service) AssistantUseCases() ([]*usecases.Descriptor, error) {
 		return nil, err
 	}
 	methodList, err := usecases.Define(readMeta(
-		"transactions_method_list_v1", "List payment methods with state",
+		"transactions_method_list", "List payment methods with state",
 		"Page through payment method IDs, names, and enabled states.",
 		"payment_methods:read",
 	), func(ctx context.Context, ex usecases.Execution, input transactionMethodsUseCaseInput) (usecases.Reply[any], error) {
@@ -1126,12 +1126,12 @@ func (s *Service) AssistantUseCases() ([]*usecases.Descriptor, error) {
 	// Descriptors whose IDs carry a legacy MCP tool also expose the MCP
 	// surface; the rest keep their assistant/API/UI surfaces only.
 	mcpIDs := map[string]bool{
-		"transactions_list_v1": true, "transactions_totals_v1": true,
-		"transactions_methods_v1": true, "transactions_method_create_v1": true,
-		"transactions_method_update_v1": true, "transactions_create_v1": true,
-		"transactions_categories_v1": true, "transactions_category_create_v1": true,
-		"transactions_category_rename_v1": true, "transactions_category_archive_v1": true,
-		"transactions_void_v1": true,
+		"transactions_list": true, "transactions_totals": true,
+		"transactions_methods": true, "transactions_method_create": true,
+		"transactions_method_update": true, "transactions_create": true,
+		"transactions_categories": true, "transactions_category_create": true,
+		"transactions_category_rename": true, "transactions_category_archive": true,
+		"transactions_void": true,
 	}
 	for _, descriptor := range descriptors {
 		if mcpIDs[descriptor.ID] {

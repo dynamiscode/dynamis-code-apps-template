@@ -196,9 +196,9 @@ func TestFileTransferRoutesAreRegistryOwned(t *testing.T) {
 	owned := []struct {
 		name, descriptorID, method, path string
 	}{
-		{"multipart file create", "files_create_v1", http.MethodPost, "/api/v1/workspaces/{workspaceId}/files"},
-		{"binary file download", "files_content_download_v1", http.MethodGet, "/api/v1/workspaces/{workspaceId}/files/{fileId}/content"},
-		{"binary file upload", "files_upload_content_v1", http.MethodPut, "/api/v1/workspaces/{workspaceId}/files/{fileId}/content"},
+		{"multipart file create", "files_create", http.MethodPost, "/api/v1/workspaces/{workspaceId}/files"},
+		{"binary file download", "files_content_download", http.MethodGet, "/api/v1/workspaces/{workspaceId}/files/{fileId}/content"},
+		{"binary file upload", "files_upload_content", http.MethodPut, "/api/v1/workspaces/{workspaceId}/files/{fileId}/content"},
 	}
 	full := loadRegistry(t)
 	for _, tc := range owned {

@@ -145,7 +145,7 @@ func ManagedConnectionUseCases(connections *workspaceemail.Service) ([]*usecases
 		return nil, errors.New("managed connection use cases require the workspace email service")
 	}
 	get, err := usecases.Define(
-		readMeta("managed_connections_get_v1", "Review managed email connection",
+		readMeta("managed_connections_get", "Review managed email connection",
 			"Review managed email connection sources, effective fallback, and reviewed changes without revealing credentials.",
 			identity.WorkspaceRead, usecases.SurfacePrivateUI, usecases.SurfaceAPI, usecases.SurfaceMCP),
 		func(ctx context.Context, ex usecases.Execution, input managedConnectionInput) (usecases.Reply[any], error) {
@@ -189,7 +189,7 @@ func ManagedConnectionUseCases(connections *workspaceemail.Service) ([]*usecases
 		return nil, err
 	}
 	apply, err := usecases.Define(
-		writeMeta("managed_connection_apply_v1", "Apply managed email connection",
+		writeMeta("managed_connection_apply", "Apply managed email connection",
 			"Apply the reviewed managed email connection snapshot using its review token.",
 			identity.WorkspaceUpdate, usecases.HighRiskAction(usecases.ActionCategoryExternalDelivery),
 			"managed_email.applied", "Remove the applied managed connection from the manager workspace.",
@@ -232,7 +232,7 @@ func ManagedConnectionUseCases(connections *workspaceemail.Service) ([]*usecases
 		return nil, err
 	}
 	remove, err := usecases.Define(
-		writeMeta("managed_connection_remove_v1", "Remove managed email connection",
+		writeMeta("managed_connection_remove", "Remove managed email connection",
 			"Remove the reviewed managed email connection snapshot using its review token.",
 			identity.WorkspaceUpdate, usecases.HighRiskAction(usecases.ActionCategoryExternalDelivery),
 			"managed_email.removed", "Apply the reviewed managed connection again from the manager workspace.",

@@ -162,8 +162,8 @@ createRoot(document.getElementById('root')).render(React.createElement(App))`
         messages: [{ id: 'm1', role: 'assistant', content: 'Working', status: 'complete', createdAt: 't' }],
         toolCalls: [],
         approvals: [
-          { id: 'a1', operation: 'clients_update_v1', toolName: 'clients_update_v1', title: 'Update client', mode: 'unrestricted', riskClass: 'ordinary', arguments: {}, targetSummary: 'Client Acme', consequences: 'Updates display name', preconditionSummary: 'Version 1', status: 'completed', decision: 'auto', outcome: 'succeeded', outcomeState: 'known', operationId: 'op1', createdAt: 't', updatedAt: 't' },
-          { id: 'a2', operation: 'records_delete_v1', toolName: 'records_delete_v1', title: 'Delete record', mode: 'unrestricted', riskClass: 'high_risk', riskCategory: 'destructive', arguments: { id: 'r1' }, targetSummary: 'Record 1', consequences: 'Deletes record', preconditionSummary: 'State 1', status: 'pending', outcomeState: 'known', operationId: 'op2', createdAt: 't', updatedAt: 't' },
+          { id: 'a1', operation: 'clients_update', toolName: 'clients_update', title: 'Update client', mode: 'unrestricted', riskClass: 'ordinary', arguments: {}, targetSummary: 'Client Acme', consequences: 'Updates display name', preconditionSummary: 'Version 1', status: 'completed', decision: 'auto', outcome: 'succeeded', outcomeState: 'known', operationId: 'op1', createdAt: 't', updatedAt: 't' },
+          { id: 'a2', operation: 'records_delete', toolName: 'records_delete', title: 'Delete record', mode: 'unrestricted', riskClass: 'high_risk', riskCategory: 'destructive', arguments: { id: 'r1' }, targetSummary: 'Record 1', consequences: 'Deletes record', preconditionSummary: 'State 1', status: 'pending', outcomeState: 'known', operationId: 'op2', createdAt: 't', updatedAt: 't' },
         ],
         lastEventId: 0,
         stopDoesNotUndo: true,

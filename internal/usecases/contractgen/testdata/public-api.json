@@ -3,7 +3,7 @@
   "surface": "api",
   "routes": [
     {
-      "useCase": "clients_list_v1",
+      "useCase": "clients_list",
       "useCaseVersion": "v1",
       "title": "List clients",
       "description": "List authorized workspace clients.",
@@ -49,7 +49,7 @@
       }
     },
     {
-      "useCase": "clients_bulk_archive_v1",
+      "useCase": "clients_bulk_archive",
       "useCaseVersion": "v1",
       "title": "Archive clients in bulk",
       "description": "Archive up to 100 authorized workspace clients in one bounded batch.",
@@ -67,7 +67,7 @@
       "idempotent": true,
       "requiresIdempotencyKey": false,
       "batch": {
-        "action": "clients_update_v1",
+        "action": "clients_update",
         "maxItems": 100,
         "mode": "partial",
         "deduplicate": true
@@ -198,7 +198,7 @@
       }
     },
     {
-      "useCase": "clients_update_v1",
+      "useCase": "clients_update",
       "useCaseVersion": "v1",
       "title": "Update client",
       "description": "Update one authorized workspace client.",
@@ -246,7 +246,7 @@
       }
     },
     {
-      "useCase": "api_only_report_v1",
+      "useCase": "api_only_report",
       "useCaseVersion": "v1",
       "title": "Workspace report",
       "description": "Read workspace totals through the public API only by default.",

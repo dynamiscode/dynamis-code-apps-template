@@ -23,16 +23,16 @@ func TestSchedulingResourceRouteBindings(t *testing.T) {
 		status     int
 	}
 	want := []expected{
-		{"scheduling_resources_list_v1", usecases.SurfaceAPI, http.MethodGet, "/api/v1/workspaces/{workspaceId}/scheduling/resources", http.StatusOK},
-		{"scheduling_resources_list_v1", usecases.SurfacePrivateUI, http.MethodGet, "/_internal/ui/v1/workspaces/{workspaceId}/scheduling", http.StatusOK},
-		{"scheduling_resource_create_v1", usecases.SurfaceAPI, http.MethodPost, "/api/v1/workspaces/{workspaceId}/scheduling/resources", http.StatusCreated},
-		{"scheduling_resource_create_v1", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/scheduling", http.StatusCreated},
-		{"scheduling_resource_update_v1", usecases.SurfaceAPI, http.MethodPut, "/api/v1/workspaces/{workspaceId}/scheduling/resources/{resourceId}", http.StatusNoContent},
-		{"scheduling_resource_update_v1", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/scheduling/{resourceId}/edit", http.StatusOK},
-		{"scheduling_hours_set_v1", usecases.SurfaceAPI, http.MethodPut, "/api/v1/workspaces/{workspaceId}/scheduling/resources/{resourceId}/working-hours", http.StatusNoContent},
-		{"scheduling_hours_set_v1", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/scheduling/{resourceId}/working-hours", http.StatusOK},
-		{"scheduling_timezone_set_v1", usecases.SurfaceAPI, http.MethodPut, "/api/v1/workspaces/{workspaceId}/scheduling/time-zone", http.StatusNoContent},
-		{"scheduling_timezone_set_v1", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/scheduling/time-zone", http.StatusOK},
+		{"scheduling_resources_list", usecases.SurfaceAPI, http.MethodGet, "/api/v1/workspaces/{workspaceId}/scheduling/resources", http.StatusOK},
+		{"scheduling_resources_list", usecases.SurfacePrivateUI, http.MethodGet, "/_internal/ui/v1/workspaces/{workspaceId}/scheduling", http.StatusOK},
+		{"scheduling_resource_create", usecases.SurfaceAPI, http.MethodPost, "/api/v1/workspaces/{workspaceId}/scheduling/resources", http.StatusCreated},
+		{"scheduling_resource_create", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/scheduling", http.StatusCreated},
+		{"scheduling_resource_update", usecases.SurfaceAPI, http.MethodPut, "/api/v1/workspaces/{workspaceId}/scheduling/resources/{resourceId}", http.StatusNoContent},
+		{"scheduling_resource_update", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/scheduling/{resourceId}/edit", http.StatusOK},
+		{"scheduling_hours_set", usecases.SurfaceAPI, http.MethodPut, "/api/v1/workspaces/{workspaceId}/scheduling/resources/{resourceId}/working-hours", http.StatusNoContent},
+		{"scheduling_hours_set", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/scheduling/{resourceId}/working-hours", http.StatusOK},
+		{"scheduling_timezone_set", usecases.SurfaceAPI, http.MethodPut, "/api/v1/workspaces/{workspaceId}/scheduling/time-zone", http.StatusNoContent},
+		{"scheduling_timezone_set", usecases.SurfacePrivateUI, http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/scheduling/time-zone", http.StatusOK},
 	}
 	byID := make(map[string]*usecases.Descriptor, len(descriptors))
 	for _, descriptor := range descriptors {

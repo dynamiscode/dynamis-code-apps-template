@@ -158,7 +158,7 @@ func testAutoConcurrentBeginReportsUnknownWhileDispatching(t *testing.T, cfg con
 
 	var proposals, executions atomic.Int32
 	tool := workspacetools.Tool{
-		Name: "records_update_v1", Title: "Update record", Description: "Update one record.",
+		Name: "records_update", Title: "Update record", Description: "Update one record.",
 		Permission: identity.WorkspaceRead, Risk: workspacetools.RiskWrite, Classification: workspacetools.OrdinaryAction(),
 		Schema: workspacetools.ObjectSchema(map[string]any{"value": map[string]any{"type": "string"}}, "value"),
 		Propose: func(context.Context, identity.Principal, identity.WorkspaceID, json.RawMessage) (workspacetools.Proposal, error) {

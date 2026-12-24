@@ -28,7 +28,7 @@ type managedLimitsRevisionOutput struct {
 	Revision int64 `json:"revision"`
 }
 
-// registerManagedLimitTools is intentionally empty: managed_limits_revision_v1
+// registerManagedLimitTools is intentionally empty: managed_limits_revision
 // is owned by the registry descriptor in managementinput and reaches MCP only
 // through a registry adapter.
 func registerManagedLimitTools(h *handler, server *mcp.Server) {

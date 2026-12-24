@@ -27,7 +27,7 @@ func TestRequiredPermissionsReturnsClone(t *testing.T) {
 
 func TestActionClassificationFailsClosedUnlessVerifiedOrdinaryOrHighRisk(t *testing.T) {
 	base := Tool{
-		Name: "records_update_v1", Title: "Update", Description: "Update", Permission: identity.WorkspaceRead,
+		Name: "records_update", Title: "Update", Description: "Update", Permission: identity.WorkspaceRead,
 		Risk: RiskWrite, Schema: json.RawMessage(`{"type":"object"}`),
 		Execute: func(context.Context, identity.Principal, identity.WorkspaceID, json.RawMessage) (Result, error) {
 			return Result{}, nil

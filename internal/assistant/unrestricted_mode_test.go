@@ -217,7 +217,7 @@ func TestUnrestrictedConversationSwitchResetsMode(t *testing.T) {
 
 	state := "1"
 	var executes int32
-	tool := unrestrictedWriteTool("transactions_update_v1", workspacetools.HighRiskAction(workspacetools.ActionCategoryFinancial), &state, &executes)
+	tool := unrestrictedWriteTool("transactions_update", workspacetools.HighRiskAction(workspacetools.ActionCategoryFinancial), &state, &executes)
 	f.service.RegisterTools(tool)
 	if _, err := f.service.SendMessage(ctx, member, memberSession, f.boot.WorkspaceID, firstKey, SendInput{Content: "Change transaction", ClientRequestID: "switch-run"}, identity.AuditContext{}); err != nil {
 		t.Fatal(err)
@@ -279,10 +279,10 @@ func TestUnrestrictedAutomaticOrdinaryAndApprovalGatedActions(t *testing.T) {
 
 	state := "1"
 	var ordinaryExecutes, highRiskExecutes, destructiveExecutes, unclassifiedExecutes int32
-	ordinary := unrestrictedWriteTool("ordinary_update_v1", workspacetools.OrdinaryAction(), &state, &ordinaryExecutes)
-	highRisk := unrestrictedWriteTool("high_risk_update_v1", workspacetools.HighRiskAction(workspacetools.ActionCategoryFinancial), &state, &highRiskExecutes)
-	destructive := unrestrictedWriteTool("destructive_update_v1", workspacetools.HighRiskAction(workspacetools.ActionCategoryDestructive), &state, &destructiveExecutes)
-	unclassified := testWriteTool("unclassified_update_v1", identity.WorkspaceRead, &state, &unclassifiedExecutes)
+	ordinary := unrestrictedWriteTool("ordinary_update", workspacetools.OrdinaryAction(), &state, &ordinaryExecutes)
+	highRisk := unrestrictedWriteTool("high_risk_update", workspacetools.HighRiskAction(workspacetools.ActionCategoryFinancial), &state, &highRiskExecutes)
+	destructive := unrestrictedWriteTool("destructive_update", workspacetools.HighRiskAction(workspacetools.ActionCategoryDestructive), &state, &destructiveExecutes)
+	unclassified := testWriteTool("unclassified_update", identity.WorkspaceRead, &state, &unclassifiedExecutes)
 	f.service.RegisterTools(ordinary, highRisk, destructive, unclassified)
 	f.settings.SetUnrestrictedCatalog(func() []workspacetools.Tool {
 		return []workspacetools.Tool{ordinary, highRisk, destructive, unclassified}
@@ -381,7 +381,7 @@ func TestUnrestrictedRevocationDemotionMembershipAndAIDisable(t *testing.T) {
 		activateUnrestrictedConversation(t, f, member, memberSession, convKey)
 		state := "1"
 		var executes int32
-		tool := unrestrictedWriteTool("transactions_update_v1", workspacetools.HighRiskAction(workspacetools.ActionCategoryFinancial), &state, &executes)
+		tool := unrestrictedWriteTool("transactions_update", workspacetools.HighRiskAction(workspacetools.ActionCategoryFinancial), &state, &executes)
 		f.service.RegisterTools(tool)
 		if _, err := f.service.SendMessage(ctx, member, memberSession, f.boot.WorkspaceID, convKey, SendInput{Content: "Pending", ClientRequestID: "unrestricted-revoke"}, identity.AuditContext{}); err != nil {
 			t.Fatal(err)
@@ -438,7 +438,7 @@ func TestUnrestrictedRevocationDemotionMembershipAndAIDisable(t *testing.T) {
 		activateUnrestrictedConversation(t, f, member, memberSession, convKey)
 		state := "1"
 		var executes int32
-		tool := unrestrictedWriteTool("transactions_update_v1", workspacetools.HighRiskAction(workspacetools.ActionCategoryFinancial), &state, &executes)
+		tool := unrestrictedWriteTool("transactions_update", workspacetools.HighRiskAction(workspacetools.ActionCategoryFinancial), &state, &executes)
 		f.service.RegisterTools(tool)
 		if _, err := f.service.SendMessage(ctx, member, memberSession, f.boot.WorkspaceID, convKey, SendInput{Content: "Pending", ClientRequestID: "unrestricted-demote"}, identity.AuditContext{}); err != nil {
 			t.Fatal(err)
@@ -483,7 +483,7 @@ func TestUnrestrictedRevocationDemotionMembershipAndAIDisable(t *testing.T) {
 		activateUnrestrictedConversation(t, f, member, memberSession, convKey)
 		state := "1"
 		var executes int32
-		tool := unrestrictedWriteTool("transactions_update_v1", workspacetools.HighRiskAction(workspacetools.ActionCategoryFinancial), &state, &executes)
+		tool := unrestrictedWriteTool("transactions_update", workspacetools.HighRiskAction(workspacetools.ActionCategoryFinancial), &state, &executes)
 		f.service.RegisterTools(tool)
 		if _, err := f.service.SendMessage(ctx, member, memberSession, f.boot.WorkspaceID, convKey, SendInput{Content: "Pending", ClientRequestID: "unrestricted-membership"}, identity.AuditContext{}); err != nil {
 			t.Fatal(err)
@@ -525,7 +525,7 @@ func TestUnrestrictedRevocationDemotionMembershipAndAIDisable(t *testing.T) {
 		activateUnrestrictedConversation(t, f, member, memberSession, convKey)
 		state := "1"
 		var executes int32
-		tool := unrestrictedWriteTool("transactions_update_v1", workspacetools.HighRiskAction(workspacetools.ActionCategoryFinancial), &state, &executes)
+		tool := unrestrictedWriteTool("transactions_update", workspacetools.HighRiskAction(workspacetools.ActionCategoryFinancial), &state, &executes)
 		f.service.RegisterTools(tool)
 		if _, err := f.service.SendMessage(ctx, member, memberSession, f.boot.WorkspaceID, convKey, SendInput{Content: "Pending", ClientRequestID: "unrestricted-disable"}, identity.AuditContext{}); err != nil {
 			t.Fatal(err)
@@ -573,7 +573,7 @@ func TestUnrestrictedUnknownOutcomeAndAuditRollback(t *testing.T) {
 		activateUnrestrictedConversation(t, f, member, memberSession, convKey)
 		state := "1"
 		var executes int32
-		tool := unrestrictedWriteTool("ordinary_update_v1", workspacetools.OrdinaryAction(), &state, &executes)
+		tool := unrestrictedWriteTool("ordinary_update", workspacetools.OrdinaryAction(), &state, &executes)
 		tool.Execute = func(context.Context, identity.Principal, identity.WorkspaceID, json.RawMessage) (workspacetools.Result, error) {
 			atomic.AddInt32(&executes, 1)
 			return workspacetools.Result{}, workspacetools.ErrOutcomeUnknown
@@ -611,7 +611,7 @@ func TestUnrestrictedUnknownOutcomeAndAuditRollback(t *testing.T) {
 		activateUnrestrictedConversation(t, f, member, memberSession, convKey)
 		state := "1"
 		var executes int32
-		tool := unrestrictedWriteTool("ordinary_update_v1", workspacetools.OrdinaryAction(), &state, &executes)
+		tool := unrestrictedWriteTool("ordinary_update", workspacetools.OrdinaryAction(), &state, &executes)
 		f.service.RegisterTools(tool)
 		f.settings.SetUnrestrictedCatalog(func() []workspacetools.Tool { return []workspacetools.Tool{tool} })
 		f.settings.SetUnrestrictedCatalogFixture(true)

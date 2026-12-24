@@ -86,7 +86,7 @@ func (a *Adapter) Register(server *mcp.Server) error {
 // descriptor. The MCP transport uses them for its per-tool scope gate.
 func (a *Adapter) ToolPermissions() map[string][]identity.Permission {
 	result := map[string][]identity.Permission{}
-	for _, descriptor := range a.Registry.ForSurface(usecases.SurfaceMCP) {
+	for _, descriptor := range a.Registry.LatestForSurface(usecases.SurfaceMCP) {
 		if !a.Exposure.Allows(a.Registry, descriptor, usecases.SurfaceMCP) {
 			continue
 		}
@@ -101,7 +101,7 @@ func (a *Adapter) RegisterWithMiddleware(server *mcp.Server, middleware ToolMidd
 	if server == nil {
 		return fmt.Errorf("MCP server is required")
 	}
-	for _, descriptor := range a.Registry.ForSurface(usecases.SurfaceMCP) {
+	for _, descriptor := range a.Registry.LatestForSurface(usecases.SurfaceMCP) {
 		if !a.Exposure.Allows(a.Registry, descriptor, usecases.SurfaceMCP) {
 			continue
 		}
@@ -139,7 +139,7 @@ func (a *Adapter) handler(descriptor *usecases.Descriptor) mcp.ToolHandler {
 			return toolError(err), nil
 		}
 		response, err := a.Kernel.Execute(ctx, usecases.Request{
-			UseCase: descriptor.ID, Surface: usecases.SurfaceMCP, PrincipalKind: identityContext.PrincipalKind,
+			UseCase: descriptor.ID, UseCaseVersion: descriptor.Version, Surface: usecases.SurfaceMCP, PrincipalKind: identityContext.PrincipalKind,
 			Actor: identityContext.Actor, WorkspaceID: identityContext.WorkspaceID,
 			Input: request.Params.Arguments, RequestID: identityContext.RequestID,
 			IdempotencyKey: identityContext.IdempotencyKey,

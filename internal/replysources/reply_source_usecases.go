@@ -77,7 +77,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 		return usecases.Meta{ID: name, Version: "v1", Title: title, Description: title, Permissions: []identity.Permission{identity.WorkspaceUpdate}, PrincipalKinds: usecases.UserPrincipalKinds(), Risk: risk, Classification: usecases.OrdinaryAction(), Scope: usecases.ScopeWorkspace, SupportedSurfaces: []usecases.Surface{usecases.SurfacePrivateUI}, DefaultSurfaces: []usecases.Surface{usecases.SurfacePrivateUI}}
 	}
 	path := "/_internal/ui/v1/workspaces/{workspaceId}/settings/reply-sources"
-	list, err := usecases.Define(meta("reply_sources_list_v1", "List reply sources", usecases.RiskRead), func(ctx context.Context, ex usecases.Execution, _ struct{}) (usecases.Reply[[]replySourceView], error) {
+	list, err := usecases.Define(meta("reply_sources_list", "List reply sources", usecases.RiskRead), func(ctx context.Context, ex usecases.Execution, _ struct{}) (usecases.Reply[[]replySourceView], error) {
 		sources, err := s.ListReplySources(ctx, ex.Actor, ex.WorkspaceID)
 		if err != nil {
 			return usecases.Reply[[]replySourceView]{}, replySourceError(err)
@@ -91,7 +91,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 	if err != nil {
 		return nil, err
 	}
-	command, err := usecases.Define(meta("reply_sources_change_v1", "Change reply source", usecases.RiskWrite), func(ctx context.Context, ex usecases.Execution, input replySourceCommand) (usecases.Reply[replySourceView], error) {
+	command, err := usecases.Define(meta("reply_sources_change", "Change reply source", usecases.RiskWrite), func(ctx context.Context, ex usecases.Execution, input replySourceCommand) (usecases.Reply[replySourceView], error) {
 		var key int64
 		if input.ID != "" {
 			var err error

@@ -110,7 +110,7 @@ func TestManagedConnectionMCPBootstrap(t *testing.T) {
 	if cli.Code != 0 || !strings.Contains(cli.Body.String(), "Managed connection target") {
 		t.Fatalf("CLI managed connection review = %d %s", cli.Code, cli.Body.String())
 	}
-	request := mcpCall("managed_connection_review_v1", map[string]any{"workspaceId": f.b.id.String(), "targetId": target.String()})
+	request := mcpCall("managed_connection_review", map[string]any{"workspaceId": f.b.id.String(), "targetId": target.String()})
 	response := serveMatrixMCP(f.app.Handler, f.bAdmin, request, http.StatusOK)
 	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), "Managed connection target") {
 		t.Fatalf("MCP managed connection review = %d %s", response.Code, response.Body.String())
@@ -138,7 +138,7 @@ func TestManagedConnectionMCPBootstrap(t *testing.T) {
 	if rest.Code != http.StatusForbidden {
 		t.Fatalf("REST accepted revoked review: %d %s", rest.Code, rest.Body.String())
 	}
-	mutation := mcpCall("managed_connection_apply_v1", map[string]any{"workspaceId": f.b.id.String(), "targetId": target.String(), "reviewToken": review.ReviewToken})
+	mutation := mcpCall("managed_connection_apply", map[string]any{"workspaceId": f.b.id.String(), "targetId": target.String(), "reviewToken": review.ReviewToken})
 	response = serveMatrixMCP(f.app.Handler, f.bAdmin, mutation, http.StatusOK)
 	if response.Code != http.StatusForbidden {
 		t.Fatalf("MCP accepted revoked review: %d %s", response.Code, response.Body.String())

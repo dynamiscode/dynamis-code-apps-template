@@ -27,11 +27,11 @@ func TestClientBatchUseCasesRegisterAndExecute(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, id := range []string{
-		"clients_bulk_create_v1", "clients_bulk_update_v1", "clients_value_bulk_set_v1",
-		"clients_value_bulk_clear_v1", "clients_timeline_bulk_add_v1",
-		"client_fields_bulk_define_v1", "client_fields_bulk_archive_v1",
-		"client_fields_bulk_restore_v1", "client_field_options_bulk_add_v1",
-		"client_field_options_bulk_delete_v1",
+		"clients_bulk_create", "clients_bulk_update", "clients_value_bulk_set",
+		"clients_value_bulk_clear", "clients_timeline_bulk_add",
+		"client_fields_bulk_define", "client_fields_bulk_archive",
+		"client_fields_bulk_restore", "client_field_options_bulk_add",
+		"client_field_options_bulk_delete",
 	} {
 		descriptor, ok := registry.Get(id)
 		if !ok {
@@ -43,10 +43,10 @@ func TestClientBatchUseCasesRegisterAndExecute(t *testing.T) {
 			t.Fatalf("batch %q does not inherit parent metadata", id)
 		}
 	}
-	if _, ok := registry.Get("clients_bulk_archive_v1"); !ok {
+	if _, ok := registry.Get("clients_bulk_archive"); !ok {
 		t.Fatal("existing bulk archive batch was removed")
 	}
-	if _, ok := registry.Get("clients_archive_bulk_v1"); ok {
+	if _, ok := registry.Get("clients_archive_bulk"); ok {
 		t.Fatal("duplicate archive batch was registered")
 	}
 	kernel, err := usecases.NewKernel(registry, f.auth)
@@ -54,7 +54,7 @@ func TestClientBatchUseCasesRegisterAndExecute(t *testing.T) {
 		t.Fatal(err)
 	}
 	response, err := kernel.Execute(f.ctx, usecases.Request{
-		UseCase: "clients_bulk_create_v1", Surface: usecases.SurfaceAssistant,
+		UseCase: "clients_bulk_create", Surface: usecases.SurfaceAssistant,
 		PrincipalKind: usecases.PrincipalAssistantDelegation, Actor: f.member, WorkspaceID: f.workspaceID,
 		Input: json.RawMessage(`{"items":[{"displayName":"Alpha"},{"displayName":"Alpha"},{"displayName":""}]}`),
 	})
@@ -66,7 +66,7 @@ func TestClientBatchUseCasesRegisterAndExecute(t *testing.T) {
 		t.Fatalf("batch create reply = %#v", response.Data)
 	}
 	if _, err := kernel.Execute(f.ctx, usecases.Request{
-		UseCase: "clients_bulk_create_v1", Surface: usecases.SurfaceAssistant,
+		UseCase: "clients_bulk_create", Surface: usecases.SurfaceAssistant,
 		PrincipalKind: usecases.PrincipalAssistantDelegation, Actor: f.viewer, WorkspaceID: f.workspaceID,
 		Input: json.RawMessage(`{"items":[{"displayName":"Denied"}]}`),
 	}); err == nil {

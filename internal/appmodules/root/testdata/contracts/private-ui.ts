@@ -40,7 +40,7 @@ export const privateUIContract: PrivateUIContract = {
   "surface": "private_ui",
   "routes": [
     {
-      "useCase": "account_profile_get_v1",
+      "useCase": "account_profile_get",
       "useCaseVersion": "v1",
       "title": "Read account profile",
       "description": "Read the authenticated user's profile and stored user-scoped notification preferences.",
@@ -129,7 +129,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "account_profile_update_v1",
+      "useCase": "account_profile_update",
       "useCaseVersion": "v1",
       "title": "Update account profile",
       "description": "Update the authenticated user's display name, locale, timezone, and theme.",
@@ -202,7 +202,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "account_locale_set_v1",
+      "useCase": "account_locale_set",
       "useCaseVersion": "v1",
       "title": "Set account locale",
       "description": "Set or clear the authenticated user's preferred locale.",
@@ -243,7 +243,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "account_notification_preferences_update_v1",
+      "useCase": "account_notification_preferences_update",
       "useCaseVersion": "v1",
       "title": "Update account notification preference",
       "description": "Enable or disable one user-scoped notification type for the authenticated user.",
@@ -283,7 +283,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "account_security_get_v1",
+      "useCase": "account_security_get",
       "useCaseVersion": "v1",
       "title": "Read account security",
       "description": "Read the authenticated user's MFA status and active passkeys.",
@@ -376,7 +376,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "account_passkey_complete_v1",
+      "useCase": "account_passkey_complete",
       "useCaseVersion": "v1",
       "title": "Complete passkey enrollment",
       "description": "Verify a WebAuthn registration attestation to finish passkey enrollment and return recovery codes once.",
@@ -443,7 +443,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "account_passkey_remove_v1",
+      "useCase": "account_passkey_remove",
       "useCaseVersion": "v1",
       "title": "Remove passkey",
       "description": "Remove one passkey after fresh password verification. Revokes the user's sessions.",
@@ -485,7 +485,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "account_passkey_start_v1",
+      "useCase": "account_passkey_start",
       "useCaseVersion": "v1",
       "title": "Start passkey enrollment",
       "description": "Begin WebAuthn passkey enrollment for the authenticated user after fresh password verification.",
@@ -547,7 +547,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "account_totp_complete_v1",
+      "useCase": "account_totp_complete",
       "useCaseVersion": "v1",
       "title": "Complete TOTP enrollment",
       "description": "Verify one authenticator code to finish TOTP enrollment and return recovery codes once.",
@@ -603,7 +603,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "account_totp_remove_v1",
+      "useCase": "account_totp_remove",
       "useCaseVersion": "v1",
       "title": "Remove TOTP",
       "description": "Remove the authenticator factor after fresh password verification. Revokes the user's sessions.",
@@ -641,7 +641,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "account_totp_start_v1",
+      "useCase": "account_totp_start",
       "useCaseVersion": "v1",
       "title": "Start TOTP enrollment",
       "description": "Begin authenticator-app enrollment for the authenticated user after fresh password verification.",
@@ -699,7 +699,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "account_sessions_list_v1",
+      "useCase": "account_sessions_list",
       "useCaseVersion": "v1",
       "title": "List account sessions",
       "description": "List the authenticated user's non-revoked sessions, newest first, with the current session marked.",
@@ -775,7 +775,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "account_session_revoke_v1",
+      "useCase": "account_session_revoke",
       "useCaseVersion": "v1",
       "title": "Revoke account session",
       "description": "Revoke one of the authenticated user's own sessions.",
@@ -824,7 +824,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "public_intake_check_v1",
+      "useCase": "public_intake_check",
       "useCaseVersion": "v1",
       "title": "Check public intake link",
       "description": "Resolve a public intake token without consuming it and return whether the form is open plus its workspace consent text. Token-scoped: no workspace session or permission applies.",
@@ -930,7 +930,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "operator_ai_catalog_action_v1",
+      "useCase": "operator_ai_catalog_action",
       "useCaseVersion": "v1",
       "title": "Operate shared AI model catalog",
       "description": "Operator-only catalog sync and snapshot rollback controls for the shared model catalog.",
@@ -971,7 +971,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "invitation_continue_accept_v1",
+      "useCase": "invitation_continue_accept",
       "useCaseVersion": "v1",
       "title": "Accept invitation continuation",
       "description": "Join the signed-in invitee to the inviting workspace using a return handoff and CSRF token.",
@@ -1027,7 +1027,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "invitation_continue_begin_v1",
+      "useCase": "invitation_continue_begin",
       "useCaseVersion": "v1",
       "title": "Begin invitation continuation",
       "description": "Issue an opaque return handoff for a live invitation link.",
@@ -1082,7 +1082,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "invitation_continue_check_v1",
+      "useCase": "invitation_continue_check",
       "useCaseVersion": "v1",
       "title": "Check invitation continuation",
       "description": "Read the invitation offer for a valid return handoff and signed-in invitee without consuming it.",
@@ -1142,7 +1142,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "invitation_landing_check_v1",
+      "useCase": "invitation_landing_check",
       "useCaseVersion": "v1",
       "title": "Check invitation link",
       "description": "Peek at an invitation link without consuming it and report the offer shown on the landing page.",
@@ -1202,7 +1202,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "invitation_proof_check_v1",
+      "useCase": "invitation_proof_check",
       "useCaseVersion": "v1",
       "title": "Check invitation email proof",
       "description": "Report whether an invitation email-proof token is usable without consuming it.",
@@ -1246,7 +1246,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "invitation_proof_complete_v1",
+      "useCase": "invitation_proof_complete",
       "useCaseVersion": "v1",
       "title": "Complete invitation email proof",
       "description": "Create the invited local account, accept the invitation, and open a new session. Session secrets are returned once.",
@@ -1307,7 +1307,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "managed_invitation_continue_accept_v1",
+      "useCase": "managed_invitation_continue_accept",
       "useCaseVersion": "v1",
       "title": "Accept managed invitation",
       "description": "Create the invitee's workspace under the managing workspace exactly once using a live handoff.",
@@ -1367,7 +1367,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "managed_invitation_continue_check_v1",
+      "useCase": "managed_invitation_continue_check",
       "useCaseVersion": "v1",
       "title": "Check managed invitation continuation",
       "description": "Peek at the managed workspace invitation offer for a live continuation handoff without consuming it.",
@@ -1674,7 +1674,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "managed_invitation_continue_decline_v1",
+      "useCase": "managed_invitation_continue_decline",
       "useCaseVersion": "v1",
       "title": "Decline managed invitation",
       "description": "Decline a managed workspace invitation and delete its continuation handoffs.",
@@ -1734,7 +1734,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "managed_invitation_proof_check_v1",
+      "useCase": "managed_invitation_proof_check",
       "useCaseVersion": "v1",
       "title": "Check managed invitation proof",
       "description": "Check whether a managed invitation email-proof link is usable and return the invited email.",
@@ -1780,7 +1780,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "managed_invitation_proof_complete_v1",
+      "useCase": "managed_invitation_proof_complete",
       "useCaseVersion": "v1",
       "title": "Complete managed invitation proof",
       "description": "Create the invited account, return the continuation handoff, and open a session for the BFF.",
@@ -1844,7 +1844,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "managed_invitation_start_v1",
+      "useCase": "managed_invitation_start",
       "useCaseVersion": "v1",
       "title": "Start managed invitation",
       "description": "Check a managed invitation link and open a return handoff without consuming the invitation.",
@@ -1896,7 +1896,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "notifications_list_v1",
+      "useCase": "notifications_list",
       "useCaseVersion": "v1",
       "title": "List notifications",
       "description": "List the caller's own notifications, newest first, with unread/read filtering and pagination.",
@@ -2012,7 +2012,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "notification_mark_read_v1",
+      "useCase": "notification_mark_read",
       "useCaseVersion": "v1",
       "title": "Mark notification read",
       "description": "Mark one of the caller's notifications as read. Repeating the action is idempotent.",
@@ -2059,7 +2059,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "recoverable_workspaces_list_v1",
+      "useCase": "recoverable_workspaces_list",
       "useCaseVersion": "v1",
       "title": "List recoverable workspaces",
       "description": "List workspaces deleted by the authenticated former owner that remain inside their recovery window.",
@@ -2086,7 +2086,7 @@ export const privateUIContract: PrivateUIContract = {
       "outputSchema": true
     },
     {
-      "useCase": "workspace_restore_v1",
+      "useCase": "workspace_restore",
       "useCaseVersion": "v1",
       "title": "Restore workspace",
       "description": "Restore a recoverable workspace under its original manager. Promoted children remain in place.",
@@ -2125,7 +2125,7 @@ export const privateUIContract: PrivateUIContract = {
       "outputSchema": true
     },
     {
-      "useCase": "assistant_context_get_v1",
+      "useCase": "assistant_context_get",
       "useCaseVersion": "v1",
       "title": "Read assistant context",
       "description": "Read the member's assistant availability, models, modes, and budget context.",
@@ -2380,7 +2380,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "assistant_budget_reconcile_v1",
+      "useCase": "assistant_budget_reconcile",
       "useCaseVersion": "v1",
       "title": "Reconcile assistant budget",
       "description": "Reconcile one held or unknown assistant budget reservation with a documented owner reason.",
@@ -2475,7 +2475,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "assistant_conversations_list_v1",
+      "useCase": "assistant_conversations_list",
       "useCaseVersion": "v1",
       "title": "List assistant conversations",
       "description": "List the member's own assistant conversations with optional search and pagination.",
@@ -2596,7 +2596,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "assistant_conversation_create_v1",
+      "useCase": "assistant_conversation_create",
       "useCaseVersion": "v1",
       "title": "Create assistant conversation",
       "description": "Create one private assistant conversation with an optional title, model, and mode.",
@@ -2693,7 +2693,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "assistant_conversation_delete_v1",
+      "useCase": "assistant_conversation_delete",
       "useCaseVersion": "v1",
       "title": "Delete assistant conversation",
       "description": "Request deletion of one own assistant conversation, canceling active work first.",
@@ -2747,7 +2747,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "assistant_conversation_get_v1",
+      "useCase": "assistant_conversation_get",
       "useCaseVersion": "v1",
       "title": "Read assistant conversation",
       "description": "Read one own assistant conversation with messages, tool calls, approvals, and active run state.",
@@ -3145,7 +3145,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "assistant_conversation_rename_v1",
+      "useCase": "assistant_conversation_rename",
       "useCaseVersion": "v1",
       "title": "Rename assistant conversation",
       "description": "Rename one own assistant conversation.",
@@ -3240,7 +3240,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "assistant_approvals_list_v1",
+      "useCase": "assistant_approvals_list",
       "useCaseVersion": "v1",
       "title": "List assistant approvals",
       "description": "List pending and decided approvals for one own assistant conversation.",
@@ -3398,7 +3398,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "assistant_approval_decide_v1",
+      "useCase": "assistant_approval_decide",
       "useCaseVersion": "v1",
       "title": "Decide assistant approval",
       "description": "Approve or reject one pending approval in an own conversation after rechecking authority.",
@@ -3804,7 +3804,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "assistant_message_send_v1",
+      "useCase": "assistant_message_send",
       "useCaseVersion": "v1",
       "title": "Send assistant message",
       "description": "Send a message in a new or existing own conversation and start a durable run.",
@@ -4245,7 +4245,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "assistant_conversation_mode_set_v1",
+      "useCase": "assistant_conversation_mode_set",
       "useCaseVersion": "v1",
       "title": "Set conversation mode",
       "description": "Set the action mode for one own conversation, requiring explicit confirmation for Unrestricted.",
@@ -4651,7 +4651,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "assistant_conversation_model_set_v1",
+      "useCase": "assistant_conversation_model_set",
       "useCaseVersion": "v1",
       "title": "Set conversation model",
       "description": "Set the approved model and reasoning level for one own conversation.",
@@ -5057,7 +5057,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "assistant_run_resume_v1",
+      "useCase": "assistant_run_resume",
       "useCaseVersion": "v1",
       "title": "Resume assistant run",
       "description": "Resume one own paused or interrupted run from a fresh authenticated session.",
@@ -5459,7 +5459,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "assistant_run_stop_v1",
+      "useCase": "assistant_run_stop",
       "useCaseVersion": "v1",
       "title": "Stop assistant run",
       "description": "Stop one active own run without undoing actions already recorded.",
@@ -5861,7 +5861,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "assistant_tool_detail_get_v1",
+      "useCase": "assistant_tool_detail_get",
       "useCaseVersion": "v1",
       "title": "Read assistant tool detail",
       "description": "Read authorized, credential-redacted arguments and results for one tool call in an own conversation.",
@@ -5964,7 +5964,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "assistant_preferences_get_v1",
+      "useCase": "assistant_preferences_get",
       "useCaseVersion": "v1",
       "title": "Read assistant preferences",
       "description": "Read the member's default assistant model and reasoning preference.",
@@ -6111,7 +6111,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "assistant_preferences_save_v1",
+      "useCase": "assistant_preferences_save",
       "useCaseVersion": "v1",
       "title": "Save assistant preferences",
       "description": "Save the member's explicit default assistant model and supported reasoning choice.",
@@ -6270,7 +6270,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "assistant_references_resolve_v1",
+      "useCase": "assistant_references_resolve",
       "useCaseVersion": "v1",
       "title": "Resolve assistant references",
       "description": "Resolve unsent composer references against current authorization without storing or sending them.",
@@ -6367,7 +6367,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "catalog_list_v1",
+      "useCase": "catalog_list",
       "useCaseVersion": "v1",
       "title": "List catalog entries",
       "description": "List workspace catalog entries and visible price options, excluding archived entries unless includeArchived is true.",
@@ -6478,7 +6478,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "catalog_create_v1",
+      "useCase": "catalog_create",
       "useCaseVersion": "v1",
       "title": "Create catalog entry",
       "description": "Create one workspace catalog entry with at least one price option.",
@@ -6630,7 +6630,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "catalog_archive_v1",
+      "useCase": "catalog_archive",
       "useCaseVersion": "v1",
       "title": "Archive catalog entry",
       "description": "Archive one catalog entry so it is hidden from active catalog lists and booking choices.",
@@ -6673,7 +6673,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "catalog_delete_v1",
+      "useCase": "catalog_delete",
       "useCaseVersion": "v1",
       "title": "Permanently delete catalog entry",
       "description": "Permanently delete one unused catalog entry. Entries referenced by bookings cannot be deleted; archive them instead.",
@@ -6717,7 +6717,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "catalog_update_v1",
+      "useCase": "catalog_update",
       "useCaseVersion": "v1",
       "title": "Update catalog entry",
       "description": "Update one catalog entry's name and duration when its current revision matches.",
@@ -6774,7 +6774,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "catalog_price_add_v1",
+      "useCase": "catalog_price_add",
       "useCaseVersion": "v1",
       "title": "Add catalog price",
       "description": "Add one price option to an active workspace catalog entry.",
@@ -6867,7 +6867,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "catalog_price_delete_v1",
+      "useCase": "catalog_price_delete",
       "useCaseVersion": "v1",
       "title": "Delete catalog price",
       "description": "Delete one price option from a catalog entry while leaving at least one price.",
@@ -6920,7 +6920,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "catalog_price_update_v1",
+      "useCase": "catalog_price_update",
       "useCaseVersion": "v1",
       "title": "Update catalog price",
       "description": "Update one catalog price option when its current revision matches.",
@@ -6998,7 +6998,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "catalog_unarchive_v1",
+      "useCase": "catalog_unarchive",
       "useCaseVersion": "v1",
       "title": "Restore catalog entry",
       "description": "Restore one archived catalog entry to active catalog lists and booking choices.",
@@ -7041,7 +7041,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "clients_list_v1",
+      "useCase": "clients_list",
       "useCaseVersion": "v1",
       "title": "List clients",
       "description": "List one bounded page of authorized workspace clients, optionally filtered by search text and archived state.",
@@ -7111,7 +7111,7 @@ export const privateUIContract: PrivateUIContract = {
       "outputSchema": true
     },
     {
-      "useCase": "clients_bulk_archive_v1",
+      "useCase": "clients_bulk_archive",
       "useCaseVersion": "v1",
       "title": "Archive clients in bulk",
       "description": "Archive or restore up to 100 authorized workspace clients in one bounded batch. Each item reports archived, restored, skipped, or failed.",
@@ -7129,7 +7129,7 @@ export const privateUIContract: PrivateUIContract = {
       "idempotent": true,
       "requiresIdempotencyKey": false,
       "batch": {
-        "action": "clients_archive_v1",
+        "action": "clients_archive",
         "maxItems": 100,
         "mode": "partial",
         "deduplicate": true
@@ -7260,7 +7260,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "clients_bulk_unarchive_v1",
+      "useCase": "clients_bulk_unarchive",
       "useCaseVersion": "v1",
       "title": "Restore clients in bulk",
       "description": "Archive or restore up to 100 authorized workspace clients in one bounded batch. Each item reports archived, restored, skipped, or failed.",
@@ -7278,7 +7278,7 @@ export const privateUIContract: PrivateUIContract = {
       "idempotent": true,
       "requiresIdempotencyKey": false,
       "batch": {
-        "action": "clients_unarchive_v1",
+        "action": "clients_unarchive",
         "maxItems": 100,
         "mode": "partial",
         "deduplicate": true
@@ -7409,7 +7409,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "clients_create_v1",
+      "useCase": "clients_create",
       "useCaseVersion": "v1",
       "title": "Create client",
       "description": "Create one authorized workspace client with an optional email, phone, and notes.",
@@ -7450,7 +7450,7 @@ export const privateUIContract: PrivateUIContract = {
       "outputSchema": true
     },
     {
-      "useCase": "clients_get_v1",
+      "useCase": "clients_get",
       "useCaseVersion": "v1",
       "title": "Read client",
       "description": "Read one authorized client record by its short ID.",
@@ -7485,7 +7485,7 @@ export const privateUIContract: PrivateUIContract = {
       "outputSchema": true
     },
     {
-      "useCase": "clients_update_v1",
+      "useCase": "clients_update",
       "useCaseVersion": "v1",
       "title": "Update client",
       "description": "Propose an update to specific fields of one authorized client. The change does not run until a member approves this exact proposal.",
@@ -7551,7 +7551,7 @@ export const privateUIContract: PrivateUIContract = {
       "outputSchema": true
     },
     {
-      "useCase": "clients_archive_v1",
+      "useCase": "clients_archive",
       "useCaseVersion": "v1",
       "title": "Archive clients",
       "description": "Archive or restore one authorized workspace client.",
@@ -7586,7 +7586,7 @@ export const privateUIContract: PrivateUIContract = {
       "outputSchema": true
     },
     {
-      "useCase": "clients_update_v1",
+      "useCase": "clients_update",
       "useCaseVersion": "v1",
       "title": "Update client",
       "description": "Propose an update to specific fields of one authorized client. The change does not run until a member approves this exact proposal.",
@@ -7652,7 +7652,7 @@ export const privateUIContract: PrivateUIContract = {
       "outputSchema": true
     },
     {
-      "useCase": "clients_timeline_add_v1",
+      "useCase": "clients_timeline_add",
       "useCaseVersion": "v1",
       "title": "Add client timeline entry",
       "description": "Append one timeline note to an authorized client.",
@@ -7707,7 +7707,7 @@ export const privateUIContract: PrivateUIContract = {
       "outputSchema": true
     },
     {
-      "useCase": "clients_unarchive_v1",
+      "useCase": "clients_unarchive",
       "useCaseVersion": "v1",
       "title": "Restore clients",
       "description": "Archive or restore one authorized workspace client.",
@@ -7742,7 +7742,7 @@ export const privateUIContract: PrivateUIContract = {
       "outputSchema": true
     },
     {
-      "useCase": "clients_value_set_v1",
+      "useCase": "clients_value_set",
       "useCaseVersion": "v1",
       "title": "Set client custom value",
       "description": "Set one custom-field value on an authorized client when its current version matches.",
@@ -7785,7 +7785,7 @@ export const privateUIContract: PrivateUIContract = {
       "outputSchema": true
     },
     {
-      "useCase": "clients_value_clear_v1",
+      "useCase": "clients_value_clear",
       "useCaseVersion": "v1",
       "title": "Clear client custom value",
       "description": "Clear one custom-field value on an authorized client when its current version matches.",
@@ -7828,7 +7828,7 @@ export const privateUIContract: PrivateUIContract = {
       "outputSchema": true
     },
     {
-      "useCase": "engagements_list_v1",
+      "useCase": "engagements_list",
       "useCaseVersion": "v1",
       "title": "List engagements",
       "description": "List one bounded page of authorized workspace engagements using the same query parameters as the engagements screen (q, stage, assignee, sort, direction, page).",
@@ -7875,7 +7875,7 @@ export const privateUIContract: PrivateUIContract = {
       "outputSchema": true
     },
     {
-      "useCase": "engagements_due_list_v1",
+      "useCase": "engagements_due_list",
       "useCaseVersion": "v1",
       "title": "List due engagements",
       "description": "List authorized engagements whose next action is due on or before a date, defaulting to today.",
@@ -7913,7 +7913,7 @@ export const privateUIContract: PrivateUIContract = {
       "outputSchema": true
     },
     {
-      "useCase": "engagements_due_recovery_get_v1",
+      "useCase": "engagements_due_recovery_get",
       "useCaseVersion": "v1",
       "title": "Read due-action recovery",
       "description": "Read the active next action and version for one authorized engagement before completing, rescheduling, or reopening it.",
@@ -7978,7 +7978,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "engagements_due_action_v1",
+      "useCase": "engagements_due_action",
       "useCaseVersion": "v1",
       "title": "Apply due action",
       "description": "Complete, reschedule, or reopen the active next action on one authorized engagement.",
@@ -8046,7 +8046,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "engagement_board_get_v1",
+      "useCase": "engagement_board_get",
       "useCaseVersion": "v1",
       "title": "Read engagement board",
       "description": "Read the workspace engagement board columns and move targets for one stage kind.",
@@ -8210,7 +8210,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "engagement_board_move_v1",
+      "useCase": "engagement_board_move",
       "useCaseVersion": "v1",
       "title": "Move engagement board item",
       "description": "Move one authorized engagement to another active stage from the board.",
@@ -8270,7 +8270,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "engagements_bulk_move_v1",
+      "useCase": "engagements_bulk_move",
       "useCaseVersion": "v1",
       "title": "Move engagements in bulk",
       "description": "Move up to 100 authorized engagements to selected open stages. Each item is validated and reported independently.",
@@ -8290,7 +8290,7 @@ export const privateUIContract: PrivateUIContract = {
       "idempotent": false,
       "requiresIdempotencyKey": false,
       "batch": {
-        "action": "engagements_move_v1",
+        "action": "engagements_move",
         "maxItems": 100,
         "mode": "partial",
         "deduplicate": true
@@ -8329,7 +8329,7 @@ export const privateUIContract: PrivateUIContract = {
       "outputSchema": true
     },
     {
-      "useCase": "engagements_create_v1",
+      "useCase": "engagements_create",
       "useCaseVersion": "v1",
       "title": "Create engagement",
       "description": "Create one engagement for an authorized client in an active open stage. When stageId is omitted, the first open stage is used.",
@@ -8373,7 +8373,7 @@ export const privateUIContract: PrivateUIContract = {
       "outputSchema": true
     },
     {
-      "useCase": "engagements_get_v1",
+      "useCase": "engagements_get",
       "useCaseVersion": "v1",
       "title": "Read engagement",
       "description": "Read one authorized engagement with its current stage, notes, and assignee.",
@@ -8411,7 +8411,7 @@ export const privateUIContract: PrivateUIContract = {
       "outputSchema": true
     },
     {
-      "useCase": "engagements_set_agreement_v1",
+      "useCase": "engagements_set_agreement",
       "useCaseVersion": "v1",
       "title": "Set engagement agreement",
       "description": "Record or clear the agreement flag and linked file on one authorized engagement.",
@@ -8449,7 +8449,7 @@ export const privateUIContract: PrivateUIContract = {
       "outputSchema": true
     },
     {
-      "useCase": "engagements_set_assignee_v1",
+      "useCase": "engagements_set_assignee",
       "useCaseVersion": "v1",
       "title": "Assign engagement",
       "description": "Assign one authorized engagement to a workspace member, or clear the assignee with an empty assigneeId.",
@@ -8486,7 +8486,7 @@ export const privateUIContract: PrivateUIContract = {
       "outputSchema": true
     },
     {
-      "useCase": "engagements_rename_v1",
+      "useCase": "engagements_rename",
       "useCaseVersion": "v1",
       "title": "Rename engagement",
       "description": "Rename one authorized engagement.",
@@ -8523,7 +8523,7 @@ export const privateUIContract: PrivateUIContract = {
       "outputSchema": true
     },
     {
-      "useCase": "engagements_set_next_action_v1",
+      "useCase": "engagements_set_next_action",
       "useCaseVersion": "v1",
       "title": "Set engagement next action",
       "description": "Replace or clear the next action on one authorized engagement.",
@@ -8573,7 +8573,7 @@ export const privateUIContract: PrivateUIContract = {
       "outputSchema": true
     },
     {
-      "useCase": "engagements_notes_set_v1",
+      "useCase": "engagements_notes_set",
       "useCaseVersion": "v1",
       "title": "Update engagement notes",
       "description": "Replace the notes on one authorized engagement, optionally requiring the current notes revision.",
@@ -8616,7 +8616,7 @@ export const privateUIContract: PrivateUIContract = {
       "outputSchema": true
     },
     {
-      "useCase": "engagements_set_quote_v1",
+      "useCase": "engagements_set_quote",
       "useCaseVersion": "v1",
       "title": "Set engagement quote",
       "description": "Replace the quote status, amount, and sent date on one authorized engagement.",
@@ -8657,7 +8657,7 @@ export const privateUIContract: PrivateUIContract = {
       "outputSchema": true
     },
     {
-      "useCase": "engagements_move_v1",
+      "useCase": "engagements_move",
       "useCaseVersion": "v1",
       "title": "Move engagement",
       "description": "Move one authorized engagement to a different active stage.",
@@ -8698,7 +8698,7 @@ export const privateUIContract: PrivateUIContract = {
       "outputSchema": true
     },
     {
-      "useCase": "files_list_v1",
+      "useCase": "files_list",
       "useCaseVersion": "v1",
       "title": "List files",
       "description": "List one bounded page of authorized workspace files using the same query parameters as the files screen (q, mime, min_size, max_size, sort, match, page, limit).",
@@ -8736,7 +8736,7 @@ export const privateUIContract: PrivateUIContract = {
       "outputSchema": true
     },
     {
-      "useCase": "files_create_v1",
+      "useCase": "files_create",
       "useCaseVersion": "v1",
       "title": "Create file",
       "description": "Create an authorized workspace file from a declared JSON initiation or a streamed multipart upload.",
@@ -8778,7 +8778,7 @@ export const privateUIContract: PrivateUIContract = {
       "outputSchema": true
     },
     {
-      "useCase": "files_get_v1",
+      "useCase": "files_get",
       "useCaseVersion": "v1",
       "title": "Read file metadata",
       "description": "Read metadata and the current ready version count for one authorized workspace file. Does not return file content.",
@@ -8810,7 +8810,7 @@ export const privateUIContract: PrivateUIContract = {
       "outputSchema": true
     },
     {
-      "useCase": "files_content_download_v1",
+      "useCase": "files_content_download",
       "useCaseVersion": "v1",
       "title": "Download file content",
       "description": "Stream the retained content of one authorized workspace file.",
@@ -8848,7 +8848,7 @@ export const privateUIContract: PrivateUIContract = {
       "outputSchema": true
     },
     {
-      "useCase": "files_copy_v1",
+      "useCase": "files_copy",
       "useCaseVersion": "v1",
       "title": "Copy file",
       "description": "Copy one authorized file into a separate workspace file using a caller-generated operation identity.",
@@ -8884,7 +8884,7 @@ export const privateUIContract: PrivateUIContract = {
       "outputSchema": true
     },
     {
-      "useCase": "files_upload_acknowledge_v1",
+      "useCase": "files_upload_acknowledge",
       "useCaseVersion": "v1",
       "title": "Acknowledge file upload",
       "description": "Record that the creator saw the terminal outcome of an authorized browser upload operation.",
@@ -8921,7 +8921,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "files_upload_cancel_v1",
+      "useCase": "files_upload_cancel",
       "useCaseVersion": "v1",
       "title": "Cancel file upload",
       "description": "Cancel an unfinished authorized file upload; temporary content may still be awaiting cleanup.",
@@ -8953,7 +8953,7 @@ export const privateUIContract: PrivateUIContract = {
       "outputSchema": true
     },
     {
-      "useCase": "files_versions_list_v1",
+      "useCase": "files_versions_list",
       "useCaseVersion": "v1",
       "title": "List file versions",
       "description": "List the ready versions for one authorized workspace file, newest first. Does not return file content.",
@@ -8985,7 +8985,7 @@ export const privateUIContract: PrivateUIContract = {
       "outputSchema": true
     },
     {
-      "useCase": "files_version_upload_v1",
+      "useCase": "files_version_upload",
       "useCaseVersion": "v1",
       "title": "Upload file version",
       "description": "Reserve a retained new version of an authorized file using a declared JSON initiation or a streamed browser upload.",
@@ -9032,7 +9032,7 @@ export const privateUIContract: PrivateUIContract = {
       "outputSchema": true
     },
     {
-      "useCase": "files_version_download_v1",
+      "useCase": "files_version_download",
       "useCaseVersion": "v1",
       "title": "Download file version",
       "description": "Stream one retained ready version belonging to an authorized workspace file.",
@@ -9068,7 +9068,7 @@ export const privateUIContract: PrivateUIContract = {
       "outputSchema": true
     },
     {
-      "useCase": "workspace_home_get_v1",
+      "useCase": "workspace_home_get",
       "useCaseVersion": "v1",
       "title": "Read workspace home",
       "description": "Read the workspace resume dashboard: due actions, stage counts, and recent activity the caller may see.",
@@ -9271,7 +9271,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "list_views_list_v1",
+      "useCase": "list_views_list",
       "useCaseVersion": "v1",
       "title": "List saved views",
       "description": "List the personal and shared saved views visible to the caller for one list, with column preferences and the default view.",
@@ -9386,7 +9386,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "list_view_create_v1",
+      "useCase": "list_view_create",
       "useCaseVersion": "v1",
       "title": "Create saved view",
       "description": "Create one personal or shared saved view for a list with a name and stored filter query.",
@@ -9511,7 +9511,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "list_view_default_set_v1",
+      "useCase": "list_view_default_set",
       "useCaseVersion": "v1",
       "title": "Set default saved view",
       "description": "Set or clear the caller's default saved view for one list; zero clears the default so the list opens in Active.",
@@ -9629,7 +9629,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "list_view_columns_set_v1",
+      "useCase": "list_view_columns_set",
       "useCaseVersion": "v1",
       "title": "Set list columns",
       "description": "Save one list's column visibility overrides and optional column order for the caller.",
@@ -9760,7 +9760,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "list_view_apply_v1",
+      "useCase": "list_view_apply",
       "useCaseVersion": "v1",
       "title": "Apply saved view",
       "description": "Return the stored filter query of one saved view the caller can see so the list can apply it.",
@@ -9815,7 +9815,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "list_view_default_set_v1",
+      "useCase": "list_view_default_set",
       "useCaseVersion": "v1",
       "title": "Set default saved view",
       "description": "Set or clear the caller's default saved view for one list; zero clears the default so the list opens in Active.",
@@ -9933,7 +9933,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "list_view_delete_v1",
+      "useCase": "list_view_delete",
       "useCaseVersion": "v1",
       "title": "Delete saved view",
       "description": "Delete one saved view the caller may change and clear any member default that pointed at it.",
@@ -10052,7 +10052,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "list_view_update_v1",
+      "useCase": "list_view_update",
       "useCaseVersion": "v1",
       "title": "Update saved view",
       "description": "Rename a saved view or replace its stored filter query for one list.",
@@ -10183,7 +10183,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "list_view_update_v1",
+      "useCase": "list_view_update",
       "useCaseVersion": "v1",
       "title": "Update saved view",
       "description": "Rename a saved view or replace its stored filter query for one list.",
@@ -10314,7 +10314,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "managed_workspaces_overview_get_v1",
+      "useCase": "managed_workspaces_overview_get",
       "useCaseVersion": "v1",
       "title": "Read managed workspaces overview",
       "description": "List direct managed workspaces, delegated descendants, and creation invitations for a managing owner or administrator.",
@@ -10450,7 +10450,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "scheduling_resources_list_v1",
+      "useCase": "scheduling_resources_list",
       "useCaseVersion": "v1",
       "title": "List scheduling resources",
       "description": "List workspace scheduling resources, their visible working hours, and the workspace time zone.",
@@ -10542,7 +10542,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "scheduling_resource_create_v1",
+      "useCase": "scheduling_resource_create",
       "useCaseVersion": "v1",
       "title": "Create scheduling resource",
       "description": "Create one workspace scheduling resource, optionally assigned to a workspace member.",
@@ -10629,7 +10629,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "scheduling_booking_engagement_set_v1",
+      "useCase": "scheduling_booking_engagement_set",
       "useCaseVersion": "v1",
       "title": "Link booking engagement",
       "description": "Link one scheduling booking to an authorized engagement, or clear the link with a null or empty engagementId.",
@@ -10680,7 +10680,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "scheduling_next_booking_get_v1",
+      "useCase": "scheduling_next_booking_get",
       "useCaseVersion": "v1",
       "title": "Read next booking",
       "description": "Read the earliest upcoming booked scheduling appointment with visible resource and engagement labels.",
@@ -10755,7 +10755,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "scheduling_timezone_set_v1",
+      "useCase": "scheduling_timezone_set",
       "useCaseVersion": "v1",
       "title": "Set scheduling time zone",
       "description": "Set the workspace IANA time zone used to interpret working hours and booking times.",
@@ -10798,7 +10798,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "scheduling_booking_create_v1",
+      "useCase": "scheduling_booking_create",
       "useCaseVersion": "v1",
       "title": "Create scheduling booking",
       "description": "Book one catalog entry on a scheduling resource within working hours, optionally linked to an engagement.",
@@ -10888,7 +10888,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "scheduling_booking_move_v1",
+      "useCase": "scheduling_booking_move",
       "useCaseVersion": "v1",
       "title": "Move scheduling booking",
       "description": "Move one active booking to a new start time within working hours and free of overlaps.",
@@ -10942,7 +10942,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "scheduling_booking_status_set_v1",
+      "useCase": "scheduling_booking_status_set",
       "useCaseVersion": "v1",
       "title": "Set scheduling booking status",
       "description": "Change a booked appointment to done, cancelled, or no-show. Terminal outcomes cannot change again.",
@@ -10994,7 +10994,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "scheduling_resource_update_v1",
+      "useCase": "scheduling_resource_update",
       "useCaseVersion": "v1",
       "title": "Update scheduling resource",
       "description": "Update one workspace scheduling resource name or member assignment.",
@@ -11048,7 +11048,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "scheduling_hours_set_v1",
+      "useCase": "scheduling_hours_set",
       "useCaseVersion": "v1",
       "title": "Set scheduling working hours",
       "description": "Replace one scheduling resource's weekly working hours with non-overlapping weekday ranges.",
@@ -11119,7 +11119,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "workspace_settings_landing_get_v1",
+      "useCase": "workspace_settings_landing_get",
       "useCaseVersion": "v1",
       "title": "Read workspace settings landing",
       "description": "Read workspace identity, current role and permissions, and available feature modules for the settings hub.",
@@ -11197,7 +11197,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "workspace_ai_settings_get_v1",
+      "useCase": "workspace_ai_settings_get",
       "useCaseVersion": "v1",
       "title": "Read workspace AI settings",
       "description": "Read the owner-only workspace AI configuration summary with credentials masked.",
@@ -11708,7 +11708,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "workspace_ai_settings_update_v1",
+      "useCase": "workspace_ai_settings_update",
       "useCaseVersion": "v1",
       "title": "Update workspace AI settings",
       "description": "Update owner-only workspace AI provider, model, budget, access grants, and write-only API credential settings.",
@@ -12420,7 +12420,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "workspace_ai_catalog_get_v1",
+      "useCase": "workspace_ai_catalog_get",
       "useCaseVersion": "v1",
       "title": "Read workspace AI model catalog",
       "description": "Query the shared model catalog filtered to the workspace's connected providers, with catalog status and snapshots.",
@@ -12733,7 +12733,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "workspace_ai_disable_v1",
+      "useCase": "workspace_ai_disable",
       "useCaseVersion": "v1",
       "title": "Disable workspace AI",
       "description": "Disable workspace AI at the current configuration revision; requires explicit confirmation.",
@@ -13255,7 +13255,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "workspace_ai_enable_v1",
+      "useCase": "workspace_ai_enable",
       "useCaseVersion": "v1",
       "title": "Enable workspace AI",
       "description": "Enable workspace AI at the current configuration revision.",
@@ -13777,7 +13777,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "workspace_ai_exceptions_get_v1",
+      "useCase": "workspace_ai_exceptions_get",
       "useCaseVersion": "v1",
       "title": "Read workspace AI exceptions",
       "description": "Read the owner-only approval exception catalog, enablements, and member grants.",
@@ -13994,7 +13994,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "workspace_ai_exceptions_update_v1",
+      "useCase": "workspace_ai_exceptions_update",
       "useCaseVersion": "v1",
       "title": "Update workspace AI exceptions",
       "description": "Save owner-confirmed approval exception enablements and named member grants.",
@@ -14257,7 +14257,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "workspace_ai_models_list_v1",
+      "useCase": "workspace_ai_models_list",
       "useCaseVersion": "v1",
       "title": "List workspace AI models",
       "description": "List the workspace-model allowlist and defaults for an AI configurer.",
@@ -14373,7 +14373,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "workspace_ai_model_default_set_v1",
+      "useCase": "workspace_ai_model_default_set",
       "useCaseVersion": "v1",
       "title": "Set default workspace AI model",
       "description": "Make an enabled workspace model the default.",
@@ -14504,7 +14504,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "workspace_ai_model_delete_v1",
+      "useCase": "workspace_ai_model_delete",
       "useCaseVersion": "v1",
       "title": "Remove workspace AI model",
       "description": "Remove one model from the workspace allowlist.",
@@ -14635,7 +14635,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "workspace_ai_model_enabled_set_v1",
+      "useCase": "workspace_ai_model_enabled_set",
       "useCaseVersion": "v1",
       "title": "Enable or disable workspace AI model",
       "description": "Enable or disable one model in the workspace allowlist.",
@@ -14766,7 +14766,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "workspace_ai_provider_privacy_list_v1",
+      "useCase": "workspace_ai_provider_privacy_list",
       "useCaseVersion": "v1",
       "title": "Read provider privacy reviews",
       "description": "Read owner-reviewed provider privacy status and non-secret evidence references.",
@@ -14866,7 +14866,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "workspace_ai_provider_privacy_save_v1",
+      "useCase": "workspace_ai_provider_privacy_save",
       "useCaseVersion": "v1",
       "title": "Review provider privacy",
       "description": "Record an owner review of account-specific provider privacy controls and non-secret evidence.",
@@ -15003,7 +15003,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "workspace_ai_providers_list_v1",
+      "useCase": "workspace_ai_providers_list",
       "useCaseVersion": "v1",
       "title": "List workspace AI providers",
       "description": "List available provider definitions and this workspace's masked provider connections.",
@@ -15172,7 +15172,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "workspace_ai_provider_save_v1",
+      "useCase": "workspace_ai_provider_save",
       "useCaseVersion": "v1",
       "title": "Save workspace AI provider",
       "description": "Create or update a provider connection with write-only credentials after validating connectivity.",
@@ -15458,7 +15458,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "workspace_ai_provider_delete_v1",
+      "useCase": "workspace_ai_provider_delete",
       "useCaseVersion": "v1",
       "title": "Delete workspace AI provider",
       "description": "Delete a workspace provider connection; removing it disables its models and requires explicit confirmation.",
@@ -15509,7 +15509,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "workspace_ai_skills_get_v1",
+      "useCase": "workspace_ai_skills_get",
       "useCaseVersion": "v1",
       "title": "Read workspace AI skills",
       "description": "Read the platform-maintained AI skill catalog and owner enablement choices.",
@@ -15575,7 +15575,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "workspace_ai_skills_update_v1",
+      "useCase": "workspace_ai_skills_update",
       "useCaseVersion": "v1",
       "title": "Update workspace AI skills",
       "description": "Save explicit owner enablement choices for platform-maintained AI skills.",
@@ -15673,7 +15673,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "workspace_audit_list_v1",
+      "useCase": "workspace_audit_list",
       "useCaseVersion": "v1",
       "title": "List workspace audit history",
       "description": "Read the bounded workspace audit history, naming actors only when the caller can also read members.",
@@ -15791,7 +15791,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "intake_email_authority_get_v1",
+      "useCase": "intake_email_authority_get",
       "useCaseVersion": "v1",
       "title": "Read intake email delivery authority",
       "description": "Read the designated intake email delivery token, active member tokens by id and name only, and whether failed deliveries await retry.",
@@ -15857,7 +15857,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "intake_email_authority_clear_v1",
+      "useCase": "intake_email_authority_clear",
       "useCaseVersion": "v1",
       "title": "Clear intake email delivery authority",
       "description": "Clear the designated intake email delivery token so intake notification email stops using it.",
@@ -15923,7 +15923,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "intake_email_authority_retry_v1",
+      "useCase": "intake_email_authority_retry",
       "useCaseVersion": "v1",
       "title": "Retry failed intake email deliveries",
       "description": "Retry eligible failed intake notification emails using the designated delivery authority.",
@@ -15990,7 +15990,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "intake_email_authority_save_v1",
+      "useCase": "intake_email_authority_save",
       "useCaseVersion": "v1",
       "title": "Save intake email delivery authority",
       "description": "Designate one active member API token with clients:read for sending intake notification email.",
@@ -16065,7 +16065,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "client_fields_list_v1",
+      "useCase": "client_fields_list",
       "useCaseVersion": "v1",
       "title": "List custom fields",
       "description": "List the workspace's custom field definitions, optionally including archived fields.",
@@ -16094,7 +16094,7 @@ export const privateUIContract: PrivateUIContract = {
       "outputSchema": true
     },
     {
-      "useCase": "client_fields_define_v1",
+      "useCase": "client_fields_define",
       "useCaseVersion": "v1",
       "title": "Define client custom field",
       "description": "Add one text, number, date, yes/no, or single-choice custom field to the workspace.",
@@ -16130,7 +16130,7 @@ export const privateUIContract: PrivateUIContract = {
       "outputSchema": true
     },
     {
-      "useCase": "client_fields_batch_create_v1",
+      "useCase": "client_fields_batch_create",
       "useCaseVersion": "v1",
       "title": "Create client custom field with options",
       "description": "Create one text, number, date, yes/no, or single-choice custom field with its choice options in one atomic operation.",
@@ -16175,7 +16175,7 @@ export const privateUIContract: PrivateUIContract = {
       "outputSchema": true
     },
     {
-      "useCase": "client_fields_archive_v1",
+      "useCase": "client_fields_archive",
       "useCaseVersion": "v1",
       "title": "Archive client custom field",
       "description": "Archive one custom field so it stays hidden from forms while preserving stored client values.",
@@ -16207,7 +16207,7 @@ export const privateUIContract: PrivateUIContract = {
       "outputSchema": true
     },
     {
-      "useCase": "client_fields_delete_v1",
+      "useCase": "client_fields_delete",
       "useCaseVersion": "v1",
       "title": "Delete an archived client custom field",
       "description": "Propose permanently deleting one archived client custom field. This clears its values from every client. The change does not run until a member approves this exact proposal unless a security-approved Unrestricted exception applies.",
@@ -16240,7 +16240,7 @@ export const privateUIContract: PrivateUIContract = {
       "outputSchema": true
     },
     {
-      "useCase": "client_field_options_add_v1",
+      "useCase": "client_field_options_add",
       "useCaseVersion": "v1",
       "title": "Add custom-field choice option",
       "description": "Add one choice option to an authorized single-choice client custom field.",
@@ -16276,7 +16276,7 @@ export const privateUIContract: PrivateUIContract = {
       "outputSchema": true
     },
     {
-      "useCase": "client_field_options_delete_v1",
+      "useCase": "client_field_options_delete",
       "useCaseVersion": "v1",
       "title": "Delete a custom-field choice option",
       "description": "Propose deleting one choice option from a client custom field. This clears that choice from every client holding it. The change does not run until a member approves this exact proposal unless a security-approved Unrestricted exception applies.",
@@ -16313,7 +16313,7 @@ export const privateUIContract: PrivateUIContract = {
       "outputSchema": true
     },
     {
-      "useCase": "client_fields_restore_v1",
+      "useCase": "client_fields_restore",
       "useCaseVersion": "v1",
       "title": "Restore client custom field",
       "description": "Restore one archived client custom field to active forms.",
@@ -16345,7 +16345,7 @@ export const privateUIContract: PrivateUIContract = {
       "outputSchema": true
     },
     {
-      "useCase": "currency_settings_get_v1",
+      "useCase": "currency_settings_get",
       "useCaseVersion": "v1",
       "title": "Read currency settings",
       "description": "Read the workspace currency configuration, revision, and available currencies for an authorized member.",
@@ -16454,7 +16454,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "currency_settings_save_v1",
+      "useCase": "currency_settings_save",
       "useCaseVersion": "v1",
       "title": "Save currency settings",
       "description": "Replace or add workspace currencies and choose the single enabled default, requiring the current settings revision.",
@@ -16612,7 +16612,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "workspace_deletion_preview_v1",
+      "useCase": "workspace_deletion_preview",
       "useCaseVersion": "v1",
       "title": "Preview workspace deletion",
       "description": "Preview deletion consequences, direct-child promotion, and the confirmation token for the current workspace owner.",
@@ -16636,7 +16636,7 @@ export const privateUIContract: PrivateUIContract = {
       "outputSchema": true
     },
     {
-      "useCase": "workspace_deletion_cancel_v1",
+      "useCase": "workspace_deletion_cancel",
       "useCaseVersion": "v1",
       "title": "Cancel workspace deletion",
       "description": "Cancel a scheduled deletion for the current workspace owner.",
@@ -16660,7 +16660,7 @@ export const privateUIContract: PrivateUIContract = {
       "outputSchema": true
     },
     {
-      "useCase": "workspace_delete_v1",
+      "useCase": "workspace_delete",
       "useCaseVersion": "v1",
       "title": "Delete workspace",
       "description": "Delete the current workspace and promote its direct children using the exact reviewed consequence token.",
@@ -16702,7 +16702,7 @@ export const privateUIContract: PrivateUIContract = {
       "outputSchema": true
     },
     {
-      "useCase": "workspace_deletion_schedule_v1",
+      "useCase": "workspace_deletion_schedule",
       "useCaseVersion": "v1",
       "title": "Schedule workspace deletion",
       "description": "Schedule workspace deletion at a future time using the exact reviewed consequence token.",
@@ -16744,7 +16744,7 @@ export const privateUIContract: PrivateUIContract = {
       "outputSchema": true
     },
     {
-      "useCase": "workspace_email_get_v1",
+      "useCase": "workspace_email_get",
       "useCaseVersion": "v1",
       "title": "Read workspace email settings",
       "description": "Read the workspace invitation sender configuration with secrets masked as configured flags.",
@@ -16980,7 +16980,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "workspace_email_update_v1",
+      "useCase": "workspace_email_update",
       "useCaseVersion": "v1",
       "title": "Update workspace email settings",
       "description": "Validate provider credentials, then save the workspace invitation sender settings. Passwords and API tokens are write-only and never returned.",
@@ -17254,7 +17254,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "workspace_email_operational_approval_update_v1",
+      "useCase": "workspace_email_operational_approval_update",
       "useCaseVersion": "v1",
       "title": "Update operational email lawful-basis approval",
       "description": "Record or withdraw the owner/admin-approved lawful basis and policy version covering booking reminders, group reservation reminders and staff-reviewed operational client messages.",
@@ -17506,7 +17506,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "engagements_stages_list_v1",
+      "useCase": "engagements_stages_list",
       "useCaseVersion": "v1",
       "title": "List engagement stages",
       "description": "List the workspace's engagement stages in board order, including archived stages.",
@@ -17530,7 +17530,7 @@ export const privateUIContract: PrivateUIContract = {
       "outputSchema": true
     },
     {
-      "useCase": "engagement_stages_create_v1",
+      "useCase": "engagement_stages_create",
       "useCaseVersion": "v1",
       "title": "Create engagement stage",
       "description": "Create an engagement stage with a name and kind (open, won, or lost).",
@@ -17566,7 +17566,7 @@ export const privateUIContract: PrivateUIContract = {
       "outputSchema": true
     },
     {
-      "useCase": "engagement_stages_batch_create_v1",
+      "useCase": "engagement_stages_batch_create",
       "useCaseVersion": "v1",
       "title": "Create engagement stage configuration",
       "description": "Create the initial active engagement stage list atomically.",
@@ -17659,7 +17659,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "engagement_stages_label_set_v1",
+      "useCase": "engagement_stages_label_set",
       "useCaseVersion": "v1",
       "title": "Set work-item label",
       "description": "Set or reset the workspace work-item singular label.",
@@ -17706,7 +17706,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "engagement_stages_reorder_v1",
+      "useCase": "engagement_stages_reorder",
       "useCaseVersion": "v1",
       "title": "Reorder engagement stages",
       "description": "Move one active engagement stage using the complete ordered snapshot; kind changes require confirmation and the current engagement count.",
@@ -17792,7 +17792,7 @@ export const privateUIContract: PrivateUIContract = {
       "outputSchema": true
     },
     {
-      "useCase": "engagement_stages_archive_v1",
+      "useCase": "engagement_stages_archive",
       "useCaseVersion": "v1",
       "title": "Archive engagement stage",
       "description": "Archive one authorized engagement stage that has no active engagements.",
@@ -17824,7 +17824,7 @@ export const privateUIContract: PrivateUIContract = {
       "outputSchema": true
     },
     {
-      "useCase": "engagement_stages_rename_v1",
+      "useCase": "engagement_stages_rename",
       "useCaseVersion": "v1",
       "title": "Rename engagement stage",
       "description": "Rename one authorized engagement stage.",
@@ -17860,7 +17860,7 @@ export const privateUIContract: PrivateUIContract = {
       "outputSchema": true
     },
     {
-      "useCase": "workspace_export_get_v1",
+      "useCase": "workspace_export_get",
       "useCaseVersion": "v1",
       "title": "Read workspace export status",
       "description": "Read the workspace export availability and workspace name for an authorized exporter.",
@@ -17903,7 +17903,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "workspace_export_download_v1",
+      "useCase": "workspace_export_download",
       "useCaseVersion": "v1",
       "title": "Download workspace export",
       "description": "Build and return the workspace export document for an authorized exporter. Excluded credential and session data stays out of the document.",
@@ -18967,7 +18967,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "files_export_get_v1",
+      "useCase": "files_export_get",
       "useCaseVersion": "v1",
       "title": "List files for export",
       "description": "List one bounded owner-export page of ready workspace files, including retained versions.",
@@ -19042,7 +19042,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "files_export_download_v1",
+      "useCase": "files_export_download",
       "useCaseVersion": "v1",
       "title": "Download exported file",
       "description": "Stream one retained file version for an authorized owner export.",
@@ -19074,7 +19074,7 @@ export const privateUIContract: PrivateUIContract = {
       "outputSchema": true
     },
     {
-      "useCase": "workspace_general_get_v1",
+      "useCase": "workspace_general_get",
       "useCaseVersion": "v1",
       "title": "Read workspace general settings",
       "description": "Read workspace name, locale fallback, catalog availability, terminology labels, and the caller's notification preferences.",
@@ -19169,7 +19169,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "workspace_general_update_v1",
+      "useCase": "workspace_general_update",
       "useCaseVersion": "v1",
       "title": "Update workspace general settings",
       "description": "Save the workspace locale fallback used when members have no explicit locale.",
@@ -19272,7 +19272,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "workspace_notification_preferences_update_v1",
+      "useCase": "workspace_notification_preferences_update",
       "useCaseVersion": "v1",
       "title": "Update workspace notification preference",
       "description": "Save one workspace notification preference (security, workspace, or system) for the caller.",
@@ -19382,7 +19382,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "workspace_terminology_update_v1",
+      "useCase": "workspace_terminology_update",
       "useCaseVersion": "v1",
       "title": "Update workspace terminology",
       "description": "Save the workspace singular and plural work-item labels together, or clear both to reset the default terminology.",
@@ -19495,7 +19495,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "workspace_intake_get_v1",
+      "useCase": "workspace_intake_get",
       "useCaseVersion": "v1",
       "title": "Read intake settings",
       "description": "Read the workspace public intake link state, open-stage readiness, consent text, and shareable public link when available.",
@@ -19615,7 +19615,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "workspace_intake_consent_save_v1",
+      "useCase": "workspace_intake_consent_save",
       "useCaseVersion": "v1",
       "title": "Save public intake consent text",
       "description": "Save the consent text shown on the public intake form without changing the link token.",
@@ -19743,7 +19743,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "workspace_intake_link_create_v1",
+      "useCase": "workspace_intake_link_create",
       "useCaseVersion": "v1",
       "title": "Create public intake link",
       "description": "Create the workspace public intake link with consent text and return the shareable public link.",
@@ -19872,7 +19872,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "workspace_intake_link_disable_v1",
+      "useCase": "workspace_intake_link_disable",
       "useCaseVersion": "v1",
       "title": "Disable public intake link",
       "description": "Disable the workspace public intake link after explicit confirmation.",
@@ -20000,7 +20000,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "workspace_intake_link_rotate_v1",
+      "useCase": "workspace_intake_link_rotate",
       "useCaseVersion": "v1",
       "title": "Rotate public intake link",
       "description": "Rotate the workspace public intake link token and replace its consent text after explicit confirmation.",
@@ -20133,7 +20133,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "workspace_invitations_list_v1",
+      "useCase": "workspace_invitations_list",
       "useCaseVersion": "v1",
       "title": "List workspace invitations",
       "description": "List workspace invitations with their email, role, status, and expiry.",
@@ -20160,7 +20160,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "workspace_invitation_check_v1",
+      "useCase": "workspace_invitation_check",
       "useCaseVersion": "v1",
       "title": "Check invitation email availability",
       "description": "Check whether an active invitation already exists for an email without creating or modifying anything.",
@@ -20210,7 +20210,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "workspace_invitation_revoke_v1",
+      "useCase": "workspace_invitation_revoke",
       "useCaseVersion": "v1",
       "title": "Revoke workspace invitation",
       "description": "Revoke a pending workspace invitation so its link can no longer be accepted.",
@@ -20252,7 +20252,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "preset_invitation_context_get_v1",
+      "useCase": "preset_invitation_context_get",
       "useCaseVersion": "v1",
       "title": "Read preset invitation context",
       "description": "Read saved presets, installed features, and mode status for a managing owner or administrator.",
@@ -20489,7 +20489,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "preset_invitation_review_v1",
+      "useCase": "preset_invitation_review",
       "useCaseVersion": "v1",
       "title": "Review preset invitation",
       "description": "Validate an invited email and customized preset controls, returning the review token and connection summary.",
@@ -20747,7 +20747,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "preset_invitation_send_v1",
+      "useCase": "preset_invitation_send",
       "useCaseVersion": "v1",
       "title": "Send preset invitation",
       "description": "Create a managed workspace invitation from a reviewed preset snapshot. Delivery of the returned secret link belongs to the BFF transport.",
@@ -20993,7 +20993,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "management_presets_list_v1",
+      "useCase": "management_presets_list",
       "useCaseVersion": "v1",
       "title": "List management presets",
       "description": "List saved management presets for a managing owner or administrator without credentials.",
@@ -21022,7 +21022,7 @@ export const privateUIContract: PrivateUIContract = {
       "outputSchema": true
     },
     {
-      "useCase": "management_preset_apply_v1",
+      "useCase": "management_preset_apply",
       "useCaseVersion": "v1",
       "title": "Apply management preset",
       "description": "Apply the exact reviewed preset snapshot, or request owner approval for the entire update.",
@@ -21265,7 +21265,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "management_preset_preview_v1",
+      "useCase": "management_preset_preview",
       "useCaseVersion": "v1",
       "title": "Preview management preset",
       "description": "Validate and review one customized preset snapshot for a managed target.",
@@ -21489,7 +21489,7 @@ export const privateUIContract: PrivateUIContract = {
       "outputSchema": true
     },
     {
-      "useCase": "managed_connections_get_v1",
+      "useCase": "managed_connections_get",
       "useCaseVersion": "v1",
       "title": "Review managed email connection",
       "description": "Review managed email connection sources, effective fallback, and reviewed changes without revealing credentials.",
@@ -21521,7 +21521,7 @@ export const privateUIContract: PrivateUIContract = {
       "outputSchema": true
     },
     {
-      "useCase": "managed_connection_apply_v1",
+      "useCase": "managed_connection_apply",
       "useCaseVersion": "v1",
       "title": "Apply managed email connection",
       "description": "Apply the reviewed managed email connection snapshot using its review token.",
@@ -21569,7 +21569,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "managed_connection_remove_v1",
+      "useCase": "managed_connection_remove",
       "useCaseVersion": "v1",
       "title": "Remove managed email connection",
       "description": "Remove the reviewed managed email connection snapshot using its review token.",
@@ -21617,7 +21617,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "managed_features_get_v1",
+      "useCase": "managed_features_get",
       "useCaseVersion": "v1",
       "title": "Read managed feature restrictions",
       "description": "Read installed feature controls and inherited or direct restrictions for one authorized target workspace.",
@@ -21730,7 +21730,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "managed_feature_set_v1",
+      "useCase": "managed_feature_set",
       "useCaseVersion": "v1",
       "title": "Set managed feature restriction",
       "description": "Restrict or restore one installed feature for a directly managed target using the reviewed revision.",
@@ -21861,7 +21861,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "managed_grants_get_v1",
+      "useCase": "managed_grants_get",
       "useCaseVersion": "v1",
       "title": "Read managed workspace grants",
       "description": "Read direct, effective, inherited, and pending management grants for an authorized workspace.",
@@ -21893,7 +21893,7 @@ export const privateUIContract: PrivateUIContract = {
       "outputSchema": true
     },
     {
-      "useCase": "managed_grants_apply_v1",
+      "useCase": "managed_grants_apply",
       "useCaseVersion": "v1",
       "title": "Apply reviewed managed workspace grants",
       "description": "Apply the exact reviewed grant change using the preview token; expansions wait for owner approval.",
@@ -22008,7 +22008,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "managed_grants_preview_v1",
+      "useCase": "managed_grants_preview",
       "useCaseVersion": "v1",
       "title": "Preview managed workspace grants",
       "description": "Preview downstream delegated authority affected by a proposed grant change without exposing descendant identities or data.",
@@ -22175,7 +22175,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "managed_limits_get_v1",
+      "useCase": "managed_limits_get",
       "useCaseVersion": "v1",
       "title": "Read managed workspace limits",
       "description": "Read direct and inherited workspace and membership ceilings for an authorized target workspace.",
@@ -22207,7 +22207,7 @@ export const privateUIContract: PrivateUIContract = {
       "outputSchema": true
     },
     {
-      "useCase": "managed_limits_update_v1",
+      "useCase": "managed_limits_update",
       "useCaseVersion": "v1",
       "title": "Update managed workspace limits",
       "description": "Replace direct workspace and membership ceilings. Omitted clients or retainedBytes preserve their ceilings; null means unlimited.",
@@ -22282,7 +22282,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "managed_limits_apply_v1",
+      "useCase": "managed_limits_apply",
       "useCaseVersion": "v1",
       "title": "Apply reviewed managed workspace limits",
       "description": "Apply the exact reviewed limits using the preview token and reviewed revision.",
@@ -22361,7 +22361,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "managed_limits_preview_v1",
+      "useCase": "managed_limits_preview",
       "useCaseVersion": "v1",
       "title": "Preview managed workspace limits",
       "description": "Validate and preview proposed ceilings for a directly managed workspace, returning a review token for apply.",
@@ -22435,7 +22435,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "workspace_member_tokens_list_v1",
+      "useCase": "workspace_member_tokens_list",
       "useCaseVersion": "v1",
       "title": "List member API tokens",
       "description": "List another workspace member's API tokens with metadata only; secrets are never returned.",
@@ -22467,7 +22467,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "workspace_member_token_create_v1",
+      "useCase": "workspace_member_token_create",
       "useCaseVersion": "v1",
       "title": "Create member API token",
       "description": "Create a delegate-scoped API token for another workspace member. The secret is returned once.",
@@ -22520,7 +22520,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "workspace_member_token_revoke_v1",
+      "useCase": "workspace_member_token_revoke",
       "useCaseVersion": "v1",
       "title": "Revoke member API token",
       "description": "Revoke another workspace member's active API token.",
@@ -22560,7 +22560,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "workspace_member_token_update_v1",
+      "useCase": "workspace_member_token_update",
       "useCaseVersion": "v1",
       "title": "Update member API token scopes",
       "description": "Replace the permission scopes of another workspace member's active API token.",
@@ -22610,7 +22610,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "workspace_members_list_v1",
+      "useCase": "workspace_members_list",
       "useCaseVersion": "v1",
       "title": "List workspace members",
       "description": "List the current members of the caller's workspace with their workspace role.",
@@ -22657,7 +22657,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "workspace_member_remove_v1",
+      "useCase": "workspace_member_remove",
       "useCaseVersion": "v1",
       "title": "Remove workspace member",
       "description": "Remove one member from the workspace. The final owner cannot be removed.",
@@ -22690,7 +22690,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "workspace_member_role_change_v1",
+      "useCase": "workspace_member_role_change",
       "useCaseVersion": "v1",
       "title": "Change member role",
       "description": "Change a workspace member's base role between member and admin.",
@@ -22726,7 +22726,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "ownership_context_get_v1",
+      "useCase": "ownership_context_get",
       "useCaseVersion": "v1",
       "title": "Read ownership transfer context",
       "description": "Read the workspace members eligible for an ownership transfer and any pending transfer for the caller.",
@@ -22761,7 +22761,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "ownership_transfer_accept_v1",
+      "useCase": "ownership_transfer_accept",
       "useCaseVersion": "v1",
       "title": "Accept ownership transfer",
       "description": "Accept a pending ownership transfer to the caller after fresh reauthentication.",
@@ -22809,7 +22809,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "ownership_transfer_cancel_v1",
+      "useCase": "ownership_transfer_cancel",
       "useCaseVersion": "v1",
       "title": "Cancel ownership transfer",
       "description": "Cancel a pending ownership transfer proposed by the current owner.",
@@ -22857,7 +22857,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "workspace_leave_v1",
+      "useCase": "workspace_leave",
       "useCaseVersion": "v1",
       "title": "Leave workspace",
       "description": "Remove the caller's own membership from the workspace. An owner must transfer ownership first.",
@@ -22905,7 +22905,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "ownership_transfer_propose_v1",
+      "useCase": "ownership_transfer_propose",
       "useCaseVersion": "v1",
       "title": "Propose ownership transfer",
       "description": "Propose transferring workspace ownership to another member after fresh reauthentication.",
@@ -22953,7 +22953,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "provisioning_credential_create_v1",
+      "useCase": "provisioning_credential_create",
       "useCaseVersion": "v1",
       "title": "Create provisioning credential",
       "description": "Create a new SCIM provisioning credential, revoking the previous active credential. The secret is returned once.",
@@ -22981,7 +22981,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "provisioning_default_role_set_v1",
+      "useCase": "provisioning_default_role_set",
       "useCaseVersion": "v1",
       "title": "Set provisioning default role",
       "description": "Set or clear the custom workspace role assigned to newly SCIM-provisioned members.",
@@ -23017,7 +23017,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "provisioning_credential_revoke_v1",
+      "useCase": "provisioning_credential_revoke",
       "useCaseVersion": "v1",
       "title": "Revoke provisioning credential",
       "description": "Revoke the workspace's active SCIM provisioning credential.",
@@ -23045,7 +23045,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "reminder_authority_get_v1",
+      "useCase": "reminder_authority_get",
       "useCaseVersion": "v1",
       "title": "Read reminder delivery authority",
       "description": "Read the workspace reminder delivery status and active member API tokens by id and name only.",
@@ -23111,7 +23111,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "reminder_authority_update_v1",
+      "useCase": "reminder_authority_update",
       "useCaseVersion": "v1",
       "title": "Update reminder delivery authority",
       "description": "Save or clear the member API token used for workspace booking reminder delivery.",
@@ -23189,7 +23189,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "reply_sources_list_v1",
+      "useCase": "reply_sources_list",
       "useCaseVersion": "v1",
       "title": "List reply sources",
       "description": "List reply sources",
@@ -23272,7 +23272,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "reply_sources_change_v1",
+      "useCase": "reply_sources_change",
       "useCaseVersion": "v1",
       "title": "Change reply source",
       "description": "Change reply source",
@@ -23393,7 +23393,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "workspace_roles_list_v1",
+      "useCase": "workspace_roles_list",
       "useCaseVersion": "v1",
       "title": "List workspace roles",
       "description": "List the custom workspace roles defined in the caller's workspace.",
@@ -23420,7 +23420,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "workspace_role_get_v1",
+      "useCase": "workspace_role_get",
       "useCaseVersion": "v1",
       "title": "Get workspace role",
       "description": "Read one custom workspace role, including its inheritance and grants.",
@@ -23452,7 +23452,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "workspace_role_apply_v1",
+      "useCase": "workspace_role_apply",
       "useCaseVersion": "v1",
       "title": "Apply workspace role change",
       "description": "Apply a previously previewed workspace role create, update, or delete using its preview token.",
@@ -23559,7 +23559,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "workspace_role_preview_v1",
+      "useCase": "workspace_role_preview",
       "useCaseVersion": "v1",
       "title": "Preview workspace role change",
       "description": "Preview a workspace role create, update, or delete and return its member and role impact plus a single-use preview token.",
@@ -23665,7 +23665,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "workspace_tokens_list_v1",
+      "useCase": "workspace_tokens_list",
       "useCaseVersion": "v1",
       "title": "List workspace API tokens",
       "description": "List the caller's own API tokens in the workspace plus the scopes their current permissions allow.",
@@ -23692,7 +23692,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "workspace_token_create_v1",
+      "useCase": "workspace_token_create",
       "useCaseVersion": "v1",
       "title": "Create workspace API token",
       "description": "Create a personal workspace API token limited to a subset of the caller's permissions. The secret is returned once.",
@@ -23741,7 +23741,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "workspace_token_revoke_v1",
+      "useCase": "workspace_token_revoke",
       "useCaseVersion": "v1",
       "title": "Revoke workspace API token",
       "description": "Revoke one of the caller's own workspace API tokens.",
@@ -23777,7 +23777,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "transaction_settings_get_v1",
+      "useCase": "transaction_settings_get",
       "useCaseVersion": "v1",
       "title": "Read transaction settings",
       "description": "Read the workspace transaction feature state and the member's payment-method and expense-category permissions.",
@@ -23848,7 +23848,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "transactions_categories_v1",
+      "useCase": "transactions_categories",
       "useCaseVersion": "v1",
       "title": "List expense categories",
       "description": "List the workspace's authorized expense categories and their archived state.",
@@ -23877,7 +23877,7 @@ export const privateUIContract: PrivateUIContract = {
       "outputSchema": true
     },
     {
-      "useCase": "transactions_category_create_v1",
+      "useCase": "transactions_category_create",
       "useCaseVersion": "v1",
       "title": "Create expense category",
       "description": "Create a workspace expense category.",
@@ -23909,7 +23909,7 @@ export const privateUIContract: PrivateUIContract = {
       "outputSchema": true
     },
     {
-      "useCase": "expense_category_check_v1",
+      "useCase": "expense_category_check",
       "useCaseVersion": "v1",
       "title": "Check expense category name",
       "description": "Report whether an active expense category name is available in the workspace without creating or changing anything.",
@@ -23959,7 +23959,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "transactions_category_archive_v1",
+      "useCase": "transactions_category_archive",
       "useCaseVersion": "v1",
       "title": "Archive expense category",
       "description": "Archive one workspace expense category while preserving its transaction history.",
@@ -23991,7 +23991,7 @@ export const privateUIContract: PrivateUIContract = {
       "outputSchema": true
     },
     {
-      "useCase": "transactions_category_rename_v1",
+      "useCase": "transactions_category_rename",
       "useCaseVersion": "v1",
       "title": "Rename expense category",
       "description": "Rename an existing workspace expense category.",
@@ -24023,7 +24023,7 @@ export const privateUIContract: PrivateUIContract = {
       "outputSchema": true
     },
     {
-      "useCase": "transactions_methods_v1",
+      "useCase": "transactions_methods",
       "useCaseVersion": "v1",
       "title": "List payment methods",
       "description": "List the workspace's authorized payment methods and their enabled state.",
@@ -24052,7 +24052,7 @@ export const privateUIContract: PrivateUIContract = {
       "outputSchema": true
     },
     {
-      "useCase": "transactions_method_create_v1",
+      "useCase": "transactions_method_create",
       "useCaseVersion": "v1",
       "title": "Create payment method",
       "description": "Create an enabled payment method in the workspace.",
@@ -24091,7 +24091,7 @@ export const privateUIContract: PrivateUIContract = {
       "outputSchema": true
     },
     {
-      "useCase": "payment_methods_check_v1",
+      "useCase": "payment_methods_check",
       "useCaseVersion": "v1",
       "title": "Check payment method name",
       "description": "Report whether a payment method name is available in the workspace without creating, seeding, or changing anything.",
@@ -24141,7 +24141,7 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
-      "useCase": "webhooks_list_v1",
+      "useCase": "webhooks_list",
       "useCaseVersion": "v1",
       "title": "List workspace webhooks",
       "description": "List workspace webhook registrations with their delivery-authority status. Secrets are never returned.",
@@ -24165,7 +24165,7 @@ export const privateUIContract: PrivateUIContract = {
       "outputSchema": true
     },
     {
-      "useCase": "webhook_create_v1",
+      "useCase": "webhook_create",
       "useCaseVersion": "v1",
       "title": "Create workspace webhook",
       "description": "Register an event webhook for the workspace with a designated delivery token. The signing secret is returned once.",
@@ -24216,7 +24216,7 @@ export const privateUIContract: PrivateUIContract = {
       "outputSchema": true
     },
     {
-      "useCase": "webhook_delete_v1",
+      "useCase": "webhook_delete",
       "useCaseVersion": "v1",
       "title": "Delete workspace webhook",
       "description": "Delete one workspace webhook registration and its delivery history.",
@@ -24254,7 +24254,7 @@ export const privateUIContract: PrivateUIContract = {
       "outputSchema": true
     },
     {
-      "useCase": "webhook_deliveries_list_v1",
+      "useCase": "webhook_deliveries_list",
       "useCaseVersion": "v1",
       "title": "List webhook deliveries",
       "description": "List bounded delivery attempts for one workspace webhook. Payloads and secrets are never returned; unknown failure details are concealed.",
@@ -24286,7 +24286,7 @@ export const privateUIContract: PrivateUIContract = {
       "outputSchema": true
     },
     {
-      "useCase": "webhook_secret_rotate_v1",
+      "useCase": "webhook_secret_rotate",
       "useCaseVersion": "v1",
       "title": "Rotate webhook signing secret",
       "description": "Replace one workspace webhook's signing secret and return the new secret once.",
@@ -24319,7 +24319,7 @@ export const privateUIContract: PrivateUIContract = {
       "outputSchema": true
     },
     {
-      "useCase": "transactions_list_v1",
+      "useCase": "transactions_list",
       "useCaseVersion": "v1",
       "title": "List transactions",
       "description": "List one bounded page of authorized workspace transaction entries, optionally filtered by client, direction, dates, or payment method.",
@@ -24375,7 +24375,7 @@ export const privateUIContract: PrivateUIContract = {
       "outputSchema": true
     },
     {
-      "useCase": "transactions_create_v1",
+      "useCase": "transactions_create",
       "useCaseVersion": "v1",
       "title": "Create transaction",
       "description": "Create an immutable workspace transaction entry for an incoming or outgoing amount.",
@@ -24446,7 +24446,7 @@ export const privateUIContract: PrivateUIContract = {
       "outputSchema": true
     },
     {
-      "useCase": "transactions_update_v1",
+      "useCase": "transactions_update",
       "useCaseVersion": "v1",
       "title": "Update transaction",
       "description": "Propose a change to one field of an authorized transaction entry. The change does not run until a member approves this exact proposal.",
@@ -24497,7 +24497,7 @@ export const privateUIContract: PrivateUIContract = {
       "outputSchema": true
     },
     {
-      "useCase": "transactions_void_v1",
+      "useCase": "transactions_void",
       "useCaseVersion": "v1",
       "title": "Void a transaction",
       "description": "Propose voiding one authorized transaction entry with a reason. Voiding preserves the original entry and records the correction. The change does not run until a member approves this exact proposal unless a security-approved Unrestricted exception applies.",

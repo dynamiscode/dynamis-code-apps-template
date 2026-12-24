@@ -513,7 +513,7 @@ func (tools transactionsTools) void(ctx context.Context, request *mcp.CallToolRe
 		run.err = invalidParameters()
 		return transactionsEntryOutput{}, run
 	}
-	if pending, err := approvalGate(request, "transactions_void_v1", input, "Confirm voiding transactions entry "+string(input.EntryID)+"."); pending != nil || err != nil {
+	if pending, err := approvalGate(request, "transactions_void", input, "Confirm voiding transactions entry "+string(input.EntryID)+"."); pending != nil || err != nil {
 		run.pending, run.err = pending, err
 		return transactionsEntryOutput{}, run
 	}

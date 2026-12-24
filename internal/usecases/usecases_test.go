@@ -43,7 +43,7 @@ func actorFixture() testActor {
 
 func testMeta(id string) usecases.Meta {
 	return usecases.Meta{
-		ID: id, Title: "List records", Description: "List records for the workspace.",
+		ID: id, Version: "v1", Title: "List records", Description: "List records for the workspace.",
 		Permissions: []identity.Permission{"clients:read"}, PrincipalKinds: usecases.UserPrincipalKinds(),
 		Risk: usecases.RiskRead, Classification: usecases.ActionClassification{},
 	}
@@ -59,7 +59,7 @@ func (invalidSchemaOutput) OutputJSONSchema() (json.RawMessage, error) {
 
 func TestDefinePropagatesCustomOutputSchemaError(t *testing.T) {
 	_, err := usecases.Define[struct{}, invalidSchemaOutput](
-		testMeta("invalid_output_schema_v1"),
+		testMeta("invalid_output_schema"),
 		func(context.Context, usecases.Execution, struct{}) (usecases.Reply[invalidSchemaOutput], error) {
 			return usecases.Reply[invalidSchemaOutput]{}, nil
 		},
@@ -77,7 +77,7 @@ func TestDefineAndDefineRawCloneCallerPermissions(t *testing.T) {
 		Greeting string `json:"greeting"`
 	}
 	permissions := []identity.Permission{"clients:read"}
-	meta := testMeta("records_clone_v1")
+	meta := testMeta("records_clone")
 	meta.Permissions = permissions
 	descriptor, err := usecases.Define[input, output](meta, func(_ context.Context, _ usecases.Execution, in input) (usecases.Reply[output], error) {
 		return usecases.Reply[output]{Data: output{Greeting: in.Name}}, nil
@@ -91,7 +91,7 @@ func TestDefineAndDefineRawCloneCallerPermissions(t *testing.T) {
 	}
 
 	rawPermissions := []identity.Permission{"clients:read"}
-	rawMeta := testMeta("records_clone_raw_v1")
+	rawMeta := testMeta("records_clone_raw")
 	rawMeta.Permissions = rawPermissions
 	rawDescriptor, err := usecases.DefineRaw(rawMeta, json.RawMessage(`{"type":"object"}`), nil, func(_ context.Context, _ usecases.Execution, _ json.RawMessage) (usecases.Response, error) {
 		return usecases.Response{}, nil
@@ -113,7 +113,7 @@ func TestKernelAuthorizesAndRunsTypedUseCase(t *testing.T) {
 	type output struct {
 		Greeting string `json:"greeting"`
 	}
-	descriptor, err := usecases.Define[input, output](testMeta("records_list_v1"), func(_ context.Context, ex usecases.Execution, in input) (usecases.Reply[output], error) {
+	descriptor, err := usecases.Define[input, output](testMeta("records_list"), func(_ context.Context, ex usecases.Execution, in input) (usecases.Reply[output], error) {
 		if len(ex.Plans) != 1 {
 			t.Fatalf("expected one authorization plan, got %#v", ex.Plans)
 		}
@@ -151,7 +151,7 @@ func TestKernelRejectsInvalidInputAndWrongWorkspace(t *testing.T) {
 	type input struct {
 		Count int `json:"count"`
 	}
-	descriptor, err := usecases.Define[input, string](testMeta("records_count_v1"), func(_ context.Context, _ usecases.Execution, in input) (usecases.Reply[string], error) {
+	descriptor, err := usecases.Define[input, string](testMeta("records_count"), func(_ context.Context, _ usecases.Execution, in input) (usecases.Reply[string], error) {
 		return usecases.Reply[string]{Data: "ok"}, nil
 	})
 	if err != nil {
@@ -178,7 +178,7 @@ func TestKernelRejectsInvalidInputAndWrongWorkspace(t *testing.T) {
 func TestExposureConfigNarrowsAndEnablesOnlySupportedSurfaces(t *testing.T) {
 	registry := usecases.NewRegistry()
 	disabled := false
-	descriptor, err := usecases.Define[struct{}, string](testMeta("records_custom_v1"), func(_ context.Context, _ usecases.Execution, _ struct{}) (usecases.Reply[string], error) {
+	descriptor, err := usecases.Define[struct{}, string](testMeta("records_custom"), func(_ context.Context, _ usecases.Execution, _ struct{}) (usecases.Reply[string], error) {
 		return usecases.Reply[string]{}, nil
 	})
 	if err != nil {
@@ -251,7 +251,7 @@ func TestKernelIdempotencyAuditAndScopeResolver(t *testing.T) {
 	calls := 0
 	sawPlan := false
 	descriptor, err := usecases.Define[input, string](usecases.Meta{
-		ID: "records_create_v1", Title: "Create record", Description: "Create a record.",
+		ID: "records_create", Version: "v1", Title: "Create record", Description: "Create a record.",
 		Permissions: []identity.Permission{"clients:update"}, PrincipalKinds: usecases.UserPrincipalKinds(),
 		Risk: usecases.RiskWrite, Classification: usecases.OrdinaryAction(),
 		Idempotent: true, RequiresKey: true,
@@ -311,7 +311,7 @@ func TestBatchDeduplicatesEnforcesLimitAndReportsItems(t *testing.T) {
 	type item struct {
 		ID string `json:"id"`
 	}
-	parent, err := usecases.Define[item, string](testMeta("records_archive_v1"), func(_ context.Context, _ usecases.Execution, _ item) (usecases.Reply[string], error) {
+	parent, err := usecases.Define[item, string](testMeta("records_archive"), func(_ context.Context, _ usecases.Execution, _ item) (usecases.Reply[string], error) {
 		return usecases.Reply[string]{}, nil
 	})
 	if err != nil {
@@ -320,7 +320,7 @@ func TestBatchDeduplicatesEnforcesLimitAndReportsItems(t *testing.T) {
 	if err := registry.Register(parent); err != nil {
 		t.Fatal(err)
 	}
-	batchMeta := testMeta("records_archive_batch_v1")
+	batchMeta := testMeta("records_archive_batch")
 	batchMeta.Title = "Archive records"
 	batchMeta.Batch = &usecases.BatchSpec{Action: parent.ID, MaxItems: 2, Mode: usecases.BatchModePartial, Deduplicate: true}
 	seen := 0
@@ -376,7 +376,7 @@ func TestHTTPAdapterUsesSurfaceExposureAndAuth(t *testing.T) {
 	type input struct {
 		Name string `json:"name"`
 	}
-	descriptor, err := usecases.Define[input, string](testMeta("records_http_v1"), func(_ context.Context, _ usecases.Execution, in input) (usecases.Reply[string], error) {
+	descriptor, err := usecases.Define[input, string](testMeta("records_http"), func(_ context.Context, _ usecases.Execution, in input) (usecases.Reply[string], error) {
 		return usecases.Reply[string]{Data: in.Name, Summary: "ok"}, nil
 	}, usecases.WithRoute(usecases.RouteBinding{Surface: usecases.SurfaceAPI, Method: http.MethodGet, Path: "/api/v1/demo", DecodeRequest: func(r *http.Request) (json.RawMessage, error) {
 		return json.RawMessage(`{"name":"` + r.URL.Query().Get("name") + `"}`), nil

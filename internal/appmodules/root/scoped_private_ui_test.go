@@ -17,7 +17,7 @@ import (
 )
 
 func TestScopedPrivateUIDisabledExposure(t *testing.T) {
-	t.Setenv("USECASE_EXPOSURE_JSON", `{"disabledUseCases":["clients_get_v1"]}`)
+	t.Setenv("USECASE_EXPOSURE_JSON", `{"disabledUseCases":["clients_get"]}`)
 	f := newClientAuthorizationFixture(t, identity.Owner, false)
 	path := fmt.Sprintf("/_internal/ui/v1/workspaces/%d/clients/%s/detail", f.a.id, f.a.client.String())
 	response := serveMatrixWeb(f.app.Handler, f.actor, matrixRequest{method: http.MethodGet, path: path})

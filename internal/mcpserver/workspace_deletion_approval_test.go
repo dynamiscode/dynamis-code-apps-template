@@ -63,7 +63,7 @@ func TestWorkspaceDeletionApprovalPreservesReview(t *testing.T) {
 		}
 		return result
 	}
-	previewResult := invoke("workspace_deletion_preview_v1", map[string]any{"workspaceId": workspace.String()}, "", false)
+	previewResult := invoke("workspace_deletion_preview", map[string]any{"workspaceId": workspace.String()}, "", false)
 	if previewResult.IsError {
 		t.Fatalf("preview failed: %s", contentText(previewResult))
 	}
@@ -78,7 +78,7 @@ func TestWorkspaceDeletionApprovalPreservesReview(t *testing.T) {
 		t.Fatalf("preview omitted affected client limit: %+v", preview.ControlDetails)
 	}
 	args := map[string]any{"workspaceId": workspace.String(), "at": time.Now().UTC().Add(time.Hour).Format(time.RFC3339)}
-	prompt := invoke("workspace_deletion_schedule_v1", args, "", false)
+	prompt := invoke("workspace_deletion_schedule", args, "", false)
 	if !prompt.NeedsInput() || prompt.RequestState == "" {
 		t.Fatalf("expected review prompt: %+v", prompt)
 	}
@@ -108,52 +108,52 @@ func TestWorkspaceDeletionApprovalPreservesReview(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer otherSession.Close()
-	result, err := otherSession.CallTool(ctx, &mcp.CallToolParams{Name: "workspace_deletion_schedule_v1", Arguments: args, RequestState: prompt.RequestState, InputResponses: accept})
+	result, err := otherSession.CallTool(ctx, &mcp.CallToolParams{Name: "workspace_deletion_schedule", Arguments: args, RequestState: prompt.RequestState, InputResponses: accept})
 	if err != nil || result == nil || !result.IsError {
 		t.Fatalf("another owner used review: %+v %v", result, err)
 	}
 	changed := map[string]any{"workspaceId": workspace.String(), "at": time.Now().UTC().Add(2 * time.Hour).Format(time.RFC3339)}
-	if result := invoke("workspace_deletion_schedule_v1", changed, prompt.RequestState, true); !result.IsError {
+	if result := invoke("workspace_deletion_schedule", changed, prompt.RequestState, true); !result.IsError {
 		t.Fatal("changed schedule accepted old approval")
 	}
-	if result := invoke("workspace_delete_v1", map[string]any{"workspaceId": workspace.String()}, prompt.RequestState, true); !result.IsError {
+	if result := invoke("workspace_delete", map[string]any{"workspaceId": workspace.String()}, prompt.RequestState, true); !result.IsError {
 		t.Fatal("approval reused for deletion")
 	}
 	if _, err := state.db.Exec(`UPDATE workspaces SET name = ? WHERE id = ?`, "Changed", workspace); err != nil {
 		t.Fatal(err)
 	}
-	if result := invoke("workspace_deletion_schedule_v1", args, prompt.RequestState, true); !result.IsError {
+	if result := invoke("workspace_deletion_schedule", args, prompt.RequestState, true); !result.IsError {
 		t.Fatal("stale review was accepted")
 	}
-	expired := invoke("workspace_deletion_schedule_v1", args, "", false)
+	expired := invoke("workspace_deletion_schedule", args, "", false)
 	if !expired.NeedsInput() {
 		t.Fatal("missing review before expiry")
 	}
 	if _, err := state.db.Exec(`UPDATE workspace_deletion_reviews SET expires_at = ? WHERE workspace_id = ?`, time.Now().UTC().Add(-time.Hour).Format(time.RFC3339Nano), workspace); err != nil {
 		t.Fatal(err)
 	}
-	if result := invoke("workspace_deletion_schedule_v1", args, expired.RequestState, true); !result.IsError {
+	if result := invoke("workspace_deletion_schedule", args, expired.RequestState, true); !result.IsError {
 		t.Fatal("expired review was accepted")
 	}
-	prompt = invoke("workspace_deletion_schedule_v1", args, "", false)
+	prompt = invoke("workspace_deletion_schedule", args, "", false)
 	if !prompt.NeedsInput() {
 		t.Fatal("missing refreshed review")
 	}
-	if result := invoke("workspace_deletion_schedule_v1", args, prompt.RequestState, true); result.IsError || result.NeedsInput() {
+	if result := invoke("workspace_deletion_schedule", args, prompt.RequestState, true); result.IsError || result.NeedsInput() {
 		t.Fatalf("reviewed scheduling failed: %+v", result)
 	}
-	if result := invoke("workspace_deletion_schedule_v1", args, prompt.RequestState, true); !result.IsError {
+	if result := invoke("workspace_deletion_schedule", args, prompt.RequestState, true); !result.IsError {
 		t.Fatal("consumed review was replayed")
 	}
 	deleteArgs := map[string]any{"workspaceId": workspace.String()}
-	deletePrompt := invoke("workspace_delete_v1", deleteArgs, "", false)
+	deletePrompt := invoke("workspace_delete", deleteArgs, "", false)
 	if !deletePrompt.NeedsInput() {
 		t.Fatal("missing deletion review")
 	}
 	if request, ok := deletePrompt.InputRequests[approvalInputID].(*mcp.ElicitParams); !ok || !strings.Contains(request.Message, "clients") || !strings.Contains(request.Message, "7") {
 		t.Fatalf("deletion review omitted affected client limit: %+v", deletePrompt.InputRequests)
 	}
-	if result := invoke("workspace_delete_v1", deleteArgs, deletePrompt.RequestState, true); result.IsError || result.NeedsInput() {
+	if result := invoke("workspace_delete", deleteArgs, deletePrompt.RequestState, true); result.IsError || result.NeedsInput() {
 		t.Fatalf("reviewed deletion failed: %+v", result)
 	}
 	var deleted int

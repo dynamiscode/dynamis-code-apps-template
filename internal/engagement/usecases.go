@@ -54,7 +54,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 		}
 	}
 	move, err := usecases.Define(meta(
-		"engagements_move_v1", "Move engagement",
+		"engagements_move", "Move engagement",
 		"Move one authorized engagement to a different active stage.",
 		"engagement.move", "Move the engagement back to its previous stage; stage history records both moves.",
 		"engagements:read", "engagements:update", "engagement_stages:read",
@@ -102,7 +102,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 		return nil, err
 	}
 	rename, err := usecases.Define(meta(
-		"engagements_rename_v1", "Rename engagement",
+		"engagements_rename", "Rename engagement",
 		"Rename one authorized engagement.",
 		"engagement.name.update", "Rename the engagement again; the prior name is not retained in app history.",
 		"engagements:read", "engagements:update",
@@ -141,7 +141,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 		return nil, err
 	}
 	assignee, err := usecases.Define(meta(
-		"engagements_set_assignee_v1", "Assign engagement",
+		"engagements_set_assignee", "Assign engagement",
 		"Assign one authorized engagement to a workspace member, or clear the assignee with an empty assigneeId.",
 		"engagement.assignee.update", "Assign a different member or clear the assignee.",
 		"engagements:read", "engagements:update",

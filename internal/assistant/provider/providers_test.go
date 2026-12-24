@@ -19,7 +19,7 @@ func TestOpenAICompatibleStreamsTextAndToolCalls(t *testing.T) {
 			t.Errorf("decode request: %v", err)
 		}
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"Hello","tool_calls":[{"id":"call-1","type":"function","function":{"name":"clients_list_v1","arguments":"{\"limit\":1}"}}]},"finish_reason":"tool_calls"}],"usage":{"prompt_tokens":12,"completion_tokens":3}}`))
+		_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"Hello","tool_calls":[{"id":"call-1","type":"function","function":{"name":"clients_list","arguments":"{\"limit\":1}"}}]},"finish_reason":"tool_calls"}],"usage":{"prompt_tokens":12,"completion_tokens":3}}`))
 	}))
 	defer server.Close()
 	adapter := &OpenAICompatible{Client: server.Client()}
@@ -28,7 +28,7 @@ func TestOpenAICompatibleStreamsTextAndToolCalls(t *testing.T) {
 	result, err := adapter.Stream(context.Background(), Request{
 		Provider: "openai_compatible", Model: "mock-model", Credential: "secret", BaseURL: server.URL + "/v1", MaxOutputTokens: 64,
 		Messages: []Message{{Role: "user", Content: "Hello"}},
-		Tools:    []ToolDef{{Name: "clients_list_v1", Schema: json.RawMessage(`{"type":"object","properties":{}}`)}},
+		Tools:    []ToolDef{{Name: "clients_list", Schema: json.RawMessage(`{"type":"object","properties":{}}`)}},
 	}, func(event Event) error {
 		if event.Type == "text_delta" {
 			text += event.Delta
@@ -41,7 +41,7 @@ func TestOpenAICompatibleStreamsTextAndToolCalls(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if text != "Hello" || len(calls) != 1 || calls[0].CallID != "call-1" || calls[0].Name != "clients_list_v1" {
+	if text != "Hello" || len(calls) != 1 || calls[0].CallID != "call-1" || calls[0].Name != "clients_list" {
 		t.Fatalf("events text=%q calls=%+v", text, calls)
 	}
 	if result.StopReason != "completed" || result.Usage.InputTokens != 12 || result.Usage.OutputTokens != 3 {

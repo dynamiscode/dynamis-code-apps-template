@@ -23,7 +23,7 @@ func defineScopeFixture(t *testing.T, meta usecases.Meta, handler usecases.Handl
 func TestRegistryScopePermissionRules(t *testing.T) {
 	registry := usecases.NewRegistry()
 	self := defineScopeFixture(t, usecases.Meta{
-		ID: "account_profile_read_v1", Title: "Read profile", Description: "Read the actor's profile.",
+		ID: "account_profile_read", Version: "v1", Title: "Read profile", Description: "Read the actor's profile.",
 		Permissions: nil, PrincipalKinds: usecases.UserPrincipalKinds(),
 		Risk: usecases.RiskRead, Classification: usecases.OrdinaryAction(), Scope: usecases.ScopeSelf,
 	}, func(_ context.Context, _ usecases.Execution, _ struct{}) (usecases.Reply[string], error) {
@@ -37,7 +37,7 @@ func TestRegistryScopePermissionRules(t *testing.T) {
 	}
 
 	workspace := defineScopeFixture(t, usecases.Meta{
-		ID: "clients_empty_list_v1", Title: "List clients", Description: "List clients.",
+		ID: "clients_empty_list", Version: "v1", Title: "List clients", Description: "List clients.",
 		Permissions: nil, PrincipalKinds: usecases.UserPrincipalKinds(),
 		Risk: usecases.RiskRead, Classification: usecases.OrdinaryAction(), Scope: usecases.ScopeWorkspace,
 	}, func(_ context.Context, _ usecases.Execution, _ struct{}) (usecases.Reply[string], error) {
@@ -48,7 +48,7 @@ func TestRegistryScopePermissionRules(t *testing.T) {
 	}
 
 	tokenMeta := usecases.Meta{
-		ID: "invitation_proof_check_v1", Title: "Check invitation proof", Description: "Check an invitation proof token.",
+		ID: "invitation_proof_check", Version: "v1", Title: "Check invitation proof", Description: "Check an invitation proof token.",
 		Permissions: nil, PrincipalKinds: []usecases.PrincipalKind{usecases.PrincipalCapabilityToken},
 		Risk: usecases.RiskRead, Classification: usecases.OrdinaryAction(), Scope: usecases.ScopeToken,
 		TokenKind: "invitation_email_proof",
@@ -60,7 +60,7 @@ func TestRegistryScopePermissionRules(t *testing.T) {
 	}
 
 	missingKind := tokenMeta
-	missingKind.ID = "invitation_proof_missing_kind_v1"
+	missingKind.ID = "invitation_proof_missing_kind"
 	missingKind.TokenKind = ""
 	if err := registry.Register(defineScopeFixture(t, missingKind, func(_ context.Context, _ usecases.Execution, _ struct{}) (usecases.Reply[string], error) {
 		return usecases.Reply[string]{}, nil
@@ -69,7 +69,7 @@ func TestRegistryScopePermissionRules(t *testing.T) {
 	}
 
 	withPermission := tokenMeta
-	withPermission.ID = "invitation_proof_permission_v1"
+	withPermission.ID = "invitation_proof_permission"
 	withPermission.Permissions = []identity.Permission{"clients:read"}
 	if err := registry.Register(defineScopeFixture(t, withPermission, func(_ context.Context, _ usecases.Execution, _ struct{}) (usecases.Reply[string], error) {
 		return usecases.Reply[string]{}, nil
@@ -78,7 +78,7 @@ func TestRegistryScopePermissionRules(t *testing.T) {
 	}
 
 	wrongPrincipal := tokenMeta
-	wrongPrincipal.ID = "invitation_proof_wrong_principal_v1"
+	wrongPrincipal.ID = "invitation_proof_wrong_principal"
 	wrongPrincipal.PrincipalKinds = usecases.UserPrincipalKinds()
 	if err := registry.Register(defineScopeFixture(t, wrongPrincipal, func(_ context.Context, _ usecases.Execution, _ struct{}) (usecases.Reply[string], error) {
 		return usecases.Reply[string]{}, nil
@@ -91,7 +91,7 @@ func TestKernelScopeSelfZeroPermissionRequiresAuthenticatedActor(t *testing.T) {
 	registry := usecases.NewRegistry()
 	calls := 0
 	descriptor := defineScopeFixture(t, usecases.Meta{
-		ID: "account_profile_read_v1", Title: "Read profile", Description: "Read the actor's profile.",
+		ID: "account_profile_read", Version: "v1", Title: "Read profile", Description: "Read the actor's profile.",
 		Permissions: nil, PrincipalKinds: usecases.UserPrincipalKinds(),
 		Risk: usecases.RiskRead, Classification: usecases.OrdinaryAction(), Scope: usecases.ScopeSelf,
 	}, func(_ context.Context, _ usecases.Execution, _ struct{}) (usecases.Reply[string], error) {
@@ -128,7 +128,7 @@ func TestKernelScopeTokenRequiresVerifiedTokenContext(t *testing.T) {
 	registry := usecases.NewRegistry()
 	var observed usecases.VerifiedToken
 	descriptor := defineScopeFixture(t, usecases.Meta{
-		ID: "invitation_proof_check_v1", Title: "Check invitation proof", Description: "Check an invitation proof token.",
+		ID: "invitation_proof_check", Version: "v1", Title: "Check invitation proof", Description: "Check an invitation proof token.",
 		Permissions: nil, PrincipalKinds: []usecases.PrincipalKind{usecases.PrincipalCapabilityToken},
 		Risk: usecases.RiskRead, Classification: usecases.OrdinaryAction(), Scope: usecases.ScopeToken,
 		TokenKind: "invitation_email_proof",

@@ -26,7 +26,7 @@ func TestWorkerThinkingMessagesAndEncryptedProviderState(t *testing.T) {
 		if err := f.service.WorkerCompleteThinking(ctx, delegationRequest(req, OperationRunEmit), key); err != nil {
 			return err
 		}
-		state := json.RawMessage(`[{"role":"assistant","content":"","thinking":[{"text":"visible","signature":"secret-signature"}],"toolCalls":[{"callId":"call-1","name":"clients_list_v1","arguments":"{}"}]}]`)
+		state := json.RawMessage(`[{"role":"assistant","content":"","thinking":[{"text":"visible","signature":"secret-signature"}],"toolCalls":[{"callId":"call-1","name":"clients_list","arguments":"{}"}]}]`)
 		if err := f.service.WorkerSaveProviderState(ctx, delegationRequest(req, OperationProviderState), state); err != nil {
 			return err
 		}

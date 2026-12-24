@@ -128,7 +128,7 @@ func TestWorkspaceSettingsUseCasesGeneralAuditAndReminders(t *testing.T) {
 		}
 	}
 
-	home, err := f.execute(t, f.principal, "workspace_home_get_v1", map[string]any{})
+	home, err := f.execute(t, f.principal, "workspace_home_get", map[string]any{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -141,7 +141,7 @@ func TestWorkspaceSettingsUseCasesGeneralAuditAndReminders(t *testing.T) {
 		t.Fatalf("home permissions = %v ref=%#v", homeView.Permissions, home.Reference)
 	}
 
-	landing, err := f.execute(t, f.principal, "workspace_settings_landing_get_v1", map[string]any{})
+	landing, err := f.execute(t, f.principal, "workspace_settings_landing_get", map[string]any{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -150,7 +150,7 @@ func TestWorkspaceSettingsUseCasesGeneralAuditAndReminders(t *testing.T) {
 		t.Fatalf("landing = %+v", landingView)
 	}
 
-	general, err := f.execute(t, f.principal, "workspace_general_get_v1", map[string]any{})
+	general, err := f.execute(t, f.principal, "workspace_general_get", map[string]any{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -159,10 +159,10 @@ func TestWorkspaceSettingsUseCasesGeneralAuditAndReminders(t *testing.T) {
 		t.Fatalf("general = %+v", generalView)
 	}
 
-	if _, err := f.execute(t, f.principal, "workspace_general_update_v1", map[string]any{"locale": "zz"}); !errors.Is(err, usecases.ErrInvalidInput) {
+	if _, err := f.execute(t, f.principal, "workspace_general_update", map[string]any{"locale": "zz"}); !errors.Is(err, usecases.ErrInvalidInput) {
 		t.Fatalf("invalid locale error = %v", err)
 	}
-	updated, err := f.execute(t, f.principal, "workspace_general_update_v1", map[string]any{"locale": "es"})
+	updated, err := f.execute(t, f.principal, "workspace_general_update", map[string]any{"locale": "es"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -171,7 +171,7 @@ func TestWorkspaceSettingsUseCasesGeneralAuditAndReminders(t *testing.T) {
 		t.Fatalf("updated general = %+v ref=%#v", generalView, updated.Reference)
 	}
 
-	terminology, err := f.execute(t, f.principal, "workspace_terminology_update_v1", map[string]any{"singularLabel": "Matter", "pluralLabel": "Matters"})
+	terminology, err := f.execute(t, f.principal, "workspace_terminology_update", map[string]any{"singularLabel": "Matter", "pluralLabel": "Matters"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -179,14 +179,14 @@ func TestWorkspaceSettingsUseCasesGeneralAuditAndReminders(t *testing.T) {
 	if generalView.WorkItemLabelSingular != "Matter" || generalView.WorkItemLabelPlural != "Matters" {
 		t.Fatalf("terminology general = %+v", generalView)
 	}
-	if _, err := f.execute(t, f.principal, "workspace_terminology_update_v1", map[string]any{"singularLabel": "Matter", "pluralLabel": ""}); !errors.Is(err, usecases.ErrInvalidInput) {
+	if _, err := f.execute(t, f.principal, "workspace_terminology_update", map[string]any{"singularLabel": "Matter", "pluralLabel": ""}); !errors.Is(err, usecases.ErrInvalidInput) {
 		t.Fatalf("invalid terminology error = %v", err)
 	}
 
-	if _, err := f.execute(t, f.principal, "workspace_notification_preferences_update_v1", map[string]any{"notificationType": "unknown", "enabled": true}); !errors.Is(err, usecases.ErrInvalidInput) {
+	if _, err := f.execute(t, f.principal, "workspace_notification_preferences_update", map[string]any{"notificationType": "unknown", "enabled": true}); !errors.Is(err, usecases.ErrInvalidInput) {
 		t.Fatalf("invalid notification type error = %v", err)
 	}
-	pref, err := f.execute(t, f.principal, "workspace_notification_preferences_update_v1", map[string]any{"notificationType": "security", "enabled": true})
+	pref, err := f.execute(t, f.principal, "workspace_notification_preferences_update", map[string]any{"notificationType": "security", "enabled": true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -201,7 +201,7 @@ func TestWorkspaceSettingsUseCasesGeneralAuditAndReminders(t *testing.T) {
 		t.Fatalf("notification preferences = %+v", generalView.NotificationPreferences)
 	}
 
-	audit, err := f.execute(t, f.principal, "workspace_audit_list_v1", map[string]any{})
+	audit, err := f.execute(t, f.principal, "workspace_audit_list", map[string]any{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -220,7 +220,7 @@ func TestWorkspaceSettingsUseCasesGeneralAuditAndReminders(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	reminderGet, err := f.execute(t, f.principal, "reminder_authority_get_v1", map[string]any{})
+	reminderGet, err := f.execute(t, f.principal, "reminder_authority_get", map[string]any{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -232,17 +232,17 @@ func TestWorkspaceSettingsUseCasesGeneralAuditAndReminders(t *testing.T) {
 	if reminderView.Status != "enabled" || len(reminderView.Tokens) != 1 || reminderView.Tokens[0].ID != token.ID.String() || reminderView.Tokens[0].Name != "reminder delivery" {
 		t.Fatalf("reminder view = %+v", reminderView)
 	}
-	if _, err := f.execute(t, f.principal, "reminder_authority_update_v1", map[string]any{"action": "invalid"}); !errors.Is(err, usecases.ErrInvalidInput) {
+	if _, err := f.execute(t, f.principal, "reminder_authority_update", map[string]any{"action": "invalid"}); !errors.Is(err, usecases.ErrInvalidInput) {
 		t.Fatalf("invalid reminder action error = %v", err)
 	}
-	reminderUpdate, err := f.execute(t, f.principal, "reminder_authority_update_v1", map[string]any{"action": "save", "tokenId": token.ID.String()})
+	reminderUpdate, err := f.execute(t, f.principal, "reminder_authority_update", map[string]any{"action": "save", "tokenId": token.ID.String()})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if f.reminders.setCalls != 1 || f.reminders.token != token.ID || reminderUpdate.Reference == nil {
 		t.Fatalf("reminder update calls=%d token=%v ref=%#v", f.reminders.setCalls, f.reminders.token, reminderUpdate.Reference)
 	}
-	if _, err := f.execute(t, f.principal, "reminder_authority_update_v1", map[string]any{"action": "clear", "tokenId": ""}); err != nil {
+	if _, err := f.execute(t, f.principal, "reminder_authority_update", map[string]any{"action": "clear", "tokenId": ""}); err != nil {
 		t.Fatal(err)
 	}
 	if f.reminders.token != 0 {
@@ -253,10 +253,10 @@ func TestWorkspaceSettingsUseCasesGeneralAuditAndReminders(t *testing.T) {
 		id    string
 		input string
 	}{
-		{"workspace_general_update_v1", `{"locale":"es"}`},
-		{"workspace_terminology_update_v1", `{"singularLabel":"Matter","pluralLabel":"Matters"}`},
-		{"workspace_notification_preferences_update_v1", `{"notificationType":"security","enabled":true}`},
-		{"reminder_authority_update_v1", `{"action":"save","tokenId":"` + token.ID.String() + `"}`},
+		{"workspace_general_update", `{"locale":"es"}`},
+		{"workspace_terminology_update", `{"singularLabel":"Matter","pluralLabel":"Matters"}`},
+		{"workspace_notification_preferences_update", `{"notificationType":"security","enabled":true}`},
+		{"reminder_authority_update", `{"action":"save","tokenId":"` + token.ID.String() + `"}`},
 	}
 	for _, item := range proposals {
 		proposal, err := f.kernel.Propose(ctx, usecases.Request{
@@ -282,10 +282,10 @@ func TestWorkspaceSettingsUseCasesGeneralAuditAndReminders(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.execute(t, readOnlyPrincipal, "workspace_home_get_v1", map[string]any{}); !errors.Is(err, usecases.ErrForbidden) {
+	if _, err := f.execute(t, readOnlyPrincipal, "workspace_home_get", map[string]any{}); !errors.Is(err, usecases.ErrForbidden) {
 		t.Fatalf("read-only home error = %v", err)
 	}
-	if _, err := f.execute(t, readOnlyPrincipal, "workspace_general_update_v1", map[string]any{"locale": "en"}); !errors.Is(err, usecases.ErrForbidden) {
+	if _, err := f.execute(t, readOnlyPrincipal, "workspace_general_update", map[string]any{"locale": "en"}); !errors.Is(err, usecases.ErrForbidden) {
 		t.Fatalf("read-only general update error = %v", err)
 	}
 }

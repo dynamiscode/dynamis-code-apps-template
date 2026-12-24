@@ -3,7 +3,7 @@
   "surface": "assistant",
   "tools": [
     {
-      "name": "catalog_archive_v1",
+      "name": "catalog_archive",
       "title": "Archive catalog entry",
       "description": "Archive one catalog entry so it is hidden from active catalog lists and booking choices.",
       "permissions": [
@@ -47,7 +47,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "catalog_bulk_archive_v1",
+      "name": "catalog_bulk_archive",
       "title": "Archive catalog entry in bulk",
       "description": "Run \"Archive catalog entry\" for up to 100 items in one bounded batch. Each item is validated, executed, and reported independently.",
       "permissions": [
@@ -95,14 +95,14 @@
       "idempotent": false,
       "requiresIdempotencyKey": false,
       "batch": {
-        "action": "catalog_archive_v1",
+        "action": "catalog_archive",
         "maxItems": 100,
         "mode": "partial",
         "deduplicate": true
       }
     },
     {
-      "name": "catalog_bulk_create_v1",
+      "name": "catalog_bulk_create",
       "title": "Create catalog entry in bulk",
       "description": "Run \"Create catalog entry\" for up to 100 items in one bounded batch. Each item is validated, executed, and reported independently.",
       "permissions": [
@@ -194,14 +194,14 @@
       "idempotent": false,
       "requiresIdempotencyKey": false,
       "batch": {
-        "action": "catalog_create_v1",
+        "action": "catalog_create",
         "maxItems": 100,
         "mode": "partial",
         "deduplicate": true
       }
     },
     {
-      "name": "catalog_bulk_unarchive_v1",
+      "name": "catalog_bulk_unarchive",
       "title": "Restore catalog entry in bulk",
       "description": "Run \"Restore catalog entry\" for up to 100 items in one bounded batch. Each item is validated, executed, and reported independently.",
       "permissions": [
@@ -249,14 +249,14 @@
       "idempotent": false,
       "requiresIdempotencyKey": false,
       "batch": {
-        "action": "catalog_unarchive_v1",
+        "action": "catalog_unarchive",
         "maxItems": 100,
         "mode": "partial",
         "deduplicate": true
       }
     },
     {
-      "name": "catalog_bulk_update_v1",
+      "name": "catalog_bulk_update",
       "title": "Update catalog entry in bulk",
       "description": "Run \"Update catalog entry\" for up to 100 items in one bounded batch. Each item is validated, executed, and reported independently.",
       "permissions": [
@@ -318,14 +318,14 @@
       "idempotent": false,
       "requiresIdempotencyKey": false,
       "batch": {
-        "action": "catalog_update_v1",
+        "action": "catalog_update",
         "maxItems": 100,
         "mode": "partial",
         "deduplicate": true
       }
     },
     {
-      "name": "catalog_create_v1",
+      "name": "catalog_create",
       "title": "Create catalog entry",
       "description": "Create one workspace catalog entry with at least one price option.",
       "permissions": [
@@ -478,7 +478,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "catalog_delete_v1",
+      "name": "catalog_delete",
       "title": "Permanently delete catalog entry",
       "description": "Permanently delete one unused catalog entry. Entries referenced by bookings cannot be deleted; archive them instead.",
       "permissions": [
@@ -523,7 +523,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "catalog_list_v1",
+      "name": "catalog_list",
       "title": "List catalog entries",
       "description": "List workspace catalog entries and visible price options, excluding archived entries unless includeArchived is true.",
       "permissions": [
@@ -633,7 +633,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "catalog_price_add_v1",
+      "name": "catalog_price_add",
       "title": "Add catalog price",
       "description": "Add one price option to an active workspace catalog entry.",
       "permissions": [
@@ -727,7 +727,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "catalog_price_bulk_add_v1",
+      "name": "catalog_price_bulk_add",
       "title": "Add catalog price in bulk",
       "description": "Run \"Add catalog price\" for up to 100 items in one bounded batch. Each item is validated, executed, and reported independently.",
       "permissions": [
@@ -798,14 +798,14 @@
       "idempotent": false,
       "requiresIdempotencyKey": false,
       "batch": {
-        "action": "catalog_price_add_v1",
+        "action": "catalog_price_add",
         "maxItems": 100,
         "mode": "partial",
         "deduplicate": true
       }
     },
     {
-      "name": "catalog_price_bulk_delete_v1",
+      "name": "catalog_price_bulk_delete",
       "title": "Delete catalog price in bulk",
       "description": "Run \"Delete catalog price\" for up to 100 items in one bounded batch. Each item is validated, executed, and reported independently.",
       "permissions": [
@@ -859,14 +859,14 @@
       "idempotent": false,
       "requiresIdempotencyKey": false,
       "batch": {
-        "action": "catalog_price_delete_v1",
+        "action": "catalog_price_delete",
         "maxItems": 100,
         "mode": "partial",
         "deduplicate": true
       }
     },
     {
-      "name": "catalog_price_bulk_update_v1",
+      "name": "catalog_price_bulk_update",
       "title": "Update catalog price in bulk",
       "description": "Run \"Update catalog price\" for up to 100 items in one bounded batch. Each item is validated, executed, and reported independently.",
       "permissions": [
@@ -945,14 +945,14 @@
       "idempotent": false,
       "requiresIdempotencyKey": false,
       "batch": {
-        "action": "catalog_price_update_v1",
+        "action": "catalog_price_update",
         "maxItems": 100,
         "mode": "partial",
         "deduplicate": true
       }
     },
     {
-      "name": "catalog_price_delete_v1",
+      "name": "catalog_price_delete",
       "title": "Delete catalog price",
       "description": "Delete one price option from a catalog entry while leaving at least one price.",
       "permissions": [
@@ -1006,7 +1006,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "catalog_price_update_v1",
+      "name": "catalog_price_update",
       "title": "Update catalog price",
       "description": "Update one catalog price option when its current revision matches.",
       "permissions": [
@@ -1085,7 +1085,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "catalog_unarchive_v1",
+      "name": "catalog_unarchive",
       "title": "Restore catalog entry",
       "description": "Restore one archived catalog entry to active catalog lists and booking choices.",
       "permissions": [
@@ -1129,7 +1129,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "catalog_update_v1",
+      "name": "catalog_update",
       "title": "Update catalog entry",
       "description": "Update one catalog entry's name and duration when its current revision matches.",
       "permissions": [
@@ -1187,7 +1187,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "client_field_options_add_v1",
+      "name": "client_field_options_add",
       "title": "Add custom-field choice option",
       "description": "Add one choice option to an authorized single-choice client custom field.",
       "permissions": [
@@ -1224,7 +1224,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "client_field_options_bulk_add_v1",
+      "name": "client_field_options_bulk_add",
       "title": "Add custom-field choice option in bulk",
       "description": "Run \"Add custom-field choice option\" for up to 100 items in one bounded batch. Each item is validated, executed, and reported independently.",
       "permissions": [
@@ -1276,14 +1276,14 @@
       "idempotent": false,
       "requiresIdempotencyKey": false,
       "batch": {
-        "action": "client_field_options_add_v1",
+        "action": "client_field_options_add",
         "maxItems": 100,
         "mode": "partial",
         "deduplicate": true
       }
     },
     {
-      "name": "client_field_options_bulk_delete_v1",
+      "name": "client_field_options_bulk_delete",
       "title": "Delete a custom-field choice option in bulk",
       "description": "Run \"Delete a custom-field choice option\" for up to 100 items in one bounded batch. Each item is validated, executed, and reported independently.",
       "permissions": [
@@ -1336,14 +1336,14 @@
       "idempotent": false,
       "requiresIdempotencyKey": false,
       "batch": {
-        "action": "client_field_options_delete_v1",
+        "action": "client_field_options_delete",
         "maxItems": 100,
         "mode": "partial",
         "deduplicate": true
       }
     },
     {
-      "name": "client_field_options_delete_v1",
+      "name": "client_field_options_delete",
       "title": "Delete a custom-field choice option",
       "description": "Propose deleting one choice option from a client custom field. This clears that choice from every client holding it. The change does not run until a member approves this exact proposal unless a security-approved Unrestricted exception applies.",
       "permissions": [
@@ -1381,7 +1381,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "client_field_options_list_v1",
+      "name": "client_field_options_list",
       "title": "List custom field options",
       "description": "List the choices of one authorized single-choice custom field.",
       "permissions": [
@@ -1450,7 +1450,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "client_fields_archive_v1",
+      "name": "client_fields_archive",
       "title": "Archive client custom field",
       "description": "Archive one custom field so it stays hidden from forms while preserving stored client values.",
       "permissions": [
@@ -1483,7 +1483,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "client_fields_bulk_archive_v1",
+      "name": "client_fields_bulk_archive",
       "title": "Archive client custom field in bulk",
       "description": "Run \"Archive client custom field\" for up to 100 items in one bounded batch. Each item is validated, executed, and reported independently.",
       "permissions": [
@@ -1531,14 +1531,14 @@
       "idempotent": false,
       "requiresIdempotencyKey": false,
       "batch": {
-        "action": "client_fields_archive_v1",
+        "action": "client_fields_archive",
         "maxItems": 100,
         "mode": "partial",
         "deduplicate": true
       }
     },
     {
-      "name": "client_fields_bulk_define_v1",
+      "name": "client_fields_bulk_define",
       "title": "Define client custom field in bulk",
       "description": "Run \"Define client custom field\" for up to 100 items in one bounded batch. Each item is validated, executed, and reported independently.",
       "permissions": [
@@ -1590,14 +1590,14 @@
       "idempotent": false,
       "requiresIdempotencyKey": false,
       "batch": {
-        "action": "client_fields_define_v1",
+        "action": "client_fields_define",
         "maxItems": 100,
         "mode": "partial",
         "deduplicate": true
       }
     },
     {
-      "name": "client_fields_bulk_restore_v1",
+      "name": "client_fields_bulk_restore",
       "title": "Restore client custom field in bulk",
       "description": "Run \"Restore client custom field\" for up to 100 items in one bounded batch. Each item is validated, executed, and reported independently.",
       "permissions": [
@@ -1645,14 +1645,14 @@
       "idempotent": false,
       "requiresIdempotencyKey": false,
       "batch": {
-        "action": "client_fields_restore_v1",
+        "action": "client_fields_restore",
         "maxItems": 100,
         "mode": "partial",
         "deduplicate": true
       }
     },
     {
-      "name": "client_fields_define_v1",
+      "name": "client_fields_define",
       "title": "Define client custom field",
       "description": "Add one text, number, date, yes/no, or single-choice custom field to the workspace.",
       "permissions": [
@@ -1689,7 +1689,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "client_fields_delete_v1",
+      "name": "client_fields_delete",
       "title": "Delete an archived client custom field",
       "description": "Propose permanently deleting one archived client custom field. This clears its values from every client. The change does not run until a member approves this exact proposal unless a security-approved Unrestricted exception applies.",
       "permissions": [
@@ -1723,7 +1723,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "client_fields_list_v1",
+      "name": "client_fields_list",
       "title": "List custom fields",
       "description": "List the workspace's custom field definitions, optionally including archived fields.",
       "permissions": [
@@ -1751,7 +1751,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "client_fields_restore_v1",
+      "name": "client_fields_restore",
       "title": "Restore client custom field",
       "description": "Restore one archived client custom field to active forms.",
       "permissions": [
@@ -1784,7 +1784,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "clients_archive_v1",
+      "name": "clients_archive",
       "title": "Archive clients",
       "description": "Archive or restore one authorized workspace client.",
       "permissions": [
@@ -1819,7 +1819,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "clients_bulk_create_v1",
+      "name": "clients_bulk_create",
       "title": "Create client in bulk",
       "description": "Run \"Create client\" for up to 100 items in one bounded batch. Each item is validated, executed, and reported independently.",
       "permissions": [
@@ -1876,14 +1876,14 @@
       "idempotent": false,
       "requiresIdempotencyKey": false,
       "batch": {
-        "action": "clients_create_v1",
+        "action": "clients_create",
         "maxItems": 100,
         "mode": "partial",
         "deduplicate": true
       }
     },
     {
-      "name": "clients_bulk_update_v1",
+      "name": "clients_bulk_update",
       "title": "Update client in bulk",
       "description": "Run \"Update client\" for up to 100 items in one bounded batch. Each item is validated, executed, and reported independently.",
       "permissions": [
@@ -1965,14 +1965,14 @@
       "idempotent": false,
       "requiresIdempotencyKey": false,
       "batch": {
-        "action": "clients_update_v1",
+        "action": "clients_update",
         "maxItems": 100,
         "mode": "partial",
         "deduplicate": true
       }
     },
     {
-      "name": "clients_create_v1",
+      "name": "clients_create",
       "title": "Create client",
       "description": "Create one authorized workspace client with an optional email, phone, and notes.",
       "permissions": [
@@ -2014,7 +2014,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "clients_delete_v1",
+      "name": "clients_delete",
       "title": "Permanently delete a client",
       "description": "Propose permanently deleting one authorized client, its custom values and linked engagements. The change does not run until a member approves this exact proposal unless a security-approved Unrestricted exception applies.",
       "permissions": [
@@ -2051,7 +2051,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "clients_get_v1",
+      "name": "clients_get",
       "title": "Read client",
       "description": "Read one authorized client record by its short ID.",
       "permissions": [
@@ -2085,7 +2085,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "clients_list_v1",
+      "name": "clients_list",
       "title": "List clients",
       "description": "List one bounded page of authorized workspace clients, optionally filtered by search text and archived state.",
       "permissions": [
@@ -2154,7 +2154,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "clients_timeline_add_v1",
+      "name": "clients_timeline_add",
       "title": "Add client timeline entry",
       "description": "Append one timeline note to an authorized client.",
       "permissions": [
@@ -2210,7 +2210,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "clients_timeline_bulk_add_v1",
+      "name": "clients_timeline_bulk_add",
       "title": "Add client timeline entry in bulk",
       "description": "Run \"Add client timeline entry\" for up to 100 items in one bounded batch. Each item is validated, executed, and reported independently.",
       "permissions": [
@@ -2281,14 +2281,14 @@
       "idempotent": false,
       "requiresIdempotencyKey": false,
       "batch": {
-        "action": "clients_timeline_add_v1",
+        "action": "clients_timeline_add",
         "maxItems": 100,
         "mode": "partial",
         "deduplicate": true
       }
     },
     {
-      "name": "clients_timeline_list_v1",
+      "name": "clients_timeline_list",
       "title": "List client timeline",
       "description": "List one bounded page of an authorized client's timeline entries.",
       "permissions": [
@@ -2325,7 +2325,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "clients_unarchive_v1",
+      "name": "clients_unarchive",
       "title": "Restore clients",
       "description": "Archive or restore one authorized workspace client.",
       "permissions": [
@@ -2360,7 +2360,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "clients_update_v1",
+      "name": "clients_update",
       "title": "Update client",
       "description": "Propose an update to specific fields of one authorized client. The change does not run until a member approves this exact proposal.",
       "permissions": [
@@ -2427,7 +2427,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "clients_value_bulk_clear_v1",
+      "name": "clients_value_bulk_clear",
       "title": "Clear client custom value in bulk",
       "description": "Run \"Clear client custom value\" for up to 100 items in one bounded batch. Each item is validated, executed, and reported independently.",
       "permissions": [
@@ -2486,14 +2486,14 @@
       "idempotent": false,
       "requiresIdempotencyKey": false,
       "batch": {
-        "action": "clients_value_clear_v1",
+        "action": "clients_value_clear",
         "maxItems": 100,
         "mode": "partial",
         "deduplicate": true
       }
     },
     {
-      "name": "clients_value_bulk_set_v1",
+      "name": "clients_value_bulk_set",
       "title": "Set client custom value in bulk",
       "description": "Run \"Set client custom value\" for up to 100 items in one bounded batch. Each item is validated, executed, and reported independently.",
       "permissions": [
@@ -2552,14 +2552,14 @@
       "idempotent": false,
       "requiresIdempotencyKey": false,
       "batch": {
-        "action": "clients_value_set_v1",
+        "action": "clients_value_set",
         "maxItems": 100,
         "mode": "partial",
         "deduplicate": true
       }
     },
     {
-      "name": "clients_value_clear_v1",
+      "name": "clients_value_clear",
       "title": "Clear client custom value",
       "description": "Clear one custom-field value on an authorized client when its current version matches.",
       "permissions": [
@@ -2603,7 +2603,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "clients_value_set_v1",
+      "name": "clients_value_set",
       "title": "Set client custom value",
       "description": "Set one custom-field value on an authorized client when its current version matches.",
       "permissions": [
@@ -2647,7 +2647,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "clients_values_list_v1",
+      "name": "clients_values_list",
       "title": "List client custom values",
       "description": "List one authorized client's values for active custom fields.",
       "permissions": [
@@ -2719,7 +2719,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "currency_settings_get_v1",
+      "name": "currency_settings_get",
       "title": "Read currency settings",
       "description": "Read the workspace currency configuration, revision, and available currencies for an authorized member.",
       "permissions": [
@@ -2827,7 +2827,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "currency_settings_save_v1",
+      "name": "currency_settings_save",
       "title": "Save currency settings",
       "description": "Replace or add workspace currencies and choose the single enabled default, requiring the current settings revision.",
       "permissions": [
@@ -2986,7 +2986,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "engagement_stages_archive_v1",
+      "name": "engagement_stages_archive",
       "title": "Archive engagement stage",
       "description": "Archive one authorized engagement stage that has no active engagements.",
       "permissions": [
@@ -3019,7 +3019,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "engagement_stages_bulk_archive_v1",
+      "name": "engagement_stages_bulk_archive",
       "title": "Archive engagement stage in bulk",
       "description": "Run \"Archive engagement stage\" for up to 100 items in one bounded batch. Each item is validated, executed, and reported independently.",
       "permissions": [
@@ -3067,14 +3067,14 @@
       "idempotent": false,
       "requiresIdempotencyKey": false,
       "batch": {
-        "action": "engagement_stages_archive_v1",
+        "action": "engagement_stages_archive",
         "maxItems": 100,
         "mode": "partial",
         "deduplicate": true
       }
     },
     {
-      "name": "engagement_stages_bulk_create_v1",
+      "name": "engagement_stages_bulk_create",
       "title": "Create engagement stage in bulk",
       "description": "Run \"Create engagement stage\" for up to 100 items in one bounded batch. Each item is validated, executed, and reported independently.",
       "permissions": [
@@ -3126,14 +3126,14 @@
       "idempotent": false,
       "requiresIdempotencyKey": false,
       "batch": {
-        "action": "engagement_stages_create_v1",
+        "action": "engagement_stages_create",
         "maxItems": 100,
         "mode": "partial",
         "deduplicate": true
       }
     },
     {
-      "name": "engagement_stages_bulk_rename_v1",
+      "name": "engagement_stages_bulk_rename",
       "title": "Rename engagement stage in bulk",
       "description": "Run \"Rename engagement stage\" for up to 100 items in one bounded batch. Each item is validated, executed, and reported independently.",
       "permissions": [
@@ -3185,14 +3185,14 @@
       "idempotent": false,
       "requiresIdempotencyKey": false,
       "batch": {
-        "action": "engagement_stages_rename_v1",
+        "action": "engagement_stages_rename",
         "maxItems": 100,
         "mode": "partial",
         "deduplicate": true
       }
     },
     {
-      "name": "engagement_stages_create_v1",
+      "name": "engagement_stages_create",
       "title": "Create engagement stage",
       "description": "Create an engagement stage with a name and kind (open, won, or lost).",
       "permissions": [
@@ -3229,7 +3229,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "engagement_stages_rename_v1",
+      "name": "engagement_stages_rename",
       "title": "Rename engagement stage",
       "description": "Rename one authorized engagement stage.",
       "permissions": [
@@ -3266,7 +3266,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "engagements_activity_list_v1",
+      "name": "engagements_activity_list",
       "title": "List engagement activity",
       "description": "List one page of an authorized engagement's action and stage history.",
       "permissions": [
@@ -3303,7 +3303,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "engagements_bulk_create_v1",
+      "name": "engagements_bulk_create",
       "title": "Create engagement in bulk",
       "description": "Run \"Create engagement\" for up to 100 items in one bounded batch. Each item is validated, executed, and reported independently.",
       "permissions": [
@@ -3363,14 +3363,14 @@
       "idempotent": false,
       "requiresIdempotencyKey": false,
       "batch": {
-        "action": "engagements_create_v1",
+        "action": "engagements_create",
         "maxItems": 100,
         "mode": "partial",
         "deduplicate": true
       }
     },
     {
-      "name": "engagements_bulk_rename_v1",
+      "name": "engagements_bulk_rename",
       "title": "Rename engagement in bulk",
       "description": "Run \"Rename engagement\" for up to 100 items in one bounded batch. Each item is validated, executed, and reported independently.",
       "permissions": [
@@ -3423,14 +3423,14 @@
       "idempotent": false,
       "requiresIdempotencyKey": false,
       "batch": {
-        "action": "engagements_rename_v1",
+        "action": "engagements_rename",
         "maxItems": 100,
         "mode": "partial",
         "deduplicate": true
       }
     },
     {
-      "name": "engagements_create_v1",
+      "name": "engagements_create",
       "title": "Create engagement",
       "description": "Create one engagement for an authorized client in an active open stage. When stageId is omitted, the first open stage is used.",
       "permissions": [
@@ -3475,7 +3475,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "engagements_due_list_v1",
+      "name": "engagements_due_list",
       "title": "List due engagements",
       "description": "List authorized engagements whose next action is due on or before a date, defaulting to today.",
       "permissions": [
@@ -3512,7 +3512,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "engagements_get_v1",
+      "name": "engagements_get",
       "title": "Read engagement",
       "description": "Read one authorized engagement with its current stage, notes, and assignee.",
       "permissions": [
@@ -3549,7 +3549,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "engagements_list_v1",
+      "name": "engagements_list",
       "title": "List engagements",
       "description": "List one bounded page of authorized workspace engagements using the same query parameters as the engagements screen (q, stage, assignee, sort, direction, page).",
       "permissions": [
@@ -3595,7 +3595,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "engagements_move_v1",
+      "name": "engagements_move",
       "title": "Move engagement",
       "description": "Move one authorized engagement to a different active stage.",
       "permissions": [
@@ -3637,7 +3637,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "engagements_notes_bulk_set_v1",
+      "name": "engagements_notes_bulk_set",
       "title": "Update engagement notes in bulk",
       "description": "Run \"Update engagement notes\" for up to 100 items in one bounded batch. Each item is validated, executed, and reported independently.",
       "permissions": [
@@ -3696,14 +3696,14 @@
       "idempotent": false,
       "requiresIdempotencyKey": false,
       "batch": {
-        "action": "engagements_notes_set_v1",
+        "action": "engagements_notes_set",
         "maxItems": 100,
         "mode": "partial",
         "deduplicate": true
       }
     },
     {
-      "name": "engagements_notes_set_v1",
+      "name": "engagements_notes_set",
       "title": "Update engagement notes",
       "description": "Replace the notes on one authorized engagement, optionally requiring the current notes revision.",
       "permissions": [
@@ -3747,7 +3747,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "engagements_rename_v1",
+      "name": "engagements_rename",
       "title": "Rename engagement",
       "description": "Rename one authorized engagement.",
       "permissions": [
@@ -3785,7 +3785,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "engagements_set_assignee_v1",
+      "name": "engagements_set_assignee",
       "title": "Assign engagement",
       "description": "Assign one authorized engagement to a workspace member, or clear the assignee with an empty assigneeId.",
       "permissions": [
@@ -3823,7 +3823,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "engagements_set_bulk_assignee_v1",
+      "name": "engagements_set_bulk_assignee",
       "title": "Assign engagement in bulk",
       "description": "Run \"Assign engagement\" for up to 100 items in one bounded batch. Each item is validated, executed, and reported independently.",
       "permissions": [
@@ -3876,14 +3876,14 @@
       "idempotent": false,
       "requiresIdempotencyKey": false,
       "batch": {
-        "action": "engagements_set_assignee_v1",
+        "action": "engagements_set_assignee",
         "maxItems": 100,
         "mode": "partial",
         "deduplicate": true
       }
     },
     {
-      "name": "engagements_stages_list_v1",
+      "name": "engagements_stages_list",
       "title": "List engagement stages",
       "description": "List the workspace's engagement stages in board order, including archived stages.",
       "permissions": [
@@ -3906,7 +3906,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "expense_category_check_v1",
+      "name": "expense_category_check",
       "title": "Check expense category name",
       "description": "Report whether an active expense category name is available in the workspace without creating or changing anything.",
       "permissions": [
@@ -3955,7 +3955,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "files_bulk_copy_v1",
+      "name": "files_bulk_copy",
       "title": "Copy file in bulk",
       "description": "Run \"Copy file\" for up to 100 items in one bounded batch. Each item is validated, executed, and reported independently.",
       "permissions": [
@@ -3999,21 +3999,21 @@
       "outputSchema": {
         "type": "object"
       },
-      "auditAction": "files_bulk_copy_v1",
+      "auditAction": "files_bulk_copy",
       "exceptionCandidate": false,
       "nonDelegable": false,
       "proposal": true,
       "idempotent": false,
       "requiresIdempotencyKey": false,
       "batch": {
-        "action": "files_copy_v1",
+        "action": "files_copy",
         "maxItems": 100,
         "mode": "partial",
         "deduplicate": true
       }
     },
     {
-      "name": "files_bulk_create_v1",
+      "name": "files_bulk_create",
       "title": "Create file in bulk",
       "description": "Run \"Create file\" for up to 100 items in one bounded batch. Each item is validated, executed, and reported independently.",
       "permissions": [
@@ -4063,21 +4063,21 @@
       "outputSchema": {
         "type": "object"
       },
-      "auditAction": "files_bulk_create_v1",
+      "auditAction": "files_bulk_create",
       "exceptionCandidate": false,
       "nonDelegable": false,
       "proposal": true,
       "idempotent": false,
       "requiresIdempotencyKey": false,
       "batch": {
-        "action": "files_create_v1",
+        "action": "files_create",
         "maxItems": 100,
         "mode": "partial",
         "deduplicate": true
       }
     },
     {
-      "name": "files_copy_v1",
+      "name": "files_copy",
       "title": "Copy file",
       "description": "Copy one authorized file into a separate workspace file using a caller-generated operation identity.",
       "permissions": [
@@ -4112,7 +4112,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "files_create_v1",
+      "name": "files_create",
       "title": "Create file",
       "description": "Create an authorized workspace file from a declared JSON initiation or a streamed multipart upload.",
       "permissions": [
@@ -4153,7 +4153,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "files_get_v1",
+      "name": "files_get",
       "title": "Read file metadata",
       "description": "Read metadata and the current ready version count for one authorized workspace file. Does not return file content.",
       "permissions": [
@@ -4184,7 +4184,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "files_list_v1",
+      "name": "files_list",
       "title": "List files",
       "description": "List one bounded page of authorized workspace files using the same query parameters as the files screen (q, mime, min_size, max_size, sort, match, page, limit).",
       "permissions": [
@@ -4221,7 +4221,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "files_upload_bulk_cancel_v1",
+      "name": "files_upload_bulk_cancel",
       "title": "Cancel file upload in bulk",
       "description": "Run \"Cancel file upload\" for up to 100 items in one bounded batch. Each item is validated, executed, and reported independently.",
       "permissions": [
@@ -4261,21 +4261,21 @@
       "outputSchema": {
         "type": "object"
       },
-      "auditAction": "files_upload_bulk_cancel_v1",
+      "auditAction": "files_upload_bulk_cancel",
       "exceptionCandidate": false,
       "nonDelegable": false,
       "proposal": true,
       "idempotent": false,
       "requiresIdempotencyKey": false,
       "batch": {
-        "action": "files_upload_cancel_v1",
+        "action": "files_upload_cancel",
         "maxItems": 100,
         "mode": "partial",
         "deduplicate": true
       }
     },
     {
-      "name": "files_upload_bulk_complete_v1",
+      "name": "files_upload_bulk_complete",
       "title": "Complete file upload in bulk",
       "description": "Run \"Complete file upload\" for up to 100 items in one bounded batch. Each item is validated, executed, and reported independently.",
       "permissions": [
@@ -4315,21 +4315,21 @@
       "outputSchema": {
         "type": "object"
       },
-      "auditAction": "files_upload_bulk_complete_v1",
+      "auditAction": "files_upload_bulk_complete",
       "exceptionCandidate": false,
       "nonDelegable": false,
       "proposal": true,
       "idempotent": false,
       "requiresIdempotencyKey": false,
       "batch": {
-        "action": "files_upload_complete_v1",
+        "action": "files_upload_complete",
         "maxItems": 100,
         "mode": "partial",
         "deduplicate": true
       }
     },
     {
-      "name": "files_upload_bulk_initiate_v1",
+      "name": "files_upload_bulk_initiate",
       "title": "Initiate file upload in bulk",
       "description": "Run \"Initiate file upload\" for up to 100 items in one bounded batch. Each item is validated, executed, and reported independently.",
       "permissions": [
@@ -4379,21 +4379,21 @@
       "outputSchema": {
         "type": "object"
       },
-      "auditAction": "files_upload_bulk_initiate_v1",
+      "auditAction": "files_upload_bulk_initiate",
       "exceptionCandidate": false,
       "nonDelegable": false,
       "proposal": true,
       "idempotent": false,
       "requiresIdempotencyKey": false,
       "batch": {
-        "action": "files_upload_initiate_v1",
+        "action": "files_upload_initiate",
         "maxItems": 100,
         "mode": "partial",
         "deduplicate": true
       }
     },
     {
-      "name": "files_upload_cancel_v1",
+      "name": "files_upload_cancel",
       "title": "Cancel file upload",
       "description": "Cancel an unfinished authorized file upload; temporary content may still be awaiting cleanup.",
       "permissions": [
@@ -4424,7 +4424,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "files_upload_complete_v1",
+      "name": "files_upload_complete",
       "title": "Complete file upload",
       "description": "Verify the stored object and finalize a pending authorized file upload.",
       "permissions": [
@@ -4455,7 +4455,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "files_upload_initiate_v1",
+      "name": "files_upload_initiate",
       "title": "Initiate file upload",
       "description": "Initiate an authorized workspace file upload with a declared name, size, and content type.",
       "permissions": [
@@ -4496,7 +4496,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "files_upload_status_get_v1",
+      "name": "files_upload_status_get",
       "title": "Read upload status",
       "description": "Read the upload outcome and cleanup state for an authorized file operation created by the current member.",
       "permissions": [
@@ -4542,7 +4542,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "files_version_bulk_upload_v1",
+      "name": "files_version_bulk_upload",
       "title": "Upload file version in bulk",
       "description": "Run \"Upload file version\" for up to 100 items in one bounded batch. Each item is validated, executed, and reported independently.",
       "permissions": [
@@ -4597,21 +4597,21 @@
       "outputSchema": {
         "type": "object"
       },
-      "auditAction": "files_version_bulk_upload_v1",
+      "auditAction": "files_version_bulk_upload",
       "exceptionCandidate": false,
       "nonDelegable": false,
       "proposal": true,
       "idempotent": false,
       "requiresIdempotencyKey": false,
       "batch": {
-        "action": "files_version_upload_v1",
+        "action": "files_version_upload",
         "maxItems": 100,
         "mode": "partial",
         "deduplicate": true
       }
     },
     {
-      "name": "files_version_upload_v1",
+      "name": "files_version_upload",
       "title": "Upload file version",
       "description": "Reserve a retained new version of an authorized file using a declared JSON initiation or a streamed browser upload.",
       "permissions": [
@@ -4657,7 +4657,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "files_versions_list_v1",
+      "name": "files_versions_list",
       "title": "List file versions",
       "description": "List the ready versions for one authorized workspace file, newest first. Does not return file content.",
       "permissions": [
@@ -4688,7 +4688,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "intake_email_authority_clear_v1",
+      "name": "intake_email_authority_clear",
       "title": "Clear intake email delivery authority",
       "description": "Clear the designated intake email delivery token so intake notification email stops using it.",
       "permissions": [
@@ -4755,7 +4755,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "intake_email_authority_get_v1",
+      "name": "intake_email_authority_get",
       "title": "Read intake email delivery authority",
       "description": "Read the designated intake email delivery token, active member tokens by id and name only, and whether failed deliveries await retry.",
       "permissions": [
@@ -4820,7 +4820,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "intake_email_authority_retry_v1",
+      "name": "intake_email_authority_retry",
       "title": "Retry failed intake email deliveries",
       "description": "Retry eligible failed intake notification emails using the designated delivery authority.",
       "permissions": [
@@ -4888,7 +4888,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "intake_email_authority_save_v1",
+      "name": "intake_email_authority_save",
       "title": "Save intake email delivery authority",
       "description": "Designate one active member API token with clients:read for sending intake notification email.",
       "permissions": [
@@ -4964,7 +4964,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "list_view_apply_v1",
+      "name": "list_view_apply",
       "title": "Apply saved view",
       "description": "Return the stored filter query of one saved view the caller can see so the list can apply it.",
       "permissions": [
@@ -5018,7 +5018,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "list_view_bulk_create_v1",
+      "name": "list_view_bulk_create",
       "title": "Create saved view in bulk",
       "description": "Run \"Create saved view\" for up to 100 items in one bounded batch. Each item is validated, executed, and reported independently.",
       "permissions": [
@@ -5076,14 +5076,14 @@
       "idempotent": false,
       "requiresIdempotencyKey": false,
       "batch": {
-        "action": "list_view_create_v1",
+        "action": "list_view_create",
         "maxItems": 100,
         "mode": "partial",
         "deduplicate": true
       }
     },
     {
-      "name": "list_view_bulk_delete_v1",
+      "name": "list_view_bulk_delete",
       "title": "Delete saved view in bulk",
       "description": "Run \"Delete saved view\" for up to 100 items in one bounded batch. Each item is validated, executed, and reported independently.",
       "permissions": [
@@ -5135,14 +5135,14 @@
       "idempotent": false,
       "requiresIdempotencyKey": false,
       "batch": {
-        "action": "list_view_delete_v1",
+        "action": "list_view_delete",
         "maxItems": 100,
         "mode": "partial",
         "deduplicate": true
       }
     },
     {
-      "name": "list_view_bulk_update_v1",
+      "name": "list_view_bulk_update",
       "title": "Update saved view in bulk",
       "description": "Run \"Update saved view\" for up to 100 items in one bounded batch. Each item is validated, executed, and reported independently.",
       "permissions": [
@@ -5206,14 +5206,14 @@
       "idempotent": false,
       "requiresIdempotencyKey": false,
       "batch": {
-        "action": "list_view_update_v1",
+        "action": "list_view_update",
         "maxItems": 100,
         "mode": "partial",
         "deduplicate": true
       }
     },
     {
-      "name": "list_view_columns_set_v1",
+      "name": "list_view_columns_set",
       "title": "Set list columns",
       "description": "Save one list's column visibility overrides and optional column order for the caller.",
       "permissions": [
@@ -5345,7 +5345,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "list_view_create_v1",
+      "name": "list_view_create",
       "title": "Create saved view",
       "description": "Create one personal or shared saved view for a list with a name and stored filter query.",
       "permissions": [
@@ -5471,7 +5471,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "list_view_default_set_v1",
+      "name": "list_view_default_set",
       "title": "Set default saved view",
       "description": "Set or clear the caller's default saved view for one list; zero clears the default so the list opens in Active.",
       "permissions": [
@@ -5590,7 +5590,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "list_view_delete_v1",
+      "name": "list_view_delete",
       "title": "Delete saved view",
       "description": "Delete one saved view the caller may change and clear any member default that pointed at it.",
       "permissions": [
@@ -5710,7 +5710,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "list_view_update_v1",
+      "name": "list_view_update",
       "title": "Update saved view",
       "description": "Rename a saved view or replace its stored filter query for one list.",
       "permissions": [
@@ -5842,7 +5842,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "list_views_list_v1",
+      "name": "list_views_list",
       "title": "List saved views",
       "description": "List the personal and shared saved views visible to the caller for one list, with column preferences and the default view.",
       "permissions": [
@@ -5956,7 +5956,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "payment_methods_check_v1",
+      "name": "payment_methods_check",
       "title": "Check payment method name",
       "description": "Report whether a payment method name is available in the workspace without creating, seeding, or changing anything.",
       "permissions": [
@@ -6005,7 +6005,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "reminder_authority_get_v1",
+      "name": "reminder_authority_get",
       "title": "Read reminder delivery authority",
       "description": "Read the workspace reminder delivery status and active member API tokens by id and name only.",
       "permissions": [
@@ -6070,7 +6070,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "reminder_authority_update_v1",
+      "name": "reminder_authority_update",
       "title": "Update reminder delivery authority",
       "description": "Save or clear the member API token used for workspace booking reminder delivery.",
       "permissions": [
@@ -6149,7 +6149,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "scheduling_booking_bulk_create_v1",
+      "name": "scheduling_booking_bulk_create",
       "title": "Create scheduling booking in bulk",
       "description": "Run \"Create scheduling booking\" for up to 100 items in one bounded batch. Each item is validated, executed, and reported independently.",
       "permissions": [
@@ -6215,14 +6215,14 @@
       "idempotent": false,
       "requiresIdempotencyKey": false,
       "batch": {
-        "action": "scheduling_booking_create_v1",
+        "action": "scheduling_booking_create",
         "maxItems": 100,
         "mode": "partial",
         "deduplicate": true
       }
     },
     {
-      "name": "scheduling_booking_bulk_move_v1",
+      "name": "scheduling_booking_bulk_move",
       "title": "Move scheduling booking in bulk",
       "description": "Run \"Move scheduling booking\" for up to 100 items in one bounded batch. Each item is validated, executed, and reported independently.",
       "permissions": [
@@ -6281,14 +6281,14 @@
       "idempotent": false,
       "requiresIdempotencyKey": false,
       "batch": {
-        "action": "scheduling_booking_move_v1",
+        "action": "scheduling_booking_move",
         "maxItems": 100,
         "mode": "partial",
         "deduplicate": true
       }
     },
     {
-      "name": "scheduling_booking_create_v1",
+      "name": "scheduling_booking_create",
       "title": "Create scheduling booking",
       "description": "Book one catalog entry on a scheduling resource within working hours, optionally linked to an engagement.",
       "permissions": [
@@ -6379,7 +6379,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "scheduling_booking_engagement_bulk_set_v1",
+      "name": "scheduling_booking_engagement_bulk_set",
       "title": "Link booking engagement in bulk",
       "description": "Run \"Link booking engagement\" for up to 100 items in one bounded batch. Each item is validated, executed, and reported independently.",
       "permissions": [
@@ -6435,14 +6435,14 @@
       "idempotent": false,
       "requiresIdempotencyKey": false,
       "batch": {
-        "action": "scheduling_booking_engagement_set_v1",
+        "action": "scheduling_booking_engagement_set",
         "maxItems": 100,
         "mode": "partial",
         "deduplicate": true
       }
     },
     {
-      "name": "scheduling_booking_engagement_set_v1",
+      "name": "scheduling_booking_engagement_set",
       "title": "Link booking engagement",
       "description": "Link one scheduling booking to an authorized engagement, or clear the link with a null or empty engagementId.",
       "permissions": [
@@ -6494,7 +6494,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "scheduling_booking_history_get_v1",
+      "name": "scheduling_booking_history_get",
       "title": "Read booking move history",
       "description": "Read the move history for one scheduling booking, newest moves in recorded order.",
       "permissions": [
@@ -6566,7 +6566,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "scheduling_booking_move_v1",
+      "name": "scheduling_booking_move",
       "title": "Move scheduling booking",
       "description": "Move one active booking to a new start time within working hours and free of overlaps.",
       "permissions": [
@@ -6621,7 +6621,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "scheduling_booking_status_bulk_set_v1",
+      "name": "scheduling_booking_status_bulk_set",
       "title": "Set scheduling booking status in bulk",
       "description": "Run \"Set scheduling booking status\" for up to 100 items in one bounded batch. Each item is validated, executed, and reported independently.",
       "permissions": [
@@ -6678,14 +6678,14 @@
       "idempotent": false,
       "requiresIdempotencyKey": false,
       "batch": {
-        "action": "scheduling_booking_status_set_v1",
+        "action": "scheduling_booking_status_set",
         "maxItems": 100,
         "mode": "partial",
         "deduplicate": true
       }
     },
     {
-      "name": "scheduling_booking_status_set_v1",
+      "name": "scheduling_booking_status_set",
       "title": "Set scheduling booking status",
       "description": "Change a booked appointment to done, cancelled, or no-show. Terminal outcomes cannot change again.",
       "permissions": [
@@ -6738,7 +6738,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "scheduling_bookings_list_v1",
+      "name": "scheduling_bookings_list",
       "title": "List scheduling bookings",
       "description": "List one resource's schedule in the workspace time zone, including visible engagement links.",
       "permissions": [
@@ -6829,7 +6829,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "scheduling_hours_set_v1",
+      "name": "scheduling_hours_set",
       "title": "Set scheduling working hours",
       "description": "Replace one scheduling resource's weekly working hours with non-overlapping weekday ranges.",
       "permissions": [
@@ -6901,7 +6901,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "scheduling_next_booking_get_v1",
+      "name": "scheduling_next_booking_get",
       "title": "Read next booking",
       "description": "Read the earliest upcoming booked scheduling appointment with visible resource and engagement labels.",
       "permissions": [
@@ -6975,7 +6975,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "scheduling_resource_bulk_create_v1",
+      "name": "scheduling_resource_bulk_create",
       "title": "Create scheduling resource in bulk",
       "description": "Run \"Create scheduling resource\" for up to 100 items in one bounded batch. Each item is validated, executed, and reported independently.",
       "permissions": [
@@ -7029,14 +7029,14 @@
       "idempotent": false,
       "requiresIdempotencyKey": false,
       "batch": {
-        "action": "scheduling_resource_create_v1",
+        "action": "scheduling_resource_create",
         "maxItems": 100,
         "mode": "partial",
         "deduplicate": true
       }
     },
     {
-      "name": "scheduling_resource_bulk_update_v1",
+      "name": "scheduling_resource_bulk_update",
       "title": "Update scheduling resource in bulk",
       "description": "Run \"Update scheduling resource\" for up to 100 items in one bounded batch. Each item is validated, executed, and reported independently.",
       "permissions": [
@@ -7095,14 +7095,14 @@
       "idempotent": false,
       "requiresIdempotencyKey": false,
       "batch": {
-        "action": "scheduling_resource_update_v1",
+        "action": "scheduling_resource_update",
         "maxItems": 100,
         "mode": "partial",
         "deduplicate": true
       }
     },
     {
-      "name": "scheduling_resource_create_v1",
+      "name": "scheduling_resource_create",
       "title": "Create scheduling resource",
       "description": "Create one workspace scheduling resource, optionally assigned to a workspace member.",
       "permissions": [
@@ -7190,7 +7190,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "scheduling_resource_update_v1",
+      "name": "scheduling_resource_update",
       "title": "Update scheduling resource",
       "description": "Update one workspace scheduling resource name or member assignment.",
       "permissions": [
@@ -7245,7 +7245,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "scheduling_resources_list_v1",
+      "name": "scheduling_resources_list",
       "title": "List scheduling resources",
       "description": "List workspace scheduling resources, their visible working hours, and the workspace time zone.",
       "permissions": [
@@ -7336,7 +7336,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "scheduling_timezone_set_v1",
+      "name": "scheduling_timezone_set",
       "title": "Set scheduling time zone",
       "description": "Set the workspace IANA time zone used to interpret working hours and booking times.",
       "permissions": [
@@ -7380,7 +7380,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "transaction_settings_get_v1",
+      "name": "transaction_settings_get",
       "title": "Read transaction settings",
       "description": "Read the workspace transaction feature state and the member's payment-method and expense-category permissions.",
       "permissions": [
@@ -7450,7 +7450,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "transactions_categories_v1",
+      "name": "transactions_categories",
       "title": "List expense categories",
       "description": "List the workspace's authorized expense categories and their archived state.",
       "permissions": [
@@ -7478,7 +7478,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "transactions_category_archive_v1",
+      "name": "transactions_category_archive",
       "title": "Archive expense category",
       "description": "Archive one workspace expense category while preserving its transaction history.",
       "permissions": [
@@ -7511,7 +7511,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "transactions_category_bulk_archive_v1",
+      "name": "transactions_category_bulk_archive",
       "title": "Archive expense category in bulk",
       "description": "Run \"Archive expense category\" for up to 100 items in one bounded batch. Each item is validated, executed, and reported independently.",
       "permissions": [
@@ -7559,14 +7559,14 @@
       "idempotent": false,
       "requiresIdempotencyKey": false,
       "batch": {
-        "action": "transactions_category_archive_v1",
+        "action": "transactions_category_archive",
         "maxItems": 100,
         "mode": "partial",
         "deduplicate": true
       }
     },
     {
-      "name": "transactions_category_bulk_create_v1",
+      "name": "transactions_category_bulk_create",
       "title": "Create expense category in bulk",
       "description": "Run \"Create expense category\" for up to 100 items in one bounded batch. Each item is validated, executed, and reported independently.",
       "permissions": [
@@ -7614,14 +7614,14 @@
       "idempotent": false,
       "requiresIdempotencyKey": false,
       "batch": {
-        "action": "transactions_category_create_v1",
+        "action": "transactions_category_create",
         "maxItems": 100,
         "mode": "partial",
         "deduplicate": true
       }
     },
     {
-      "name": "transactions_category_bulk_rename_v1",
+      "name": "transactions_category_bulk_rename",
       "title": "Rename expense category in bulk",
       "description": "Run \"Rename expense category\" for up to 100 items in one bounded batch. Each item is validated, executed, and reported independently.",
       "permissions": [
@@ -7669,14 +7669,14 @@
       "idempotent": false,
       "requiresIdempotencyKey": false,
       "batch": {
-        "action": "transactions_category_rename_v1",
+        "action": "transactions_category_rename",
         "maxItems": 100,
         "mode": "partial",
         "deduplicate": true
       }
     },
     {
-      "name": "transactions_category_create_v1",
+      "name": "transactions_category_create",
       "title": "Create expense category",
       "description": "Create a workspace expense category.",
       "permissions": [
@@ -7709,7 +7709,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "transactions_category_rename_v1",
+      "name": "transactions_category_rename",
       "title": "Rename expense category",
       "description": "Rename an existing workspace expense category.",
       "permissions": [
@@ -7742,7 +7742,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "transactions_create_v1",
+      "name": "transactions_create",
       "title": "Create transaction",
       "description": "Create an immutable workspace transaction entry for an incoming or outgoing amount.",
       "permissions": [
@@ -7814,7 +7814,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "transactions_list_v1",
+      "name": "transactions_list",
       "title": "List transactions",
       "description": "List one bounded page of authorized workspace transaction entries, optionally filtered by client, direction, dates, or payment method.",
       "permissions": [
@@ -7869,7 +7869,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "transactions_method_bulk_create_v1",
+      "name": "transactions_method_bulk_create",
       "title": "Create payment method in bulk",
       "description": "Run \"Create payment method\" for up to 100 items in one bounded batch. Each item is validated, executed, and reported independently.",
       "permissions": [
@@ -7924,14 +7924,14 @@
       "idempotent": false,
       "requiresIdempotencyKey": false,
       "batch": {
-        "action": "transactions_method_create_v1",
+        "action": "transactions_method_create",
         "maxItems": 100,
         "mode": "partial",
         "deduplicate": true
       }
     },
     {
-      "name": "transactions_method_bulk_update_v1",
+      "name": "transactions_method_bulk_update",
       "title": "Update payment method in bulk",
       "description": "Run \"Update payment method\" for up to 100 items in one bounded batch. Each item is validated, executed, and reported independently.",
       "permissions": [
@@ -7986,14 +7986,14 @@
       "idempotent": false,
       "requiresIdempotencyKey": false,
       "batch": {
-        "action": "transactions_method_update_v1",
+        "action": "transactions_method_update",
         "maxItems": 100,
         "mode": "partial",
         "deduplicate": true
       }
     },
     {
-      "name": "transactions_method_create_v1",
+      "name": "transactions_method_create",
       "title": "Create payment method",
       "description": "Create an enabled payment method in the workspace.",
       "permissions": [
@@ -8033,7 +8033,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "transactions_method_update_v1",
+      "name": "transactions_method_update",
       "title": "Update payment method",
       "description": "Rename or enable or disable an existing payment method.",
       "permissions": [
@@ -8073,7 +8073,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "transactions_methods_v1",
+      "name": "transactions_methods",
       "title": "List payment methods",
       "description": "List the workspace's authorized payment methods and their enabled state.",
       "permissions": [
@@ -8101,7 +8101,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "transactions_totals_v1",
+      "name": "transactions_totals",
       "title": "Transaction totals",
       "description": "Calculate authorized workspace transaction totals for this month, last month, or a custom date range.",
       "permissions": [
@@ -8141,7 +8141,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "transactions_update_v1",
+      "name": "transactions_update",
       "title": "Update transaction",
       "description": "Propose a change to one field of an authorized transaction entry. The change does not run until a member approves this exact proposal.",
       "permissions": [
@@ -8193,7 +8193,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "transactions_void_v1",
+      "name": "transactions_void",
       "title": "Void a transaction",
       "description": "Propose voiding one authorized transaction entry with a reason. Voiding preserves the original entry and records the correction. The change does not run until a member approves this exact proposal unless a security-approved Unrestricted exception applies.",
       "permissions": [
@@ -8234,7 +8234,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "webhook_bulk_delete_v1",
+      "name": "webhook_bulk_delete",
       "title": "Delete workspace webhook in bulk",
       "description": "Run \"Delete workspace webhook\" for up to 100 items in one bounded batch. Each item is validated, executed, and reported independently.",
       "permissions": [
@@ -8288,14 +8288,14 @@
       "idempotent": false,
       "requiresIdempotencyKey": false,
       "batch": {
-        "action": "webhook_delete_v1",
+        "action": "webhook_delete",
         "maxItems": 100,
         "mode": "partial",
         "deduplicate": true
       }
     },
     {
-      "name": "webhook_delete_v1",
+      "name": "webhook_delete",
       "title": "Delete workspace webhook",
       "description": "Delete one workspace webhook registration and its delivery history.",
       "permissions": [
@@ -8334,7 +8334,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "webhook_deliveries_list_v1",
+      "name": "webhook_deliveries_list",
       "title": "List webhook deliveries",
       "description": "List bounded delivery attempts for one workspace webhook. Payloads and secrets are never returned; unknown failure details are concealed.",
       "permissions": [
@@ -8365,7 +8365,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "webhooks_list_v1",
+      "name": "webhooks_list",
       "title": "List workspace webhooks",
       "description": "List workspace webhook registrations with their delivery-authority status. Secrets are never returned.",
       "permissions": [
@@ -8388,7 +8388,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "workspace_ai_catalog_get_v1",
+      "name": "workspace_ai_catalog_get",
       "title": "Read workspace AI model catalog",
       "description": "Query the shared model catalog filtered to the workspace's connected providers, with catalog status and snapshots.",
       "permissions": [
@@ -8700,7 +8700,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "workspace_ai_exceptions_get_v1",
+      "name": "workspace_ai_exceptions_get",
       "title": "Read workspace AI exceptions",
       "description": "Read the owner-only approval exception catalog, enablements, and member grants.",
       "permissions": [
@@ -8916,7 +8916,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "workspace_ai_models_list_v1",
+      "name": "workspace_ai_models_list",
       "title": "List workspace AI models",
       "description": "List the workspace-model allowlist and defaults for an AI configurer.",
       "permissions": [
@@ -9031,7 +9031,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "workspace_ai_providers_list_v1",
+      "name": "workspace_ai_providers_list",
       "title": "List workspace AI providers",
       "description": "List available provider definitions and this workspace's masked provider connections.",
       "permissions": [
@@ -9199,7 +9199,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "workspace_ai_settings_get_v1",
+      "name": "workspace_ai_settings_get",
       "title": "Read workspace AI settings",
       "description": "Read the owner-only workspace AI configuration summary with credentials masked.",
       "permissions": [
@@ -9709,7 +9709,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "workspace_ai_skills_get_v1",
+      "name": "workspace_ai_skills_get",
       "title": "Read workspace AI skills",
       "description": "Read the platform-maintained AI skill catalog and owner enablement choices.",
       "permissions": [
@@ -9774,7 +9774,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "workspace_audit_list_v1",
+      "name": "workspace_audit_list",
       "title": "List workspace audit history",
       "description": "Read the bounded workspace audit history, naming actors only when the caller can also read members.",
       "permissions": [
@@ -9891,7 +9891,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "workspace_email_get_v1",
+      "name": "workspace_email_get",
       "title": "Read workspace email settings",
       "description": "Read the workspace invitation sender configuration with secrets masked as configured flags.",
       "permissions": [
@@ -10126,7 +10126,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "workspace_email_operational_approval_update_v1",
+      "name": "workspace_email_operational_approval_update",
       "title": "Update operational email lawful-basis approval",
       "description": "Record or withdraw the owner/admin-approved lawful basis and policy version covering booking reminders, group reservation reminders and staff-reviewed operational client messages.",
       "permissions": [
@@ -10379,7 +10379,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "workspace_email_update_v1",
+      "name": "workspace_email_update",
       "title": "Update workspace email settings",
       "description": "Validate provider credentials, then save the workspace invitation sender settings. Passwords and API tokens are write-only and never returned.",
       "permissions": [
@@ -10654,7 +10654,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "workspace_general_get_v1",
+      "name": "workspace_general_get",
       "title": "Read workspace general settings",
       "description": "Read workspace name, locale fallback, catalog availability, terminology labels, and the caller's notification preferences.",
       "permissions": [
@@ -10748,7 +10748,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "workspace_general_update_v1",
+      "name": "workspace_general_update",
       "title": "Update workspace general settings",
       "description": "Save the workspace locale fallback used when members have no explicit locale.",
       "permissions": [
@@ -10852,7 +10852,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "workspace_home_get_v1",
+      "name": "workspace_home_get",
       "title": "Read workspace home",
       "description": "Read the workspace resume dashboard: due actions, stage counts, and recent activity the caller may see.",
       "permissions": [
@@ -11054,7 +11054,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "workspace_members_list_v1",
+      "name": "workspace_members_list",
       "title": "List workspace members",
       "description": "List the current members of the caller's workspace with their workspace role.",
       "permissions": [
@@ -11101,7 +11101,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "workspace_notification_preferences_update_v1",
+      "name": "workspace_notification_preferences_update",
       "title": "Update workspace notification preference",
       "description": "Save one workspace notification preference (security, workspace, or system) for the caller.",
       "permissions": [
@@ -11212,7 +11212,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "workspace_settings_landing_get_v1",
+      "name": "workspace_settings_landing_get",
       "title": "Read workspace settings landing",
       "description": "Read workspace identity, current role and permissions, and available feature modules for the settings hub.",
       "permissions": [
@@ -11289,7 +11289,7 @@
       "requiresIdempotencyKey": false
     },
     {
-      "name": "workspace_terminology_update_v1",
+      "name": "workspace_terminology_update",
       "title": "Update workspace terminology",
       "description": "Save the workspace singular and plural work-item labels together, or clear both to reset the default terminology.",
       "permissions": [

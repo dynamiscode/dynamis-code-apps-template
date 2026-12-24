@@ -175,7 +175,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 
 func (s *Service) remainingUseCases() ([]*usecases.Descriptor, error) {
 	list, err := usecases.Define(
-		clientReadUseCaseMeta("clients_list_v1", "List clients", "List one bounded page of authorized workspace clients, optionally filtered by search text and archived state.", clientRead,
+		clientReadUseCaseMeta("clients_list", "List clients", "List one bounded page of authorized workspace clients, optionally filtered by search text and archived state.", clientRead,
 			usecases.SurfaceAssistant, usecases.SurfaceAPI, usecases.SurfacePrivateUI),
 		func(ctx context.Context, ex usecases.Execution, input clientListUseCaseInput) (usecases.Reply[any], error) {
 			if ex.Surface == usecases.SurfaceAPI {
@@ -283,7 +283,7 @@ func (s *Service) remainingUseCases() ([]*usecases.Descriptor, error) {
 		return nil, err
 	}
 	get, err := usecases.Define(
-		clientReadUseCaseMeta("clients_get_v1", "Read client", "Read one authorized client record by its short ID.", clientRead,
+		clientReadUseCaseMeta("clients_get", "Read client", "Read one authorized client record by its short ID.", clientRead,
 			usecases.SurfaceAssistant, usecases.SurfaceAPI, usecases.SurfacePrivateUI),
 		func(ctx context.Context, ex usecases.Execution, input clientGetUseCaseInput) (usecases.Reply[any], error) {
 			clientID, err := parseClientIDForSurface(ex.Surface, input.ClientID)
@@ -337,7 +337,7 @@ func (s *Service) remainingUseCases() ([]*usecases.Descriptor, error) {
 	}
 	update, err := usecases.Define(
 		clientWriteUseCaseMeta(
-			"clients_update_v1", "Update client",
+			"clients_update", "Update client",
 			"Propose an update to specific fields of one authorized client. The change does not run until a member approves this exact proposal.",
 			"client.update", "Point-in-time restore from an operator-encrypted backup; no in-app undo.",
 			clientUpdate, usecases.OrdinaryAction(), false,
@@ -458,7 +458,7 @@ func (s *Service) remainingUseCases() ([]*usecases.Descriptor, error) {
 	}
 	deleteClient, err := usecases.Define(
 		clientWriteUseCaseMeta(
-			"clients_delete_v1", "Permanently delete a client",
+			"clients_delete", "Permanently delete a client",
 			"Propose permanently deleting one authorized client, its custom values and linked engagements. The change does not run until a member approves this exact proposal unless a security-approved Unrestricted exception applies.",
 			"client.delete", "Permanently removes the client row, custom values and linked engagements. Restoration requires point-in-time restore from an operator-encrypted backup; no in-app undo.",
 			clientDelete, usecases.HighRiskAction(usecases.ActionCategoryDestructive), true,
@@ -535,7 +535,7 @@ func (s *Service) remainingUseCases() ([]*usecases.Descriptor, error) {
 		return nil, err
 	}
 	valuesList, err := usecases.Define(
-		clientReadUseCaseMeta("clients_values_list_v1", "List client custom values", "List one authorized client's values for active custom fields.", clientFieldsRead,
+		clientReadUseCaseMeta("clients_values_list", "List client custom values", "List one authorized client's values for active custom fields.", clientFieldsRead,
 			usecases.SurfaceAssistant, usecases.SurfaceAPI),
 		func(ctx context.Context, ex usecases.Execution, input clientIDUseCaseInput) (usecases.Reply[clientValuesUseCaseResult], error) {
 			clientID, err := parseClientIDForSurface(ex.Surface, input.ClientID)
@@ -562,7 +562,7 @@ func (s *Service) remainingUseCases() ([]*usecases.Descriptor, error) {
 		return nil, err
 	}
 	timelineList, err := usecases.Define(
-		clientReadUseCaseMeta("clients_timeline_list_v1", "List client timeline", "List one bounded page of an authorized client's timeline entries.", clientRead,
+		clientReadUseCaseMeta("clients_timeline_list", "List client timeline", "List one bounded page of an authorized client's timeline entries.", clientRead,
 			usecases.SurfaceAssistant, usecases.SurfaceAPI),
 		func(ctx context.Context, ex usecases.Execution, input clientTimelineListUseCaseInput) (usecases.Reply[any], error) {
 			clientID, err := parseClientIDForSurface(ex.Surface, input.ClientID)
@@ -631,7 +631,7 @@ func (s *Service) remainingUseCases() ([]*usecases.Descriptor, error) {
 		return nil, err
 	}
 	fieldsList, err := usecases.Define(
-		clientReadUseCaseMeta("client_fields_list_v1", "List custom fields", "List the workspace's custom field definitions, optionally including archived fields.", clientFieldsRead,
+		clientReadUseCaseMeta("client_fields_list", "List custom fields", "List the workspace's custom field definitions, optionally including archived fields.", clientFieldsRead,
 			usecases.SurfaceAssistant, usecases.SurfaceAPI, usecases.SurfacePrivateUI),
 		func(ctx context.Context, ex usecases.Execution, input clientFieldsListUseCaseInput) (usecases.Reply[any], error) {
 			if ex.Surface == usecases.SurfacePrivateUI {
@@ -682,7 +682,7 @@ func (s *Service) remainingUseCases() ([]*usecases.Descriptor, error) {
 	}
 	batchCreate, err := usecases.Define(
 		usecases.Meta{
-			ID: "client_fields_batch_create_v1", Version: "v1",
+			ID: "client_fields_batch_create", Version: "v1",
 			Title:       "Create client custom field with options",
 			Description: "Create one text, number, date, yes/no, or single-choice custom field with its choice options in one atomic operation.",
 			Permissions: []identity.Permission{"client_fields:create"}, PrincipalKinds: usecases.UserPrincipalKinds(),
@@ -729,7 +729,7 @@ func (s *Service) remainingUseCases() ([]*usecases.Descriptor, error) {
 	}
 	fieldDelete, err := usecases.Define(
 		clientWriteUseCaseMeta(
-			"client_fields_delete_v1", "Delete an archived client custom field",
+			"client_fields_delete", "Delete an archived client custom field",
 			"Propose permanently deleting one archived client custom field. This clears its values from every client. The change does not run until a member approves this exact proposal unless a security-approved Unrestricted exception applies.",
 			"client_field.delete", "Clears the field value from every client and deletes the field definition. Restoration requires point-in-time restore from an operator-encrypted backup; no in-app undo.",
 			identity.Permission("client_fields:delete"), usecases.HighRiskAction(usecases.ActionCategoryDestructive), true,
@@ -819,7 +819,7 @@ func (s *Service) remainingUseCases() ([]*usecases.Descriptor, error) {
 		return nil, err
 	}
 	optionsList, err := usecases.Define(
-		clientReadUseCaseMeta("client_field_options_list_v1", "List custom field options", "List the choices of one authorized single-choice custom field.", clientFieldsRead,
+		clientReadUseCaseMeta("client_field_options_list", "List custom field options", "List the choices of one authorized single-choice custom field.", clientFieldsRead,
 			usecases.SurfaceAssistant, usecases.SurfaceAPI),
 		func(ctx context.Context, ex usecases.Execution, input clientFieldIDUseCaseInput) (usecases.Reply[clientOptionsUseCaseResult], error) {
 			fieldID, err := parseFieldIDForSurface(ex.Surface, input.FieldID)
@@ -847,7 +847,7 @@ func (s *Service) remainingUseCases() ([]*usecases.Descriptor, error) {
 	}
 	optionDelete, err := usecases.Define(
 		clientWriteUseCaseMeta(
-			"client_field_options_delete_v1", "Delete a custom-field choice option",
+			"client_field_options_delete", "Delete a custom-field choice option",
 			"Propose deleting one choice option from a client custom field. This clears that choice from every client holding it. The change does not run until a member approves this exact proposal unless a security-approved Unrestricted exception applies.",
 			"client_field_option.delete", "Clears the choice from every client holding it and deletes the option. Restoration requires point-in-time restore from an operator-encrypted backup; no in-app undo.",
 			identity.Permission("client_fields:delete"), usecases.HighRiskAction(usecases.ActionCategoryDestructive), true,

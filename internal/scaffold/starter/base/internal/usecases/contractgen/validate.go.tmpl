@@ -8,9 +8,15 @@ import (
 	"{{.Module}}/internal/usecases"
 )
 
-var surfacePathPrefixes = map[usecases.Surface]string{
-	usecases.SurfaceAPI:       "/api/v1/",
-	usecases.SurfacePrivateUI: "/_internal/ui/v1/",
+func surfacePathPrefix(surface usecases.Surface, version string) string {
+	switch surface {
+	case usecases.SurfaceAPI:
+		return "/api/" + version + "/"
+	case usecases.SurfacePrivateUI:
+		return "/_internal/ui/" + version + "/"
+	default:
+		return ""
+	}
 }
 
 // ValidateSurfaceMetadata checks that registered routes and tools agree with
@@ -39,7 +45,8 @@ func ValidateSurfaceMetadata(registry *usecases.Registry, exposure usecases.Expo
 			if !descriptor.Supports(route.Surface) {
 				problems = append(problems, fmt.Sprintf("use case %q route %s %s targets unsupported surface %q", descriptor.ID, route.Method, route.Path, route.Surface))
 			}
-			prefix, httpSurface := surfacePathPrefixes[route.Surface]
+			prefix := surfacePathPrefix(route.Surface, descriptor.EffectiveVersion())
+			httpSurface := prefix != ""
 			switch {
 			case !httpSurface:
 				problems = append(problems, fmt.Sprintf("use case %q route %s %s targets non-HTTP surface %q", descriptor.ID, route.Method, route.Path, route.Surface))

@@ -77,7 +77,7 @@ func TestAssistantUseCasesDeclareClassificationAndProposals(t *testing.T) {
 			t.Fatalf("%s is read-only but has a Propose handler", descriptor.ID)
 		}
 	}
-	for _, id := range []string{"transactions_list_v1", "transactions_totals_v1", "transactions_methods_v1", "transactions_categories_v1", "payment_methods_check_v1", "expense_category_check_v1", "transaction_settings_get_v1"} {
+	for _, id := range []string{"transactions_list", "transactions_totals", "transactions_methods", "transactions_categories", "payment_methods_check", "expense_category_check", "transaction_settings_get"} {
 		descriptor, ok := byID[id]
 		if !ok {
 			t.Fatalf("missing read use case %s", id)
@@ -86,7 +86,7 @@ func TestAssistantUseCasesDeclareClassificationAndProposals(t *testing.T) {
 			t.Fatalf("%s risk = %s, want read", id, descriptor.Risk)
 		}
 	}
-	for _, id := range []string{"transactions_create_v1", "transactions_update_v1", "transactions_void_v1"} {
+	for _, id := range []string{"transactions_create", "transactions_update", "transactions_void"} {
 		descriptor, ok := byID[id]
 		if !ok {
 			t.Fatalf("missing financial write use case %s", id)
@@ -96,10 +96,10 @@ func TestAssistantUseCasesDeclareClassificationAndProposals(t *testing.T) {
 			t.Fatalf("%s classification = %+v, want high_risk financial", id, classification)
 		}
 	}
-	if !byID["transactions_void_v1"].ExceptionCandidate {
-		t.Fatal("transactions_void_v1 is not an exception candidate")
+	if !byID["transactions_void"].ExceptionCandidate {
+		t.Fatal("transactions_void is not an exception candidate")
 	}
-	for _, id := range []string{"transactions_method_create_v1", "transactions_method_update_v1", "transactions_category_create_v1", "transactions_category_rename_v1", "transactions_category_archive_v1"} {
+	for _, id := range []string{"transactions_method_create", "transactions_method_update", "transactions_category_create", "transactions_category_rename", "transactions_category_archive"} {
 		descriptor, ok := byID[id]
 		if !ok {
 			t.Fatalf("missing write use case %s", id)
@@ -146,7 +146,7 @@ func TestTransactionUseCasesReadWriteProposalsAndSettings(t *testing.T) {
 		return proposal
 	}
 
-	created := execute("transactions_create_v1", `{"description":"Payment","direction":"in","amountMinor":2500,"currency":"USD","paymentMethod":"cash","occurredOn":"2024-01-15"}`)
+	created := execute("transactions_create", `{"description":"Payment","direction":"in","amountMinor":2500,"currency":"USD","paymentMethod":"cash","occurredOn":"2024-01-15"}`)
 	createView, ok := created.Data.(transactionCreateView)
 	if !ok || createView.EntryID == "" {
 		t.Fatalf("create response = %#v", created.Data)
@@ -155,109 +155,109 @@ func TestTransactionUseCasesReadWriteProposalsAndSettings(t *testing.T) {
 		t.Fatalf("create reference = %#v", created.Reference)
 	}
 
-	list := execute("transactions_list_v1", `{"page":1,"limit":5}`)
+	list := execute("transactions_list", `{"page":1,"limit":5}`)
 	listView, ok := list.Data.(transactionListView)
 	if !ok || listView.Total != 1 || len(listView.Entries) != 1 || listView.Entries[0].Description != "Payment" {
 		t.Fatalf("list response = %#v", list.Data)
 	}
-	queried := execute("transactions_list_v1", `{"query":"direction=in&limit=1&page=1"}`)
+	queried := execute("transactions_list", `{"query":"direction=in&limit=1&page=1"}`)
 	if view, ok := queried.Data.(transactionListView); !ok || view.Total != 1 || view.Page != 1 {
 		t.Fatalf("query list response = %#v", queried.Data)
 	}
 	if _, err := kernel.Execute(ctx, usecases.Request{
-		UseCase: "transactions_list_v1", Surface: usecases.SurfaceAssistant, PrincipalKind: usecases.PrincipalAssistantDelegation,
+		UseCase: "transactions_list", Surface: usecases.SurfaceAssistant, PrincipalKind: usecases.PrincipalAssistantDelegation,
 		Actor: actor, WorkspaceID: workspace, Input: []byte(`{"query":"sort=bogus"}`),
 	}); !errors.Is(err, usecases.ErrInvalidInput) {
 		t.Fatalf("invalid list query err = %v", err)
 	}
-	totals := execute("transactions_totals_v1", `{"period":"custom","start":"2024-01-01","end":"2024-01-31"}`)
+	totals := execute("transactions_totals", `{"period":"custom","start":"2024-01-01","end":"2024-01-31"}`)
 	if _, ok := totals.Data.(Totals); !ok {
 		t.Fatalf("totals response = %#v", totals.Data)
 	}
-	methods := execute("transactions_methods_v1", `{}`)
+	methods := execute("transactions_methods", `{}`)
 	if view, ok := methods.Data.(transactionMethodsView); !ok || len(view.Methods) == 0 {
 		t.Fatalf("methods response = %#v", methods.Data)
 	}
-	categories := execute("transactions_categories_v1", `{}`)
+	categories := execute("transactions_categories", `{}`)
 	if _, ok := categories.Data.(transactionCategoriesView); !ok {
 		t.Fatalf("categories response = %#v", categories.Data)
 	}
 
-	methodCheck := execute("payment_methods_check_v1", `{"name":"Card Two"}`)
+	methodCheck := execute("payment_methods_check", `{"name":"Card Two"}`)
 	if view, ok := methodCheck.Data.(transactionNameCheckView); !ok || !view.Available || view.Name != "Card Two" {
 		t.Fatalf("method check before create = %#v", methodCheck.Data)
 	}
-	methodCreated := execute("transactions_method_create_v1", `{"name":"Card Two","enabled":true}`)
+	methodCreated := execute("transactions_method_create", `{"name":"Card Two","enabled":true}`)
 	methodView, ok := methodCreated.Data.(transactionMethodView)
 	if !ok || methodView.ID == "" {
 		t.Fatalf("method create response = %#v", methodCreated.Data)
 	}
-	methodCheck = execute("payment_methods_check_v1", `{"name":"Card Two"}`)
+	methodCheck = execute("payment_methods_check", `{"name":"Card Two"}`)
 	if view, ok := methodCheck.Data.(transactionNameCheckView); !ok || view.Available {
 		t.Fatalf("method check after create = %#v", methodCheck.Data)
 	}
-	methodUpdated := execute("transactions_method_update_v1", `{"id":"`+methodView.ID+`","name":"Card Three","enabled":false}`)
+	methodUpdated := execute("transactions_method_update", `{"id":"`+methodView.ID+`","name":"Card Three","enabled":false}`)
 	if view, ok := methodUpdated.Data.(transactionMethodView); !ok || view.Name != "Card Three" || view.Enabled {
 		t.Fatalf("method update response = %#v", methodUpdated.Data)
 	}
 
-	categoryCheck := execute("expense_category_check_v1", `{"name":"Supplies"}`)
+	categoryCheck := execute("expense_category_check", `{"name":"Supplies"}`)
 	if view, ok := categoryCheck.Data.(transactionNameCheckView); !ok || !view.Available {
 		t.Fatalf("category check before create = %#v", categoryCheck.Data)
 	}
-	categoryCreated := execute("transactions_category_create_v1", `{"name":"Supplies"}`)
+	categoryCreated := execute("transactions_category_create", `{"name":"Supplies"}`)
 	categoryView, ok := categoryCreated.Data.(transactionCategoryView)
 	if !ok || categoryView.ID == "" {
 		t.Fatalf("category create response = %#v", categoryCreated.Data)
 	}
-	categoryCheck = execute("expense_category_check_v1", `{"name":"Supplies"}`)
+	categoryCheck = execute("expense_category_check", `{"name":"Supplies"}`)
 	if view, ok := categoryCheck.Data.(transactionNameCheckView); !ok || view.Available {
 		t.Fatalf("category check after create = %#v", categoryCheck.Data)
 	}
-	renamed := execute("transactions_category_rename_v1", `{"categoryId":"`+categoryView.ID+`","name":"Office"}`)
+	renamed := execute("transactions_category_rename", `{"categoryId":"`+categoryView.ID+`","name":"Office"}`)
 	if view, ok := renamed.Data.(transactionCategoryView); !ok || view.Name != "Office" {
 		t.Fatalf("category rename response = %#v", renamed.Data)
 	}
-	archived := execute("transactions_category_archive_v1", `{"categoryId":"`+categoryView.ID+`"}`)
+	archived := execute("transactions_category_archive", `{"categoryId":"`+categoryView.ID+`"}`)
 	if view, ok := archived.Data.(transactionCategoryView); !ok || !view.Archived {
 		t.Fatalf("category archive response = %#v", archived.Data)
 	}
 
 	updateInput := `{"entryId":"` + createView.EntryID + `","expectedRevision":1,"field":"note","value":"Updated note"}`
-	updateProposal := propose("transactions_update_v1", updateInput)
+	updateProposal := propose("transactions_update", updateInput)
 	if updateProposal.PreconditionHash == "" || updateProposal.TargetType != "transactions_entry" {
 		t.Fatalf("update proposal = %+v", updateProposal)
 	}
-	updated := execute("transactions_update_v1", updateInput)
+	updated := execute("transactions_update", updateInput)
 	updatedEntry, ok := updated.Data.(Entry)
 	if !ok || updatedEntry.Note != "Updated note" || updated.Reference == nil {
 		t.Fatalf("update response = %#v", updated.Data)
 	}
 	if _, err := kernel.Execute(ctx, usecases.Request{
-		UseCase: "transactions_update_v1", Surface: usecases.SurfaceAssistant, PrincipalKind: usecases.PrincipalAssistantDelegation,
+		UseCase: "transactions_update", Surface: usecases.SurfaceAssistant, PrincipalKind: usecases.PrincipalAssistantDelegation,
 		Actor: actor, WorkspaceID: workspace, Input: []byte(updateInput),
 	}); !errors.Is(err, workspacetools.ErrPreconditionFailed) {
 		t.Fatalf("stale update err = %v", err)
 	}
 
 	voidInput := `{"entryId":"` + createView.EntryID + `","reason":"Duplicate"}`
-	voidProposal := propose("transactions_void_v1", voidInput)
+	voidProposal := propose("transactions_void", voidInput)
 	if voidProposal.PreconditionHash == "" || voidProposal.TargetKey != int64(updatedEntry.ID) {
 		t.Fatalf("void proposal = %+v", voidProposal)
 	}
-	voided := execute("transactions_void_v1", voidInput)
+	voided := execute("transactions_void", voidInput)
 	voidedEntry, ok := voided.Data.(Entry)
 	if !ok || voidedEntry.VoidedAt == "" || voided.Reference == nil {
 		t.Fatalf("void response = %#v", voided.Data)
 	}
 	if _, err := kernel.Propose(ctx, usecases.Request{
-		UseCase: "transactions_void_v1", Surface: usecases.SurfaceAssistant, PrincipalKind: usecases.PrincipalAssistantDelegation,
+		UseCase: "transactions_void", Surface: usecases.SurfaceAssistant, PrincipalKind: usecases.PrincipalAssistantDelegation,
 		Actor: actor, WorkspaceID: workspace, Input: []byte(voidInput),
 	}); !errors.Is(err, workspacetools.ErrPreconditionFailed) {
 		t.Fatalf("void after void err = %v", err)
 	}
 
-	settings := execute("transaction_settings_get_v1", `{}`)
+	settings := execute("transaction_settings_get", `{}`)
 	settingsView, ok := settings.Data.(TransactionSettingsView)
 	if !ok || !settingsView.TransactionsEnabled || settingsView.WorkspaceName != "Use Case Money" ||
 		!settingsView.CanReadMethods || !settingsView.CanCreateMethod || !settingsView.CanUpdateMethod ||
@@ -278,7 +278,7 @@ func TestTransactionUseCasesDenyCrossWorkspace(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := kernel.Execute(exeContext(t), usecases.Request{
-		UseCase: "transactions_list_v1", Surface: usecases.SurfaceAssistant, PrincipalKind: usecases.PrincipalAssistantDelegation,
+		UseCase: "transactions_list", Surface: usecases.SurfaceAssistant, PrincipalKind: usecases.PrincipalAssistantDelegation,
 		Actor: actor, WorkspaceID: other, Input: []byte(`{"limit":1}`),
 	}); !errors.Is(err, identity.ErrForbidden) {
 		t.Fatalf("	cross-workspace list err = %v", err)

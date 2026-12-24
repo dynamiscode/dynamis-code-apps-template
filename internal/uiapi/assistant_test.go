@@ -464,7 +464,7 @@ func TestAssistantApprovalEndpointsRequireSessionCSRFAndBindDecision(t *testing.
 	approvalKey := int64(1)
 	approvalID := assistant.ApprovalIDString(approvalKey)
 	f.fake.approvals = []assistant.Approval{{
-		ID: approvalID, Operation: "clients_update_v1", ToolName: "clients_update_v1", Title: "Update client",
+		ID: approvalID, Operation: "clients_update", ToolName: "clients_update", Title: "Update client",
 		Arguments:     json.RawMessage(`{"clientId":"client","expectedVersion":1,"displayName":"New"}`),
 		TargetSummary: "Client Acme", Consequences: "Updates displayName", PreconditionSummary: "Version 1.",
 		Status: assistant.ApprovalStatusPending, OutcomeState: assistant.OutcomeKnown, OperationID: "op-1",
@@ -543,7 +543,7 @@ func TestAssistantPreferencesAndConversationModelRequireCSRFAndForwardSelection(
 func TestAssistantToolDetailAndWorkerToolEndpoints(t *testing.T) {
 	f := newAssistantHTTPFixture(t, true)
 	f.fake.toolDetail = assistant.ToolCallDetail{
-		CallID: "call-1", ToolName: "clients_list_v1", Title: "List clients", Status: assistant.ToolStatusCompleted,
+		CallID: "call-1", ToolName: "clients_list", Title: "List clients", Status: assistant.ToolStatusCompleted,
 		Summary: "Found 1 matching client.", Arguments: json.RawMessage(`{"search":"acme"}`), Detail: json.RawMessage(`{"clients":[]}`),
 		CreatedAt: "2026-12-16T00:00:00Z", UpdatedAt: "2026-12-16T00:00:00Z",
 	}
@@ -556,14 +556,14 @@ func TestAssistantToolDetailAndWorkerToolEndpoints(t *testing.T) {
 		t.Fatalf("tool detail = %d: %s", response.Code, response.Body.String())
 	}
 
-	beginBody := fmt.Sprintf(`{"workspaceId":%d,"conversationId":1,"runId":3,"callId":"call-1","toolName":"clients_list_v1","arguments":{"search":"acme"}}`, f.workspaceID)
+	beginBody := fmt.Sprintf(`{"workspaceId":%d,"conversationId":1,"runId":3,"callId":"call-1","toolName":"clients_list","arguments":{"search":"acme"}}`, f.workspaceID)
 	if resp := f.request(http.MethodPost, "/worker/runs/3/tools/begin", "worker-secret", "", "", "delegation", beginBody); resp.Code != http.StatusOK {
 		t.Fatalf("worker tool begin = %d: %s", resp.Code, resp.Body.String())
 	}
-	if f.fake.toolCallID != "call-1" || f.fake.toolName != "clients_list_v1" || f.fake.verifyReq.Secret != "delegation" {
+	if f.fake.toolCallID != "call-1" || f.fake.toolName != "clients_list" || f.fake.verifyReq.Secret != "delegation" {
 		t.Fatalf("worker tool begin capture = call=%q tool=%q req=%+v", f.fake.toolCallID, f.fake.toolName, f.fake.verifyReq)
 	}
-	if resp := f.request(http.MethodPost, "/worker/runs/3/tools/begin", "worker-secret", "", "", "delegation", `{"workspaceId":1,"conversationId":2,"runId":3,"callId":"call-1","toolName":"clients_list_v1","arguments":{},"userId":99}`); resp.Code != http.StatusForbidden || !strings.Contains(resp.Body.String(), "actor-identity-rejected") {
+	if resp := f.request(http.MethodPost, "/worker/runs/3/tools/begin", "worker-secret", "", "", "delegation", `{"workspaceId":1,"conversationId":2,"runId":3,"callId":"call-1","toolName":"clients_list","arguments":{},"userId":99}`); resp.Code != http.StatusForbidden || !strings.Contains(resp.Body.String(), "actor-identity-rejected") {
 		t.Fatalf("worker tool actor ID = %d: %s", resp.Code, resp.Body.String())
 	}
 	executeBody := fmt.Sprintf(`{"workspaceId":%d,"conversationId":1,"runId":3,"callId":"call-1"}`, f.workspaceID)

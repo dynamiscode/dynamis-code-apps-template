@@ -21,120 +21,120 @@ import (
 // descriptors. They keep the legacy workspaceId argument envelope and the
 // client-host confirmation behavior while executing through the kernel.
 var registryCompatTools = map[string]bool{
-	"clients_timeline_list_v1":         true,
-	"clients_timeline_add_v1":          true,
-	"clients_list_v1":                  true,
-	"clients_get_v1":                   true,
-	"clients_create_v1":                true,
-	"clients_update_v1":                true,
-	"clients_archive_v1":               true,
-	"clients_unarchive_v1":             true,
-	"clients_delete_v1":                true,
-	"clients_values_list_v1":           true,
-	"clients_value_set_v1":             true,
-	"clients_value_clear_v1":           true,
-	"client_fields_list_v1":            true,
-	"client_fields_define_v1":          true,
-	"client_fields_archive_v1":         true,
-	"client_fields_restore_v1":         true,
-	"client_fields_delete_v1":          true,
-	"client_field_options_list_v1":     true,
-	"client_field_options_add_v1":      true,
-	"client_field_options_delete_v1":   true,
-	"transactions_list_v1":             true,
-	"transactions_totals_v1":           true,
-	"transactions_methods_v1":          true,
-	"transactions_method_list_v1":      true,
-	"transactions_method_create_v1":    true,
-	"transactions_method_update_v1":    true,
-	"transactions_create_v1":           true,
-	"transactions_categories_v1":       true,
-	"transactions_category_create_v1":  true,
-	"transactions_category_rename_v1":  true,
-	"transactions_category_archive_v1": true,
-	"transactions_void_v1":             true,
-	"managed_connection_review_v1":     true,
-	"managed_limits_revision_v1":       true,
-	"management_presets_save_v1":       true,
-	"management_presets_delete_v1":     true,
-	"managed_connection_apply_v1":      true,
-	"managed_connection_remove_v1":     true,
-	"managed_grants_get_v1":            true,
-	"managed_grants_update_v1":         true,
-	"management_grants_get_v1":         true,
-	"management_grants_resolve_v1":     true,
-	"managed_limits_get_v1":            true,
-	"managed_limits_update_v1":         true,
-	"management_limits_get_v1":         true,
-	"management_presets_list_v1":       true,
-	"management_preset_preview_v1":     true,
-	"management_preset_apply_v1":       true,
-	"workspace_deletion_preview_v1":    true,
-	"workspace_deletion_schedule_v1":   true,
-	"workspace_deletion_cancel_v1":     true,
-	"workspace_delete_v1":              true,
-	"recoverable_workspaces_list_v1":   true,
-	"workspace_restore_v1":             true,
+	"clients_timeline_list":         true,
+	"clients_timeline_add":          true,
+	"clients_list":                  true,
+	"clients_get":                   true,
+	"clients_create":                true,
+	"clients_update":                true,
+	"clients_archive":               true,
+	"clients_unarchive":             true,
+	"clients_delete":                true,
+	"clients_values_list":           true,
+	"clients_value_set":             true,
+	"clients_value_clear":           true,
+	"client_fields_list":            true,
+	"client_fields_define":          true,
+	"client_fields_archive":         true,
+	"client_fields_restore":         true,
+	"client_fields_delete":          true,
+	"client_field_options_list":     true,
+	"client_field_options_add":      true,
+	"client_field_options_delete":   true,
+	"transactions_list":             true,
+	"transactions_totals":           true,
+	"transactions_methods":          true,
+	"transactions_method_list":      true,
+	"transactions_method_create":    true,
+	"transactions_method_update":    true,
+	"transactions_create":           true,
+	"transactions_categories":       true,
+	"transactions_category_create":  true,
+	"transactions_category_rename":  true,
+	"transactions_category_archive": true,
+	"transactions_void":             true,
+	"managed_connection_review":     true,
+	"managed_limits_revision":       true,
+	"management_presets_save":       true,
+	"management_presets_delete":     true,
+	"managed_connection_apply":      true,
+	"managed_connection_remove":     true,
+	"managed_grants_get":            true,
+	"managed_grants_update":         true,
+	"management_grants_get":         true,
+	"management_grants_resolve":     true,
+	"managed_limits_get":            true,
+	"managed_limits_update":         true,
+	"management_limits_get":         true,
+	"management_presets_list":       true,
+	"management_preset_preview":     true,
+	"management_preset_apply":       true,
+	"workspace_deletion_preview":    true,
+	"workspace_deletion_schedule":   true,
+	"workspace_deletion_cancel":     true,
+	"workspace_delete":              true,
+	"recoverable_workspaces_list":   true,
+	"workspace_restore":             true,
 }
 
 var registryApprovalTools = map[string]bool{
-	"clients_delete_v1":              true,
-	"client_fields_delete_v1":        true,
-	"client_field_options_delete_v1": true,
-	"transactions_void_v1":           true,
-	"management_presets_save_v1":     true,
-	"management_presets_delete_v1":   true,
-	"managed_connection_apply_v1":    true,
-	"managed_connection_remove_v1":   true,
-	"managed_grants_update_v1":       true,
-	"management_grants_resolve_v1":   true,
-	"managed_limits_update_v1":       true,
-	"management_preset_apply_v1":     true,
-	"workspace_deletion_schedule_v1": true,
-	"workspace_delete_v1":            true,
-	"workspace_restore_v1":           true,
+	"clients_delete":              true,
+	"client_fields_delete":        true,
+	"client_field_options_delete": true,
+	"transactions_void":           true,
+	"management_presets_save":     true,
+	"management_presets_delete":   true,
+	"managed_connection_apply":    true,
+	"managed_connection_remove":   true,
+	"managed_grants_update":       true,
+	"management_grants_resolve":   true,
+	"managed_limits_update":       true,
+	"management_preset_apply":     true,
+	"workspace_deletion_schedule": true,
+	"workspace_delete":            true,
+	"workspace_restore":           true,
 }
 
 // legacyAnnotations preserves the exact legacy annotation classes for migrated
 // tools: reads are read-only/idempotent, writes are non-destructive unless
 // noted, deletes and preset saves are destructive, and nothing is open-world.
 var legacyAnnotations = map[string]mcp.ToolAnnotations{
-	"clients_timeline_list_v1":         {ReadOnlyHint: true, DestructiveHint: &falseValue, IdempotentHint: true, OpenWorldHint: &falseValue},
-	"clients_list_v1":                  {ReadOnlyHint: true, DestructiveHint: &falseValue, IdempotentHint: true, OpenWorldHint: &falseValue},
-	"clients_get_v1":                   {ReadOnlyHint: true, DestructiveHint: &falseValue, IdempotentHint: true, OpenWorldHint: &falseValue},
-	"clients_values_list_v1":           {ReadOnlyHint: true, DestructiveHint: &falseValue, IdempotentHint: true, OpenWorldHint: &falseValue},
-	"client_fields_list_v1":            {ReadOnlyHint: true, DestructiveHint: &falseValue, IdempotentHint: true, OpenWorldHint: &falseValue},
-	"client_field_options_list_v1":     {ReadOnlyHint: true, DestructiveHint: &falseValue, IdempotentHint: true, OpenWorldHint: &falseValue},
-	"transactions_list_v1":             {ReadOnlyHint: true, DestructiveHint: &falseValue, IdempotentHint: true, OpenWorldHint: &falseValue},
-	"transactions_totals_v1":           {ReadOnlyHint: true, DestructiveHint: &falseValue, IdempotentHint: true, OpenWorldHint: &falseValue},
-	"transactions_methods_v1":          {ReadOnlyHint: true, DestructiveHint: &falseValue, IdempotentHint: true, OpenWorldHint: &falseValue},
-	"transactions_method_list_v1":      {ReadOnlyHint: true, DestructiveHint: &falseValue, IdempotentHint: true, OpenWorldHint: &falseValue},
-	"transactions_categories_v1":       {ReadOnlyHint: true, DestructiveHint: &falseValue, IdempotentHint: true, OpenWorldHint: &falseValue},
-	"managed_connection_review_v1":     {ReadOnlyHint: true, DestructiveHint: &falseValue, IdempotentHint: true, OpenWorldHint: &falseValue},
-	"managed_limits_revision_v1":       {ReadOnlyHint: true, DestructiveHint: &falseValue, IdempotentHint: true, OpenWorldHint: &falseValue},
-	"clients_timeline_add_v1":          {DestructiveHint: &falseValue, OpenWorldHint: &falseValue},
-	"transactions_method_create_v1":    {DestructiveHint: &falseValue, OpenWorldHint: &falseValue},
-	"transactions_create_v1":           {DestructiveHint: &falseValue, OpenWorldHint: &falseValue},
-	"transactions_category_create_v1":  {DestructiveHint: &falseValue, OpenWorldHint: &falseValue},
-	"transactions_category_rename_v1":  {DestructiveHint: &falseValue, OpenWorldHint: &falseValue},
-	"transactions_category_archive_v1": {OpenWorldHint: &falseValue},
-	"transactions_void_v1":             {DestructiveHint: &trueValue, OpenWorldHint: &falseValue},
-	"clients_create_v1":                {DestructiveHint: &falseValue, IdempotentHint: true, OpenWorldHint: &falseValue},
-	"clients_update_v1":                {DestructiveHint: &falseValue, IdempotentHint: true, OpenWorldHint: &falseValue},
-	"clients_archive_v1":               {DestructiveHint: &falseValue, IdempotentHint: true, OpenWorldHint: &falseValue},
-	"clients_unarchive_v1":             {DestructiveHint: &falseValue, IdempotentHint: true, OpenWorldHint: &falseValue},
-	"clients_value_set_v1":             {DestructiveHint: &falseValue, IdempotentHint: true, OpenWorldHint: &falseValue},
-	"clients_value_clear_v1":           {DestructiveHint: &falseValue, IdempotentHint: true, OpenWorldHint: &falseValue},
-	"client_fields_define_v1":          {DestructiveHint: &falseValue, IdempotentHint: true, OpenWorldHint: &falseValue},
-	"client_fields_archive_v1":         {DestructiveHint: &falseValue, IdempotentHint: true, OpenWorldHint: &falseValue},
-	"client_fields_restore_v1":         {DestructiveHint: &falseValue, IdempotentHint: true, OpenWorldHint: &falseValue},
-	"client_field_options_add_v1":      {DestructiveHint: &falseValue, IdempotentHint: true, OpenWorldHint: &falseValue},
-	"transactions_method_update_v1":    {DestructiveHint: &falseValue, IdempotentHint: true, OpenWorldHint: &falseValue},
-	"clients_delete_v1":                {DestructiveHint: &trueValue, IdempotentHint: true, OpenWorldHint: &falseValue},
-	"client_fields_delete_v1":          {DestructiveHint: &trueValue, IdempotentHint: true, OpenWorldHint: &falseValue},
-	"client_field_options_delete_v1":   {DestructiveHint: &trueValue, IdempotentHint: true, OpenWorldHint: &falseValue},
-	"management_presets_save_v1":       {DestructiveHint: &trueValue, OpenWorldHint: &falseValue},
-	"management_presets_delete_v1":     {DestructiveHint: &trueValue, OpenWorldHint: &falseValue},
+	"clients_timeline_list":         {ReadOnlyHint: true, DestructiveHint: &falseValue, IdempotentHint: true, OpenWorldHint: &falseValue},
+	"clients_list":                  {ReadOnlyHint: true, DestructiveHint: &falseValue, IdempotentHint: true, OpenWorldHint: &falseValue},
+	"clients_get":                   {ReadOnlyHint: true, DestructiveHint: &falseValue, IdempotentHint: true, OpenWorldHint: &falseValue},
+	"clients_values_list":           {ReadOnlyHint: true, DestructiveHint: &falseValue, IdempotentHint: true, OpenWorldHint: &falseValue},
+	"client_fields_list":            {ReadOnlyHint: true, DestructiveHint: &falseValue, IdempotentHint: true, OpenWorldHint: &falseValue},
+	"client_field_options_list":     {ReadOnlyHint: true, DestructiveHint: &falseValue, IdempotentHint: true, OpenWorldHint: &falseValue},
+	"transactions_list":             {ReadOnlyHint: true, DestructiveHint: &falseValue, IdempotentHint: true, OpenWorldHint: &falseValue},
+	"transactions_totals":           {ReadOnlyHint: true, DestructiveHint: &falseValue, IdempotentHint: true, OpenWorldHint: &falseValue},
+	"transactions_methods":          {ReadOnlyHint: true, DestructiveHint: &falseValue, IdempotentHint: true, OpenWorldHint: &falseValue},
+	"transactions_method_list":      {ReadOnlyHint: true, DestructiveHint: &falseValue, IdempotentHint: true, OpenWorldHint: &falseValue},
+	"transactions_categories":       {ReadOnlyHint: true, DestructiveHint: &falseValue, IdempotentHint: true, OpenWorldHint: &falseValue},
+	"managed_connection_review":     {ReadOnlyHint: true, DestructiveHint: &falseValue, IdempotentHint: true, OpenWorldHint: &falseValue},
+	"managed_limits_revision":       {ReadOnlyHint: true, DestructiveHint: &falseValue, IdempotentHint: true, OpenWorldHint: &falseValue},
+	"clients_timeline_add":          {DestructiveHint: &falseValue, OpenWorldHint: &falseValue},
+	"transactions_method_create":    {DestructiveHint: &falseValue, OpenWorldHint: &falseValue},
+	"transactions_create":           {DestructiveHint: &falseValue, OpenWorldHint: &falseValue},
+	"transactions_category_create":  {DestructiveHint: &falseValue, OpenWorldHint: &falseValue},
+	"transactions_category_rename":  {DestructiveHint: &falseValue, OpenWorldHint: &falseValue},
+	"transactions_category_archive": {OpenWorldHint: &falseValue},
+	"transactions_void":             {DestructiveHint: &trueValue, OpenWorldHint: &falseValue},
+	"clients_create":                {DestructiveHint: &falseValue, IdempotentHint: true, OpenWorldHint: &falseValue},
+	"clients_update":                {DestructiveHint: &falseValue, IdempotentHint: true, OpenWorldHint: &falseValue},
+	"clients_archive":               {DestructiveHint: &falseValue, IdempotentHint: true, OpenWorldHint: &falseValue},
+	"clients_unarchive":             {DestructiveHint: &falseValue, IdempotentHint: true, OpenWorldHint: &falseValue},
+	"clients_value_set":             {DestructiveHint: &falseValue, IdempotentHint: true, OpenWorldHint: &falseValue},
+	"clients_value_clear":           {DestructiveHint: &falseValue, IdempotentHint: true, OpenWorldHint: &falseValue},
+	"client_fields_define":          {DestructiveHint: &falseValue, IdempotentHint: true, OpenWorldHint: &falseValue},
+	"client_fields_archive":         {DestructiveHint: &falseValue, IdempotentHint: true, OpenWorldHint: &falseValue},
+	"client_fields_restore":         {DestructiveHint: &falseValue, IdempotentHint: true, OpenWorldHint: &falseValue},
+	"client_field_options_add":      {DestructiveHint: &falseValue, IdempotentHint: true, OpenWorldHint: &falseValue},
+	"transactions_method_update":    {DestructiveHint: &falseValue, IdempotentHint: true, OpenWorldHint: &falseValue},
+	"clients_delete":                {DestructiveHint: &trueValue, IdempotentHint: true, OpenWorldHint: &falseValue},
+	"client_fields_delete":          {DestructiveHint: &trueValue, IdempotentHint: true, OpenWorldHint: &falseValue},
+	"client_field_options_delete":   {DestructiveHint: &trueValue, IdempotentHint: true, OpenWorldHint: &falseValue},
+	"management_presets_save":       {DestructiveHint: &trueValue, OpenWorldHint: &falseValue},
+	"management_presets_delete":     {DestructiveHint: &trueValue, OpenWorldHint: &falseValue},
 }
 
 func (h *handler) useCaseTool(descriptor *usecases.Descriptor, tool *mcp.Tool, next mcp.ToolHandler) mcp.ToolHandler {
@@ -227,7 +227,7 @@ func (h *handler) concealedWrite(ctx context.Context, tool string, actor identit
 	if failed && !concealError {
 		return nil, false
 	}
-	if tool == "client_fields_delete_v1" || tool == "client_field_options_delete_v1" {
+	if tool == "client_fields_delete" || tool == "client_field_options_delete" {
 		if _, err := h.identity.PlanResourceAccess(ctx, actor, actor.WorkspaceID, "clients:update"); err != nil {
 			return nil, false
 		}
@@ -242,7 +242,7 @@ func (h *handler) concealedWrite(ctx context.Context, tool string, actor identit
 		// it, so a successful result is visible — except deletes, whose
 		// legacy form conceals the outcome whenever the pre-read fails.
 		switch tool {
-		case "clients_delete_v1", "client_fields_delete_v1", "client_field_options_delete_v1":
+		case "clients_delete", "client_fields_delete", "client_field_options_delete":
 		default:
 			return nil, false
 		}
@@ -261,13 +261,13 @@ var totalsCursorPattern = regexp.MustCompile(`^([A-Z]{3}:[012]:[a-z0-9_-]{0,64})
 func setRecordTarget(record *callRecord, tool string, args json.RawMessage, result *mcp.CallToolResult) {
 	var targetType string
 	switch {
-	case tool == "client_field_options_add_v1" || tool == "client_field_options_delete_v1":
+	case tool == "client_field_options_add" || tool == "client_field_options_delete":
 		targetType = "client_field_option"
 	case strings.HasPrefix(tool, "client_field"):
 		targetType = "client_field"
 	case strings.HasPrefix(tool, "clients_"):
 		targetType = "client"
-	case tool == "transactions_void_v1" || tool == "transactions_create_v1":
+	case tool == "transactions_void" || tool == "transactions_create":
 		targetType = "transactions_entry"
 	case strings.HasPrefix(tool, "transactions_category"):
 		targetType = "transactions_category"
@@ -306,7 +306,7 @@ func setRecordTarget(record *callRecord, tool string, args json.RawMessage, resu
 		key = int64(clients.ParseFieldIDOrZero(candidate))
 	case "client_field_option":
 		// Option deletes target the option; adds target the field in legacy audit.
-		if tool == "client_field_options_delete_v1" {
+		if tool == "client_field_options_delete" {
 			key = int64(clients.ParseOptionIDOrZero(candidate))
 		} else {
 			key = int64(clients.ParseFieldIDOrZero(candidate))
@@ -329,11 +329,11 @@ func setRecordTarget(record *callRecord, tool string, args json.RawMessage, resu
 // foreign-workspace envelope masks as.
 func clientsMissingSentinel(tool string) error {
 	switch tool {
-	case "clients_list_v1", "clients_create_v1", "client_fields_list_v1", "client_fields_define_v1":
+	case "clients_list", "clients_create", "client_fields_list", "client_fields_define":
 		return errWorkspaceNotFound
-	case "clients_value_set_v1", "clients_value_clear_v1",
-		"client_fields_archive_v1", "client_fields_restore_v1", "client_fields_delete_v1",
-		"client_field_options_list_v1", "client_field_options_add_v1", "client_field_options_delete_v1":
+	case "clients_value_set", "clients_value_clear",
+		"client_fields_archive", "client_fields_restore", "client_fields_delete",
+		"client_field_options_list", "client_field_options_add", "client_field_options_delete":
 		return clients.ErrFieldNotFound
 	default:
 		return clients.ErrNotFound
@@ -345,23 +345,23 @@ func concealedWritePermission(tool string) (identity.Permission, bool) {
 	switch tool {
 	// Creates have no target record: success is concealed from write-only
 	// callers, but errors (e.g. feature restriction) stay visible denials.
-	case "clients_create_v1":
+	case "clients_create":
 		return "clients:read", false
-	case "client_fields_define_v1":
+	case "client_fields_define":
 		return "client_fields:read", false
-	case "clients_update_v1", "clients_archive_v1", "clients_unarchive_v1", "clients_delete_v1",
-		"clients_value_set_v1", "clients_value_clear_v1", "clients_timeline_add_v1":
+	case "clients_update", "clients_archive", "clients_unarchive", "clients_delete",
+		"clients_value_set", "clients_value_clear", "clients_timeline_add":
 		return "clients:read", true
-	case "client_fields_archive_v1", "client_fields_restore_v1", "client_fields_delete_v1",
-		"client_field_options_add_v1", "client_field_options_delete_v1":
+	case "client_fields_archive", "client_fields_restore", "client_fields_delete",
+		"client_field_options_add", "client_field_options_delete":
 		return "client_fields:read", true
-	case "transactions_category_create_v1", "transactions_category_rename_v1", "transactions_category_archive_v1":
+	case "transactions_category_create", "transactions_category_rename", "transactions_category_archive":
 		return "expense_categories:read", true
-	case "transactions_method_create_v1", "transactions_method_update_v1":
+	case "transactions_method_create", "transactions_method_update":
 		return "payment_methods:read", true
-	case "transactions_create_v1":
+	case "transactions_create":
 		return "transactions:read", true
-	case "transactions_void_v1":
+	case "transactions_void":
 		return "transactions:read", false
 	}
 	return "", false
@@ -399,7 +399,7 @@ func prepareUseCaseArguments(tool string, raw json.RawMessage, actor identity.Pr
 	if json.Unmarshal(raw, &object) != nil || object == nil {
 		return raw, nil
 	}
-	if tool == "workspace_restore_v1" || !registryCompatTools[tool] {
+	if tool == "workspace_restore" || !registryCompatTools[tool] {
 		return json.Marshal(object)
 	}
 	workspaceRaw, present := object["workspaceId"]
@@ -416,7 +416,7 @@ func prepareUseCaseArguments(tool string, raw json.RawMessage, actor identity.Pr
 	}
 	workspace := identity.ParseWorkspaceIDOrZero(supplied)
 	if workspace == 0 || actor.WorkspaceID == 0 || workspace != actor.WorkspaceID {
-		if strings.HasPrefix(tool, "workspace_") || tool == "recoverable_workspaces_list_v1" {
+		if strings.HasPrefix(tool, "workspace_") || tool == "recoverable_workspaces_list" {
 			return nil, lifecycleToolError(identity.ErrNotFound)
 		}
 {{if .Clients}}		// Legacy client refusals mask a foreign workspace as
@@ -455,12 +455,12 @@ func validateLegacyPageBounds(tool string, object map[string]json.RawMessage) bo
 		return true
 	}
 	switch tool {
-	case "clients_list_v1", "clients_timeline_list_v1", "transactions_totals_v1":
+	case "clients_list", "clients_timeline_list", "transactions_totals":
 		if !bounded("limit", 1, 100) {
 			return false
 		}
 	}
-	if tool == "transactions_methods_v1" || tool == "transactions_method_list_v1" {
+	if tool == "transactions_methods" || tool == "transactions_method_list" {
 		if raw, ok := object["cursor"]; ok {
 			var cursor string
 			if json.Unmarshal(raw, &cursor) != nil || len(cursor) > 64 {
@@ -468,7 +468,7 @@ func validateLegacyPageBounds(tool string, object map[string]json.RawMessage) bo
 			}
 		}
 	}
-	if tool == "transactions_totals_v1" {
+	if tool == "transactions_totals" {
 		if raw, ok := object["cursor"]; ok {
 			var cursor string
 			if json.Unmarshal(raw, &cursor) != nil || !totalsCursorPattern.MatchString(cursor) {
@@ -488,7 +488,7 @@ func validateLegacyPageBounds(tool string, object map[string]json.RawMessage) bo
 		}
 	}
 	switch tool {
-	case "clients_list_v1", "clients_timeline_list_v1", "transactions_list_v1", "transactions_categories_v1":
+	case "clients_list", "clients_timeline_list", "transactions_list", "transactions_categories":
 		if !bounded("page", 1, 1000000) {
 			return false
 		}
@@ -501,22 +501,22 @@ func validateLegacyPageBounds(tool string, object map[string]json.RawMessage) bo
 // schemas but optional in legacy envelopes get their legacy defaults.
 func translateLegacyArguments(tool string, object map[string]json.RawMessage) {
 	switch tool {
-	case "clients_update_v1", "clients_value_set_v1", "clients_value_clear_v1":
+	case "clients_update", "clients_value_set", "clients_value_clear":
 		if version, ok := object["version"]; ok {
 			if _, present := object["expectedVersion"]; !present {
 				object["expectedVersion"] = version
 			}
 			delete(object, "version")
 		}
-	case "transactions_method_create_v1":
+	case "transactions_method_create":
 		if _, ok := object["enabled"]; !ok {
 			object["enabled"] = json.RawMessage("true")
 		}
-	case "transactions_void_v1":
+	case "transactions_void":
 		if _, ok := object["reason"]; !ok {
 			object["reason"] = json.RawMessage(`""`)
 		}
-	case "transactions_create_v1":
+	case "transactions_create":
 		if _, ok := object["occurredOn"]; !ok {
 			object["occurredOn"] = json.RawMessage(`""`)
 		}
@@ -527,10 +527,10 @@ func (h *handler) useCaseApproval(ctx context.Context, request *mcp.CallToolRequ
 	if !registryApprovalTools[descriptor.ID] {
 		return nil, nil
 	}
-	if descriptor.ID == "workspace_deletion_schedule_v1" || descriptor.ID == "workspace_delete_v1" {
+	if descriptor.ID == "workspace_deletion_schedule" || descriptor.ID == "workspace_delete" {
 		return h.lifecycleDeletionApproval(ctx, request, descriptor.ID, actor, args)
 	}
-	if descriptor.ID == "managed_grants_update_v1" {
+	if descriptor.ID == "managed_grants_update" {
 		return h.managedGrantsApproval(ctx, request, actor, args)
 	}
 	var input any
@@ -553,15 +553,15 @@ func approvalMessageFor(tool string, input any) string {
 		return value
 	}
 	switch tool {
-	case "clients_delete_v1":
+	case "clients_delete":
 		return fmt.Sprintf("Confirm permanent deletion of client %s and its custom values.", str("clientId"))
-	case "client_fields_delete_v1":
+	case "client_fields_delete":
 		return fmt.Sprintf("Confirm permanent deletion of custom field %s and its values.", str("fieldId"))
-	case "client_field_options_delete_v1":
+	case "client_field_options_delete":
 		return fmt.Sprintf("Confirm deletion of choice option %s and its values.", str("optionId"))
-	case "transactions_void_v1":
+	case "transactions_void":
 		return "Confirm voiding transactions entry " + str("entryId") + "."
-	case "management_presets_save_v1":
+	case "management_presets_save":
 		controls, _ := json.Marshal(fields["controls"])
 		return fmt.Sprintf("Save preset %q with controls %s? Existing targets, proposals and invitations will not change.", str("name"), controls)
 	}
@@ -570,27 +570,27 @@ func approvalMessageFor(tool string, input any) string {
 
 func registryApprovalMessage(tool string) string {
 	switch tool {
-	case "clients_delete_v1":
+	case "clients_delete":
 		return "Confirm permanent deletion of this client and its custom values."
-	case "client_fields_delete_v1":
+	case "client_fields_delete":
 		return "Confirm permanent deletion of this archived custom field and its values."
-	case "client_field_options_delete_v1":
+	case "client_field_options_delete":
 		return "Confirm deleting this custom-field option and clearing its values."
-	case "transactions_void_v1":
+	case "transactions_void":
 		return "Confirm this void declaration."
-	case "management_presets_save_v1":
+	case "management_presets_save":
 		return "Save this preset? Existing targets, proposals and invitations will not change."
-	case "management_presets_delete_v1":
+	case "management_presets_delete":
 		return "Delete this saved preset? Existing targets, proposals and invitations will not change."
-	case "managed_limits_update_v1":
+	case "managed_limits_update":
 		return "Save limits? Existing resources remain if a limit is below current usage, but further growth is blocked."
-	case "management_preset_apply_v1":
+	case "management_preset_apply":
 		return "Apply the reviewed preset controls? Grant expansions hold the whole update pending owner approval."
-	case "workspace_restore_v1":
+	case "workspace_restore":
 		return "Confirm restoring this workspace. Promoted children remain in place. Restoration can exceed limits and block future growth."
-	case "managed_connection_apply_v1", "managed_connection_remove_v1":
+	case "managed_connection_apply", "managed_connection_remove":
 		return "Confirm this reviewed managed email connection change."
-	case "management_grants_resolve_v1":
+	case "management_grants_resolve":
 		return "Confirm resolving this management grant request."
 	default:
 		return "Confirm this change."
@@ -603,7 +603,7 @@ func (h *handler) lifecycleDeletionApproval(ctx context.Context, request *mcp.Ca
 		return nil, invalidParameters()
 	}
 	token, pending, err := h.deletionApproval(ctx, request, actor, tool, input, func(preview identity.WorkspaceDeletionPreview) string {
-		if tool == "workspace_deletion_schedule_v1" {
+		if tool == "workspace_deletion_schedule" {
 			at := ""
 			if fields, ok := input.(map[string]any); ok {
 				at, _ = fields["at"].(string)
@@ -637,7 +637,7 @@ func (h *handler) lifecycleDeletionApproval(ctx context.Context, request *mcp.Ca
 }
 
 func useCaseApprovedArguments(tool string, args json.RawMessage, request *mcp.CallToolRequest) (json.RawMessage, error) {
-	if tool == "workspace_deletion_schedule_v1" || tool == "workspace_delete_v1" {
+	if tool == "workspace_deletion_schedule" || tool == "workspace_delete" {
 		if updated := request.Params.Arguments; len(updated) != 0 {
 			return updated, nil
 		}
@@ -687,11 +687,11 @@ func (h *handler) managedGrantsApproval(ctx context.Context, request *mcp.CallTo
 		message := fmt.Sprintf("Current grants: %s. Proposed grants: %s. %s %s", before, after, consequence, impactText)
 		return &mcp.CallToolResult{
 			InputRequests: mcp.InputRequestMap{approvalInputID: &mcp.ElicitParams{Mode: "form", Message: message, RequestedSchema: approvalSchema}},
-			RequestState:  preview.Token + "." + approvalState("managed_grants_update_v1", input),
+			RequestState:  preview.Token + "." + approvalState("managed_grants_update", input),
 		}, nil
 	}
 	_, state, ok := strings.Cut(request.Params.RequestState, ".")
-	if !ok || state != approvalState("managed_grants_update_v1", input) {
+	if !ok || state != approvalState("managed_grants_update", input) {
 		return nil, managementToolError(identity.ErrManagedGrantStale)
 	}
 	if confirmed, ok := response.(*mcp.ElicitResult); !ok || confirmed.Action != "accept" || confirmed.Content["confirm"] != true {
@@ -727,7 +727,7 @@ func useCaseToolError(tool string, err error) (mapped, public error) {
 		return value, value
 	}
 	switch {
-	case strings.HasPrefix(tool, "workspace_") || tool == "recoverable_workspaces_list_v1":
+	case strings.HasPrefix(tool, "workspace_") || tool == "recoverable_workspaces_list":
 		value := lifecycleToolError(err)
 		return value, value
 {{if .Clients}}	case strings.HasPrefix(tool, "clients_") || strings.HasPrefix(tool, "client_"):
@@ -740,10 +740,10 @@ func useCaseToolError(tool string, err error) (mapped, public error) {
 		value := publicTransactionCompatError(err)
 		return value, value
 {{end}}
-	case tool == "managed_connection_review_v1" || tool == "managed_connection_apply_v1" || tool == "managed_connection_remove_v1":
+	case tool == "managed_connection_review" || tool == "managed_connection_apply" || tool == "managed_connection_remove":
 		value := managedConnectionError(err)
 		return value, value
-	case tool == "managed_limits_update_v1" && errors.Is(err, identity.ErrManagedLimitsStale):
+	case tool == "managed_limits_update" && errors.Is(err, identity.ErrManagedLimitsStale):
 		value := &toolError{category: "conflict", message: "the limits changed; review current limits"}
 		return value, value
 	case registryCompatTools[tool]:

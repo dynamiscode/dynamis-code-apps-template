@@ -62,7 +62,7 @@ func TestMoveUseCaseRunsThroughRegistryAndKernel(t *testing.T) {
 	}
 	input, _ := json.Marshal(map[string]string{"engagementId": engagement.ID.String(), "stageId": second.ID.String()})
 	proposal, err := kernel.Propose(ctx, usecases.Request{
-		UseCase: "engagements_move_v1", Surface: usecases.SurfaceAssistant,
+		UseCase: "engagements_move", Surface: usecases.SurfaceAssistant,
 		PrincipalKind: usecases.PrincipalAssistantDelegation, Actor: owner, WorkspaceID: boot.WorkspaceID,
 		Input: input,
 	})
@@ -73,7 +73,7 @@ func TestMoveUseCaseRunsThroughRegistryAndKernel(t *testing.T) {
 		t.Fatalf("proposal = %#v", proposal)
 	}
 	response, err := kernel.Execute(ctx, usecases.Request{
-		UseCase: "engagements_move_v1", Surface: usecases.SurfaceAssistant,
+		UseCase: "engagements_move", Surface: usecases.SurfaceAssistant,
 		PrincipalKind: usecases.PrincipalAssistantDelegation, Actor: owner, WorkspaceID: boot.WorkspaceID,
 		Input: input,
 	})

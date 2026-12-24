@@ -41,8 +41,8 @@ type clientBulkAction struct {
 }
 
 var clientBulkActions = []clientBulkAction{
-	{actionID: "clients_archive_v1", id: "clients_bulk_archive_v1", title: "Archive clients in bulk", audit: "client.bulk_archive", permission: clientArchive, archive: true, routePath: "bulk-archive", singlePath: "archive"},
-	{actionID: "clients_unarchive_v1", id: "clients_bulk_unarchive_v1", title: "Restore clients in bulk", audit: "client.bulk_unarchive", permission: clientRestore, archive: false, routePath: "bulk-unarchive", singlePath: "unarchive"},
+	{actionID: "clients_archive", id: "clients_bulk_archive", title: "Archive clients in bulk", audit: "client.bulk_archive", permission: clientArchive, archive: true, routePath: "bulk-archive", singlePath: "archive"},
+	{actionID: "clients_unarchive", id: "clients_bulk_unarchive", title: "Restore clients in bulk", audit: "client.bulk_unarchive", permission: clientRestore, archive: false, routePath: "bulk-unarchive", singlePath: "unarchive"},
 }
 
 func bulkActionMeta(action clientBulkAction) usecases.Meta {

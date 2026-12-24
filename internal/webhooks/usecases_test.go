@@ -52,27 +52,27 @@ func TestWebhookUseCasesRedactSecretsAndProjectDeliveries(t *testing.T) {
 	if len(registry.All()) != 5 {
 		t.Fatalf("registered use cases = %d, want 5", len(registry.All()))
 	}
-	for _, id := range []string{"webhooks_list_v1", "webhook_create_v1", "webhook_delete_v1", "webhook_secret_rotate_v1", "webhook_deliveries_list_v1"} {
+	for _, id := range []string{"webhooks_list", "webhook_create", "webhook_delete", "webhook_secret_rotate", "webhook_deliveries_list"} {
 		if _, ok := registry.Get(id); !ok {
 			t.Fatalf("missing use case %q", id)
 		}
 	}
-	createDescriptor, _ := registry.Get("webhook_create_v1")
+	createDescriptor, _ := registry.Get("webhook_create")
 	if createDescriptor.Propose() == nil || createDescriptor.EffectiveClassification().Category != usecases.ActionCategoryCredentials {
 		t.Fatalf("create descriptor = %#v", createDescriptor)
 	}
-	for _, id := range []string{"webhooks_list_v1", "webhook_delete_v1", "webhook_deliveries_list_v1"} {
+	for _, id := range []string{"webhooks_list", "webhook_delete", "webhook_deliveries_list"} {
 		if descriptor, _ := registry.Get(id); descriptor == nil || !descriptor.Supports(usecases.SurfaceAssistant) {
 			t.Fatalf("%s must be assistant-visible", id)
 		}
 	}
-	for _, id := range []string{"webhook_create_v1", "webhook_secret_rotate_v1"} {
+	for _, id := range []string{"webhook_create", "webhook_secret_rotate"} {
 		if descriptor, _ := registry.Get(id); descriptor == nil || descriptor.Supports(usecases.SurfaceAssistant) {
 			t.Fatalf("%s returns a signing secret and must stay user-only", id)
 		}
 	}
 	tokenID := webhookTestToken(t, auth, owner)
-	createdResponse, err := webhookExecute(t, kernel, owner, owner.WorkspaceID, "webhook_create_v1", map[string]any{
+	createdResponse, err := webhookExecute(t, kernel, owner, owner.WorkspaceID, "webhook_create", map[string]any{
 		"name": "items", "url": "https://hooks.example.test/events", "events": []string{"client.created"}, "tokenId": tokenID.String(),
 	})
 	if err != nil {
@@ -90,7 +90,7 @@ func TestWebhookUseCasesRedactSecretsAndProjectDeliveries(t *testing.T) {
 		t.Fatalf("create reference = %#v", createdResponse.Reference)
 	}
 
-	listResponse, err := webhookExecute(t, kernel, owner, owner.WorkspaceID, "webhooks_list_v1", map[string]any{})
+	listResponse, err := webhookExecute(t, kernel, owner, owner.WorkspaceID, "webhooks_list", map[string]any{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,7 +104,7 @@ func TestWebhookUseCasesRedactSecretsAndProjectDeliveries(t *testing.T) {
 		t.Fatalf("listed = %+v err=%v", listed, err)
 	}
 
-	rotatedResponse, err := webhookExecute(t, kernel, owner, owner.WorkspaceID, "webhook_secret_rotate_v1", map[string]any{"webhookId": created.Webhook.ID})
+	rotatedResponse, err := webhookExecute(t, kernel, owner, owner.WorkspaceID, "webhook_secret_rotate", map[string]any{"webhookId": created.Webhook.ID})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -116,7 +116,7 @@ func TestWebhookUseCasesRedactSecretsAndProjectDeliveries(t *testing.T) {
 	if rotated.Secret == "" || rotated.Secret == created.Secret {
 		t.Fatalf("rotated secret = %q", rotated.Secret)
 	}
-	rotateAfterList, err := webhookExecute(t, kernel, owner, owner.WorkspaceID, "webhooks_list_v1", map[string]any{})
+	rotateAfterList, err := webhookExecute(t, kernel, owner, owner.WorkspaceID, "webhooks_list", map[string]any{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -127,7 +127,7 @@ func TestWebhookUseCasesRedactSecretsAndProjectDeliveries(t *testing.T) {
 
 	// Proposal metadata never includes generated or existing secret material.
 	proposal, err := kernel.Propose(ctx, usecases.Request{
-		UseCase: "webhook_create_v1", Surface: usecases.SurfacePrivateUI,
+		UseCase: "webhook_create", Surface: usecases.SurfacePrivateUI,
 		PrincipalKind: usecases.PrincipalUser, Actor: owner, WorkspaceID: owner.WorkspaceID,
 		Input: json.RawMessage(`{"name":"other","url":"https://hooks.example.test/other","events":["client.updated"],"tokenId":"` + tokenID.String() + `"}`),
 	})
@@ -157,7 +157,7 @@ func TestWebhookUseCasesRedactSecretsAndProjectDeliveries(t *testing.T) {
 		VALUES (?, ?, ?, ?, 1, 'failed', 500, ?, ?)`, int64(webhookID), eventID, "client.created", `{"data":{"secret":"sensitive-payload"}}`, "provider said top-secret-error", now); err != nil {
 		t.Fatal(err)
 	}
-	deliveriesResponse, err := webhookExecute(t, kernel, owner, owner.WorkspaceID, "webhook_deliveries_list_v1", map[string]any{"webhookId": created.Webhook.ID})
+	deliveriesResponse, err := webhookExecute(t, kernel, owner, owner.WorkspaceID, "webhook_deliveries_list", map[string]any{"webhookId": created.Webhook.ID})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -174,7 +174,7 @@ func TestWebhookUseCasesRedactSecretsAndProjectDeliveries(t *testing.T) {
 	}
 
 	deleteProposal, err := kernel.Propose(ctx, usecases.Request{
-		UseCase: "webhook_delete_v1", Surface: usecases.SurfacePrivateUI,
+		UseCase: "webhook_delete", Surface: usecases.SurfacePrivateUI,
 		PrincipalKind: usecases.PrincipalUser, Actor: owner, WorkspaceID: owner.WorkspaceID,
 		Input: json.RawMessage(`{"webhookId":"` + created.Webhook.ID + `"}`),
 	})
@@ -185,7 +185,7 @@ func TestWebhookUseCasesRedactSecretsAndProjectDeliveries(t *testing.T) {
 		t.Fatalf("delete proposal = %s", encoded)
 	}
 
-	deletedResponse, err := webhookExecute(t, kernel, owner, owner.WorkspaceID, "webhook_delete_v1", map[string]any{"webhookId": created.Webhook.ID, "confirm": true})
+	deletedResponse, err := webhookExecute(t, kernel, owner, owner.WorkspaceID, "webhook_delete", map[string]any{"webhookId": created.Webhook.ID, "confirm": true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -203,7 +203,7 @@ func TestWebhookUseCasesRedactSecretsAndProjectDeliveries(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := webhookExecute(t, kernel, readOnlyPrincipal, owner.WorkspaceID, "webhook_create_v1", map[string]any{
+	if _, err := webhookExecute(t, kernel, readOnlyPrincipal, owner.WorkspaceID, "webhook_create", map[string]any{
 		"name": "denied", "url": "https://hooks.example.test/denied", "events": []string{"client.created"}, "tokenId": tokenID.String(),
 	}); !errors.Is(err, usecases.ErrForbidden) {
 		t.Fatalf("unauthorized create error = %v", err)

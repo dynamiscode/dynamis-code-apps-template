@@ -6,12 +6,12 @@ import "{{.Module}}/internal/usecases"
 // Binary content transfer and download stay outside use-case batches.
 func BatchUseCases(parents []*usecases.Descriptor) ([]*usecases.Descriptor, error) {
 	return usecases.DefineBatchActionsForIDs(parents, []string{
-		"files_create_v1",
-		"files_upload_initiate_v1",
-		"files_upload_complete_v1",
-		"files_upload_cancel_v1",
-		"files_upload_acknowledge_v1",
-		"files_copy_v1",
-		"files_version_upload_v1",
+		"files_create",
+		"files_upload_initiate",
+		"files_upload_complete",
+		"files_upload_cancel",
+		"files_upload_acknowledge",
+		"files_copy",
+		"files_version_upload",
 	})
 }

@@ -107,7 +107,11 @@ func (a *Adapter) Register(mux *http.ServeMux) error {
 	if mux == nil {
 		return fmt.Errorf("HTTP mux is required")
 	}
-	for _, descriptor := range a.Registry.All() {
+	descriptors := a.Registry.All()
+	if a.Surface == usecases.SurfacePrivateUI {
+		descriptors = a.Registry.LatestForSurface(a.Surface)
+	}
+	for _, descriptor := range descriptors {
 		for _, binding := range descriptor.Routes() {
 			if binding.Surface != a.Surface || !a.Exposure.Allows(a.Registry, descriptor, a.Surface) {
 				continue
@@ -145,7 +149,7 @@ func (a *Adapter) handler(descriptor *usecases.Descriptor, binding usecases.Rout
 			idempotencyKey = header
 		}
 		response, err := a.Kernel.Execute(request.Context(), usecases.Request{
-			UseCase: descriptor.ID, Surface: a.Surface, PrincipalKind: authentication.PrincipalKind,
+			UseCase: descriptor.ID, UseCaseVersion: descriptor.Version, Surface: a.Surface, PrincipalKind: authentication.PrincipalKind,
 			Actor: authentication.Actor, WorkspaceID: authentication.WorkspaceID,
 			Input: raw, RequestID: authentication.RequestID, IdempotencyKey: idempotencyKey,
 		})

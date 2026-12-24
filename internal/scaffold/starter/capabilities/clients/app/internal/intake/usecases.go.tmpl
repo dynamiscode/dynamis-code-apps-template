@@ -356,7 +356,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 	}
 	getSettings, err := usecases.Define(
 		intakeMeta(
-			"workspace_intake_get_v1", "Read intake settings",
+			"workspace_intake_get", "Read intake settings",
 			"Read the workspace public intake link state, open-stage readiness, consent text, and shareable public link when available.",
 			"", "", usecases.RiskRead, usecases.OrdinaryAction(), "public_intake:manage",
 		),
@@ -381,7 +381,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 	}
 	create, err := usecases.Define(
 		intakeMeta(
-			"workspace_intake_link_create_v1", "Create public intake link",
+			"workspace_intake_link_create", "Create public intake link",
 			"Create the workspace public intake link with consent text and return the shareable public link.",
 			"public_intake.created", "Disable the public intake link; the issued token cannot be shown again after disabling.",
 			usecases.RiskWrite, usecases.HighRiskAction(usecases.ActionCategoryCredentials), "public_intake:manage",
@@ -416,7 +416,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 	}
 	rotate, err := usecases.Define(
 		intakeMeta(
-			"workspace_intake_link_rotate_v1", "Rotate public intake link",
+			"workspace_intake_link_rotate", "Rotate public intake link",
 			"Rotate the workspace public intake link token and replace its consent text after explicit confirmation.",
 			"public_intake.rotated", "Rotate the link again to issue another token; previously shared links stay invalid.",
 			usecases.RiskWrite, usecases.HighRiskAction(usecases.ActionCategoryCredentials), "public_intake:manage",
@@ -454,7 +454,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 	}
 	disable, err := usecases.Define(
 		intakeMeta(
-			"workspace_intake_link_disable_v1", "Disable public intake link",
+			"workspace_intake_link_disable", "Disable public intake link",
 			"Disable the workspace public intake link after explicit confirmation.",
 			"public_intake.disabled", "Create a new public intake link with consent text to accept submissions again.",
 			usecases.RiskWrite, usecases.OrdinaryAction(), "public_intake:manage",
@@ -492,7 +492,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 	}
 	saveConsent, err := usecases.Define(
 		intakeMeta(
-			"workspace_intake_consent_save_v1", "Save public intake consent text",
+			"workspace_intake_consent_save", "Save public intake consent text",
 			"Save the consent text shown on the public intake form without changing the link token.",
 			"public_intake.consent_updated", "Save the previous consent text again.",
 			usecases.RiskWrite, usecases.OrdinaryAction(), "public_intake:manage",
@@ -527,7 +527,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 	}
 	getEmail, err := usecases.Define(
 		intakeEmailMeta(
-			"intake_email_authority_get_v1", "Read intake email delivery authority",
+			"intake_email_authority_get", "Read intake email delivery authority",
 			"Read the designated intake email delivery token, active member tokens by id and name only, and whether failed deliveries await retry.",
 			"", "", usecases.RiskRead, usecases.OrdinaryAction(), "workspace_email:update",
 		),
@@ -552,7 +552,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 	}
 	saveEmail, err := usecases.Define(
 		intakeEmailMeta(
-			"intake_email_authority_save_v1", "Save intake email delivery authority",
+			"intake_email_authority_save", "Save intake email delivery authority",
 			"Designate one active member API token with clients:read for sending intake notification email.",
 			"intake_email_authority.save", "Clear the designation or select a different active token with clients:read.",
 			usecases.RiskWrite, usecases.HighRiskAction(usecases.ActionCategoryCredentials), "workspace_email:update",
@@ -591,7 +591,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 	}
 	clearEmail, err := usecases.Define(
 		intakeEmailMeta(
-			"intake_email_authority_clear_v1", "Clear intake email delivery authority",
+			"intake_email_authority_clear", "Clear intake email delivery authority",
 			"Clear the designated intake email delivery token so intake notification email stops using it.",
 			"intake_email_authority.clear", "Designate an active member token with clients:read again.",
 			usecases.RiskWrite, usecases.OrdinaryAction(), "workspace_email:update",
@@ -625,7 +625,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 	}
 	retryEmail, err := usecases.Define(
 		intakeEmailMeta(
-			"intake_email_authority_retry_v1", "Retry failed intake email deliveries",
+			"intake_email_authority_retry", "Retry failed intake email deliveries",
 			"Retry eligible failed intake notification emails using the designated delivery authority.",
 			"intake_email_authority.retry", "Failed deliveries remain recorded if the retry is unsuccessful; check the authority token and try again.",
 			usecases.RiskWrite, usecases.HighRiskAction(usecases.ActionCategoryExternalDelivery), "workspace_email:update",
@@ -659,7 +659,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 	}
 	check, err := usecases.Define(
 		publicIntakeMeta(
-			"public_intake_check_v1", "Check public intake link",
+			"public_intake_check", "Check public intake link",
 			"Resolve a public intake token without consuming it and return whether the form is open plus its workspace consent text. Token-scoped: no workspace session or permission applies.",
 			false, []usecases.Surface{usecases.SurfacePrivateUI},
 		),
@@ -693,7 +693,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 		return nil, err
 	}
 	discovery, err := usecases.Define(
-		publicIntakeTokenMeta("public_intake_discover_v1", "Discover public intake form",
+		publicIntakeTokenMeta("public_intake_discover", "Discover public intake form",
 			"Return the current consent and published offerings for a valid public intake token.",
 			usecases.RiskRead, usecases.OrdinaryAction(), []usecases.Surface{usecases.SurfaceAPI}),
 		func(ctx context.Context, ex usecases.Execution, input publicIntakeCheckInput) (usecases.Reply[publicIntakeDiscoveryView], error) {
@@ -731,7 +731,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 	}
 	submit, err := usecases.Define(
 		publicIntakeTokenMeta(
-			"public_intake_submit_v1", "Submit public intake form",
+			"public_intake_submit", "Submit public intake form",
 			"Submit a public intake form using its unguessable token. Token-scoped: no workspace session or permission applies; a filled honeypot website field succeeds without creating a record.",
 			usecases.RiskWrite, usecases.OrdinaryAction(),
 			[]usecases.Surface{usecases.SurfacePrivateUI, usecases.SurfaceAPI},
