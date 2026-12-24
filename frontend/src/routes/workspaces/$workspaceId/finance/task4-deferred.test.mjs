@@ -97,6 +97,7 @@ mock.module('../../../../server/finance-reports', () => ({
 
 mock.module('../../../../server/list-views', () => ({
   loadWorkspaceListColumns: async ({ data }) => ({ status: 'ok', columns: { listKey: data.list, visible: {}, order: [] } }),
+  mutateWorkspaceListView: async () => ({ status: 'ok', context: { visible: {}, order: [] }, applied: null }),
 }))
 
 const expectedIndex = await import('./expected-expenses/index.tsx')

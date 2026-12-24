@@ -15,6 +15,7 @@ mock.module('../../../../server/finance-closing', () => ({
 
 mock.module('../../../../server/list-views', () => ({
   loadWorkspaceListColumns: async () => ({ status: 'ok', columns: { listKey: 'finance.reports.expenses', visible: {}, order: [] } }),
+  mutateWorkspaceListView: async () => ({ status: 'ok', context: { visible: {}, order: [] }, applied: null }),
 }))
 
 const reports = await import('./reports.tsx')
