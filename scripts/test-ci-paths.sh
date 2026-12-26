@@ -20,10 +20,11 @@ git commit -qm base
 base=$(git rev-parse HEAD)
 
 expect() {
-  local event_name=$1 event_path=$2 web=$3 ux=$4 run=$5 docs=$6 full=$7 go=$8 checks=$9 scaffold=${10} container=${11} js=${12} actual expected
+  local event_name=$1 event_path=$2 web=$3 ux=$4 run=$5 docs=$6 full=$7 go=$8 checks=$9 scaffold=${10} container=${11} js=${12} actual expected codeql_js=false
+  if [[ "$js" == true || "$go" != true ]]; then codeql_js=true; fi
   actual=$(GITHUB_EVENT_PATH="$event_path" bash "$script" "$event_name")
-  expected=$(printf 'web=%s\nux=%s\nrun=%s\ndocs=%s\nfull=%s\ngo=%s\nchecks=%s\nscaffold=%s\ncontainer=%s\njs=%s\n' \
-    "$web" "$ux" "$run" "$docs" "$full" "$go" "$checks" "$scaffold" "$container" "$js")
+  expected=$(printf 'web=%s\nux=%s\nrun=%s\ndocs=%s\nfull=%s\ngo=%s\nchecks=%s\nscaffold=%s\ncontainer=%s\njs=%s\ncodeql_js=%s\n' \
+    "$web" "$ux" "$run" "$docs" "$full" "$go" "$checks" "$scaffold" "$container" "$js" "$codeql_js")
   if [[ "$actual" != "$expected" ]]; then
     printf '%s: expected\n%s\nactual\n%s\n' "$case_name" "$expected" "$actual" >&2
     exit 1

@@ -514,7 +514,8 @@ behavior changes, run the frontend unit tests and the relevant browser
 regression checks in [Change workflow](#change-workflow). Run `make secret-check`,
 `make vuln-check`, and `make fuzz-smoke` for source security gates. Run the full
 suite with `POSTGRES_TEST_URL` for data or release changes. CI also runs CodeQL
-for Go and JavaScript/TypeScript.
+for Go and JavaScript/TypeScript; every pull request runs Go CodeQL when Go
+paths change and JavaScript CodeQL otherwise.
 
 ### Test and CI practices
 
