@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+## 0.3.0 - 2026-12-25
+
+### Features
+
+- make settings capability-owned and scoped (#802) (d34edbd)
+
+### Fixes
+
+- run CodeQL on every pull request (#805) (e3b632b)
+- add server-backed column selectors and sticky layout (#804) (c16a6d8)
+- stop dependabot bumps from failing UX and policy gates (#803) (b23b0d5)
+- keep multi-workspace mode usable with one workspace (#796) (6b7b67a)
+- clarify workspace email settings state (#795) (965a33c)
+- speed login and stream workspace home loading (#794) (6202a70)
+- generate memory limiter secret when unset (#791) (c85cf52)
+- reject out-of-order template migrations (#790) (6b4d194)
+
 ## 0.2.1 - 2026-12-23
 
 Supersedes unpublished v0.2.0.
