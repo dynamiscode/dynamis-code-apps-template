@@ -305,7 +305,7 @@ test("source security and UX review use automatic path tiers without labels", ()
   assert.doesNotMatch(security, /full-ci|labels\.\*\.name/);
   assert.match(jobBlock(security, "changes"), /scripts\/ci-paths\.sh/);
   assert.match(jobBlock(security, "codeql-go"), /needs\.changes\.outputs\.go == 'true'/);
-  assert.match(jobBlock(security, "codeql-javascript"), /needs\.changes\.outputs\.js == 'true'/);
+  assert.match(jobBlock(security, "codeql-javascript"), /needs\.changes\.outputs\.codeql_js == 'true'/);
   assert.match(jobBlock(security, "fuzz-smoke"), /needs\.changes\.outputs\.go == 'true'/);
 
   const ux = workflow("ux-review.yml");
