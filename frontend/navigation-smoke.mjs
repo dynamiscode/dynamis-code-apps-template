@@ -32,8 +32,12 @@ for (const role of ['owner', 'member']) {
         continue
       }
       assert.equal(await nav.locator('a').count(), 3)
+      await open('/engagements?q=fixture')
       await nav.getByText('Board', { exact: true }).click()
       await page.waitForURL(workspace + '/engagements/board*')
+      await page.getByRole('heading', { name: 'Engagement board' }).waitFor()
+      await nav.getByText('List', { exact: true }).click()
+      await page.waitForURL(workspace + '/engagements?q=fixture')
       await open('/finance')
       const directory = nav.locator('summary').first()
       await directory.click()

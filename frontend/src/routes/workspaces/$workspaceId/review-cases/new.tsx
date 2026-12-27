@@ -31,8 +31,9 @@ function NewReviewCasePage() {
   const id = parseRouteId(workspaceId)
   const workspace = Route.useRouteContext().shell?.currentWorkspace
   if (id === null || !search.clientId) {
-    const canChoose = workspace?.id === id && workspace.features.includes('clients') && workspace.permissions.includes('clients:read')
-    return <StatePage title={labels.unavailable} text={canChoose ? labels.openClient : labels.deniedWorkspace}>
+    const canChoose = workspace?.id === id && workspace.features.includes('clients') &&
+      ['clients:read', 'review_cases:read', 'review_cases:create'].every(permission => workspace.permissions.includes(permission))
+    return <StatePage title={labels.unavailable} text={canChoose ? labels.openClient : labels.cannotCreate}>
       {canChoose && <a className="w-fit underline" href={`/workspaces/${id}/clients`}>{labels.chooseClient}</a>}
     </StatePage>
   }

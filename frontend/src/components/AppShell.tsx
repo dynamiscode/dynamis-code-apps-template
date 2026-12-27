@@ -277,8 +277,20 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
       ].filter((link) => link.visible).map((link) => ({ ...link, href: link.to.replace('$workspaceId', String(current.id)) }))
     : []
   const workspaceId = current ? String(current.id) : ''
+  const list = useMatch({ from: '/workspaces/$workspaceId/engagements/', shouldThrow: false })
+  const [lastList, setLastList] = useState({ workspaceId: '', query: '' })
+  useEffect(() => {
+    if (!list) return
+    const query = new URLSearchParams()
+    const { q, stage, assignee, sort, direction, page } = list.search
+    for (const [key, value] of Object.entries({ q, stage, assignee, sort, direction, page })) {
+      if (value != null) query.set(key, String(value))
+    }
+    setLastList({ workspaceId: list.params.workspaceId, query: query.toString() })
+  }, [list])
+  const listQuery = !list && lastList.workspaceId === workspaceId && lastList.query ? '?' + lastList.query : ''
   const engagementViews = visibleWorkspaceLinks.some(link => link.to.endsWith('/engagements')) ? [
-    { href: `/workspaces/${workspaceId}/engagements`, label: locale === 'es' ? 'Lista' : 'List' },
+    { href: `/workspaces/${workspaceId}/engagements` + listQuery, label: locale === 'es' ? 'Lista' : 'List' },
     { href: `/workspaces/${workspaceId}/engagements/board`, label: locale === 'es' ? 'Tablero' : 'Board' },
     { href: `/workspaces/${workspaceId}/engagements/actions`, label: labels.actionQueue! },
   ] : []
