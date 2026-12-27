@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useLocale } from '../../../../../lib/locale'
 import { createFileRoute, defer } from '@tanstack/react-router'
 import { loadExpectedExpenses } from '../../../../../server/finance-expected-expenses'
 import { loadSupplierList, type Supplier } from '../../../../../server/finance-suppliers'
@@ -35,13 +36,14 @@ export const Route = createFileRoute('/workspaces/$workspaceId/finance/expected-
  component: Page,
 })
 function Page() {
+ const pageLocale = useLocale()
  const result = Route.useLoaderData(); const { workspaceId } = Route.useParams()
  const workspaceNumber = Number(workspaceId)
  const [columns, setColumns] = useState<ListColumnsState | null>(result.columns)
  useEffect(() => { setColumns(result.columns) }, [result.columns])
  const base = `/workspaces/${encodeURIComponent(workspaceId)}/finance/expected-expenses`
  if (result.status !== 'ok') return <div><h1>Expected expenses unavailable</h1><p>You cannot view expected expenses in this workspace.</p></div>
- const t = (en: string, es: string) => result.data.locale === 'es' ? es : en
+ const t = (en: string, es: string) => pageLocale === 'es' ? es : en
  const columnOptions = [
   { key: 'concept', label: t('Concept', 'Concepto') },
   { key: 'supplier', label: t('Supplier', 'Proveedor') },
@@ -60,7 +62,7 @@ function Page() {
     columns={columns}
     options={columnOptions}
     fixedKeys={['concept']}
-    locale={result.data.locale === 'es' ? 'es' : 'en'}
+    locale={pageLocale === 'es' ? 'es' : 'en'}
     panelId="finance-expected-expenses-columns"
     onColumnsChange={setColumns}
    />

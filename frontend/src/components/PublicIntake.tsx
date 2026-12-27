@@ -99,11 +99,11 @@ export function PublicIntake({
         <p>Select an offering to ask about. Your request is not a purchase.</p>
         <ul>
           {offerings.map((item) => (
-            <li key={`${item.entryId}-${item.priceId}`} className="mt-6">
-              <h2 className="font-semibold">{item.name}</h2>
-              <p>{item.variant}: {intakeOfferingPrice(item.mode, item.amount, item.currency)}</p>
+            <li key={`${item.entryId}-${item.priceId}`} className="border-b border-border p-3 odd:bg-muted">
+              <h2 className="wrap-anywhere font-semibold">{item.name}</h2>
+              <p className="tabular-nums">{item.variant}: {intakeOfferingPrice(item.mode, item.amount, item.currency)}</p>
               {item.eligibility ? <p>{item.eligibility}</p> : null}
-              <a className="underline" href={intakeOfferingHref(mode, token, String(item.entryId), String(item.priceId))}>
+              <a className="inline-flex min-h-11 items-center underline" href={intakeOfferingHref(mode, token, String(item.entryId), String(item.priceId))}>
                 Ask about this
               </a>
             </li>
@@ -221,7 +221,7 @@ function IntakeForm({
   if (submitted) {
     return (
       <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
-        <section aria-labelledby="intake-heading" className="rounded-2xl bg-background shadow-card">
+        <section aria-labelledby="intake-heading" className="border-t border-border bg-background">
           <div className="flex flex-col gap-2 p-6 sm:p-8">
             <div ref={thanksRef} tabIndex={-1} className="outline-none">
               <h1 id="intake-heading" className={headingPageClass}>

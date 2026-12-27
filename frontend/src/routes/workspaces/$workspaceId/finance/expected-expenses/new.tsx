@@ -1,3 +1,5 @@
+import { ReviewActions, ReviewDetails } from '../../../../../components/TaskReview'
+import { useLocale } from '../../../../../lib/locale'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, defer, useNavigate } from '@tanstack/react-router'
 import { submitExpectedExpense, loadExpectedExpenses, type ExpectedExpenseReview } from '../../../../../server/finance-expected-expenses'
@@ -37,8 +39,9 @@ export const Route = createFileRoute('/workspaces/$workspaceId/finance/expected-
  component: Page,
 })
 function Page() {
+ const pageLocale = useLocale()
  const result = Route.useLoaderData(); const { workspaceId } = Route.useParams(); const navigate = useNavigate(); const back = `/workspaces/${encodeURIComponent(workspaceId)}/finance/expected-expenses`
- const es = result.status === 'ok' && result.data.locale === 'es'
+ const es = result.status === 'ok' && pageLocale === 'es'
  const t = (en: string, spanish: string) => es ? spanish : en
  const [values, setValues] = useState<Record<string, string>>({ supplierId: '', concept: '', amount: '', currency: '', dueOn: '' })
  const [phase, setPhase] = useState<'form' | 'review'>('form')
@@ -77,15 +80,15 @@ function Page() {
  }
  const setValue = (key: string, value: string) => setValues(previous => ({ ...previous, [key]: value }))
  if (unknown) return <div className="max-w-xl space-y-6"><Link href={back}>{t('Back to expected expenses', 'Volver a gastos previstos')}</Link><h1>{t('Result unknown', 'Resultado desconocido')}</h1>
-  <div ref={alertRef} tabIndex={-1} role="alert" className="rounded-md border border-destructive bg-destructive/10 px-4 py-3 outline-none">{unknown.message}</div>
+  <div ref={alertRef} tabIndex={-1} role="alert" className="rounded-md border border-destructive bg-destructive/10 px-4 py-3 outline-none">{t('Verify the forecast before continuing. Nothing will be resubmitted.', 'Verifica la previsión antes de continuar. No se reenviará la operación.')}</div>
   {unknown.details.length > 0 && <dl className="grid gap-3 break-words">{unknown.details.map(row => <div key={row.label}><dt className="font-medium">{row.label}</dt><dd>{row.value}</dd></div>)}</dl>}
-  <div className="flex flex-wrap gap-3"><Button className="min-h-11" type="button" disabled={busy} onClick={() => { void submit('confirm') }}>{t('Retry the same request', 'Reintentar la misma solicitud')}</Button><Link className="min-h-11 py-2 underline underline-offset-4" href={back}>{t('Return', 'Volver')}</Link></div>
+  <Button type="button" onClick={() => window.location.assign(back)}>{t('Check forecast','Verificar previsión')}</Button>
  </div>
  if (phase === 'review' && review) return <div className="max-w-xl space-y-6"><Link href={back}>{t('Back to expected expenses', 'Volver a gastos previstos')}</Link><h1>{t('Review before confirming', 'Revisa antes de confirmar')}</h1>
   <p>{review.explanation}</p>
   {error && <div ref={alertRef} tabIndex={-1} role="alert" className="rounded-md border border-destructive bg-destructive/10 px-4 py-3 outline-none">{error.message}</div>}
-  <dl className="grid gap-3 break-words">{review.details.map(row => <div key={row.label}><dt className="font-medium">{row.label}</dt><dd>{row.value}</dd></div>)}</dl>
-  <div className="flex flex-wrap gap-3"><Button className="min-h-11" type="button" disabled={busy} onClick={() => { void submit('confirm') }}>{t('Confirm', 'Confirmar')}</Button><Button className="min-h-11" type="button" variant="outline" disabled={busy} onClick={() => { setReview(null); setPhase('form'); setError(null) }}>{t('Edit draft', 'Editar borrador')}</Button></div>
+  <ReviewDetails rows={review.details} />
+  <ReviewActions busy={busy} confirmLabel={t('Confirm', 'Confirmar')} editLabel={t('Edit draft', 'Editar borrador')} onConfirm={() => void submit('confirm')} onEdit={() => { setReview(null); setPhase('form'); setError(null) }} />
  </div>
  return <div className="max-w-xl space-y-6"><Link href={back}>{t('Back to expected expenses', 'Volver a gastos previstos')}</Link><h1>{t('Plan an expense', 'Prever un gasto')}</h1><p>{t('Planning does not recognize an expense or create a payable.', 'La previsión no reconoce un gasto ni crea una cuenta por pagar.')}</p>
   {error && <h2 className="text-lg font-semibold">{t('Review your draft', 'Revisa el borrador')}</h2>}

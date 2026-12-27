@@ -34,8 +34,7 @@ import {
 import {headingSectionClass, MUTED_TEXT, formHintClass, formLabelClass, pageStackClass, stickyTableHeadClass, tableDensityCellsClass, tableDensityClass, tableRowCellLinkClass, tableRowLinkClass, tableSelectionActionsClass, toolbarRowClass, useTableDensity} from '../../../lib/table-classes'
 import { PageHeader } from '../../../components/PageHeader'
 import { FinanceReportReturn } from '../../../components/finance-report-return'
-import { StatCard } from '../../../components/charts'
-import { Coins, Plus, Tag } from 'lucide-react'
+import { Plus } from 'lucide-react'
 import { EmptyState } from '../../../lib/empty-state'
 import {
   columnFilteringFeature,
@@ -100,6 +99,7 @@ const catalogTextParam = z
 
 const catalogSearchSchema = z.object({
   ...comparisonSearch,
+  q: catalogTextParam,
   includeArchived: catalogTextParam,
   entry: catalogTextParam,
   create: catalogTextParam,
@@ -706,11 +706,18 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
   const archiveStatus = includeArchived ? 'true' : search.includeArchived === 'all' ? 'all' : 'false'
   const allEntries = context?.entries ?? []
 
+  const [term, setTerm] = useState(search.q ?? '')
+  const normalize = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim()
+  const needle = normalize(term)
+  const searchLabel = locale === 'es' ? 'Buscar por nombre, variante o moneda' : 'Search by name, variant or currency'
+  const listQuery = new URLSearchParams()
+  if (term) listQuery.set('q', term)
+  if (archiveStatus !== 'false') listQuery.set('includeArchived', archiveStatus)
+  if (search.sort) listQuery.set('sort', search.sort)
+  if (search.direction) listQuery.set('direction', search.direction)
   const detailHref = (entry: CatalogEntry) => {
-    const query = new URLSearchParams()
+    const query = new URLSearchParams(listQuery)
     query.set('entry', entry.id)
-    if (search.sort) query.set('sort', search.sort)
-    if (search.direction) query.set('direction', search.direction)
     return `${basePath}?${query.toString()}`
   }
 
@@ -787,7 +794,8 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
   const table = useTable({
     features: catalogTableFeatures,
     columns: catalogColumns,
-    data: allEntries,
+    data: needle ? allEntries.filter(entry => normalize(entry.name).includes(needle) ||
+      entry.prices.some(price => normalize(price.variant + ' ' + price.currency).includes(needle))) : allEntries,
     getRowId: (entry) => entry.id,
     state: { sorting: seededSorting, columnFilters: seededColumnFilters },
     onSortingChange: (updater) => {
@@ -947,6 +955,7 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
       search,
       { sort: key, direction: active && search.direction !== 'desc' ? 'desc' : 'asc' },
       (merged, params) => {
+        if (term) params.set('q', term)
         if (archiveStatus !== 'false') params.set('includeArchived', archiveStatus)
         if (merged.sort) params.set('sort', merged.sort)
         if (merged.direction) params.set('direction', merged.direction)
@@ -1099,32 +1108,18 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
   return (
     <div className={`catalog-page ${pageStackClass}`}>
       {search.entry ? (
-        <p><a href={basePath} className="text-primary underline underline-offset-4 hover:text-primary/80">{labels.back}</a></p>
+        <p><a href={listQuery.size ? basePath + "?" + listQuery : basePath} className="text-primary underline underline-offset-4 hover:text-primary/80">{labels.back}</a></p>
       ) : null}
       <ComparisonReturn workspaceId={params.workspaceId} search={search} locale={locale} />
 
       <PageHeader
-        title={search.entry && detailEntry ? detailEntry.name : labels.title}
-        description={labels.description}
-        stats={context?.canRead && !search.entry && allEntries.length > 0 ? (
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <StatCard
-              className="min-w-0"
-              label={labels.summaryEntries}
-              value={aggregates.totalEntries}
-              detail={<>{labels.active} {aggregates.activeEntries} · {labels.archived} {aggregates.archivedEntries}</>}
-              icon={Tag}
-            />
-            <StatCard
-              className="min-w-0"
-              label={labels.summaryPrices}
-              value={aggregates.totalPrices}
-              detail={<>{labels.summaryFixed} {aggregates.fixedPrices} · {labels.summaryManual} {aggregates.manualPrices}</>}
-              icon={Coins}
-              tone="success"
-            />
-          </div>
+        actions={canCreate && !search.entry ? (
+          <button type="button" className={buttonVariants({ className: "min-h-11 w-fit" })} onClick={() => { setError(null); setCreateOpen(true) }}>
+            <Plus size={16} aria-hidden /> {labels.create}
+          </button>
         ) : undefined}
+        title={search.entry && detailEntry ? detailEntry.name : labels.title}
+
       />
 
       {context && !context.catalogEnabled ? (
@@ -1134,9 +1129,13 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
       ) : null}
 
       {context?.canRead && !search.entry && allEntries.length > 0 ? (
-        <section aria-labelledby="catalog-summary-title" className="rounded-lg border bg-card text-card-foreground shadow-card">
-          <div className="p-6 sm:p-8">
-            <h2 id="catalog-summary-title" className={headingSectionClass}>{labels.summary}</h2>
+        <details className="text-sm">
+          <summary className="min-h-11 cursor-pointer py-3 font-medium">
+            {labels.summary} · {aggregates.totalEntries} {labels.summaryEntries.toLowerCase()} · {aggregates.totalPrices} {labels.summaryPrices.toLowerCase()}
+          </summary>
+          <div className="border-l-2 border-border pl-4">
+            <p>{labels.active} {aggregates.activeEntries} · {labels.archived} {aggregates.archivedEntries}</p>
+            <p>{labels.summaryFixed} {aggregates.fixedPrices} · {labels.summaryManual} {aggregates.manualPrices}</p>
             {aggregates.byCurrency.length > 0 ? (
               <>
                 <h3 className="mt-6 font-semibold">{labels.priceStats}</h3>
@@ -1153,7 +1152,7 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
             )}
             <p className="mt-4 text-sm text-muted-foreground">{labels.summaryNote}</p>
           </div>
-        </section>
+        </details>
       ) : null}
 
       {notice ? (
@@ -1168,10 +1167,7 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
 
       {canCreate && !search.entry ? (
         <>
-          <button type="button" className={buttonVariants({ className: "min-h-11 w-fit" })} onClick={() => { setError(null); setCreateOpen(true) }}>
-            <Plus size={16} aria-hidden /> {labels.create}
-          </button>
-          <Dialog open={hydrated && createOpen} onClose={() => { setError(null); setCreateOpen(false) }} title={labels.newItem} closeLabel={labels.close} size="sm" preventClose={busy !== null}>
+          <Dialog surface="panel" open={hydrated && createOpen} onClose={() => { setError(null); setCreateOpen(false) }} title={labels.newItem} closeLabel={labels.close} size="sm" preventClose={busy !== null}>
             {error ? (
               <div ref={errorRef} tabIndex={-1} role="alert" className={alertVariants({ variant: 'destructive', className: 'outline-none' })}>
                 <span>{error}</span>
@@ -1199,11 +1195,17 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
             onColumnsChange={setColumns}
           />
           {hydrated ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <input type="search" aria-label={searchLabel} placeholder={locale === 'es' ? 'Buscar en catálogo' : 'Search catalog'} value={term}
+              className="min-h-11 min-w-0 flex-1 rounded-md border border-input bg-background px-3"
+              onChange={event => { setTerm(event.target.value); setSelectedIds({}) }} />
+            {needle && <span role="status" className="text-sm tabular-nums">{visible.length} / {allEntries.length}</span>}
           <FilterPanel count={archiveStatus !== 'false' ? 1 : 0} labels={{ filters: labels.filters }} open={filterOpen} onOpenChange={setFilterOpen}>
             {filterOpen ? (
               <form action={`${basePath}#catalog-status`} className="flex flex-col gap-4 p-4" onSubmit={(event) => {
                 event.preventDefault()
                 const query = new URLSearchParams()
+                if (term) query.set('q', term)
                 const status = new FormData(event.currentTarget).get('includeArchived')
                 if (status === 'true' || status === 'all') query.set('includeArchived', status)
                 if (search.sort) query.set('sort', search.sort)
@@ -1221,6 +1223,7 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
               </form>
             ) : null}
           </FilterPanel>
+          </div>
         ) : (
           <form action={`${basePath}#catalog-status`} className="flex flex-wrap items-end gap-2">
             {search.sort ? <input type="hidden" name="sort" value={search.sort} /> : null}
@@ -1238,6 +1241,7 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
       {context?.canRead && archiveStatus !== 'false' && !search.entry ? (
         <p className="flex flex-wrap gap-2">
           <a className={badgeVariants({ className: 'gap-1 py-1 pl-3' })} aria-label={labels.removeArchiveFilter} href={buildHref(basePath, search, { includeArchived: undefined }, (merged, query) => {
+            if (term) query.set('q', term)
             if (merged.sort) query.set('sort', merged.sort)
             if (merged.direction) query.set('direction', merged.direction)
           })}>{labels.archiveStatus}: {includeArchived ? labels.archived : labels.allRecords} ×</a>
@@ -1247,13 +1251,14 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
       {context?.canRead && !search.entry && allEntries.length === 0 && !includeArchived ? (
         <EmptyState as="section" role="status" className="flex min-h-64 flex-col items-center justify-center gap-4 px-4 text-center" title={labels.emptyTitle} description={labels.emptyDescription} />
       ) : context?.canRead && !search.entry && visible.length === 0 ? (
-        <EmptyState as="p" role="status" className={MUTED_TEXT} description={includeArchived ? labels.emptyArchived : labels.empty} />
+        <EmptyState as="p" role="status" className={MUTED_TEXT} description={needle ? (locale === "es" ? "Sin coincidencias. Prueba otro nombre o cambia el filtro." : "No matches. Try another name or filter.") : includeArchived ? labels.emptyArchived : labels.empty} />
       ) : null}
 
       {context?.canRead && !search.entry && visible.length > 0 ? (
         <>
           <RecordSelectionBar count={selectedEntries.length} onClear={() => setSelectedIds({})} />
-          <div id="catalog-table" className="hidden max-w-full overflow-x-auto rounded-lg border border-border bg-surface shadow-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring md:block" role="region" aria-label={labels.title} tabIndex={0}>
+          <p id="catalog-table-scroll" className="sr-only">{labels.tableScroll}</p>
+          <div id="catalog-table" className="hidden max-w-full overflow-x-auto border-y border-border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring md:block" role="region" aria-label={labels.title} aria-describedby="catalog-table-scroll" tabIndex={0}>
               <table className={`w-full text-left text-sm [&_tr:not(:last-child)]:border-b [&_tr]:border-border ${tableDensityCellsClass} ${tableDensityClass(density)} ${stickyTableHeadClass} ${tableSelectionActionsClass}`} aria-label={labels.title}>
                <thead>
                  <tr>
@@ -1298,9 +1303,9 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
               </tbody>
             </table>
           </div>
-          <ul className="flex flex-col gap-4 md:hidden">
+          <ul className="divide-y divide-border md:hidden">
             {visible.map((entry) => (
-              <li key={entry.id} className="rounded-lg border bg-card text-card-foreground p-4 shadow-card [overflow-wrap:anywhere]">
+              <li key={entry.id} className="p-3 odd:bg-muted wrap-anywhere">
                 <div className="mb-3 flex items-start gap-2">
                   <Checkbox
                     aria-label={labels.selectRow.replace('{name}', entry.name)}
@@ -1356,7 +1361,7 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
       ) : null}
 
       {detailEntry ? (
-        <article className="rounded-lg border bg-card text-card-foreground p-4 shadow-card sm:p-6">
+        <article className="border-y border-border py-4">
           <FinanceReportReturn workspaceId={params.workspaceId} reportReturn={search.reportReturn} locale={locale} />
           <h2 className={headingSectionClass}>{labels.entryDetails}</h2>
           <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -1406,7 +1411,7 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
             {detailEntry.prices.map((price) => {
               const editingPrice = Boolean(editingPrices[price.id])
               return (
-                <li key={price.id} className="rounded-lg border border-border p-3">
+                <li key={price.id} className="border-b border-border p-3 odd:bg-muted">
                   {!editingPrice ? <p>{priceSummary(price)}</p> : null}
                   {!editingPrice && canPriceUpdate ? (
                     <Button

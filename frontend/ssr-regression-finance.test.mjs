@@ -375,6 +375,7 @@ for (const app of ['root', 'generated-finance']) {
           fixture.prepare(`INSERT INTO finance_stripe_events(workspace_id,stripe_account_id,environment,event_id,event_type,object_type,object_id,event_created,received_at,received_amount_minor,received_currency,received_status) VALUES(?, 'acct_synthetic', 'test', 'evt_unmatched', 'payment_intent.succeeded', 'payment_intent', 'pi_unmatched', '2021', '2021', 1, 'usd', 'succeeded')`).run(workspace)
           fixture.prepare(`INSERT INTO finance_stripe_object_reviews(workspace_id,stripe_account_id,environment,object_type,object_id,amount_minor,currency,provider_status,reconciliation_status,original_event_id,latest_event_id,created_at,updated_at) VALUES(?, 'acct_synthetic', 'test', 'payment_intent', 'pi_matched', 1, 'usd', 'succeeded', 'reviewed', 'evt_synthetic', 'evt_synthetic', '2021', '2021')`).run(workspace)
           const insert = fixture.prepare(`INSERT INTO finance_provider_collections(id,workspace_id,receivable_id,amount_minor,currency,collected_on,provider,provider_account,provider_environment,provider_object_type,provider_reference,reason,operation_key,request_hash,created_by,created_at,stripe_evidence_event_id) VALUES(?,?,?,1,'USD','2021-01-01',?,?,?,?,?,'Historical',?,'synthetic',?,'2021',?)`)
+          insert.setReadBigInts(true)
           for (let i = 1; i <= 101; i++) {
             const stripe = i === 1 || i === 101
             insert.run(9007199254740992n + BigInt(i), workspace, receivable, stripe ? 'stripe' : 'manual', stripe ? 'acct_synthetic' : '', stripe ? 'test' : '', stripe ? 'payment_intent' : '', i === 1 ? 'pi_matched' : i === 101 ? 'pi_unmatched' : `history-${i}`, `history-${i}`, user, stripe ? (i === 1 ? 'evt_synthetic' : 'evt_unmatched') : null)
@@ -415,6 +416,7 @@ for (const app of ['root', 'generated-finance']) {
         await page.getByRole('button', { name: 'Save expected date' }).click()
         await wait(page, `document.body.textContent.includes('Expected collection date saved.') && document.body.textContent.includes('pi_unmatched')`, 'collection history page lost after schedule update')
         assert.match(await page.locator('section:has(h2:text("Expected collection"))').innerText(), /2027-01-01/)
+        if (app === 'root') await page.getByText('Receivable options', { exact: true }).click()
         await page.locator('#amount').fill('1000.00')
         await page.locator('#currency').fill('USD')
         await page.locator('#correctionOn').fill('2021-02-01')
@@ -483,7 +485,8 @@ for (const app of ['root', 'generated-finance']) {
         await page.getByRole('link', { name: 'Create card', exact: true }).click()
         await hydrated(page, '#card-name')
         await page.locator('#card-name').fill('Travel card')
-        await page.locator('#card-currency').fill('USD')
+        if (app === 'root') await page.locator('#card-currency').selectOption('USD')
+        else await page.locator('#card-currency').fill('USD')
         await page.locator('#card-amount').fill('25.00')
         await page.locator('#card-date').fill('2024-01-01')
         await page.locator('#card-reference').fill('Opening record')
@@ -498,6 +501,11 @@ for (const app of ['root', 'generated-finance']) {
         await page.locator('button[name="cardAction"][value="confirm"]').click()
         await wait(page, `document.body.textContent.includes('Card saved.') && document.body.textContent.includes('Travel card')`, 'card was not created')
         const detail = page.url()
+        async function openCorrection(target) {
+          await target.getByText('Opening and options', { exact: true }).click()
+          await target.getByRole('button', { name: 'Correct opening liability' }).click()
+        }
+        if (app === 'root') await openCorrection(page)
         await page.locator('#correction-amount').fill('30.00')
         await page.locator('#correction-date').fill('2024-01-02')
         await page.locator('#correction-reason').fill('Correct opening record')
@@ -531,6 +539,7 @@ for (const app of ['root', 'generated-finance']) {
         await page.keyboard.press('Enter')
         await wait(page, `document.body.textContent.includes('Correct opening record') && document.body.textContent.includes('Adjustment')`, 'correction was not recorded')
         await page.setViewportSize({ width: 320, height: 800 })
+        if (app === 'root') await openCorrection(page)
         await page.locator('#correction-amount').fill('27.00')
         await page.locator('#correction-date').fill('2024-01-01')
         await page.locator('#correction-reason').fill('Earlier draft')
@@ -546,6 +555,7 @@ for (const app of ['root', 'generated-finance']) {
         assert.equal(await page.locator('#correction-amount').inputValue(), '1.234')
         assert.equal(await page.locator('button[name="cardAction"][value="confirm"]').count(), 0, 'invalid preview allowed confirmation')
         await go(page, detail)
+        if (app === 'root') await openCorrection(page)
         await page.locator('#correction-amount').fill('35.00')
         await page.locator('#correction-date').fill('2024-01-05')
         await page.locator('#correction-reason').fill('Retained draft')
@@ -553,6 +563,7 @@ for (const app of ['root', 'generated-finance']) {
         const other = await context.newPage()
         try {
           await go(other, detail)
+          if (app === 'root') await openCorrection(other)
           await other.locator('#correction-amount').fill('40.00')
           await other.locator('#correction-date').fill('2024-01-04')
           await other.locator('#correction-reason').fill('Concurrent correction')
@@ -639,6 +650,7 @@ for (const app of ['root', 'generated-finance']) {
         const payablePath = new URL(page.url()).pathname
 
         await go(page, `${base}/debts/new`)
+        if (app === 'root') await page.getByRole('combobox', { name: 'Counterparty' }).selectOption('supplierId')
         await page.locator('#supplierId').fill(supplierID)
         await page.locator('#principal').fill('34.56')
         await page.locator('#currency').fill('USD')
@@ -650,7 +662,8 @@ for (const app of ['root', 'generated-finance']) {
 
         await go(page, `${base}/cards/new`)
         await page.locator('#card-name').fill('Position card')
-        await page.locator('#card-currency').fill('USD')
+        if (app === 'root') await page.locator('#card-currency').selectOption('USD')
+        else await page.locator('#card-currency').fill('USD')
         await page.locator('#card-amount').fill('5.00')
         await page.locator('#card-date').fill('2024-01-05')
         await page.locator('#card-reference').fill('Position card reference')
@@ -682,6 +695,7 @@ for (const app of ['root', 'generated-finance']) {
           await link.click()
           await wait(page, `location.pathname === ${JSON.stringify(source.path)}`, `${source.heading} detail did not open`)
           if (source.heading === 'Card liabilities') {
+            if (app === 'root') await page.getByText('Opening and options', { exact: true }).click()
             await wait(page, `document.body.innerText.includes('No supporting document is linked.')`, `${source.heading} evidence state missing`)
             const cardText = await page.locator('body').innerText()
             assert.match(cardText, /No supporting document is linked\./)
@@ -699,6 +713,7 @@ for (const app of ['root', 'generated-finance']) {
         run(db, `UPDATE finance_cards SET evidence_file_id = ? WHERE id = ?`, liveFile.id, cardID)
         const cardURL = `${origin}${cardPath}?positionAsOf=${asOf}`
         await go(page, cardURL)
+        if (app === 'root') await page.getByText('Opening and options', { exact: true }).click()
         const liveFileLink = page.getByRole('link', { name: 'View supporting document', exact: true })
         await liveFileLink.waitFor({ state: 'visible', timeout: 15000 })
         const liveFileShortID = encodeKey('file', liveFile.id)
@@ -725,6 +740,7 @@ for (const app of ['root', 'generated-finance']) {
         const foreignFile = get(db, `INSERT INTO files (workspace_id, owner_user_id, object_key, original_name, detected_mime, size, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 'ready', ?, ?) RETURNING id`, foreignWorkspace, ownerUserID, 'synthetic-evidence/foreign-secret.txt', 'foreign-secret.txt', 'application/octet-stream', 17, now, now)
         run(db, `UPDATE finance_cards SET evidence_file_id = ? WHERE id = ?`, foreignFile.id, cardID)
         await go(page, cardURL)
+        if (app === 'root') await page.getByText('Opening and options', { exact: true }).click()
         await wait(page, `document.body.textContent.includes('The linked evidence file is no longer available.')`, 'foreign evidence safe state missing')
         const foreignText = await page.locator('body').innerText()
         assert.ok(!foreignText.includes('foreign-secret.txt'), 'foreign evidence metadata leaked')
@@ -736,6 +752,7 @@ for (const app of ['root', 'generated-finance']) {
 
         run(db, `UPDATE finance_cards SET evidence_file_id = 99999999 WHERE id = ?`, cardID)
         await go(page, cardURL)
+        if (app === 'root') await page.getByText('Opening and options', { exact: true }).click()
         await wait(page, `document.body.textContent.includes('The linked evidence file is no longer available.')`, 'unavailable evidence state missing')
         assert.match(await page.locator('body').innerText(), /A text reference does not verify the original document\./)
         const missingBack = new URL(await page.getByRole('link', { name: 'Back to financial position', exact: true }).getAttribute('href'), origin)
@@ -745,6 +762,7 @@ for (const app of ['root', 'generated-finance']) {
         run(db, `UPDATE finance_cards SET evidence_file_id = ? WHERE id = ?`, liveFile.id, cardID)
         await signIn(reader, origin, member)
         await go(reader, cardURL)
+        if (app === 'root') await reader.getByText('Opening and options', { exact: true }).click()
         await wait(reader, `document.body.textContent.includes('The linked evidence file is no longer available.')`, 'revoked evidence safe state missing')
         const revokedText = await reader.locator('body').innerText()
         assert.ok(!revokedText.includes('synthetic-card-statement.txt'), 'revoked evidence metadata leaked')
@@ -933,9 +951,14 @@ for (const app of ['root', 'generated-finance']) {
         await createAccount(page, origin, workspace, { name: 'Debt cash', amount: '100.00', date: '2024-01-01' })
 
         await go(page, `${base}/debts/new`)
-        await page.locator('#counterparty').focus()
+        const party = page.getByRole('combobox', { name: 'Counterparty' })
+        if (app === 'root') {
+          await party.selectOption('clientId')
+          await party.focus()
+        } else await page.locator('#counterparty').focus()
         await page.keyboard.press('Tab')
         assert.equal(await page.evaluate(() => document.activeElement?.id === 'clientId'), true, 'keyboard did not reach client field')
+        if (app === 'root') await party.selectOption('supplierId')
         await page.locator('#supplierId').fill(supplierID)
         await page.locator('#principal').fill('0')
         await page.locator('#currency').fill('USD')
@@ -1060,6 +1083,7 @@ for (const app of ['root', 'generated-finance']) {
         await createAccount(page, origin, workspace, { name: 'Installment cash', amount: '100.00', date: '2024-01-01' })
 
         await go(page, `${base}/debts/new`)
+        if (app === 'root') await page.getByRole('combobox', { name: 'Counterparty' }).selectOption('supplierId')
         await page.locator('#supplierId').fill(supplierID)
         await page.locator('#principal').fill('100.00')
         await page.locator('#currency').fill('USD')
@@ -1381,8 +1405,10 @@ for (const app of ['root', 'generated-finance']) {
         for (const theme of ['dark', 'light']) {
           run(db, `UPDATE users SET theme = ? WHERE email = ?`, theme, owner)
           await go(page, forecastURL)
+          assert.equal(await conversion.count(), 0, 'conversion opened before choosing it')
+          await page.getByRole('button', { name: 'Convert to bill' }).click()
           assert.equal(await page.locator('html').getAttribute('data-theme'), `brand-${theme}`)
-          const appearance = await conversion.locator('button').evaluate(button => {
+          const appearance = await conversion.locator('button[type="submit"]').evaluate(button => {
             const styles = getComputedStyle(button)
             return { primary: getComputedStyle(document.documentElement).getPropertyValue('--shadcn-primary').trim(), background: styles.backgroundColor }
           })
@@ -1441,6 +1467,7 @@ for (const app of ['root', 'generated-finance']) {
         if (process.env.DCS457_UX_EVIDENCE) await page.screenshot({ path: `${process.env.DCS457_UX_EVIDENCE}/dcs457-${app}-invalid-light.png`, fullPage: true })
         run(db, `UPDATE users SET theme = ? WHERE email = ?`, 'dark', owner)
         await go(page, forecastURL)
+        await page.getByRole('button', { name: 'Convert to bill' }).click()
         await page.locator('input[name="amount"]').fill('55.00')
         await page.locator('input[name="effectiveOn"]').fill('2020-01-01')
         await page.locator('input[name="documentNumber"]').fill('INV-1')
@@ -1507,7 +1534,8 @@ for (const app of ['root', 'generated-finance']) {
         const base = `${origin}/workspaces/${workspace}/finance`
         await go(page, `${base}/cards/new`)
         await page.locator('#card-name').fill('Statement card')
-        await page.locator('#card-currency').fill('USD')
+        if (app === 'root') await page.locator('#card-currency').selectOption('USD')
+        else await page.locator('#card-currency').fill('USD')
         await page.locator('#card-amount').fill('40.00')
         await page.locator('#card-date').fill('2020-01-01')
         await page.locator('#card-reference').fill('Opening evidence')
@@ -1564,6 +1592,7 @@ for (const app of ['root', 'generated-finance']) {
         await page.keyboard.press('Enter')
         await wait(page, `document.body.textContent.includes('Payment recorded.') && document.body.textContent.includes('payment-460')`, 'payment status missing')
         assert.match(await page.locator('main').innerText(), /payment-460/)
+        if (app === 'root') await page.getByRole('button', { name: 'Compare statement', exact: true }).click()
         await page.locator('#statement-date').fill('2020-01-03')
         await page.locator('#statement-balance').fill('29.00')
         await page.locator('#statement-credit').fill('invalid')
@@ -1581,17 +1610,18 @@ for (const app of ['root', 'generated-finance']) {
         const statementCancel = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Compare statement' }) }).getByRole('link', { name: 'Cancel and return to card' })
         await tabTo(statementCancel, 'Shift+Tab')
         await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.keyboard.press('Enter')])
-        await hydrated(page, '#statement-date')
+        await hydrated(page, app === 'root' ? '#record-card-payment' : '#statement-date')
         assert.equal(page.url(), cardURL)
         assert.match(await page.locator('main').innerText(), /payment-460/)
         assert.doesNotMatch(await page.locator('main').innerText(), /statement-cancel/)
+        if (app === 'root') await page.getByRole('button', { name: 'Compare statement', exact: true }).click()
         await page.locator('#statement-date').fill('2020-01-03')
         await page.locator('#statement-balance').fill('34.00')
         await page.locator('#statement-credit').fill('100.00')
         await page.locator('#statement-reference').fill('statement-460')
         await tabTo(page.getByRole('button', { name: 'Review comparison' }))
         await page.keyboard.press('Enter')
-        await wait(page, `document.body.textContent.includes('The balances differ.')`, 'mismatch was not explained')
+        await wait(page, `document.body.textContent.includes('Explain the difference before confirming.')`, 'mismatch was not explained')
         assert.match(await page.locator('main').innerText(), /5[.,]00/)
         assert.equal(await page.getByRole('button', { name: 'Confirm', exact: true }).count(), 0)
         await tabTo(page.getByRole('button', { name: 'Edit draft' }))
@@ -1599,6 +1629,10 @@ for (const app of ['root', 'generated-finance']) {
         await wait(page, `document.querySelector('input[name="issuerBalance"]')?.value === '34.00' && document.querySelector('input[name="reference"]')?.value === 'statement-460'`, 'statement draft was not retained')
         assert.equal(await page.locator('input[name="issuerBalance"]').inputValue(), '34.00')
         assert.equal(await page.locator('input[name="reference"]').inputValue(), 'statement-460')
+        if (app === 'root') {
+          await page.getByRole('button', { name: 'Review comparison' }).click()
+          await page.getByRole('button', { name: 'Explain difference' }).click()
+        }
         await page.getByLabel('Adjustment type, if needed').selectOption('fee')
         await page.getByLabel('Expense category').selectOption({ label: 'Card fees' })
         await page.getByLabel('Expense classification').selectOption('variable')
@@ -1667,7 +1701,8 @@ for (const app of ['root', 'generated-finance']) {
           await wait(page, `document.body.textContent.includes('Supplier saved.')`, 'supplier creation failed')
           await go(page, `${base}/cards/new`)
           await page.locator('#card-name').fill('Purchase card')
-          await page.locator('#card-currency').fill('USD')
+        if (app === 'root') await page.locator('#card-currency').selectOption('USD')
+        else await page.locator('#card-currency').fill('USD')
           await page.locator('#card-amount').fill('10.00')
           await page.locator('#card-date').fill('2020-01-01')
           await page.locator('#card-reference').fill('Opening evidence')
@@ -1856,13 +1891,13 @@ for (const app of ['root', 'generated-finance']) {
           await wait(page, `document.body.textContent.includes('Review before confirming') && document.body.textContent.includes('CN-card-retry')`, 'retry card credit review missing')
           dropCardCredit.value = true
           await page.locator('button[value="confirm"]').click()
-          await wait(page, `document.body.textContent.includes('Result unknown') && document.body.textContent.includes('Retry the same request')`, 'unknown card credit result did not show retry state')
+          await wait(page, `document.body.textContent.includes('Result unknown') && document.body.textContent.includes('Check bill history')`, 'unknown card credit result did not offer verification')
           assert.equal(await page.locator(`#purchase-${purchase2ID} input[name="reference"]:not([type="hidden"])`).count(), 0, 'unknown card credit result offered an editable draft')
           assert.equal(await page.locator(`#purchase-${purchase2ID} input[name="reference"]`).inputValue(), 'CN-card-retry', 'unknown card credit result lost reference')
           assert.equal(get(db, `SELECT COUNT(*) AS count FROM finance_card_payable_credits WHERE workspace_id=? AND reference=?`, workspace, 'CN-card-retry').count, 1, 'unknown card credit result did not reach backend')
-          await page.locator(`#purchase-${purchase2ID} button[name="step"][value="confirm"]`).focus()
+          await page.getByRole('button', { name: 'Check bill history' }).focus()
           await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.keyboard.press('Enter')])
-          await wait(page, `document.body.textContent.includes('Supplier credit recorded against the card purchase') && document.body.textContent.includes('CN-card-retry') && document.body.textContent.includes('3.00 USD')`, 'unknown card credit retry did not finish')
+          await wait(page, `document.body.textContent.includes('CN-card-retry') && document.body.textContent.includes('3.00 USD')`, 'unknown card credit retry did not finish')
           assert.equal(get(db, `SELECT COUNT(*) AS count FROM finance_card_payable_credits WHERE workspace_id=? AND purchase_id=?`, workspace, purchase2ID).count, 3, 'unknown card credit retry duplicated or dropped a credit')
           assert.equal(get(db, `SELECT COUNT(*) AS count FROM finance_account_movements WHERE workspace_id=?`, workspace).count, 0, 'card credit recovery moved a bank account')
 
@@ -2024,16 +2059,16 @@ for (const app of ['root', 'generated-finance']) {
           await page.locator(`${form} input[name="reason"]`).fill(reason)
           await page.locator(`${form} button[type="submit"]`).focus()
           await page.keyboard.press('Enter')
-          await wait(page, `document.body.textContent.includes('Review before confirming')`, 'payment review missing')
+          if (amount !== '40.00') await wait(page, `document.body.textContent.includes('Review before confirming')`, 'payment review missing')
         })
 
         await pay('20.00', '2020-01-03', 'Historical partial payment')
+        assert.match(await page.locator('main').innerText(), /Due after payment\s+30\.00 USD/)
         await wait(page, `document.body.textContent.includes('Payable till')`, 'payment review did not identify account')
         await page.locator('button[name="step"][value="confirm"]').click()
         await wait(page, `document.body.textContent.includes('Saved.') && document.body.textContent.includes('30.00 USD') && document.body.textContent.includes('20.00 USD')`, 'partial payment balance or history missing')
 
         await pay('40.00', '2020-01-04', 'Historical overpayment')
-        await page.locator('button[name="step"][value="confirm"]').click()
         await wait(page, `document.body.textContent.includes('Review your draft') && document.querySelector('input[name="amount"]')?.value === '40.00'`, 'overpayment error did not preserve draft')
 
         await go(page, billURL)
@@ -2151,8 +2186,9 @@ for (const app of ['root', 'generated-finance']) {
           assert.equal(await unknownRoot.locator('input').count(), 0, 'unknown result offered an editable draft')
           assert.match(await unknownRoot.innerText(), /CR-retry/, 'unknown result lost reference')
           assert.equal(countCredits(retryBill), 1, 'unknown result did not reach the backend')
-          await unknownRoot.locator('button[name="step"][value="confirm"]').click()
-          await wait(page, `document.body.textContent.includes('Saved.') && document.body.textContent.includes('25.00 USD') && document.body.textContent.includes('CR-retry')`, 'unknown result retry did not finish')
+          assert.equal(await unknownRoot.locator('button[value="confirm"]').count(), 0, 'verification must not submit again')
+          await unknownRoot.getByRole('button', { name: 'Check bill history' }).click()
+          await wait(page, `document.body.textContent.includes('25.00 USD') && document.body.textContent.includes('CR-retry')`, 'unknown result retry did not finish')
           assert.equal(countCredits(retryBill), 1, 'unknown result retry duplicated the credit')
 
           if (app === 'root') {
@@ -2250,7 +2286,7 @@ for (const app of ['root', 'generated-finance']) {
         const [readerContext, reader] = await openPage(320, 800)
         try {
           await signIn(page, origin)
-          // Finance receivable routes accept numeric clientId (server converts with Number), not a short ID.
+          // Preserve numeric links alongside public-key links.
           await go(page, `${origin}/workspaces/${workspace}/finance/receivables/new?clientId=${client}`)
           await waitVisible(page, '#client', 'receivable client field missing')
           await page.locator('#client').focus()
@@ -2334,6 +2370,7 @@ for (const app of ['root', 'generated-finance']) {
           await wait(page, `document.body.textContent.includes('Expected collection date saved.')`, 'collection draft was not saved after review')
           assert.match(await page.locator('section:has(h2:text("Expected collection"))').innerText(), /2026-03-01/)
           await assertNoOverflow(page, 'collection schedule overflows at 320px')
+          if (app === 'root') await page.getByText('Receivable options', { exact: true }).click()
           await page.locator('#amount').fill('90071992547409.93')
           await page.locator('#correctionOn').fill('2026-01-01')
           await page.locator('#reason').fill('Large correction')
@@ -2421,7 +2458,7 @@ for (const app of ['root', 'generated-finance']) {
       try {
         await signIn(page, origin)
         await createAccount(page, origin, workspace, { name: 'Receipt till', amount: '100.00', date: '2020-01-01' })
-        // Finance receivable routes accept numeric clientId (server converts with Number), not a short ID.
+        // Preserve numeric links alongside public-key links.
         await go(page, `${origin}/workspaces/${workspace}/finance/receivables/new?clientId=${client}`)
         await page.locator('#amount').fill('100.00')
         await page.locator('#currency').fill('USD')
@@ -2451,6 +2488,7 @@ for (const app of ['root', 'generated-finance']) {
         await wait(page, `document.body.textContent.includes('60.00') && document.body.textContent.includes('Partially paid')`, 'partial balance missing')
         await record('60.00', 'partial-2')
         await wait(page, `document.body.textContent.includes('Paid') && document.body.textContent.includes('0.00')`, 'paid balance missing')
+        if (app === 'root') await page.locator('li:has-text("partial-1") summary').click()
         await page.locator('li:has-text("partial-1") input[name="effectiveOn"]').fill('2022-01-01')
         await page.locator('li:has-text("partial-1") input[name="reason"]').fill('Recorded twice')
         await page.locator('li:has-text("partial-1") form:has(input[name="receiptAction"][value="correct"]) button[type="submit"]').click()
@@ -2560,7 +2598,7 @@ for (const app of ['root', 'generated-finance']) {
 
         await go(page, `${origin}/workspaces/${workspace}/transactions?details=${encodeURIComponent(originalID)}`)
         await page.getByRole('button', { name: 'Replace this entry', exact: true }).click()
-        await wait(page, `document.querySelector('#create-amount')?.value === '9007199254740993' && document.querySelector('#create-description')?.value === 'Large replacement source' && document.querySelector('input[name="replacesEntryId"]')?.value === ${JSON.stringify(originalID)}`, 'replacement prefill rounded or incomplete')
+        await wait(page, `document.querySelector('#create-amount')?.value === '${app === 'root' ? '90071992547409.93' : '9007199254740993'}' && document.querySelector('#create-description')?.value === 'Large replacement source' && document.querySelector('input[name="replacesEntryId"]')?.value === ${JSON.stringify(originalID)}`, 'replacement prefill rounded or incomplete')
       } finally {
         await context.close()
       }
@@ -2804,7 +2842,7 @@ for (const app of ['root', 'generated-finance']) {
         const cardLink = page.locator('section:has(h2:has-text("Card debt"))').getByRole('link', { name: 'Source card', exact: true })
         assert.equal(new URL(await cardLink.getAttribute('href'), origin).hash, '#record-card-payment')
         await cardLink.click()
-        await wait(page, `document.body.textContent.includes('Source card') && document.body.textContent.includes('Record card payment')`, 'card payment page missing')
+        await wait(page, `document.body.textContent.includes('Source card') && document.body.textContent.includes('${app === 'root' ? 'Record payment' : 'Record card payment'}')`, 'card payment page missing')
         assert.equal(await page.locator('#record-card-payment').count(), 1)
         await page.getByRole('link', { name: 'Back to obligations', exact: true }).click()
         await wait(page, `document.querySelector('input[name="cutoff"]')?.value === '2024-11-30'`, 'card return lost the cutoff')
@@ -3090,6 +3128,7 @@ for (const fixture of [
             { Permission: 'expense_categories:read' },
           ])
           await go(memberPage, `${origin}/workspaces/${workspace}`)
+          if (fixture.app === 'root') await memberPage.getByRole('link', { name: 'Money', exact: true }).click()
           const reportsLink = memberPage.getByRole('link', { name: 'Reports', exact: true })
           await reportsLink.waitFor({ state: 'visible', timeout: 15000 })
           assert.equal(await reportsLink.count(), 1, 'payables reader saw duplicate Reports navigation')
@@ -3115,6 +3154,7 @@ for (const fixture of [
             { Permission: 'currencies:read' },
           ])
           await go(memberPage, `${origin}/workspaces/${workspace}`)
+          if (fixture.app === 'root') await memberPage.getByRole('link', { name: 'Money', exact: true }).click()
           await memberPage.getByRole('link', { name: 'Reports', exact: true }).waitFor({ state: 'visible', timeout: 15000 })
           await go(memberPage, `${base}?report=supplier-bills`)
           await wait(memberPage, `document.body.textContent.includes('Access limited.')`, 'accounts reader supplier bills was not denied', 15000)
@@ -3312,7 +3352,8 @@ for (const app of ['root', 'generated-finance']) {
         await wait(page, `(() => { const b = document.querySelector('form button[type="submit"]'); return !!b && Object.keys(b).some(k => k.startsWith('__reactProps')); })()`, 'reminder settings did not hydrate', 15000)
         await page.locator('#reminder-lawful-basis').fill('Owner approved deployment lawful basis for billing operations')
         await page.locator('#reminder-body').fill('Missing required placeholders')
-        await page.getByRole('button', { name: 'Approve and enable reminders' }).click()
+        await page.getByRole('button', { name: app === 'root' ? 'Review reminders' : 'Approve and enable reminders' }).click()
+        assert.equal(await page.getByRole('dialog').count(), 0, 'invalid template reached review')
         const invalidAlert = page.getByRole('alert').filter({ hasText: 'Check the template placeholders' })
         await waitVisible(page, invalidAlert, 'invalid template error not shown')
         assert.ok((await invalidAlert.innerText()).includes('Check the template placeholders'), 'invalid template message missing')
@@ -3324,7 +3365,16 @@ for (const app of ['root', 'generated-finance']) {
         assert.equal(await page.evaluate(() => document.activeElement?.id), 'reminder-body', 'keyboard focus did not move from subject to body')
         await page.locator('#reminder-subject').fill('Outstanding balance reminder')
         await page.locator('#reminder-body').fill('Hello {{clientName}}, outstanding {{amount}} ({{currency}}) was due {{dueDate}}.')
-        await page.getByRole('button', { name: 'Approve and enable reminders' }).click()
+        if (app === 'root') {
+          await page.getByRole('button', { name: 'Review reminders' }).click()
+          const reminderReview = page.getByRole('dialog', { name: 'Review reminders' })
+          assert.match(await reminderReview.innerText(), /09:00/)
+          assert.match(await reminderReview.innerText(), /Hello {{clientName}}/)
+          await page.keyboard.press('Escape')
+          assert.match(await page.locator('#reminder-body').inputValue(), /Hello {{clientName}}/)
+          await page.getByRole('button', { name: 'Review reminders' }).click()
+          await reminderReview.getByRole('button', { name: 'Approve and enable reminders' }).click()
+        } else await page.getByRole('button', { name: 'Approve and enable reminders' }).click()
         await wait(page, `document.body.textContent.includes('Approved. Automatic overdue receivable reminders are enabled.')`, 'reminder settings approval failed', 15000)
         const approvedText = await page.locator('body').innerText()
         assert.ok(approvedText.includes('Receivable reminder settings approved and eligible reminders scheduled.'), 'approval confirmation missing')
@@ -3335,7 +3385,7 @@ for (const app of ['root', 'generated-finance']) {
         await waitVisible(page, page.getByRole('heading', { name: 'Overdue reminder' }))
         const detailText = await page.locator('body').innerText()
         assert.ok(detailText.includes('Pending'), 'pending reminder status missing')
-        assert.ok(detailText.includes('Eligible'), 'reminder eligibility missing')
+        await waitVisible(page, page.getByText(app === 'root' ? 'Document eligible' : 'Eligible', { exact: true }))
         await assertNoOverflow(page, 'receivable reminder detail overflow at 390px')
 
         await go(page, `${origin}/workspaces/${workspace}/clients/${encodeKey('client', client)}`)
@@ -3350,7 +3400,7 @@ for (const app of ['root', 'generated-finance']) {
         await signIn(readerPage, origin, 'reminder-reader@example.com')
         await go(readerPage, `${origin}${settingsPath}`)
         await wait(readerPage, `document.body.innerText.includes('Workspace not available')`, 'reader settings page was not denied')
-        assert.equal(await readerPage.getByRole('button', { name: 'Approve and enable reminders' }).count(), 0, 'reader saw approval control')
+        assert.equal(await readerPage.getByRole('button', { name: /^(Review reminders|Approve and enable reminders)$/ }).count(), 0, 'reader saw approval control')
         await go(readerPage, `${origin}${receivablePath}`)
         await waitVisible(readerPage, readerPage.getByRole('heading', { name: 'Overdue reminder' }))
         const readerText = await readerPage.locator('body').innerText()

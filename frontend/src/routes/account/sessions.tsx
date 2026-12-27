@@ -6,6 +6,8 @@ import { useRouteQuery } from '../../lib/use-route-query'
 import { tableFeatures, useTable, type ColumnDef } from '@tanstack/react-table'
 import { useServerFn } from '@tanstack/react-start'
 import type { AccountSession } from '../../server/private-ui-types'
+import { ReviewActions, ReviewDetails } from '../../components/TaskReview'
+import { Dialog } from '../../components/ui/dialog'
 import { Button } from '../../components/ui/button'
 import { FocusAlert } from '../../lib/focus-alert'
 import { Badge } from '../../components/ui/badge'
@@ -19,6 +21,9 @@ const LABELS = createLabels({
     eyebrow: 'Security', title: 'Sessions',
     description: 'Review your browser sessions. Revoke any session you do not recognize.',
     active: 'Active', expired: 'Expired', current: 'This session',
+    confirm: 'Revoke session', cancel: 'Cancel', close: 'Close',
+    endCurrent: 'You will be signed out of this browser and redirected to sign in.',
+    endOther: 'The selected browser session will end. You will stay signed in here.',
     empty: 'No browser sessions are available.',
     created: 'Created', expires: 'Expires', revoke: 'Revoke', revoking: 'Revoking…',
     revokedFeedback: 'Session revoked.', revokeUnavailable: 'This session is no longer available.',
@@ -29,6 +34,9 @@ const LABELS = createLabels({
     eyebrow: 'Seguridad', title: 'Sesiones',
     description: 'Revisa tus sesiones del navegador. Revoca las que no reconozcas.',
     active: 'Activa', expired: 'Vencida', current: 'Esta sesión',
+    confirm: 'Revocar sesión', cancel: 'Cancelar', close: 'Cerrar',
+    endCurrent: 'Se cerrará tu sesión en este navegador y volverás al inicio de sesión.',
+    endOther: 'Se cerrará la sesión seleccionada. Tu sesión actual seguirá activa.',
     empty: 'No hay sesiones de navegador disponibles.',
     created: 'Creada', expires: 'Vence', revoke: 'Revocar', revoking: 'Revocando…',
     revokedFeedback: 'Sesión revocada.', revokeUnavailable: 'Esta sesión ya no está disponible.',
@@ -84,9 +92,11 @@ function SessionsPage() {
   const revokingID = revokeMutation.isPending ? (revokeMutation.variables?.id ?? null) : null
   const [error, setError] = useState<string | null>(null)
   const [revoked, setRevoked] = useState(false)
+  const [selected, setSelected] = useState<AccountSession | null>(null)
 
   async function onRevoke(session: AccountSession) {
     if (revokeMutation.isPending) return
+    setSelected(null)
     setError(null)
     setRevoked(false)
     try {
@@ -168,9 +178,9 @@ function SessionsPage() {
             data-webmcp-id={session.id}
             type="button"
             variant="destructive"
-            disabled={revokingID === session.id}
+            disabled={revokeMutation.isPending}
             aria-label={`${labels.revoke}: ${authLabel}, ${created}`}
-            onClick={() => void onRevoke(session)}
+            onClick={() => setSelected(session)}
           >
             {revokingID === session.id ? labels.revoking : labels.revoke}
           </Button>
@@ -183,6 +193,18 @@ function SessionsPage() {
 
   return (
     <div className="flex flex-col gap-8">
+      <Dialog open={!!selected} onClose={() => setSelected(null)} title={labels.confirm} closeLabel={labels.close}>
+        {selected && <>
+          <p>{selected.id === currentSessionId ? labels.endCurrent : labels.endOther}</p>
+          <ReviewDetails rows={[
+            [labels.session, selected.authMethod === 'oidc' ? selected.oidcProviderId || labels.oidc : labels.localPassword],
+            [labels.created, formatDate(locale, selected.createdAt)],
+            [labels.expires, formatDate(locale, selected.expiresAt)],
+          ]} />
+          <ReviewActions busy={revokeMutation.isPending} confirmLabel={labels.confirm} editLabel={labels.cancel}
+            onConfirm={() => void onRevoke(selected)} onEdit={() => setSelected(null)} />
+        </>}
+      </Dialog>
       <header>
         <p className={eyebrowClass}>{labels.eyebrow}</p>
         <h1 className={headingPageClass}>{labels.title}</h1>

@@ -60,6 +60,10 @@ maintainable, and evidenced.
   frontend build catches template syntax errors. `make lint` also runs the fast
   `scripts/check-scaffold-frontend-syntax.mjs` generated-TSX check.
 
+- For every module, follow [interaction design](docs/interaction-design.md) even
+  without local skills. Choose inline edits, contextual menus, task panels,
+  guided steps, confirmations or full pages by outcome. Never map each action
+  to a tab. Preserve permissions, capabilities, recovery and return paths.
 - For new browser journeys or meaningful interaction or visual changes, follow
   [UX review](docs/ux-review.md) and the `ux-workflow` skill. Deep rendered-browser
   evidence gates UX-path PRs and releases; missing evidence blocks that gate,

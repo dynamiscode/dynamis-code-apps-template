@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { createFileRoute, Link, useRouterState } from '@tanstack/react-router'
 import { RoutePending, InvalidIdScreen } from '../../../../lib/route-boundaries'
 import { parseRouteId } from '../../../../lib/route-id'
@@ -12,12 +13,14 @@ import { SettingsIcon } from '../../../../settings/icons'
 import { SettingsLink } from '../../../../settings/SettingsLink'
 
 const LABELS = withCommonLabels({
-    title: 'Workspace settings', settings: 'Settings',    signedOut: 'Sign in to view workspace settings.',
+    findSetting: 'Find a setting', noMatches: 'No matching settings.', ai: 'AI', expenseCategories: 'Expense categories', paymentMethods: 'Payment methods', filesExport: 'File export', intakeEmailAuthority: 'Intake email permissions', reminderAuthority: 'Reminder permissions',
+  title: 'Workspace settings', settings: 'Settings',    signedOut: 'Sign in to view workspace settings.',
     areaAvailable: 'settings area available', areasAvailable: 'settings areas available',
     empty: 'No settings sections are available with your current permissions.',
     owner: 'Owner', admin: 'Admin', member: 'Member', viewer: 'Viewer',
 }, {
-    title: 'Configuración del espacio de trabajo', settings: 'Configuración',    signedOut: 'Inicia sesión para ver la configuración del espacio de trabajo.',
+    findSetting: 'Buscar un ajuste', noMatches: 'Ningún ajuste coincide.', ai: 'Inteligencia artificial', expenseCategories: 'Categorías de gastos', paymentMethods: 'Métodos de pago', filesExport: 'Exportar archivos', intakeEmailAuthority: 'Permisos de correo de admisión', reminderAuthority: 'Permisos de recordatorios',
+  title: 'Configuración del espacio de trabajo', settings: 'Configuración',    signedOut: 'Inicia sesión para ver la configuración del espacio de trabajo.',
     areaAvailable: 'área de configuración disponible', areasAvailable: 'áreas de configuración disponibles',
     empty: 'No hay secciones de configuración disponibles con tus permisos actuales.',
     owner: 'Propietario', admin: 'Administrador', member: 'Miembro', viewer: 'Visualizador',
@@ -65,6 +68,8 @@ function WorkspaceSettingsContent({ workspaceIdNum }: { workspaceIdNum: number }
   const { data } = useSuspenseQuery(workspaceSettingsOptions({ workspaceId: workspaceIdNum }))
   const labels = useLabels(LABELS)
   const locale = useLocale()
+  const [query, setQuery] = useState('')
+  const term = query.trim().toLocaleLowerCase(locale)
   const pathname = useRouterState({ select: (state) => state.location.pathname })
 
   if (data.status === 'signed-out') {
@@ -85,39 +90,38 @@ function WorkspaceSettingsContent({ workspaceIdNum }: { workspaceIdNum: number }
   const facts = factsFromWorkspace(landing)
   const workspaceId = String(landing.workspaceId)
   const groups = visibleScopeGroups(facts)
-  const cards = [...groups.feature, ...groups.admin]
-  const separated = groups.separated
+  const matches = (scope: (typeof groups.feature)[number]) =>
+    !term || [scope.label[locale], scope.job?.[locale], ...visiblePages(facts, scope.id).map(page => page.label[locale])]
+      .some(text => text?.toLocaleLowerCase(locale).includes(term))
+  const cards = [...groups.feature, ...groups.admin].filter(matches)
+  const separated = groups.separated.filter(matches)
   const active = activeSettings(pathname)
   const roleLabel = labels[landing.role]
   const groupCount = cards.length + separated.length
 
   return (
     <div className="flex flex-col gap-8">
-      <section className="relative overflow-hidden rounded-2xl bg-hero-bg p-6 text-hero-text sm:p-8">
-        <div
-          aria-hidden
-          className="absolute -right-20 -top-24 size-80 rounded-full bg-hero-glow"
-        />
-        <BrandMarkIcon
-          className="pointer-events-none absolute -bottom-8 -right-4 size-56 text-primary/10"
-        />
-        <div className="relative flex flex-col gap-2">
-          <p className="flex items-center gap-2 text-sm font-medium text-hero-accent">
+      <section>
+        <div className="flex flex-col gap-1">
+          <p className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
             <Building2 size={16} aria-hidden />
             {landing.workspaceName}
           </p>
-          <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">
+          <h1 className={headingPageClass}>
             {labels.title}
           </h1>
-          <p className="max-w-xl text-base text-hero-text/80">
+          <p className="max-w-xl text-sm text-muted-foreground">
             {groupCount} {groupCount === 1 ? labels.areaAvailable : labels.areasAvailable}
             {roleLabel ? ` · ${roleLabel}` : null}
           </p>
         </div>
       </section>
 
+      <input type="search" value={query} onChange={(event) => setQuery(event.target.value)}
+        aria-label={labels.findSetting} placeholder={labels.findSetting}
+        className="min-h-11 w-full max-w-md rounded-md border border-input bg-background px-3" />
       {cards.length === 0 && separated.length === 0 ? (
-        <p className={MUTED_TEXT}>{labels.empty}</p>
+        <p className={MUTED_TEXT} role="status">{term ? labels.noMatches : labels.empty}</p>
       ) : (
         <>
           <div className="grid gap-4 sm:grid-cols-2">

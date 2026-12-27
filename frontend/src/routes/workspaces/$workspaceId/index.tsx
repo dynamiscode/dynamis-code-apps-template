@@ -397,7 +397,7 @@ export function WorkspaceHomeContent({
               return (
               <li
                 key={`${action.engagementId}-${action.dueDate}-${index}`}
-                className={cn('rounded-2xl border border-border bg-background p-3', index === 0 && 'border-l-4 border-l-warning')}
+                className={cn('border-b border-border p-3 odd:bg-muted', index === 0 && 'border-l-4 border-l-warning')}
 
               >
                 {index === 0 ? <span className="sr-only">{labels.highestPriority}</span> : null}
@@ -441,7 +441,7 @@ export function WorkspaceHomeContent({
       {shortcuts.length > 0 ? (
         <nav aria-label={labels.shortcuts}>
           <h2 className={headingSectionClass}>{labels.shortcuts}</h2>
-          <ul className="mt-2 flex w-full max-w-xs flex-col rounded-2xl bg-background p-2">
+          <ul className="mt-2 flex w-full max-w-xs flex-col divide-y divide-border">
             {shortcuts.map((item) => (
               <li key={item.href}>
                 <Link className="block rounded-lg px-4 py-2 hover:bg-muted focus-visible:bg-muted" to={item.href}>{item.label}</Link>

@@ -14,7 +14,7 @@ export function StatePage({
   text,
   textClassName = 'mt-2',
   textAlert = false,
-  sectionClassName = 'rounded-2xl bg-background shadow-xl',
+  sectionClassName = 'border-t border-border bg-background',
   innerClassName = 'flex flex-col gap-2 p-6 sm:p-8',
   headingClassName = headingPageClass,
   headingTabIndex,
@@ -85,7 +85,7 @@ export function StatePage({
 export function CardShell({
   headingId,
   title,
-  sectionClassName = 'rounded-2xl bg-background shadow-xl',
+  sectionClassName = 'border-t border-border bg-background',
   innerClassName = 'flex flex-col gap-2 p-6 sm:p-8',
   outerClassName = 'mx-auto w-full max-w-xl px-4 py-6 sm:py-10',
   children,

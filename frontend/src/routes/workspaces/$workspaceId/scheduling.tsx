@@ -61,7 +61,7 @@ const LABELS = withCommonLabels({
   readOnlyBody: 'You can view the schedule, but you cannot make changes.',
   save: 'Save', create: 'Create', createResource: 'Create resource', cancel: 'Cancel', edit: 'Edit', saved: 'Item saved.', advanced: 'Advanced',
   name: 'Resource name', user: 'Linked workspace member (optional)', noUser: 'No linked member',
-  zone: 'Workspace time zone (IANA name)',
+  zone: 'Time zone', editZone: 'Change time zone',
   invalid: 'Check the resource name, linked member, or time zone and try again.',
   invalidZone: 'Enter a valid IANA time zone, such as America/Bogota.',
   empty: 'No resources yet.',
@@ -98,7 +98,7 @@ const LABELS = withCommonLabels({
   readOnlyBody: 'Puedes ver la agenda, pero no puedes hacer cambios.',
   save: 'Guardar', create: 'Crear', createResource: 'Crear recurso', cancel: 'Cancelar', edit: 'Editar', saved: 'Elemento guardado.', advanced: 'Avanzado',
   name: 'Nombre del recurso', user: 'Miembro vinculado (opcional)', noUser: 'Sin miembro vinculado',
-  zone: 'Zona horaria del espacio de trabajo (nombre IANA)',
+  zone: 'Zona horaria', editZone: 'Cambiar zona horaria',
   invalid: 'Comprueba el nombre, el miembro vinculado o la zona horaria e inténtalo de nuevo.',
   invalidZone: 'Introduce una zona horaria IANA válida, por ejemplo America/Bogota.',
   empty: 'Todavía no hay recursos.',
@@ -444,12 +444,15 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
       ) : null}
       {search.booking && !resources.some((resource) => resource.bookings.some((booking) => booking.id === search.booking)) ? <p role="status">{labels.missingBooking}</p> : null}
       <PageHeader
+        actions={canCreateResource ? (
+          <Button className="scheduling-js-only min-h-11 w-fit" onClick={() => { setError(null); setCreateOpen(true) }}>{labels.createResource}</Button>
+        ) : undefined}
         title={labels.title}
         stats={context?.canReadResources && resources.length > 0 ? (
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <StatCard className="min-w-0" label={labels.title} value={resources.length} icon={CalendarDays} tone="primary" />
+          <div className="flex flex-wrap gap-x-5 gap-y-1">
+            <StatCard inline className="min-w-0" label={labels.title} value={resources.length} icon={CalendarDays} tone="primary" />
             {context.canReadBookings ? (
-              <StatCard className="min-w-0" label={labels.bookings} value={resources.reduce((sum, resource) => sum + resource.bookings.length, 0)} icon={CalendarRange} tone="success" />
+              <StatCard inline className="min-w-0" label={labels.bookings} value={resources.reduce((sum, resource) => sum + resource.bookings.length, 0)} icon={CalendarRange} tone="success" />
             ) : null}
           </div>
         ) : undefined}
@@ -474,14 +477,14 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
         </div>
       ) : null}
 
-      {context?.canReadResources ? (
+      {context?.canReadResources && !canUpdateTimeZone ? (
         <p>{labels.zone}: {zone}</p>
       ) : null}
 
       {canUpdateTimeZone ? (
-        <section aria-labelledby="scheduling-zone-title" className="rounded-lg border bg-card text-card-foreground shadow-card max-w-xl">
-          <div className="p-6">
-            <h2 id="scheduling-zone-title" className={headingSectionClass}>{labels.zone}</h2>
+        <details className="max-w-xl">
+          <summary className="min-h-11 cursor-pointer py-2">{labels.zone} · <strong>{zone}</strong> <span className="ml-2 text-sm underline">{labels.editZone}</span></summary>
+          <div className="py-2">
             <form className="mt-4 flex flex-col gap-4" noValidate onSubmit={(event) => { event.preventDefault(); void zoneForm.handleSubmit() }}>
               <zoneForm.AppForm>
                 <input type="hidden" name="intent" value="zone" />
@@ -499,13 +502,12 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
               </zoneForm.AppForm>
             </form>
           </div>
-        </section>
+        </details>
       ) : null}
 
       {canCreateResource ? (
         <>
-          <Button className="scheduling-js-only min-h-11 w-fit" onClick={() => { setError(null); setCreateOpen(true) }}>{labels.createResource}</Button>
-          <Dialog open={createOpen} onClose={() => { setCreateOpen(false); setError(null) }} title={labels.createResource} closeLabel={labels.cancel} size="sm" preventClose={busy !== null}>
+          <Dialog surface="panel" open={createOpen} onClose={() => { setCreateOpen(false); setError(null) }} title={labels.createResource} closeLabel={labels.cancel} size="sm" preventClose={busy !== null}>
             {error ? <div ref={errorRef} tabIndex={-1} role="alert" className={alertVariants({ variant: 'destructive', className: 'outline-none' })}>{error}</div> : null}
             <form className="mt-4 flex flex-col gap-4" noValidate onSubmit={(event) => { event.preventDefault(); void createForm.handleSubmit() }}>
               <createForm.AppForm>
@@ -541,8 +543,8 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
       ) : null}
 
       {!context?.canReadResources && canUpdateResource ? (
-        <section aria-labelledby="scheduling-target-title" className="rounded-lg border bg-card text-card-foreground shadow-card max-w-xl">
-          <div className="p-6">
+        <section aria-labelledby="scheduling-target-title" className="border-t border-border max-w-xl">
+          <div className="py-4">
             <h2 id="scheduling-target-title" className={headingSectionClass}>{labels.edit}</h2>
             <form className="mt-4 flex flex-col gap-4" noValidate onSubmit={(event) => { event.preventDefault(); void targetForm.handleSubmit() }}>
               <targetForm.AppForm>
@@ -591,8 +593,8 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
         ) : (
           <ul className="flex flex-col gap-6">
             {resources.map((resource) => (
-              <li key={resource.id} className="rounded-lg border bg-card text-card-foreground shadow-card">
-                <div className="p-6 flex flex-col gap-4">
+              <li key={resource.id} className="border-t border-border">
+                <div className="py-4 flex flex-col gap-4">
                   <h2 className={`${headingSectionClass} break-words`}>{resource.name}</h2>
                   {resource.userId ? <p className="break-words">{members.find((m) => m.id === resource.userId)?.email ?? ''}</p> : null}
 
@@ -604,9 +606,10 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
                       ) : (
                         <ul className="flex flex-col gap-4">
                           {resource.bookings.map((booking) => (
-                            <li key={booking.id} id={`booking-${booking.id}`} className="flex flex-col gap-2 scroll-mt-4">
+                            <li key={booking.id} id={`booking-${booking.id}`} className="flex flex-col gap-2 scroll-mt-4 p-3 odd:bg-muted">
                               <p className="break-words">
-                                {booking.startLabel}–{booking.endLabel}: {booking.entryName} {booking.status === 'group' ? `(${labels.groupConfirmed}: ${booking.confirmed ?? 0}; ${labels.groupCapacity}: ${booking.capacity ?? 0}; ${(booking.confirmed ?? 0) >= (booking.capacity ?? 0) ? labels.groupFull : labels.groupRemaining + ': ' + ((booking.capacity ?? 0) - (booking.confirmed ?? 0))}; ${zone})` : `(${booking.status})`}
+                                <span className="block text-sm tabular-nums text-muted-foreground">{booking.startLabel}–{booking.endLabel}</span>
+                            <strong className="font-semibold">{booking.entryName}</strong>{' '} {booking.status === 'group' ? `(${labels.groupConfirmed}: ${booking.confirmed ?? 0}; ${labels.groupCapacity}: ${booking.capacity ?? 0}; ${(booking.confirmed ?? 0) >= (booking.capacity ?? 0) ? labels.groupFull : labels.groupRemaining + ': ' + ((booking.capacity ?? 0) - (booking.confirmed ?? 0))}; ${zone})` : `(${booking.status})`}
                               </p>
                               {booking.status === 'group' ? <a className="text-primary underline" href={`${base}?groupSession=${encodeURIComponent(booking.id)}`}>{labels.groupDetails}</a> : null}
                               {booking.history.length > 0 ? (
@@ -686,7 +689,7 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
                   {canCreateBooking ? (
                     <>
                       <Button variant="secondary" size="sm" className="scheduling-js-only min-h-11 w-fit" onClick={() => { setError(null); setBookingResource(resource.id) }}>{labels.book}</Button>
-                      <Dialog open={bookingResource === resource.id} onClose={() => { setBookingResource(null); setError(null) }} title={`${labels.book}: ${resource.name}`} closeLabel={labels.cancel} size="sm" preventClose={busy !== null}>
+                      <Dialog surface="panel" open={bookingResource === resource.id} onClose={() => { setBookingResource(null); setError(null) }} title={`${labels.book}: ${resource.name}`} closeLabel={labels.cancel} size="sm" preventClose={busy !== null}>
                         {bookingResource === resource.id && error ? <div ref={errorRef} tabIndex={-1} role="alert" className={alertVariants({ variant: 'destructive', className: 'outline-none' })}>{error}</div> : null}
                         {bookingResource === resource.id ? <BookEntryForm
                         workspaceId={workspaceId}

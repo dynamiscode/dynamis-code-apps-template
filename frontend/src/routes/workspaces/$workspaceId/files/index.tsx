@@ -1,3 +1,4 @@
+import { RecordViews } from '../../../../components/RecordViews'
 import { Alert } from '../../../../components/ui/alert'
 import { badgeVariants } from '../../../../components/ui/badge'
 import { MUTED_TEXT, stickyTableHeadClass, headingPageClass, headingSectionClass, pageStackClass, tableDensityCellsClass, tableDensityClass, tableRowCellLinkClass, tableSelectionActionsClass, useTableDensity } from '../../../../lib/table-classes'
@@ -43,8 +44,6 @@ import { PaginationFooter } from '../../../../lib/pagination-footer'
 import { HiddenInputs } from '../../../../lib/search-hidden-inputs'
 import { EmptyState } from '../../../../lib/empty-state'
 import { sortingFromSearch, pageCount as pageCountFor, pageRecoveryHref, usePageRecovery } from '../../../../lib/table-helpers'
-import { StatCard } from '../../../../components/charts'
-import { Folder } from 'lucide-react'
 import { FeatureSettingsLink } from '../../../../settings/FeatureSettingsLink'
 
 
@@ -605,15 +604,10 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex flex-col gap-1">
           <h1 tabIndex={-1} autoFocus className={`${headingPageClass} outline-none`}>{labels.title}</h1>
-          <p className="text-muted-foreground">{labels.description}</p>
+          {context.canRead && <p className="text-sm text-muted-foreground">{labels.recent} · {context.total}</p>}
         </div>
         <FeatureSettingsLink workspaceId={String(workspaceIdNum)} scope="files" />
       </div>
-      {context.canRead && context.total > 0 ? (
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <StatCard className="min-w-0" label={labels.recent} value={context.total} icon={Folder} tone="warning" />
-        </div>
-      ) : null}
       {error ? (
         <Alert ref={errorRef} tabIndex={-1} role="alert" variant="destructive" className="outline-none">
           <span>{error}</span>
@@ -626,14 +620,14 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
       ) : null}
 
       {context.canUpload ? (
-        <section aria-labelledby="file-upload-heading" className="flex flex-col gap-4 rounded-2xl p-4">
+        <section aria-labelledby="file-upload-heading" className="flex flex-col gap-3">
           <Collapsible
             open={uploadOpen}
             onOpenChange={setUploadOverride}
             className="flex flex-col gap-4"
             trigger={<span id="file-upload-heading">{labels.upload}</span>}
             // shortcut: [&>svg:last-child]:hidden hides the wrapper's chevron (no chevron in the old summary); drop when ui/collapsible gains a chevron opt-out.
-            triggerClassName={buttonVariants({ variant: 'outline', className: 'min-h-11 w-full cursor-pointer self-start sm:w-auto [&>svg:last-child]:hidden' })}
+            triggerClassName={buttonVariants({ variant: 'default', className: 'min-h-11 w-full cursor-pointer self-start sm:w-auto [&>svg:last-child]:hidden' })}
           >
 
           {recovery && recoveryText ? (
@@ -674,7 +668,7 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
 
       {context.canRead ? (
         <section aria-labelledby="files-list-heading" className="flex flex-col gap-4">
-          <h2 id="files-list-heading" className={headingSectionClass}>{labels.recent}</h2>
+          <h2 id="files-list-heading" className="sr-only">{labels.recent}</h2>
 
           {[search.mime, search.min_size, search.max_size].filter((value) => value !== undefined && value !== '').length > 0 ? (
             <ul className="flex flex-wrap gap-2" aria-label={labels.filters}>
@@ -819,7 +813,13 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
                 summary: file.mime,
               }))}
             />
-            <div id="files-table" className="max-w-full overflow-x-auto rounded-lg border border-border bg-surface shadow-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" role="region" aria-label={labels.recent} tabIndex={0}>
+            <RecordViews locale={locale} records={table.getRowModel().rows.map(({ original: item }) => ({
+                  href: pagePath + '/' + encodeURIComponent(item.id), name: item.name,
+                  context: [formatDate(item.createdAt), item.mime].filter(Boolean).join(' · '),
+                  value: formatNumber(item.size, locale) + ' ' + labels.bytes,
+                }))}>
+                <p id="files-table-scroll" className="sr-only">{labels.tableScroll}</p>
+            <div id="files-table" className="max-w-full overflow-x-auto border-y border-border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" role="region" aria-label={labels.recent} aria-describedby="files-table-scroll" tabIndex={0}>
               <table className={`w-full text-left text-sm [&_tr]:border-b [&_tr]:border-border ${tableDensityCellsClass} ${tableDensityClass(density)} ${stickyTableHeadClass} ${tableSelectionActionsClass}`} aria-label={labels.recent}>
                  <thead>
                    <tr>
@@ -909,6 +909,7 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
                 </tbody>
               </table>
             </div>
+              </RecordViews>
             </>
           )}
 

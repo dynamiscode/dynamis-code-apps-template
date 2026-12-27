@@ -5,7 +5,7 @@ export function ClientAttendanceHistory({ history, unavailable, locale }: { hist
   if (unavailable) return <p role="status">{locale === 'es' ? 'No se pudo cargar el historial de asistencia.' : 'Attendance history is unavailable.'}</p>
   if (!history) return null
   const outcomes: Record<string, string> = { attended: locale === 'es' ? 'Asistió' : 'Attended', absent: locale === 'es' ? 'Ausente' : 'Absent' }
-  return <section aria-labelledby="attendance-history-heading" className="flex flex-col gap-3 rounded-lg border border-border bg-card p-6">
+  return <section aria-labelledby="attendance-history-heading" className="flex flex-col gap-3 border-t border-border py-4">
     <h2 id="attendance-history-heading">{locale === 'es' ? 'Historial de asistencia' : 'Attendance history'}</h2>
     {history.length === 0 ? <p>{locale === 'es' ? 'No hay asistencia registrada.' : 'No attendance recorded.'}</p> : <ul className="flex flex-col gap-4">
       {history.map((item) => <li key={item.reservationId}>

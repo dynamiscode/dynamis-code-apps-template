@@ -87,11 +87,18 @@ export const reviewCard = createServerFn({ method: 'POST' }).middleware([session
       if (cardId ? !('canCorrect' in current && current.canCorrect) : !('canCreate' in current && current.canCreate)) {
         return fail(403, t('You do not have permission to save this card. Your draft is retained.', 'No tienes permiso para guardar esta tarjeta. Se conserva el borrador.'))
       }
+      let evidenceName = ''
+      if (!cardId && draft.evidenceFileId) {
+        const file = await fetchAuthed(context, { path: `/_internal/ui/v1/workspaces/${data.workspaceId}/files/${encodeURIComponent(draft.evidenceFileId)}`, method: 'GET' })
+        const details = file.ok && z.object({ fileId: z.literal(draft.evidenceFileId), workspaceId: z.literal(data.workspaceId), name: z.string().min(1) }).safeParse(await file.json())
+        if (!details || !details.success) return fail(file.ok ? 502 : file.status, t('Cannot access this file. Choose another file or remove the link.', 'No se puede acceder a este archivo. Elige otro o quita el vínculo.'))
+        evidenceName = details.data.name
+      }
       const rows: CardReviewRow[] = (cardId
         ? [['amount', t('Corrected opening liability', 'Deuda inicial corregida')], ['effectiveOn', t('Effective date', 'Fecha efectiva')], ['reason', t('Reason', 'Motivo')]]
-        : [['name', t('Name', 'Nombre')], ['currency', t('Currency', 'Moneda')], ['amount', t('Opening liability', 'Deuda inicial')], ['openingOn', t('Effective date', 'Fecha efectiva')], ['reference', t('Support reference', 'Referencia de respaldo')], ['reason', t('Reason', 'Motivo')], ['evidenceFileId', t('Evidence file ID', 'ID del archivo de evidencia')]]
+        : [['name', t('Name', 'Nombre')], ['currency', t('Currency', 'Moneda')], ['amount', t('Opening liability', 'Deuda inicial')], ['openingOn', t('Effective date', 'Fecha efectiva')], ['reference', t('Support reference', 'Referencia de respaldo')], ['reason', t('Reason', 'Motivo')], ['evidenceFileId', t('Supporting file', 'Archivo de respaldo')]]
       ).map(([key, label]) => {
-        const raw = key === 'name' ? draft.name : key === 'currency' ? draft.currency : key === 'amount' ? draft.amount : key === 'openingOn' ? draft.openingOn : key === 'effectiveOn' ? draft.effectiveOn : key === 'reference' ? draft.reference : key === 'reason' ? draft.reason : draft.evidenceFileId
+        const raw = key === 'name' ? draft.name : key === 'currency' ? draft.currency : key === 'amount' ? draft.amount : key === 'openingOn' ? draft.openingOn : key === 'effectiveOn' ? draft.effectiveOn : key === 'reference' ? draft.reference : key === 'reason' ? draft.reason : evidenceName
         return { label, value: raw || t('None', 'Ninguno') }
       })
       if (!cardId) {

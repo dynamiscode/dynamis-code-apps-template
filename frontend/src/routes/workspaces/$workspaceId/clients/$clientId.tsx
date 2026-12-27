@@ -1,3 +1,4 @@
+import { receivableKey } from '../../../../lib/receivable-key'
 import { Alert } from '../../../../components/ui/alert'
 import { CustomerGrantSection } from '../../../../components/CustomerGrantSection'
 import { CourtesyStatus } from '../../../../components/CourtesyStatus'
@@ -341,15 +342,14 @@ function ClientDetailPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <section className="relative overflow-hidden rounded-2xl bg-hero-bg p-6 text-hero-text sm:p-8">
-        <div aria-hidden className="absolute -right-20 -top-24 size-80 rounded-full bg-hero-glow" />
+      <section className="pb-2">
         <div className="relative flex flex-col gap-2">
-          <p><a href={`${base}/clients${search.list ? `?${search.list}` : ''}`} className="text-sm font-medium text-hero-accent underline underline-offset-2">{labels.back}</a></p>
+          <p><a href={`${base}/clients${search.list ? `?${search.list}` : ''}`} className="text-sm font-medium text-muted-foreground underline underline-offset-2">{labels.back}</a></p>
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="flex min-w-0 flex-col gap-2">
               <h1 className="min-w-0 break-words text-stat leading-tight font-semibold tracking-tight">{context.client.displayName}</h1>
               {context.client.email || context.client.phone ? (
-                <p className="max-w-xl text-base text-hero-text/80">{[context.client.email, context.client.phone].filter(Boolean).join(' · ')}</p>
+                <p className="max-w-xl text-base text-muted-foreground">{[context.client.email, context.client.phone].filter(Boolean).join(' · ')}</p>
               ) : null}
             </div>
             <div className="flex flex-wrap gap-2">
@@ -451,7 +451,7 @@ function ClientDetailPage() {
       {data.status === 'ok' ? <ClientFollowUpsSection workspaceId={workspaceId} clientId={clientId} csrf={csrf} locale={locale} context={data.followUp} unavailable={data.followUpUnavailable} /> : null}
       {data.status === 'ok' && data.preferencesUnavailable ? <p role="status">{locale === 'es' ? 'No se pudieron cargar las preferencias de comunicación.' : 'Communication preferences are unavailable.'}</p> : null}
       {data.status === 'ok' && data.preferences ? (
-        <section aria-labelledby="communication-preferences-heading" className="flex flex-col gap-3 rounded-lg border border-border bg-card p-6">
+        <section aria-labelledby="communication-preferences-heading" className="flex flex-col gap-3 border-t border-border py-4">
           <h2 id="communication-preferences-heading" className={headingSectionClass}>{locale === 'es' ? 'Preferencias de comunicación' : 'Communication preferences'}</h2>
           <p>{locale === 'es' ? 'Registro del personal; no verifica la dirección de correo.' : 'Staff attestation; this does not verify the email address.'}</p>
           {(['operational', 'promotional'] as const).map((purpose) => {
@@ -465,7 +465,7 @@ function ClientDetailPage() {
         </section>
       ) : null}
 
-      <section aria-labelledby="client-heading" className="flex flex-col rounded-lg border border-border bg-card p-6 shadow-card">
+      <section aria-labelledby="client-heading" className="flex flex-col border-t border-border py-4">
         <h2 id="client-heading" className="sr-only">{context.client.displayName}</h2>
         <dl className="grid grid-cols-1 gap-y-1">
           <CommonField
@@ -514,7 +514,7 @@ function ClientDetailPage() {
       </section>
 
       {context.customValuesVisible ? (
-        <section aria-labelledby="custom-values-heading" className="flex flex-col rounded-lg border border-border bg-card p-6 shadow-card">
+        <section aria-labelledby="custom-values-heading" className="flex flex-col border-t border-border py-4">
           <h2 id="custom-values-heading" className="text-xl font-bold">{labels.customFields}</h2>
           {context.customValues.length === 0 ? (
             <p className="mt-2">{labels.valuesNone}</p>
@@ -542,7 +542,7 @@ function ClientDetailPage() {
           retryLabel={deferredLabels.retry}
         >
           {(bookingResult) => bookingResult.status === 'ok' ? (
-            <section aria-labelledby="bookings-heading" className="flex flex-col rounded-lg border border-border bg-card p-6 shadow-card">
+            <section aria-labelledby="bookings-heading" className="flex flex-col border-t border-border py-4">
               <h2 id="bookings-heading" className="text-xl font-bold">{search.bookings ? labels.bookingsAll : labels.bookings}</h2>
               {search.bookings ? (
                 <nav aria-label={labels.bookingsAll} className="mt-3 flex flex-wrap gap-4">
@@ -582,9 +582,9 @@ function ClientDetailPage() {
         </DeferredSection>
       ) : null}
 
-      {financeEnabled && <p><a href={`${base}/finance/receivables?clientId=${encodeURIComponent(clientId)}`}>{locale === 'es' ? 'Cuentas por cobrar de este cliente' : 'Receivables for this client'}</a></p>}
+      {financeEnabled && <p><a href={`${base}/finance/receivables?clientId=${encodeURIComponent(receivableKey(clientId))}`}>{locale === 'es' ? 'Cuentas por cobrar de este cliente' : 'Receivables for this client'}</a></p>}
       {context.engagementsEnabled ? (
-        <section aria-labelledby="engagement-heading" className="flex flex-col rounded-lg border border-border bg-card p-6 shadow-card">
+        <section aria-labelledby="engagement-heading" className="flex flex-col border-t border-border py-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 id="engagement-heading" className="text-xl font-bold">{labels.engagements}</h2>
             {context.canCreateEngagement && !archived && context.hasOpenStage ? (
@@ -635,7 +635,7 @@ function ClientDetailPage() {
           errorMessage={deferredLabels.review}
           retryLabel={deferredLabels.retry}
         >
-          {(cases) => cases.status === 'ok' ? <section aria-labelledby="review-cases-heading" className="flex flex-col rounded-lg border border-border bg-card p-6">
+          {(cases) => cases.status === 'ok' ? <section aria-labelledby="review-cases-heading" className="flex flex-col border-t border-border py-4">
             <h2 id="review-cases-heading" className="text-xl font-bold">{locale === 'es' ? 'Casos abiertos' : 'Open cases'}</h2>
             {cases.queue.cases.length === 0 ? <p>{locale === 'es' ? 'No hay casos abiertos.' : 'No open cases.'}</p> : <ul>{cases.queue.cases.map((item) => <li key={item.id}><a className="underline" href={`${base}/review-cases/${encodeURIComponent(item.id)}?clientId=${encodeURIComponent(clientId)}`}>{item.reason}</a> — {item.nextAction} — {cases.queue.members.find((member) => member.id === item.assigneeId)?.email ?? (item.assigneeId === cases.queue.currentUserId ? (locale === 'es' ? 'Tú' : 'You') : (locale === 'es' ? 'No disponible' : 'Unavailable'))}</li>)}</ul>}
             <a className="underline" href={`${base}/review-cases?clientId=${encodeURIComponent(clientId)}`}>{locale === 'es' ? 'Ver historial de casos' : 'View case history'}</a>
@@ -646,7 +646,7 @@ function ClientDetailPage() {
       {context.onboarding ? <ClientOnboardingChecklist state={context.onboarding} canUpdate={Boolean(context.canUpdateOnboarding) && !archived} transactions={Boolean(context.onboardingTransactions)} workspacePath={base} locale={locale} engagements={context.engagements} busy={busy} onSubmit={async (body) => run(() => updateClientOnboarding({ data: { workspaceId, clientId, csrf, body } }), 'onboarding')} /> : null}
 
       {data.status === 'ok' && (data.messagesUnavailable || data.outboundMessages.length > 0 || data.messagesPage > 1 || data.preferences) ? (
-        <section aria-labelledby="outbound-messages-heading" className="flex flex-col gap-3 rounded-lg border border-border bg-card p-6 shadow-card">
+        <section aria-labelledby="outbound-messages-heading" className="flex flex-col gap-3 border-t border-border py-4">
           <h2 id="outbound-messages-heading" className="text-xl font-bold">{locale === 'es' ? 'Mensajes salientes' : 'Outbound messages'}</h2>
           <p>{locale === 'es' ? 'El historial refleja resultados reales del proveedor; aceptado no confirma entrega ni lectura.' : 'History reflects actual provider outcomes; accepted does not confirm delivery or reading.'}</p>
           {data.messagesUnavailable ? <p role="status">{locale === 'es' ? 'El historial de mensajes no está disponible.' : 'Message history is unavailable.'}</p> : null}
@@ -679,7 +679,7 @@ function ClientDetailPage() {
 
       {data.status === 'ok' && data.receivableReminders.length > 0 ? <ClientReceivableReminders workspaceId={workspaceId} reminders={data.receivableReminders} locale={locale} /> : null}
 
-      <section aria-labelledby="client-timeline-heading" className="flex flex-col rounded-lg border border-border bg-card p-6 shadow-card">
+      <section aria-labelledby="client-timeline-heading" className="flex flex-col border-t border-border py-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 id="client-timeline-heading" className="text-xl font-bold">{labels.timeline}</h2>
           {data.status === 'ok' && !archived && data.preferences?.canRecord ? (

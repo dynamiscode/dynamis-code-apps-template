@@ -81,6 +81,8 @@ type ReceivableReminderReconcileInput struct {
 type ReceivableReminderView struct {
 	ReceivableID           string     `json:"receivableId"`
 	ClientID               int64      `json:"clientId"`
+	Recipient              string     `json:"recipient,omitempty"`
+	RecipientReason        string     `json:"recipientReason,omitempty"`
 	Status                 string     `json:"status"`
 	Reason                 string     `json:"reason"`
 	Eligible               bool       `json:"eligible"`
@@ -976,6 +978,14 @@ func (s *Service) GetReceivableReminder(ctx context.Context, actor identity.Prin
 	view, err := s.receivableReminderViewTx(ctx, tx, actor, workspace, receivableID, canManage)
 	if err != nil {
 		return ReceivableReminderView{}, err
+	}
+	if view.Eligible && view.Status == ReceivableReminderStatusPending && s.reminderClients != nil {
+		address, reason, err := s.reminderClients.ReceivableReminderRecipientTx(ctx, tx, actor, workspace, clients.ClientID(view.ClientID), s.currentTime())
+		if err == nil {
+			view.Recipient, view.RecipientReason = address, reason
+		} else if !errors.Is(err, identity.ErrForbidden) && !errors.Is(err, identity.ErrNotFound) {
+			return ReceivableReminderView{}, err
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		return ReceivableReminderView{}, err

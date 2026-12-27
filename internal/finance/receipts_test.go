@@ -65,6 +65,34 @@ func TestReceiptsSQLite(t *testing.T) {
 	testReceipts(t, newReceiptFixture(t, db, config.SQLite))
 }
 
+func TestPartialReceiptReplaySQLite(t *testing.T) {
+	ctx := context.Background()
+	f := newReceiptFixture(t, testdb.SQLite(t), config.SQLite)
+	document, err := f.service.CreateReceivable(ctx, f.actor, f.workspace, ReceivableInput{ClientID: f.client, Amount: "80.00", Currency: "USD", Locale: "en", IssueOn: "2020-01-01", Reason: "Historical", OperationKey: "partial"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	input := f.input()
+	input.ReceivableID, input.Amount, input.ExpectedOutstandingMinor = document.ID, "30.00", "8000"
+	for range 2 {
+		if _, err := f.service.RecordReceipt(ctx, f.actor, f.workspace, input); err != nil {
+			t.Fatal(err)
+		}
+	}
+	items, err := f.service.ListReceipts(ctx, f.actor, f.workspace, document.ID)
+	if err != nil || len(items) != 1 || items[0].AccountID != f.account.ID || items[0].MovementID == 0 {
+		t.Fatalf("receipts: %+v %v", items, err)
+	}
+	partial, _, err := f.service.GetReceivable(ctx, f.actor, f.workspace, document.ID, "2021-12-31")
+	if err != nil || partial.OutstandingMinor != 5000 || partial.Status != "partial" {
+		t.Fatalf("balance: %+v %v", partial, err)
+	}
+	account, history, err := f.service.Get(ctx, f.actor, f.workspace, f.account.ID)
+	if err != nil || account.BalanceMinor != 13000 || len(history) != 2 || history[1].ID != items[0].MovementID || history[1].TransactionID != items[0].TransactionID {
+		t.Fatalf("account after replay: %+v %+v %v", account, history, err)
+	}
+}
+
 func TestReceiptsPostgres(t *testing.T) {
 	testReceipts(t, newReceiptFixture(t, testdb.Postgres(t), config.Postgres))
 }

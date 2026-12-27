@@ -1,3 +1,4 @@
+import { ActivityNavigation, moneyLinks, useMoneyRecords } from './MoneyNavigation'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useLocation, useMatch, useMatchRoute, useNavigate, useRouterState } from '@tanstack/react-router'
 import { useIsMutating } from '@tanstack/react-query'
@@ -7,7 +8,7 @@ import { cn } from '../lib/utils'
 import { createLabels, type Locale } from '../lib/locale'
 import { focusRingClass } from './ui/class-names'
 import { navDividerClass, navHeadingClass, navListClass, navSectionClass } from '../lib/table-classes'
-import { ArrowLeftRight, Bell, Briefcase, Calendar, ChevronRight, Folder, House, Languages, LogOut, MessagesSquare, Monitor, Settings, ShieldCheck, Sparkles, Tag, User, Users, type LucideIcon } from 'lucide-react'
+import { createLucideIcon, Bell, Briefcase, Calendar, ChevronRight, Folder, Languages, LogOut, MessagesSquare, Monitor, Settings, ShieldCheck, Sparkles, Tag, User, Users, type LucideIcon } from 'lucide-react'
 import { AccountNav } from './AccountNav'
 import { CommandPalette } from './CommandPalette'
 import { HelpMenu } from './HelpMenu'
@@ -44,7 +45,7 @@ const LABELS = createLabels({
     notifications: 'Notifications', language: 'Language settings', security: 'Security', sessions: 'Sessions',
     switchWorkspace: 'Switch workspace', allWorkspaces: 'All workspaces', signOut: 'Sign out', breadcrumb: 'Breadcrumb', busy: 'Working…',
     catalog: 'Catalog', clients: 'Clients', engagements: 'Engagements', actionQueue: 'Action queue', reviewCases: 'Review cases', files: 'Files',
-    scheduling: 'Scheduling', transactions: 'Transactions', financeAccounts: 'Accounts', cards: 'Cards', financialPosition: 'Financial position', cashClosing: 'Cash closing', comparison: 'Comparison', obligations: 'Obligations', reports: 'Reports', receivables: 'Receivables', debts: 'Debts', payables: 'Payables', suppliers: 'Suppliers', webhooks: 'Webhooks', tokens: 'API tokens',
+    scheduling: 'Scheduling', money: 'Money', transactions: 'Transactions', financeAccounts: 'Accounts', cards: 'Cards', financialPosition: 'Financial position', cashClosing: 'Cash closing', comparison: 'Comparison', obligations: 'Obligations', reports: 'Reports', receivables: 'Receivables', debts: 'Debts', payables: 'Payables', suppliers: 'Suppliers', webhooks: 'Webhooks', tokens: 'API tokens',
     provisioning: 'Provisioning (SCIM)', invitations: 'Invitations', roles: 'Roles', role: 'Role', newRole: 'New role', new: 'New', general: 'General',
     email: 'Email', currencies: 'Currencies', intake: 'Intake', managed: 'Managed workspaces',
     askAI: 'Ask AI', ai: 'AI preferences', conversations: 'Conversations',
@@ -55,8 +56,8 @@ const LABELS = createLabels({
     members: 'Miembros e invitaciones', settings: 'Configuración', audit: 'Historial de auditoría', export: 'Exportar',
     notifications: 'Notificaciones', language: 'Configuración de idioma', security: 'Seguridad', sessions: 'Sesiones',
     switchWorkspace: 'Cambiar espacio de trabajo', allWorkspaces: 'Todos los espacios', signOut: 'Cerrar sesión', breadcrumb: 'Ruta de navegación', busy: 'Trabajando…',
-    catalog: 'Catálogo', clients: 'Clientes', engagements: 'Compromisos', actionQueue: 'Cola de acciones', reviewCases: 'Casos de revisión', files: 'Archivos',
-    scheduling: 'Programación', transactions: 'Transacciones', financeAccounts: 'Cuentas', cards: 'Tarjetas', financialPosition: 'Situación financiera', cashClosing: 'Cierre de caja', comparison: 'Comparación', obligations: 'Obligaciones', reports: 'Informes', receivables: 'Cuentas por cobrar', debts: 'Deudas', payables: 'Cuentas por pagar', suppliers: 'Proveedores', webhooks: 'Webhooks', tokens: 'Tokens de API',
+    catalog: 'Catálogo', clients: 'Clientes', engagements: 'Gestiones', actionQueue: 'Cola de acciones', reviewCases: 'Casos de revisión', files: 'Archivos',
+    scheduling: 'Programación', money: 'Dinero', transactions: 'Transacciones', financeAccounts: 'Cuentas', cards: 'Tarjetas', financialPosition: 'Situación financiera', cashClosing: 'Cierre de caja', comparison: 'Comparación', obligations: 'Obligaciones', reports: 'Informes', receivables: 'Cuentas por cobrar', debts: 'Deudas', payables: 'Cuentas por pagar', suppliers: 'Proveedores', webhooks: 'Webhooks', tokens: 'Tokens de API',
     provisioning: 'Aprovisionamiento (SCIM)', invitations: 'Invitaciones', roles: 'Roles', role: 'Rol', newRole: 'Nuevo rol', new: 'Nuevo', general: 'General',
     email: 'Correo electrónico', currencies: 'Monedas', intake: 'Admisión', managed: 'Espacios gestionados',
     askAI: 'Preguntar a IA', ai: 'Preferencias de IA', conversations: 'Conversaciones',
@@ -66,6 +67,7 @@ const LABELS = createLabels({
 // single lowercase words); `managed-workspaces` is the only alias.
 const SEGMENT_LABEL: Record<string, string> = {
   ...Object.fromEntries(Object.keys(LABELS.en).filter((key) => /^[a-z]+$/.test(key)).map((key) => [key, key])),
+  finance: 'money',
   'managed-workspaces': 'managed',
   'review-cases': 'reviewCases',
 }
@@ -146,6 +148,16 @@ function useDismiss({
   return { dismiss, onKeyDown }
 }
 
+const MoneyIcon = createLucideIcon('MoneyIcon', [
+  ['path', { d: 'M3 7V6a2 2 0 0 1 2-2h12v4M3 7a2 2 0 0 0 2 1h15v12H5a2 2 0 0 1-2-2ZM20 12h-5a2 2 0 0 0 0 4h5', key: 'wallet' }],
+])
+const HomeIcon = createLucideIcon('HomeIcon', [
+  ['path', { d: 'M3 10 12 3l9 7v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM7 13h4a2 2 0 0 1 0 4H9', key: 'home' }],
+])
+const ReviewIcon = createLucideIcon('ReviewIcon', [
+  ['path', { d: 'M5 3h10l4 4v14H5ZM14 3v5h5M8 14l3 3 5-6', key: 'review' }],
+])
+
 function NavLink({ href, active, exact, onClick, shortcut, icon: Icon, children }: { href: string; active: boolean; exact?: boolean; onClick?: () => void; shortcut?: number; icon?: LucideIcon; children: ReactNode }) {
   return (
     <li>
@@ -155,7 +167,7 @@ function NavLink({ href, active, exact, onClick, shortcut, icon: Icon, children 
         onClick={onClick}
         aria-current={active ? 'page' : undefined}
         aria-keyshortcuts={shortcut ? `Alt+${shortcut}` : undefined}
-        className={cn('flex min-h-11 items-center gap-2 rounded-md px-3 hover:bg-accent hover:text-accent-foreground', active && 'bg-accent font-semibold text-accent-foreground shadow-[inset_2px_0_0_var(--color-primary)]')}
+        className={cn('flex min-h-11 items-center gap-3 rounded-md px-3 text-sm hover:bg-accent hover:text-accent-foreground', active && 'bg-accent font-semibold text-accent-foreground shadow-[inset_2px_0_0_var(--color-primary)]')}
       >
         {Icon ? <Icon size={18} strokeWidth={2} aria-hidden="true" className="shrink-0" /> : null}{children}
       </Link>
@@ -163,9 +175,6 @@ function NavLink({ href, active, exact, onClick, shortcut, icon: Icon, children 
   )
 }
 
-function NavList({ links, onSelect }: { links: readonly { href: string; label: string; active?: boolean; exact?: boolean; shortcut?: number; icon?: LucideIcon }[]; onSelect?: () => void }) {
-  return <>{links.map((link) => <NavLink key={link.href} href={link.href} exact={link.exact} onClick={onSelect} active={Boolean(link.active)} shortcut={link.shortcut} icon={link.icon}>{link.label}</NavLink>)}</>
-}
 function Breadcrumbs({ shell, labels, pathname }: { shell: ShellContext; labels: Record<string, string>; pathname: string }) {
   const roleMatch = useMatch({ from: '/workspaces/$workspaceId/settings/roles/$roleId', shouldThrow: false })
   const locale = shell.user.locale === 'es' ? 'es' : 'en'
@@ -179,6 +188,10 @@ function Breadcrumbs({ shell, labels, pathname }: { shell: ShellContext; labels:
   let href = segments[0] === 'workspaces' ? workspacePath(Number(segments[1])) : ''
   rest.forEach((segment, i) => {
     href = `${href}/${segment}`
+    // These route folders have no index page.
+    if (i < rest.length - 1 && [
+      'settings/authorities', 'settings/files', 'settings/managed-workspaces/presets/invitations',
+    ].includes(rest.slice(0, i + 1).join('/'))) return
     const key = segment === 'actions' && rest[0] === 'engagements' && i === 1 ? 'actionQueue' : SEGMENT_LABEL[segment]
     const isRoleDetail = i === 2 && rest[0] === 'settings' && rest[1] === 'roles'
     const roleName = roleMatch?.loaderData?.status === 'ok' ? roleMatch.loaderData.context.role?.name : undefined
@@ -191,7 +204,7 @@ function Breadcrumbs({ shell, labels, pathname }: { shell: ShellContext; labels:
     crumbs.push({ label: label!, href: i === rest.length - 1 ? undefined : href })
   })
   return (
-    <nav aria-label={labels.breadcrumb} className="mb-2 max-w-full text-sm">
+    <nav aria-label={labels.breadcrumb} className="mb-1 max-w-full text-sm">
       <ol className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
         {crumbs.map((crumb, i) => (
           <li key={`${crumb.label}-${i}`} className="flex min-w-0 items-center gap-1.5">
@@ -241,20 +254,22 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
   const current: ShellWorkspace | null = shell.currentWorkspace
   const permissions = new Set(current?.permissions ?? [])
   const can = (permission: string) => permissions.has(permission)
-  const canReadReports = can('finance_accounts:read') || (can('payables:read') && can('suppliers:read') && can('currencies:read') && can('expense_categories:read')) || (can('inventory:read') && can('catalog_entries:read') && can('prices:read') && can('currencies:read'))
+  const money = current ? moneyLinks(current, locale) : null
+  const palette = useRef<HTMLButtonElement>(null)
+  const records = useMoneyRecords(current, locale, searchStr)
   const features = new Set(current?.features ?? [])
   const displayName = shell.user.displayName.trim() || shell.user.email
 
   const visibleWorkspaceLinks = current
     ? [
-        { to: '/workspaces/$workspaceId' as const, label: labels.home!, icon: House, group: 0, visible: can('workspace:read') },
+        { to: '/workspaces/$workspaceId' as const, label: labels.home!, icon: HomeIcon, group: 0, visible: can('workspace:read') },
         { to: '/workspaces/$workspaceId/conversations' as const, label: labels.conversations!, icon: MessagesSquare, group: 0, visible: features.has('ai') },
         { to: '/workspaces/$workspaceId/clients' as const, label: labels.clients!, icon: Users, group: 1, visible: features.has('clients') && can('clients:read') },
         { to: '/workspaces/$workspaceId/engagements' as const, label: labels.engagements!, icon: Briefcase, group: 1, visible: features.has('clients') && can('engagements:read') },
-        { to: '/workspaces/$workspaceId/review-cases' as const, label: labels.reviewCases!, icon: Briefcase, group: 1, visible: features.has('clients') && can('review_cases:read') },
+        { to: '/workspaces/$workspaceId/review-cases' as const, label: labels.reviewCases!, icon: ReviewIcon, group: 1, visible: features.has('clients') && can('review_cases:read') },
         { to: '/workspaces/$workspaceId/files' as const, label: labels.files!, icon: Folder, group: 1, visible: features.has('files') && (can('files:read') || can('files:create')) },
         { to: '/workspaces/$workspaceId/catalog' as const, label: labels.catalog!, icon: Tag, group: 2, visible: features.has('catalog') && (can('catalog_entries:read') || (can('catalog_entries:create') && can('prices:create') && can('currencies:read'))) },
-        { to: '/workspaces/$workspaceId/transactions' as const, label: labels.transactions!, icon: ArrowLeftRight, group: 2, visible: features.has('transactions') && (can('transactions:read') || can('transactions:create')) },
+        { to: '/workspaces/$workspaceId/finance' as const, label: labels.money!, icon: MoneyIcon, group: 2, visible: Boolean(money?.tasks.length) },
         { to: '/workspaces/$workspaceId/scheduling' as const, label: labels.scheduling!, icon: Calendar, group: 2, visible: features.has('catalog') && (can('scheduling_resources:read') || can('scheduling_resources:create') || can('working_hours:update') || (can('scheduling_resources:update') && can('members:read'))) },
         { to: '/workspaces/$workspaceId/settings' as const, label: labels.settings!, icon: Settings, group: 3, visible: can('workspace:read') || can('workspace:export') || can('members:read') || can('audit:read') || can('exports:create') },
         // href is derived from the typed `to` template below (single source).
@@ -270,7 +285,7 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
     // Settings fuzzy now covers every /settings/** subpage (incl. members,
     // audit, export, managed-workspaces, danger zone) with no sibling
     // sidebar link nested under it to double-activate.
-    active: isLinkActive(
+    active: (link.to === '/workspaces/$workspaceId/finance' && pathname.startsWith(`/workspaces/${workspaceId}/transactions`)) || isLinkActive(
       { href: link.href, matches: () => Boolean(matchRoute({ to: link.to, params: { workspaceId }, includeSearch: false, caseSensitive: true })) },
       pathname,
       link.to === '/workspaces/$workspaceId' ? { exactRoot: true } : {},
@@ -493,7 +508,7 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
     { heading: labels.work!, group: 1 },
     { heading: labels.business!, group: 2 },
     { heading: labels.configure!, group: 3 },
-  ].map((group) => ({ ...group, links: workspaceLinks.filter((link) => link.group === group.group) })).filter((group) => group.links.length > 0 || (group.group === 2 && current && features.has('finance') && (canReadReports || can('finance_accounts:create') || can('suppliers:create'))))
+  ].map((group) => ({ ...group, links: workspaceLinks.filter((link) => link.group === group.group) })).filter((group) => group.links.length > 0)
 
   // Panel swap (P1): /settings/** shows SettingsNav, /account/** the
   // account subnav — never both panels, so each visible nav context
@@ -514,8 +529,8 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
       <a href="#main-content" className={buttonVariants({ size: 'sm', className: 'skip-link' })}>
         {labels.skip}
       </a>
-      <header className="relative z-30 flex min-h-14 flex-wrap items-center justify-between bg-background px-3 shadow-sm sm:sticky sm:top-0">
-        <div className="flex w-full min-w-0 items-center gap-1 sm:w-auto">
+      <header className="relative z-30 flex min-h-14 flex-wrap items-center justify-between border-b border-border bg-background px-3 sm:sticky sm:top-0">
+        <div className="flex min-w-36 flex-1 items-center gap-1">
           <button
             ref={toggleRef}
             type="button"
@@ -556,7 +571,7 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
             </Link>
           ) : null}
         </div>
-        <div className="flex w-full shrink-0 items-center justify-end sm:w-auto">
+        <div className="ml-auto flex max-w-full shrink-0 flex-wrap items-center justify-end">
           {mutating > 0 ? (
             <span role="status" className="mr-2 inline-flex items-center">
               <span aria-hidden="true" className="h-2 w-2 animate-pulse rounded-full bg-primary" />
@@ -582,7 +597,7 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
           ) : null}
           <TopbarThemeMenu csrf={csrf} displayName={shell.user.displayName} timezone={shell.user.timezone} savedLocale={shell.user.locale} savedTheme={shell.user.theme} locale={locale} />
           <TopbarLanguageMenu csrf={csrf} displayName={shell.user.displayName} timezone={shell.user.timezone} savedLocale={shell.user.locale} savedTheme={shell.user.theme} locale={locale} />
-          <CommandPalette destinations={[...workspaceLinks, ...accountLinks]} locale={locale} />
+          <CommandPalette triggerRef={palette} destinations={[...workspaceLinks, ...accountLinks, ...money?.tasks ?? [], ...money?.settings ?? [], ...records]} locale={locale} />
           <HelpMenu locale={locale} onOpenShortcuts={() => setShortcutsOpen(true)} />
           <Menu
             align="end"
@@ -631,7 +646,7 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
       >
         <aside
           id="app-sidebar"
-          className={cn(sidebarOpen ? 'block' : 'hidden', 'fixed inset-y-0 left-0 z-40 w-64 max-w-(--max-width-overlay) overflow-y-auto bg-background pt-14 shadow-pop lg:sticky lg:top-(--topbar-h) lg:pt-3 lg:z-0 lg:block lg:h-[calc(100dvh-var(--topbar-h))] lg:shrink-0 lg:shadow-none')}
+          className={cn(sidebarOpen ? 'block' : 'hidden', 'fixed inset-y-0 left-0 z-40 w-56 max-w-(--max-width-overlay) overflow-y-auto border-r border-border bg-background pt-14 shadow-pop lg:sticky lg:top-(--topbar-h) lg:pt-3 lg:z-0 lg:block lg:h-[calc(100dvh-var(--topbar-h))] lg:shrink-0 lg:shadow-none')}
         >
           {inSettings ? (
             <SettingsNav workspaceId={workspaceId} onSelect={closeSidebar} />
@@ -643,18 +658,7 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
                 <div key={group.heading} className={cn(navSectionClass, navDividerClass)}>
                   <h2 className={navHeadingClass}>{group.heading}</h2>
                   <ul className={cn('w-full list-none p-0', navListClass)}>
-                    <NavList links={group.links} onSelect={closeSidebar} />
-                    {group.group === 2 && current && features.has('finance') && (can('finance_accounts:read') || can('finance_accounts:create')) && <NavLink href={`/workspaces/${current.id}/finance/accounts`} onClick={closeSidebar} active={pathname.startsWith(`/workspaces/${current.id}/finance/accounts`)} icon={ArrowLeftRight}>{labels.financeAccounts}</NavLink>}
-                    {group.group === 2 && current && features.has('finance') && ['owner', 'admin'].includes(current.role) && can('finance_accounts:read') && <NavLink href={`/workspaces/${current.id}/finance/cards`} onClick={closeSidebar} active={pathname.startsWith(`/workspaces/${current.id}/finance/cards`)} icon={ArrowLeftRight}>{labels.cards}</NavLink>}
-                    {group.group === 2 && current && features.has('finance') && can('finance_accounts:read') && <NavLink href={`/workspaces/${current.id}/finance/position`} onClick={closeSidebar} active={pathname.startsWith(`/workspaces/${current.id}/finance/position`)} icon={ArrowLeftRight}>{labels.financialPosition}</NavLink>}
-                    {group.group === 2 && current && features.has('finance') && can('finance_accounts:read') && <NavLink href={`/workspaces/${current.id}/finance/closing`} onClick={closeSidebar} active={pathname.startsWith(`/workspaces/${current.id}/finance/closing`)} icon={ArrowLeftRight}>{labels.cashClosing}</NavLink>}
-                    {group.group === 2 && current && features.has('finance') && can('finance_accounts:read') && <NavLink href={`/workspaces/${current.id}/finance/comparison`} onClick={closeSidebar} active={pathname.startsWith(`/workspaces/${current.id}/finance/comparison`)} icon={ArrowLeftRight}>{labels.comparison}</NavLink>}
-                    {group.group === 2 && current && features.has('finance') && can('finance_accounts:read') && <NavLink href={`/workspaces/${current.id}/finance/obligations`} onClick={closeSidebar} active={pathname.startsWith(`/workspaces/${current.id}/finance/obligations`)} icon={ArrowLeftRight}>{labels.obligations}</NavLink>}
-                    {group.group === 2 && current && features.has('finance') && canReadReports && <NavLink href={`/workspaces/${current.id}/finance/reports`} onClick={closeSidebar} active={pathname.startsWith(`/workspaces/${current.id}/finance/reports`)} icon={ArrowLeftRight}>{labels.reports}</NavLink>}
-                    {group.group === 2 && current && features.has('finance') && can('finance_accounts:read') && <NavLink href={`/workspaces/${current.id}/finance/receivables`} onClick={closeSidebar} active={pathname.startsWith(`/workspaces/${current.id}/finance/receivables`)} icon={ArrowLeftRight}>{labels.receivables}</NavLink>}
-                    {group.group === 2 && current && features.has('finance') && can('finance_accounts:read') && <NavLink href={`/workspaces/${current.id}/finance/debts`} onClick={closeSidebar} active={pathname.startsWith(`/workspaces/${current.id}/finance/debts`)} icon={ArrowLeftRight}>{labels.debts}</NavLink>}
-                    {group.group === 2 && current && features.has('finance') && can('payables:read') && <NavLink href={`/workspaces/${current.id}/finance/payables`} onClick={closeSidebar} active={pathname.startsWith(`/workspaces/${current.id}/finance/payables`)} icon={ArrowLeftRight}>{labels.payables}</NavLink>}
-                    {group.group === 2 && current && features.has('finance') && (can('suppliers:read') || can('suppliers:create')) && <NavLink href={`/workspaces/${current.id}/finance/suppliers`} onClick={closeSidebar} active={pathname.startsWith(`/workspaces/${current.id}/finance/suppliers`)} icon={Users}>{labels.suppliers}</NavLink>}
+                    {group.links.map((link) => <NavLink key={link.href} href={link.href} exact={link.exact} onClick={closeSidebar} active={Boolean(link.active)} shortcut={link.shortcut} icon={link.icon}>{link.label}</NavLink>)}
                   </ul>
                 </div>
               ))}
@@ -671,7 +675,15 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
         ) : null}
 
         <div className="min-w-0 flex-1 px-3 py-2 sm:px-5">
-          <Breadcrumbs shell={shell} labels={labels} pathname={pathname} />
+          {money && /^\/workspaces\/[^/]+\/(finance|transactions)(\/|$)/.test(pathname)
+            ? <ActivityNavigation key={pathname} title={labels.money} items={money.tabs} money={money} onSearch={() => palette.current?.click()} locale={locale} pathname={pathname.replace(/\/$/, '')} />
+          : current && can('engagements:read') && /^\/workspaces\/[^/]+\/engagements(?:\/(board|actions))?\/?$/.test(pathname)
+          ? <ActivityNavigation title={labels.engagements} locale={locale} pathname={pathname.replace(/\/$/, '')} items={[
+              { href: workspacePath(current.id) + '/engagements', label: locale === 'es' ? 'Lista' : 'List' },
+              { href: workspacePath(current.id) + '/engagements/board', label: locale === 'es' ? 'Tablero' : 'Board' },
+              { href: workspacePath(current.id) + '/engagements/actions', label: labels.actionQueue },
+            ]} />
+            : <Breadcrumbs shell={shell} labels={labels} pathname={pathname} />}
           <main id="main-content" tabIndex={-1} className={cn('w-full py-4 outline-none', wideContent ? 'px-1 lg:px-2' : 'mx-auto max-w-5xl')}>
             {children}
           </main>

@@ -17,7 +17,7 @@ import { useLocale } from '../../../../../lib/locale'
 import { controlClass, focusRingClass } from '../../../../../components/ui/class-names'
 
 export const Route = createFileRoute('/workspaces/$workspaceId/finance/payables/$payableId')({
-  validateSearch: z.object({ ...closingSearch, ...comparisonSearch, ...obligationsSearch, saved: z.union([z.string(), z.number()]).transform(String).optional().catch(undefined), positionAsOf: z.string().optional().catch(undefined) }),
+  validateSearch: z.object({ ...closingSearch, ...comparisonSearch, ...obligationsSearch, filter: z.enum(['open','paid','canceled','all']).optional().catch(undefined), saved: z.union([z.string(), z.number()]).transform(String).optional().catch(undefined), positionAsOf: z.string().optional().catch(undefined) }),
   loader: async ({ params }) => {
     const workspaceId = Number(params.workspaceId)
     if (!Number.isSafeInteger(workspaceId) || workspaceId < 1) return { status: 'denied' as const }
@@ -44,7 +44,7 @@ function Page() {
   const back = `/workspaces/${encodeURIComponent(workspaceId)}/finance/payables`
   const closingBack = <><ClosingReturn workspaceId={workspaceId} search={search} locale={pageLocale}/><ComparisonReturn workspaceId={workspaceId} search={search} locale={pageLocale}/></>
   if (result.status !== 'ok') return <div><h1>{pageLocale === 'es' ? 'Factura no disponible' : 'Bill unavailable'}</h1><p>{pageLocale === 'es' ? 'No puedes ver esta factura o no existe.' : 'You cannot view this bill, or it does not exist.'}</p><a href={back}>{pageLocale === 'es' ? 'Volver a cuentas por pagar' : 'Back to payables'}</a>{closingBack}<ObligationsReturn workspaceId={workspaceId} search={search} locale={pageLocale}/></div>
-  return <PayableContent result={result} workspaceId={workspaceId} payableId={payableId} search={search} pageLocale={pageLocale} back={back} closingBack={closingBack} />
+  return <PayableContent result={result} workspaceId={workspaceId} payableId={payableId} search={search} pageLocale={pageLocale} back={search.filter ? `${back}?filter=${search.filter}` : back} closingBack={closingBack} />
 }
 
 function PayableContent({ result, workspaceId, payableId, search, pageLocale, back, closingBack }: { result: LoaderOk; workspaceId: string; payableId: string; search: SearchState; pageLocale: string; back: string; closingBack: ReactNode }) {
@@ -58,6 +58,7 @@ function PayableContent({ result, workspaceId, payableId, search, pageLocale, ba
   const savedSearch: SavedSearch = { positionAsOf: search.positionAsOf, obligationsCutoff: search.obligationsCutoff }
   const csrf = result.csrf ?? ''
   return <div className="max-w-2xl space-y-6"><a href={back}>{t('Back to payables','Volver a cuentas por pagar')}</a>{closingBack}<ObligationsReturn workspaceId={workspaceId} search={search} locale={pageLocale}/>{search.positionAsOf && <p><a href={`/workspaces/${encodeURIComponent(workspaceId)}/finance/position?asOf=${encodeURIComponent(search.positionAsOf)}`}>{t('Back to financial position','Volver a la posición financiera')}</a></p>}<h1 className="text-2xl font-bold">{t('Supplier bill','Factura del proveedor')}</h1>{search.saved === '1' && <p role="status">{t('Saved.','Guardado.')}</p>}<dl><dt>{t('Supplier','Proveedor')}</dt><dd>{result.supplier}</dd>{payable.documentNumber && <><dt>{t('Document number','Número de documento')}</dt><dd>{payable.documentNumber}</dd></>}<dt>{t('Effective date','Fecha efectiva')}</dt><dd>{payable.effectiveOn}</dd><dt>{t('Due date','Vencimiento')}</dt><dd>{payable.dueOn}</dd><dt>{t('Amount','Importe')}</dt><dd>{payable.amount} {payable.currency}</dd><dt>{t('Amount due','Importe pendiente')}</dt><dd>{payable.outstanding} {payable.currency}</dd><dt>{t('Status','Estado')}</dt><dd>{status[payable.status] ?? payable.status}</dd></dl><FinanceEvidence workspaceId={workspaceId} locale={locale} reference={payable.documentNumber} referenceLabel={t('Bill reference (text only)','Referencia de la factura (solo texto)')} />
+    {result.data.canPay && payable.status !== 'paid' && payable.status !== 'canceled' && csrf && <PaymentSection workspaceId={workspaceId} payableId={payableId} payable={payable} accounts={result.accounts} methods={result.options.methods} csrf={csrf} locale={locale === 'es' ? 'es' : 'en'} operationKey={result.operationKey} savedSearch={savedSearch} />}
     {originalBill && <section className="space-y-3"><h2 className="text-xl font-semibold">{t('Original bill','Factura original')}</h2><p>{t('For a supplier expense, this bill is the expense record. Inventory purchases are recognized separately.','Para un gasto de proveedor, esta factura es el registro del gasto. Las compras de inventario se reconocen por separado.')}</p><dl><dt>{t('Original amount','Importe original')}</dt><dd>{originalBill.amount}</dd><dt>{t('Original effective date','Fecha efectiva original')}</dt><dd>{originalBill.effectiveOn}</dd></dl></section>}
     <section className="space-y-3"><h2 className="text-xl font-semibold">{t('Supplier credit history','Historial de créditos del proveedor')}</h2>{result.data.credits.length === 0 ? <p>{t('No supplier credits recorded.','No hay créditos del proveedor registrados.')}</p> : <ul className="space-y-4 break-words">{result.data.credits.map(credit => <li key={credit.id}><p>{credit.reference} · {credit.amount} {credit.currency} · {credit.effectiveOn} · {credit.status === 'pending_review' ? t('Pending review','Pendiente de revisión') : t('Applied','Aplicado')} {credit.corrected && `· ${t('Corrected','Corregido')}`}</p><p>{t('Recorded','Registrado')}: {credit.createdAt}</p>{credit.corrected && <p>{t('Correction date','Fecha de corrección')}: {credit.correctionOn} · {t('Reason','Motivo')}: {credit.correctionReason}</p>}{result.data.canCorrect && !credit.corrected && csrf && <CreditCorrectionForm workspaceId={workspaceId} payableId={payableId} creditId={credit.id} payable={payable} csrf={csrf} locale={locale === 'es' ? 'es' : 'en'} operationKey={result.operationKey} savedSearch={savedSearch} />}</li>)}</ul>}</section>
     {result.data.canCredit && csrf && <section className="space-y-3"><h2 className="text-xl font-semibold">{t('Supplier credit','Crédito del proveedor')}</h2><SupplierCreditFlow workspaceId={workspaceId} payableId={payableId} payable={payable} csrf={csrf} locale={locale === 'es' ? 'es' : 'en'} operationKey={result.operationKey} savedSearch={savedSearch}/></section>}
@@ -67,10 +68,12 @@ function PayableContent({ result, workspaceId, payableId, search, pageLocale, ba
       {result.data.cardPurchases.length === 0 ? <p>{t('No card purchases recorded.','No hay compras con tarjeta registradas.')}</p> : <ul className="space-y-4 break-words">{result.data.cardPurchases.map(purchase => <CardPurchaseItem key={purchase.id} workspaceId={workspaceId} payableId={payableId} payable={payable} purchase={purchase} credits={(result.data.cardCredits ?? []).filter(credit => credit.purchaseId === purchase.id)} csrf={csrf} locale={locale === 'es' ? 'es' : 'en'} positionAsOf={search.positionAsOf} canCorrect={result.data.canCorrect} canCredit={result.data.canCredit} />)}</ul>}
     </section>
     {result.data.canCardPurchase && payable.status !== 'paid' && payable.status !== 'canceled' && csrf && <NewCardPurchaseSection workspaceId={workspaceId} payableId={payableId} payable={payable} csrf={csrf} locale={locale === 'es' ? 'es' : 'en'} positionAsOf={search.positionAsOf} />}
-    <section className="space-y-3"><h2 className="text-xl font-semibold">{t('Payment history','Historial de pagos')}</h2>{payments.length === 0 ? <p>{t('No payments recorded.','No hay pagos registrados.')}</p> : <ul className="space-y-4 break-words">{payments.map(payment => <li key={payment.id}>{payment.effectiveOn}: {payment.amount} {payable.currency} · {t('Account','Cuenta')}: <a className="underline underline-offset-2" href={accountHref(payment.accountId, payment.movementId)}>{payment.accountId}</a>{payment.transactionId && <> · <a className="underline underline-offset-2" href={`/workspaces/${encodeURIComponent(workspaceId)}/transactions?details=${encodeURIComponent(payment.transactionId)}`}>{t('View transaction','Ver transacción')}</a></>} {payment.corrected && `— ${t('Corrected','Corregido')}: ${payment.reason}`}{result.data.canCorrect && !payment.corrected && csrf && <PaymentCorrectionForm workspaceId={workspaceId} payableId={payableId} paymentId={payment.id} payable={payable} csrf={csrf} locale={locale === 'es' ? 'es' : 'en'} operationKey={result.operationKey} savedSearch={savedSearch} />}</li>)}</ul>}</section>
-    <section className="space-y-3"><h2 className="text-xl font-semibold">{t('Bill history','Historial de la factura')}</h2><ul className="space-y-4 break-words">{result.data.revisions.map(revision => <li key={revision.revision}>{revision.createdAt}: {t('Bill effective date','Fecha efectiva de la factura')} {revision.effectiveOn} {revision.reason} {revision.canceled && t('Canceled','Cancelada')}{revision.revision > 1 && <><p>{t('Correction effective date','Fecha efectiva de la corrección')}: {revision.correctionOn ?? t('Unknown — historical totals unavailable','Desconocida — totales históricos no disponibles')}</p>{revision.correctionOn === null && result.data.canCorrect && csrf && <ResolveCorrectionForm workspaceId={workspaceId} payableId={payableId} revisionNumber={revision.revision} payable={payable} csrf={csrf} locale={locale === 'es' ? 'es' : 'en'} operationKey={result.operationKey} savedSearch={savedSearch} />}</>}</li>)}</ul></section>
-    {result.data.canPay && payable.status !== 'paid' && payable.status !== 'canceled' && csrf && <PaymentSection workspaceId={workspaceId} payableId={payableId} payable={payable} accounts={result.accounts} methods={result.options.methods} csrf={csrf} locale={locale === 'es' ? 'es' : 'en'} operationKey={result.operationKey} savedSearch={savedSearch} />}
-    {result.data.canCorrect && payable.status !== 'canceled' && csrf && <BillCorrectionSection workspaceId={workspaceId} payableId={payableId} payable={payable} categories={result.options.categories} csrf={csrf} locale={locale === 'es' ? 'es' : 'en'} operationKey={result.operationKey} savedSearch={savedSearch} />}
+    <section className="space-y-3"><h2 className="text-xl font-semibold">{t('Payment history','Historial de pagos')}</h2>{payments.length === 0 ? <p>{t('No payments recorded.','No hay pagos registrados.')}</p> : <ul className="space-y-4 break-words">{payments.map(payment => <li key={payment.id}>{payment.effectiveOn}: {payment.amount} {payable.currency} · {t('Account','Cuenta')}: {payment.accountName ? <a className="underline underline-offset-2" href={accountHref(payment.accountId, payment.movementId)}>{payment.accountName}</a> : t('Unavailable','No disponible')}{payment.transactionId && <> · <a className="underline underline-offset-2" href={`/workspaces/${encodeURIComponent(workspaceId)}/transactions?details=${encodeURIComponent(payment.transactionId)}`}>{t('View transaction','Ver transacción')}</a></>} {payment.corrected && <p>{t('Corrected','Corregido')} · {payment.correctionOn} · {payment.reason} {payment.reversalId && <a className="underline" href={accountHref(payment.accountId, payment.reversalId)}>{t('View correction','Ver corrección')}</a>}</p>}{result.data.canCorrect && !payment.corrected && csrf && <details><summary className="cursor-pointer py-3">{t('Correct payment','Corregir pago')}</summary><PaymentCorrectionForm workspaceId={workspaceId} payableId={payableId} paymentId={payment.id} payable={payable} csrf={csrf} locale={locale === 'es' ? 'es' : 'en'} operationKey={result.operationKey} savedSearch={savedSearch} /></details>}</li>)}</ul>}</section>
+    <details className="space-y-3"><summary className="cursor-pointer py-3 font-semibold">{t('Bill history','Historial de la factura')}</summary><ul className="space-y-4 break-words">{result.data.revisions.map(revision => <li key={revision.revision}>{revision.createdAt}: {t('Bill effective date','Fecha efectiva de la factura')} {revision.effectiveOn} {revision.reason} {revision.canceled && t('Canceled','Cancelada')}{revision.revision > 1 && <><p>{t('Correction effective date','Fecha efectiva de la corrección')}: {revision.correctionOn ?? t('Unknown — historical totals unavailable','Desconocida — totales históricos no disponibles')}</p>{revision.correctionOn === null && result.data.canCorrect && csrf && <ResolveCorrectionForm workspaceId={workspaceId} payableId={payableId} revisionNumber={revision.revision} payable={payable} csrf={csrf} locale={locale === 'es' ? 'es' : 'en'} operationKey={result.operationKey} savedSearch={savedSearch} />}</>}</li>)}</ul></details>
+    {result.data.canCorrect && payable.status !== 'canceled' && csrf && <details className="space-y-3"><summary className="cursor-pointer py-3 font-semibold">{t('Correct or cancel bill','Corregir o cancelar factura')}</summary>
+      {result.data.inventoryPurchase ? <p>{t('Review the original inventory purchase to correct this bill.', 'Revisa la compra de inventario original para corregir esta factura.')}</p> : <>
+      {(payments.length > 0 || result.data.cardPurchases.length > 0 || result.data.credits.length > 0) && <p>{t('Check payments, purchases and credits first. Historical allocations can prevent cancellation or a reduction.', 'Revisa primero los pagos, compras y créditos. Los importes aplicados en el historial pueden impedir la cancelación o una reducción.')}</p>}
+      <BillCorrectionSection workspaceId={workspaceId} payableId={payableId} payable={payable} categories={result.options.categories} csrf={csrf} locale={locale === 'es' ? 'es' : 'en'} operationKey={result.operationKey} savedSearch={savedSearch} /></>}</details>}
   </div>
 }
 
@@ -167,19 +170,19 @@ function PayableReviewView({ review, error, alertRef, busy, es, onConfirm, onEdi
   </div>
 }
 
-function PayableUnknownView({ unknown, alertRef, busy, es, onRetry }: { unknown: { message: string; details: PayableDetailRow[] }; alertRef: RefObject<HTMLDivElement | null>; busy: boolean; es: boolean; onRetry: () => void }) {
+function PayableUnknownView({ unknown, alertRef, es }: { unknown: { message: string; details: PayableDetailRow[] }; alertRef: RefObject<HTMLDivElement | null>; es: boolean }) {
   const t = (en: string, spanish: string) => es ? spanish : en
   return <div className="space-y-4">
     <h3 className="text-lg font-semibold">{t('Result unknown', 'Resultado desconocido')}</h3>
-    <div ref={alertRef} tabIndex={-1} role="alert" className="rounded-md border border-destructive bg-destructive/10 px-4 py-3 outline-none">{unknown.message}</div>
+    <div ref={alertRef} tabIndex={-1} role="alert" className="rounded-md border border-destructive bg-destructive/10 px-4 py-3 outline-none">{t('Check the bill history before taking another action. Nothing will be resubmitted.', 'Verifica el historial de la factura antes de continuar. No se reenviará la operación.')}</div>
     <dl className="grid gap-3 break-words">{unknown.details.map((row, index) => <div key={`${row.label}-${index}`}><dt className="font-medium">{row.label}</dt><dd>{row.value}</dd></div>)}</dl>
-    <Button className="min-h-11" type="button" name="step" value="confirm" disabled={busy} onClick={onRetry}>{t('Retry the same request','Reintentar la misma solicitud')}</Button>
+    <Button type="button" onClick={() => window.location.reload()}>{t('Check bill history','Verificar historial de la factura')}</Button>
   </div>
 }
 
 function ReviewOrForm({ actionState, es, onConfirm, onEdit }: { actionState: PayableActionState; es: boolean; onConfirm: () => void; onEdit: () => void }) {
   const { phase, review, unknown, error, alertRef, busy } = actionState
-  if (phase === 'unknown' && unknown) return <PayableUnknownView unknown={unknown} alertRef={alertRef} busy={busy} es={es} onRetry={onConfirm} />
+  if (phase === 'unknown' && unknown) return <PayableUnknownView unknown={unknown} alertRef={alertRef} es={es} />
   if (phase === 'review' && review) return <PayableReviewView review={review} error={error} alertRef={alertRef} busy={busy} es={es} onConfirm={onConfirm} onEdit={onEdit} />
   return null
 }
@@ -200,7 +203,8 @@ function PaymentSection({ workspaceId, payableId, payable, accounts, methods, cs
       <form className="space-y-3" onSubmit={event => { event.preventDefault(); void act.run('review') }}>
         <input type="hidden" name="kind" value="payment" />
         <div><label className={FIELD_LABEL_CLASS} htmlFor="payment-accountId">{t('Account','Cuenta')}</label><select id="payment-accountId" name="accountId" required aria-describedby={act.error ? 'payable-error' : undefined} className={`min-h-10 w-full pointer-coarse:min-h-11 ${controlClass} ${focusRingClass}`} value={act.values.accountId} onChange={event => act.setValue('accountId', event.target.value)}><option value="">{t('Select account','Selecciona cuenta')}</option>{accounts.filter(a => a.currency === payable.currency).map(a => <option value={a.id} key={a.id}>{a.name} — {a.balance} {a.currency}</option>)}</select></div>
-        <div><label className={FIELD_LABEL_CLASS} htmlFor="payment-amount">{t('Amount','Importe')}</label><Input id="payment-amount" name="amount" inputMode="decimal" required aria-describedby={act.error ? 'payable-error' : undefined} value={act.values.amount} onChange={event => act.setValue('amount', event.target.value)} /></div>
+        <Button type="button" variant="outline" disabled={act.busy} onClick={() => act.setValue('amount', payable.outstanding)}>{t('Use full balance','Usar saldo completo')} · {payable.outstanding} {payable.currency}</Button>
+        <div><label className={FIELD_LABEL_CLASS} htmlFor="payment-amount">{t('Amount (full or partial)','Importe (total o parcial)')}</label><Input id="payment-amount" name="amount" inputMode="decimal" required aria-describedby={act.error ? 'payable-error' : undefined} value={act.values.amount} onChange={event => act.setValue('amount', event.target.value)} /></div>
         <div><label className={FIELD_LABEL_CLASS} htmlFor="payment-effectiveOn">{t('Payment date','Fecha de pago')}</label><Input id="payment-effectiveOn" name="effectiveOn" type="date" required aria-describedby={act.error ? 'payable-error' : undefined} value={act.values.effectiveOn} onChange={event => act.setValue('effectiveOn', event.target.value)} /></div>
         <div><label className={FIELD_LABEL_CLASS} htmlFor="payment-methodId">{t('Payment method','Método de pago')}</label><select id="payment-methodId" name="methodId" required aria-describedby={act.error ? 'payable-error' : undefined} className={`min-h-10 w-full pointer-coarse:min-h-11 ${controlClass} ${focusRingClass}`} value={act.values.methodId} onChange={event => act.setValue('methodId', event.target.value)}><option value="">{t('Select method','Selecciona método')}</option>{methods.map(m => <option value={m.id} key={m.id}>{m.name}</option>)}</select></div>
         <div><label className={FIELD_LABEL_CLASS} htmlFor="payment-reason">{t('Reason for backdating','Motivo de fecha anterior')}</label><Input id="payment-reason" name="reason" aria-describedby={act.error ? 'payable-error' : undefined} value={act.values.reason} onChange={event => act.setValue('reason', event.target.value)} /></div>
@@ -333,6 +337,7 @@ function NewCardPurchaseSection({ workspaceId, payableId, payable, csrf, locale,
   const alertRef = useRef<HTMLDivElement>(null)
   useEffect(() => { if (error || unknownMsg) alertRef.current?.focus() }, [error, unknownMsg])
   const returnTo = `/workspaces/${encodeURIComponent(workspaceId)}/finance/payables/${encodeURIComponent(payableId)}${positionAsOf ? `?positionAsOf=${encodeURIComponent(positionAsOf)}` : ''}`
+  const cancel = () => { setPhase('idle'); setStartData(null); setReview(null); setSavedDraft(null); setUnknownMsg(null); setError(null) }
   const start = async (event?: FormEvent) => {
     event?.preventDefault()
     if (busy) return
@@ -369,6 +374,7 @@ function NewCardPurchaseSection({ workspaceId, payableId, payable, csrf, locale,
   const row = (label: string, value: string) => <div key={label}><dt className="font-medium">{label}</dt><dd>{value}</dd></div>
   return <section className="space-y-3">
     <h2 className="text-xl font-semibold">{t('Purchase with card','Comprar con tarjeta')}</h2>
+    <p>{t('A purchase reduces this bill and increases card debt without withdrawing money from a bank account.', 'La compra reduce el saldo de la factura y aumenta la deuda de la tarjeta sin retirar dinero del banco.')}</p>
     <p>{t('The bill is settled against the card liability. No bank account moves.','La factura se liquida contra la deuda de la tarjeta. No hay movimientos bancarios.')}</p>
     {phase === 'idle' && <form onSubmit={event => { void start(event) }}><input type="hidden" name="kind" value="cardPurchase" /><Button className="min-h-11" type="submit" name="step" value="start" disabled={busy}>{t('Record card purchase','Registrar compra con tarjeta')}</Button></form>}
     {phase === 'idle' && error && <div ref={alertRef} tabIndex={-1} role="alert" className="rounded-md border border-destructive bg-destructive/10 px-4 py-3 outline-none">{error}</div>}
@@ -376,10 +382,10 @@ function NewCardPurchaseSection({ workspaceId, payableId, payable, csrf, locale,
       <h3 className="text-lg font-semibold">{t('Record card purchase','Registrar compra con tarjeta')}</h3>
       {!error && <p>{t('Current amount due','Importe pendiente actual')}: {startData.outstanding} {startData.currency}</p>}
       {error && <div ref={alertRef} tabIndex={-1} role="alert" id="card-purchase-error" className="rounded-md border border-destructive bg-destructive/10 px-4 py-3 outline-none">{error}</div>}
-      <p><a className="underline underline-offset-4" href={returnTo}>{t('Cancel and return to bill','Cancelar y volver a la factura')}</a></p>
+      <p><a className="underline underline-offset-4" href={returnTo} onClick={cancel}>{t('Cancel and return to bill','Cancelar y volver a la factura')}</a></p>
       <form className="space-y-3" onSubmit={event => { void preview(event) }}>
         <input type="hidden" name="kind" value="cardPurchase" />
-        <div><label className={FIELD_LABEL_CLASS} htmlFor="card-purchase-cardId">{t('Card','Tarjeta')}</label><select id="card-purchase-cardId" name="cardId" required aria-describedby={error ? 'card-purchase-error' : undefined} className={`min-h-10 w-full pointer-coarse:min-h-11 ${controlClass} ${focusRingClass}`} value={values.cardId} onChange={event => setValues(previous => ({ ...previous, cardId: event.target.value }))}><option value="">{t('Select card','Selecciona tarjeta')}</option>{startData.cards.map(card => <option key={card.id} value={card.id}>{card.name} · {card.currency}</option>)}</select></div>
+        <div><label className={FIELD_LABEL_CLASS} htmlFor="card-purchase-cardId">{t('Card','Tarjeta')}</label><select id="card-purchase-cardId" name="cardId" required aria-describedby={error ? 'card-purchase-error' : undefined} className={`min-h-10 w-full pointer-coarse:min-h-11 ${controlClass} ${focusRingClass}`} value={values.cardId} onChange={event => setValues(previous => ({ ...previous, cardId: event.target.value }))}><option value="">{t('Select card','Selecciona tarjeta')}</option>{startData.cards.filter(card => card.currency === payable.currency).map(card => <option key={card.id} value={card.id}>{card.name} · {card.currency}</option>)}</select></div>
         <div><label className={FIELD_LABEL_CLASS} htmlFor="card-purchase-amount">{t('Amount','Importe')}</label><Input id="card-purchase-amount" name="amount" inputMode="decimal" required aria-describedby={error ? 'card-purchase-error' : undefined} value={values.amount} onChange={event => setValues(previous => ({ ...previous, amount: event.target.value }))} /></div>
         <div><label className={FIELD_LABEL_CLASS} htmlFor="card-purchase-reference">{t('Unique purchase reference','Referencia única de compra')}</label><Input id="card-purchase-reference" name="reference" required aria-describedby={error ? 'card-purchase-error' : undefined} value={values.reference} onChange={event => setValues(previous => ({ ...previous, reference: event.target.value }))} /></div>
         <div><label className={FIELD_LABEL_CLASS} htmlFor="card-purchase-effectiveOn">{t('Effective date','Fecha efectiva')}</label><Input id="card-purchase-effectiveOn" name="effectiveOn" type="date" required aria-describedby={error ? 'card-purchase-error' : undefined} value={values.effectiveOn} onChange={event => setValues(previous => ({ ...previous, effectiveOn: event.target.value }))} /></div>
@@ -392,14 +398,14 @@ function NewCardPurchaseSection({ workspaceId, payableId, payable, csrf, locale,
       {error && <div ref={alertRef} tabIndex={-1} role="alert" className="rounded-md border border-destructive bg-destructive/10 px-4 py-3 outline-none">{error}</div>}
       <dl className="grid gap-3 break-words">{review.rows.map(([label, value]) => row(label, value))}</dl>
       <p>{review.explanation}</p>
-      <p><a className="underline underline-offset-4" href={returnTo}>{t('Cancel and return to bill','Cancelar y volver a la factura')}</a></p>
+      <p><a className="underline underline-offset-4" href={returnTo} onClick={cancel}>{t('Cancel and return to bill','Cancelar y volver a la factura')}</a></p>
       <div className="flex flex-wrap gap-3"><Button className="min-h-11" type="button" name="step" value="confirm" disabled={busy} onClick={() => { void save() }}>{t('Confirm','Confirmar')}</Button><Button className="min-h-11" type="button" name="step" value="edit" variant="outline" disabled={busy} onClick={() => { setPhase('form'); setReview(null); setError(null); setSavedDraft(null) }}>{t('Edit draft','Editar borrador')}</Button></div>
     </>}
     {phase === 'unknown' && unknownMsg && <>
       <h3 className="text-lg font-semibold">{t('Result unknown','Resultado desconocido')}</h3>
-      <div ref={alertRef} tabIndex={-1} role="alert" className="rounded-md border border-destructive bg-destructive/10 px-4 py-3 outline-none">{unknownMsg}</div>
+      <div ref={alertRef} tabIndex={-1} role="alert" className="rounded-md border border-destructive bg-destructive/10 px-4 py-3 outline-none">{t('Check the bill history before taking another action. Nothing will be resubmitted.', 'Verifica el historial de la factura antes de continuar. No se reenviará la operación.')}</div>
       {review && <dl className="grid gap-3 break-words">{review.rows.map(([label, value]) => row(label, value))}</dl>}
-      <Button className="min-h-11" type="button" name="step" value="confirm" disabled={busy} onClick={() => { void save() }}>{t('Retry the same request','Reintentar la misma solicitud')}</Button>
+    <Button type="button" onClick={() => window.location.reload()}>{t('Check bill history','Verificar historial de la factura')}</Button>
     </>}
   </section>
 }
@@ -461,9 +467,9 @@ function CardPurchaseCorrectionForm({ workspaceId, payableId, payable, purchaseI
   </div>
   if (phase === 'unknown' && unknownMsg) return <div className="space-y-3">
     <h3 className="text-lg font-semibold">{t('Result unknown','Resultado desconocido')}</h3>
-    <div ref={alertRef} tabIndex={-1} role="alert" className="rounded-md border border-destructive bg-destructive/10 px-4 py-3 outline-none">{unknownMsg}</div>
+    <div ref={alertRef} tabIndex={-1} role="alert" className="rounded-md border border-destructive bg-destructive/10 px-4 py-3 outline-none">{t('Check the bill history before taking another action. Nothing will be resubmitted.', 'Verifica el historial de la factura antes de continuar. No se reenviará la operación.')}</div>
     {review && <dl className="grid gap-3 break-words">{review.rows.map(([label, value], index) => <div key={`${label}-${index}`}><dt className="font-medium">{label}</dt><dd>{value}</dd></div>)}</dl>}
-    <Button className="min-h-11" type="button" name="step" value="confirm" disabled={busy} onClick={() => { void save() }}>{t('Retry the same request','Reintentar la misma solicitud')}</Button>
+    <Button type="button" onClick={() => window.location.reload()}>{t('Check bill history','Verificar historial de la factura')}</Button>
   </div>
   return <div className="space-y-3">
     <h3 className="text-lg font-semibold">{t('Correct card purchase','Corregir compra con tarjeta')}</h3>
@@ -547,13 +553,13 @@ function CardCreditFlow({ workspaceId, payableId, purchaseId, csrf, locale, posi
   </div>
   if (phase === 'unknown' && unknownMsg) return <div className="space-y-3">
     <h3 className="text-lg font-semibold">{t('Result unknown','Resultado desconocido')}</h3>
-    <div ref={alertRef} tabIndex={-1} role="alert" className="rounded-md border border-destructive bg-destructive/10 px-4 py-3 outline-none">{unknownMsg}</div>
+    <div ref={alertRef} tabIndex={-1} role="alert" className="rounded-md border border-destructive bg-destructive/10 px-4 py-3 outline-none">{t('Check the bill history before taking another action. Nothing will be resubmitted.', 'Verifica el historial de la factura antes de continuar. No se reenviará la operación.')}</div>
     {review && <dl className="grid gap-3 break-words">{review.rows.map(([label, value], index) => <div key={`${label}-${index}`}><dt className="font-medium">{label}</dt><dd>{value}</dd></div>)}</dl>}
     <input type="hidden" name="reference" value={draft?.reference ?? values.reference} />
     <input type="hidden" name="amount" value={draft?.amount ?? values.amount} />
     <input type="hidden" name="effectiveOn" value={draft?.effectiveOn ?? values.effectiveOn} />
     <input type="hidden" name="reason" value={draft?.reason ?? values.reason} />
-    <Button className="min-h-11" type="button" name="step" value="confirm" disabled={busy} onClick={() => { void save() }}>{t('Retry the same request','Reintentar la misma solicitud')}</Button>
+    <Button type="button" onClick={() => window.location.reload()}>{t('Check bill history','Verificar historial de la factura')}</Button>
   </div>
   return <div className="space-y-3">
     <h3 className="text-lg font-semibold">{t('Record supplier credit','Registrar crédito del proveedor')}</h3>

@@ -29,7 +29,7 @@ function Page() {
  const t = (en: string, spanish: string) => es ? spanish : en
  const expense = result.status === 'ok' ? result.data.expectedExpense : null
  const [values, setValues] = useState<Record<string, string>>({ amount: expense?.amount ?? '', currency: expense?.currency ?? '', effectiveOn: '', dueOn: expense?.dueOn ?? '', documentNumber: '', categoryId: '', classification: 'fixed', reason: '' })
- const [phase, setPhase] = useState<'form' | 'review'>('form')
+ const [phase, setPhase] = useState<'summary' | 'form' | 'review'>('summary')
  const [review, setReview] = useState<ExpectedExpenseReview | null>(null)
  const [unknown, setUnknown] = useState<{ message: string; details: { label: string; value: string }[] } | null>(null)
  const [error, setError] = useState<{ message: string; focus?: string } | null>(null)
@@ -69,13 +69,15 @@ function Page() {
  const canConvert = result.data.canConvert && !expense.payableId && Boolean(result.csrf)
  return <div className="max-w-2xl space-y-6"><a href={back}>{t('Back to expected expenses', 'Volver a gastos previstos')}</a><h1>{expense.concept}</h1>{search.saved === '1' && <p role="status">{t('Forecast saved.', 'Previsión guardada.')}</p>}<dl><dt>{t('Supplier', 'Proveedor')}</dt><dd>{result.supplier}</dd><dt>{t('Expected amount', 'Importe previsto')}</dt><dd>{expense.amount} {expense.currency}</dd><dt>{t('Expected due date', 'Vencimiento previsto')}</dt><dd>{expense.dueOn}</dd><dt>{t('Status', 'Estado')}</dt><dd>{expense.status === 'converted' ? t('Converted', 'Convertido') : t('Expected', 'Previsto')}</dd><dt>{t('Created', 'Creado')}</dt><dd>{expense.createdAt}</dd></dl>
   {expense.payableId ? <p><a href={`/workspaces/${encodeURIComponent(workspaceId)}/finance/payables/${encodeURIComponent(expense.payableId)}`}>{t('View supplier bill', 'Ver factura del proveedor')}</a></p> : <p>{t('This forecast has not recognized an expense or created a payable.', 'Esta previsión no ha reconocido un gasto ni creado una cuenta por pagar.')}</p>}
+  {canConvert && phase === 'summary' && <Button type="button" onClick={() => setPhase('form')}>{t('Convert to bill','Convertir en factura')}</Button>}
   {canConvert && unknown && <section className="space-y-4"><h2>{t('Convert to supplier bill', 'Convertir en factura de proveedor')}</h2><h3>{t('Result unknown', 'Resultado desconocido')}</h3>
-   <div ref={alertRef} tabIndex={-1} role="alert" className="rounded-md border border-destructive bg-destructive/10 px-4 py-3 outline-none">{unknown.message}</div>
+   <div ref={alertRef} tabIndex={-1} role="alert" className="rounded-md border border-destructive bg-destructive/10 px-4 py-3 outline-none">{t('Verify the forecast before continuing. Nothing will be resubmitted.', 'Verifica la previsión antes de continuar. No se reenviará la operación.')}</div>
    {unknown.details.length > 0 && <dl className="grid gap-3 break-words">{unknown.details.map(row => <div key={row.label}><dt className="font-medium">{row.label}</dt><dd>{row.value}</dd></div>)}</dl>}
-   <div className="flex flex-wrap gap-3"><Button className="min-h-11" type="button" disabled={busy} onClick={() => { void submit('confirm') }}>{t('Retry the same request', 'Reintentar la misma solicitud')}</Button><a className="min-h-11 py-2 underline underline-offset-4" href={returnTo}>{t('Return', 'Volver')}</a></div>
+   <Button type="button" onClick={() => window.location.assign(returnTo)}>{t('Check forecast','Verificar previsión')}</Button>
   </section>}
   {canConvert && !unknown && phase === 'review' && review && <section className="space-y-4"><h2>{t('Review before confirming', 'Revisa antes de confirmar')}</h2>
    <p>{review.explanation}</p>
+   <p>{t('Estimate','Estimación')} · {expense.amount} {expense.currency} ({expense.dueOn}) → {t('Actual bill','Factura real')} · {values.amount} {values.currency} ({values.dueOn})</p>
    {error && <div ref={alertRef} tabIndex={-1} role="alert" className="rounded-md border border-destructive bg-destructive/10 px-4 py-3 outline-none">{error.message}</div>}
    <dl className="grid gap-3 break-words">{review.details.map(row => <div key={row.label}><dt className="font-medium">{row.label}</dt><dd>{row.value}</dd></div>)}</dl>
    <div className="flex flex-wrap gap-3"><Button className="min-h-11" type="button" disabled={busy} onClick={() => { void submit('confirm') }}>{t('Confirm', 'Confirmar')}</Button><Button className="min-h-11" type="button" variant="outline" disabled={busy} onClick={() => { setReview(null); setPhase('form'); setError(null) }}>{t('Edit draft', 'Editar borrador')}</Button></div>
@@ -93,6 +95,7 @@ function Page() {
     <div><label className="grid gap-1 font-medium" htmlFor="classification">{t('Classification', 'Clasificación')}</label><select id="classification" name="classification" className={`min-h-10 w-full pointer-coarse:min-h-11 ${controlClass} ${focusRingClass}`} value={values.classification} onChange={event => setValue('classification', event.target.value)}><option value="fixed">{t('Fixed', 'Fijo')}</option><option value="variable">{t('Variable', 'Variable')}</option></select></div>
     <div><label className="grid gap-1 font-medium" htmlFor="reason">{t('Reason for backdating', 'Motivo de fecha anterior')}</label><Input id="reason" name="reason" aria-describedby={error ? 'expense-error' : undefined} value={values.reason} onChange={event => setValue('reason', event.target.value)} /></div>
     <Button className="min-h-11" type="submit" disabled={busy}>{error ? t('Review', 'Revisar') : t('Review conversion', 'Revisar conversión')}</Button>
+    <Button type="button" variant="outline" disabled={busy} onClick={() => setPhase('summary')}>{t('Back to forecast','Volver a la previsión')}</Button>
    </form>
   </section>}
  </div>

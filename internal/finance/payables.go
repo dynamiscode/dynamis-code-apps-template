@@ -33,6 +33,7 @@ type Payable struct {
 type PayableInput struct {
 	SupplierID                                                                                     SupplierID
 	Amount, Currency, Locale, EffectiveOn, DueOn, Reason, OperationKey, CategoryID, Classification string
+	DocumentNumber                                                                                 string `json:",omitempty"`
 }
 type PayablePaymentInput struct {
 	PayableID                                                                                                                                                         int64
@@ -52,6 +53,9 @@ type PayablePayment struct {
 	MovementID    MovementID           `json:"movementId"`
 	AmountMinor   int64                `json:"amountMinor,string"`
 	EffectiveOn   string               `json:"effectiveOn"`
+	AccountName   string               `json:"accountName"`
+	CorrectionOn  string               `json:"correctionOn,omitempty"`
+	ReversalID    MovementID           `json:"reversalId,omitempty"`
 	Corrected     bool                 `json:"corrected"`
 	Reason        string               `json:"reason"`
 	CreatedAt     string               `json:"createdAt"`
@@ -208,12 +212,13 @@ func (s *Service) createPayable(ctx context.Context, actor identity.Principal, w
 	input.OperationKey = strings.TrimSpace(input.OperationKey)
 	input.Reason = strings.TrimSpace(input.Reason)
 	input.Classification = strings.TrimSpace(input.Classification)
+	input.DocumentNumber = strings.TrimSpace(input.DocumentNumber)
 	if input.Classification != "" && input.Classification != "fixed" && input.Classification != "variable" {
 		return Payable{}, ErrInvalidInput
 	}
 	amount, err := validateReceivable(input.Amount, input.Currency, input.Locale, input.EffectiveOn, input.DueOn, input.OperationKey)
 	category, categoryErr := transactions.ParseCategoryID(input.CategoryID)
-	if err != nil || categoryErr != nil || input.DueOn == "" || input.SupplierID <= 0 || !validText(input.Reason, 1000) {
+	if err != nil || categoryErr != nil || input.DueOn == "" || input.SupplierID <= 0 || !validText(input.DocumentNumber, 200) || !validText(input.Reason, 1000) {
 		return Payable{}, ErrInvalidInput
 	}
 	input.Amount = strconv.FormatInt(amount, 10)
@@ -274,7 +279,7 @@ func (s *Service) createPayable(ctx context.Context, actor identity.Principal, w
 	now := time.Now().UTC()
 	created := now.Format(time.RFC3339Nano)
 	var id int64
-	err = tx.QueryRowContext(ctx, `INSERT INTO finance_payables(workspace_id,supplier_id,category_id,amount_minor,currency,effective_on,due_on,classification,created_by,created_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`, workspace, input.SupplierID, category, amount, input.Currency, input.EffectiveOn, input.DueOn, input.Classification, actor.UserID, created).Scan(&id)
+	err = tx.QueryRowContext(ctx, `INSERT INTO finance_payables(workspace_id,supplier_id,category_id,amount_minor,currency,effective_on,due_on,document_number,classification,created_by,created_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`, workspace, input.SupplierID, category, amount, input.Currency, input.EffectiveOn, input.DueOn, input.DocumentNumber, input.Classification, actor.UserID, created).Scan(&id)
 	if err != nil {
 		return Payable{}, err
 	}
@@ -936,14 +941,19 @@ func (s *Service) GetPayable(ctx context.Context, actor identity.Principal, work
 	if err = s.payableRelatedAccess(ctx, tx, actor, workspace, id); err != nil {
 		return Payable{}, nil, err
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT x.id,x.account_id,COALESCE(x.transaction_id,0),COALESCE(x.movement_id,0),x.amount_minor,x.effective_on,EXISTS(SELECT 1 FROM finance_payable_payments c WHERE c.workspace_id=x.workspace_id AND c.correction_of=x.id),COALESCE((SELECT c.reason FROM finance_payable_payments c WHERE c.workspace_id=x.workspace_id AND c.correction_of=x.id),''),x.created_at FROM finance_payable_payments x WHERE x.workspace_id=$1 AND x.payable_id=$2 AND x.correction_of IS NULL ORDER BY x.id`, workspace, id)
+	rows, err := tx.QueryContext(ctx, `SELECT x.id,x.account_id,COALESCE(x.transaction_id,0),COALESCE(x.movement_id,0),x.amount_minor,x.effective_on,c.id IS NOT NULL,COALESCE(c.reason,''),x.created_at,COALESCE(c.effective_on,''),COALESCE(c.movement_id,0),COALESCE(a.name,'')
+		FROM finance_payable_payments x
+		LEFT JOIN finance_payable_payments c ON c.workspace_id=x.workspace_id AND c.payable_id=x.payable_id AND c.correction_of=x.id
+		LEFT JOIN transactions_entries e ON e.workspace_id=x.workspace_id AND e.id=x.transaction_id
+		LEFT JOIN finance_accounts a ON a.workspace_id=e.workspace_id AND a.id=x.account_id
+		WHERE x.workspace_id=$1 AND x.payable_id=$2 AND x.correction_of IS NULL ORDER BY x.id`, workspace, id)
 	if err != nil {
 		return Payable{}, nil, err
 	}
 	out := []PayablePayment{}
 	for rows.Next() {
 		var v PayablePayment
-		if err = rows.Scan(&v.ID, &v.AccountID, &v.TransactionID, &v.MovementID, &v.AmountMinor, &v.EffectiveOn, &v.Corrected, &v.Reason, &v.CreatedAt); err != nil {
+		if err = rows.Scan(&v.ID, &v.AccountID, &v.TransactionID, &v.MovementID, &v.AmountMinor, &v.EffectiveOn, &v.Corrected, &v.Reason, &v.CreatedAt, &v.CorrectionOn, &v.ReversalID, &v.AccountName); err != nil {
 			rows.Close()
 			return Payable{}, nil, err
 		}

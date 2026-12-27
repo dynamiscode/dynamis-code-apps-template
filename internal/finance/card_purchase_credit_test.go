@@ -148,6 +148,22 @@ func testCardPurchaseCredit(t *testing.T, db *sql.DB, driver config.DatabaseDriv
 	if _, err = s.CreditCardPurchase(ctx, actor, owner.WorkspaceID, bill.ID, 1, duplicate); !errors.Is(err, ErrConflict) {
 		t.Fatalf("duplicate reference: %v", err)
 	}
+	currentBill, _, err := s.GetPayable(ctx, actor, owner.WorkspaceID, bill.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	note := PayableCreditInput{Reference: partial.Reference, Amount: "5.00", Currency: "USD", Locale: "en", EffectiveOn: "2021-03-01", Reason: "Historical credit", Attested: true, OperationKey: "reused-note", ExpectedOutstandingMinor: "4000", ExpectedRevision: currentBill.Revision}
+	if _, err = s.CreditPayable(ctx, actor, owner.WorkspaceID, bill.ID, note); !errors.Is(err, ErrConflict) {
+		t.Fatalf("reused card credit on bill: %v", err)
+	}
+	note.Reference, note.OperationKey = "CN-BILL", "bill-note"
+	if _, err = s.CreditPayable(ctx, actor, owner.WorkspaceID, bill.ID, note); err != nil {
+		t.Fatal(err)
+	}
+	duplicate.Reference = note.Reference
+	if _, err = s.PreviewCardPurchaseCredit(ctx, actor, owner.WorkspaceID, bill.ID, 1, duplicate); !errors.Is(err, ErrConflict) {
+		t.Fatalf("reused bill credit on card: %v", err)
+	}
 	early := partial
 	early.OperationKey, early.Reference, early.Amount, early.EffectiveOn, early.ExpectedCreditableMinor, early.ExpectedCardRevision = "early", "CN-EARLY", "5.00", "2021-01-31", "4500", 3
 	if _, err = s.CreditCardPurchase(ctx, actor, owner.WorkspaceID, bill.ID, 1, early); !errors.Is(err, ErrInvalidInput) {

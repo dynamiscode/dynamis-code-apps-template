@@ -114,6 +114,7 @@ function PositionPage() {
     {result.status === 'unresolved' && <p role="alert">{t('Historical position is unavailable until missing correction dates are resolved by an authorized user.', 'La situación histórica no está disponible hasta que una persona autorizada resuelva las fechas de corrección faltantes.')}</p>}
     {result.status === 'unavailable' && <p role="alert">{t('Financial position is unavailable. Try again.', 'La situación financiera no está disponible. Inténtalo de nuevo.')}</p>}
     {result.status === 'ok' && <><p>{t('As of', 'A fecha de')} {result.data.asOf}. {t('Results may be stale after changes; refresh to update.', 'Los resultados pueden quedar desactualizados tras cambios; actualiza para verlos.')}</p>
+      {!result.data.currencies.length && <p role="status">{t('No records for this date.', 'No hay registros para esta fecha.')}</p>}
       {categories.map(category => {
         const listKey = `finance.position.${category.key}`
         const prefs = prefsFor(listKey)

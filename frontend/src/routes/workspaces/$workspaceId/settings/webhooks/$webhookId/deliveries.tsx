@@ -278,11 +278,10 @@ function WebhookDeliveriesContent({ workspaceId, webhookId, workspaceIdParam, in
 
   return (
     <main className={pageStackClass}>
-      <section className="relative overflow-hidden rounded-2xl bg-hero-bg p-6 text-hero-text sm:p-8">
-        <div aria-hidden className="absolute -right-20 -top-24 size-80 rounded-full bg-hero-glow" />
+      <section className="pb-2">
         <div className="relative flex flex-col gap-2">
-          <p><Link className="text-sm font-medium text-hero-accent underline underline-offset-2" to="/workspaces/$workspaceId/settings/webhooks" params={{ workspaceId: params.workspaceId }}>{labels.back}</Link></p>
-          <p className="text-xs font-semibold tracking-wide text-hero-accent uppercase">{labels.eyebrow}</p>
+          <p><Link className="text-sm font-medium text-muted-foreground underline underline-offset-2" to="/workspaces/$workspaceId/settings/webhooks" params={{ workspaceId: params.workspaceId }}>{labels.back}</Link></p>
+          <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{labels.eyebrow}</p>
           <h1 className={`${headingPageClass} wrap-anywhere`}>{context.webhookName}</h1>
         </div>
       </section>

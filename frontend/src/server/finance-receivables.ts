@@ -8,10 +8,10 @@ import { receiptPath, type ReceiptContext } from './finance-receipts'
 import { providerPath, type ProviderCollections } from './finance-provider-collections'
 import type { ReceivableReminderView } from './receivable-reminders'
 
-export type Receivable = { id: string; clientId: number; engagementId: number | null; amount: string; currency: string; issueOn: string; dueOn: string; status: string; asOf: string; revision: number }
+export type Receivable = { id: string; clientId: number; clientName?: string; engagementId: number | null; amount: string; currency: string; issueOn: string; dueOn: string; status: string; asOf: string; revision: number }
 type List = { receivables: Receivable[]; canRead: boolean; canCreate: boolean; locale: string; page: number; hasNext: boolean }
 type Detail = { receivable: Receivable; history: { revision: number; amountMinor: string; currency: string; issueOn: string; dueOn: string; correctionOn: string | null; reason: string; canceled: boolean; createdAt: string }[]; canUpdate: boolean; locale: string; reminder: ReceivableReminderView | null }
-export type CollectionSchedule = { expectedOn: string; revision: number; history: { expectedOn: string; revision: number; createdAt: string }[]; canUpdate: boolean }
+export type CollectionSchedule = { expectedOn: string; revision: number; history: { expectedOn: string; revision: number; author?: string; createdAt: string }[]; canUpdate: boolean }
 const collectionPath = (workspace: number, id: string) => `${base(workspace)}/${encodeURIComponent(id)}/collection`
 const base = (id: number) => `/_internal/ui/v1/workspaces/${id}/finance/receivables`
 
@@ -29,11 +29,27 @@ async function safeMutation<T>(context: AuthedContext, input: { path: string; cs
  return outcome ?? { status: 502, result: null, problem: null }
 }
 
-export const loadReceivables = createServerFn({ method: 'GET' }).middleware([sessionMiddleware]).validator((input: { workspaceId: number; asOf: string; page: number; clientId?: string; engagementId?: string; status?: string }) => input).handler(async ({ data, context }) => {
+export const receivableClient = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
+  .validator((input: { workspaceId: number; clientId: string }) => input)
+  .handler(async ({ data, context }) => {
+    const client = data.clientId.replace(/^key:/, '')
+    if (!Number.isSafeInteger(data.workspaceId) || data.workspaceId < 1 || !/^[a-z0-9]{1,32}$/.test(client)) return null
+    const result = await loadAuthedGet<{client:{id:string;displayName:string}; engagements:{id:string;name:string}[]}>(context, {
+      path: `/_internal/ui/v1/workspaces/${data.workspaceId}/clients/${client}/detail`,
+      deniedStatuses: [403,404], errorMessage: 'Unable to load client',
+    }, {onUnauthorized:()=>clearSessionCookies()})
+    if (result.status !== 'ok') return null
+    const {id, displayName} = result.data.client
+    if (/^\d+$/.test(data.clientId) && /^\d+$/.test(id) && data.clientId === id) return null
+    return {id, displayName, engagements: result.data.engagements.map(({id,name})=>({id,name}))}
+  })
+
+export const loadReceivables = createServerFn({ method: 'GET' }).middleware([sessionMiddleware]).validator((input: { workspaceId: number; asOf: string; page: number; clientId?: string; engagementId?: string; age?: string; status?: string }) => input).handler(async ({ data, context }) => {
  const query = new URLSearchParams({ asOf: data.asOf, page: String(data.page) })
  if (data.clientId) query.set('clientId', data.clientId)
  if (data.engagementId) query.set('engagementId', data.engagementId)
  if (data.status) query.set('status', data.status)
+ if (data.age) query.set('age',data.age)
  const result = await loadAuthedGet<List>(context, { path: `${base(data.workspaceId)}?${query}`, deniedStatuses: [403], errorMessage: 'Unable to load receivables' }, { onUnauthorized: () => clearSessionCookies() })
  return result.status === 'ok' ? { status: 'ok' as const, data: result.data, csrf: context.csrfCookie, operationKey: crypto.randomUUID() } : result
 })
@@ -87,8 +103,8 @@ export type ReceivableDraft = {
 
 function receivableBody(draft: ReceivableDraft) {
  return {
-  clientId: Number(draft.clientId),
-  engagementId: draft.engagementId ? Number(draft.engagementId) : null,
+  ...(/^\d*$/.test(draft.clientId) ? {clientId:Number(draft.clientId)} : {clientKey:draft.clientId}),
+  ...(/^\d*$/.test(draft.engagementId) ? {engagementId:draft.engagementId ? Number(draft.engagementId) : null} : {engagementKey:draft.engagementId}),
   amount: draft.amount,
   currency: draft.currency,
   issueOn: draft.issueOn,

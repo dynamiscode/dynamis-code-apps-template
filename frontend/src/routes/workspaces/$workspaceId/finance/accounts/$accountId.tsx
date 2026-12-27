@@ -1,3 +1,7 @@
+import { Dialog } from '../../../../../components/ui/dialog'
+import { formLabelClass } from '../../../../../lib/table-classes'
+import { uncertainWrite } from '../../../../../lib/transaction-flow'
+import { accountPreview } from '../../../../../lib/account-preview'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, useNavigate, useRouter } from '@tanstack/react-router'
 import { z } from 'zod'
@@ -34,26 +38,21 @@ export const Route = createFileRoute('/workspaces/$workspaceId/finance/accounts/
 })
 
 type MovementTrigger = { direction?: 'in' | 'out'; movementId?: string }
-type TransferTrigger = { transferId?: string; destinationAccountId?: string }
-type TransferResult = { id: string; sourceMovementId: string; destinationMovementId: string; correction: boolean; destinationAccountId: string }
+type TransferTrigger = { sourceAccountId?: string; transferId?: string; destinationAccountId?: string }
+type TransferResult = { sourceAccountId: string; id: string; sourceMovementId: string; destinationMovementId: string; correction: boolean; destinationAccountId: string }
 
 function AccountPage() {
+  const { workspaceId, accountId } = Route.useParams()
+  return <AccountContent key={workspaceId + '/' + accountId} />
+}
+
+function AccountContent() {
   const result = Route.useLoaderData()
   const { workspaceId, accountId } = Route.useParams()
   const search = Route.useSearch()
   const pageLocale = useLocale()
   const navigate = useNavigate()
   const router = useRouter()
-  const params = new URLSearchParams()
-  if (search.archived === '1') params.set('archived', '1')
-  if ((search.page ?? 1) > 1) params.set('page', String(search.page))
-  const back = `/workspaces/${encodeURIComponent(workspaceId)}/finance/accounts${params.toString() ? `?${params}` : ''}`
-  if (result.status !== 'ok') return <div><h1>{pageLocale === 'es' ? 'Cuenta no disponible' : 'Account unavailable'}</h1><p>{pageLocale === 'es' ? 'No puedes ver esta cuenta o no existe.' : 'You cannot view this account, or it does not exist.'}</p><Link href={back}>{pageLocale === 'es' ? 'Volver a cuentas' : 'Back to accounts'}</Link><ClosingReturn workspaceId={workspaceId} search={search} locale={pageLocale}/></div>
-  const { account, movements, canUpdate, canRecord, canCorrect: canCorrectAllowed, canTransfer, canCorrectTransfer, locale } = result.data
-  const es = locale === 'es'
-  const csrf = result.csrf ?? ''
-  const accountPath = `/workspaces/${encodeURIComponent(workspaceId)}/finance/accounts/${encodeURIComponent(accountId)}`
-  const returnHref = `${accountPath}${params.toString() ? `?${params}` : ''}`
   const [movementTrigger, setMovementTrigger] = useState<MovementTrigger | null>(null)
   const [transferTrigger, setTransferTrigger] = useState<TransferTrigger | null>(null)
   const [transferResult, setTransferResult] = useState<TransferResult | null>(null)
@@ -62,6 +61,17 @@ function AccountPage() {
   const [columns, setColumns] = useState<ListColumnsState | null>(result.columns)
   useEffect(() => { setColumns(result.columns) }, [result.columns])
   const workspaceNumber = Number(workspaceId)
+  const params = new URLSearchParams()
+  if (search.archived === '1') params.set('archived', '1')
+  if ((search.page ?? 1) > 1) params.set('page', String(search.page))
+  const back = `/workspaces/${encodeURIComponent(workspaceId)}/finance/accounts${params.toString() ? `?${params}` : ''}`
+  if (result.status !== 'ok') return <div><h1>{pageLocale === 'es' ? 'Cuenta no disponible' : 'Account unavailable'}</h1><p>{pageLocale === 'es' ? 'No puedes ver esta cuenta o no existe.' : 'You cannot view this account, or it does not exist.'}</p><Link href={back}>{pageLocale === 'es' ? 'Volver a cuentas' : 'Back to accounts'}</Link><ClosingReturn workspaceId={workspaceId} search={search} locale={pageLocale}/></div>
+  const { account, movements, canUpdate, canRecord, canCorrect: canCorrectAllowed, canTransfer, canCorrectTransfer } = result.data
+  const locale = pageLocale
+  const es = locale === 'es'
+  const csrf = result.csrf ?? ''
+  const accountPath = `/workspaces/${encodeURIComponent(workspaceId)}/finance/accounts/${encodeURIComponent(accountId)}`
+  const returnHref = `${accountPath}${params.toString() ? `?${params}` : ''}`
   const canCorrect = canCorrectAllowed && !refreshing
   const openMovement = (trigger: MovementTrigger) => { setMovementTrigger(trigger); setTransferTrigger(null); setPanelKey(previous => previous + 1) }
   const movementColumnOptions = [
@@ -93,11 +103,14 @@ function AccountPage() {
   return <div className="space-y-6"><Link href={back}>{es ? 'Volver a cuentas' : 'Back to accounts'}</Link><ClosingReturn workspaceId={workspaceId} search={search} locale={locale}/><ComparisonReturn workspaceId={workspaceId} search={search} locale={locale}/>{search.positionAsOf && <p><Link href={`/workspaces/${encodeURIComponent(workspaceId)}/finance/position?${new URLSearchParams({ asOf: search.positionAsOf })}`}>{es ? 'Volver a situación financiera' : 'Back to financial position'}</Link></p>}<h1 className="text-2xl font-bold">{account.name}</h1>
     {search.saved === '1' && <p role="status">{es ? 'Cuenta guardada.' : 'Account saved.'}</p>}
     {search.movementSaved === '1' && <p role="status">{es ? 'Movimiento guardado.' : 'Movement saved.'}</p>}
-    {canRecord && csrf && <div className="flex flex-wrap gap-2"><Button type="button" name="movementAction" value="start-in" onClick={() => openMovement({ direction: 'in' })}>{es ? 'Registrar ingreso' : 'Record money in'}</Button><Button type="button" name="movementAction" value="start-out" onClick={() => openMovement({ direction: 'out' })}>{es ? 'Registrar gasto' : 'Record money out'}</Button></div>}
-    {canTransfer && csrf && <div><Button type="button" variant="outline" name="transferAction" value="start" onClick={() => openTransfer({})}>{es ? 'Transferir fondos' : 'Transfer funds'}</Button></div>}
+    <p><Link href={`/workspaces/${workspaceId}/finance/reports?${new URLSearchParams({ report: 'ledger-movements', accountId })}`}>{es ? 'Ver libro de la cuenta' : 'View account ledger'}</Link></p>
+    <Link href={`/workspaces/${workspaceId}/finance/closing?accountId=${encodeURIComponent(accountId)}&period=day`}>{es ? 'Cuadrar caja' : 'Cash closing'}</Link>
+    {canUpdate && csrf && <AccountUpdateSection key={account.revision} workspaceId={Number(workspaceId)} accountId={accountId} csrf={csrf} operationKey={result.operationKey} account={account} locale={locale} onSaved={onAccountSaved} />}
+    {!account.archived && canRecord && csrf && <div className="flex flex-wrap gap-2"><Button type="button" name="movementAction" value="start-in" onClick={() => openMovement({ direction: 'in' })}>{es ? 'Registrar ingreso' : 'Record money in'}</Button><Button type="button" name="movementAction" value="start-out" onClick={() => openMovement({ direction: 'out' })}>{es ? 'Registrar gasto' : 'Record money out'}</Button></div>}
+    {!account.archived && canTransfer && csrf && <div><Button type="button" variant="outline" name="transferAction" value="start" onClick={() => openTransfer({})}>{es ? 'Transferir fondos' : 'Transfer funds'}</Button></div>}
     {movementTrigger && <MovementPanel key={`movement-${panelKey}`} workspaceId={Number(workspaceId)} accountId={accountId} account={account} returnHref={returnHref} csrf={csrf} trigger={movementTrigger} onSaved={onMovementSaved} onCancel={() => setMovementTrigger(null)} />}
-    {transferTrigger && <TransferPanel key={`transfer-${panelKey}`} workspaceId={Number(workspaceId)} accountId={accountId} returnHref={returnHref} csrf={csrf} trigger={transferTrigger} onRecorded={async (saved, review) => { if (!saved.result) return; setTransferResult({ id: saved.result.id, sourceMovementId: saved.result.sourceMovementId, destinationMovementId: saved.result.destinationMovementId, correction: review.correction, destinationAccountId: review.destination.id }); setTransferTrigger(null); await router.invalidate() }} onCancel={() => setTransferTrigger(null)} />}
-    {transferResult && <section aria-live="polite" className="max-w-xl space-y-2"><h2 className="text-xl font-semibold">{transferResult.correction ? 'Transfer corrected' : 'Transfer recorded'}</h2><p role="status">{transferResult.correction ? 'The compensating transfer was recorded.' : 'The transfer was recorded.'}</p><p>Transfer: {transferResult.id}</p><ul className="space-y-1"><li><Link className="underline underline-offset-2" href={`${accountPath}?movementSaved=1#movement-${encodeURIComponent(transferResult.sourceMovementId)}`}>View source movement</Link></li><li><Link className="underline underline-offset-2" href={`${destinationPath}#movement-${encodeURIComponent(transferResult.destinationMovementId)}`}>View destination movement</Link></li></ul></section>}
+    {transferTrigger && <TransferPanel key={`transfer-${panelKey}`} workspaceId={Number(workspaceId)} accountId={transferTrigger.sourceAccountId ?? accountId} moneyLocale={result.data.locale} returnHref={returnHref} csrf={csrf} trigger={transferTrigger} onRecorded={async (saved, review) => { if (!saved.result) return; setTransferResult({ sourceAccountId: review.source.id, id: saved.result.id, sourceMovementId: saved.result.sourceMovementId, destinationMovementId: saved.result.destinationMovementId, correction: review.correction, destinationAccountId: review.destination.id }); setTransferTrigger(null); await router.invalidate() }} onCancel={() => setTransferTrigger(null)} />}
+    {transferResult && <section aria-live="polite" className="max-w-xl space-y-2"><h2 className="text-xl font-semibold">{transferResult.correction ? 'Transfer corrected' : 'Transfer recorded'}</h2><p role="status">{transferResult.correction ? 'The compensating transfer was recorded.' : 'The transfer was recorded.'}</p><p>Transfer: {transferResult.id}</p><ul className="space-y-1"><li><Link className="underline underline-offset-2" href={`/workspaces/${workspaceId}/finance/accounts/${encodeURIComponent(transferResult.sourceAccountId)}?movementSaved=1#movement-${encodeURIComponent(transferResult.sourceMovementId)}`}>View source movement</Link></li><li><Link className="underline underline-offset-2" href={`${destinationPath}#movement-${encodeURIComponent(transferResult.destinationMovementId)}`}>View destination movement</Link></li></ul></section>}
     <p>{account.archived ? (es ? 'Archivada' : 'Archived') : (es ? 'Activa' : 'Active')}</p>
     <dl><dt>{es ? 'Saldo actual' : 'Current balance'}</dt><dd>{account.balance}</dd><dt>{es ? 'Saldo inicial' : 'Opening balance'}</dt><dd>{account.openingAmount}</dd><dt>{es ? 'Fecha efectiva' : 'Effective date'}</dt><dd>{account.openingOn}</dd><dt>{es ? 'Referencia de respaldo' : 'Support reference'}</dt><dd>{account.openingReference}</dd></dl>
     <FinanceEvidence workspaceId={workspaceId} locale={locale} reference={account.openingReference} />
@@ -155,42 +168,48 @@ function AccountPage() {
         </table>
       </div>
     </section>
-    {canUpdate && csrf && <AccountUpdateSection workspaceId={Number(workspaceId)} accountId={accountId} csrf={csrf} operationKey={result.operationKey} account={account} locale={locale} onSaved={onAccountSaved} />}
   </div>
 }
 
 function AccountUpdateSection({ workspaceId, accountId, csrf, operationKey, account, locale, onSaved }: { workspaceId: number; accountId: string; csrf: string; operationKey: string; account: { name: string; archived: boolean; revision: number }; locale: string; onSaved: () => void }) {
   const es = locale === 'es'
   const [name, setName] = useState(account.name)
-  const [archived, setArchived] = useState(account.archived ? '1' : '0')
+  const [blocked, setBlocked] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const alertRef = useRef<HTMLDivElement>(null)
   useEffect(() => { if (error) alertRef.current?.focus() }, [error])
-  const submit = async (event: FormEvent) => {
+  const submit = async (event: FormEvent, archive = false) => {
     event.preventDefault()
-    if (busy) return
+    if (busy || blocked) return
     setError(null); setBusy(true)
     try {
-      const outcome = await saveFinanceAccount({ data: { workspaceId, accountId, csrf, locale: es ? 'es' : 'en', operationKey, name, archived: archived === '1', revision: account.revision } })
+      const outcome = await saveFinanceAccount({ data: { workspaceId, accountId, csrf, locale: es ? 'es' : 'en', operationKey, name: archive ? account.name : name, archived: archive ? !account.archived : account.archived, revision: account.revision } })
       if (outcome.status === 'saved') { onSaved(); return }
       if (outcome.statusCode === 401) { goToLogin(`/workspaces/${encodeURIComponent(String(workspaceId))}/finance/accounts/${encodeURIComponent(accountId)}`); return }
+      if (uncertainWrite(outcome.statusCode)) throw new Error()
       setError(outcome.message)
     } catch {
-      setError(es ? 'El resultado es desconocido. Reintenta con el mismo formulario para evitar duplicados.' : 'The result is unknown. Retry using the same form to avoid a duplicate.')
+      setBlocked(true)
+      setError(es ? 'El resultado es desconocido. Comprueba la cuenta antes de continuar.' : 'The result is unknown. Check the account before continuing.')
     } finally { setBusy(false) }
   }
-  return <section className="space-y-3"><h2 className="text-xl font-semibold">{es ? 'Cambiar cuenta' : 'Change account'}</h2>
+  return <details className="max-w-xl space-y-3"><summary className="cursor-pointer font-semibold">{es ? 'Cambiar cuenta' : 'Change account'}</summary>
     {error && <div ref={alertRef} tabIndex={-1} role="alert" id="account-error" className="rounded-md border border-destructive bg-destructive/10 px-4 py-3 outline-none">{error}</div>}
     <form className="space-y-3" onSubmit={event => { void submit(event) }}>
       <div><label htmlFor="account-name">{es ? 'Nombre' : 'Name'}</label><Input id="account-name" name="name" value={name} maxLength={200} required aria-describedby={error ? 'account-error' : undefined} onChange={event => setName(event.target.value)} /></div>
-      <div><label htmlFor="account-status">{es ? 'Estado' : 'Status'}</label><select id="account-status" name="archived" className="min-h-11 w-full rounded border bg-background px-3" value={archived} aria-describedby={error ? 'account-error' : undefined} onChange={event => setArchived(event.target.value)}><option value="0">{es ? 'Activa' : 'Active'}</option><option value="1">{es ? 'Archivada' : 'Archived'}</option></select></div>
-      <Button type="submit" disabled={busy} aria-busy={busy || undefined}>{es ? 'Guardar cambios' : 'Save changes'}</Button>
+      <Button type="submit" disabled={busy || blocked} aria-busy={busy || undefined}>{es ? 'Guardar cambios' : 'Save changes'}</Button>
     </form>
-  </section>
+    <form className="space-y-2" onSubmit={event => void submit(event, true)}>
+      <p>{es ? 'El historial se conserva. Solo las cuentas activas admiten nuevos movimientos.' : 'History is retained. Only active accounts can receive new movements.'}</p>
+      <Button type="submit" variant="outline" disabled={busy || blocked || name !== account.name}>{account.archived ? (es ? 'Reactivar cuenta' : 'Reactivate account') : (es ? 'Archivar cuenta' : 'Archive account')}</Button>
+    </form>
+  </details>
 }
 
 function MovementPanel({ workspaceId, accountId, account, returnHref, csrf: routeCsrf, trigger, onSaved, onCancel }: { workspaceId: number; accountId: string; account: { name: string; balance: string; currency: string }; returnHref: string; csrf: string; trigger: MovementTrigger; onSaved: () => void; onCancel: () => void }) {
+  const es = useLocale() === 'es'
+  const t = (en: string, spanish: string) => es ? spanish : en
   const [context, setContext] = useState<MovementFormContext | null>(null)
   const [csrf, setCsrf] = useState(routeCsrf)
   const [draft, setDraft] = useState<MovementDraft | null>(null)
@@ -239,49 +258,51 @@ function MovementPanel({ workspaceId, accountId, account, returnHref, csrf: rout
       const outcome = await saveMovement({ data: { ...data, expectedBalanceMinor: review.expectedBalanceMinor, expectedRevision: review.expectedRevision } })
       if (outcome.status === 401) { goToLogin(returnHref); return }
       if (outcome.status >= 200 && outcome.status < 300 && outcome.result && !outcome.uncertain) { onSaved(); return }
-      if (outcome.uncertain) { setUnknown(true); setError(outcome.message ?? 'The result is unknown. Check the same request before starting another.'); return }
-      setReview(null); setUnknown(false); setError(outcome.message ?? 'You cannot record this movement. Your draft is retained.')
-    } catch { setUnknown(true); setError('The result is unknown. Check the same request before starting another.') } finally { setBusy(false) }
+      if (outcome.uncertain || uncertainWrite(outcome.status)) { setUnknown(true); setError(t('The result is unknown. Check the same request before starting another.', 'Resultado desconocido. Comprueba la misma solicitud antes de iniciar otra.')); return }
+      setReview(null); setUnknown(false); setError(outcome.message ?? t('You cannot record this movement. Your draft is retained.', 'No se pudo registrar el movimiento. Conservamos el borrador.'))
+    } catch { setUnknown(true); setError(t('The result is unknown. Check the same request before starting another.', 'Resultado desconocido. Comprueba la misma solicitud antes de iniciar otra.')) } finally { setBusy(false) }
   }
   const editDraft = () => { setReview(null); setUnknown(false); setError(null) }
-  if (!draft) return <section className="max-w-xl space-y-3"><Link href={returnHref} onClick={onCancel}>Cancel and return to account</Link>{error && <div ref={alertRef} tabIndex={-1} role="alert" className="rounded-md border border-destructive bg-destructive/10 px-4 py-3 outline-none">{error}</div>}</section>
+  if (!draft) return <section className="max-w-xl space-y-3"><Link href={returnHref} onClick={onCancel}>{t('Cancel and return to account', 'Cancelar y volver a la cuenta')}</Link>{error && <div ref={alertRef} tabIndex={-1} role="alert" className="rounded-md border border-destructive bg-destructive/10 px-4 py-3 outline-none">{error}</div>}</section>
   const correction = context?.correction ?? false
-  return <section className="max-w-xl space-y-3">
-    <Link href={returnHref} onClick={onCancel}>Cancel and return to account</Link>
-    <h2 className="text-xl font-semibold">{correction ? 'Correct movement' : 'Record movement'}</h2>
+  return <Dialog surface="panel" open size="form" onClose={onCancel} preventClose={busy} closeOnBackdropClick={false}
+    closeLabel={t('Close', 'Cerrar')}
+    title={correction ? t('Correct movement', 'Corregir movimiento') : draft.direction === 'out' ? t('Record money out', 'Registrar gasto') : t('Record money in', 'Registrar ingreso')}>
+    <section className="space-y-4">
+    {!busy && <Link href={returnHref} onClick={onCancel}>{t('Cancel and return to account', 'Cancelar y volver a la cuenta')}</Link>}
     {error && <div ref={alertRef} tabIndex={-1} role="alert" id="movement-error" className="rounded-md border border-destructive bg-destructive/10 px-4 py-3 outline-none">{error}</div>}
     {review ? <>
-      {unknown ? <>
-        <Button type="button" name="movementAction" value="confirm" disabled={busy} onClick={() => { void confirm() }}>Check the same request again</Button>
-        <Button type="button" variant="outline" name="movementAction" value="edit" disabled={busy} onClick={editDraft}>Edit draft</Button>
-      </> : <>
-        <p>Account: {review.account.name}. Current balance: {review.account.balance}.</p>
-        <p>{review.correction ? `Correct ${review.movement?.description ?? ''}: ${review.movement?.amount ?? ''}. Reason: ${review.reason}.` : `${review.direction === 'in' ? 'Money in' : 'Money out'}: ${review.amount} ${review.account.currency}. ${review.description}.`}</p>
-        <p>Date: {review.effectiveOn}. {review.correction ? `The compensating movement reverses the original amount and will ${review.movement?.direction === 'in' ? 'decrease' : 'increase'} this balance.` : `The balance will ${review.direction === 'in' ? 'increase' : 'decrease'} by this amount.`}</p>
-        {!review.correction && <p>Category: {review.category || 'None'}. Counterparty: {review.counterparty || 'None'}. Support reference: {review.reference || 'None'}. Payment method: {review.paymentMethod || 'None'}.</p>}
-        <div className="flex flex-wrap gap-2"><Button type="button" name="movementAction" value="confirm" disabled={busy} onClick={() => { void confirm() }}>Confirm movement</Button><Button type="button" variant="outline" name="movementAction" value="edit" disabled={busy} onClick={editDraft}>Edit draft</Button></div>
+      {unknown ? <a href={returnHref + '#movements'}>{t('Check account history before continuing', 'Comprueba el historial antes de continuar')}</a> : <>
+        <p>{t('Account', 'Cuenta')}: {review.account.name}. {t('Current balance', 'Saldo actual')}: {review.account.balance}.</p>
+        <p>{review.correction ? `${t("Correct", "Corregir")} ${review.movement?.description ?? ''}: ${review.movement?.amount ?? ''}. ${t("Reason", "Motivo")}: ${review.reason}.` : `${review.direction === 'in' ? t('Money in', 'Ingreso') : t('Money out', 'Gasto')}: ${review.amount} ${review.account.currency}. ${review.description}.`}</p>
+        <p>{t('Date', 'Fecha')}: {review.effectiveOn}. {es ? (review.correction ? `El movimiento compensatorio revierte el importe original y ${review.movement?.direction === 'in' ? 'reduce' : 'aumenta'} el saldo.` : `El saldo ${review.direction === 'in' ? 'aumentará' : 'disminuirá'} por este importe.`) : review.correction ? `The compensating movement reverses the original amount and will ${review.movement?.direction === 'in' ? 'decrease' : 'increase'} this balance.` : `The balance will ${review.direction === 'in' ? 'increase' : 'decrease'} by this amount.`}</p>
+        {!review.correction && <p>{t('Category', 'Categoría')}: {review.category || t('None', 'Ninguno')}. {t('Counterparty', 'Contraparte')}: {review.counterparty || t('None', 'Ninguno')}. {t('Support reference', 'Referencia de respaldo')}: {review.reference || t('None', 'Ninguno')}. {t('Payment method', 'Método de pago')}: {review.paymentMethod || t('None', 'Ninguno')}.</p>}
+        <div className="flex flex-wrap gap-2"><Button type="button" name="movementAction" value="confirm" disabled={busy} onClick={() => { void confirm() }}>{t('Confirm movement', 'Confirmar movimiento')}</Button><Button type="button" variant="outline" name="movementAction" value="edit" disabled={busy} onClick={editDraft}>{t('Edit draft', 'Editar borrador')}</Button></div>
       </>}
-    </> : <form className="space-y-3" onSubmit={event => { void reviewDraft(event) }}>
-      <p>Account: {context?.account.name ?? account.name}. Current balance: {context?.account.balance ?? account.balance}.</p>
+    </> : <form className="grid gap-4 sm:grid-cols-2" onSubmit={event => { void reviewDraft(event) }}>
+      <p className="sm:col-span-2">{t('Account', 'Cuenta')}: {context?.account.name ?? account.name}. {t('Current balance', 'Saldo actual')}: {context?.account.balance ?? account.balance}.</p>
       {correction ? <>
-        <div><label htmlFor="movement-effectiveOn">Correction date</label><Input id="movement-effectiveOn" name="effectiveOn" type="date" required aria-describedby={error ? 'movement-error' : undefined} value={field('effectiveOn')} onChange={event => setField('effectiveOn', event.target.value)} /></div>
-        <div><label htmlFor="movement-reason">Reason</label><Input id="movement-reason" name="reason" required aria-describedby={error ? 'movement-error' : undefined} value={field('reason')} onChange={event => setField('reason', event.target.value)} /></div>
+        <div><label className={formLabelClass} htmlFor="movement-effectiveOn">{t('Correction date', 'Fecha de corrección')}</label><Input id="movement-effectiveOn" name="effectiveOn" type="date" required aria-describedby={error ? 'movement-error' : undefined} value={field('effectiveOn')} onChange={event => setField('effectiveOn', event.target.value)} /></div>
+        <div><label className={formLabelClass} htmlFor="movement-reason">{t('Reason', 'Motivo')}</label><Input id="movement-reason" name="reason" required aria-describedby={error ? 'movement-error' : undefined} value={field('reason')} onChange={event => setField('reason', event.target.value)} /></div>
       </> : <>
-        <p>Direction: {draft.direction === 'out' ? 'Money out' : 'Money in'}</p>
-        <div><label htmlFor="movement-amount">Amount ({context?.account.currency ?? account.currency})</label><Input id="movement-amount" name="amount" inputMode="decimal" required aria-describedby={error ? 'movement-error' : undefined} value={field('amount')} onChange={event => setField('amount', event.target.value)} /></div>
-        <div><label htmlFor="movement-date">Date</label><Input id="movement-date" name="effectiveOn" type="date" required aria-describedby={error ? 'movement-error' : undefined} value={field('effectiveOn')} onChange={event => setField('effectiveOn', event.target.value)} /></div>
-        <div><label htmlFor="movement-description">Concept</label><Input id="movement-description" name="description" required aria-describedby={error ? 'movement-error' : undefined} value={field('description')} onChange={event => setField('description', event.target.value)} /></div>
-        {draft.direction === 'out' ? <div><label htmlFor="movement-category">Expense category</label><select id="movement-category" name="categoryId" required className="min-h-11 w-full rounded border bg-background px-3" aria-describedby={error ? 'movement-error' : undefined} value={field('categoryId')} onChange={event => setField('categoryId', event.target.value)}><option value="">Select an option</option>{context?.categories.filter(item => !item.archived).map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></div> : <div><label htmlFor="movement-receiptCategory">Receipt category</label><Input id="movement-receiptCategory" name="receiptCategory" required aria-describedby={error ? 'movement-error' : undefined} value={field('receiptCategory')} onChange={event => setField('receiptCategory', event.target.value)} /></div>}
-        <div><label htmlFor="movement-counterparty">Counterparty</label><Input id="movement-counterparty" name="counterparty" value={field('counterparty')} onChange={event => setField('counterparty', event.target.value)} /></div>
-        <div><label htmlFor="movement-reference">Support reference</label><Input id="movement-reference" name="reference" value={field('reference')} onChange={event => setField('reference', event.target.value)} /></div>
-        <div><label htmlFor="movement-paymentMethod">Payment method</label><select id="movement-paymentMethod" name="paymentMethod" required className="min-h-11 w-full rounded border bg-background px-3" aria-describedby={error ? 'movement-error' : undefined} value={field('paymentMethod')} onChange={event => setField('paymentMethod', event.target.value)}><option value="">Select an option</option>{context?.methods.filter(item => item.enabled).map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></div>
+        <p className="text-sm text-muted-foreground sm:col-span-2">{t('This entry changes the account balance and appears in Transactions. Record it only once.', 'Este registro cambia el saldo de la cuenta y aparece en Movimientos. Regístralo una sola vez.')}</p>
+        <div><label className={formLabelClass} htmlFor="movement-amount">{t('Amount', 'Importe')} ({context?.account.currency ?? account.currency})</label><Input id="movement-amount" name="amount" inputMode="decimal" required aria-describedby={error ? 'movement-error' : undefined} value={field('amount')} onChange={event => setField('amount', event.target.value)} /></div>
+        <div><label className={formLabelClass} htmlFor="movement-date">{t('Date', 'Fecha')}</label><Input id="movement-date" name="effectiveOn" type="date" required aria-describedby={error ? 'movement-error' : undefined} value={field('effectiveOn')} onChange={event => setField('effectiveOn', event.target.value)} /></div>
+        <div><label className={formLabelClass} htmlFor="movement-description">{t('Concept', 'Concepto')}</label><Input id="movement-description" name="description" required aria-describedby={error ? 'movement-error' : undefined} value={field('description')} onChange={event => setField('description', event.target.value)} /></div>
+        {draft.direction === 'out' ? <div><label className={formLabelClass} htmlFor="movement-category">{t('Expense category', 'Categoría del gasto')}</label><select id="movement-category" name="categoryId" required className="min-h-11 w-full rounded border bg-background px-3" aria-describedby={error ? 'movement-error' : undefined} value={field('categoryId')} onChange={event => setField('categoryId', event.target.value)}><option value="">{t('Select an option', 'Elige una opción')}</option>{context?.categories.filter(item => !item.archived).map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></div> : <div><label className={formLabelClass} htmlFor="movement-receiptCategory">{t('Receipt category', 'Categoría del ingreso')}</label><Input id="movement-receiptCategory" name="receiptCategory" required aria-describedby={error ? 'movement-error' : undefined} value={field('receiptCategory')} onChange={event => setField('receiptCategory', event.target.value)} /></div>}
+        <div><label className={formLabelClass} htmlFor="movement-counterparty">{t('Counterparty', 'Contraparte')}</label><Input id="movement-counterparty" name="counterparty" value={field('counterparty')} onChange={event => setField('counterparty', event.target.value)} /></div>
+        <div><label className={formLabelClass} htmlFor="movement-reference">{t('Support reference', 'Referencia de respaldo')}</label><Input id="movement-reference" name="reference" value={field('reference')} onChange={event => setField('reference', event.target.value)} /></div>
+        <div><label className={formLabelClass} htmlFor="movement-paymentMethod">{t('Payment method', 'Método de pago')}</label><select id="movement-paymentMethod" name="paymentMethod" required className="min-h-11 w-full rounded border bg-background px-3" aria-describedby={error ? 'movement-error' : undefined} value={field('paymentMethod')} onChange={event => setField('paymentMethod', event.target.value)}><option value="">{t('Select an option', 'Elige una opción')}</option>{context?.methods.filter(item => item.enabled).map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></div>
       </>}
-      <Button type="submit" name="movementAction" value="review" disabled={busy} aria-busy={busy || undefined}>Review</Button>
+      <Button type="submit" className="sm:col-span-2" name="movementAction" value="review" disabled={busy} aria-busy={busy || undefined}>{t('Review', 'Revisar')}</Button>
     </form>}
-  </section>
+    </section>
+  </Dialog>
 }
 
-function TransferPanel({ workspaceId, accountId, returnHref, csrf: routeCsrf, trigger, onRecorded, onCancel }: { workspaceId: number; accountId: string; returnHref: string; csrf: string; trigger: TransferTrigger; onRecorded: (saved: TransferSaveResult, review: TransferReview) => void; onCancel: () => void }) {
+function TransferPanel({ moneyLocale, workspaceId, accountId, returnHref, csrf: routeCsrf, trigger, onRecorded, onCancel }: { workspaceId: number; accountId: string; moneyLocale: string; returnHref: string; csrf: string; trigger: TransferTrigger; onRecorded: (saved: TransferSaveResult, review: TransferReview) => void; onCancel: () => void }) {
+  const es = useLocale() === 'es'
+  const t = (en: string, spanish: string) => es ? spanish : en
   const [context, setContext] = useState<TransferFormContext | null>(null)
   const [csrf, setCsrf] = useState(routeCsrf)
   const [destinationAccountId, setDestinationAccountId] = useState('')
@@ -333,40 +354,43 @@ function TransferPanel({ workspaceId, accountId, returnHref, csrf: routeCsrf, tr
       const outcome = await saveTransfer({ data: { ...payload(), expectedBalanceMinor: review.expectedBalanceMinor, expectedRevision: review.expectedRevision, expectedDestinationBalanceMinor: review.expectedDestinationBalanceMinor, expectedDestinationRevision: review.expectedDestinationRevision } })
       if (outcome.status === 401) { goToLogin(returnHref); return }
       if (outcome.status >= 200 && outcome.status < 300 && outcome.result && !outcome.uncertain) { onRecorded(outcome, review); return }
-      if (outcome.uncertain) { setUnknown(true); setError(outcome.message ?? 'The result is unknown. Check the same request before starting another.'); return }
-      setReview(null); setUnknown(false); setError(outcome.message ?? 'You cannot submit this transfer. Your draft is retained.')
-    } catch { setUnknown(true); setError('The result is unknown. Check the same request before starting another.') } finally { setBusy(false) }
+      if (outcome.uncertain || uncertainWrite(outcome.status)) { setUnknown(true); setError(t('The result is unknown. Check the same request before starting another.', 'Resultado desconocido. Comprueba la misma solicitud antes de iniciar otra.')); return }
+      setReview(null); setUnknown(false); setError(outcome.message ?? t('You cannot submit this transfer. Your draft is retained.', 'No se pudo transferir. Conservamos el borrador.'))
+    } catch { setUnknown(true); setError(t('The result is unknown. Check the same request before starting another.', 'Resultado desconocido. Comprueba la misma solicitud antes de iniciar otra.')) } finally { setBusy(false) }
   }
   const editDraft = () => { setReview(null); setUnknown(false); setError(null) }
-  if (!context) return <section className="max-w-xl space-y-3"><Link href={returnHref} onClick={onCancel}>Cancel and return to account</Link>{error && <div ref={alertRef} tabIndex={-1} role="alert" className="rounded-md border border-destructive bg-destructive/10 px-4 py-3 outline-none">{error}</div>}</section>
+  if (!context) return <section className="max-w-xl space-y-3"><Link href={returnHref} onClick={onCancel}>{t('Cancel and return to account', 'Cancelar y volver a la cuenta')}</Link>{error && <div ref={alertRef} tabIndex={-1} role="alert" className="rounded-md border border-destructive bg-destructive/10 px-4 py-3 outline-none">{error}</div>}</section>
   const correction = context.correction
+  const change = correction ? review?.movement?.amount : amount
+  const sourceAfter = review && change && accountPreview(review.source.balance, [change], moneyLocale, correction)
+  const destinationAfter = review && change && accountPreview(review.destination.balance, [change], moneyLocale, !correction)
   return <section className="max-w-xl space-y-3">
-    <Link href={returnHref} onClick={onCancel}>Cancel and return to account</Link>
-    <h2 className="text-xl font-semibold">{correction ? 'Correct transfer' : 'Transfer funds'}</h2>
+    <Link href={returnHref} onClick={onCancel}>{t('Cancel and return to account', 'Cancelar y volver a la cuenta')}</Link>
+    <h2 className="text-xl font-semibold">{correction ? t('Correct transfer', 'Corregir transferencia') : t('Transfer funds', 'Transferir fondos')}</h2>
     {error && <div ref={alertRef} tabIndex={-1} role="alert" id="transfer-error" className="rounded-md border border-destructive bg-destructive/10 px-4 py-3 outline-none">{error}</div>}
     {review ? <>
-      {unknown ? <>
-        <Button type="button" name="transferAction" value="confirm" disabled={busy} onClick={() => { void confirm() }}>Check the same request again</Button>
-        <Button type="button" variant="outline" name="transferAction" value="edit" disabled={busy} onClick={editDraft}>Edit draft</Button>
-      </> : <>
-        <p>Source: {review.source.name}. Current balance: {review.source.balance}.</p>
-        <p>Destination: {review.destination.name}. Current balance: {review.destination.balance}.</p>
-        <p>{review.correction ? `Original source movement: ${review.movement?.amount ?? ''}. The correction reverses both effects: ${review.source.name} will ${review.movement?.direction === 'out' ? 'increase' : 'decrease'} and ${review.destination.name} will ${review.movement?.direction === 'out' ? 'decrease' : 'increase'} by the same amount. Reason: ${review.reason}.` : `${review.source.name} will decrease by ${review.amount}. ${review.destination.name} will increase by ${review.amount}.`}</p>
-        <p>Date: {review.effectiveOn}.</p>
-        <div className="flex flex-wrap gap-2"><Button type="button" name="transferAction" value="confirm" disabled={busy} onClick={() => { void confirm() }}>Confirm transfer</Button><Button type="button" variant="outline" name="transferAction" value="edit" disabled={busy} onClick={editDraft}>Edit draft</Button></div>
+      {unknown ? <a href={returnHref + '#movements'}>{t('Check account history before continuing', 'Comprueba el historial antes de continuar')}</a> : <>
+        <p>{t('Source', 'Origen')}: {review.source.name}. {t('Current balance', 'Saldo actual')}: {review.source.balance}{sourceAfter && ` → ${sourceAfter}`}.</p>
+        <p>{t('Destination', 'Destino')}: {review.destination.name}. {t('Current balance', 'Saldo actual')}: {review.destination.balance}{destinationAfter && ` → ${destinationAfter}`}.</p>
+        <p>{es ? (review.correction
+          ? `Movimiento original: ${review.movement?.amount ?? ''}. La corrección invierte ambos efectos. El saldo de ${review.source.name} ${review.movement?.direction === 'out' ? 'aumentará' : 'disminuirá'} y el de ${review.destination.name} ${review.movement?.direction === 'out' ? 'disminuirá' : 'aumentará'} por el mismo importe. Motivo: ${review.reason}.`
+          : `El saldo de ${review.source.name} disminuirá en ${review.amount}. El de ${review.destination.name} aumentará en ${review.amount}.`)
+          : review.correction ? `Original source movement: ${review.movement?.amount ?? ''}. The correction reverses both effects: ${review.source.name} will ${review.movement?.direction === 'out' ? 'increase' : 'decrease'} and ${review.destination.name} will ${review.movement?.direction === 'out' ? 'decrease' : 'increase'} by the same amount. Reason: ${review.reason}.` : `${review.source.name} will decrease by ${review.amount}. ${review.destination.name} will increase by ${review.amount}.`}</p>
+        <p>{t('Date', 'Fecha')}: {review.effectiveOn}.</p>
+        <div className="flex flex-wrap gap-2"><Button type="button" name="transferAction" value="confirm" disabled={busy} onClick={() => { void confirm() }}>{t('Confirm transfer', 'Confirmar transferencia')}</Button><Button type="button" variant="outline" name="transferAction" value="edit" disabled={busy} onClick={editDraft}>{t('Edit draft', 'Editar borrador')}</Button></div>
       </>}
     </> : <form className="space-y-3" onSubmit={event => { void reviewTransfer(event) }}>
-      <p>Source account: {context.source.name}. Current balance: {context.source.balance}.</p>
+      <p>{t('Source account', 'Cuenta de origen')}: {context.source.name}. {t('Current balance', 'Saldo actual')}: {context.source.balance}.</p>
       {correction ? <>
-        <div><label htmlFor="transfer-effectiveOn">Correction date</label><Input id="transfer-effectiveOn" name="effectiveOn" type="date" required aria-describedby={error ? 'transfer-error' : undefined} value={effectiveOn} onChange={event => setEffectiveOn(event.target.value)} /></div>
-        <div><label htmlFor="transfer-reason">Reason</label><Input id="transfer-reason" name="reason" required aria-describedby={error ? 'transfer-error' : undefined} value={reason} onChange={event => setReason(event.target.value)} /></div>
+        <div><label htmlFor="transfer-effectiveOn">{t('Correction date', 'Fecha de corrección')}</label><Input id="transfer-effectiveOn" name="effectiveOn" type="date" required aria-describedby={error ? 'transfer-error' : undefined} value={effectiveOn} onChange={event => setEffectiveOn(event.target.value)} /></div>
+        <div><label htmlFor="transfer-reason">{t('Reason', 'Motivo')}</label><Input id="transfer-reason" name="reason" required aria-describedby={error ? 'transfer-error' : undefined} value={reason} onChange={event => setReason(event.target.value)} /></div>
       </> : <>
-        <div><label htmlFor="transfer-destination">Destination account</label><select id="transfer-destination" name="destinationAccountId" required className="min-h-11 w-full rounded border bg-background px-3" aria-describedby={error ? 'transfer-error' : undefined} value={destinationAccountId} onChange={event => setDestinationAccountId(event.target.value)}><option value="">Select an account</option>{context.destinationAccounts.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></div>
-        {context.destinationAccounts.length === 0 && <p>No other active account with the same currency is available.</p>}
-        <div><label htmlFor="transfer-amount">Amount ({context.source.currency})</label><Input id="transfer-amount" name="amount" inputMode="decimal" required aria-describedby={error ? 'transfer-error' : undefined} value={amount} onChange={event => setAmount(event.target.value)} /></div>
-        <div><label htmlFor="transfer-date">Date</label><Input id="transfer-date" name="effectiveOn" type="date" required aria-describedby={error ? 'transfer-error' : undefined} value={effectiveOn} onChange={event => setEffectiveOn(event.target.value)} /></div>
+        <div><label htmlFor="transfer-destination">{t('Destination account', 'Cuenta de destino')}</label><select id="transfer-destination" name="destinationAccountId" required className="min-h-11 w-full rounded border bg-background px-3" aria-describedby={error ? 'transfer-error' : undefined} value={destinationAccountId} onChange={event => setDestinationAccountId(event.target.value)}><option value="">{t('Select an account', 'Elige una cuenta')}</option>{context.destinationAccounts.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></div>
+        {context.destinationAccounts.length === 0 && <p>{t('No other active account with the same currency is available. Create one in Accounts or ask an administrator.', 'No hay otra cuenta activa en la misma moneda. Crea una en Cuentas o solicita su alta.')}</p>}
+        <div><label htmlFor="transfer-amount">{t('Amount', 'Importe')} ({context.source.currency})</label><Input id="transfer-amount" name="amount" inputMode="decimal" required aria-describedby={error ? 'transfer-error' : undefined} value={amount} onChange={event => setAmount(event.target.value)} /></div>
+        <div><label htmlFor="transfer-date">{t('Date', 'Fecha')}</label><Input id="transfer-date" name="effectiveOn" type="date" required aria-describedby={error ? 'transfer-error' : undefined} value={effectiveOn} onChange={event => setEffectiveOn(event.target.value)} /></div>
       </>}
-      <Button type="submit" name="transferAction" value="review" disabled={busy} aria-busy={busy || undefined}>Review transfer</Button>
+      <Button type="submit" name="transferAction" value="review" disabled={busy || (!correction && !context.destinationAccounts.length)} aria-busy={busy || undefined}>{t('Review transfer', 'Revisar transferencia')}</Button>
     </form>}
   </section>
 }

@@ -13,6 +13,7 @@ import (
 )
 
 type debtService interface {
+	ListAvailablePrincipal(context.Context, identity.Principal, identity.WorkspaceID, bool) ([]finance.AvailablePrincipal, error)
 	ListDebts(context.Context, identity.Principal, identity.WorkspaceID) ([]finance.Debt, error)
 	GetDebt(context.Context, identity.Principal, identity.WorkspaceID, int64) (finance.Debt, []finance.DebtRepayment, error)
 	CreateDebt(context.Context, identity.Principal, identity.WorkspaceID, finance.DebtInput) (finance.Debt, error)
@@ -36,43 +37,20 @@ type principalMovementView struct {
 	Direction   string `json:"direction"`
 }
 
-func (h *Handler) principalMovements(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, locale string) ([]principalMovementView, error) {
-	result := []principalMovementView{}
-	for _, archived := range []bool{false, true} {
-		for page := 1; page <= 10000; page++ {
-			accounts, err := h.financeAccounts.List(ctx, actor, workspace, archived, page)
-			if err != nil {
-				return nil, err
-			}
-			more := len(accounts) > 50
-			if more {
-				accounts = accounts[:50]
-			}
-			for _, entry := range accounts {
-				account, movements, err := h.financeAccounts.Get(ctx, actor, workspace, entry.ID)
-				if err != nil {
-					return nil, err
-				}
-				for _, m := range movements {
-					if m.SourceType != "principal" || m.Corrected {
-						continue
-					}
-					direction := "in"
-					amount := m.AmountMinor
-					if amount < 0 {
-						direction = "out"
-						amount = -amount
-					}
-					result = append(result, principalMovementView{MovementID: m.ID.String(), AccountID: account.ID.String(), Amount: transactions.FormatAmount(amount, account.Currency, locale), AmountMinor: m.AmountMinor, Currency: account.Currency, EffectiveOn: m.EffectiveOn, Direction: direction})
-				}
-			}
-			if !more {
-				break
-			}
-			if page == 10000 {
-				return nil, finance.ErrInvalidInput
-			}
+func (h *Handler) principalMovements(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, locale string, loan bool) ([]principalMovementView, error) {
+	items, err := h.debts.ListAvailablePrincipal(ctx, actor, workspace, loan)
+	if err != nil {
+		return nil, err
+	}
+	result := make([]principalMovementView, 0, len(items))
+	for _, m := range items {
+		direction := "in"
+		amount := m.AmountMinor
+		if amount < 0 {
+			direction = "out"
+			amount = -amount
 		}
+		result = append(result, principalMovementView{MovementID: m.ID.String(), AccountID: m.AccountID.String(), Amount: transactions.FormatAmount(amount, m.Currency, locale), AmountMinor: m.AmountMinor, Currency: m.Currency, EffectiveOn: m.EffectiveOn, Direction: direction})
 	}
 	return result, nil
 }
@@ -137,7 +115,7 @@ func (h *Handler) debtsContext(w http.ResponseWriter, r *http.Request) {
 			items = append(items, debtJSON(d, locale))
 		}
 		if ce == nil && r.URL.Query().Get("movements") == "1" {
-			movements, err = h.principalMovements(r.Context(), actor, workspace, locale)
+			movements, err = h.principalMovements(r.Context(), actor, workspace, locale, true)
 			if err != nil {
 				h.debtError(w, r, err)
 				return
@@ -181,7 +159,7 @@ func (h *Handler) debtDetail(w http.ResponseWriter, r *http.Request) {
 	movements := []principalMovementView{}
 	locale := txnLocale(h, r, session, workspace)
 	if ce == nil {
-		movements, err = h.principalMovements(r.Context(), actor, workspace, locale)
+		movements, err = h.principalMovements(r.Context(), actor, workspace, locale, false)
 		if err != nil {
 			h.debtError(w, r, err)
 			return

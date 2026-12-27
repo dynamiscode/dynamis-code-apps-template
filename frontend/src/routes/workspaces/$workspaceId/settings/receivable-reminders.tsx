@@ -1,4 +1,6 @@
 import { defineSettingsPage } from '../../../../settings/types'
+import { Dialog } from '../../../../components/ui/dialog'
+import { ReviewActions, ReviewDetails } from '../../../../components/TaskReview'
 import { Alert } from '../../../../components/ui/alert'
 import { Input } from '../../../../components/ui/input'
 import { Textarea } from '../../../../components/ui/textarea'
@@ -18,6 +20,9 @@ import {
   type WorkspaceReceivableReminderSettingsView,
 } from '../../../../server/receivable-reminders'
 
+function sample(text:string) {
+  return text.replaceAll('{{clientName}}','Alex').replaceAll('{{amount}}','80').replaceAll('{{currency}}','USD').replaceAll('{{dueDate}}','2026-05-12')
+}
 const DEFAULT_SUBJECT = 'Outstanding balance reminder'
 const DEFAULT_BODY = 'Hello {{clientName}},\n\nOur records show an outstanding balance of {{amount}} ({{currency}}) that was due on {{dueDate}}.\n\nIf you have already paid, please disregard this message.'
 const REQUIRED_TOKENS = ['{{amount}}', '{{currency}}', '{{dueDate}}']
@@ -29,12 +34,16 @@ const LABELS = withCommonLabels({
   statusDisabled: 'Disabled. No automatic overdue receivable reminders are scheduled.',
   statusApproved: 'Approved. Automatic overdue receivable reminders are enabled.',
   statusReadOnly: 'You can view these settings, but only an owner or administrator can change them.',
+  preview: 'Sample preview · editing does not enable delivery',
   subject: 'Email subject',
   body: 'Email body',
   lawfulBasis: 'Deployment lawful basis',
   lawfulBasisHelp: 'Record the approved operational lawful basis for this workspace. Legal review and production enablement remain separate gates.',
   tokensHelp: 'Required placeholders: {{amount}}, {{currency}}, and {{dueDate}}. Optional: {{clientName}}. Plain text only; subject up to 200 characters and body up to 2,000.',
   approve: 'Approve and enable reminders',
+  review: 'Review reminders', back: 'Back to editing', closeReview: 'Close review', workspace: 'Workspace',
+  schedule: 'Eligible receivables get at most one email at 09:00 the day after the due date.',
+  stop: 'Pending reminders will be suppressed and no new reminders will be scheduled.',
   disable: 'Disable automatic reminders',
   saving: 'Saving…',
   savedApproved: 'Receivable reminder settings approved and eligible reminders scheduled.',
@@ -58,12 +67,16 @@ const LABELS = withCommonLabels({
   statusDisabled: 'Desactivado. No se programan recordatorios automáticos de cuentas por cobrar vencidas.',
   statusApproved: 'Aprobado. Los recordatorios automáticos de cuentas por cobrar vencidas están activados.',
   statusReadOnly: 'Puedes ver esta configuración, pero solo un propietario o administrador puede cambiarla.',
+  preview: 'Vista previa con datos de ejemplo · editar no activa los envíos',
   subject: 'Asunto del correo',
   body: 'Cuerpo del correo',
   lawfulBasis: 'Base legal de despliegue',
   lawfulBasisHelp: 'Registra la base legal operativa aprobada para este espacio de trabajo. La revisión legal y la habilitación en producción siguen siendo controles separados.',
   tokensHelp: 'Marcadores obligatorios: {{amount}}, {{currency}} y {{dueDate}}. Opcional: {{clientName}}. Solo texto plano; asunto de hasta 200 caracteres y cuerpo de hasta 2.000.',
   approve: 'Aprobar y activar recordatorios',
+  review: 'Revisar recordatorios', back: 'Volver a editar', closeReview: 'Cerrar revisión', workspace: 'Espacio de trabajo',
+  schedule: 'Se enviará como máximo un correo por cuenta elegible a las 09:00 del día siguiente al vencimiento.',
+  stop: 'Se suprimirán los recordatorios pendientes y no se programarán nuevos envíos.',
   disable: 'Desactivar recordatorios automáticos',
   saving: 'Guardando…',
   savedApproved: 'Configuración aprobada y recordatorios elegibles programados.',
@@ -100,7 +113,7 @@ function ReceivableReminderSettingsPage() {
   if (!Number.isInteger(routeWorkspaceId) || routeWorkspaceId <= 0) {
     return <InvalidIdScreen title={labels.denied} body={labels.deniedBody} />
   }
-  return <ReceivableReminderSettingsContent routeWorkspaceId={routeWorkspaceId} />
+  return <ReceivableReminderSettingsContent key={routeWorkspaceId} routeWorkspaceId={routeWorkspaceId} />
 }
 
 function ReceivableReminderSettingsContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
@@ -117,13 +130,15 @@ function ReceivableReminderSettingsContent({ routeWorkspaceId }: { routeWorkspac
   const [error, setError] = useState<string | null>(null)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
+  const [review, setReview] = useState<'approve' | 'disable' | null>(null)
   const errorRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     if (error) errorRef.current?.focus()
   }, [error])
 
-  async function submit(action: 'approve' | 'disable') {
+  function requestReview(action: 'approve' | 'disable') {
+    if (busy || !settings?.canManage) return
     setError(null)
     setSaved(null)
     setFieldErrors({})
@@ -142,6 +157,13 @@ function ReceivableReminderSettingsContent({ routeWorkspaceId }: { routeWorkspac
       setError(labels.unable)
       return
     }
+    setReview(action)
+  }
+
+  async function submit() {
+    if (!review || busy || !settings?.canManage) return
+    const action = review
+    setReview(null)
     setBusy(true)
     try {
       const result = await saveReceivableReminderSettings({
@@ -220,7 +242,7 @@ function ReceivableReminderSettingsContent({ routeWorkspaceId }: { routeWorkspac
 
       <form
         className="flex max-w-3xl flex-col gap-5"
-        onSubmit={(event) => { event.preventDefault(); void submit('approve') }}
+        onSubmit={(event) => { event.preventDefault(); requestReview('approve') }}
         aria-busy={busy}
       >
         <div>
@@ -260,6 +282,11 @@ function ReceivableReminderSettingsContent({ routeWorkspaceId }: { routeWorkspac
           />
           {fieldErrors.body ? <p id="reminder-body-error" className="mt-1 text-sm text-destructive">{fieldErrors.body}</p> : null}
           <p id="reminder-tokens-help" className="mt-1 text-sm text-muted-foreground">{labels.tokensHelp}</p>
+          <section className="mt-4 space-y-2 rounded-lg border p-4 break-words">
+            <h2 className="font-semibold">{labels.preview}</h2>
+            <strong>{sample(subject)}</strong>
+            <p className="whitespace-pre-wrap">{sample(body)}</p>
+          </section>
         </div>
         <div>
           <label htmlFor="reminder-lawful-basis" className="block font-medium">{labels.lawfulBasis}</label>
@@ -284,14 +311,14 @@ function ReceivableReminderSettingsContent({ routeWorkspaceId }: { routeWorkspac
         {!readOnly ? (
           <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
             <button type="submit" disabled={busy} className={buttonVariants({ className: 'min-h-11 w-full sm:w-auto' })}>
-              {busy ? labels.saving : labels.approve}
+              {busy ? labels.saving : labels.review}
             </button>
             {settings.status === 'approved' ? (
               <button
                 type="button"
                 disabled={busy}
                 className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-full sm:w-auto' })}
-                onClick={() => { void submit('disable') }}
+                onClick={() => requestReview('disable')}
               >
                 {labels.disable}
               </button>
@@ -299,6 +326,22 @@ function ReceivableReminderSettingsContent({ routeWorkspaceId }: { routeWorkspac
           </div>
         ) : null}
       </form>
+      <Dialog open={!!review && !readOnly} title={labels.review} closeLabel={labels.closeReview} onClose={() => setReview(null)}>
+        <p>{review === 'approve' ? labels.schedule : labels.stop}</p>
+        <ReviewDetails rows={[
+          [labels.workspace, workspaceId],
+          [labels.counts, settings.eligibleCount],
+          [labels.pending, settings.pendingCount],
+          [labels.timeZone, settings.timeZone],
+        ]} />
+        {review === 'approve' && <ReviewDetails rows={[
+          [labels.subject, subject],
+          [labels.body, <span className="whitespace-pre-wrap">{body}</span>],
+          [labels.lawfulBasis, lawfulBasis],
+        ]} />}
+        <ReviewActions busy={busy} confirmLabel={review === 'approve' ? labels.approve : labels.disable}
+          editLabel={labels.back} onEdit={() => setReview(null)} onConfirm={() => void submit()} />
+      </Dialog>
       <p><Link className={textLinkClass} to="/workspaces/$workspaceId/settings" params={{ workspaceId: String(routeWorkspaceId) }}>{labels.settings}</Link></p>
     </div>
   )

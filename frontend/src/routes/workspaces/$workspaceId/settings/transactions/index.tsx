@@ -16,7 +16,7 @@ const LABELS = withCommonLabels({
     title: 'Manage transactions', subtitle: 'Workspace setup',
     back: 'Back to transactions',
     methods: 'Manage payment methods',
-    methodHelp: 'Disabled methods remain on past entries but cannot be used for new entries.',
+    methodHelp: 'The method tells you how you paid. The account tells you where the money came from. Disabled methods remain on past entries but cannot be used for new entries.',
     categories: 'Manage expense categories',
     categoryHelp: 'Archived categories remain on past entries but cannot be used for new entries.',
     moneyNav: 'Money', settingsTab: 'Transaction settings', categoriesTab: 'Expense categories', paymentMethodsTab: 'Payment methods',
@@ -35,7 +35,7 @@ const LABELS = withCommonLabels({
     title: 'Administrar transacciones', subtitle: 'Configuración del espacio de trabajo',
     back: 'Volver a transacciones',
     methods: 'Administrar métodos de pago',
-    methodHelp: 'Los métodos deshabilitados se conservan en movimientos anteriores, pero no pueden usarse en movimientos nuevos.',
+    methodHelp: 'El método indica cómo pagaste. La cuenta indica de dónde salió el dinero. Los métodos deshabilitados se conservan en movimientos anteriores, pero no pueden usarse en movimientos nuevos.',
     categories: 'Administrar categorías de gastos',
     categoryHelp: 'Las categorías archivadas se conservan en movimientos anteriores, pero no pueden usarse en movimientos nuevos.',
     moneyNav: 'Dinero', settingsTab: 'Configuración de transacciones', categoriesTab: 'Categorías de gastos', paymentMethodsTab: 'Métodos de pago',
@@ -182,13 +182,13 @@ function TransactionSettingsContent({ workspaceIdNum }: { workspaceIdNum: number
         <ul className="flex flex-col gap-2">
           {showMethods ? (
             <li>
-              <h2 className={headingSectionClass}>{labels.methods}</h2>
+              <h2 className={headingSectionClass}><Link className="underline" to="/workspaces/$workspaceId/settings/transactions/payment-methods" params={{ workspaceId: String(transactionSettings.workspaceId) }}>{labels.methods}</Link></h2>
               <p className="mt-1">{labels.methodHelp}</p>
             </li>
           ) : null}
           {showCategories ? (
             <li>
-              <h2 className={headingSectionClass}>{labels.categories}</h2>
+              <h2 className={headingSectionClass}><Link className="underline" to="/workspaces/$workspaceId/settings/transactions/categories" params={{ workspaceId: String(transactionSettings.workspaceId) }}>{labels.categories}</Link></h2>
               <p className="mt-1">{labels.categoryHelp}</p>
             </li>
           ) : null}

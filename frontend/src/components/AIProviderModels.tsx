@@ -402,7 +402,7 @@ export function AIProvidersPanel({ workspaceId, csrf, onChanged, initialPrivacyC
         </div>
       </div>
 
-      <Dialog open={dialogOpen} onClose={() => setDialogOpen(false)} title={form.id ? t.edit : t.connectProvider} closeLabel={t.close} size="md">
+      <Dialog surface="panel" open={dialogOpen} onClose={() => setDialogOpen(false)} title={form.id ? t.edit : t.connectProvider} closeLabel={t.close} size="md">
         <div className="flex flex-col gap-3">
           {!form.id ? (
             <div>
@@ -855,7 +855,7 @@ export function AIModelsPanel({ workspaceId, csrf, onChanged, initialWorkspaceMo
         </div>
       </Dialog>
 
-      <Dialog open={recommendedOpen} onClose={() => setRecommendedOpen(false)} title={t.recommendedTitle} closeLabel={t.close} size="sm">
+      <Dialog surface="panel" open={recommendedOpen} onClose={() => setRecommendedOpen(false)} title={t.recommendedTitle} closeLabel={t.close} size="sm">
         <p>{t.recommendedBody}</p>
         <div className="flex flex-wrap justify-end gap-2">
           <Button type="button" variant="outline" className="min-h-11" onClick={() => setRecommendedOpen(false)}>{t.cancel}</Button>

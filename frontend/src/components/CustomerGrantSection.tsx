@@ -41,7 +41,7 @@ export function CustomerGrantSection({ grant, workspaceId, clientId, csrf, local
       setError(es ? 'No se pudo guardar el cambio. Inténtalo de nuevo.' : 'The change could not be saved. Try again.')
     } finally { setBusy(false) }
   }
-  return <section aria-labelledby="customer-grant-heading" className="rounded-lg border border-border bg-card p-6">
+  return <section aria-labelledby="customer-grant-heading" className="border-t border-border py-4">
     <h2 id="customer-grant-heading" className="text-xl font-bold">{es ? 'Acceso del cliente' : 'Customer access'}</h2>
     <p className="mt-2">{es ? 'Estado' : 'Status'}: {statuses[grant.status]}</p>
     {grant.email ? <p className="break-words">{es ? 'Correo actual' : 'Current email'}: {grant.email}</p> : null}

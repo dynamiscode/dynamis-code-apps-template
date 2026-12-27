@@ -512,7 +512,7 @@ function RoleDetailContent({ workspaceIdNum, roleId: routeRoleId }: { workspaceI
         </Alert>
       ) : null}
       {errorKind === 'stale' && context.role ? (
-        <section className="rounded-2xl border border-border p-4" aria-labelledby="current-role-heading">
+        <section className="min-w-0 border-t border-border py-3" aria-labelledby="current-role-heading">
           <h2 id="current-role-heading" className="font-semibold">
             {labels.currentlySavedRole}
           </h2>
@@ -539,7 +539,7 @@ function RoleDetailContent({ workspaceIdNum, roleId: routeRoleId }: { workspaceI
         <input type="hidden" name="kind" value={isCreate ? 'create' : 'update'} />
         <input type="hidden" name="expectedVersion" value={isCreate ? 0 : version} />
         <div className={panelVariants({ className: 'p-0' })}>
-          <div className="flex flex-col gap-2 flex flex-col gap-4 p-6 sm:p-8">
+          <div className="flex flex-col gap-4 p-3 sm:p-5">
             <fieldset disabled={!canEdit || impact !== null} className="flex flex-col gap-4">
               <div>
                 <form.AppField name="name">
@@ -558,7 +558,7 @@ function RoleDetailContent({ workspaceIdNum, roleId: routeRoleId }: { workspaceI
                 </form.AppField>
               </div>
 
-              <fieldset className="rounded-2xl border border-border p-4">
+              <fieldset className="min-w-0 border-t border-border py-3">
                 <legend className="font-semibold">{labels.parents}</legend>
                 <p className="mt-1">{labels.parentsHelp}</p>
                 <form.AppField name="parentIds">
@@ -575,18 +575,28 @@ function RoleDetailContent({ workspaceIdNum, roleId: routeRoleId }: { workspaceI
                 </form.AppField>
               </fieldset>
 
-              <fieldset className="rounded-2xl border border-border p-4">
+              <fieldset className="min-w-0 border-t border-border py-3">
                 <legend className="font-semibold">{labels.grants}</legend>
                 <p className="mt-1">{labels.grantsHelp}</p>
+                <label className="mt-3 flex flex-wrap items-center gap-2 text-sm font-medium">
+                  {locale === 'es' ? 'Ir a permisos de' : 'Jump to permissions for'}
+                  <select className="min-h-11 min-w-0 max-w-full rounded-md border border-input bg-background px-3"
+                    value="" onChange={event => document.getElementById(event.target.value)?.focus()}>
+                    <option value="">{locale === 'es' ? 'Elegir sección' : 'Choose section'}</option>
+                    {groups.map((group, index) => (
+                      <option key={group.name} value={`role-grants-group-${index}`}>{groupLabel(group.name)}</option>
+                    ))}
+                  </select>
+                </label>
                 {groups.map((group, groupIndex) => {
                   return (
                     <section
                       key={group.name}
                       aria-labelledby={`role-grants-group-${groupIndex}`}
-                      className="mt-3 rounded-lg border bg-background px-4 pb-4"
+                      className="mt-3 border-t border-border pb-3"
                     >
-                      <h3 id={`role-grants-group-${groupIndex}`} className="flex min-h-11 items-center font-medium">{groupLabel(group.name)}</h3>
-                      <div>
+                      <h3 id={`role-grants-group-${groupIndex}`} tabIndex={-1} className="flex min-h-11 items-center font-semibold">{groupLabel(group.name)}</h3>
+                      <div className="grid gap-x-6 gap-y-2 lg:grid-cols-2">
                         {group.entries.map((entry) => (
                           <fieldset key={entry.permission} className="mt-2">
                             <legend className="font-medium">{actionLabel(entry.action)}</legend>

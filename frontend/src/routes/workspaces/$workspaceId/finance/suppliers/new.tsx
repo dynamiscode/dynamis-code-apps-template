@@ -1,3 +1,4 @@
+import { useLocale } from '../../../../../lib/locale'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { z } from 'zod'
@@ -21,6 +22,7 @@ export const Route = createFileRoute('/workspaces/$workspaceId/finance/suppliers
   component: NewSupplierPage,
 })
 function NewSupplierPage() {
+  const pageLocale = useLocale()
   const result = Route.useLoaderData()
   const { workspaceId } = Route.useParams()
   const navigate = useNavigate()
@@ -32,7 +34,7 @@ function NewSupplierPage() {
   const alertRef = useRef<HTMLDivElement>(null)
   useEffect(() => { if (failure) alertRef.current?.focus() }, [failure])
   if (result.status !== 'ok' || !result.data.canCreate || !result.csrf) return <div><h1>Create supplier</h1><p>You do not have permission to create a supplier.</p><Link href={back}>Back to suppliers</Link></div>
-  const es = result.data.locale === 'es'
+  const es = pageLocale === 'es'
   const t = (en: string, spanish: string) => es ? spanish : en
   const submit = async (event?: FormEvent) => {
     event?.preventDefault()

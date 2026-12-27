@@ -61,9 +61,9 @@ function Page() {
  }
  const setValue = (key: string, value: string) => setValues(previous => ({ ...previous, [key]: value }))
  if (unknown) return <div className="max-w-xl space-y-6"><a href={back}>{t('Back to expected expenses', 'Volver a gastos previstos')}</a><h1>{t('Result unknown', 'Resultado desconocido')}</h1>
-  <div ref={alertRef} tabIndex={-1} role="alert" className="rounded-md border border-destructive bg-destructive/10 px-4 py-3 outline-none">{unknown.message}</div>
+  <div ref={alertRef} tabIndex={-1} role="alert" className="rounded-md border border-destructive bg-destructive/10 px-4 py-3 outline-none">{t('Verify the forecast before continuing. Nothing will be resubmitted.', 'Verifica la previsión antes de continuar. No se reenviará la operación.')}</div>
   {unknown.details.length > 0 && <dl className="grid gap-3 break-words">{unknown.details.map(row => <div key={row.label}><dt className="font-medium">{row.label}</dt><dd>{row.value}</dd></div>)}</dl>}
-  <div className="flex flex-wrap gap-3"><Button className="min-h-11" type="button" disabled={busy} onClick={() => { void submit('confirm') }}>{t('Retry the same request', 'Reintentar la misma solicitud')}</Button><a className="min-h-11 py-2 underline underline-offset-4" href={back}>{t('Return', 'Volver')}</a></div>
+  <Button type="button" onClick={() => window.location.assign(back)}>{t('Check forecast','Verificar previsión')}</Button>
  </div>
  if (phase === 'review' && review) return <div className="max-w-xl space-y-6"><a href={back}>{t('Back to expected expenses', 'Volver a gastos previstos')}</a><h1>{t('Review before confirming', 'Revisa antes de confirmar')}</h1>
   <p>{review.explanation}</p>

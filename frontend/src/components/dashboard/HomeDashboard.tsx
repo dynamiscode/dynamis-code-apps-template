@@ -15,7 +15,6 @@ import {
 import type { HomeAction, HomeActivity } from '../../server/private-ui-types'
 import type { WorkspaceHomeMoneyMonth, WorkspaceHomeNextBooking } from '../../server/workspace-home'
 import { formatDate, formatMoney, formatNumber, resolveIntlLocale } from '../../lib/format'
-import { BrandMarkIcon } from '../BrandMark'
 import { StatCard } from '../charts'
 import { Panel } from '../ui/panel'
 import { cn } from '../../lib/utils'
@@ -128,45 +127,32 @@ export function HomeHero({
     year: 'numeric',
   }).format(now)
   const schedulingHref: string = `${base}/scheduling`
-  const transactionsHref: string = `${base}/transactions`
-  const panelText = 'text-hero-text'
+  const transactionsHref: string = `${base}/finance`
   return (
-    <section
-      className={cn(
-        'relative overflow-hidden rounded-2xl bg-hero-bg p-6 sm:p-8',
-        panelText,
-      )}
-    >
-      <div
-        aria-hidden
-        className="absolute -right-20 -top-24 size-80 rounded-full bg-hero-glow"
-      />
-      <BrandMarkIcon
-        className="pointer-events-none absolute -bottom-8 -right-4 size-56 text-primary/10"
-      />
-      <div className="relative flex flex-col gap-2">
-        <p className="flex items-center gap-2 text-sm font-medium text-hero-accent">
+    <section className="border-b border-border pb-5">
+      <div className="flex flex-col gap-1">
+        <p className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
           <CalendarDays size={16} aria-hidden />
           {fullDate}
         </p>
-        <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">
+        <h1 className="text-2xl font-semibold tracking-tight">
           {greetingForHour(now.getHours(), labels)}, {firstName}
         </h1>
-        <p className="max-w-xl text-base text-hero-text/80">
+        <p className="max-w-xl text-sm text-muted-foreground">
           {workspaceName}
           {summary}
         </p>
         <div className="mt-4 flex flex-wrap gap-3">
           <Link
             to={schedulingHref}
-            className="inline-flex min-h-11 items-center gap-2 rounded-full bg-primary px-5 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            className="inline-flex min-h-11 items-center gap-2 rounded-md bg-primary px-5 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
           >
             <CalendarRange size={16} aria-hidden />
             {labels.viewSchedule}
           </Link>
           <Link
             to={transactionsHref}
-            className="inline-flex min-h-11 items-center gap-2 rounded-full border border-hero-text/35 px-5 py-2 text-sm font-semibold hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            className="inline-flex min-h-11 items-center gap-2 rounded-md border border-border px-5 py-2 text-sm font-semibold hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
           >
             <Wallet size={16} aria-hidden />
             {labels.viewMoney}
@@ -317,10 +303,10 @@ export function NextUpCard({
       </h2>
       {href ? (
         <Link to={href} className="mt-3 block rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-          <Panel className="min-h-11 flex-row items-center gap-4 p-5 transition hover:bg-accent/60">{body}</Panel>
+          <Panel className="min-h-11 flex-row items-center gap-4 rounded-none border-x-0 px-2 py-3 transition hover:bg-accent/60">{body}</Panel>
         </Link>
       ) : (
-        <Panel className="mt-3 flex-row items-center gap-4 p-5">
+        <Panel className="mt-3 flex-row items-center gap-4 rounded-none border-x-0 px-2 py-3">
           {body}
           <Link
             to={createHref}
@@ -402,7 +388,7 @@ export function StoryRows({
       ) : activity.length === 0 && !showActions ? (
         <p className="mt-2 text-sm text-muted-foreground">{labels.noActivity}</p>
       ) : (
-        <ul className="mt-3 flex flex-col">
+        <ul className="mt-3 flex flex-col divide-y divide-border [&>li:nth-child(odd)]:bg-muted">
           {activity.length > 0
             ? activity.slice(0, 3).map((event, index) => {
                 const href = event.engagementId
@@ -415,12 +401,12 @@ export function StoryRows({
                   <li key={`${event.kind}-${event.createdAt}-${index}`}>
                     <Link
                       to={href}
-                      className="flex min-h-11 items-center gap-3 rounded-lg px-2 py-3 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      className="flex min-h-11 items-center gap-3 px-2 py-3 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                       <span
                         aria-hidden
                         className={cn(
-                          'flex size-10 shrink-0 items-center justify-center rounded-full text-sm font-semibold',
+                          'flex size-10 shrink-0 items-center justify-center rounded-md text-sm font-semibold',
                           move ? 'bg-primary/15 text-primary' : 'bg-success/15 text-success-content',
                         )}
                       >
@@ -442,7 +428,7 @@ export function StoryRows({
                 <li key={href}>
                   <Link
                     to={href}
-                    className="flex min-h-11 items-center gap-3 rounded-lg px-2 py-3 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="flex min-h-11 items-center gap-3 px-2 py-3 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     <span
                       aria-hidden

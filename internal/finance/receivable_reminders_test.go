@@ -340,6 +340,14 @@ func exerciseReceivableReminderLifecycle(t *testing.T, f *reminderFixture) {
 	if err != nil || reminderView.Status != ReceivableReminderStatusPending || !reminderView.Eligible || reminderView.ScheduledFor == nil || !reminderView.ScheduledFor.Equal(time.Date(2026, 1, 12, 9, 0, 0, 0, time.UTC)) {
 		t.Fatalf("reminder view = %+v, %v", reminderView, err)
 	}
+	if reminderView.Recipient != "" || reminderView.RecipientReason != "grant-unconfirmed" {
+		t.Fatal("unconfirmed recipient offered for delivery")
+	}
+	f.setOperationalDecision(clientZero.ID, "granted")
+	confirmed, err := f.service.GetReceivableReminder(ctx, f.owner, f.workspace, receivableZero.ID)
+	if err != nil || confirmed.Recipient != clientZero.Email || confirmed.RecipientReason != "" {
+		t.Fatalf("verified recipient missing: %v", err)
+	}
 	// Changing the expected collection date alone does not reschedule or suppress the reminder.
 	if err := f.service.ScheduleCollection(ctx, f.owner, f.workspace, receivableZero.ID, "2026-02-20", 0, "collection-1"); err != nil {
 		t.Fatal(err)

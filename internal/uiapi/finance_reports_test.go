@@ -3,6 +3,7 @@ package uiapi
 import (
 	"context"
 	"database/sql"
+	"encoding/csv"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -153,6 +154,36 @@ func testFinanceReportRESTAndCSV(t *testing.T, auth *identity.Service, db *sql.D
 	if response = financeReportGet(handler, base+"/supplier-bills/export", "service-secret", deniedSession.Secret); response.Code != http.StatusForbidden {
 		t.Fatalf("denied export: %d %s", response.Code, response.Body.String())
 	}
+
+	t.Run("filtered expenses across pages", func(t *testing.T) {
+		for i := 1; i <= 51; i++ {
+			_, err := service.CreatePayable(ctx, actor, owner.WorkspaceID, finance.PayableInput{
+				SupplierID: supplier.ID, CategoryID: category.ID.String(), Currency: "USD", Locale: "en",
+				Amount: fmt.Sprintf("%d.00", i), EffectiveOn: "2020-01-03", DueOn: "2020-01-31",
+				Reason: "Gasto", OperationKey: fmt.Sprintf("report-rest-expense-%d", i),
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+		path := base + "/expenses/export?support=unsupported&order=amount_desc"
+		download := financeReportGet(handler, path, "service-secret", session.Secret)
+		if download.Code != http.StatusOK || download.Header().Get("Content-Type") != "text/csv; charset=utf-8" || download.Header().Get("X-Report-Role") != "owner" {
+			t.Fatalf("expenses export: %d %v", download.Code, download.Header())
+		}
+		rows, err := csv.NewReader(download.Body).ReadAll()
+		if err != nil || len(rows) != 52 || rows[0][9] != "amount" {
+			t.Fatalf("expenses CSV rows: %d, error: %v", len(rows), err)
+		}
+		for i, row := range rows[1:] {
+			if row[7] != "unsupported" || row[9] != fmt.Sprintf("%d.00", 51-i) {
+				t.Fatalf("wrong classification or order at row %d: %v", i, row)
+			}
+		}
+		if denied := financeReportGet(handler, path, "service-secret", deniedSession.Secret); denied.Code != http.StatusForbidden || denied.Header().Get("Content-Disposition") != "" {
+			t.Fatalf("restricted expenses download: %d", denied.Code)
+		}
+	})
 }
 
 func TestFinanceReportAuthorizationSQLite(t *testing.T) {

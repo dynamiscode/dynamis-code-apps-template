@@ -390,7 +390,7 @@ export function ClientFollowUpsSection({ workspaceId, clientId, csrf, locale, co
   const es = locale === 'es'
   const pagePath = `/workspaces/${encodeURIComponent(String(workspaceId))}/clients/${encodeURIComponent(clientId)}/follow-ups`
   return (
-    <section aria-labelledby="follow-ups-heading" className="flex flex-col gap-3 rounded-lg border border-border bg-card p-6 shadow-card">
+    <section aria-labelledby="follow-ups-heading" className="flex flex-col gap-3 border-t border-border py-4">
       <h2 id="follow-ups-heading" className="text-xl font-bold">{es ? 'Seguimiento de cortesía' : 'Complimentary follow-up'}</h2>
       {unavailable || !context ? (
         <p role="status">{es ? 'El seguimiento de cortesía no está disponible.' : 'Complimentary follow-up is unavailable.'}</p>

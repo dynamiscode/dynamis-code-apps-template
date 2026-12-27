@@ -390,8 +390,8 @@ function SecurityPage() {
       ) : null}
 
       {!status.enabled ? (
-        <section aria-labelledby="security-mfa-heading" className="rounded-lg border bg-card text-card-foreground shadow-sm">
-          <div className="flex flex-col p-5 sm:p-6">
+        <section aria-labelledby="security-mfa-heading" className="border-t border-border">
+          <div className="flex flex-col py-5">
             <h2 id="security-mfa-heading" className="text-xl font-semibold">
               {labels.mfaTitle}
             </h2>
@@ -401,8 +401,8 @@ function SecurityPage() {
         </section>
       ) : (
         <>
-          <section id="security-passkeys" aria-labelledby="security-passkeys-heading" className="scroll-mt-24 rounded-lg border bg-card text-card-foreground shadow-sm">
-            <div className="flex flex-col p-5 sm:p-6">
+          <section id="security-passkeys" aria-labelledby="security-passkeys-heading" className="scroll-mt-24 border-t border-border">
+            <div className="flex flex-col py-5">
               <h2 id="security-passkeys-heading" className="text-xl font-semibold">
                 {labels.passkeys}
               </h2>
@@ -445,8 +445,8 @@ function SecurityPage() {
             </div>
           </section>
 
-          <section id="security-authenticator" aria-labelledby="security-authenticator-heading" className="scroll-mt-24 rounded-lg border bg-card text-card-foreground shadow-sm">
-            <div className="flex flex-col p-5 sm:p-6">
+          <section id="security-authenticator" aria-labelledby="security-authenticator-heading" className="scroll-mt-24 border-t border-border">
+            <div className="flex flex-col py-5">
               <h2 id="security-authenticator-heading" className="text-xl font-semibold">
                 {labels.authenticator}
               </h2>
@@ -561,8 +561,8 @@ function SecurityPage() {
           </section>
 
               {recoveryCodes.length > 0 ? (
-                <section id="security-recovery-codes" aria-labelledby="security-recovery-codes-heading" className="scroll-mt-24 rounded-lg border bg-card text-card-foreground shadow-sm">
-                  <div className="flex flex-col p-5 sm:p-6">
+                <section id="security-recovery-codes" aria-labelledby="security-recovery-codes-heading" className="scroll-mt-24 border-t border-border">
+                  <div className="flex flex-col py-5">
                     <h2 id="security-recovery-codes-heading" className="text-xl font-semibold">{labels.recoveryCodes}</h2>
                   <p className="mt-1">
                     {labels.storeRecovery} {labels.eachRecoveryOnce}

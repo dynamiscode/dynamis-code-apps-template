@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { submitPayable, loadPayables, loadPayableOptions, type PayableDetailRow } from '../../../../../server/finance-payables'
-import { loadSupplierList } from '../../../../../server/finance-suppliers'
+import { loadSupplierList, saveSupplier } from '../../../../../server/finance-suppliers'
 import { loadFinanceList } from '../../../../../server/finance-accounts'
 import { throwSignedOut, goToLogin } from '../../../../../lib/auth-redirects'
 import { Button } from '../../../../../components/ui/button'
@@ -16,7 +16,7 @@ export const Route = createFileRoute('/workspaces/$workspaceId/finance/payables/
     if (result.status === 'signed-out') throwSignedOut({ returnTo: `/workspaces/${encodeURIComponent(params.workspaceId)}/finance/payables/new` })
     if (result.status !== 'ok') return result
     const [suppliers, accounts, options] = await Promise.all([loadSupplierList({ data: { workspaceId, archived: false } }), loadFinanceList({ data: { workspaceId, archived: false } }), loadPayableOptions({ data: { workspaceId } })])
-    return { ...result, suppliers: suppliers.status === 'ok' ? suppliers.data.suppliers : [], currencies: accounts.status === 'ok' ? accounts.data.currencies : [], categories: options.categories }
+    return { ...result, canCreateSupplier: suppliers.status === 'ok' && suppliers.data.canRead && suppliers.data.canCreate, suppliers: suppliers.status === 'ok' && suppliers.data.canRead ? suppliers.data.suppliers : [], currencies: accounts.status === 'ok' ? accounts.data.currencies : [], categories: options.categories }
   },
   component: Page,
 })
@@ -25,7 +25,10 @@ function Page() {
   const { workspaceId } = Route.useParams()
   const navigate = useNavigate()
   const back = `/workspaces/${encodeURIComponent(workspaceId)}/finance/payables`
-  const [values, setValues] = useState<Record<string, string>>({ supplierId: '', amount: '', currency: '', effectiveOn: '', dueOn: '', categoryId: '', classification: 'variable', reason: '' })
+  const [values, setValues] = useState<Record<string, string>>({ supplierId: '', documentNumber: '', amount: '', currency: '', effectiveOn: '', dueOn: '', categoryId: '', classification: 'variable', reason: '' })
+  const [query, setQuery] = useState('')
+  const [added, setAdded] = useState<{ id: string; name: string }[]>([])
+  const [supplierUnknown, setSupplierUnknown] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [unknown, setUnknown] = useState<{ message: string; details: PayableDetailRow[] } | null>(null)
   const [busy, setBusy] = useState(false)
@@ -35,6 +38,24 @@ function Page() {
   const es = result.data.locale === 'es'
   const t = (en: string, spanish: string) => es ? spanish : en
   const setValue = (key: string, value: string) => setValues(previous => ({ ...previous, [key]: value }))
+  const duplicates = result.data.payables.filter(bill => bill.supplierId === values.supplierId && values.documentNumber.trim() && bill.documentNumber?.toLowerCase() === values.documentNumber.trim().toLowerCase())
+  const createSupplier = async () => {
+    const name = query.trim()
+    if (busy || !name || supplierUnknown) return
+    setBusy(true)
+    setError(null)
+    try {
+      const outcome = await saveSupplier({ data: { workspaceId: Number(workspaceId), csrf: result.csrf ?? '', locale: es ? 'es' : 'en', returnArchived: false, action: 'save', revision: 0, name } })
+      if (outcome.status === 'saved' && outcome.id) {
+        setAdded(previous => [...previous, { id: outcome.id!, name }])
+        setValue('supplierId', outcome.id)
+        setQuery('')
+      } else if (outcome.status === 'signed-out') goToLogin(`${back}/new`)
+      else if (outcome.status === 'unknown' || outcome.status === 'saved') setSupplierUnknown(true)
+      else setError(outcome.message)
+    } catch { setSupplierUnknown(true) }
+    finally { setBusy(false) }
+  }
   const submit = async (event?: FormEvent) => {
     event?.preventDefault()
     if (busy) return
@@ -55,25 +76,37 @@ function Page() {
         setError(t('Check the details and try again.', 'Revisa los datos e inténtalo de nuevo.'))
       }
     } catch {
-      setError(t('The result is unknown. Retry the same request to avoid duplication.', 'Se desconoce el resultado. Reintenta la misma solicitud para evitar duplicados.'))
+      setUnknown({ message: '', details: [] })
     } finally { setBusy(false) }
   }
   if (unknown) return <div className="max-w-xl space-y-6"><a href={back}>{t('Back to payables', 'Volver a cuentas por pagar')}</a><h1>{t('Result unknown', 'Resultado desconocido')}</h1>
-    <div ref={alertRef} tabIndex={-1} role="alert" className="rounded-md border border-destructive bg-destructive/10 px-4 py-3 outline-none">{unknown.message}</div>
+    <div ref={alertRef} tabIndex={-1} role="alert" className="rounded-md border border-destructive bg-destructive/10 px-4 py-3 outline-none">{t('Check the bill list before continuing. No new request will be sent.', 'Verifica la lista de facturas antes de continuar. No se reenviará la operación.')}</div>
     <dl className="grid gap-3 break-words">{unknown.details.map(row => <div key={row.label}><dt className="font-medium">{row.label}</dt><dd>{row.value}</dd></div>)}</dl>
-    <div className="flex flex-wrap gap-3"><Button className="min-h-11" type="button" disabled={busy} onClick={() => { void submit() }}>{t('Retry the same request', 'Reintentar la misma solicitud')}</Button><a className="min-h-11 py-2 underline underline-offset-4" href={back}>{t('Return', 'Volver')}</a></div>
+    <Button type="button" onClick={() => window.location.assign(back)}>{t('Check bills','Verificar facturas')}</Button>
   </div>
+  const { suppliers, currencies, categories, canCreateSupplier } = result
+  const matches = [...suppliers, ...added].filter(s => s.name.toLowerCase().includes(query.trim().toLowerCase()))
   return <div className="max-w-xl space-y-6"><a href={back}>{t('Back to payables', 'Volver a cuentas por pagar')}</a><h1>{t('Record supplier bill', 'Registrar factura del proveedor')}</h1><p>{t('A bill records an expense on its effective date. It does not record a payment.', 'La factura registra un gasto en su fecha efectiva. No registra un pago.')}</p>
     {error && <div ref={alertRef} tabIndex={-1} role="alert" id="payable-error" className="rounded-md border border-destructive bg-destructive/10 px-4 py-3 outline-none">{error}</div>}
-    <form className="space-y-4" onSubmit={event => { void submit(event) }}>
-      <div><label htmlFor="supplierId">{t('Supplier', 'Proveedor')}</label><select id="supplierId" name="supplierId" className={`min-h-10 w-full pointer-coarse:min-h-11 ${controlClass} ${focusRingClass}`} required aria-describedby={error ? 'payable-error' : undefined} value={values.supplierId} onChange={event => setValue('supplierId', event.target.value)}><option value="">{t('Select supplier', 'Selecciona proveedor')}</option>{result.suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></div>
-      <div><label htmlFor="amount">{t('Amount', 'Importe')}</label><Input id="amount" name="amount" inputMode="decimal" required aria-describedby={error ? 'payable-error' : undefined} value={values.amount} onChange={event => setValue('amount', event.target.value)} /></div>
-      <div><label htmlFor="currency">{t('Currency', 'Moneda')}</label><select id="currency" name="currency" className={`min-h-10 w-full pointer-coarse:min-h-11 ${controlClass} ${focusRingClass}`} required aria-describedby={error ? 'payable-error' : undefined} value={values.currency} onChange={event => setValue('currency', event.target.value)}><option value="">{t('Select currency', 'Selecciona moneda')}</option>{result.currencies.map(c => <option key={c.Code} value={c.Code}>{c.Code}</option>)}</select></div>
-      <div><label htmlFor="categoryId">{t('Expense category', 'Categoría de gasto')}</label><select id="categoryId" name="categoryId" className={`min-h-10 w-full pointer-coarse:min-h-11 ${controlClass} ${focusRingClass}`} required aria-describedby={error ? 'payable-error' : undefined} value={values.categoryId} onChange={event => setValue('categoryId', event.target.value)}><option value="">{t('Select category', 'Selecciona categoría')}</option>{result.categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>
-      <div><label htmlFor="classification">{t('Classification', 'Clasificación')}</label><select id="classification" name="classification" className={`min-h-10 w-full pointer-coarse:min-h-11 ${controlClass} ${focusRingClass}`} value={values.classification} onChange={event => setValue('classification', event.target.value)}><option value="fixed">{t('Fixed', 'Fijo')}</option><option value="variable">{t('Variable', 'Variable')}</option></select></div>
-      <div><label htmlFor="effectiveOn">{t('Effective date', 'Fecha efectiva')}</label><Input id="effectiveOn" name="effectiveOn" type="date" required aria-describedby={error ? 'payable-error' : undefined} value={values.effectiveOn} onChange={event => setValue('effectiveOn', event.target.value)} /></div>
-      <div><label htmlFor="dueOn">{t('Due date', 'Vencimiento')}</label><Input id="dueOn" name="dueOn" type="date" required aria-describedby={error ? 'payable-error' : undefined} value={values.dueOn} onChange={event => setValue('dueOn', event.target.value)} /></div>
-      <div><label htmlFor="reason">{t('Reason for backdating', 'Motivo de fecha anterior')}</label><Input id="reason" name="reason" aria-describedby={error ? 'payable-error' : undefined} value={values.reason} onChange={event => setValue('reason', event.target.value)} /></div>
-      <Button className="min-h-11" type="submit" disabled={busy}>{t('Save bill', 'Guardar factura')}</Button>
-    </form></div>
+        <label className="block">{t('Find supplier by name','Buscar proveedor por nombre')}
+          <Input type="search" maxLength={200} disabled={busy} value={query} onChange={event => { setQuery(event.target.value); setValue('supplierId', '') }} />
+        </label>
+        {supplierUnknown && <p role="alert">{t('Result unknown. Check suppliers before continuing.', 'Resultado desconocido. Verifica los proveedores antes de continuar.')} <a href={`/workspaces/${workspaceId}/finance/suppliers`}>{t('Suppliers','Proveedores')}</a></p>}
+        <form className="space-y-4" onSubmit={event => { void submit(event) }}>
+        <div><label htmlFor="supplierId">{t('Supplier', 'Proveedor')}</label><select id="supplierId" name="supplierId" className={`min-h-10 w-full pointer-coarse:min-h-11 ${controlClass} ${focusRingClass}`} required aria-describedby={error ? 'payable-error' : undefined} value={values.supplierId} onChange={event => setValue('supplierId', event.target.value)}><option value="">{t('Select supplier', 'Selecciona proveedor')}</option>{matches.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></div>
+        {canCreateSupplier && query.trim() && !supplierUnknown && <div>
+          <p role="status">{matches.length} {t('matches. Check before creating.', 'coincidencias. Revisa antes de crear.')}</p>
+          <Button variant="outline" type="button" disabled={busy} onClick={() => void createSupplier()}>{t('Create and select','Crear y seleccionar')} «{query.trim()}»</Button>
+        </div>}
+        <label className="block">{t('Document number','Número de documento')}<Input name="documentNumber" maxLength={200} value={values.documentNumber} onChange={event => setValue('documentNumber', event.target.value)} /></label>
+        {duplicates.length > 0 && <p role="alert">{t('Possible duplicate','Posible duplicado')} {duplicates.map(bill => <a key={bill.id} href={`${back}/${encodeURIComponent(bill.id)}`}>{bill.documentNumber} · {bill.effectiveOn} · {bill.amount} {bill.currency}</a>)}</p>}
+        <div><label htmlFor="amount">{t('Amount', 'Importe')}</label><Input id="amount" name="amount" inputMode="decimal" required aria-describedby={error ? 'payable-error' : undefined} value={values.amount} onChange={event => setValue('amount', event.target.value)} /></div>
+        <div><label htmlFor="currency">{t('Currency', 'Moneda')}</label><select id="currency" name="currency" className={`min-h-10 w-full pointer-coarse:min-h-11 ${controlClass} ${focusRingClass}`} required aria-describedby={error ? 'payable-error' : undefined} value={values.currency} onChange={event => setValue('currency', event.target.value)}><option value="">{t('Select currency', 'Selecciona moneda')}</option>{currencies.map(c => <option key={c.Code} value={c.Code}>{c.Code}</option>)}</select></div>
+        <div><label htmlFor="categoryId">{t('Expense category', 'Categoría de gasto')}</label><select id="categoryId" name="categoryId" className={`min-h-10 w-full pointer-coarse:min-h-11 ${controlClass} ${focusRingClass}`} required aria-describedby={error ? 'payable-error' : undefined} value={values.categoryId} onChange={event => setValue('categoryId', event.target.value)}><option value="">{t('Select category', 'Selecciona categoría')}</option>{categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>
+        <div><label htmlFor="classification">{t('Classification', 'Clasificación')}</label><select id="classification" name="classification" className={`min-h-10 w-full pointer-coarse:min-h-11 ${controlClass} ${focusRingClass}`} value={values.classification} onChange={event => setValue('classification', event.target.value)}><option value="fixed">{t('Fixed', 'Fijo')}</option><option value="variable">{t('Variable', 'Variable')}</option></select></div>
+        <div><label htmlFor="effectiveOn">{t('Effective date', 'Fecha efectiva')}</label><Input id="effectiveOn" name="effectiveOn" type="date" required aria-describedby={error ? 'payable-error' : undefined} value={values.effectiveOn} onChange={event => setValue('effectiveOn', event.target.value)} /></div>
+        <div><label htmlFor="dueOn">{t('Due date', 'Vencimiento')}</label><Input id="dueOn" name="dueOn" type="date" required aria-describedby={error ? 'payable-error' : undefined} value={values.dueOn} onChange={event => setValue('dueOn', event.target.value)} /></div>
+        <div><label htmlFor="reason">{t('Reason for backdating', 'Motivo de fecha anterior')}</label><Input id="reason" name="reason" aria-describedby={error ? 'payable-error' : undefined} value={values.reason} onChange={event => setValue('reason', event.target.value)} /></div>
+        <Button className="min-h-11" type="submit" disabled={busy}>{t('Save bill', 'Guardar factura')}</Button>
+      </form></div>
 }

@@ -1,3 +1,4 @@
+import { ReviewActions, ReviewDetails } from './TaskReview'
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { buttonVariants } from './ui/button'
 import { FIELD_CLASS } from '../lib/app-form'
@@ -118,13 +119,12 @@ function PurchaseFlow({ workspaceId, entryId, csrf, locale, financePath, basePat
     <button type="button" value="purchase-confirm" disabled={busy} className={buttonVariants({ className: 'min-h-11 w-fit' })} onClick={() => void submitConfirm()}>{t('Retry same request', 'Reintentar la misma solicitud')}</button>
   </PanelShell>
   if (stage === 'review' && review) return <PanelShell title={t('Review purchase', 'Revisar compra')} onClose={onClose} closeLabel={t('Close', 'Cerrar')}>
-    <dl className="grid gap-3 break-words">{review.details.map(([label, value]) => <div key={label}><dt className="font-medium">{label}</dt><dd>{value || '—'}</dd></div>)}</dl>
+    <ReviewDetails rows={review.details} />
     <p>{review.note}</p>
     <ErrorAlert message={error} errorRef={errorRef} />
-    <div className="flex flex-wrap gap-3">
-      <button type="button" value="purchase-confirm" disabled={busy} className={buttonVariants({ className: 'min-h-11 w-fit' })} onClick={() => void submitConfirm()}>{t('Confirm purchase', 'Confirmar compra')}</button>
-      <button type="button" value="purchase-edit" disabled={busy} className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-fit' })} onClick={() => { setError(null); setErrorField(undefined); setStage('edit') }}>{t('Edit draft', 'Editar borrador')}</button>
-    </div>
+    <ReviewActions busy={busy} confirmValue="purchase-confirm" editValue="purchase-edit"
+      confirmLabel={t('Confirm purchase', 'Confirmar compra')} editLabel={t('Edit draft', 'Editar borrador')}
+      onConfirm={() => void submitConfirm()} onEdit={() => { setError(null); setErrorField(undefined); setStage('edit') }} />
   </PanelShell>
   const workspacePath = basePath.split('?')[0].replace(/\/catalog$/, '')
   const prerequisite = (kind: 'supplier' | 'category', canCreate: boolean) => {
@@ -224,15 +224,14 @@ function ConsumptionFlow({ workspaceId, entryId, csrf, locale, basePath, onClose
   </PanelShell>
   if (stage === 'review' && review) return <PanelShell title={t('Review consumption', 'Revisar consumo')} onClose={onClose} closeLabel={t('Close', 'Cerrar')}>
     {review.original ? <section><h5 className="font-semibold">{t('Original consumption', 'Consumo original')}</h5><dl><dt>{t('Date', 'Fecha')}</dt><dd>{review.original.effectiveOn}</dd><dt>{t('Reason', 'Motivo')}</dt><dd>{review.original.reason}</dd></dl></section> : null}
-    <dl className="grid gap-3">{review.details.map(([label, value]) => <div key={label}><dt className="font-medium">{label}</dt><dd>{value}</dd></div>)}</dl>
+    <ReviewDetails rows={review.details} />
     <h5 className="font-semibold">{review.correction ? t('Original expense to reverse', 'Gasto original a revertir') : t('FIFO expense', 'Gasto FIFO')}</h5>
     <ul className="grid gap-1">{review.amounts.map(line => <li key={line}>{line}</li>)}</ul>
     <p>{review.note}</p>
     <ErrorAlert message={error} errorRef={errorRef} />
-    <div className="flex flex-wrap gap-3">
-      <button type="button" value="consumption-confirm" disabled={busy} className={buttonVariants({ className: 'min-h-11 w-fit' })} onClick={() => void submitConfirm()}>{t('Confirm', 'Confirmar')}</button>
-      <button type="button" value="consumption-edit" disabled={busy} className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-fit' })} onClick={() => { setError(null); setStage('edit') }}>{t('Edit draft', 'Editar borrador')}</button>
-    </div>
+    <ReviewActions busy={busy} confirmValue="consumption-confirm" editValue="consumption-edit"
+      confirmLabel={t('Confirm', 'Confirmar')} editLabel={t('Edit draft', 'Editar borrador')}
+      onConfirm={() => void submitConfirm()} onEdit={() => { setError(null); setStage('edit') }} />
   </PanelShell>
   return <PanelShell title={t('Record or correct consumption', 'Registrar o corregir consumo')} onClose={onClose} closeLabel={t('Close', 'Cerrar')}>
     <p>{t('Available stock', 'Existencias disponibles')}: {context.stock.quantity} {context.stock.unit}</p>
@@ -317,15 +316,14 @@ function CostLotFlow({ workspaceId, entryId, csrf, locale, basePath, onClose, on
   </PanelShell>
   if (stage === 'review' && review) return <PanelShell title={t('Review stock cost', 'Revisar costo de existencias')} onClose={onClose} closeLabel={t('Close', 'Cerrar')}>
     {review.original ? <><h5 className="font-semibold">{t('Current lot', 'Lote actual')}</h5><dl className="grid gap-2 break-words">{review.original.entries.map(([label, value]) => <div key={label}><dt className="font-medium">{label}</dt><dd>{value}</dd></div>)}</dl><h5 className="font-semibold">{t('Proposed correction', 'Corrección propuesta')}</h5></> : null}
-    <dl className="grid gap-2 break-words">{review.details.map(([label, value]) => <div key={label}><dt className="font-medium">{label}</dt><dd>{value || '—'}</dd></div>)}</dl>
+    <ReviewDetails rows={review.details} />
     <h5 className="font-semibold">{t('Source allocations', 'Asignaciones de origen')}</h5>
     <ul className="grid gap-2">{review.sourceDetails.map(line => <li key={line}>{line}</li>)}</ul>
     <p>{review.attestedText}</p>
     <ErrorAlert message={error} errorRef={errorRef} />
-    <div className="flex flex-wrap gap-3">
-      <button type="button" value="cost-lot-confirm" disabled={busy} className={buttonVariants({ className: 'min-h-11 w-fit' })} onClick={() => void submitConfirm()}>{t('Confirm', 'Confirmar')}</button>
-      <button type="button" value="cost-lot-edit" disabled={busy} className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-fit' })} onClick={() => { setError(null); setStage('edit') }}>{t('Edit draft', 'Editar borrador')}</button>
-    </div>
+    <ReviewActions busy={busy} confirmValue="cost-lot-confirm" editValue="cost-lot-edit"
+      confirmLabel={t('Confirm', 'Confirmar')} editLabel={t('Edit draft', 'Editar borrador')}
+      onConfirm={() => void submitConfirm()} onEdit={() => { setError(null); setStage('edit') }} />
   </PanelShell>
   const evidenceStatus = (available: boolean | undefined) => available === true ? t('Evidence available', 'Respaldo disponible') : available === false ? t('Evidence unavailable', 'Respaldo no disponible') : t('No evidence', 'Sin respaldo')
   const sources = context.sources ?? []
@@ -452,13 +450,12 @@ function SaleFlow({ workspaceId, entryId, csrf, locale, basePath, financePath, s
     <button type="button" value={correction ? 'sale-correction-confirm' : 'sale-confirm'} disabled={busy} className={buttonVariants({ className: 'min-h-11 w-fit' })} onClick={() => void submitConfirm()}>{t('Retry same request', 'Reintentar la misma solicitud')}</button>
   </PanelShell>
   if (stage === 'review' && review) return <PanelShell title={correction ? t('Review cancellation', 'Revisar cancelación') : t('Review sale', 'Revisar venta')} onClose={onClose} closeLabel={t('Close', 'Cerrar')}>
-    <dl className="grid gap-3 break-words">{review.details.map(([label, value]) => <div key={label}><dt className="font-medium">{label}</dt><dd>{value}</dd></div>)}</dl>
+    <ReviewDetails rows={review.details} />
     <p>{review.note}</p>
     <ErrorAlert message={error} errorRef={errorRef} />
-    <div className="flex flex-wrap gap-3">
-      <button type="button" value={correction ? 'sale-correction-confirm' : 'sale-confirm'} disabled={busy} className={buttonVariants({ className: 'min-h-11 w-fit' })} onClick={() => void submitConfirm()}>{t('Confirm', 'Confirmar')}</button>
-      <button type="button" value={correction ? 'sale-correction-edit' : 'sale-edit'} disabled={busy} className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-fit' })} onClick={() => { setError(null); setErrorField(undefined); setStage('edit') }}>{t('Edit draft', 'Editar borrador')}</button>
-    </div>
+    <ReviewActions busy={busy} confirmValue={correction ? 'sale-correction-confirm' : 'sale-confirm'} editValue={correction ? 'sale-correction-edit' : 'sale-edit'}
+      confirmLabel={t('Confirm', 'Confirmar')} editLabel={t('Edit draft', 'Editar borrador')}
+      onConfirm={() => void submitConfirm()} onEdit={() => { setError(null); setErrorField(undefined); setStage('edit') }} />
   </PanelShell>
   const current = context.stock
   const canReceipt = !correction && context.history.canReceipt === true

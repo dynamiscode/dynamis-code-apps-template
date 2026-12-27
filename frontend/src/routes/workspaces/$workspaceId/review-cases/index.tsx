@@ -1,3 +1,6 @@
+import { Suspense, useState } from 'react'
+import { Dialog } from '../../../../components/ui/dialog'
+import { ReviewCaseDetail } from './$caseId'
 import { createFileRoute } from '@tanstack/react-router'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { z } from 'zod'
@@ -34,6 +37,7 @@ function ReviewQueuePage() {
 }
 
 function ReviewQueue({ workspaceId, id, search }: { workspaceId: string; id: number; search: z.infer<typeof searchSchema> }) {
+  const [selected, setSelected] = useState<string | null>(null)
   const { data } = useSuspenseQuery(reviewQueueOptions({ workspaceId: id, ...search }))
   const labels = useLabels(REVIEW_CASE_LABELS)
   if (data.status !== 'ok') return <StatePage title={labels.unavailable} text={labels.deniedWorkspace} />
@@ -47,7 +51,16 @@ function ReviewQueue({ workspaceId, id, search }: { workspaceId: string; id: num
       {search.clientId && <input type="hidden" name="clientId" value={search.clientId} />}
       <button className={buttonVariants({ variant: 'secondary' })} type="submit">{labels.apply}</button>
     </form>
-    {data.queue.cases.length === 0 ? <p>{labels.empty}</p> : <ul className="space-y-3">{data.queue.cases.map((item) => <li key={item.id} className="rounded-md border p-3"><a className="underline" href={`${root}/${encodeURIComponent(item.id)}?${context}`}>{item.reason}</a><p>{labels.nextAction}: {item.nextAction}</p><p>{labels.assignee}: {data.queue.members.find((member) => member.id === item.assigneeId)?.email ?? (item.assigneeId === data.queue.currentUserId ? labels.you : labels.noAssignee)}</p><p>{item.resolvedAt ? labels.resolved : labels.open}</p></li>)}</ul>}
+    {data.queue.cases.length === 0 ? <p>{labels.empty}</p> : <ul className="divide-y divide-border border-y border-border">{data.queue.cases.map((item) => <li key={item.id} className="p-3 odd:bg-muted"><a className="inline-flex min-h-11 items-center font-semibold underline" href={`${root}/${encodeURIComponent(item.id)}?${context}`} onClick={(event) => {
+      if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+      event.preventDefault()
+      setSelected(item.id)
+    }}>{item.reason}</a><p>{labels.nextAction}: {item.nextAction}</p><p>{labels.assignee}: {data.queue.members.find((member) => member.id === item.assigneeId)?.email ?? (item.assigneeId === data.queue.currentUserId ? labels.you : labels.noAssignee)}</p><p>{item.resolvedAt ? labels.resolved : labels.open}</p></li>)}</ul>}
+    <Dialog surface="panel" size="form" open={!!selected} title={labels.detail} closeLabel={labels.backCases} onClose={() => setSelected(null)}>
+      {selected && <Suspense fallback={<p role="status">{labels.detail}…</p>}>
+        <ReviewCaseDetail panel key={selected} workspaceId={workspaceId} id={id} caseId={selected} search={search} />
+      </Suspense>}
+    </Dialog>
     <nav aria-label={labels.pages} className="flex gap-4">{search.page > 1 && <a className="underline underline-offset-4" href={`${root}?${new URLSearchParams({ ...search, page: String(search.page - 1) })}`}>{labels.previous}</a>}{data.queue.cases.length === 50 && <a className="underline underline-offset-4" href={`${root}?${new URLSearchParams({ ...search, page: String(search.page + 1) })}`}>{labels.next}</a>}</nav>
   </main>
 }

@@ -147,7 +147,8 @@ func (s *Service) CreditPayable(ctx context.Context, actor identity.Principal, w
 			return Payable{}, ErrInvalidInput
 		}
 		var unresolved, duplicate bool
-		if err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM finance_payable_revisions WHERE workspace_id=$1 AND payable_id=$2 AND revision>1 AND correction_on IS NULL),EXISTS(SELECT 1 FROM finance_payable_credits WHERE workspace_id=$1 AND supplier_id=$3 AND reference=$4 AND correction_of IS NULL)`, workspace, id, supplier, input.Reference).Scan(&unresolved, &duplicate); err != nil {
+		if err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM finance_payable_revisions WHERE workspace_id=$1 AND payable_id=$2 AND revision>1 AND correction_on IS NULL),EXISTS(SELECT 1 FROM finance_payable_credits WHERE workspace_id=$1 AND supplier_id=$3 AND reference=$4 AND correction_of IS NULL)
+			OR EXISTS(SELECT 1 FROM finance_card_payable_credits WHERE workspace_id=$1 AND supplier_id=$3 AND reference=$4)`, workspace, id, supplier, input.Reference).Scan(&unresolved, &duplicate); err != nil {
 			return Payable{}, err
 		}
 		if unresolved || duplicate {

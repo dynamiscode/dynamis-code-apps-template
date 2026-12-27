@@ -361,6 +361,70 @@ func (s *Service) checkDebtMovement(ctx context.Context, tx *sql.Tx, actor ident
 	return nil
 }
 
+type AvailablePrincipal struct {
+	ID          MovementID
+	AccountID   AccountID
+	Currency    string
+	EffectiveOn string
+	AmountMinor int64
+}
+
+func (s *Service) ListAvailablePrincipal(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, loan bool) ([]AvailablePrincipal, error) {
+	ctx = withReadFeatureAccess(ctx)
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	for _, permission := range []identity.Permission{"finance_accounts:read", "finance_accounts:create"} {
+		if err := s.authorize(ctx, tx, actor, workspace, permission); err != nil {
+			return nil, err
+		}
+	}
+	if err := s.requireKnownSources(ctx, tx, actor, workspace, 0); err != nil {
+		return nil, err
+	}
+	if err := requireAccountStripeEvidence(ctx, tx, workspace, 0); err != nil {
+		return nil, err
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT m.id, m.account_id, a.currency, m.effective_on, m.amount_minor,
+		COALESCE((SELECT SUM(r.amount_minor) FROM finance_debt_repayments r
+			WHERE r.workspace_id=m.workspace_id AND r.movement_id=m.id AND NOT EXISTS
+			(SELECT 1 FROM finance_debt_repayment_reversals x WHERE x.workspace_id=r.workspace_id AND x.repayment_id=r.id)),0)
+		FROM finance_account_movements m
+		JOIN finance_accounts a ON a.workspace_id=m.workspace_id AND a.id=m.account_id
+		JOIN finance_principal_movements p ON p.workspace_id=m.workspace_id AND p.movement_id=m.id
+		WHERE m.workspace_id=$1 AND m.source_type='principal'
+		AND NOT EXISTS (SELECT 1 FROM finance_principal_movements c WHERE c.workspace_id=p.workspace_id AND c.correction_of=p.id)
+		AND NOT EXISTS (SELECT 1 FROM finance_debts d WHERE d.workspace_id=m.workspace_id AND d.loan_movement_id=m.id)
+		ORDER BY m.effective_on DESC, m.id DESC`, workspace)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var result []AvailablePrincipal
+	for rows.Next() {
+		var item AvailablePrincipal
+		var used int64
+		if err := rows.Scan(&item.ID, &item.AccountID, &item.Currency, &item.EffectiveOn, &item.AmountMinor, &used); err != nil {
+			return nil, err
+		}
+		if loan && used != 0 || item.AmountMinor == -1<<63 || used < 0 || (item.AmountMinor >= -used && item.AmountMinor <= used) {
+			continue
+		}
+		if item.AmountMinor < 0 {
+			item.AmountMinor += used
+		} else {
+			item.AmountMinor -= used
+		}
+		result = append(result, item)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return result, tx.Commit()
+}
+
 func (s *Service) ListDebts(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID) ([]Debt, error) {
 	ctx = withReadFeatureAccess(ctx)
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})

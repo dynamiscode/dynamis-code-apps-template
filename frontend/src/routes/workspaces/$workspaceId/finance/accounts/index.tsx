@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useLocale } from '../../../../../lib/locale'
 import { createFileRoute } from '@tanstack/react-router'
 import { z } from 'zod'
 import { loadFinanceList } from '../../../../../server/finance-accounts'
@@ -31,6 +32,7 @@ export const Route = createFileRoute('/workspaces/$workspaceId/finance/accounts/
 })
 
 function AccountsPage() {
+  const pageLocale = useLocale()
   const result = Route.useLoaderData()
   const { workspaceId } = Route.useParams()
   const search = Route.useSearch()
@@ -43,8 +45,8 @@ function AccountsPage() {
   if (archived) listParams.set('archived', '1')
   if ((search.page ?? 1) > 1) listParams.set('page', String(search.page))
   const context = listParams.toString() ? `?${listParams}` : ''
-  if (result.status !== 'ok') return <div><h1>Accounts</h1><p>You do not have permission to view accounts in this workspace.</p></div>
-  const es = result.data.locale === 'es'
+  const es = pageLocale === 'es'
+  if (result.status !== 'ok') return <div><h1>{es ? 'Cuentas' : 'Accounts'}</h1><p role="alert">{es ? 'No tienes permiso para ver las cuentas de este espacio.' : 'You do not have permission to view accounts in this workspace.'}</p></div>
   const columnOptions = [
     { key: 'name', label: es ? 'Nombre' : 'Name' },
     { key: 'currency', label: es ? 'Moneda' : 'Currency' },

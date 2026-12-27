@@ -18,9 +18,9 @@
     "a11y:audit": "node ../scripts/a11y-audit.mjs"
   },
   "dependencies": {
-    "@fontsource-variable/geist": "5.3.1",
     "@fontsource-variable/geist-mono": "5.3.1",
     "@fontsource/geist-serif": "5.2.2",
+    "@fontsource/ibm-plex-sans": "6.0.0",
     "@tanstack/react-form": "1.33.6",
     "@tanstack/react-pacer": "0.24.1",
     "@tanstack/react-query": "5.108.7",
@@ -43,6 +43,7 @@
     "remark-parse": "11.0.0",
     "tailwind-merge": "^3.7.3",
     "unified": "11.0.5",
+    "write-excel-file": "4.1.23",
     "zod": "^4.6.7"
   },
   "devDependencies": {

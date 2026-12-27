@@ -27,7 +27,7 @@ import { factsFromWorkspace } from '../../../../../settings/facts'
 const LABELS = withCommonLabels({
     title: 'Manage payment methods',
     moneyNav: 'Money', settingsTab: 'Transaction settings', categoriesTab: 'Expense categories', paymentMethodsTab: 'Payment methods',
-    help: 'Disabled methods remain on past entries but cannot be used for new entries.',
+    help: 'The method tells you how you paid. The account tells you where the money came from. Disabled methods remain on past entries but cannot be used for new entries.',
     name: 'Payment method name',
     add: 'Add payment method',
     enabled: 'Enabled for new entries',
@@ -38,6 +38,7 @@ const LABELS = withCommonLabels({
     invalid: 'Enter a unique payment method name of at most 64 characters.',
     last: 'Enable another payment method before disabling this one.',
     failure: 'Unable to save the payment method. Try again.',
+    unknown: 'Result unknown. Reload and check the list before making another change.', reload: 'Reload list',
     seed_check: 'Check',
     seed_transfer: 'Transfer',
     seed_cash: 'Cash',
@@ -45,7 +46,7 @@ const LABELS = withCommonLabels({
 }, {
     title: 'Administrar métodos de pago',
     moneyNav: 'Dinero', settingsTab: 'Configuración de transacciones', categoriesTab: 'Categorías de gastos', paymentMethodsTab: 'Métodos de pago',
-    help: 'Los métodos deshabilitados se conservan en movimientos anteriores, pero no pueden usarse en movimientos nuevos.',
+    help: 'El método indica cómo pagaste. La cuenta indica de dónde salió el dinero. Los métodos deshabilitados se conservan en movimientos anteriores, pero no pueden usarse en movimientos nuevos.',
     name: 'Nombre del método de pago',
     add: 'Añadir método de pago',
     enabled: 'Habilitado para nuevos movimientos',
@@ -56,6 +57,7 @@ const LABELS = withCommonLabels({
     invalid: 'Introduce un nombre único de hasta 64 caracteres para el método de pago.',
     last: 'Habilita otro método de pago antes de deshabilitar este.',
     failure: 'No se pudo guardar el método de pago. Inténtalo de nuevo.',
+    unknown: 'Resultado desconocido. Recarga y verifica la lista antes de hacer otro cambio.', reload: 'Recargar lista',
     seed_check: 'Cheque',
     seed_transfer: 'Transferencia',
     seed_cash: 'Efectivo',
@@ -104,7 +106,7 @@ function WorkspacePaymentMethodsPage() {
   if (!Number.isInteger(routeWorkspaceId) || routeWorkspaceId <= 0) {
     return <InvalidIdScreen title={labels.denied} body={labels.deniedBody} />
   }
-  return <WorkspacePaymentMethodsContent workspaceIdNum={routeWorkspaceId} loaderData={loaderData} />
+  return <WorkspacePaymentMethodsContent key={routeWorkspaceId} workspaceIdNum={routeWorkspaceId} loaderData={loaderData} />
 }
 
 function WorkspacePaymentMethodsContent({ workspaceIdNum, loaderData }: { workspaceIdNum: number; loaderData: WorkspacePaymentMethodsView }) {
@@ -127,6 +129,8 @@ function WorkspacePaymentMethodsContent({ workspaceIdNum, loaderData }: { worksp
   const [error, setError] = useState<string | null>(null)
   const [failedId, setFailedId] = useState<string | null>(null)
   const [saved, setSaved] = useState(false)
+  const permissions = getRouteApi('__root__').useLoaderData()?.shell?.currentWorkspace?.permissions ?? []
+  const blocked = error === labels.unknown || error === labels.deniedBody
 
   const context = data.status === 'ok' ? data : null
   const workspaceId = context ? context.workspaceId : Number(params.workspaceId)
@@ -153,14 +157,14 @@ function WorkspacePaymentMethodsContent({ workspaceIdNum, loaderData }: { worksp
               'payment-method-invalid': labels.invalid,
               'payment-method-last-enabled': labels.last,
             },
-            fallback: labels.failure, setError,
+            fallback: outcome.status === 403 ? labels.deniedBody : outcome.status >= 500 ? labels.unknown : labels.failure, setError,
             on401: () => goToLogin(`/workspaces/${encodeURIComponent(params.workspaceId)}/settings/transactions/payment-methods`),
           })
         } else {
-          setError(labels.failure)
+          setError(outcome.status === 403 ? labels.deniedBody : labels.unknown)
         }
       } catch {
-        setError(labels.failure)
+        setError(labels.unknown)
       }
     },
   }))
@@ -199,14 +203,14 @@ function WorkspacePaymentMethodsContent({ workspaceIdNum, loaderData }: { worksp
             'payment-method-invalid': labels.invalid,
             'payment-method-last-enabled': labels.last,
           },
-          fallback: labels.failure, setError,
+          fallback: outcome.status === 403 ? labels.deniedBody : outcome.status >= 500 ? labels.unknown : labels.failure, setError,
           on401: () => goToLogin(`/workspaces/${encodeURIComponent(params.workspaceId)}/settings/transactions/payment-methods`),
         })
       } else {
-        setError(labels.failure)
+        setError(outcome.status === 403 ? labels.deniedBody : labels.unknown)
       }
     } catch {
-      setError(labels.failure)
+      setError(labels.unknown)
     } finally {
       setBusy(null)
     }
@@ -228,10 +232,11 @@ function WorkspacePaymentMethodsContent({ workspaceIdNum, loaderData }: { worksp
       {error ? (
         <Alert ref={errorRef} id={errorId} tabIndex={-1} role="alert" variant="destructive" className="outline-none">
           <span>{error}</span>
+            {blocked && <a className="underline" href={`/workspaces/${workspaceId}/settings/transactions/payment-methods`}>{labels.reload}</a>}
         </Alert>
       ) : null}
 
-      {context?.canCreate ? (
+      {context?.canCreate && !blocked ? (
         <section aria-labelledby="payment-method-create-title" className={panelVariants({ className: 'p-0' })}>
           <div className="flex flex-col gap-2 p-6 sm:p-8">
             <h2 id="payment-method-create-title" className={headingSectionClass}>{labels.add}</h2>
@@ -303,7 +308,7 @@ function WorkspacePaymentMethodsContent({ workspaceIdNum, loaderData }: { worksp
                     <h3 className="font-semibold">
                       {label} · {method.enabled ? labels.statusEnabled : labels.statusDisabled}
                     </h3>
-                    {context.canUpdate ? (
+                    {context.canUpdate && !blocked ? (
                       <PaymentMethodEditForm
                         method={method}
                         label={label}

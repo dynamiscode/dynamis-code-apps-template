@@ -59,6 +59,19 @@ func TestReceivableRESTMoneyAndCSRF(t *testing.T) {
 	if response := send("GET", path+"?asOf=2026-01-03", "", ""); response.Code != http.StatusOK || !strings.Contains(response.Body.String(), "12.34") || !strings.Contains(response.Body.String(), "overdue") {
 		t.Fatalf("list: %d %s", response.Code, response.Body.String())
 	}
+	for query, want := range map[string]bool{"age=30&asOf=2026-01-31": true, "age=30&asOf=2026-01-30": false, "clientId=key:hdsy": true, "clientId=1": true, "clientId=hdsy": true, "clientId=hdsy&engagementId=4e3k": false, "engagementId=1": false} {
+		response := send("GET", path+"?"+query, "", "")
+		if response.Code != http.StatusOK || strings.Contains(response.Body.String(), "12.34") != want {
+			t.Errorf("filter %s: %d %s", query, response.Code, response.Body.String())
+		}
+	}
+	publicBody := strings.Replace(body, `"clientId":1`, `"clientKey":"hdsy"`, 1)
+	if replay := send("POST", path, publicBody, session.CSRFSecret); replay.Code != http.StatusCreated || replay.Body.String() != created.Body.String() {
+		t.Fatalf("public-key replay: %d %s", replay.Code, replay.Body.String())
+	}
+	if response := send("GET", path+"?clientId=4e3k", "", ""); response.Code != http.StatusUnprocessableEntity {
+		t.Errorf("wrong key type: %d", response.Code)
+	}
 	invalid := strings.Replace(strings.Replace(body, "12.34", "12.345", 1), "rest-create", "invalid-create", 1)
 	if response := send("POST", path, invalid, session.CSRFSecret); response.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("precision: %d %s", response.Code, response.Body.String())

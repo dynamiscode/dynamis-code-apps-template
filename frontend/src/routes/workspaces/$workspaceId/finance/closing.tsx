@@ -11,7 +11,7 @@ import { InternalLink as Link } from './-internal-link'
 
 const rootApi = getRouteApi('__root__')
 
-const searchSchema = z.object({ accountId: z.string().optional().catch(undefined), period: z.string().optional().catch(undefined), start: z.string().optional().catch(undefined), end: z.string().optional().catch(undefined) })
+const searchSchema = z.object({ accountId: z.union([z.string(), z.number().int().safe()]).transform(String).optional().catch(undefined), period: z.string().optional().catch(undefined), start: z.string().optional().catch(undefined), end: z.string().optional().catch(undefined) })
 export const Route = createFileRoute('/workspaces/$workspaceId/finance/closing')({
   validateSearch: searchSchema,
   loaderDeps: ({ search }) => ({ accountId: search.accountId ?? '', period: search.period ?? 'day', start: search.start ?? '', end: search.end ?? '' }),
@@ -69,6 +69,35 @@ function ClosingPage() {
     { key: 'sources', label: t('Sources', 'Orígenes') },
   ]
   const visibleColumns = visibleColumnPrefs(columnOptions, columns, columns?.fixed ?? ['label'])
+  const [exporting, setExporting] = useState(false)
+  const [failed, setFailed] = useState(false)
+  async function download() {
+    if (!data || exporting) return
+    setExporting(true)
+    setFailed(false)
+    try {
+      const fresh = await loadClosing({ data: { workspaceId: Number(workspaceId), accountId, period, start, end: data.end } })
+      if (fresh.report?.status !== 'ok' || JSON.stringify(fresh.report.data) !== JSON.stringify(data)) throw new Error()
+      const { default: write } = await import('write-excel-file/browser')
+      const amount = (minor: string) => exactAmount(minor, data.decimals, locale)
+      await write([{
+        sheet: t('Cash closing', 'Cierre de caja'),
+        columns: [30, 18, 24, 48].map(width => ({ width })),
+        data: [
+          [data.account.name, data.start, data.end, data.account.currency],
+          [t('Cash movement', 'Movimiento de caja'), t('Date', 'Fecha'), t('Amount', 'Importe'), t('Source', 'Origen')],
+          ...rows.flatMap(({ label, row }) => [
+            [label, '', amount(row.amountMinor), ''],
+            ...row.sources.map(item => ['', item.effectiveOn, amount(item.amountMinor), item.description || item.sourceType]),
+          ]),
+        ],
+      }]).toFile('cierre-' + data.end + '.xlsx')
+    } catch {
+      setFailed(true)
+    } finally {
+      setExporting(false)
+    }
+  }
   return <div className="space-y-6">
     <h1 className="text-2xl font-bold">{t('Cash closing', 'Cierre de caja')}</h1>
     <p>{t('Choose an account and an inclusive period. Dates use the workspace time zone.', 'Elige una cuenta y un período inclusivo. Las fechas usan la zona horaria del espacio.')}</p>
@@ -87,8 +116,11 @@ function ClosingPage() {
     {report?.status === 'unresolved' && <p role="alert">{t('Historical closing requires reconciliation or resolution of missing correction dates by an authorized user.', 'El cierre histórico requiere conciliación o que una persona autorizada resuelva las fechas de corrección faltantes.')}</p>}
     {report?.status === 'unavailable' && <p role="alert">{t('Cash closing is unavailable. Refresh to try again.', 'El cierre de caja no está disponible. Actualiza para reintentar.')}</p>}
     {data && <>
+      <button type="button" className={buttonVariants({variant:'outline'})} disabled={exporting} onClick={() => void download()}>{t('Export cash movements to Excel', 'Exportar movimientos de caja a Excel')}</button>
+      {failed && <p role="alert">{t('Unable to verify this closing. Refresh and try again.', 'No pudimos verificar este cierre. Actualiza e inténtalo de nuevo.')}</p>}
       <p>{data.account.name} · {data.start} – {data.end} · {data.account.currency}</p>
       <p>{t('This historical view uses effective dates. Later entries or corrections can restate it; refresh after changes. It does not verify bank settlement.', 'Esta vista histórica usa fechas efectivas. Los registros o correcciones posteriores pueden modificarla; actualiza tras cambios. No verifica la liquidación bancaria.')}</p>
+      <p><Link href={`${base}/reports?${new URLSearchParams({ report: 'ledger-movements', accountId, from: data.start, to: data.end })}`}>{t('View ledger for this period', 'Ver libro de este período')}</Link></p>
       <p><Link href={`${base}/comparison?${new URLSearchParams({ period, start: data.start, end: data.end, currency: data.account.currency, closingAccount: accountId, closingPeriod: period, closingStart: start, closingEnd: data.end })}`}>{t('Compare recognized results and cash flow', 'Comparar resultados reconocidos y flujo de efectivo')}</Link></p>
       <p>{t('Transfers affect each account in opposite directions and are not receipts or payments in combined cash flow.', 'Las transferencias afectan las cuentas en sentidos opuestos y no son ingresos ni pagos en el flujo de caja combinado.')}</p>
       {columns && <div className="flex flex-wrap items-center gap-2">

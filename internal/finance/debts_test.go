@@ -235,6 +235,13 @@ func testDebtRepayment(t *testing.T, db *sql.DB, driver config.DatabaseDriver) {
 	if err != nil || d.OutstandingMinor != 2000 || len(history) != 1 {
 		t.Fatalf("allocation: %+v %+v %v", d, history, err)
 	}
+	available, err := s.ListAvailablePrincipal(ctx, actor, owner.WorkspaceID, false)
+	if err != nil || len(available) != 1 || available[0].ID != movement || available[0].AmountMinor != -1000 {
+		t.Fatalf("remaining principal movement: %+v %v", available, err)
+	}
+	if loans, err := s.ListAvailablePrincipal(ctx, actor, owner.WorkspaceID, true); err != nil || len(loans) != 0 {
+		t.Fatalf("partially used movement offered for loan: %+v %v", loans, err)
+	}
 	correction := PrincipalCorrection{AccountID: account.ID, MovementID: movement, EffectiveOn: "2024-01-03", Reason: "Bank transfer was reversed", OperationKey: "reversal", ExpectedBalanceMinor: "46000", ExpectedRevision: "2"}
 	type correctionResult struct {
 		movement MovementID

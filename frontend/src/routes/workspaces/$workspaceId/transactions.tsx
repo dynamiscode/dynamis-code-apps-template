@@ -1,9 +1,12 @@
+import { RecordViews } from '../../../components/RecordViews'
+import { TransactionOption } from '../../../components/TransactionOption'
+import { decimalAmount, refundBalance, uncertainWrite } from '../../../lib/transaction-flow'
 import { Select } from '../../../components/ui/select'
 import { badgeVariants } from '../../../components/ui/badge'
 import { alertVariants } from '../../../components/ui/alert'
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, getRouteApi, Link, redirect } from '@tanstack/react-router'
-import { useSuspenseQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { useQuery, useSuspenseQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { z } from 'zod'
 import {
   createWorkspaceTransaction,
@@ -31,11 +34,10 @@ import {headingPageClass, headingSectionClass, MUTED_TEXT, stickyTableHeadClass,
 import { PageHeader } from '../../../components/PageHeader'
 import { FeatureSettingsLink } from '../../../settings/FeatureSettingsLink'
 import { AskAIButton } from '../../../components/AskAIButton'
-import { RecordActionsMenu, RecordSelectionBar } from '../../../components/RecordTableActions'
+import { RecordSelectionBar } from '../../../components/RecordTableActions'
 import { Checkbox } from '../../../components/ui/checkbox'
 import { listReferenceQuery } from '../../../lib/assistant-references'
-import { entityAction } from '../../../lib/record-actions'
-import { ArrowDown, ArrowUp, ChevronsUpDown, Plus, Wallet } from 'lucide-react'
+import { ArrowDown, ArrowUp, ChevronsUpDown } from 'lucide-react'
 import { StatCard } from '../../../components/charts'
 import { cn } from '../../../lib/utils'
 import { HiddenInputs } from '../../../lib/search-hidden-inputs'
@@ -66,6 +68,7 @@ import { SelectField, ComboboxField, DateField, useAppForm, FIELD_CLASS } from '
 
 const LABELS = withCommonLabels({
   title: 'Transactions',
+  tableScroll: 'Scroll horizontally or focus the table and use the arrow keys.',
   home: 'Go home',
   denied: 'Transactions are not available.',
   deniedBody: 'You do not have permission to record or view transactions in this workspace.',
@@ -114,7 +117,8 @@ const LABELS = withCommonLabels({
   create: 'Record entry',
   entries: 'Entries',
   summaryTotals: 'Totals by currency',
-  summaryNote: 'Totals exclude voided entries and are shown separately for each currency.',
+  summaryNote: 'Totals include all filtered pages, excluding voided entries, by currency.',
+  voidImpact: 'This amount will be removed from the active total',
   statusVoided: 'Voided',
   statusNotVoided: 'Not voided',
   empty: 'No entries yet. Record an entry to get started.',
@@ -171,7 +175,8 @@ const LABELS = withCommonLabels({
   details: 'Details',
   sortBy: 'sort',
 }, {
-  title: 'Transacciones',
+  title: 'Movimientos',
+  tableScroll: 'Desplázate horizontalmente o enfoca la tabla y usa las teclas de flecha.',
   home: 'Ir al inicio',
   denied: 'Las transacciones no están disponibles.',
   deniedBody: 'No tienes permiso para registrar o ver transacciones en este espacio de trabajo.',
@@ -221,7 +226,8 @@ const LABELS = withCommonLabels({
   create: 'Registrar movimiento',
   entries: 'Movimientos',
   summaryTotals: 'Totales por moneda',
-  summaryNote: 'Los totales excluyen los movimientos anulados y se muestran por separado para cada moneda.',
+  summaryNote: 'Totales por moneda de todas las páginas filtradas, sin movimientos anulados.',
+  voidImpact: 'Este importe se restará del total vigente',
   statusVoided: 'Anulado',
   statusNotVoided: 'No anulado',
   empty: 'Aún no hay movimientos. Registra uno para comenzar.',
@@ -303,6 +309,7 @@ const transactionsSearchSchema = z.object({
   client_page: numParam(1000000),
   saved: textParam,
   voided: textParam,
+  create: z.enum(['in', 'out']).optional().catch(undefined),
 })
 
 type TransactionsSearch = z.infer<typeof transactionsSearchSchema>
@@ -473,12 +480,12 @@ function VoidTransactionForm({
       }}
     ><form.AppForm>
       <input type="hidden" name="kind" value={correctionKind(detail)} />
-      <p className={MUTED_TEXT}>{labels.voidConfirm}</p>
+      <p className={MUTED_TEXT}>{labels.voidImpact} · {detail.direction === 'in' ? labels.moneyIn : labels.moneyOut} · {detail.amountFormatted}</p>
       <form.AppField name="reason">
         {(field) => (
           <field.TextField
             id={`void-reason-${detail.id}`}
-            name="reason"
+            name="reason" required
             type="text"
             label={labels.voidReason}
             labelClassName="mt-2 block font-medium"
@@ -531,6 +538,7 @@ function EditTransactionFieldForm({
       await onUpdate(value.value, entry, field)
     },
   })
+  const next = useSelector(form.store, state => state.values.value)
   return (
     <form
       className="mt-2 flex flex-wrap items-end gap-2"
@@ -555,7 +563,8 @@ function EditTransactionFieldForm({
           )}
         </form.AppField>
       </div>
-      <form.SubmitButton variant="outline" className="min-h-11">
+      <output className="break-all">{field === 'amount' ? entry.amountFormatted : current || '—'} → {next || '—'}</output>
+      <form.SubmitButton variant="outline" className="min-h-11" disabled={next === current}>
         {submitLabel}
       </form.SubmitButton>
     </form.AppForm></form>
@@ -666,6 +675,12 @@ function TransactionFilterForm({ search, definitions, labels, basePath, onCancel
 }
 
 function WorkspaceTransactionsPage() {
+  const { workspaceId } = Route.useParams()
+  const shell = Route.useRouteContext().shell
+  return <TransactionList key={workspaceId + ':' + shell?.user.id} />
+}
+
+function TransactionList() {
   const rootData = rootApi.useLoaderData()
   const search: TransactionsSearch = Route.useSearch()
   const { saved } = Route.useLoaderData()
@@ -680,15 +695,23 @@ function WorkspaceTransactionsPage() {
   // arrives as denied), so the branches below render them unchanged; only
   // a failed load throws, to RouteError/the loader await. Search params
   // stay the source of truth.
-  const { data } = useSuspenseQuery(
+  const { data, refetch, isFetching } = useSuspenseQuery(
     workspaceTransactionsOptions(transactionsQueryFor(Number(routeWorkspaceId), search)),
   )
   usePageRecovery(search.page, data.status === 'ok' && data.context.mode !== 'create-only' ? data.total : undefined, data.status === 'ok' ? data.limit : undefined)
   const queryClient = useQueryClient()
   const navigate = Route.useNavigate()
+  const shell = Route.useRouteContext().shell
+  const [refreshMessage, setRefreshMessage] = useState('')
+  const [selecting, setSelecting] = useState(false)
+  const [option, setOption] = useState<'categoryId' | 'paymentMethod'>()
+  const [optionBusy, setOptionBusy] = useState(false)
+  const [uncertain, setUncertain] = useState(false)
+  const [replacements, setReplacements] = useState<Record<string, string>>({})
   const [filterOpen, setFilterOpen] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
   const [selectedIds, setSelectedIds] = useState<Record<string, boolean>>({})
+  useEffect(() => { setSelectedIds({}) }, [search.page, search.limit])
   const [notice, setNotice] = useState<string | null>(null)
   const errorRef = useRef<HTMLDivElement>(null)
   const createErrorRef = useRef<HTMLDivElement>(null)
@@ -700,17 +723,36 @@ function WorkspaceTransactionsPage() {
   // Create-form defaults derive from query txns when available
   // (signed-out/denied renders return below before the form mounts).
   const txnsForForm = data.status === 'ok' ? data.context : null
+  const es = locale === 'es'
+  const unknown = es ? 'No se confirmó el resultado. Revisa los movimientos antes de registrar de nuevo.' : 'Result unknown. Check your entries before recording again.'
+  const workspace = shell?.workspaces.find(item => item.id === Number(routeWorkspaceId))
+  const receipt = txnsForForm?.detail
+  const refunds = useQuery({
+    ...workspaceTransactionsOptions({ workspaceId: Number(routeWorkspaceId), refund_of_entry_id: receipt?.id, limit: 100 }),
+    enabled: workspace?.role === 'owner' && receipt?.direction === 'in' && !receipt.voidedAt && !!txnsForForm?.canCreate,
+    retry: false,
+  })
+  const precision = txnsForForm?.currencies.find(c => c.code === receipt?.currency)?.decimals
+  const balance = workspace?.role === 'owner' && receipt && precision !== undefined && !refunds.isFetching && !refunds.isError && refunds.data?.status === 'ok'
+    ? refundBalance(receipt, refunds.data.context, precision) : undefined
   const createWorkspaceId = txnsForForm?.workspaceId ?? Number(routeWorkspaceId)
   const createCsrf = data.status === 'ok' ? (data.csrf ?? '') : ''
   const createBasePath = `/workspaces/${createWorkspaceId}/transactions`
-  const [createOpen, setCreateOpen] = useState(false)
+  const [localCreate, setCreateOpen] = useState(false)
+  const createOpen = Boolean(search.create || localCreate) && Boolean(txnsForForm?.canCreate)
+  function closeCreate() {
+    setRefreshMessage('')
+    setOption(undefined)
+    setCreateOpen(false)
+    if (search.create) void navigate({ replace: true, resetScroll: false, search: prev => ({ ...prev, create: undefined }) })
+  }
   const defaultCreateDraft: CreateDraft = {
     description: '',
-    direction: 'in',
+    direction: search.create ?? 'in',
     amount: '',
     amountMode: 'decimal',
     currency: txnsForForm?.defaultCurrency ?? '',
-    paymentMethod: txnsForForm?.methods.find((m) => m.enabled)?.id ?? '',
+    paymentMethod: '',
     occurredOn: txnsForForm?.today ?? '',
     clientId: '',
     categoryId: '',
@@ -721,6 +763,7 @@ function WorkspaceTransactionsPage() {
   const createForm = useAppForm({
     defaultValues: defaultCreateDraft,
     onSubmit: async ({ value }) => {
+      if (uncertain || option || optionBusy) return
       const body: CreateTransactionRequest = {
         description: value.description,
         direction: value.direction as 'in' | 'out',
@@ -744,24 +787,40 @@ function WorkspaceTransactionsPage() {
           goToLogin(createBasePath)
           return
         }
+        if (uncertainWrite(result.status) || (!result.problem && !result.result?.ok)) throw new Error()
         if (result.problem) {
           setCreateError(problemText(result.problem))
           requestAnimationFrame(() => createErrorRef.current?.focus())
           return
         }
+        if (value.replacesEntryId && result.result?.entry?.id) {
+          const id = result.result.entry.id
+          setReplacements(prev => ({ ...prev, [value.replacesEntryId]: id }))
+        }
         createForm.reset(defaultCreateDraft)
         setCreateError(null)
-        setCreateOpen(false)
+        closeCreate()
         showNotice(labels.saved)
         await queryClient.invalidateQueries({ queryKey: ['workspace-transactions', { workspaceId: createWorkspaceId }] })
       } catch {
-        setCreateError(labels.invalid)
+        setUncertain(true)
+        setCreateError(unknown)
         requestAnimationFrame(() => createErrorRef.current?.focus())
       }
     },
   })
   const formDraft = useSelector(createForm.store, (state) => state.values)
   const createBusy = useSelector(createForm.store, (state) => state.isSubmitting)
+  const dirty = useSelector(createForm.store, state => state.isDirty)
+  useEffect(() => {
+    if (!dirty && !formDraft.replacesEntryId && !formDraft.refundOfEntryId) return
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault()
+      event.returnValue = true
+    }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [dirty, formDraft.replacesEntryId, formDraft.refundOfEntryId])
   const [columnPrefs, setColumnPrefs] = useSyncedListColumns(
     routeWorkspaceId,
     'transactions',
@@ -854,7 +913,7 @@ function WorkspaceTransactionsPage() {
         : column.key === 'date'
           ? formatDate(String(getValue() ?? ''), locale)
           : column.key === 'amount'
-            ? row.original.amountFormatted
+            ? (row.original.direction === 'in' ? '+ ' : '− ') + row.original.amountFormatted
             : column.key === 'status'
               ? getValue()
                 ? <span className={badgeVariants({ variant: 'outline' })}>{labels.statusVoided}</span>
@@ -883,11 +942,12 @@ function WorkspaceTransactionsPage() {
   const syncSearch = (patch: Partial<TransactionsSearch>) => {
     void navigate({ replace: true, search: (prev: TransactionsSearch) => ({ ...prev, ...patch }) })
   }
+  const entries = data.status === 'ok' ? data.entries.filter(entry => !entry.detailOnly) : []
   const table = useServerTable({
     features: transactionsTableFeatures,
     columns: tableColumns,
     getRowId: (row) => row.id,
-    data: data.status === 'ok' ? data.entries : [],
+    data: entries,
     rowCount: data.status === 'ok' ? data.total : 0,
     sorting: sortingFromSearch(search, SORTABLE_TRANSACTION_KEYS, { descUnlessAsc: true }),
     columnFilters: columnFiltersFromSearch(search),
@@ -957,8 +1017,11 @@ function WorkspaceTransactionsPage() {
   const txns = data.context
   const csrfToken = data.csrf ?? ''
   const workspaceId = txns.workspaceId
+  const permissions = new Set(workspace?.permissions)
+  const manageMethods = permissions.has('payment_methods:create')
+  const manageCategories = formDraft.direction === 'out' && permissions.has('expense_categories:create')
   const basePath = `/workspaces/${workspaceId}/transactions`
-  const selectedEntries = txns.entries.filter((entry) => selectedIds[entry.id])
+  const selectedEntries = entries.filter(entry => selectedIds[entry.id])
   const pageSelected = selectedEntries.length
   const page = txns.page
   const limit = txns.limit
@@ -988,6 +1051,21 @@ function WorkspaceTransactionsPage() {
   const summaryRows = txns.summary ?? []
   const createOnly = txns.mode === 'create-only'
   const detail = txns.detail ?? null
+  const replacementId = detail && (replacements[detail.id] || txns.entries.find(item => item.replacesEntryId === detail.id)?.id)
+  const closeDetail = () => {
+    const href = detail && transactionDetailsHref(detail.id)
+    void navigate({ replace: true, resetScroll: false, search: searchFor(search, { details: undefined }) }).then(() => {
+      const link = Array.from(document.links).find(item => item.getAttribute('href') === href && item.getClientRects().length)
+      ;(link ?? document.getElementById('entry-' + detail?.id) ?? document.getElementById('txn-search'))?.focus()
+    })
+  }
+  const correction = Boolean(formDraft.refundOfEntryId || formDraft.replacesEntryId)
+  const decimals = usableCurrencies.find(c => c.code === formDraft.currency)?.decimals
+  const hasDraft = correction || dirty
+  const income = formDraft.direction === 'in'
+  const pendingRead = workspace?.features.includes('finance') && permissions.has(income ? 'finance_accounts:read' : 'payables:read')
+  const createTitle = formDraft.refundOfEntryId ? labels.refundAction : formDraft.replacesEntryId ? labels.replaceAction :
+    income ? (es ? 'Ingreso' : 'Income') : (es ? 'Gasto' : 'Expense')
   const hasFilters = Boolean(
     search.q ||
       search.direction ||
@@ -1001,6 +1079,7 @@ function WorkspaceTransactionsPage() {
   )
 
   const activeFilterChips: { id: string; text: string; search: TransactionsSearch }[] = [
+    ...(search.q ? [{ id: 'q', text: search.q, search: searchFor(search, { q: undefined, page: 1 }) }] : []),
     ...(search.direction
       ? [{ id: 'direction', text: `${labels.direction}: ${search.direction === 'in' ? labels.moneyIn : search.direction === 'out' ? labels.moneyOut : search.direction}`, search: searchFor(search, { direction: undefined, page: 1 }) }]
       : []),
@@ -1095,6 +1174,7 @@ function WorkspaceTransactionsPage() {
         goToLogin(basePath)
         return
       }
+      if (uncertainWrite(result.status) || (!result.problem && !result.result?.ok)) throw new Error()
       if (result.problem) {
         showError(problemText(result.problem))
         return
@@ -1102,7 +1182,8 @@ function WorkspaceTransactionsPage() {
       showNotice(labels.voidedSuccess)
       await queryClient.invalidateQueries({ queryKey: ['workspace-transactions', { workspaceId }] })
     } catch {
-      showError(labels.invalid)
+      setUncertain(true)
+      showError(unknown)
     }
   }
 
@@ -1130,6 +1211,7 @@ function WorkspaceTransactionsPage() {
         goToLogin(basePath)
         return
       }
+      if (uncertainWrite(result.status) || (!result.problem && !result.result?.ok)) throw new Error()
       if (result.problem) {
         showError(
           result.problem.code === 'edit-conflict' ? labels.editConflict : labels.editInvalid,
@@ -1139,7 +1221,8 @@ function WorkspaceTransactionsPage() {
       showNotice(labels.updated)
       await queryClient.invalidateQueries({ queryKey: ['workspace-transactions', { workspaceId }] })
     } catch {
-      showError(labels.editInvalid)
+      setUncertain(true)
+      showError(unknown)
     }
   }
 
@@ -1167,11 +1250,11 @@ function WorkspaceTransactionsPage() {
     createForm.reset({
       description: entry.description,
       direction: entry.direction,
-      amount: entry.amountMinorExact ?? '',
-      amountMode: 'minor',
+      amount: entry.amountMinorExact && precision !== undefined ? decimalAmount(entry.amountMinorExact, precision, txns.locale) : entry.amountMinorExact ?? '',
+      amountMode: precision === undefined ? 'minor' : 'decimal',
       currency: entry.currency,
       paymentMethod: entry.paymentMethod,
-      occurredOn: txns.today,
+      occurredOn: entry.occurredOn,
       clientId: entry.clientId,
       categoryId: entry.categoryId,
       note: entry.note,
@@ -1211,13 +1294,20 @@ function WorkspaceTransactionsPage() {
         <p className="text-lg font-semibold">{printWorkspaceName || labels.title}</p>
         {printSubtitle ? <p className="text-sm">{printSubtitle}</p> : null}
       </div>
+      {uncertain && actionError !== unknown && <p role="alert" className={alertVariants({ variant: 'destructive' })}>{unknown}</p>}
       <PageHeader
+        actions={<>
+          <FeatureSettingsLink workspaceId={String(routeWorkspaceId)} scope="transactions" />
+        {txns.canCreate && (hasDraft || !workspace?.features.includes('finance') || createOnly) ?
+          <button type="button" className={buttonVariants()} onClick={() => setCreateOpen(true)}>
+            {hasDraft ? (es ? 'Retomar borrador' : 'Resume draft') : labels.create}
+          </button> : undefined}
+        </>}
         title={labels.title}
-        actions={<FeatureSettingsLink workspaceId={String(routeWorkspaceId)} scope="transactions" />}
         stats={!createOnly && summaryRows.length > 0 ? (
           <>
             <h2 id="txn-summary-title" className="sr-only">{labels.summaryTotals}</h2>
-            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <div className="flex flex-wrap gap-x-5 gap-y-2">
               {summaryRows.map((row) => (
                 <StatCard
                   key={`${row.currency}-${row.direction}`}
@@ -1225,7 +1315,6 @@ function WorkspaceTransactionsPage() {
                   label={`${row.currency} · ${row.direction === 'in' ? labels.moneyIn : row.direction === 'out' ? labels.moneyOut : row.direction}`}
                   value={row.amountFormatted ?? '—'}
                   detail={`${formatNumber(row.count, locale)} ${labels.entries}`}
-                  icon={Wallet}
                   tone={row.direction === 'in' ? 'success' : row.direction === 'out' ? 'warning' : 'muted'}
                 />
               ))}
@@ -1292,7 +1381,7 @@ function WorkspaceTransactionsPage() {
               panelId="transactions-columns"
               onColumnsChange={setColumnPrefs}
             />
-            <form method="get" action={basePath} className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-end">
+            <form method="get" action={basePath} className="flex w-full flex-wrap items-end gap-2 sm:w-auto max-sm:[&>div:first-child]:min-w-0 max-sm:[&>div:first-child]:flex-1 max-sm:[&>button]:w-auto">
               <div>
                 <label htmlFor="txn-search" className="block font-medium">
                   {labels.search}
@@ -1300,6 +1389,7 @@ function WorkspaceTransactionsPage() {
                 <InputGroup className="mt-1 min-h-11 w-full sm:w-auto">
                   <Input
                     id="txn-search"
+                    key={search.q}
                     name="q"
                     type="search"
                     defaultValue={search.q ?? ''}
@@ -1309,7 +1399,7 @@ function WorkspaceTransactionsPage() {
               </div>
               <HiddenInputs fields={[['direction', search.direction], ['payment_method', search.payment_method], ['category_id', search.category_id], ['client_id', search.client_id], ['entry_id', search.entry_id], ['refund_of_entry_id', search.refund_of_entry_id], ['from', search.from], ['to', search.to], ['sort', search.sort], ['order', search.order], ['limit', search.limit], ['details', search.details], ['client_q', search.client_q], ['client_page', search.client_page]]} />
               <button type="submit" className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-full sm:w-auto' })}>
-                {labels.search}
+                {locale === 'es' ? 'Buscar' : 'Search'}
               </button>
             </form>
             <AskAIButton
@@ -1344,38 +1434,58 @@ function WorkspaceTransactionsPage() {
 
       {!createOnly ? (
         <section aria-labelledby="txn-entries-title">
-          <h2 id="txn-entries-title" className={headingSectionClass}>
+          <h2 id="txn-entries-title" className="inline font-semibold">
             {labels.entries}
           </h2>
           <p role="status" className="mt-1 text-sm text-muted-foreground">
             {formatNumber(txns.total, locale)}
           </p>
-          {txns.entries.length === 0 ? (
+          {entries.length === 0 ? (
             <EmptyState as="p" role="status" className="mt-3 text-sm text-muted-foreground" description={hasFilters ? labels.filterEmpty : labels.empty} />
            ) : (
              <>
-            <RecordSelectionBar count={selectedEntries.length} onClear={() => setSelectedIds({})} />
-            <div className="mt-3 max-w-full overflow-x-auto rounded-lg border border-border bg-surface shadow-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" role="region" aria-label={labels.entries} tabIndex={0}>
+              <RecordSelectionBar count={pageSelected} onClear={() => setSelectedIds({})} />
+              {selectedEntries.length > 1 && (
+                <ul className="divide-y border-y text-sm">
+                  {selectedEntries.map(entry => (
+                    <li key={entry.id} className="flex justify-between gap-2 py-2">
+                      <span className="wrap-anywhere">{entry.description} · {formatDate(entry.occurredOn, locale)} · {entry.clientName} · #{entry.id}</span>
+                      <strong className="tabular-nums">{entry.direction === 'in' ? '+ ' : '− '}{entry.amountFormatted}</strong>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            <RecordViews locale={locale} records={table.getRowModel().rows.map(({ original: item }) => ({
+                  href: transactionDetailsHref(item.id), name: item.description || labels.details,
+                  context: [formatDate(item.occurredOn, locale), methodLabel(labels, { id: item.paymentMethod, name: item.paymentMethodName || item.paymentMethod }), item.voidedAt && labels.statusVoided].filter(Boolean).join(' · '),
+                  value: (item.direction === 'in' ? '+ ' : '− ') + item.amountFormatted, voided: Boolean(item.voidedAt),
+                }))}>
+                <button type="button" aria-pressed={selecting} className="min-h-11 underline" onClick={() => { setSelecting(!selecting); setSelectedIds({}) }}>
+                  {selecting ? (es ? 'Terminar selección' : 'Finish selecting') : (es ? 'Seleccionar' : 'Select')}
+                </button>
+                {selecting && <p className={MUTED_TEXT}>{es ? 'Solo esta página. Al cambiar de página se limpia la selección.' : 'Current page only. Changing pages clears selection.'}</p>}
+                <p id="transactions-table-scroll" className="sr-only">{labels.tableScroll}</p>
+            <div className="mt-3 max-w-full overflow-x-auto border-y border-border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" role="region" aria-label={labels.entries} aria-describedby="transactions-table-scroll" tabIndex={0}>
               <table style={{ minWidth: flatHeaders.reduce((width, header) => width + header.getSize(), 140) }} className={`table-fixed w-full text-left text-sm table-density-cells [&_tr:not(:last-child)]:border-b [&_tr]:border-border ${stickyTableHeadClass} ${tableDensityClass(density)} ${tableStickyEdgesClass}`}>
                  <caption className="sr-only">{labels.entries}</caption>
                  <colgroup>
-                   <col style={{ width: 48 }} />
+                   {selecting && <col style={{ width: 48 }} />}
                    {flatHeaders.map((header) => (
                      <col key={header.id} style={{ width: header.getSize() }} />
                    ))}
-                   <col style={{ width: 90 }} />
+                   {!columns.some(c => c.key === 'description') && <col style={{ width: 90 }} />}
                  </colgroup>
                  <thead>
                    <tr>
-                     <th scope="col">
+                     {selecting && <th scope="col">
                        <Checkbox
                          aria-label={labels.selectPage}
-                         checked={pageSelected === 0 ? false : pageSelected === txns.entries.length ? true : 'indeterminate'}
+                         checked={pageSelected === 0 ? false : pageSelected === entries.length ? true : 'indeterminate'}
                          onChange={(event) => {
                            const checked = event.target.checked
                            setSelectedIds((current) => {
                              const next = { ...current }
-                             for (const item of txns.entries) {
+                             for (const item of entries) {
                                if (checked) next[item.id] = true
                                else delete next[item.id]
                              }
@@ -1383,7 +1493,7 @@ function WorkspaceTransactionsPage() {
                            })
                          }}
                        />
-                     </th>
+                     </th>}
                      {flatHeaders.map((header) => (
                       <th
                         key={header.id}
@@ -1444,15 +1554,21 @@ function WorkspaceTransactionsPage() {
                         ) : null}
                       </th>
                     ))}
-                    <th scope="col"><span className="sr-only">{labels.detailsActions}</span></th>
+                    {!columns.some(c => c.key === 'description') && <th scope="col">{labels.detailsActions}</th>}
                   </tr>
                 </thead>
                 <tbody>
                   {table.getRowModel().rows.map((row) => {
                     const entry = row.original
+                    const link = (
+                      <Link id={'entry-' + entry.id} to="/workspaces/$workspaceId/transactions" params={{ workspaceId: String(workspaceId) }}
+                        search={searchFor(search, { details: entry.id })} resetScroll={false} className="inline-flex min-h-11 items-center font-semibold underline">
+                        {entry.description || labels.details}
+                      </Link>
+                    )
                     return (
-                       <tr key={entry.id}>
-                         <td>
+                       <tr key={entry.id} className="odd:bg-muted/50">
+                         {selecting && <td>
                            <Checkbox
                              aria-label={labels.selectRow.replace('{name}', entry.description)}
                              checked={Boolean(selectedIds[entry.id])}
@@ -1466,7 +1582,7 @@ function WorkspaceTransactionsPage() {
                                })
                              }}
                            />
-                         </td>
+                         </td>}
                          {[...row.getStartVisibleCells(), ...row.getCenterVisibleCells(), ...row.getEndVisibleCells()].map((cell) => cell.column.id === 'description' ? (
                            <th
                              key={cell.id}
@@ -1482,21 +1598,17 @@ function WorkspaceTransactionsPage() {
                              className={cn(cell.column.getIsPinned() === 'start' && 'md:sticky md:left-12 md:z-10 bg-inherit', cell.column.id === 'amount' && 'text-right tabular-nums', '[overflow-wrap:anywhere]')}
                              style={{ width: cell.column.getSize() }}
                            >
-                             <table.FlexRender cell={cell} />
+                             {cell.column.id === 'description' ? link : <table.FlexRender cell={cell} />}
                            </td>
                          ))}
-                         <td>
-                           <RecordActionsMenu
-                             label={entry.description}
-                             items={[entityAction('transaction', 'details', { label: labels.details, href: transactionDetailsHref(entry.id) })]}
-                           />
-                         </td>
+                         {!columns.some(c => c.key === 'description') && <td>{link}</td>}
                        </tr>
                     )
                   })}
                 </tbody>
               </table>
             </div>
+              </RecordViews>
             </>
           )}
           {pageCount > 1 ? (
@@ -1529,26 +1641,18 @@ function WorkspaceTransactionsPage() {
         </section>
       ) : null}
 
-      {detail && !createOnly ? (
-        <section
-          aria-labelledby="txn-detail-title"
-          className="rounded-lg border bg-card text-card-foreground shadow-card"
-          id="transactions-entry-details"
-        >
-          <div className="p-6 sm:p-8">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <h2 id="txn-detail-title" className={headingSectionClass}>
-                {labels.detailsActions}
-              </h2>
-              <Link
-                className="text-primary underline underline-offset-4 hover:text-primary/80 min-h-11 content-center"
-                to="/workspaces/$workspaceId/transactions"
-                params={{ workspaceId: String(workspaceId) }}
-                search={searchFor(search, { details: undefined })}
-              >
-                {labels.closeDetails}
-              </Link>
-            </div>
+      {search.details && !detail && !createOnly && <p role="alert">{labels.unavailable}</p>}
+      {detail && !createOnly && !createOpen ? (
+        <Dialog surface="panel" key={detail.id} open onClose={closeDetail} title={detail.description || labels.detailsActions} closeLabel={labels.closeDetails}
+          size="form">
+          <div id="transactions-entry-details" className="wrap-anywhere">
+            <button type="button" className="min-h-11 underline" onClick={closeDetail}>{labels.closeDetails}</button>
+            <p>{labels.entries} · #{detail.id}</p>
+            {hasDraft && <button type="button" className="min-h-11 underline" onClick={() => setCreateOpen(true)}>
+              {es ? 'Retomar borrador' : 'Resume draft'}
+            </button>}
+            {(actionError || uncertain) && <p role="alert">{actionError || unknown}</p>}
+            {notice && <p role="status">{notice}</p>}
             <dl className="grid gap-2 sm:grid-cols-2">
               <div>
                 <dt className="text-sm font-medium">{labels.description}</dt>
@@ -1611,7 +1715,8 @@ function WorkspaceTransactionsPage() {
               {detail.refundCount > 0 ? (
                 <div>
                   <dt className="text-sm font-medium">{labels.linkedRefunds}</dt>
-                  <dd>{formatNumber(detail.refundCount, locale)}</dd>
+                  <dd><Link className="underline" to="/workspaces/$workspaceId/transactions" params={{ workspaceId: String(workspaceId) }}
+                    search={{ refund_of_entry_id: detail.id }}>{formatNumber(detail.refundCount, locale)}</Link></dd>
                 </div>
               ) : null}
             </dl>
@@ -1630,8 +1735,16 @@ function WorkspaceTransactionsPage() {
               </p>
             ) : null}
 
-            <div className="mt-4 flex flex-col gap-4">
-              {txns.canCreate && detail.direction === 'in' && !detail.voidedAt ? (
+            {detail.direction === 'in' && !detail.voidedAt && txns.canCreate && (
+              <p role="status">{balance
+                ? (es ? 'Devuelto ' : 'Refunded ') + detail.currency + ' ' + balance.refunded + (es ? ' · Disponible ' : ' · Available ') + detail.currency + ' ' + balance.available
+                : (es ? 'Saldo reembolsable sin verificar.' : 'Refundable balance unverified.')}</p>
+            )}
+            {replacementId && <Link to="/workspaces/$workspaceId/transactions" params={{ workspaceId: String(workspaceId) }} search={searchFor(search, { details: replacementId })} className="underline">
+              {es ? 'Ver reemplazo' : 'View replacement'}
+            </Link>}
+            <fieldset disabled={uncertain} className="mt-4 flex flex-col gap-4">
+              {!hasDraft && txns.canCreate && detail.direction === 'in' && !detail.voidedAt && !balance?.exhausted ? (
                 <CorrectionPrefillForm
                   action="refund"
                   entryId={detail.id}
@@ -1641,7 +1754,7 @@ function WorkspaceTransactionsPage() {
                   onPrefill={() => prefillRefund(detail)}
                 />
               ) : null}
-              {txns.canCreate && detail.voidedAt ? (
+              {!hasDraft && txns.canCreate && detail.voidedAt && !replacementId ? (
                 <CorrectionPrefillForm
                   action="replace"
                   entryId={detail.id}
@@ -1653,64 +1766,59 @@ function WorkspaceTransactionsPage() {
               ) : null}
 
               {detail.canUpdate && !detail.voidedAt ? (
-                <div>
-                  <h3 className="font-medium">{labels.currentValue}</h3>
+                <details key={detail.revision}>
+                  <summary className="min-h-11 cursor-pointer">{es ? 'Corregir' : 'Correct'}</summary>
                   <EditTransactionFieldForm key={`${detail.id}:description`} entry={detail} field="description" fieldLabel={labels.description} current={detail.description} csrfToken={csrfToken} submitLabel={labels.updateField} onUpdate={onUpdateField} />
                   <EditTransactionFieldForm key={`${detail.id}:amount`} entry={detail} field="amount" fieldLabel={labels.amount} current="" csrfToken={csrfToken} submitLabel={labels.updateField} onUpdate={onUpdateField} />
                   <EditTransactionFieldForm key={`${detail.id}:note`} entry={detail} field="note" fieldLabel={labels.note} current={detail.note} csrfToken={csrfToken} submitLabel={labels.updateField} onUpdate={onUpdateField} />
                   <EditTransactionFieldForm key={`${detail.id}:occurred_on`} entry={detail} field="occurred_on" fieldLabel={labels.date} current={detail.occurredOn} csrfToken={csrfToken} submitLabel={labels.updateField} onUpdate={onUpdateField} />
-                </div>
+                </details>
               ) : null}
 
               {detail.canVoid && !detail.voidedAt ? (
-                <VoidTransactionForm detail={detail} csrfToken={csrfToken} labels={labels} onVoid={onVoid} />
+                <details>
+                  <summary className="min-h-11 cursor-pointer">{labels.voidEntry}</summary>
+                  <VoidTransactionForm detail={detail} csrfToken={csrfToken} labels={labels} onVoid={onVoid} />
+                </details>
               ) : null}
-            </div>
+            </fieldset>
           </div>
-        </section>
+        </Dialog>
       ) : null}
 
       {txns.canCreate ? (
         <>
-        <button type="button" className={buttonVariants({ className: 'min-h-11 w-fit' })} onClick={() => { setCreateError(null); setCreateOpen(true) }}>
-          <Plus size={16} aria-hidden /> {labels.create}
-        </button>
-        <Dialog open={createOpen} onClose={() => setCreateOpen(false)} title={labels.create} closeLabel={labels.close} size="form" preventClose={createBusy}>
+
+        <Dialog surface="panel" open={createOpen} onClose={closeCreate} title={createTitle} closeLabel={labels.close} size="form" preventClose={createBusy || optionBusy}>
           <div className="flex flex-col gap-4">
             {createError ? (
               <div ref={createErrorRef} tabIndex={-1} role="alert" className={alertVariants({ variant: 'destructive', className: 'outline-none' })}>{createError}</div>
             ) : null}
-            {formDraft.refundOfEntryId ? (
-              <p role="status" className="text-sm">
-                {labels.correctionRefundOf}: {formDraft.refundOfEntryId}{' '}
-                <button
-                  type="button"
-                  className="text-primary underline underline-offset-4 hover:text-primary/80"
-                  onClick={() => {
-                    createForm.setFieldValue('refundOfEntryId', '')
-                    createForm.setFieldValue('replacesEntryId', '')
-                  }}
-                >
-                  {labels.clearCorrection}
-                </button>
+            {correction ? (
+              <p role="status">{formDraft.replacesEntryId && labels.correctionReplaces + ' #' + formDraft.replacesEntryId}
+                {formDraft.refundOfEntryId && ' · ' + labels.correctionRefundOf + ' #' + formDraft.refundOfEntryId}
+                {detail && (formDraft.replacesEntryId || formDraft.refundOfEntryId) === detail.id && ' · ' + detail.amountFormatted}
+                {balance && formDraft.refundOfEntryId === detail?.id && (es ? ' · Disponible ' : ' · Available ') + balance.available}
               </p>
-            ) : null}
-            {formDraft.replacesEntryId ? (
-              <p role="status" className="text-sm">
-                {labels.correctionReplaces}: {formDraft.replacesEntryId}{' '}
-                <button
-                  type="button"
-                  className="text-primary underline underline-offset-4 hover:text-primary/80"
-                  onClick={() => {
-                    createForm.setFieldValue('refundOfEntryId', '')
-                    createForm.setFieldValue('replacesEntryId', '')
-                  }}
-                >
-                  {labels.clearCorrection}
-                </button>
-              </p>
-            ) : null}
-            <form onSubmit={(event) => { event.preventDefault(); void createForm.handleSubmit() }} className="grid gap-4 sm:grid-cols-2"><createForm.AppForm>
+            ) : <>
+              <p className={MUTED_TEXT}>{es ? 'El medio indica cómo se pagó. Este registro no mueve el saldo de una cuenta ni crea deuda de tarjeta.' : 'The method describes how payment was made. This entry does not change an account balance or create card debt.'}</p>
+              {pendingRead && <a target="_blank" rel="noopener noreferrer" className="underline" href={'/workspaces/' + workspaceId + '/finance/' + (income ? 'receivables' : 'payables')}>
+                {income ? (es ? '¿Ya te debían este dinero? Busca el cobro y registra el recibo allí.' : 'Already owed this money? Find the receivable and record its receipt there.')
+                  : (es ? '¿Ya tienes la factura? Registra el pago allí.' : 'Already have a bill? Record payment there.')}
+              </a>}
+            </>}
+            {option && <TransactionOption category={option === 'categoryId'} workspaceId={workspaceId} csrf={csrfToken}
+              es={es} busy={optionBusy} setBusy={setOptionBusy} refresh={async id => {
+                const result = await refetch()
+                if (!result.isSuccess || result.data.status !== 'ok') return false
+                return option === 'categoryId' ? result.data.context.categories.some(c => !c.archived && c.id === id)
+                  : result.data.context.methods.some(m => m.enabled && m.id === id)
+              }} close={id => {
+                if (id) createForm.setFieldValue(option, id)
+                setOption(undefined)
+                requestAnimationFrame(() => document.getElementById(option === 'categoryId' ? 'create-category' : 'create-method')?.focus())
+              }} />}
+            <form onSubmit={event => { event.preventDefault(); void createForm.handleSubmit() }} className={option ? 'hidden' : 'grid gap-4 sm:grid-cols-2'}><createForm.AppForm>
               <input type="hidden" name="replacesEntryId" value={formDraft.replacesEntryId} />
               <input type="hidden" name="refundOfEntryId" value={formDraft.refundOfEntryId} />
               <div>
@@ -1727,6 +1835,7 @@ function WorkspaceTransactionsPage() {
                   )}
                 </createForm.AppField>
               </div>
+              {!search.create && !correction && (
               <div>
                 <createForm.AppField name="direction">
                   {(field) => (
@@ -1734,6 +1843,7 @@ function WorkspaceTransactionsPage() {
                   )}
                 </createForm.AppField>
               </div>
+              )}
               <div>
                 <createForm.AppField name="amount">
                   {(field) => (
@@ -1744,17 +1854,10 @@ function WorkspaceTransactionsPage() {
                       inputMode="decimal"
                       label={formDraft.amountMode === 'minor' ? labels.amountMinor : labels.amountDecimal}
                       labelClassName={formLabelClass}
-                      help={labels.amountHelp}
+                      help={decimals !== undefined && formDraft.amountMode === 'decimal' ? formDraft.currency + ' · ' + decimals + (es ? ' decimales' : ' decimals') : labels.amountHelp}
                       helpClassName={formHintClass}
                       className={inputCls}
                     />
-                  )}
-                </createForm.AppField>
-              </div>
-              <div>
-                <createForm.AppField name="amountMode">
-                  {(field) => (
-                    <SelectField id="create-amount-mode" name="amountMode" label={labels.amountFormat} labelClassName={formLabelClass} className={selectCls} items={[{ value: 'decimal', label: labels.amountDecimal }, { value: 'minor', label: labels.amountMinor }]} />
                   )}
                 </createForm.AppField>
               </div>
@@ -1800,16 +1903,7 @@ function WorkspaceTransactionsPage() {
                   )}
                 </createForm.AppField>
               </div>
-              <Collapsible
-                key={`${formDraft.refundOfEntryId}:${formDraft.replacesEntryId}`}
-                defaultOpen={Boolean(formDraft.clientId || formDraft.categoryId || formDraft.note)}
-                className="sm:col-span-2"
-                trigger={labels.advancedOptions}
-                // shortcut: [&>svg:last-child]:hidden hides the wrapper's chevron (no chevron in the old summary); drop when ui/collapsible gains a chevron opt-out.
-                triggerClassName="min-h-11 w-auto cursor-pointer justify-start px-0 py-2 font-medium hover:bg-transparent [&>svg:last-child]:hidden"
-              >
-                <div className="mt-4 grid gap-4 sm:grid-cols-2">
-              {activeCategories.length > 0 ? (
+              {(!income || formDraft.categoryId) && (activeCategories.length > 0 || manageCategories) ? (
               <div>
                 <createForm.AppField name="categoryId">
                   {(field) => (
@@ -1822,6 +1916,26 @@ function WorkspaceTransactionsPage() {
               ) : formDraft.categoryId ? (
                 <input type="hidden" name="categoryId" value={formDraft.categoryId} />
               ) : null}
+              {(manageCategories || manageMethods) && <div className="flex flex-wrap gap-x-4 sm:col-span-2">
+                {manageCategories && <button type="button" className="min-h-11 underline" onClick={() => setOption('categoryId')}>{es ? 'Crear categoría' : 'Create category'}</button>}
+                {manageMethods && <button type="button" className="min-h-11 underline" onClick={() => setOption('paymentMethod')}>{es ? 'Añadir método de pago' : 'Add payment method'}</button>}
+              </div>}
+              <Collapsible
+                key={`${formDraft.refundOfEntryId}:${formDraft.replacesEntryId}`}
+                defaultOpen={Boolean(formDraft.clientId || formDraft.amountMode === 'minor' || formDraft.note)}
+                className="sm:col-span-2"
+                trigger={labels.advancedOptions}
+                // shortcut: [&>svg:last-child]:hidden hides the wrapper's chevron (no chevron in the old summary); drop when ui/collapsible gains a chevron opt-out.
+                triggerClassName="min-h-11 w-auto cursor-pointer justify-start px-0 py-2 font-medium hover:bg-transparent [&>svg:last-child]:hidden"
+              >
+                <div className="mt-4 grid gap-4 sm:grid-cols-2">
+              <div>
+                <createForm.AppField name="amountMode">
+                  {(field) => (
+                    <SelectField id="create-amount-mode" name="amountMode" label={labels.amountFormat} labelClassName={formLabelClass} className={selectCls} items={[{ value: 'decimal', label: labels.amountDecimal }, { value: 'minor', label: labels.amountMinor }]} />
+                  )}
+                </createForm.AppField>
+              </div>
               <div>
                 <createForm.AppField name="clientId">
                   {(field) => (
@@ -1839,9 +1953,14 @@ function WorkspaceTransactionsPage() {
                     className="min-h-11 w-full"
                     defaultValue={search.client_q ?? ''}
                     id="create-client-search"
+                    onKeyDown={event => {
+                      if (event.key !== 'Enter') return
+                      event.preventDefault()
+                      event.currentTarget.parentElement?.querySelector('button')?.click()
+                    }}
                   />
                   <button
-                    type="submit" name="action" value="search" formNoValidate
+                    type="button"
                     className={buttonVariants({ variant: 'outline', className: 'min-h-11' })}
                     onClick={(event) => {
                       event.preventDefault()
@@ -1857,7 +1976,7 @@ function WorkspaceTransactionsPage() {
                       })
                     }}
                   >
-                    {labels.search}
+                    {labels.searchClients}
                   </button>
                 </div>
               </div>
@@ -1876,12 +1995,41 @@ function WorkspaceTransactionsPage() {
               </div>
                 </div>
               </Collapsible>
+              {(manageCategories || manageMethods) && (
+                <details className="sm:col-span-2 text-sm">
+                  <summary className="min-h-11 cursor-pointer py-3 font-medium">
+                    {es ? 'Administrar opciones' : 'Manage options'}
+                  </summary>
+                  <div className="flex flex-wrap items-center gap-x-4">
+                    {manageCategories && <a target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center underline" href={`/workspaces/${workspaceId}/settings/transactions/categories`}>
+                      {locale === 'es' ? 'Crear categoría' : 'Create category'}
+                    </a>}
+                    {manageMethods && <a target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center underline" href={`/workspaces/${workspaceId}/settings/transactions/payment-methods`}>
+                      {locale === 'es' ? 'Añadir método de pago' : 'Add payment method'}
+                    </a>}
+                    <button type="button" disabled={isFetching || createBusy} className={buttonVariants({ variant: 'outline', className: 'min-h-11' })}
+                      onClick={async () => {
+                        setRefreshMessage('')
+                        const result = await refetch()
+                        setRefreshMessage(result.isSuccess && result.data.status === 'ok'
+                          ? (locale === 'es' ? 'Opciones actualizadas' : 'Options updated')
+                          : (locale === 'es' ? 'No se pudo actualizar. Inténtalo de nuevo.' : 'Could not refresh. Try again.'))
+                      }}>
+                      {locale === 'es' ? 'Actualizar opciones' : 'Refresh options'}
+                    </button>
+                  </div>
+                  <p role="status">{refreshMessage}</p>
+                </details>
+              )}
               <div className="flex flex-col-reverse gap-2 sm:col-span-2 sm:flex-row sm:justify-end">
-                <button type="button" disabled={createBusy} className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} onClick={() => { createForm.reset(defaultCreateDraft); setCreateError(null); setCreateOpen(false) }}>
-                  {labels.cancel}
+                <button type="button" disabled={createBusy} className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} onClick={closeCreate}>
+                  {es ? 'Volver' : 'Back'}
                 </button>
-                <createForm.SubmitButton className="min-h-11">
-                  {labels.create}
+                <button type="button" disabled={createBusy} className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} onClick={() => { createForm.reset(defaultCreateDraft); setCreateError(null); closeCreate() }}>
+                  {es ? 'Descartar borrador' : 'Discard draft'}
+                </button>
+                <createForm.SubmitButton disabled={uncertain} className="min-h-11">
+                  {correction ? createTitle : labels.create}
                 </createForm.SubmitButton>
               </div>
             </createForm.AppForm></form>

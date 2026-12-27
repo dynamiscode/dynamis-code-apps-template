@@ -196,10 +196,12 @@ function ComposeMessagePage() {
   function goReview() {
     if (!validateCompose()) return
     setError(null)
+    setConfirmed(false)
     setStep('review')
   }
 
   async function confirmSend() {
+    if (busy || step !== 'review') return
     if (!confirmed) {
       const next = { confirmed: es ? 'Confirma explícitamente el envío.' : 'Confirm the send explicitly.' }
       setFieldErrors(next)

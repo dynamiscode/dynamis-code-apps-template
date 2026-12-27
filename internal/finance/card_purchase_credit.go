@@ -178,7 +178,8 @@ func (s *Service) cardPurchaseCredit(ctx context.Context, actor identity.Princip
 		return CardPurchaseCreditPreview{}, CardPurchaseCredit{}, err
 	}
 	var duplicate bool
-	if err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM finance_card_payable_credits WHERE workspace_id=$1 AND supplier_id=$2 AND reference=$3)`, workspace, supplierID, input.Reference).Scan(&duplicate); err != nil {
+	if err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM finance_card_payable_credits WHERE workspace_id=$1 AND supplier_id=$2 AND reference=$3)
+		OR EXISTS(SELECT 1 FROM finance_payable_credits WHERE workspace_id=$1 AND supplier_id=$2 AND reference=$3 AND correction_of IS NULL)`, workspace, supplierID, input.Reference).Scan(&duplicate); err != nil {
 		return CardPurchaseCreditPreview{}, CardPurchaseCredit{}, err
 	}
 	if duplicate {

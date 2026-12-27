@@ -27,6 +27,8 @@ const settingsSchema = z.object({
 const reminderSchema = z.object({
   receivableId: z.string(),
   clientId: z.number().int(),
+  recipient: z.string().optional(),
+  recipientReason: z.string().optional(),
   status: z.string(),
   reason: z.string(),
   eligible: z.boolean(),

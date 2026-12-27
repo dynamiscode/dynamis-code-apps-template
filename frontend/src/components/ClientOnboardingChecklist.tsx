@@ -88,7 +88,7 @@ export function ClientOnboardingChecklist({ state, canUpdate, transactions, work
       {canUpdate && attestations[kind] ? simpleButton(`revoke_${kind}`, t.revoke) : null}
     </li>
   )
-  return <section aria-labelledby="onboarding-heading" className="rounded-lg border border-border bg-card p-6">
+  return <section aria-labelledby="onboarding-heading" className="border-t border-border py-4">
     <h2 id="onboarding-heading" className="text-xl font-bold">{t.title}</h2><p className="mt-2">{t.summary}</p><p className="mt-2 font-semibold" role="status">{status}</p>
     {state.status === 'needs_review' ? <p>{t.blockedReview}</p> : !state.activated && (!state.agreement || !state.payment) ? <p>{t.blocked}</p> : null}
     <ul className="mt-3">{evidence('agreement', state.agreement)}{evidence('payment', state.payment)}

@@ -37,6 +37,7 @@ const toneSwatch: Record<ChartTone, string> = {
 
 
 type StatCardProps = {
+  inline?: boolean
   label: ReactNode
   /** null/undefined renders the empty state instead of a value. */
   value?: ReactNode
@@ -53,23 +54,28 @@ type StatCardProps = {
 // Big-number stat (§2.19): muted label, tabular value, muted detail.
 // No-data shows "—" + emptyLabel, never a fabricated 0.
 export function StatCard({
-  label, value, detail, icon: Icon, tone = 'primary', sparkline, sparklineLabel, emptyLabel, className = '',
+  inline, label, value, detail, icon: Icon, tone = 'primary', sparkline, sparklineLabel, emptyLabel, className = '',
 }: StatCardProps) {
   const empty = value === null || value === undefined || value === ''
+  if (inline && !empty && !detail && !sparkline) {
+    return <p className="inline-flex items-baseline gap-2 text-sm text-muted-foreground">
+      {label}<strong className="font-semibold tabular-nums text-foreground">{value}</strong>
+    </p>
+  }
   return (
-    <div className={`rounded-lg border border-border bg-surface p-5 shadow-card ${toneText[tone]} ${className}`}>
+    <div className={`min-w-0 py-1 wrap-anywhere ${toneText[tone]} ${className}`}>
       <p className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
         {Icon ? <Icon size={18} aria-hidden className="shrink-0" /> : null}
         {label}
       </p>
       {empty ? (
         <>
-          <p aria-hidden className="mt-1 text-stat leading-tight font-semibold tracking-tight text-foreground tabular-nums">—</p>
+          <p aria-hidden className="mt-1 text-xl leading-tight font-semibold tracking-tight text-foreground tabular-nums">—</p>
           {emptyLabel ? <p className="mt-1 text-sm text-muted-foreground">{emptyLabel}</p> : null}
         </>
       ) : (
         <>
-          <p className="mt-1 text-stat leading-tight font-semibold tracking-tight text-foreground tabular-nums">{value}</p>
+          <p className="mt-1 text-xl leading-tight font-semibold tracking-tight text-foreground tabular-nums">{value}</p>
           {detail ? <p className="mt-1 text-sm text-muted-foreground">{detail}</p> : null}
         </>
       )}

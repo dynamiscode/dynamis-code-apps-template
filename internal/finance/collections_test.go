@@ -103,4 +103,7 @@ func testCollectionSchedule(t *testing.T, f receiptFixture) {
 	if err != nil || (schedule.ExpectedOn != "2020-01-04" && schedule.ExpectedOn != "2020-01-05") || schedule.Revision != 3 || len(schedule.History) != 3 || schedule.History[0].ExpectedOn != "2020-01-01" {
 		t.Fatalf("history: %+v %v", schedule, err)
 	}
+	if schedule.History[0].Author != "receipts@example.com" {
+		t.Fatal("schedule author unavailable")
+	}
 }

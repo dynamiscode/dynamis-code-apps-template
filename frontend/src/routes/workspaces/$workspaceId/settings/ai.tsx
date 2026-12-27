@@ -1894,7 +1894,7 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
         </TabsContent>
       </Tabs>
 
-      <Dialog open={modelDialogOpen} onClose={() => { setModelDialogOpen(false); setEditingModel(null) }} title={editingModel ? labels.editModelTitle : labels.addModelTitle} closeLabel={labels.closeDialog} size="md">
+      <Dialog surface="panel" open={modelDialogOpen} onClose={() => { setModelDialogOpen(false); setEditingModel(null) }} title={editingModel ? labels.editModelTitle : labels.addModelTitle} closeLabel={labels.closeDialog} size="md">
         <div className="flex flex-col gap-3">
           <div>
             <label htmlFor="ai-model-id" className="block text-sm font-medium">{labels.modelColumn}</label>
@@ -2547,7 +2547,7 @@ export function WorkspaceAIExceptionsEditor({ routeWorkspaceId, initialException
         </Button>
       </div>
 
-      <Dialog open={grantOpen} onClose={() => setGrantOpen(false)} title={labels.grantDialogTitle} closeLabel={labels.closeDialog} size="md">
+      <Dialog surface="panel" open={grantOpen} onClose={() => setGrantOpen(false)} title={labels.grantDialogTitle} closeLabel={labels.closeDialog} size="md">
         <div className="flex flex-col gap-3">
           <div className="min-w-0">
             <label htmlFor="ai-exception-grant-member" className="block text-sm font-medium">{labels.grantDialogMember}</label>

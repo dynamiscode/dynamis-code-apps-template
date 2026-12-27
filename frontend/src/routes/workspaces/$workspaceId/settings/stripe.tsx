@@ -32,7 +32,7 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/stripe')
   loader: async ({ params, deps }) => {
     const workspaceId = Number(params.workspaceId)
     if (!Number.isSafeInteger(workspaceId) || workspaceId < 1) return { status: 'denied' as const }
-    const result = await loadStripeSettings({ data: { workspaceId, ...deps } })
+    const result = await loadStripeSettings({ data: { workspaceId, ...deps } }).catch(() => ({ status: 'unavailable' as const }))
     if (result.status === 'signed-out') throwSignedOut({ returnTo: `/workspaces/${encodeURIComponent(params.workspaceId)}/settings/stripe?${new URLSearchParams({page: String(deps.page), ...(deps.reviewId ? {reviewId: String(deps.reviewId), receivablePage: String(deps.receivablePage)} : {})})}` })
     return result
   },
@@ -54,6 +54,11 @@ function FormError({ message, errorRef }: { message: string | null; errorRef: Re
   return <div ref={errorRef} tabIndex={-1} role="alert" autoFocus className="rounded-md border border-destructive bg-destructive/10 px-4 py-3 outline-none"><p>{message}</p></div>
 }
 
+function VerifyStripe({ href }: { href: string }) {
+  const es = useLocale() === 'es'
+  return <p role="alert">{es ? 'Resultado desconocido. Verifica el estado antes de repetir la operación.' : 'Outcome unknown. Verify the current state before repeating the operation.'} <a className="underline" href={href}>{es ? 'Revisar Stripe' : 'Review Stripe settings'}</a></p>
+}
+
 function ConnectionPanel({ connection, csrf, workspaceId }: { connection: StripeSettings['connection']; csrf: string; workspaceId: string }) {
   const es = useLocale() === 'es'
   const t = (en: string, spanish: string) => es ? spanish : en
@@ -63,6 +68,7 @@ function ConnectionPanel({ connection, csrf, workspaceId }: { connection: Stripe
   const [apiKey, setApiKey] = useState('')
   const [webhookSecret, setWebhookSecret] = useState('')
   const [busy, setBusy] = useState(false)
+  const [unknown, setUnknown] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [webhook, setWebhook] = useState<{ message: string; url: string; events: string[] } | null>(null)
   const errorRef = useRef<HTMLDivElement>(null)
@@ -77,24 +83,26 @@ function ConnectionPanel({ connection, csrf, workspaceId }: { connection: Stripe
         ? await connectStripe({ data: { workspaceId: Number(workspaceId), csrf, environment, apiKey, webhookSecret, locale: es ? 'es' : 'en' } })
         : await disconnectStripe({ data: { workspaceId: Number(workspaceId), csrf, locale: es ? 'es' : 'en' } })
       if (outcome.status === 401 || outcome.signedOut) { goToLogin(base); return }
+      if (outcome.status >= 500) { setUnknown(true); return }
       if (outcome.ok) {
         if (operation === 'connect') {
           if (outcome.webhookURL && outcome.events) setWebhook({ message: outcome.message ?? '', url: outcome.webhookURL, events: outcome.events })
           setEnvironment(''); setApiKey(''); setWebhookSecret('')
-        }
+        } else setWebhook(null)
         await router.invalidate()
         return
       }
       setError(outcome.message ?? t('Failed: the request was not accepted. Review your permissions and details before trying again.', 'Falló: la solicitud no fue aceptada. Revisa tus permisos y datos antes de volver a intentarlo.'))
     } catch {
-      setError(t('Outcome unknown. Review the current settings before trying again.', 'Resultado desconocido. Revisa la configuración actual antes de volver a intentarlo.'))
+      setApiKey(''); setWebhookSecret(''); setUnknown(true)
     } finally { setBusy(false) }
   }
 
+  if (unknown) return <VerifyStripe href={base} />
   return <section className="space-y-4" aria-labelledby="stripe-connection">
     <h2 id="stripe-connection" className="text-xl font-semibold">{t('Connection', 'Conexión')}</h2>
     <p>{connection.connected ? t('Connected', 'Conectada') : t('Not connected', 'No conectada')}</p>
-    {connection.connected && <dl className="space-y-1"><div><dt className="font-medium">{t('Stripe account', 'Cuenta de Stripe')}</dt><dd className="break-all">{connection.accountId}</dd></div><div><dt className="font-medium">{t('Environment', 'Entorno')}</dt><dd>{connection.environment}</dd></div></dl>}
+    {connection.connected && <dl className="space-y-1"><div><dt className="font-medium">{t('Stripe account', 'Cuenta de Stripe')}</dt><dd className="break-all">{connection.accountId}</dd></div><div><dt className="font-medium">{t('Environment', 'Entorno')}</dt><dd>{connection.environment === 'live' ? t('Live', 'Producción') : connection.environment === 'test' ? t('Test', 'Prueba') : '—'}</dd></div></dl>}
     {webhook ? <section role="status" className="space-y-2 rounded-md border border-border p-4">
       <p>{webhook.message}</p>
       <p><strong>{t('Webhook URL', 'URL del webhook')}</strong></p>
@@ -102,6 +110,7 @@ function ConnectionPanel({ connection, csrf, workspaceId }: { connection: Stripe
       <p>{t('Configure this endpoint in Stripe with API version 2026-10-28.endive and these events:', 'Configura este endpoint en Stripe con la versión de API 2026-10-28.endive y estos eventos:')}</p>
       <ul>{webhook.events.map(event => <li key={event}><code>{event}</code></li>)}</ul>
     </section> : null}
+    {connection.connected && <p>{t('Disconnecting removes the saved credentials and stops new events. Existing reviews remain.', 'Desconectar elimina las credenciales guardadas y detiene la recepción de eventos. Las revisiones anteriores se conservan.')}</p>}
     <FormError message={error} errorRef={errorRef} />
     {csrf && (connection.connected
       ? <form onSubmit={(event) => void submit(event, 'disconnect')} noValidate><button className={buttonVariants({ variant: 'outline' })} type="submit" disabled={busy}>{t('Disconnect Stripe', 'Desconectar Stripe')}</button></form>
@@ -144,6 +153,7 @@ function EvidencePanel({ unresolved, csrf, operationKey, workspaceId, recordedMe
   const [editingFromReview, setEditingFromReview] = useState(false)
   const [attested, setAttested] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [unknown, setUnknown] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const errorRef = useRef<HTMLDivElement>(null)
   useEffect(() => { if (error) errorRef.current?.focus() }, [error])
@@ -167,6 +177,7 @@ function EvidencePanel({ unresolved, csrf, operationKey, workspaceId, recordedMe
     try {
       const outcome = await submitStripeEvidence({ data: { workspaceId: Number(workspaceId), csrf, draft, operationKey, attested, locale: es ? 'es' : 'en' } })
       if (outcome.status === 401 || outcome.signedOut) { goToLogin(base); return }
+      if (outcome.status >= 500) { setUnknown(true); return }
       if (outcome.ok) {
         onRecorded(outcome.message ?? t('Evidence recorded. This does not record a financial settlement.', 'Evidencia registrada. Esto no registra una liquidación financiera.'))
         setDraft(empty); setReview(false); setEditingFromReview(false); setAttested(false)
@@ -175,10 +186,11 @@ function EvidencePanel({ unresolved, csrf, operationKey, workspaceId, recordedMe
         return
       }
       setError(outcome.message ?? t('The evidence could not be accepted.', 'No se pudo aceptar la evidencia.'))
-    } catch { setError(t('Outcome unknown. Retry the same confirmation.', 'Resultado desconocido. Reintenta la misma confirmación.')) }
+    } catch { setUnknown(true) }
     finally { setBusy(false) }
   }
 
+  if (unknown) return <VerifyStripe href={base} />
   if (!unresolved && !recordedMessage) return null
   return <div className="space-y-4">
     {recordedMessage ? <p role="status">{recordedMessage}</p> : null}
@@ -223,6 +235,7 @@ function ReviewItem({ review, canReconcile, csrf, workspaceId, matchHref }: { re
   const [status, setStatus] = useState('')
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
+  const [unknown, setUnknown] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const errorRef = useRef<HTMLDivElement>(null)
   useEffect(() => { if (error) errorRef.current?.focus() }, [error])
@@ -234,11 +247,13 @@ function ReviewItem({ review, canReconcile, csrf, workspaceId, matchHref }: { re
     try {
       const outcome = await reconcileStripeReview({ data: { workspaceId: Number(workspaceId), csrf, reviewId: String(review.id), status, note, locale: es ? 'es' : 'en' } })
       if (outcome.status === 401 || outcome.signedOut) { goToLogin(base); return }
+      if (outcome.status >= 500) { setUnknown(true); return }
       if (outcome.ok) { setStatus(''); setNote(''); await router.invalidate(); return }
       setError(outcome.message ?? t('Failed: the request was not accepted. Review your permissions and details before trying again.', 'Falló: la solicitud no fue aceptada. Revisa tus permisos y datos antes de volver a intentarlo.'))
-    } catch { setError(t('Outcome unknown. Review the current settings before trying again.', 'Resultado desconocido. Revisa la configuración actual antes de volver a intentarlo.')) }
+    } catch { setUnknown(true) }
     finally { setBusy(false) }
   }
+  if (unknown) return <li><VerifyStripe href={base} /></li>
   return <li className="space-y-3 border-t pt-4">
     <h3 className="font-semibold break-all">{review.objectType}: {review.objectId}</h3>
     <p><strong>{t('Outcome', 'Resultado')}:</strong> {providerOutcome(review.objectType, review.providerStatus, es)}</p>
@@ -269,6 +284,7 @@ function MatchPanel({ selected, initialReceivables, operationKey, csrf, page, wo
   const [review, setReview] = useState<StripeMatchReview | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [unknown, setUnknown] = useState(false)
   const errorRef = useRef<HTMLDivElement>(null)
   useEffect(() => { if (error) errorRef.current?.focus() }, [error])
 
@@ -302,13 +318,15 @@ function MatchPanel({ selected, initialReceivables, operationKey, csrf, page, wo
     try {
       const outcome = await confirmStripeMatch({ data: { workspaceId: Number(workspaceId), csrf, reviewId: String(selected.id), draft, latestEventId: review.latestEventId, expectedOutstandingMinor: review.expectedOutstandingMinor, locale: es ? 'es' : 'en' } })
       if (outcome.status === 401 || outcome.signedOut) { goToLogin(base); return }
+      if (outcome.status >= 500) { setUnknown(true); return }
       if (outcome.ok) { await onDone(); return }
       setError(outcome.message ?? t('The match was not accepted. Check the details and permissions, then review again.', 'No se aceptó la coincidencia. Comprueba los datos y permisos y vuelve a revisar.'))
       if (!outcome.retryConfirm) setMode('error')
-    } catch { setError(t('The outcome is unknown. Retry this same confirmation to avoid duplicates.', 'Se desconoce el resultado. Reintenta esta misma confirmación para evitar duplicados.')) }
+    } catch { setUnknown(true) }
     finally { setBusy(false) }
   }
 
+  if (unknown) return <VerifyStripe href={`${base}?page=${page}&reviewId=${selected.id}#match-review`} />
   return <section id="match-review" aria-labelledby="match-title" className="space-y-4 border-t pt-6">
     <h2 id="match-title" className="text-xl font-semibold">{t('Match received payment', 'Vincular pago recibido')}</h2>
     <p className="break-all">{selected.objectType}: {selected.objectId} · {selected.amountMinor ?? t('Unknown', 'Desconocido')} {selected.currency}</p>
@@ -368,6 +386,7 @@ function StripeSettingsPage() {
   const es = useLocale() === 'es'
   const t = (en: string, spanish: string) => es ? spanish : en
   const [evidenceRecorded, setEvidenceRecorded] = useState<string | null>(null)
+  if (result.status === 'unavailable') return <div><h1>Stripe</h1><p role="alert">{t('Stripe settings could not be loaded.', 'No se pudo cargar la configuración de Stripe.')}</p><button className={buttonVariants()} onClick={() => void router.invalidate()}>{t('Try again', 'Volver a intentar')}</button></div>
   if (result.status !== 'ok' || (!result.data.canRead && !result.data.canManage)) return <div><h1>Stripe</h1><p>{t('Stripe settings are unavailable or you do not have permission to view them.', 'La configuración de Stripe no está disponible o no tienes permiso para verla.')}</p></div>
   const { connection, reviews, canManage, canRead, canReconcile } = result.data
   const csrf = result.csrf ?? ''
@@ -378,9 +397,10 @@ function StripeSettingsPage() {
     await router.navigate({ to: '/workspaces/$workspaceId/settings/stripe', params: { workspaceId }, search: { page: result.data.page > 1 ? result.data.page : undefined }, replace: true })
     await router.invalidate()
   }
-  return <div className="max-w-3xl space-y-8">
+  return <div key={workspaceId} className="max-w-3xl space-y-8">
     <header><h1 className="text-2xl font-bold">Stripe</h1><p>{t('Connect Stripe and review received payment information. Matching records a provider collection, not a bank deposit.', 'Conecta Stripe y revisa la información de pagos recibida. Una coincidencia registra un cobro del proveedor, no un depósito bancario.')}</p></header>
     {canManage && <ConnectionPanel connection={connection} csrf={csrf} workspaceId={workspaceId} />}
+    {canManage && canRead && connection.connected && <a className="underline" href="#stripe-reviews">{t('Go to review queue', 'Ir a la cola de revisión')}</a>}
     {canRead && <section className="space-y-4" aria-labelledby="stripe-reviews">
       <h2 id="stripe-reviews" className="text-xl font-semibold">{t('Review queue', 'Cola de revisión')}</h2>
       <p>{t('Confirmation by Stripe does not confirm a bank deposit.', 'La confirmación de Stripe no confirma un depósito bancario.')}</p>

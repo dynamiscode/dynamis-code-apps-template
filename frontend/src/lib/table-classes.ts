@@ -95,7 +95,7 @@ export const bulkBarPillClass =
 // renders pending rows inside its table.
 export const tableSkeletonRowClass = 'animate-pulse bg-muted/60'
 export const tableSkeletonCellClass = 'block h-4 rounded-md bg-muted'
-export const headingPageClass = 'text-[1.75rem] leading-tight font-semibold tracking-tight'
+export const headingPageClass = 'text-2xl leading-tight font-semibold tracking-tight'
 export const headingSectionClass = 'text-base font-semibold tracking-tight'
 export const eyebrowClass = 'text-xs font-semibold tracking-wide uppercase text-muted-foreground'
 export const textLinkClass = 'cursor-pointer underline'
@@ -103,17 +103,17 @@ export const MUTED_TEXT = 'text-sm text-muted-foreground'
 // Shared nav rhythm (sidebar, settings/account subnavs, menus): list items
 // get space-y-1 air; sections sit mt-5 apart (first none) with a divider;
 // menu links are real min-h-11 targets, not bare text lines.
-export const navListClass = 'space-y-1'
-export const navSectionClass = 'mt-5 first:mt-0'
-export const navHeadingClass = 'mb-1 px-3 text-xs font-extrabold uppercase tracking-[0.06em] text-muted-foreground'
-export const navDividerClass = 'border-t border-border pt-4 first:border-t-0 first:pt-0'
+export const navListClass = 'space-y-0'
+export const navSectionClass = 'mt-3 first:mt-0'
+export const navHeadingClass = 'mb-1 px-3 text-xs font-medium tracking-wide text-muted-foreground'
+export const navDividerClass = 'pt-2 first:pt-0'
 export const navMenuLinkClass =
   'flex min-h-11 items-center rounded-md px-3 hover:bg-accent hover:text-accent-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring'
 // Layout rhythm (§2.3/§2.10): page sections stack 24px apart, the list
 // toolbar row wraps below sm, and a form field keeps a 6px label-to-control
 // gap (hint/error spans, marked .field-hint, sit 4px below the control).
-export const pageStackClass = 'flex flex-col gap-6'
-export const toolbarRowClass = 'flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end'
+export const pageStackClass = 'flex flex-col gap-4'
+export const toolbarRowClass = 'flex flex-wrap items-end gap-2'
 export const formFieldClass = 'flex flex-col gap-1.5 [&_.field-hint]:-mt-0.5'
 // Field anatomy (§2.10): label 14 semibold above the control; hint and
 // error sit 4px below it (field-hint marker pulls the 6px gap to 4px).

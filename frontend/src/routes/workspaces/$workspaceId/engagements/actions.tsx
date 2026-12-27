@@ -469,7 +469,7 @@ function DueActionsContent({ workspaceIdNum }: { workspaceIdNum: number }) {
               )
               const isCompleted = entry.historyId !== 0
               return (
-                <li key={`${entry.engagementId}:${entry.historyId}`} className="border-b border-border py-4">
+                <li key={`${entry.engagementId}:${entry.historyId}`} className="border-b border-border p-4 odd:bg-muted">
                   {detailHref ? (
                     <a className={buttonVariants({ variant: 'outline', className: 'h-auto min-h-11 whitespace-normal' })} href={detailHref}>
                       {entry.actionText}
@@ -563,7 +563,7 @@ function DueActionsContent({ workspaceIdNum }: { workspaceIdNum: number }) {
             : items.length === 0 ? <p>{category === 'reviewCases' ? labels.noneReviews : labels.noneBookings}</p>
             : <ul>{items.map((item) => {
               const href = actionQueueSource(item.href, params.workspaceId, category, hrefFor({}))
-              return <li key={item.id} className="border-b border-border py-3 break-words">{href ? <a className="underline underline-offset-2" href={href}>{item.title}</a> : <span>{labels.notAvailable}</span>}</li>
+              return <li key={item.id} className="border-b border-border p-3 break-words odd:bg-muted">{href ? <a className="underline underline-offset-2" href={href}>{item.title}</a> : <span>{labels.notAvailable}</span>}</li>
             })}</ul>}
         </Panel>
       })}

@@ -8,11 +8,17 @@ identity without weakening accessibility or the task outcomes below.
 Use the [UX decision guide](ux-decisions.md) to compare patterns and turn
 these principles into journey-specific acceptance criteria.
 
+Consult the [Dynamis Code design language](design-language.md) for shared
+visual decisions, their scope, and patterns still being evaluated.
+
 [ADR 0036](decisions/0036-javascript-first-interactions.md) removes mandatory
 no-JavaScript operation globally. This standard governs JavaScript-enabled
 interfaces; existing native fallbacks are migration work, not requirements.
 
 ## Design for the task
+
+Apply the [app-wide interaction rules](interaction-design.md) to each task,
+including shared controls, administrative tools and signed-out journeys.
 
 - Identify the user, their goal, starting point, and successful outcome. Use
   realistic content and the existing product vocabulary, not backend fields as
