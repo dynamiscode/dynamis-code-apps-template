@@ -16,6 +16,7 @@
   #main-content table.w-full.text-left:not(.table-density-cells) :is(td,th) { padding: .75rem; }
   #main-content table { font-variant-numeric: tabular-nums; }
   .activity-navigation { container-type: inline-size; }
+  .section-links { max-height: min(55dvh, 28rem); }
   .activity-link {
     display: flex;
     align-items: center;
@@ -24,17 +25,13 @@
     border-bottom: 3px solid transparent;
   }
   .activity-link:hover { background: var(--shadcn-muted); }
-  .activity-link.chosen, .activity-navigation details:has(.chosen:not(.activity-extra)) summary {
+  .activity-link.chosen, .activity-navigation details:has(.chosen) summary {
     font-weight: 600;
     border-color: var(--shadcn-primary);
     background: color-mix(in oklab, var(--shadcn-primary) 12%, transparent);
   }
-  .activity-navigation details .activity-extra, .activity-navigation details.activity-extra { display:none; }
   @container (max-width: 36rem) {
     .activity-navigation .activity-link { padding: 0 .35rem; font-size: .8125rem; }
-    .activity-navigation > div > a.activity-extra { display:none; }
-    .activity-navigation details .activity-extra, .activity-navigation details.activity-extra { display:flex; }
-    .activity-navigation details:has(.chosen) summary { border-color: var(--shadcn-primary); font-weight:600; }
   }
   @container (max-width: 20rem) {
     .activity-navigation > div { flex-wrap:wrap; }

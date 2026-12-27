@@ -16,7 +16,9 @@ import { Menu, type MenuItemDef } from './ui/menu'
 import { TopbarLanguageMenu, TopbarThemeMenu } from './TopbarControls'
 import { BrandMark } from './BrandMark'
 import { SettingsNav } from './SettingsNav'
-import { settingsPageForPath, settingsScopeForPath } from '../settings/facts'
+import { factsFromWorkspace, settingsPageForPath, settingsScopeForPath, visiblePages } from '../settings/facts'
+import { settingsHref } from '../settings/hrefs'
+import { settingsScopeById } from '../settings-manifest.gen'
 import { ShortcutsHelp } from './ShortcutsHelp'
 import { AssistantPanel } from './AssistantPanel'
 import { assistantDraftFor, assistantDraftKey, safeConversationsReturnHref, withAssistantDraft } from '../lib/assistant-drafts'
@@ -255,7 +257,6 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
   const permissions = new Set(current?.permissions ?? [])
   const can = (permission: string) => permissions.has(permission)
   const money = current ? moneyLinks(current, locale) : null
-  const palette = useRef<HTMLButtonElement>(null)
   const records = useMoneyRecords(current, locale, searchStr)
   const features = new Set(current?.features ?? [])
   const displayName = shell.user.displayName.trim() || shell.user.email
@@ -276,6 +277,19 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
       ].filter((link) => link.visible).map((link) => ({ ...link, href: link.to.replace('$workspaceId', String(current.id)) }))
     : []
   const workspaceId = current ? String(current.id) : ''
+  const engagementViews = visibleWorkspaceLinks.some(link => link.to.endsWith('/engagements')) ? [
+    { href: `/workspaces/${workspaceId}/engagements`, label: locale === 'es' ? 'Lista' : 'List' },
+    { href: `/workspaces/${workspaceId}/engagements/board`, label: locale === 'es' ? 'Tablero' : 'Board' },
+    { href: `/workspaces/${workspaceId}/engagements/actions`, label: labels.actionQueue! },
+  ] : []
+  const configuration = current ? visiblePages(factsFromWorkspace(current)).map(page => {
+    const href = settingsHref(workspaceId, page.path)
+    const scope = settingsScopeById[page.scope]?.label[locale] ?? labels.settings!
+    const alias = money?.settings.find(item => item.href === href)
+    return alias ? { ...alias, keywords: [...alias.keywords, labels.settings!, scope] } : {
+      href, label: page.label[locale], category: labels.settings + ' / ' + scope, keywords: [labels.settings!, scope],
+    }
+  }) : []
   const workspaceLinks = visibleWorkspaceLinks.map((link, index) => ({
     ...link,
     exact: link.to === '/workspaces/$workspaceId',
@@ -597,7 +611,11 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
           ) : null}
           <TopbarThemeMenu csrf={csrf} displayName={shell.user.displayName} timezone={shell.user.timezone} savedLocale={shell.user.locale} savedTheme={shell.user.theme} locale={locale} />
           <TopbarLanguageMenu csrf={csrf} displayName={shell.user.displayName} timezone={shell.user.timezone} savedLocale={shell.user.locale} savedTheme={shell.user.theme} locale={locale} />
-          <CommandPalette triggerRef={palette} destinations={[...workspaceLinks, ...accountLinks, ...money?.tasks ?? [], ...money?.settings ?? [], ...records]} locale={locale} />
+          <CommandPalette destinations={[
+            ...workspaceLinks, ...accountLinks,
+            ...engagementViews.slice(1).map(view => ({ ...view, category: labels.engagements, keywords: [labels.engagements!] })),
+            ...money?.tasks ?? [], ...records, ...configuration,
+          ]} locale={locale} />
           <HelpMenu locale={locale} onOpenShortcuts={() => setShortcutsOpen(true)} />
           <Menu
             align="end"
@@ -676,13 +694,9 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
 
         <div className="min-w-0 flex-1 px-3 py-2 sm:px-5">
           {money && /^\/workspaces\/[^/]+\/(finance|transactions)(\/|$)/.test(pathname)
-            ? <ActivityNavigation key={pathname} title={labels.money} items={money.tabs} money={money} onSearch={() => palette.current?.click()} locale={locale} pathname={pathname.replace(/\/$/, '')} />
-          : current && can('engagements:read') && /^\/workspaces\/[^/]+\/engagements(?:\/(board|actions))?\/?$/.test(pathname)
-          ? <ActivityNavigation title={labels.engagements} locale={locale} pathname={pathname.replace(/\/$/, '')} items={[
-              { href: workspacePath(current.id) + '/engagements', label: locale === 'es' ? 'Lista' : 'List' },
-              { href: workspacePath(current.id) + '/engagements/board', label: locale === 'es' ? 'Tablero' : 'Board' },
-              { href: workspacePath(current.id) + '/engagements/actions', label: labels.actionQueue },
-            ]} />
+            ? <ActivityNavigation key={pathname} title={labels.money} items={money.tabs} money={money} locale={locale} pathname={pathname.replace(/\/$/, '')} />
+          : engagementViews.some(view => view.href === pathname.replace(/\/$/, ''))
+          ? <ActivityNavigation title={labels.engagements} locale={locale} pathname={pathname.replace(/\/$/, '')} items={engagementViews} />
             : <Breadcrumbs shell={shell} labels={labels} pathname={pathname} />}
           <main id="main-content" tabIndex={-1} className={cn('w-full py-4 outline-none', wideContent ? 'px-1 lg:px-2' : 'mx-auto max-w-5xl')}>
             {children}

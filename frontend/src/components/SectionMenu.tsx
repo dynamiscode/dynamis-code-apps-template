@@ -11,7 +11,7 @@ export function SectionMenu({ title, current, children }: { title: string; curre
       <summary className={`min-h-11 cursor-pointer rounded-md px-3 py-3 text-sm font-semibold ${focusRingClass}`}>
         {title}{current && <span className="font-normal"> / {current}</span>}
       </summary>
-      <div className="max-h-[55dvh] overflow-y-auto border-t border-border p-2">{children}</div>
+      <div className="section-links overflow-y-auto border-t border-border p-2">{children}</div>
     </details>
   )
 }

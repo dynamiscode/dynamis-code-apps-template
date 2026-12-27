@@ -26,33 +26,40 @@ export function moneyLinks(workspace: ShellWorkspace, locale: string) {
     link('finance/obligations', 'Pending', 'Pendientes', read, ['vencimientos', 'due dates']),
     link('transactions', 'Transactions', 'Movimientos', tx && (can('transactions:read') || can('transactions:create')), ['transacciones']),
   ].filter(item => item.visible)
-  const more = [
-    link('finance/receivables', 'Receivables', 'Por cobrar', read, ['abono', 'recibo', 'receipt', 'cartera', 'cobranza', 'collections']),
-    link('finance/payables', 'Payables', 'Por pagar', bills, ['abono', 'factura', 'payment']),
-    link('finance/accounts', 'Accounts', 'Cuentas', read || (finance && can('finance_accounts:create')), ['caja', 'banco', 'cash', 'bank', 'tesorería', 'transferencias', 'treasury']),
-    link('finance/cards', 'Cards', 'Tarjetas', read && ['owner', 'admin'].includes(workspace.role), ['extracto', 'statement', 'cupo', 'credit limit']),
-    link('finance/debts', 'Debts and loans', 'Deudas y préstamos', read),
-    link('finance/expected-expenses', 'Expected expenses', 'Gastos previstos', bills),
-    link(
-      'finance/suppliers',
-      'Suppliers',
-      'Proveedores',
-      finance && (can('suppliers:read') || can('suppliers:create')),
-    ),
-    link('finance/closing', 'Cash closing', 'Cierre de caja', read),
-    link('finance/position', 'Financial position', 'Situación financiera', read),
-    link('finance/comparison', 'Comparison', 'Comparación', read),
-    link(
-      'finance/reports',
-      'Reports',
-      'Informes',
-      read ||
-        (finance &&
-          can('currencies:read') &&
-          ((bills && can('suppliers:read') && can('expense_categories:read')) ||
-            (can('inventory:read') && can('catalog_entries:read') && can('prices:read')))),
-    ),
-  ].filter((item) => item.visible)
+  const groups = [
+    { title: t('Collections and payments', 'Cobros y pagos'), links: [
+      link('finance/receivables', 'Receivables', 'Por cobrar', read, ['abono', 'recibo', 'receipt', 'cartera', 'cobranza', 'collections']),
+      link('finance/payables', 'Payables', 'Por pagar', bills, ['abono', 'factura', 'payment']),
+      link('finance/expected-expenses', 'Expected expenses', 'Gastos previstos', bills),
+      link(
+        'finance/suppliers',
+        'Suppliers',
+        'Proveedores',
+        finance && (can('suppliers:read') || can('suppliers:create')),
+      ),
+    ] },
+    { title: t('Balances and debt', 'Saldos y deudas'), links: [
+      link('finance/accounts', 'Accounts', 'Cuentas', read || (finance && can('finance_accounts:create')), ['caja', 'banco', 'cash', 'bank', 'tesorería', 'transferencias', 'treasury']),
+      link('finance/cards', 'Cards', 'Tarjetas', read && ['owner', 'admin'].includes(workspace.role), ['extracto', 'statement', 'cupo', 'credit limit']),
+      link('finance/debts', 'Debts and loans', 'Deudas y préstamos', read),
+      link('finance/closing', 'Cash closing', 'Cierre de caja', read),
+    ] },
+    { title: t('Analysis', 'Análisis'), links: [
+      link('finance/position', 'Financial position', 'Situación financiera', read),
+      link('finance/comparison', 'Comparison', 'Comparación', read),
+      link(
+        'finance/reports',
+        'Reports',
+        'Informes',
+        read ||
+          (finance &&
+            can('currencies:read') &&
+            ((bills && can('suppliers:read') && can('expense_categories:read')) ||
+              (can('inventory:read') && can('catalog_entries:read') && can('prices:read')))),
+      ),
+    ] },
+  ].map(group => ({ ...group, links: group.links.filter(item => item.visible) })).filter(group => group.links.length)
+  const more = groups.flatMap(group => group.links)
   const settlements = [
     link('finance/obligations?kind=receivables', 'Collect a payment', 'Cobrar a un cliente',
       read && tx && ['finance_accounts:update', 'transactions:create', 'transactions:read', 'payment_methods:read', 'currencies:read'].every(can),
@@ -86,7 +93,7 @@ export function moneyLinks(workspace: ShellWorkspace, locale: string) {
       category: t('Configure Money', 'Configurar Dinero'), keywords: [t('Configure Money', 'Configurar Dinero')] }))
   const tasks = [...tabs.slice(1), ...more, ...actions, ...settlements]
   if (tx && can('transactions:read')) tasks.push(link('finance', 'Export to Excel', 'Exportar a Excel', true))
-  return { tabs, settlements, more, actions, settings, tasks: tasks.map(item => ({ ...item, category: t('Money tasks', 'Tareas de Dinero') })) }
+  return { tabs, settlements, groups, more, actions, settings, tasks: tasks.map(item => ({ ...item, category: t('Money tasks', 'Tareas de Dinero') })) }
 }
 
 export function useMoneyRecords(workspace: ShellWorkspace | null, locale: string, search: string) {
@@ -173,14 +180,12 @@ export function ActivityNavigation({
   locale,
   pathname,
   money,
-  onSearch,
 }: {
   title: string
   items: { href: string; label: string }[]
   locale: string
   pathname: string
   money?: ReturnType<typeof moneyLinks>
-  onSearch?: () => void
 }) {
   const es = locale === 'es'
   const section = money?.more.find(item => pathname === item.href || pathname.startsWith(item.href + '/'))
@@ -219,7 +224,7 @@ export function ActivityNavigation({
     </a>
   )
   const showRecord = money && (money.actions.length || money.settlements.length) && !/\/finance\/(accounts|payables|receivables)\/[^/]+$/.test(pathname)
-  const dropdown = (label: string, entries: { href: string; label: string }[]) => (
+  const dropdown = (label: string, groups: ReturnType<typeof moneyLinks>['groups']) => (
     <details name="money-menu" onKeyDown={event => {
       if (event.key === 'Escape') {
         event.currentTarget.open = false
@@ -229,8 +234,13 @@ export function ActivityNavigation({
       <summary className="activity-link cursor-pointer">
         {label} ▾
       </summary>
-      <div className="absolute left-0 top-full grid max-h-[55dvh] w-full max-w-xl grid-cols-[repeat(auto-fit,minmax(min(14rem,100%),1fr))] overflow-y-auto rounded-md border border-border bg-background p-1 shadow-pop">
-        {entries.map(render)}
+      <div className="section-links absolute left-0 top-full grid w-full max-w-3xl sm:grid-cols-3 overflow-y-auto rounded-md border border-border bg-background p-1 shadow-pop">
+        {groups.map(group => (
+          <div key={group.title}>
+            <p className="px-2 pt-2 font-semibold text-muted-foreground">{group.title}</p>
+            {group.links.map(render)}
+          </div>
+        ))}
       </div>
     </details>
   )
@@ -241,14 +251,9 @@ export function ActivityNavigation({
       aria-label={title}
     >
       <div className="flex flex-wrap items-center gap-2 border-b border-border py-1 text-sm font-medium">
-        {money ? <>
-          <div className="flex flex-wrap">{items.map(render)}</div>
-          {money.more.length > 0 && dropdown(directory, money.more)}
-        </> : dropdown(title + ' / ' + (current?.label ?? (es ? 'Detalle' : 'Details')), items)}
-        {(onSearch || showRecord) && <div className="ml-auto flex items-center gap-3">
-          {onSearch && <button type="button" className="min-h-11 underline" onClick={onSearch}>{es ? 'Buscar' : 'Search'}</button>}
-          {showRecord ? <RecordMoney money={money} es={es} /> : null}
-        </div>}
+        <div className="flex flex-wrap">{items.map(render)}</div>
+        {money && money.groups.length > 0 && dropdown(directory, money.groups)}
+        {showRecord ? <div className="ml-auto"><RecordMoney money={money} es={es} /></div> : null}
       </div>
     </nav>
   )

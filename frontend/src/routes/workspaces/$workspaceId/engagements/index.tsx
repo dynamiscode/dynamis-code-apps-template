@@ -9,7 +9,7 @@ import { useEffect, useState, type MouseEvent } from 'react'
 import { SelectField, useAppForm } from '../../../../lib/app-form'
 import { createFileRoute, Link, redirect } from '@tanstack/react-router'
 import { z } from 'zod'
-import { useQuery, useSuspenseQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { useQuery, useSuspenseQuery, useQueryClient } from '@tanstack/react-query'
 import { Dialog } from '../../../../components/ui/dialog'
 import { newEngagementOptions } from '../../../../server/engagement-new'
 import { goToLogin, throwSignedOut } from '../../../../lib/auth-redirects'
@@ -242,7 +242,11 @@ function engagementsQueryFor(workspaceId: number, search: EngagementsSearch): Wo
 export const Route = createFileRoute('/workspaces/$workspaceId/engagements/')({
   validateSearch: engagementsSearchSchema,
   loaderDeps: ({ search }: { search: EngagementsSearch }) => search,
-  loader: async ({ params, deps, location, context }: { params: { workspaceId: string }; deps: EngagementsSearch; location: { searchStr: string }; context: { queryClient: QueryClient } }) => {
+  loader: async ({ params, deps, location, context }) => {
+    const workspace = context.shell?.currentWorkspace
+    if (workspace && String(workspace.id) === params.workspaceId && !workspace.permissions.includes('engagements:read')) {
+      return { status: 'denied' as const }
+    }
     // QUERY-10/17: mandatory awaited query() prefetch (no .catch noop);
     // engagements is critical page data and a failed load propagates to
     // the error boundary as before. The suspense read in the component
@@ -359,8 +363,11 @@ function NewEngagementDialog({ workspaceId, onClose, onCreated }: {
 }
 
 function WorkspaceEngagementsPage() {
+  const labels = useLabels(LABELS)
+  const result = Route.useLoaderData()
   const search: EngagementsSearch = Route.useSearch()
   const { workspaceId } = Route.useParams()
+  if (result.status === 'denied') return <InvalidIdScreen title={labels.denied} body={labels.deniedBody} />
   return <WorkspaceEngagementsContent key={JSON.stringify([workspaceId, search.q, search.stage, search.assignee, search.sort, search.direction, search.page ?? 1])} />
 }
 

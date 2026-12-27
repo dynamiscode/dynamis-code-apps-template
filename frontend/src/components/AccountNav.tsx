@@ -40,11 +40,12 @@ const NAV = [
 
 export function AccountNav({ onSelect, variant = 'sidebar' }: { onSelect?: () => void; variant?: 'sidebar' | 'compact' }) {
   const labels = useLabels(LABELS)
-  const pathname = useLocation({ select: (location) => location.pathname })
+  const pathname = useLocation({ select: (location) => location.pathname }).replace(/\/$/, '')
   const compact = variant === 'compact'
   const shell = rootApi.useLoaderData()?.shell
   const hasAI = shell?.workspaces?.some((workspace) => workspace.features?.includes('ai')) ?? false
   const navItems = NAV.filter((item) => !item.requiresAI || hasAI)
+  const current = navItems.find(item => pathname === item.to || (!item.exact && pathname.startsWith(item.to + '/')))
   const backHref = shell?.currentWorkspace ? `/workspaces/${shell.currentWorkspace.id}` : null
   const backLink = backHref ? (
     <Link
@@ -66,9 +67,7 @@ export function AccountNav({ onSelect, variant = 'sidebar' }: { onSelect?: () =>
       {!compact && <h2 className={navHeadingClass}>{labels.nav}</h2>}
       <ul className={cn('w-full list-none p-0', navListClass)}>
         {navItems.map((item) => {
-          const active = item.exact
-            ? pathname === item.to
-            : pathname === item.to || pathname.startsWith(`${item.to}/`)
+          const active = item === current
           return (
             <li key={item.to}>
               <Link
@@ -88,7 +87,6 @@ export function AccountNav({ onSelect, variant = 'sidebar' }: { onSelect?: () =>
     </nav>
   )
   if (!compact) return navigation
-  const current = navItems.find(item => item.to === pathname)
   return (
     <SectionMenu key={pathname} title={labels.nav} current={current && labels[current.key]}>
       {navigation}

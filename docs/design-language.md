@@ -44,6 +44,17 @@ The user must be able to identify the current module and activity after
 navigation, scrolling, reloading, or using Back. Secondary destinations
 must remain discoverable by name, including on touch screens.
 
+### Navigation implementation under review · 2026-12-27
+
+Apply the [navigation contract](interaction-design.md#navigation-contract-for-fixes-and-new-features)
+to existing journeys and new work. Engagements exposes List, Board and Actions
+as peers. Money keeps frequent views visible and names the current secondary
+section on its directory control. Settings and Account use a grouped disclosure
+on narrow displays so users can scan full labels without horizontal scrolling.
+Search includes permitted configuration pages and engagement views. Keep direct
+entry points independent of search. Validate discovery with first-time users
+before treating these choices as proven.
+
 ## Still being evaluated
 
 - Keep location visible without adding a permanent row of tabs. When a

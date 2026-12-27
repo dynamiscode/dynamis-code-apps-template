@@ -2,6 +2,38 @@
 
 Apply these decisions to new and existing workflows, from public links to administration. This is a standalone template standard. It requires no installed skill. A route is an address, not a requirement for a separate screen.
 
+## Navigation contract for fixes and new features
+
+Before changing a route, list its user outcome, allowed roles, feature flags,
+workspace, entry points, parent, completion and return. Check every consumer of
+the shared control. Include deep links, mobile menus, search results, empty
+states, notifications and any old address that users may have saved.
+
+| Decision | Rule | Reject the change when |
+|---|---|---|
+| New domain | Give a recurring, independent area of work one workspace entry. Group by user goal. | A database entity or permission alone creates a sidebar link. |
+| Activity | Show frequent peer views directly. Group secondary destinations by purpose under a named control. | Search, hover, an unlabeled icon or prior data is the only way in. |
+| Configuration | Put defaults and access rules in Settings. Link to relevant settings from the task. | A user must visit configuration for routine work. |
+| Object action | Put the primary verb beside its object. Keep advanced operations reachable on touch. | Multiple controls perform the same action in one toolbar. |
+| Orientation | Name the workspace, activity and object where needed. Mark the exact page as current and distinguish a parent location. | A parent claims to be the current page or a closed menu hides the active activity. |
+| Scope | State the affected workspace, period, filters, selection and count when they affect the result. Name both workspaces for delegated changes. | Users cannot distinguish this page, selected rows and all matches before a bulk operation. |
+| Access | Derive links and search from the same feature and permission facts. Keep server authorization independent. | A restricted user sees private suggestions or loses their only permitted task. |
+| Return | Restore validated filters, sort, page, selection, focus and scroll within the same workspace. Provide a named fallback on direct entry. | Back loses work or switching workspaces carries record IDs, selections or drafts across boundaries. |
+
+For each changed journey, start at Home and repeat from a direct link. Exercise
+an authorized and restricted role, keyboard and touch, narrow and desktop widths,
+both locales, long names, no records, failure, retry and success where applicable.
+Check that the next action remains visible with menus closed and reachable with
+menus open. Remove redundant instructions before reducing text or hit areas.
+
+Record evidence for discovery, orientation, scope, completion and return.
+For each dimension give 0 for observed failure, 1 for partial success and 2
+for demonstrated success across applicable cases. Mark missing evidence pending.
+Publish a total only when all five dimensions have evidence. An access leak,
+lost data or unreachable task blocks acceptance regardless of score. Ask an
+independent reviewer to reproduce the weakest case, fix it in the shared owner,
+add a regression check and repeat on the final revision.
+
 ## Choose by task
 
 | Need | First choice | Escalate when |

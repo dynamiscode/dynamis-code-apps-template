@@ -42,6 +42,18 @@ test('three primary destinations keep existing routes, including nested document
   expect(bill).not.toContain('?create=')
 })
 
+test('engagement views are directly visible and only the selected view is current', () => {
+  const items = ['List', 'Board', 'Actions'].map(label => ({ label, href: '/' + label.toLowerCase() }))
+  for (const item of items) {
+    const html = renderToStaticMarkup(createElement(ActivityNavigation, {
+      title: 'Engagements', pathname: item.href, items, locale: 'en',
+    }))
+    expect(html).not.toContain('<details')
+    expect(html.match(/<a /g)).toHaveLength(3)
+    expect(html).toContain(`href="${item.href}" aria-current="page"`)
+  }
+})
+
 test('record and configuration links respect permissions and feature flags', () => {
   expect(render(reader, 'finance')).not.toContain('/finance/cards')
   expect(render({ ...reader, features: ['transactions'] }, 'transactions')).not.toContain('<details')
