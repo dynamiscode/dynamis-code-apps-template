@@ -45,9 +45,13 @@ function Page() {
   { key: 'status', label: t('Status', 'Estado') },
  ]
  const visibleColumns = visibleColumnPrefs(columnOptions, columns, columns?.fixed ?? ['supplier'])
- return <div className="space-y-6"><h1 className="text-2xl font-bold">{t('Payables','Cuentas por pagar')}</h1><p>{t('Supplier bills are separate from payments.','Las facturas de proveedores son independientes de los pagos.')}</p><p><Link href={`/workspaces/${encodeURIComponent(workspaceId)}/finance/expected-expenses`}>{t('Expected expenses','Gastos previstos')}</Link></p>{result.data.canCreate && <Link href={`${base}/new`}>{t('Record a supplier bill','Registrar factura de proveedor')}</Link>}
+ return <div className="space-y-6"><h1 className="text-2xl font-bold">{t('Payables','Cuentas por pagar')}</h1><p>{t('Supplier bills are separate from payments.','Las facturas de proveedores son independientes de los pagos.')}</p>
+ <div className="flex flex-wrap gap-x-5 gap-y-1 [&_a]:py-3 [&_a]:underline">
+ <Link href={`/workspaces/${encodeURIComponent(workspaceId)}/finance/expected-expenses`}>{t('Expected expenses','Gastos previstos')}</Link>
+ {result.data.canCreate && <Link href={`${base}/new`}>{t('Record a supplier bill','Registrar factura de proveedor')}</Link>}
  {result.data.canCreate && <Link href={`/workspaces/${workspaceId}/finance/expected-expenses/new`}>{t('Plan an expense','Prever un gasto')}</Link>}
  {result.canReadSuppliers && <Link href={`/workspaces/${workspaceId}/finance/suppliers`}>{t('Suppliers','Proveedores')}</Link>}
+ </div>
  <nav aria-label={t('Bill status','Estado de factura')} className="flex flex-wrap gap-4">
   {Object.entries({open:t('Outstanding','Pendientes'),paid:t('Paid','Pagadas'),canceled:t('Canceled','Canceladas'),all:t('All','Todas')}).map(([value,label]) => <Link key={value} activeOptions={{ exact: true }} aria-current={filter === value ? 'page' : undefined} className="py-3 aria-current:font-bold aria-current:underline" href={`${base}?filter=${value}`}>{label}</Link>)}
  </nav>
