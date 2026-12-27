@@ -7,6 +7,7 @@ import { activeSettings, isGateVisible, scopeTarget, settingsPageForPath, settin
 import { settingsHref, settingsPageHref } from './hrefs.ts'
 import { settingsPageById, settingsPages, settingsScopeById, settingsScopes } from '../settings-manifest.gen.ts'
 import { SettingsNav } from '../components/SettingsNav.tsx'
+import { AccountNav } from '../components/AccountNav.tsx'
 import { SettingsTabs } from './SettingsTabs.tsx'
 import { FeatureSettingsLink } from './FeatureSettingsLink.tsx'
 import { settings as followUpSettings, ClientFollowUpSettingsPageContent, followUpSettingsAllowed } from '../routes/workspaces/$workspaceId/settings/client-followups.tsx'
@@ -124,6 +125,18 @@ async function renderWithShell(element, pathname, currentWorkspace) {
   await router.load()
   return renderToStaticMarkup(createElement(RouterContextProvider, { router }, element))
 }
+
+test('compact menus expose current location and preserve gated navigation groups', async () => {
+  const admin = { id: 1, features: [], permissions: ['workspace:read', 'roles:read'], role: 'admin' }
+  const settings = await renderWithShell(createElement(SettingsNav, { workspaceId: '1', variant: 'compact' }), '/workspaces/1/settings/roles', admin)
+  assert.match(settings, /<summary[^>]*>Settings<span[^>]*> \/ Roles<\/span>/)
+  assert.match(settings, /<h2 id="settings-nav-compact-/)
+  assert.doesNotMatch(settings, /Danger zone|overflow-x-auto/)
+  const account = await renderWithShell(createElement(AccountNav, { variant: 'compact' }), '/account/security', admin)
+  assert.match(account, /<summary[^>]*>Account<span[^>]*> \/ Security<\/span>/)
+  assert.match(account, /href="\/account\/sessions"/)
+  assert.doesNotMatch(account, /AI preferences|overflow-x-auto/)
+})
 
 test('nav renders visible scopes and pages, hides hidden pages, and keeps danger owner-only', async () => {
   const admin = { id: 1, features: ['clients'], permissions: ['workspace:read', 'roles:read', 'client_fields:read', 'ownership:transfer'], role: 'admin' }
